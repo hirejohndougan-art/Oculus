@@ -15,16 +15,20 @@
 import { isRecordId, issue, textProblem, type OrganizationId, type RecordId } from "@oculus/core";
 import { storedFileById, type Queryable } from "@oculus/db";
 import type { FormatReason, MarkableRisk } from "@oculus/core/format-registry";
+import type { AccessKind, ConversionTool, MasterKind } from "@oculus/core/normalization";
 import {
   MAX_RISK_FILES,
   fileHistory as readFileHistory,
   type FileHistory,
   contentsAtRisk,
+  dropNormalizationRule,
   failingContents,
   filesOfRisk,
   formatRiskMarks,
   formatsHeld,
   markFormatRisk,
+  normalizationRules,
+  setNormalizationRule,
   unmarkFormatRisk,
   fixitySummary,
   formatSummary,
@@ -90,6 +94,15 @@ export interface RegistryEntry {
   } | null;
   /** How many of the organization's stored files have it. */
   readonly files: number;
+  /** The copies made from it now (S-592), and what may be chosen for each. */
+  readonly master: MasterKind;
+  readonly access: AccessKind;
+  readonly masters: readonly MasterKind[];
+  readonly accessKinds: readonly AccessKind[];
+  /** Whether a system manager chose them. */
+  readonly ruled: boolean;
+  /** The server's program its preservation copy needs, when it needs one. */
+  readonly masterTool: ConversionTool | null;
 }
 
 /** A page of the at-risk report: every file, with its record. */
@@ -114,6 +127,15 @@ export interface PreservationOperations {
   setFormatRisk(
     context: unknown,
     input: { readonly key: unknown; readonly risk: unknown; readonly reason?: unknown },
+  ): Promise<ServiceResult<{ readonly key: string }>>;
+  /**
+   * Which copies are made from a format (S-592), or, with both null, what
+   * Oculus makes by itself again. System managers only. Copies already made
+   * stay, but one of another kind than asked for is replaced.
+   */
+  setNormalizationRule(
+    context: unknown,
+    input: { readonly key: unknown; readonly master: unknown; readonly access: unknown },
   ): Promise<ServiceResult<{ readonly key: string }>>;
   /** Every stored file in an at-risk (or unidentified) format, a page at a time. System managers only. */
   filesAtRisk(
@@ -195,18 +217,36 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
   return {
     async formatRegistry(context) {
       const { FORMAT_REGISTRY, formatReason } = await import("@oculus/core/format-registry");
+      const { accessFor, mastersFor, toolFor } = await import("@oculus/core/normalization");
       return managers("formatRegistry", context, async (tx, who) => {
         const held = new Map((await formatsHeld(tx, who.organizationId)).map((f) => [f.key, f]));
         const marks = new Map(
           (await formatRiskMarks(tx, who.organizationId)).map((m) => [m.key, m]),
         );
-        const entry = (
-          own: Pick<RegistryEntry, "key" | "puid" | "name" | "version" | "ownRisk" | "ownReason">,
-        ): RegistryEntry => {
+        const rules = new Map(
+          (await normalizationRules(tx, who.organizationId)).map((r) => [r.key, r]),
+        );
+        const entry = ({
+          mediaType,
+          ...own
+        }: Pick<RegistryEntry, "key" | "puid" | "name" | "version" | "ownRisk" | "ownReason"> & {
+          readonly mediaType: string;
+        }): RegistryEntry => {
           const mark = marks.get(own.key);
+          const rule = rules.get(own.key);
+          const risk = mark?.risk ?? own.ownRisk;
+          const masters = mastersFor(own.key, mediaType);
+          const byItself = risk === "at_risk" && masters.includes("tiff") ? "tiff" : "none";
+          const last = masters.at(-1) ?? "none";
           return Object.freeze({
             ...own,
-            risk: mark?.risk ?? own.ownRisk,
+            master: rule?.master ?? byItself,
+            access: rule?.access ?? "none",
+            masters,
+            accessKinds: accessFor(mediaType),
+            ruled: rule !== undefined,
+            masterTool: last === "none" ? null : (toolFor(last, mediaType) ?? null),
+            risk,
             mark:
               mark === undefined
                 ? null
@@ -218,6 +258,7 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
           entry({
             key: f.key,
             puid: f.puid,
+            mediaType: f.mediaType,
             name: f.name,
             version: f.version,
             ownRisk: f.risk,
@@ -233,6 +274,7 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
             entry({
               key: f.key,
               puid: f.puid,
+              mediaType: f.mediaType,
               name: f.name,
               version: f.version,
               ownRisk: f.risk,
@@ -246,6 +288,8 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
             entry({
               key: m.key,
               puid: m.key.startsWith("fmt/") || m.key.startsWith("x-fmt/") ? m.key : null,
+              // Nothing holds it now, so what it is served as isn't known.
+              mediaType: "application/octet-stream",
               name: m.name,
               version: null,
               ownRisk: "at_risk",
@@ -315,6 +359,44 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
           };
         }
         await markFormatRisk(tx, who.organizationId, { key, name, risk, reason }, who.actor);
+        return { ok: true, value: Object.freeze({ key }) };
+      });
+    },
+
+    async setNormalizationRule(context, input) {
+      const { FORMAT_REGISTRY, isFormatKey } = await import("@oculus/core/format-registry");
+      const { accessFor, isAccessKind, isMasterKind, mastersFor } =
+        await import("@oculus/core/normalization");
+      return managers("setNormalizationRule", context, async (tx, who) => {
+        const { key, master, access } = input;
+        const refuse = (field: string, code: string, message: string): ServiceRefusal => ({
+          ok: false,
+          issues: [issue([field], code, message)],
+        });
+        if (!isFormatKey(key)) {
+          return refuse("key", "unknown_format", "That isn't a format's identifier.");
+        }
+        if (master === null && access === null) {
+          await dropNormalizationRule(tx, who.organizationId, key);
+          return { ok: true, value: Object.freeze({ key }) };
+        }
+        const mediaType =
+          FORMAT_REGISTRY.find((f) => f.key === key)?.mediaType ??
+          (await formatsHeld(tx, who.organizationId)).find((f) => f.key === key)?.mediaType;
+        if (mediaType === undefined) {
+          return refuse(
+            "key",
+            "unknown_format",
+            "No stored file has that format, and it isn't listed.",
+          );
+        }
+        if (!isMasterKind(master) || !mastersFor(key, mediaType).includes(master)) {
+          return refuse("master", "invalid", "That preservation copy can't be made from it.");
+        }
+        if (!isAccessKind(access) || !accessFor(mediaType).includes(access)) {
+          return refuse("access", "invalid", "That access copy can't be made from it.");
+        }
+        await setNormalizationRule(tx, who.organizationId, { key, master, access }, who.actor);
         return { ok: true, value: Object.freeze({ key }) };
       });
     },

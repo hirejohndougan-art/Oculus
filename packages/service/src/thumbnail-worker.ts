@@ -2794,6 +2794,11 @@ export function scaleDown(image: Rgba, box: number): Rgba {
   return bilinear(current, target.width, target.height);
 }
 
+/** An image flattened onto white, scaled down to fit `box`, as JPEG bytes (S-592's access copies). */
+export function encodeScaledJpeg(image: Rgba, box: number, quality: number): Uint8Array {
+  return jpeg.encode(scaleDown(flatten(image), box), quality).data;
+}
+
 /** The thumbnail of an image as JPEG bytes; throws `ImageRefused` for one it won't make. */
 export async function renderThumbnail(
   format: string,

@@ -1272,3 +1272,10 @@ export {
   type SavedTechnicalMetadata,
   type TechnicalSummary,
 } from "./technical-metadata.js";
+// What is made from each format (S-592, D-772; migration 0782).
+export {
+  dropNormalizationRule,
+  normalizationRules,
+  setNormalizationRule,
+  type NormalizationRule,
+} from "./preservation-copies.js";

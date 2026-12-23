@@ -256,6 +256,10 @@
       "types": "./dist/technical-metadata.d.ts",
       "import": "./dist/technical-metadata.js"
     },
+    "./normalization": {
+      "types": "./dist/normalization.d.ts",
+      "import": "./dist/normalization.js"
+    },
     "./bagit": {
       "types": "./dist/bagit.d.ts",
       "import": "./dist/bagit.js"

@@ -45,6 +45,15 @@ export interface HistoryEventEntry {
   readonly note: string | null;
 }
 
+interface HistoryCopy {
+  readonly sha256: string;
+  readonly size: number;
+  /** Pixels; null for a document (a PDF/A). */
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly madeAt: string;
+}
+
 export interface FileHistoryReply {
   readonly file: { readonly sha256: string };
   readonly format: {
@@ -67,13 +76,9 @@ export interface FileHistoryReply {
     readonly lastOkAt: string | null;
   } | null;
   /** The baseline TIFF made from it (T-144b4, D-546), if one was. */
-  readonly preservationCopy?: {
-    readonly sha256: string;
-    readonly size: number;
-    readonly width: number;
-    readonly height: number;
-    readonly madeAt: string;
-  } | null;
+  readonly preservationCopy?: HistoryCopy | null;
+  /** The smaller copy to look at (S-592), if one was made. */
+  readonly accessCopy?: HistoryCopy | null;
   /** What the organization's Archivematica keeps of it (T-144b6, D-548). */
   readonly archivematica?: readonly {
     readonly aipUuid: string;
@@ -125,6 +130,16 @@ export function findingText(e: HistoryEventEntry): string {
   }
   if (e.note !== null) parts.push(e.note);
   return parts.join(" ");
+}
+
+/** What a copy is, in a line. */
+function copyLine(role: "preservation" | "access", copy: HistoryCopy): string {
+  const { width, height } = copy;
+  const about = { size: sizeText(copy.size), when: new Date(copy.madeAt) };
+  if (width === null || height === null) return t("preservation.rules.document_copy", about);
+  return role === "preservation"
+    ? t("preservation.history.copy", { width, height, ...about })
+    : t("preservation.rules.access_copy", { width, height, ...about });
 }
 
 export function PreservationPanel(props: {
@@ -205,28 +220,29 @@ export function PreservationPanel(props: {
             <li>
               {t("preservation.history.checksum")} <code>{h.file.sha256}</code>
             </li>
-            {h.preservationCopy === undefined || h.preservationCopy === null ? null : (
-              <li>
-                {t("preservation.history.copy", {
-                  width: h.preservationCopy.width,
-                  height: h.preservationCopy.height,
-                  size: sizeText(h.preservationCopy.size),
-                  when: new Date(h.preservationCopy.madeAt),
-                })}{" "}
-                {file.nagpraKept === true ? (
-                  // Kept under the NAGPRA mark (T-171b3b, D-605): the server refuses it.
-                  <span>{t("nagpra.files.kept")}</span>
-                ) : (
-                  <a
-                    className={styles.downloadLink}
-                    href={`${base(recordId, file.id)}/preservation-copy`}
-                    download
-                  >
-                    {t("preservation.history.copy_download")}
-                  </a>
-                )}
-              </li>
-            )}
+            {(["preservation", "access"] as const).map((role) => {
+              const copy = role === "preservation" ? h.preservationCopy : h.accessCopy;
+              if (copy === undefined || copy === null) return null;
+              return (
+                <li key={role}>
+                  {copyLine(role, copy)}{" "}
+                  {file.nagpraKept === true ? (
+                    // Kept under the NAGPRA mark (T-171b3b, D-605): the server refuses it.
+                    <span>{t("nagpra.files.kept")}</span>
+                  ) : (
+                    <a
+                      className={styles.downloadLink}
+                      href={`${base(recordId, file.id)}/${role}-copy`}
+                      download
+                    >
+                      {role === "preservation"
+                        ? t("preservation.history.copy_download")
+                        : t("preservation.rules.download")}
+                    </a>
+                  )}
+                </li>
+              );
+            })}
             {(h.archivematica ?? []).map((a) => (
               <li key={`${a.aipUuid}:${a.fileUuid}`}>
                 {t("preservation.history.archivematica", {

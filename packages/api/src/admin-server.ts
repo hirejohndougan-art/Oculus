@@ -1509,8 +1509,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const pass = (): void => {
             if (running !== undefined || stop.signal.aborted) return;
             running = (async () => {
+              const { conversionTools } = await import("@oculus/core/normalization");
               await service.makePreservationCopies({
                 signal: stop.signal,
+                // The operator's programs for PDF/A and WebP (S-592, D-772).
+                tools: conversionTools(env),
+                env,
+                finishStarted: cronRun,
                 ...(cronRun ? {} : { budgetMs: COPY_PASS_ALWAYS_ON_MS }),
               });
             })()
