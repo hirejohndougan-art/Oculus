@@ -14,7 +14,15 @@
  * problems are announced. One decision per screen; the layout is a single
  * column, so it works on a phone (T-145).
  */
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { problemText } from "../api";
 import { t } from "../i18n";
@@ -34,6 +42,7 @@ import {
 import { wizardEntry } from "./registry";
 import {
   REVIEW_STEP,
+  WizardProblem,
   markNotSure,
   newWizardDraftId,
   nextStep,
@@ -93,7 +102,8 @@ export interface WizardProps<A> {
   readonly renderStep: (
     step: WizardStep,
     answers: A,
-    set: (answers: A) => void,
+    /** Takes the new answers, or a function of the latest ones (after a reply from the server). */
+    set: Dispatch<SetStateAction<A>>,
     mode: StepMode,
   ) => ReactNode;
   /** The answer as one line for the review, "" when none. */
@@ -320,7 +330,7 @@ export function Wizard<A>(props: WizardProps<A>) {
         setPosition({ step: "saved", notSure: [] });
       }
     } catch (error) {
-      setProblem(problemText(error));
+      setProblem(error instanceof WizardProblem ? error.message : problemText(error));
     } finally {
       setBusy(false);
     }

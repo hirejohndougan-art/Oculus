@@ -11,161 +11,93 @@
  * opened.
  */
 import { useState } from "react";
-import { ApiError, api } from "../api";
+import { useLocation } from "react-router";
+import { ApiError } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { localToday } from "../events/RecordEvents";
 import { t } from "../i18n";
-import { Choice, TextInput } from "../records/controls";
+import { Choice } from "../records/controls";
 import { recordPath } from "../records/model";
 import { useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
-import { boxPlaces, useStorage } from "../storage/queries";
+import { BoxPlace } from "./BoxPlace";
 import { SavedColumns, fitColumns, type SavedMapping } from "./SavedColumns";
 import { SheetFiles } from "./SheetFiles";
-import {
-  PastUpdates,
-  UpdateChanges,
-  type UpdatePage,
-  type UpdateResult,
-  type UpdateRow,
-} from "./SheetUpdate";
+import { PastUpdates, UpdateChanges, type UpdateResult } from "./SheetUpdate";
 import {
   BOX_TARGETS,
-  FIELD_KINDS,
-  FILES_TARGET,
-  NUMBER_TARGET,
+  SHEET_LEVELS,
+  downloadHeadings,
+  kindsOf,
   mapsAny,
+  planWholeUpdate,
+  postSheet,
   sheetProblem,
-  type BoxesPlanned,
+  sheetTargets,
   type FileRow,
   type Mapping,
   type Mode,
-  type SkippedColumn,
+  type NameChoices,
+  type Plan,
+  type Saved,
+  type SheetRequest,
+  type UpdatePage,
 } from "./sheetApi";
 
-const KINDS = ["object", "event", "archival_unit"] as const;
-const LEVELS = ["fonds", "series", "collection", "file", "item"] as const;
-
-interface Row {
-  readonly row: number;
-  readonly status: "create" | "refused";
-  readonly title: string;
-  readonly problems: readonly string[];
-  readonly files?: readonly string[];
-}
-
-interface Plan {
-  readonly header: readonly string[];
-  readonly mapping: Readonly<Record<string, string>>;
-  readonly wouldCreate: number;
-  readonly refused: number;
-  readonly rowCount: number;
-  readonly skippedColumns: readonly SkippedColumn[];
-  readonly formulaLike: readonly { readonly row: number; readonly column: string }[];
-  readonly rows: readonly Row[];
-  readonly boxes?: BoxesPlanned;
-  /** This file saved here before (T-116 part), or null. */
-  readonly alreadySaved?: {
-    readonly firstSavedAt: string;
-    readonly lastSavedAt: string;
-    readonly times: number;
-    readonly created: number;
-  } | null;
-}
-
-interface Saved {
-  readonly created: number;
-  readonly skippedRefused: number;
-  readonly rows: readonly {
-    readonly row: number;
-    readonly recordId?: string;
-    readonly problems?: readonly string[];
-    readonly files?: readonly string[];
-  }[];
-}
-
-/** Where the boxes a spreadsheet names are, and the day the records go in them. */
-function BoxPlace(props: {
+/** What the guided import hands over when the person takes the full screen instead (T-186). */
+export interface SheetHandover {
+  readonly file?: File;
+  readonly templateKey: string;
+  readonly kind: string;
+  readonly level: string;
+  readonly mode: Mode;
+  readonly header?: readonly string[];
+  readonly mapping: Mapping;
   readonly placeId: string;
   readonly movedOn: string;
-  readonly boxes: BoxesPlanned | undefined;
-  readonly onPlace: (id: string) => void;
-  readonly onDay: (day: string) => void;
-}) {
-  const storage = useStorage();
-  const { boxes } = props;
-  const places = storage.data === undefined ? [] : boxPlaces(storage.data);
-  return (
-    <fieldset className={styles.fieldset}>
-      <legend className={styles.legend}>{t("admin.sheets.boxes.title")}</legend>
-      <p className={styles.meta}>{t("admin.sheets.boxes.intro")}</p>
-      {storage.data !== undefined && places.length === 0 ? (
-        <Note tone="amber">{t("admin.sheets.boxes.no_places")}</Note>
-      ) : (
-        <Choice
-          label={t("admin.sheets.boxes.place")}
-          value={props.placeId}
-          options={places}
-          onChange={props.onPlace}
-        />
-      )}
-      <TextInput
-        label={t("admin.sheets.boxes.day")}
-        value={props.movedOn}
-        onChange={props.onDay}
-        maxLength={10}
-        help={t("admin.storage.storage_panel.yyyy_mm_dd")}
-      />
-      {boxes === undefined ? null : boxes.placeNeeded ? (
-        <p>{t("admin.sheets.boxes.needed")}</p>
-      ) : boxes.made.length === 0 ? null : (
-        <>
-          <p>{t("admin.sheets.boxes.made")}</p>
-          <ul aria-label={t("admin.sheets.boxes.made")}>
-            {boxes.made.map((m) => (
-              <li key={m}>{m}</li>
-            ))}
-          </ul>
-        </>
-      )}
-    </fieldset>
-  );
+  readonly choices: NameChoices;
+}
+
+function handover(state: unknown): SheetHandover | undefined {
+  return typeof state === "object" && state !== null && "fromWizard" in state
+    ? (state as { fromWizard: SheetHandover }).fromWizard
+    : undefined;
 }
 
 export default function SpreadsheetImport(props: { readonly siteId: string }) {
   const templates = useTemplates(props.siteId);
-  const [file, setFile] = useState<File>();
-  const [templateKey, setTemplateKey] = useState("");
-  const [kindChoice, setKindChoice] = useState("");
-  const [level, setLevel] = useState("file");
+  // Everything entered in the guided import, when it was left for this screen.
+  const from = handover(useLocation().state);
+  const [file, setFile] = useState<File | undefined>(from?.file);
+  const [templateKey, setTemplateKey] = useState(from?.templateKey ?? "");
+  const [kindChoice, setKindChoice] = useState(from?.kind ?? "");
+  const [level, setLevel] = useState(from === undefined || from.level === "" ? "file" : from.level);
   const [plan, setPlan] = useState<Plan>();
-  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [mapping, setMapping] = useState<Record<string, string>>({ ...from?.mapping });
+  const [choices, setChoices] = useState<NameChoices>(from?.choices ?? {});
   const [skipRefused, setSkipRefused] = useState(false);
   const [again, setAgain] = useState(false);
   const [saved, setSaved] = useState<Saved>();
-  const [mode, setMode] = useState<Mode>("create");
+  const [mode, setMode] = useState<Mode>(from?.mode ?? "create");
   const [update, setUpdate] = useState<UpdatePage>();
   const [updated, setUpdated] = useState<readonly UpdateResult[]>();
-  const [placeId, setPlaceId] = useState("");
-  const [movedOn, setMovedOn] = useState(localToday);
+  const [placeId, setPlaceId] = useState(from?.placeId ?? "");
+  const [movedOn, setMovedOn] = useState(
+    from === undefined || from.movedOn === "" ? localToday() : from.movedOn,
+  );
   /** The columns of a file whose mapping was refused, so they can be matched. */
-  const [columns, setColumns] = useState<readonly string[]>();
+  const [columns, setColumns] = useState<readonly string[] | undefined>(from?.header);
   /** Counts the checks: each one's changes start afresh. */
   const [checks, setChecks] = useState(0);
   /** True once a column, the place or the day changed since the last check. */
-  const [stale, setStale] = useState(false);
+  const [stale, setStale] = useState(from?.header !== undefined);
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  const usable = (templates.data ?? []).filter((x) =>
-    x.template.appliesTo.some((k) => (KINDS as readonly string[]).includes(k)),
-  );
+  const usable = (templates.data ?? []).filter((x) => kindsOf(x.template).length > 0);
   const chosen = usable.find((x) => x.key === templateKey) ?? usable[0];
-  const kinds = (chosen?.template.appliesTo ?? []).filter((k) =>
-    (KINDS as readonly string[]).includes(k),
-  );
+  const kinds = kindsOf(chosen?.template);
   const kind = kinds.includes(kindChoice) ? kindChoice : (kinds[0] ?? "");
-  const fields = (chosen?.template.fields ?? []).filter((f) => FIELD_KINDS.has(f.kind));
 
   /** Forgets a check whose file, template or kind changed. */
   function reset() {
@@ -178,33 +110,24 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
     setStale(false);
     setAgain(false);
     setSkipRefused(false);
+    setChoices({});
   }
 
-  function query(withMapping: boolean, more: readonly string[] = []): string[] {
-    const parts = [
-      `template=${encodeURIComponent(chosen?.key ?? "")}`,
-      `kind=${encodeURIComponent(kind)}`,
-    ];
-    if (kind === "archival_unit" && mode === "create") parts.push(`level=${level}`);
-    parts.push(...more);
-    if (withMapping) {
-      parts.push(`mapping=${encodeURIComponent(JSON.stringify(mapping))}`);
-      if (mapsAny(mapping, BOX_TARGETS) && placeId !== "") {
-        parts.push(`place=${encodeURIComponent(placeId)}`);
-        parts.push(`movedOn=${encodeURIComponent(movedOn.trim())}`);
-      }
-    }
-    return parts;
-  }
-
-  /** One request with the file; throws what the server refused. */
-  function post<T>(path: string, parts: readonly string[]): Promise<T> {
+  /** What a request says, with the columns on the screen or the suggested ones. */
+  function request(withMapping: boolean): SheetRequest {
     if (file === undefined) throw new Error("no file");
-    return api<T>(`/api/spreadsheet-imports${path}?${parts.join("&")}`, {
-      method: "POST",
-      file: { content: file, name: file.name },
-      site: props.siteId,
-    });
+    return {
+      siteId: props.siteId,
+      file,
+      templateKey: chosen?.key ?? "",
+      kind,
+      mode,
+      level,
+      mapping: withMapping ? mapping : undefined,
+      placeId,
+      movedOn,
+      choices,
+    };
   }
 
   async function attempt(work: () => Promise<void>) {
@@ -232,33 +155,13 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
       setSaved(undefined);
       setUpdated(undefined);
       if (mode === "create") {
-        const got = await post<Plan>("/plan", query(withMapping));
+        const got = await postSheet<Plan>("/plan", request(withMapping));
         setPlan(got);
         setMapping({ ...got.mapping });
       } else {
-        // The rows a page at a time, until every change is here to read.
-        let whole = await post<UpdatePage>("/updates/plan", query(withMapping));
-        setMapping({ ...whole.mapping });
-        const rows: UpdateRow[] = [...whole.rows];
-        const made = new Set(whole.boxes?.made);
-        const base = [
-          ...query(withMapping).filter((q) => !q.startsWith("mapping=")),
-          `mapping=${encodeURIComponent(JSON.stringify(whole.mapping))}`,
-        ];
-        let next = whole.next;
-        while (next !== undefined) {
-          const page = await post<UpdatePage>("/updates/plan", [...base, `after=${String(next)}`]);
-          rows.push(...page.rows);
-          for (const box of page.boxes?.made ?? []) made.add(box);
-          whole = {
-            ...whole,
-            ...(page.boxes === undefined
-              ? {}
-              : { boxes: { placeNeeded: page.boxes.placeNeeded, made: [...made] } }),
-          };
-          next = page.next !== undefined && page.next > next ? page.next : undefined;
-        }
-        setUpdate({ ...whole, rows });
+        const got = await planWholeUpdate(request(withMapping));
+        setMapping({ ...got.mapping });
+        setUpdate(got);
       }
       setStale(false);
       setColumns(undefined);
@@ -268,40 +171,19 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
   const save = () =>
     attempt(async () => {
       const more = [...(skipRefused ? ["skipRefused=1"] : []), ...(again ? ["again=1"] : [])];
-      setSaved(await post<Saved>("", query(true, more)));
+      setSaved(await postSheet<Saved>("", request(true), more));
     });
 
   async function download() {
     if (chosen === undefined) return;
     try {
-      const got = await api<{ heading: string }>(
-        `/api/spreadsheet-imports/template?template=${encodeURIComponent(chosen.key)}`,
-        { site: props.siteId },
-      );
-      const url = URL.createObjectURL(new Blob([got.heading], { type: "text/csv" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${chosen.key}.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
+      await downloadHeadings(props.siteId, chosen.key);
     } catch (error) {
       setProblem(sheetProblem(error));
     }
   }
 
-  const targets = [
-    { id: "", label: t("sheet.skip_column") },
-    { id: "title", label: t("sheet.title_target") },
-    { id: NUMBER_TARGET, label: t("admin.sheets.target.number") },
-    ...fields.map((f) => ({ id: f.key, label: f.label })),
-    ...(kind === "event" ? [] : [{ id: FILES_TARGET, label: t("admin.sheets.target.files") }]),
-    { id: "container:box", label: t("admin.sheets.target.box") },
-    { id: "container:folder", label: t("admin.sheets.target.folder") },
-    // A record's own position on a map (S-493b), not a field.
-    { id: "position:latitude", label: t("sheet.position_latitude") },
-    { id: "position:longitude", label: t("sheet.position_longitude") },
-    { id: "position:precision", label: t("sheet.position_precision") },
-  ];
+  const targets = sheetTargets(chosen?.template, kind);
 
   const read = mode === "create" ? plan : update;
   const header = read?.header ?? columns;
@@ -348,6 +230,18 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
       </h1>
       <p className={styles.meta}>{t("sheet.intro")}</p>
       <p className={styles.meta}>{t("sheet.cell_forms")}</p>
+      <p>
+        <TextLink href={`/sites/${props.siteId}/wizards/import-spreadsheet`}>
+          {t("admin.sheet_wizard.offer")}
+        </TextLink>
+      </p>
+      {from === undefined ? null : (
+        <Note tone="blue">
+          {from.file === undefined
+            ? t("admin.sheet_wizard.handed_over_no_file")
+            : t("admin.sheet_wizard.handed_over", { name: from.file.name })}
+        </Note>
+      )}
       {usable.length === 0 ? (
         <Note tone="amber">{t("sheet.no_template")}</Note>
       ) : (
@@ -391,7 +285,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
                 setLevel(v);
                 reset();
               }}
-              options={LEVELS.map((l) => ({ id: l, label: l }))}
+              options={SHEET_LEVELS.map((l) => ({ id: l, label: l }))}
             />
           ) : null}
           <p>
@@ -519,7 +413,10 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
           page={update}
           isDisabled={waits}
           send={(more) =>
-            post("/updates", [...query(true), more, `file=${encodeURIComponent(file?.name ?? "")}`])
+            postSheet("/updates", request(true), [
+              ...more,
+              `file=${encodeURIComponent(file?.name ?? "")}`,
+            ])
           }
           onSaved={setUpdated}
         />

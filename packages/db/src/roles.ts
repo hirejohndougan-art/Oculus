@@ -104,6 +104,14 @@ export const VISITOR_ACCOUNT_TABLE_PRIVILEGES: Readonly<Record<string, readonly 
     visitor_group_events: Object.freeze(["INSERT"]),
   });
 
+/** The writer's grants on 0675's tables (T-172e, D-667): visitors' favourites and saved lists. Here, so start-up never loads visitor-lists.ts. */
+export const VISITOR_LIST_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // UPDATE: only a named list's name (0675's guard).
+    visitor_lists: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    visitor_list_records: Object.freeze(["INSERT", "DELETE"]),
+  });
+
 /** The writer's grants on 0595's, 0602's and 0619's tables (T-171b1, T-171b2, T-171c1): the NAGPRA switch, mark, consents, summaries and inventories. Here, so start-up never loads nagpra.ts. */
 export const NAGPRA_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   // The organization's switch: set and changed, never deleted.
@@ -505,6 +513,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...CULTURAL_PROTOCOL_TABLE_PRIVILEGES,
   // Visitor accounts and group membership (T-172c, D-658).
   ...VISITOR_ACCOUNT_TABLE_PRIVILEGES,
+  // Visitors' favourites and saved lists (T-172e, D-667).
+  ...VISITOR_LIST_TABLE_PRIVILEGES,
   // Volunteer transcription (T-140a, D-504): records opened and closed,
   // what volunteers send (only the review set, once), pages' states.
   ...TRANSCRIPTION_TABLE_PRIVILEGES,

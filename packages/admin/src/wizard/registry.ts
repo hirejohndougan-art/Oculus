@@ -31,6 +31,12 @@ function entry(
 }
 
 export const WIZARDS: readonly WizardEntry[] = Object.freeze([
+  // T-186: a spreadsheet into records, or changes to records.
+  entry("import-spreadsheet", "Import a spreadsheet", "import-spreadsheet", [
+    "catalog-card",
+    "archive-box",
+    "quill-pen",
+  ]),
   // T-138g: a person, family or organization records can name.
   entry("add-person", "Add a person", "add-person", ["id-badge", "quill-pen", "cabinet-card"]),
   // T-180: the everyday cataloguing wizard.

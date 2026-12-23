@@ -4,7 +4,8 @@
  * groups let them see, and, for a group's steward, its members. Loaded on
  * first use (public-pages.ts), never at start-up. Every page works with
  * scripts off, and none exists (the site's page-not-found page) while the
- * site doesn't let visitors sign in.
+ * site doesn't let visitors sign in. Their favourites and saved lists are
+ * in visitor-list-pages.ts (T-172e).
  *
  * - **Never staff.** These pages read two cookies of their own
  *   (`__Host-oculus_visitor_session` and `…_visitor_code`) and never the
@@ -22,7 +23,7 @@
  *   site's own pages (the Origin check), and answers with a redirect, so a
  *   page loaded again changes nothing.
  */
-import { normalizeEmail } from "@oculus/core";
+import { isRecordId, normalizeEmail } from "@oculus/core";
 import type { Database } from "@oculus/db";
 import {
   VISITOR_CODE_SECONDS,
@@ -65,7 +66,9 @@ export const VISITOR_LIMITS = Object.freeze({
   triesPerAddressPerHour: 30,
   /** Changes to groups' members from one client address in an hour. */
   changesPerAddressPerHour: 200,
-  /** Records on a page of "Items shared with your groups". */
+  /** Changes to visitors' own lists from one client address in an hour (T-172e). */
+  listChangesPerAddressPerHour: 600,
+  /** Records on a page of "Items shared with your groups", and of a list. */
   recordsPerPage: 25,
 });
 
@@ -102,18 +105,31 @@ export type VisitorPage =
   | "items"
   | "group"
   | "addMember"
-  | "removeMember";
+  | "removeMember"
+  | VisitorListPage;
 
-const ACCOUNT = "/site/account";
+/** The pages of a visitor's own lists (visitor-list-pages.ts, T-172e). */
+export type VisitorListPage =
+  | "lists"
+  | "makeList"
+  | "list"
+  | "removeFromList"
+  | "renameList"
+  | "deleteListForm"
+  | "deleteList"
+  | "saveForm"
+  | "save";
+
+export const ACCOUNT = "/site/account";
 
 /** Sends the browser on, with whatever cookies were set: no page of its own. */
-function goTo(r: VisitorPageRequest, address: string): PageReply | undefined {
+export function goTo(r: VisitorPageRequest, address: string): PageReply | undefined {
   r.reply.status(303).header("location", address);
   return undefined;
 }
 
 /** One posted field, as typed; "" when it isn't there. */
-function field(r: VisitorPageRequest, name: string): string {
+export function field(r: VisitorPageRequest, name: string): string {
   const body = r.request.body;
   if (typeof body !== "object" || body === null || !Object.hasOwn(body, name)) return "";
   const value = (body as Record<string, unknown>)[name];
@@ -121,7 +137,7 @@ function field(r: VisitorPageRequest, name: string): string {
 }
 
 /** Counts one for `key`; false past `limit` in the window (one-request mode: in the database). */
-async function within(
+export async function within(
   r: VisitorPageRequest,
   bucket: string,
   key: string,
@@ -141,7 +157,7 @@ const say = (
   values?: Readonly<Record<string, string | number>>,
 ): string => pt(r.look.language, `public.account.${key}`, values);
 
-function page(
+export function page(
   r: VisitorPageRequest,
   title: string,
   main: SafeHtml,
@@ -157,11 +173,32 @@ function page(
   );
 }
 
-const problemHtml = (problem: string | undefined): SafeHtml | "" =>
+export const problemHtml = (problem: string | undefined): SafeHtml | "" =>
   problem === undefined ? "" : html`<div class="problem" role="alert"><p>${problem}</p></div>`;
 
 // ---------------------------------------------------------------------------
 // Signing in
+
+/**
+ * The item someone not signed in chose to save (T-172e), carried through the
+ * sign-in by its ID in each address and form: only an ID, never an address,
+ * so it can send the browser nowhere but to that item's own save page.
+ */
+function toSave(r: VisitorPageRequest): string | undefined {
+  const asked = r.request.query.save;
+  const id = typeof asked === "string" ? asked : field(r, "save");
+  return isRecordId(id) ? id : undefined;
+}
+
+const withSave = (r: VisitorPageRequest, address: string): string => {
+  const id = toSave(r);
+  return id === undefined ? address : `${address}?save=${id}`;
+};
+
+const saveField = (r: VisitorPageRequest): SafeHtml | "" => {
+  const id = toSave(r);
+  return id === undefined ? "" : html`<input type="hidden" name="save" value="${id}" />`;
+};
 
 function emailForm(r: VisitorPageRequest, problem?: string, status?: 422 | 429): PageReply {
   const privacy = r.look.legal?.find((l) => l.href === "/privacy");
@@ -169,6 +206,7 @@ function emailForm(r: VisitorPageRequest, problem?: string, status?: 422 | 429):
     r,
     say(r, "sign_in"),
     html`<form class="site-form panel" method="post" action="/site/account/code">
+      ${saveField(r)}
       <p>${say(r, "sign_in_help", { site: r.look.siteName })}</p>
       ${problemHtml(problem)}
       ${
@@ -229,7 +267,7 @@ async function askCode(r: VisitorPageRequest): Promise<PageReply | undefined> {
     maxAgeSeconds: VISITOR_CODE_SECONDS,
     sameSite: "strict",
   });
-  return goTo(r, "/site/account/code");
+  return goTo(r, withSave(r, "/site/account/code"));
 }
 
 function codeForm(r: VisitorPageRequest, problem?: string, status?: 422 | 429): PageReply {
@@ -237,6 +275,7 @@ function codeForm(r: VisitorPageRequest, problem?: string, status?: 422 | 429): 
     r,
     say(r, "code_title"),
     html`<form class="site-form panel" method="post" action="/site/account/sign-in">
+      ${saveField(r)}
       <p>${say(r, "code_sent")}</p>
       ${problemHtml(problem)}
       <div class="form-field">
@@ -252,7 +291,7 @@ function codeForm(r: VisitorPageRequest, problem?: string, status?: 422 | 429): 
         />
       </div>
       <p><button type="submit">${say(r, "sign_in")}</button></p>
-      <p><a href="${ACCOUNT}">${say(r, "new_code")}</a></p>
+      <p><a href="${withSave(r, ACCOUNT)}">${say(r, "new_code")}</a></p>
     </form>`,
     status ?? 200,
   );
@@ -282,7 +321,8 @@ async function signIn(r: VisitorPageRequest): Promise<PageReply | undefined> {
   r.reply.setCookie(OCULUS_COOKIES.visitorSession, done.token, {
     maxAgeSeconds: VISITOR_SESSION_SECONDS,
   });
-  return goTo(r, ACCOUNT);
+  const save = toSave(r);
+  return goTo(r, save === undefined ? ACCOUNT : `/site/account/save/${save}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -295,6 +335,7 @@ function accountPage(r: VisitorPageRequest, visitor: SignedInVisitor): PageReply
     say(r, "title"),
     html`<div class="panel">
       <p>${say(r, "signed_in_as", { email: visitor.email })}</p>
+      <p><a href="/site/account/lists">${pt(r.look.language, "public.lists.title")}</a></p>
       <h2>${say(r, "groups")}</h2>
       ${
         groups.length === 0
@@ -524,6 +565,16 @@ export async function visitorPage(
       return stewardPage(r, token, "add");
     case "removeMember":
       return stewardPage(r, token, "remove");
+    case "lists":
+    case "makeList":
+    case "list":
+    case "removeFromList":
+    case "renameList":
+    case "deleteListForm":
+    case "deleteList":
+    case "saveForm":
+    case "save":
+      return (await import("./visitor-list-pages.js")).visitorListPage(r, which, token);
     default: {
       const visitor = await readSignedInVisitor(db, site.organizationId, site.siteId, token);
       if (which === "account") {

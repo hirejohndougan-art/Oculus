@@ -4048,6 +4048,8 @@ export function itemPage(
     readonly messages?: boolean;
     /** Open for volunteer transcription on the site (T-140c). */
     readonly transcribe?: boolean;
+    /** Signed-in visitors may put it in their lists (T-172e). */
+    readonly save?: boolean;
     readonly newspaper?: SafeHtml;
   },
 ): PageReply {
@@ -4175,6 +4177,7 @@ export function itemPage(
             }
             ${itemFacts(dc, look.language)} ${bookPlaceHtml(look.language, view)}
             ${tagged === undefined ? "" : photoTagsHtml(look.language, view, tagged.tags)}
+            ${extras?.save === true ? saveLinkHtml(look.language, view.recordId) : ""}
           </div>
         </div>
         ${
@@ -4233,6 +4236,18 @@ export function itemPage(
     }),
     { script: hasScript, recordings: recordings.length > 0 },
   );
+}
+
+/**
+ * "Save to your lists" (T-172e): the same link for everyone, so the page
+ * says nothing of who is asking; someone not signed in is asked to first.
+ */
+function saveLinkHtml(language: string | undefined, recordId: string): SafeHtml {
+  return html`<p class="item-save-link">
+    <a href="/site/account/save/${recordId}" rel="nofollow"
+      >${pt(language, "public.lists.save_link")}</a
+    >
+  </p>`;
 }
 
 /** "Help transcribe this item" (T-140c): one link to its pages, which work with scripts off. */
@@ -5885,6 +5900,16 @@ const VISITOR_ROUTES: readonly (readonly ["GET" | "POST", string, VisitorPage])[
   ["GET", "/site/account/groups/:groupId", "group"],
   ["POST", "/site/account/groups/:groupId/add", "addMember"],
   ["POST", "/site/account/groups/:groupId/remove", "removeMember"],
+  // Their favourites and saved lists (visitor-list-pages.ts, T-172e, D-667).
+  ["GET", "/site/account/lists", "lists"],
+  ["POST", "/site/account/lists", "makeList"],
+  ["GET", "/site/account/lists/:listId", "list"],
+  ["POST", "/site/account/lists/:listId/remove", "removeFromList"],
+  ["POST", "/site/account/lists/:listId/rename", "renameList"],
+  ["GET", "/site/account/lists/:listId/delete", "deleteListForm"],
+  ["POST", "/site/account/lists/:listId/delete", "deleteList"],
+  ["GET", "/site/account/save/:recordId", "saveForm"],
+  ["POST", "/site/account/save/:recordId", "save"],
 ];
 
 /** The header carrying the form page's seal on a file upload or removal (T-067c2c2). */
@@ -10580,6 +10605,8 @@ export function publicPages(options: PublicPageOptions): {
               view.sharedFrom === undefined &&
               view.membersOnly !== true,
             transcribe,
+            // A shared item is saved on its home site (T-172e).
+            save: look.visitorSignIn === true && view.sharedFrom === undefined,
             ...(newspaper === undefined ? {} : { newspaper }),
           },
         );

@@ -189,3 +189,6 @@ export function reviewAnswer(
 export function newWizardDraftId(): string {
   return crypto.randomUUID();
 }
+
+/** What a wizard's `save` throws to say what went wrong in its own words. */
+export class WizardProblem extends Error {}
