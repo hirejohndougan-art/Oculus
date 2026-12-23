@@ -56,10 +56,10 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 - **To change it:**
   1. Put the new key in `OCULUS_SECRET_KEY` and the old one in `OCULUS_SECRET_KEY_PREVIOUS`, so what the old key sealed can still be opened. Several old keys are separated by commas with **no spaces**: a space after a comma, or a comma at the end, is refused.
   2. Restart every Oculus server with both settings. A server still running with only the old key can't open what step 3 seals.
-  3. Run `npm run reseal-secrets` (as the writer role, with the same two settings). It seals every two-step sign-in secret again under the new key, then says either that the old key may now be removed, or that some set-ups are still under it (someone set one up while it ran, or a server still has the old key as its current one): restart that server and run it again.
+  3. Run `npm run reseal-secrets` (as the writer role, with the same two settings). It seals every two-step sign-in secret, the Claude keys and the sign-in providers' secrets (staff's and visitors') again under the new key, then says either that the old key may now be removed, or that some set-ups are still under it (someone set one up while it ran, or a server still has the old key as its current one): restart that server and run it again.
   4. Only when it says so, take the old key out of `OCULUS_SECRET_KEY_PREVIOUS` everywhere and restart. Until then, the old key still opens what it sealed.
 
-  If it reports set-ups that open with none of the keys given, those were sealed with a key it wasn't given. Add that key to `OCULUS_SECRET_KEY_PREVIOUS` and run it again if anyone still has it; otherwise those people sign in with a recovery code, or a system manager resets their two-step sign-in. On the desktop version the command is `npm run desktop:reseal-secrets` (see [DESKTOP.md](../../DESKTOP.md)).
+  If it reports set-ups that open with none of the keys given, those were sealed with a key it wasn't given. Add that key to `OCULUS_SECRET_KEY_PREVIOUS` and run it again if anyone still has it; otherwise those people sign in with a recovery code, or a system manager resets their two-step sign-in. A sign-in provider's secret that opens with none of the keys is named in the report: a system manager pastes it again in the place it says. On the desktop version the command is `npm run desktop:reseal-secrets` (see [DESKTOP.md](../../DESKTOP.md)).
 - **If it leaks,** change it as above, run `npm run reseal-secrets` until it says the old key may be removed, remove it, then have everyone sign in again.
 
 ## The client address
@@ -264,7 +264,7 @@ On a public site, visitors in a visitor group sign in with an emailed code. They
 - **Google:** in the Google Cloud console, make an OAuth client ID of type "Web application", with the audience set to external. Add the address the section shows for each site as an authorized redirect URI. Paste the client ID and secret into Oculus.
 - **Microsoft:** in the Entra admin center › App registrations, register a web app for accounts in any organizational directory and personal Microsoft accounts. Add the address the section shows for each site as a redirect URI, and make a client secret. In the app's manifest, add `email` and `xms_edov` to `optionalClaims.idToken`. The list may warn that `xms_edov` isn't supported: leave it. Without it Oculus refuses every Microsoft sign-in.
 
-Oculus takes only an address the provider answers for. From Google that is a Gmail address or a Workspace account; from Microsoft, one marked by `xms_edov`. Anyone else uses the emailed code. Turning a provider off for a site signs out the visitors who came by it. After changing `OCULUS_SECRET_KEY`, enter both client secrets again.
+Oculus takes only an address the provider answers for. From Google that is a Gmail address or a Workspace account; from Microsoft, one marked by `xms_edov`. Anyone else uses the emailed code. Turning a provider off for a site signs out the visitors who came by it. When `OCULUS_SECRET_KEY` changes, `npm run reseal-secrets` keeps both client secrets working.
 
 ## The desktop version
 

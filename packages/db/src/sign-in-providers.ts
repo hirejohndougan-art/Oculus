@@ -143,7 +143,7 @@ function stored(row: ProviderRow): StoredSignInProvider {
 }
 
 /** The additional data a provider's secret is sealed with: it opens only in its own row. */
-function secretContext(providerId: string): string {
+export function providerSecretContext(providerId: string): string {
   return `oculus sign-in provider secret ${providerId}`;
 }
 
@@ -211,7 +211,7 @@ export async function openSignInProvider(
     FROM public.sign_in_providers p WHERE p.id = ${id}::uuid AND p.enabled`);
   const row = rows[0];
   if (row === undefined) return undefined;
-  const opened = openSecret(keyring, row.sealed, secretContext(row.id));
+  const opened = openSecret(keyring, row.sealed, providerSecretContext(row.id));
   if (opened === undefined) return undefined;
   try {
     return Object.freeze({
@@ -284,7 +284,7 @@ export async function writeSignInProvider(
       const sealed = sealSecret(
         input.secret.keyring,
         new TextEncoder().encode(input.secret.value),
-        secretContext(id),
+        providerSecretContext(id),
       );
       await tx.execute(sql`
         INSERT INTO public.sign_in_providers
@@ -308,7 +308,7 @@ export async function writeSignInProvider(
         : sealSecret(
             input.secret.keyring,
             new TextEncoder().encode(input.secret.value),
-            secretContext(before.id),
+            providerSecretContext(before.id),
           );
     await tx.execute(sql`
       UPDATE public.sign_in_providers
