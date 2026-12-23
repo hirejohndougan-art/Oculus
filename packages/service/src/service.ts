@@ -246,6 +246,7 @@ import type { EmergencyOperations } from "./emergency.js";
 import type { IncidentOperations } from "./incidents.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
 import type { DocumentationOperations } from "./documentation.js";
+import type { RecordSheetOperations } from "./record-sheets.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
@@ -1107,6 +1108,7 @@ export interface RecordService
     IncidentOperations,
     CollectionUseOperations,
     DocumentationOperations,
+    RecordSheetOperations,
     TreatmentOperations,
     SystemSetupOperations,
     CollectionEventOperations,
@@ -7719,6 +7721,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "fixAuditRecord",
         "finishCollectionAudit",
       ],
+    ),
+    // Records printed as sheets, cards or a list (S-557).
+    ...onDemand<RecordSheetOperations>(
+      async () => (await import("./record-sheets.js")).recordSheetOperations(run, () => composed),
+      ["printRecords"],
     ),
     // Uses of the collection (S-616, D-649).
     ...onDemand<CollectionUseOperations>(

@@ -23,6 +23,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { TextInput } from "../records/controls";
 import { KIND_LABELS, recordPath, whenText } from "../records/model";
 import styles from "../records/Records.module.css";
+import { PrintRecordsLazy } from "../printing/lazy";
 import { BatchPanels } from "./BatchPanels";
 import { deleteSet, saveSet, setKey, setsKey, useSet, useSets, type SetView } from "./queries";
 import { t } from "../i18n";
@@ -396,6 +397,14 @@ function SetEditor(props: {
       </div>
       {confirmDelete ? <p role="status">{t("admin.sets.sets.deleting_a_set_leaves_its")}</p> : null}
 
+      {/* Printed as sheets, cards or a list (S-557). */}
+      {changed || set.size === 0 ? null : (
+        <PrintRecordsLazy
+          target={{ setId: set.id, size: set.size }}
+          name={set.name}
+          siteId={siteId}
+        />
+      )}
       {changed ? null : <BatchPanels siteId={siteId} set={set} />}
     </>
   );
