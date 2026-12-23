@@ -292,6 +292,9 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
+  // 0761 (S-599) rewrites system_events' checks again with the saved owner's
+  // sign-in, wider: every stored event passes them.
+  "0761_owner_sign_in_log.sql",
   "0811_visitor_providers.sql",
 ];
 

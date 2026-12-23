@@ -80,14 +80,21 @@
  * `PUT /api/system/update/automatic` `{ enabled, windowStart, windowEnd }`
  * (fresh entry, as installing).
  */
-import { issue } from "@oculus/core";
-import type { SecretKeyring } from "@oculus/db";
+import { issue, type UserId } from "@oculus/core";
+import { insertOwnerSignInEvent, type Queryable, type SecretKeyring } from "@oculus/db";
 import type { PeopleContext, RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+import {
+  objectBody,
+  onlyKeys,
+  redactedError,
+  refused,
+  type ApiLogRecord,
+  type Handler,
+} from "./staff-api.js";
 import {
   RUNNING_ROOT,
   UPDATE_BACKUP_ENV,
@@ -187,6 +194,8 @@ export interface UpdateApiOptions {
 }
 
 interface Shared {
+  /** The change log (S-599). */
+  readonly db: Queryable;
   readonly service: RecordService;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
@@ -211,6 +220,24 @@ export function decodePart(text: unknown, max: number): Buffer {
 
 export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
+
+  /**
+   * The saved owner's sign-in in both logs (S-598; S-599, D-751): who and
+   * what, never the user name or the password. A change log that can't be
+   * written never undoes what was done: the server's log has the line.
+   */
+  async function noteOwnerSignIn(
+    kind: "owner_sign_in_saved" | "owner_sign_in_used" | "owner_sign_in_forgotten",
+    userId: string,
+  ): Promise<void> {
+    log({ event: "update_event", operation: kind, code: userId });
+    try {
+      await insertOwnerSignInEvent(shared.db, { actorId: userId as UserId, kind });
+    } catch (error) {
+      log({ event: "service_error", operation: "ownerSignInLog", ...redactedError(error) });
+    }
+  }
+
   const manager = options.manager;
   const checker = options.checker;
   const github = async () => (checker === undefined ? null : await checker.state());
@@ -554,7 +581,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           useSaved,
         });
         if (!useSaved) return { ticket: asked.ticket, at: asked.at, expiresAt: asked.expiresAt };
-        log({ event: "update_event", operation: "owner_sign_in_used", code: who.userId });
+        await noteOwnerSignIn("owner_sign_in_used", who.userId);
         // Nothing more comes from the tab: start the job now where the host
         // lets it (T-125b); cron takes it within 5 minutes otherwise.
         const startedNow =
@@ -672,7 +699,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           password,
           by: who.userId,
         });
-        log({ event: "update_event", operation: "owner_sign_in_saved", code: who.userId });
+        await noteOwnerSignIn("owner_sign_in_saved", who.userId);
         return { saved: { owner: saved.owner, savedAt: saved.savedAt, mine: true, opens: true } };
       }),
     },
@@ -687,9 +714,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const read = body(request, reply, []);
         if ("refusal" in read) return read.refusal;
         const had = await (await savedModule()).forgetOwnerSignIn(gitFile());
-        if (had) {
-          log({ event: "update_event", operation: "owner_sign_in_forgotten", code: who.userId });
-        }
+        if (had) await noteOwnerSignIn("owner_sign_in_forgotten", who.userId);
         return { forgotten: true };
       }),
     },

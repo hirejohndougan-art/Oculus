@@ -954,7 +954,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sync_links: "dddd5d16e14ed062",
     sync_partial_copies: "5d6a4b347fc6f073",
     sync_resolutions: "b49a7637cbb5f0a9",
-    system_events: "b41258808372240d",
+    system_events: "55daaf15a74a36ab",
     system_manager_grant_requests: "92b72fd11638e78d",
     system_manager_grants: "67d74ccd6204b91f",
     system_manager_removals: "68f10630a30075d6",
