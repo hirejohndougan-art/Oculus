@@ -50,6 +50,7 @@ import {
   readSyncPartials,
   readSyncResolutions,
   replaceSyncConflicts,
+  syncLinkKeyContext,
   writeSyncAgreed,
   writeSyncPartials,
   type ClaimedSyncLink,
@@ -73,8 +74,6 @@ export const SYNC_FAILURES_BEFORE_EXCLUDED = 3;
 const MAX_PAGES = 200;
 /** Content asked for at once (the sync contents route's limit, S-365). */
 const CONTENT_BATCH = 100;
-/** The service's own seal context for a link (kept in step with sync-links.ts). */
-const sealContext = (org: string, id: string) => `oculus sync link ${org} ${id}`;
 
 export interface SyncRunDeps {
   readonly db: Database;
@@ -184,7 +183,7 @@ export async function runSyncLink(
   const opened = openSecret(
     deps.keyring,
     link.remoteKeyBox,
-    sealContext(link.organizationId, link.id),
+    syncLinkKeyContext(link.organizationId, link.id),
   );
   if (opened === undefined) throw new Stop("key_unreadable");
   const remoteKey = opened.toString("utf8");

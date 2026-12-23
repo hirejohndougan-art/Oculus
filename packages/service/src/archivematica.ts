@@ -98,6 +98,7 @@ import {
   transferFilePage,
   transferFilesToRemove,
   transferWorkWaiting,
+  archivematicaKeyContext,
   writeArchivematicaSettings,
   type ArchivematicaConnection,
   type ArchivematicaSettings,
@@ -454,9 +455,6 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
       return work(tx, who);
     });
 
-  const sealContext = (organizationId: string, which: "dashboard" | "storage"): string =>
-    `archivematica:${organizationId}:${which}`;
-
   /** The organization's folder in the transfer folder, made when missing; never a link. */
   async function orgFolder(dir: string, organizationId: string): Promise<string> {
     const path = join(dir, organizationId);
@@ -643,7 +641,7 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
                 sealed: sealSecret(
                   keyring,
                   Buffer.from(value, "utf8"),
-                  sealContext(who.organizationId, which),
+                  archivematicaKeyContext(who.organizationId, which),
                 ),
                 hint: keyHint(value),
               }
@@ -1216,12 +1214,12 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
             const dashboardKey = openSecret(
               options.keyring,
               c.dashboardKeySealed,
-              sealContext(t.organizationId, "dashboard"),
+              archivematicaKeyContext(t.organizationId, "dashboard"),
             );
             const storageKey = openSecret(
               options.keyring,
               c.storageKeySealed,
-              sealContext(t.organizationId, "storage"),
+              archivematicaKeyContext(t.organizationId, "storage"),
             );
             if (dashboardKey === undefined || storageKey === undefined) {
               next = { kind: "fail", code: "keys_unreadable" };

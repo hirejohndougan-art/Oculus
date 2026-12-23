@@ -35,7 +35,12 @@
  * A link of another organization or a missing one: 404.
  */
 import type { Queryable, SecretKeyring } from "@oculus/db";
-import { openSecret, readSyncLinkSecret, sealSecret } from "@oculus/db/on-demand";
+import {
+  openSecret,
+  readSyncLinkSecret,
+  sealSecret,
+  syncLinkKeyContext,
+} from "@oculus/db/on-demand";
 import type { RecordService, SyncConflictHere } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
@@ -128,7 +133,7 @@ export function syncLinkApiRoutes(shared: Shared): OculusRoute[] {
     const opened = openSecret(
       keyring,
       link.remoteKeyBox,
-      `oculus sync link ${organizationId} ${linkId}`,
+      syncLinkKeyContext(organizationId, linkId),
     );
     if (opened === undefined) return { unavailable: "key_unreadable" };
     const recordId = found.conflict.recordId;

@@ -1,7 +1,7 @@
 /**
  * What `npm run reseal-secrets` seals again besides two-step sign-in and the
- * Claude keys (S-445, D-743): secrets a system manager pasted, one row each,
- * sealed for that row. Each kind says how to read its rows, the words its
+ * Claude keys (S-445, S-496, D-743): secrets a system manager pasted, each
+ * sealed for its own row. Each kind says how to read its rows, the words its
  * seal is bound to, and where the secret is pasted again. Nothing here gives
  * or prints a secret; an unreadable one is named by its label only.
  *
@@ -9,10 +9,12 @@
  * start-up never loads it (S-188).
  */
 import type { OrganizationId } from "@oculus/core";
+import { archivematicaKeyContext } from "./archivematica.js";
 import type { Queryable } from "./client.js";
 import { openSecret, sealSecret, sealedUnderOldKey, type SecretKeyring } from "./secret-key.js";
 import { providerSecretContext } from "./sign-in-providers.js";
 import { sql, type Sql } from "./sql.js";
+import { syncLinkKeyContext } from "./sync-links.js";
 import { visitorProviderSecretContext, type VisitorProvider } from "./visitor-providers.js";
 
 /** One stored secret: its seal, what the seal is bound to, its name for a person. */
@@ -29,8 +31,8 @@ interface SealedKind {
   /** "single sign-on secret" and its plural. */
   readonly one: string;
   readonly many: string;
-  /** Where a system manager pastes one again. */
-  readonly pastedAt: string;
+  /** What a system manager does about one no given key opens. */
+  readonly remedy: string;
   readonly read: (db: Queryable) => Promise<SealedRow[]>;
 }
 
@@ -45,7 +47,7 @@ const KINDS: readonly SealedKind[] = [
     table: "sign_in_providers",
     one: "single sign-on secret",
     many: "single sign-on secrets",
-    pastedAt: "Settings › Sign-in rules",
+    remedy: "pastes it again in Settings › Sign-in rules",
     read: async (db) =>
       (
         await db.rows<{ id: string; label: string; sealed: Buffer }>(sql`
@@ -64,7 +66,7 @@ const KINDS: readonly SealedKind[] = [
     table: "visitor_providers",
     one: "visitors' sign-in secret",
     many: "visitors' sign-in secrets",
-    pastedAt: "Site settings › Google and Microsoft accounts",
+    remedy: "pastes it again in Site settings › Google and Microsoft accounts",
     read: async (db) =>
       (
         await db.rows<{
@@ -87,13 +89,73 @@ const KINDS: readonly SealedKind[] = [
             AND client_secret_sealed = ${r.sealed}`,
       })),
   },
+  {
+    // The other install's key, for a sync (S-496).
+    table: "sync_links",
+    one: "sync link's key",
+    many: "sync links' keys",
+    remedy: "removes the link and makes it again with a new key from the other Oculus",
+    read: async (db) =>
+      (
+        await db.rows<{ organization_id: string; id: string; name: string; sealed: Buffer }>(sql`
+          SELECT organization_id::text AS organization_id, id::text AS id, name,
+                 remote_key_box AS sealed
+          FROM public.sync_links ORDER BY name, organization_id, id`)
+      ).map((r) => ({
+        sealed: r.sealed,
+        context: syncLinkKeyContext(r.organization_id, r.id),
+        name: r.name,
+        replace: (box) => sql`
+          UPDATE public.sync_links SET remote_key_box = ${box}
+          WHERE organization_id = ${r.organization_id}::uuid AND id = ${r.id}::uuid
+            AND remote_key_box = ${r.sealed}`,
+      })),
+  },
+  {
+    table: "archivematica_settings",
+    one: "Archivematica key",
+    many: "Archivematica keys",
+    remedy: "pastes it again in the Archivematica settings",
+    read: async (db) =>
+      (
+        await db.rows<{
+          organization_id: string;
+          organization: string;
+          dashboard: Buffer;
+          storage: Buffer;
+        }>(sql`
+          SELECT s.organization_id::text AS organization_id, o.name AS organization,
+                 s.dashboard_key_sealed AS dashboard, s.storage_key_sealed AS storage
+          FROM public.archivematica_settings s JOIN public.organizations o ON o.id = s.organization_id
+          ORDER BY o.name, s.organization_id`)
+      ).flatMap((r) => [
+        {
+          sealed: r.dashboard,
+          context: archivematicaKeyContext(r.organization_id, "dashboard"),
+          name: `the dashboard's (${r.organization})`,
+          replace: (box: Buffer) => sql`
+            UPDATE public.archivematica_settings SET dashboard_key_sealed = ${box}
+            WHERE organization_id = ${r.organization_id}::uuid
+              AND dashboard_key_sealed = ${r.dashboard}`,
+        },
+        {
+          sealed: r.storage,
+          context: archivematicaKeyContext(r.organization_id, "storage"),
+          name: `the storage service's (${r.organization})`,
+          replace: (box: Buffer) => sql`
+            UPDATE public.archivematica_settings SET storage_key_sealed = ${box}
+            WHERE organization_id = ${r.organization_id}::uuid
+              AND storage_key_sealed = ${r.storage}`,
+        },
+      ]),
+  },
 ];
 
 /** What one kind came to. */
 export interface ResealedKind {
   readonly one: string;
   readonly many: string;
-  readonly pastedAt: string;
+  readonly remedy: string;
   /** Moved to the current key. */
   readonly resealed: number;
   /** Still under an old key a given key opens, after the last pass. */
@@ -108,7 +170,7 @@ async function resealKind(
   kind: SealedKind,
   passes: number,
 ): Promise<ResealedKind> {
-  const { one, many, pastedAt } = kind;
+  const { one, many, remedy } = kind;
   const [table] = await db.rows<{ present: boolean }>(
     sql`SELECT to_regclass(${`public.${kind.table}`}) IS NOT NULL AS present`,
   );
@@ -143,7 +205,7 @@ async function resealKind(
   return Object.freeze({
     one,
     many,
-    pastedAt,
+    remedy,
     resealed,
     underOldKey,
     unopenable: Object.freeze(unopenable),
