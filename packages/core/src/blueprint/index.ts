@@ -4,6 +4,7 @@
  */
 export { elementBlocks, pictureBlock, type ElementBlock } from "./blocks.js";
 export { convertLayout, type ConvertTheme } from "./convert.js";
+export { presetElements, type PresetElements, type PresetNode } from "./presets.js";
 export {
   DEVICE_QUERIES,
   blueprintCss,

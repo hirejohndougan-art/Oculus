@@ -1620,6 +1620,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "audit.cultural_protocol.protocol_changed": "Changed the cultural protocol “{name}” on {site}",
   "audit.cultural_protocol.protocol_removed": "Removed the cultural protocol “{name}” from {site}",
   "audit.cultural_protocol.record_set": "Put {record} under the cultural protocol “{name}”",
+  "audit.owner_sign_in_saved": "Saved the database owner's sign-in on the server, for updates",
+  "audit.owner_sign_in_used":
+    "Asked for a database update that uses the saved database owner's sign-in",
+  "audit.owner_sign_in_forgotten": "Forgot the saved database owner's sign-in",
+  "audit.owner_sign_in_forgotten_automatic":
+    "Forgot the saved database owner's sign-in, since the database refused it",
   "audit.record_labels.set":
     "Set the TK and BC Labels on {record}: {count, plural, one {# Label or Notice} other {# Labels and Notices}} now",
   "audit.record_labels.cleared": "Took every TK and BC Label and Notice off {record}",
@@ -1680,6 +1686,34 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "omeka_import.read.start": "Read the Omeka site",
   "omeka_import.read.resume": "Carry on reading",
   "omeka_import.read.again": "Read it again",
+  "omeka_import.upload.title": "Or upload an offline export",
+  "omeka_import.upload.lead":
+    "For a host that blocks the Omeka API: a ZIP file of a snapshot folder (snapshot.json, the page folders and files), at most 16 GB. Oculus checks all of it before using any of it.",
+  "omeka_import.upload.choose": "Choose a ZIP file",
+  "omeka_import.upload.none": "No file chosen.",
+  "omeka_import.upload.chosen": "Chosen: {name}",
+  "omeka_import.upload.replace": "Use it in place of what was read before",
+  "omeka_import.upload.start": "Upload the export",
+  "omeka_import.upload.sending": "Sending… {percent}%",
+  "omeka_import.upload.stopped": "Stopped. Nothing of it was kept.",
+  "omeka_import.upload.not_zip":
+    "The file isn't a ZIP file Oculus can read, or it is damaged. Make it again.",
+  "omeka_import.upload.unsupported_zip":
+    "The ZIP file is protected with a password, split in parts or packed in an unusual way. Make an ordinary ZIP file.",
+  "omeka_import.upload.unsafe_zip":
+    "The ZIP file holds links or names that lead out of its folder, so none of it was used.",
+  "omeka_import.upload.too_many_files": "The ZIP file holds more files than one import can take.",
+  "omeka_import.upload.too_large": "The export is larger than Oculus takes.",
+  "omeka_import.upload.not_a_snapshot":
+    "The ZIP file has no snapshot.json Oculus can read. Zip the whole snapshot folder.",
+  "omeka_import.upload.unexpected_file":
+    "The ZIP file holds files that aren't part of a snapshot. Zip only the snapshot folder.",
+  "omeka_import.upload.incomplete":
+    "Something the export lists is missing from the ZIP file, or isn't what the list says. Zip the whole folder again.",
+  "omeka_import.upload.disk_full": "The server hasn't enough free disk space for the export.",
+  "omeka_import.upload.not_whole": "The file didn't arrive whole. Try again.",
+  "omeka_import.upload.exists":
+    "There is a snapshot already. Tick the box to use this export in its place.",
   "omeka_import.snapshot.none": "Nothing has been read yet.",
   "omeka_import.snapshot.from": "Read from {source}",
   "omeka_import.snapshot.finished": "Finished {when}.",
@@ -1690,6 +1724,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "{count, plural, one {# thing couldn't be read} other {# things couldn't be read}} (such as a file Omeka lost); the report lists them.",
   "omeka_import.job.read": "Reading the Omeka site",
   "omeka_import.job.import": "Importing",
+  "omeka_import.job.upload": "Taking in the offline export",
+  "omeka_import.job.receiving": "receiving the file",
   "omeka_import.job.progress": "{done, number} of {total, number}",
   "omeka_import.job.steps": "{done, number} steps so far",
   "omeka_import.job.stop": "Stop",

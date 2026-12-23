@@ -6,6 +6,43 @@ import { EditorProblem, blueprintHost } from "./host";
 import { Pictures } from "./pictures";
 import { EditedSite } from "./site";
 
+const widget = (name: string, settings: object) => ({
+  id: "ownwidget",
+  kind: "widget",
+  widget: name,
+  settings,
+});
+/** What a site offers from its packs (S-520), and one it doesn't. */
+const PACKS = [
+  {
+    key: "visitor-basics",
+    name: "Visitor basics",
+    offered: true,
+    presets: [
+      {
+        key: "plan",
+        name: "Plan a visit",
+        description: "A button.",
+        kind: "widget",
+        node: widget("button", { label: "Plan your visit", link: { type: "home" } }),
+      },
+      {
+        key: "front",
+        name: "The front door",
+        kind: "widget",
+        node: widget("image", { recordId: "", description: "A placeholder" }),
+      },
+      {
+        key: "film",
+        name: "A film",
+        kind: "widget",
+        node: widget("video", { provider: "vimeo", videoId: "", title: "A film" }),
+      },
+    ],
+  },
+  { key: "schools", name: "School visits", offered: false, presets: [] },
+];
+
 /** A server that keeps the design draft as Oculus does: versions, If-Match and `only`. */
 function server() {
   const blank = (id: string, title: string): SitePage => ({
@@ -38,6 +75,7 @@ function server() {
     if (path.endsWith("/design") && init.method === "GET")
       return json({ draft: { theme: null, pages: state.draft } });
     if (path.endsWith("/s/pages")) return json(state.live);
+    if (path.endsWith("/s/packs")) return json({ packs: PACKS });
     if (path.endsWith("/header-footer") && init.method === "GET")
       return json({ headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 });
     if (path.endsWith("/design/pages")) {
@@ -288,5 +326,52 @@ describe("drawing for the canvas", () => {
     expect((await problem(host.fetch({ path: "/bpb/v1/kit", method: "POST" }))).code).toBe(
       "not_here",
     );
+  });
+});
+
+describe("the packs a site offers (S-520)", () => {
+  let state: ReturnType<typeof server>;
+  beforeEach(() => {
+    state = server();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("come as presets under their pack, saying what is left to choose", async () => {
+    const { host } = await opened();
+    const presets = (await host.fetch({ path: "/bpb/v1/library/blocks" })) as {
+      id: string;
+      category: string;
+      note: string;
+      elements: readonly object[];
+    }[];
+    // The film needs a video nobody could choose here.
+    expect(presets.map((p) => [p.id, p.category, p.note])).toEqual([
+      [
+        "visitor-basics/plan",
+        "Visitor basics",
+        "A button. Its link goes to the home page until you change it.",
+      ],
+      ["visitor-basics/front", "Visitor basics", "Choose its picture after inserting it."],
+    ]);
+
+    // Inserted, each saves with the page as an ordinary part of it.
+    await host.fetch({
+      path: "/bpb/v1/save",
+      method: "POST",
+      data: {
+        post_id: "a",
+        title: "A",
+        elements: presets.flatMap((p) => p.elements),
+        target: "draft",
+      },
+    });
+    const saved = JSON.stringify(state.draft?.pages.pages[0]?.blueprint);
+    expect(saved).toContain("Plan your visit");
+    expect(saved).toContain('"link":{"type":"home"}');
+    expect(saved).toContain('"widgetType":"image"');
+    expect(saved).not.toContain('"recordId":""');
+    expect(saved).not.toContain("visitor-basics");
   });
 });

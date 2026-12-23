@@ -128,6 +128,9 @@ export async function runCgiCron(
         hostCheckFirstAfterMs: 10,
         // A scheduled backup when one is due (T-130a).
         backupFirstAfterMs: 10,
+        // Whether the update job has stopped (T-127): one look a run; the
+        // default first look, half an hour in, never comes in a run this short.
+        updateJobNoticeFirstAfterMs: 10,
       },
       ...(paths === undefined
         ? {}

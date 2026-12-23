@@ -334,10 +334,18 @@ describe("loans over the staff API (T-076a)", () => {
         }),
       );
       replies.push(
+        await send(`/api/loans/${id}/extensions`, {
+          as: "cataloger",
+          method: "POST",
+          headers: { "if-match": '"v1"' },
+          body: { extension: { endOn: "2999-03-31", agreedOn: "2026-10-20" } },
+        }),
+      );
+      replies.push(
         await send(`/api/loans/${id}/items/${ids.print ?? ""}/accessions`, { as: "cataloger" }),
       );
     }
-    expect(replies).toHaveLength(24);
+    expect(replies).toHaveLength(28);
     for (const r of replies) {
       expect(r.status).toBe(404);
       expect(r.json).toEqual(replies[0]?.json);
@@ -400,6 +408,40 @@ describe("renewing a loan and keeping an item over the staff API (T-076b2b)", ()
       as: "root",
     });
     expect(other.status).toBe(404);
+  });
+});
+
+describe("extending a loan out over the staff API (T-076b3)", () => {
+  it("gives it a later end from the version read, for someone who may change it", async () => {
+    const made = await send("/api/loans", {
+      as: "cataloger",
+      method: "POST",
+      body: {
+        loan: loanIn("LO-2026-050", ids.print ?? "", { direction: "out" }),
+      },
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    const id = (made.json.loan as { id: string }).id;
+    const post = (as: string, over: Parameters<typeof send>[1] = {}) =>
+      send(`/api/loans/${id}/extensions`, {
+        as,
+        method: "POST",
+        headers: { "if-match": '"v1"' },
+        body: { extension: { endOn: "2999-03-31", agreedOn: "2026-10-20" } },
+        ...over,
+      });
+    expect((await post("cataloger", { headers: {} })).status).toBe(428);
+    expect((await post("cataloger", { headers: { "if-match": '"v2"' } })).status).toBe(412);
+    expect((await post("cataloger", { csrf: false })).status).toBe(403);
+    expect((await post("reader")).status).toBe(403);
+    expect((await post("donor")).status).toBe(403);
+    expect((await post("cataloger", { body: { endOn: "2999-03-31" } })).status).toBe(422);
+    const done = await post("cataloger");
+    expect(done.status, JSON.stringify(done.json)).toBe(201);
+    expect(done.headers.etag).toBe('"v2"');
+    expect((done.json.loan as { loan: { endOn: string } }).loan.endOn).toBe("2999-03-31");
+    // Nothing was away, so nothing moved.
+    expect(done.json.moves).toEqual([]);
   });
 });
 

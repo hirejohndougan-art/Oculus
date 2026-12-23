@@ -446,8 +446,15 @@ export {
   type StoredAdvancedDesign,
 } from "./site-advanced-design.js";
 // Installed widget and section packs (T-123b, D-283, D-518).
-export { listPacks, readPack, writePack } from "./packs.js";
-export type { StoredPack } from "./packs.js";
+export {
+  deletePack,
+  listPacks,
+  listSitePacks,
+  readPack,
+  writePack,
+  writeSitePacks,
+} from "./packs.js";
+export type { StoredPack, StoredSitePack } from "./packs.js";
 export type { PolicyReminderBatch, StoredTreatment, StoredValuation } from "./treatments.js";
 // Syncs with other installs (T-162c3, D-488).
 export {
@@ -462,6 +469,7 @@ export {
   listSyncFailures,
   readSyncLinkSecret,
   readSyncResolutions,
+  readSyncReviews,
   retrySyncFailure,
   deleteSyncLink,
   finishSyncRun,
@@ -477,10 +485,12 @@ export {
   readSyncPartials,
   readSyncRecordFiles,
   readSyncRecordTerms,
+  syncLinkKeyContext,
   replaceSyncConflicts,
   updateSyncLink,
   writeSyncAgreed,
   writeSyncPartials,
+  writeSyncReviews,
 } from "./sync-links.js";
 export type {
   ClaimedSyncLink,
@@ -490,6 +500,7 @@ export type {
   SyncLinkRow,
   SyncPartialCopy,
   SyncResolution,
+  SyncReview,
   SyncTerm,
 } from "./sync-links.js";
 // A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.
@@ -886,16 +897,25 @@ export {
   MAX_SIGN_IN_PROVIDERS,
   PROVIDER_SIGN_IN_FAILED,
   PROVIDER_SIGN_IN_SECONDS,
+  PROVIDER_STARTS_PER_MINUTE,
   beginProviderSession,
+  confirmWithProvider,
   deleteSignInProvider,
   enabledSignInProviders,
+  forgetProviderDocuments,
+  listProviderAccounts,
+  keepProviderKeys,
+  keepProviderMetadata,
+  readProviderDocuments,
   listSignInProviders,
   openSignInProvider,
   pkceChallenge,
   providerSecretHint,
+  providerToConfirmWith,
   readSignInProvider,
   startProviderSignIn,
   takeProviderSignIn,
+  untieProviderAccount,
   writeSignInProvider,
 } from "./sign-in-providers.js";
 export {
@@ -1006,8 +1026,11 @@ export {
 export {
   TRANSFER_FILE_PAGE,
   TRANSFER_LEASE_SECONDS,
+  archivematicaKeyContext,
   archivematicaLinksOf,
   askForTransfer,
+  earlierSends,
+  organizationsWithArchivematica,
   claimTransfer,
   clearSendTried,
   commitTransferStep,
@@ -1037,6 +1060,7 @@ export {
 } from "./archivematica.js";
 export type {
   ArchivematicaConnection,
+  EarlierSend,
   ArchivematicaEventKind,
   ArchivematicaLink,
   ArchivematicaSettings,

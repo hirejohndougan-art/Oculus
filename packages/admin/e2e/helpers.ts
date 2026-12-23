@@ -14,6 +14,7 @@ import {
   newSiteId,
   totpAt,
   type OrganizationId,
+  type SiteId,
   type UserId,
 } from "@oculus/core";
 import {
@@ -177,9 +178,28 @@ export function saveRootRecoveryCodes(codes: readonly string[]): void {
   writeFileSync(rootCodesFile(), JSON.stringify(codes));
 }
 
+/** The first admin's authenticator key, for when the ten recovery codes are used up. */
+export function saveRootKey(key: string): void {
+  writeFileSync(`${rootCodesFile()}.key`, key);
+}
+
+/** A code from the first admin's authenticator; each code is taken once, so the next one is waited for. */
+async function rootAuthenticatorCode(): Promise<string> {
+  const file = `${rootCodesFile()}.key`;
+  const secret = decodeBase32(readFileSync(file, "utf8").replace(/\s+/g, ""));
+  if (secret === undefined) throw new Error("the first admin's key isn't base32");
+  const used = `${file}.used`;
+  const last = existsSync(used) ? Number(readFileSync(used, "utf8")) : -1;
+  const step = () => Math.floor(Date.now() / 30_000);
+  while (step() <= last) await new Promise((resolve) => setTimeout(resolve, 500));
+  writeFileSync(used, String(step()));
+  return totpAt(secret, Math.floor(Date.now() / 1000));
+}
+
 /**
  * Signs in the first admin: with a saved recovery code if its two-step
- * sign-in is set up already, else by setting it up. Chooses the
+ * sign-in is set up already (its authenticator once those are used up), else
+ * by setting it up. Chooses the
  * organization when asked (a system manager with no membership).
  */
 export async function signInRoot(page: Page): Promise<void> {
@@ -187,7 +207,7 @@ export async function signInRoot(page: Page): Promise<void> {
   const file = rootCodesFile();
   const codes = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as string[]) : [];
   const code = codes.shift();
-  if (code === undefined) {
+  if (code === undefined && !existsSync(`${file}.key`)) {
     await signInAndSetUp(page, rootEmail, password, false, organizationName);
     return;
   }
@@ -197,8 +217,12 @@ export async function signInRoot(page: Page): Promise<void> {
   await page.getByLabel("Email").fill(rootEmail);
   await page.getByLabel("Password").fill(password);
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Use a recovery code instead" }).click();
-  await page.getByLabel("Recovery code").fill(code);
+  if (code === undefined) {
+    await page.getByLabel("6-digit code").fill(await rootAuthenticatorCode());
+  } else {
+    await page.getByRole("button", { name: "Use a recovery code instead" }).click();
+    await page.getByLabel("Recovery code").fill(code);
+  }
   await page.getByRole("button", { name: "Continue" }).click();
   const choice = page.getByRole("radio", { name: organizationName });
   await choice.waitFor();
@@ -341,6 +365,102 @@ export async function openSidebarGroup(
     await page.keyboard.press("Enter");
   }
   await expect(heading).toHaveAttribute("aria-expanded", "true");
+}
+
+/**
+ * A new member of the seed's organization with roles on its site, made
+ * straight in the throwaway database as its owner, for a test that needs its
+ * own person: the seed's have one two-step set-up each, and the system
+ * manager's ten recovery codes are shared by every spec that signs in as them.
+ */
+export async function makeMember(input: {
+  readonly email: string;
+  readonly displayName: string;
+  readonly roles: readonly ("read_only" | "cataloger" | "donor_relations")[];
+}): Promise<void> {
+  const { databaseUrl, rootEmail, password, siteName } = seed();
+  const db = openDatabase(databaseUrl, { max: 2 });
+  const must = <T>(result: { ok: true; value: T } | { ok: false; issues: unknown }): T => {
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    return result.value;
+  };
+  try {
+    const [place] = await db.rows<{
+      organization_id: OrganizationId;
+      site_id: SiteId;
+      root: UserId;
+    }>(sql`
+      SELECT s.organization_id::text AS organization_id, s.id::text AS site_id, u.id::text AS root
+      FROM public.sites s, public.users u
+      WHERE u.email = ${rootEmail} AND s.name = ${siteName} LIMIT 1`);
+    if (place === undefined) throw new Error("the seed has no site or system manager");
+    const box: { token: string }[] = [];
+    must(
+      await createInvitation(
+        db,
+        { organizationId: place.organization_id, email: input.email, invitedBy: place.root },
+        (message) => {
+          box.push(message);
+          return Promise.resolve();
+        },
+      ),
+    );
+    const userId = must(
+      await acceptInvitation(db, {
+        token: box[0]?.token ?? "",
+        organizationId: place.organization_id,
+        email: input.email,
+        displayName: input.displayName,
+        password,
+      }),
+    ).userId;
+    for (const role of input.roles) {
+      must(
+        await insertRoleAssignment(db, {
+          id: crypto.randomUUID(),
+          organizationId: place.organization_id,
+          userId,
+          role,
+          siteId: place.site_id,
+          scope: null,
+          grantedBy: place.root,
+        }),
+      );
+    }
+  } finally {
+    await db.close();
+  }
+}
+
+/** Asks the staff API as the signed-in page does; throws on a refusal. */
+export async function ask(
+  page: Page,
+  siteId: string,
+  method: string,
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+): Promise<Record<string, unknown>> {
+  const answer = await page.evaluate(
+    async ({ siteId, method, path, body, headers }) => {
+      const me = (await (await fetch("/api/me")).json()) as { csrfToken: string };
+      const file = typeof body === "string";
+      const got = await fetch(path, {
+        method,
+        headers: {
+          "content-type": file ? "application/octet-stream" : "application/json",
+          "x-oculus-csrf": me.csrfToken,
+          "x-oculus-site": siteId,
+          ...headers,
+        },
+        body: file ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : JSON.stringify(body),
+      });
+      return { status: got.status, text: await got.text() };
+    },
+    { siteId, method, path, body, headers },
+  );
+  expect(answer.status, `${method} ${path}: ${answer.text.slice(0, 500)}`).toBeLessThan(300);
+  return answer.text === "" ? {} : (JSON.parse(answer.text) as Record<string, unknown>);
 }
 
 /** An invented PNG (a gradient) of a size, made here with zlib. */

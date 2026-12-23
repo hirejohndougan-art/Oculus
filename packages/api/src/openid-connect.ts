@@ -54,6 +54,7 @@ export type ProviderFailure =
   | "token_audience"
   | "token_expired"
   | "token_nonce"
+  | "token_not_fresh"
   | "token_subject"
   | "token_tenant"
   | "email_missing"
@@ -174,6 +175,18 @@ export async function discoverProvider(
   };
 }
 
+/** Metadata kept in the database (S-443), checked again as it is read; `undefined` if it won't do. */
+export function keptMetadata(value: unknown, issuer: string): ProviderMetadata | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const kept = value as Record<string, unknown>;
+  const { authorizationEndpoint, tokenEndpoint, jwksUri, secretInForm } = kept;
+  if (kept.issuer !== issuer || typeof secretInForm !== "boolean") return undefined;
+  if (!httpsUrl(authorizationEndpoint) || !httpsUrl(tokenEndpoint) || !httpsUrl(jwksUri)) {
+    return undefined;
+  }
+  return Object.freeze({ issuer, authorizationEndpoint, tokenEndpoint, jwksUri, secretInForm });
+}
+
 /** The address the browser is sent to (Core §3.1.2.1). */
 export function authorizationUrl(
   metadata: ProviderMetadata,
@@ -183,6 +196,8 @@ export function authorizationUrl(
     readonly state: string;
     readonly nonce: string;
     readonly codeChallenge: string;
+    /** Confirming it's them (S-442): the provider must ask for its sign-in again. */
+    readonly fresh?: true;
   },
 ): string {
   const url = new URL(metadata.authorizationEndpoint);
@@ -194,8 +209,20 @@ export function authorizationUrl(
   url.searchParams.set("nonce", input.nonce);
   url.searchParams.set("code_challenge", input.codeChallenge);
   url.searchParams.set("code_challenge_method", "S256");
-  // Always ask the provider again which account (a shared computer).
-  url.searchParams.set("prompt", "select_account");
+  if (input.fresh === true) {
+    // Core §3.1.2.1 and §5.5.1: sign in again now, and say when that was.
+    // A provider that leaves `auth_time` out can't be used for this. Google's
+    // `prompt` may not take `login`, so there only `max_age` asks.
+    url.searchParams.set("prompt", metadata.issuer === GOOGLE_ISSUER ? "select_account" : "login");
+    url.searchParams.set("max_age", "0");
+    url.searchParams.set(
+      "claims",
+      JSON.stringify({ id_token: { auth_time: { essential: true } } }),
+    );
+  } else {
+    // Always ask the provider again which account (a shared computer).
+    url.searchParams.set("prompt", "select_account");
+  }
   return url.toString();
 }
 
@@ -313,6 +340,11 @@ export function verifyIdToken(
     readonly emailDomains?: readonly string[];
     /** Any Google account, personal ones too (visitors, S-655): `hd` isn't asked for. */
     readonly anyGoogleAccount?: true;
+    /**
+     * Seconds since 1970 after which the person must have signed in at the
+     * provider, by its `auth_time` (S-442); without that claim it is refused.
+     */
+    readonly signedInSince?: number;
     /** Seconds since 1970 (tests). */
     readonly now?: number;
   },
@@ -383,6 +415,14 @@ export function verifyIdToken(
     return fail("token_expired");
   }
   if (claims.nonce !== expected.nonce) return fail("token_nonce");
+  if (
+    expected.signedInSince !== undefined &&
+    (typeof claims.auth_time !== "number" ||
+      claims.auth_time + LEEWAY_SECONDS < expected.signedInSince ||
+      claims.auth_time - LEEWAY_SECONDS > now)
+  ) {
+    return fail("token_not_fresh");
+  }
   const subject = claims.sub;
   if (typeof subject !== "string" || !/^[!-~]{1,255}$/.test(subject)) return fail("token_subject");
   // Microsoft Entra ID: the tenant of the issuer, and no guest from another

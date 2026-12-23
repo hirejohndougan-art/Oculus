@@ -423,6 +423,7 @@ export const BOOK_IMPORT_ROUTES = Object.freeze([
 export const OMEKA_IMPORT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/omeka-import" },
   { method: "POST", path: "/api/omeka-import/read" },
+  { method: "POST", path: "/api/omeka-import/upload", upload: { maxBytes: 16 * 2 ** 30 } },
   { method: "GET", path: "/api/omeka-import/mapping" },
   { method: "PUT", path: "/api/omeka-import/mapping" },
   { method: "POST", path: "/api/omeka-import/dry-run" },
@@ -4028,7 +4029,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         })),
     ...(options.updates === undefined
       ? []
-      : updateApiRoutes(options.updates, { service, log, signedIn })),
+      : updateApiRoutes(options.updates, { db, service, log, signedIn })),
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
     // Scheduled backups (T-130, D-284): system managers only.
@@ -4220,6 +4221,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         omekaDir: options.omekaImport?.dir,
         folderProblem: options.omekaImport?.problem,
         ...(options.holdImport === undefined ? {} : { hold: options.holdImport }),
+        watchSession,
         ...(options.files === undefined ? {} : { files: options.files }),
         ...(options.omekaImport?.read === undefined ? {} : { read: options.omekaImport.read }),
       }),
@@ -5387,19 +5389,32 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const transport = await import("./archivematica-transport.js");
         const env = options.archivematica?.env ?? {};
-        const folder = transport.archivematicaFolder(env);
+        const folder = transport.archivematicaFolderFor(env, context.organizationId);
         const settings = await service.archivematicaSettings(
           context,
           folder !== undefined && "dir" in folder,
+          transport.hasOwnArchivematicaFolder(env),
         );
         if (!settings.ok) return answer(settings, reply, () => ({}));
+        const before = await service.listBagsSentBefore(context);
+        if (!before.ok) return answer(before, reply, () => ({}));
         const transfers = await service.listArchivematicaTransfers(context);
         return answer(transfers, reply, (list) => ({
           settings: settings.value,
           hosts: transport.archivematicaHosts(env),
           privateAllowed: (env[transport.ARCHIVEMATICA_PRIVATE_ENV] ?? "").trim() === "on",
           folderProblem:
-            folder === undefined ? "folder_not_set" : "problem" in folder ? folder.problem : null,
+            folder === undefined
+              ? "folder_not_set"
+              : "problem" in folder
+                ? folder.problem
+                : settings.value.folderShared
+                  ? "folder_shared"
+                  : null,
+          // For the operator's setting of a folder of its own (S-540).
+          organizationId: context.organizationId,
+          ownFolder: folder?.own === true,
+          sentBefore: before.value,
           transfers: list,
         }));
       }),
@@ -5474,7 +5489,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/system/preservation/archivematica/transfers",
       handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["bagId"], reply);
+        const extra = onlyKeys(body, ["bagId", "again"], reply);
         if (extra) return extra;
         const may = await service.listArchivematicaTransfers(context);
         if (!may.ok) return answer(may, reply, () => ({}));
@@ -5483,11 +5498,18 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const userId = context.actor.startsWith("user:") ? context.actor.slice(5) : "";
         const twoStep = isUserId(userId) && (await hasActiveSecondFactor(db, userId));
         const transport = await import("./archivematica-transport.js");
-        const folder = transport.archivematicaFolder(options.archivematica?.env ?? {});
+        const env = options.archivematica?.env ?? {};
+        const folder = transport.archivematicaFolderFor(env, context.organizationId);
         if (folder === undefined || !("dir" in folder)) {
           throw new Refusal(409, "archivematica_unavailable");
         }
-        const result = await service.sendBagToArchivematica(context, body.bagId, twoStep);
+        if (body.again !== undefined && typeof body.again !== "boolean") {
+          throw new Refusal(400, "bad_body");
+        }
+        const result = await service.sendBagToArchivematica(context, body.bagId, twoStep, {
+          again: body.again === true,
+          ownFolder: transport.hasOwnArchivematicaFolder(env),
+        });
         if (!result.ok) {
           if (result.issues.some((i) => i.code === "unknown_bag"))
             throw new Refusal(404, "not_found");
@@ -5499,6 +5521,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             "bag_not_ready",
             "archivematica_off",
             "full_bags_off",
+            // Another organization's Archivematica reads the same folder, or
+            // the bag was sent before and `again` wasn't said (S-540).
+            "folder_shared",
+            "already_sent",
           ]) {
             if (result.issues.some((i) => i.code === code)) throw new Refusal(409, code);
           }

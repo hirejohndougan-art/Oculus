@@ -186,4 +186,62 @@ describe("the Sync conflicts settings", () => {
     );
     expect(screen.getByText(/only pulls from/)).toBeTruthy();
   });
+
+  it("shows copies waiting for review, and that a rejected version can't be kept", async () => {
+    const held = { ...conflict(null), rejected: "here" };
+    fakeServer({
+      "GET /api/me": [200, admin],
+      "GET /api/system/sync-links": [
+        200,
+        { links: [{ id: LINK, name: OTHER, conflicts: 1 }], hostsAllowed: [] },
+      ],
+      [`GET /api/system/sync-links/${LINK}/conflicts`]: [
+        200,
+        {
+          linkId: LINK,
+          name: OTHER,
+          direction: "both",
+          conflicts: [held],
+          failures: [],
+          reviews: [
+            {
+              recordId: FAILING,
+              title: "An invented sextant",
+              side: "there",
+              state: "waiting",
+              firstAt: "2026-12-23T09:30:00.000Z",
+            },
+          ],
+        },
+      ],
+      [`GET /api/system/sync-links/${LINK}/conflicts/${RECORD}`]: [
+        200,
+        {
+          conflict: held,
+          here: { deleted: false, content: { title: "Here" } },
+          there: { deleted: false, content: { title: "There" } },
+          differences: ["title"],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sync-conflicts");
+    expect(
+      await screen.findByText(`${OTHER}'s version was rejected in review here: needs your choice`),
+    ).toBeTruthy();
+    expect(screen.getByText("An invented sextant")).toBeTruthy();
+    expect(screen.getByText("2026-12-23 09:30")).toBeTruthy();
+    expect(screen.getByText(new RegExp("review queue. It is saved there once"))).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Compare the versions of An invented brass compass" }),
+    );
+    const theirs = await screen.findByRole<HTMLButtonElement>("button", {
+      name: `Keep ${OTHER}'s version`,
+    });
+    expect(theirs.disabled).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Keep this install's version" })
+        .disabled,
+    ).toBe(false);
+  });
 });
