@@ -189,6 +189,8 @@ import {
   readPublicHiddenAssets,
   listSitemapRecords,
   listSitemapDays,
+  countSitemapRecords,
+  type SitemapRange,
   MAX_HIDDEN_ASSET_IDS,
   readPublicRecordFiles,
   readPublicRecordsFiles,
@@ -288,7 +290,12 @@ import { SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { multipartBoundary } from "./body.js";
 import { Refusal } from "./errors.js";
-import { fileReply, sitemapXmlReply, SITEMAP_PROLOGUE } from "./file-replies.js";
+import {
+  fileReply,
+  sitemapXmlReply,
+  SITEMAP_INDEX_PROLOGUE,
+  SITEMAP_PROLOGUE,
+} from "./file-replies.js";
 import {
   artifactIconHtml,
   html,
@@ -950,6 +957,8 @@ export function sitemapXml(
   origin: string,
   pages: readonly { readonly address: string; readonly day?: string | undefined }[],
   records: readonly { readonly id: string; readonly day?: string | null | undefined }[],
+  /** A later part of a big site's (S-440c): its records only, the home page is in the first. */
+  recordsOnly = false,
 ): string {
   const seen = new Set<string>();
   const pageUrls = pages
@@ -957,7 +966,7 @@ export function sitemapXml(
     .sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0))
     .map((p) => ({ loc: `${origin}${p.address}`, day: p.day }));
   const urls = [
-    { loc: `${origin}/`, day: undefined as string | null | undefined },
+    ...(recordsOnly ? [] : [{ loc: `${origin}/`, day: undefined as string | null | undefined }]),
     ...pageUrls,
     ...records
       .filter((r) => isRecordId(r.id))
@@ -969,6 +978,49 @@ export function sitemapXml(
       : `<url><loc>${xmlText(loc)}</loc></url>`,
   );
   return `${SITEMAP_PROLOGUE}\n${body.join("\n")}${body.length === 0 ? "" : "\n"}</urlset>\n`;
+}
+
+const sumOf = (counts: ReadonlyMap<string, number>): number =>
+  [...counts.values()].reduce((sum, n) => sum + n, 0);
+
+/** What one part of a big site's sitemap aims to hold: small enough for the web server to keep (4 MB). */
+export const SITEMAP_PART_URLS = 20_000;
+
+/**
+ * The parts a big site's records are listed in (S-440c), from how many
+ * start with each three characters: neighbouring groups gathered until a
+ * part would pass `most`. Together they are every ID there can be, so a
+ * record published since is in one of them, and in one only.
+ */
+export function sitemapParts(
+  counts: ReadonlyMap<string, number>,
+  most: number,
+): readonly SitemapRange[] {
+  const parts: { from: string; to: string }[] = [];
+  let held = 0;
+  for (let n = 0; n < 4096; n++) {
+    const start = n.toString(16).padStart(3, "0");
+    const more = counts.get(start) ?? 0;
+    const last = parts.at(-1);
+    if (last === undefined || (held > 0 && more > 0 && held + more > most)) {
+      parts.push({ from: start, to: start });
+      held = more;
+    } else {
+      last.to = start;
+      held += more;
+    }
+  }
+  return parts;
+}
+
+/** The index naming a big site's parts (S-440c): `/sitemap.xml?part=1` its pages, the rest its records. */
+export function sitemapIndexXml(origin: string, parts: number): string {
+  const body = Array.from(
+    { length: parts },
+    (_, n) =>
+      `<sitemap><loc>${xmlText(`${origin}/sitemap.xml?part=${String(n + 1)}`)}</loc></sitemap>\n`,
+  ).join("");
+  return `${SITEMAP_INDEX_PROLOGUE}\n${body}</sitemapindex>\n`;
 }
 
 /** The longest description a page gives (D-169's limit for the site's own). */
@@ -5800,6 +5852,8 @@ export interface PublicPageOptions {
    * only.
    */
   readonly shownRecords?: (origin: string) => readonly string[] | null | undefined;
+  /** The most addresses one sitemap holds before it is cut into parts, and a part's (S-440c); smaller for tests. */
+  readonly sitemapLimits?: { readonly whole: number; readonly part: number };
   /**
    * Forms on the site's pages (T-088h2, D-173): the service's
    * `receivePublicSubmission`; without it forms are left out of pages.
@@ -6099,6 +6153,10 @@ export function publicPages(options: PublicPageOptions): {
     page: PageReply,
   ) => string;
 } {
+  const { whole: sitemapWhole, part: sitemapPart } = options.sitemapLimits ?? {
+    whole: MAX_SITEMAP_URLS,
+    part: SITEMAP_PART_URLS,
+  };
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
   const limiter =
     options.limiter ??
@@ -8797,9 +8855,16 @@ export function publicPages(options: PublicPageOptions): {
           // where there is no listing connection.
           let records: readonly string[];
           const listDb = options.listDb;
+          const own = 1 + new Set(Object.values(stored.pageAddresses ?? {})).size;
           if (listDb !== undefined) {
             if (!slots.take()) throw new Refusal(503, "busy");
             try {
+              // Too many for one file: the text format has no index, so the
+              // XML one takes over (S-440c).
+              const counts = await countSitemapRecords(listDb, site.organizationId, site.siteId, {
+                ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+              });
+              if (own + sumOf(counts) > sitemapWhole) return redirectReply("/sitemap.xml");
               records = await listSitemapRecords(listDb, site.organizationId, site.siteId, {
                 ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
               });
@@ -8815,6 +8880,7 @@ export function publicPages(options: PublicPageOptions): {
             }
           } else {
             records = options.shownRecords?.(site.origin) ?? [];
+            if (own + records.length > sitemapWhole) return redirectReply("/sitemap.xml");
           }
           // S-440b: the web server may keep it with the cards (taken away
           // with them by any change, and by the cron run within the hour),
@@ -8836,7 +8902,11 @@ export function publicPages(options: PublicPageOptions): {
         // The site's XML sitemap (S-440d, D-564): the same addresses, each
         // with the day its public page last changed, as the background pass
         // stored it (day only, in the organization's time zone). The same
-        // rules as /sitemap.txt; robots.txt names this one.
+        // rules as /sitemap.txt; robots.txt names this one. Past one file's
+        // 50,000 addresses it is the index of its parts instead (S-440c):
+        // `?part=1` the site's pages, the others its records by ID. An
+        // address with a part there isn't is not found, so only as many
+        // parts as there are can ever be asked for or kept.
         method: "GET",
         path: "/sitemap.xml",
         handler: async (request) => {
@@ -8844,18 +8914,51 @@ export function publicPages(options: PublicPageOptions): {
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           if (searchOf(stored).indexing === "ask_not") throw new Refusal(404, "not_found");
-          let records: readonly { readonly id: string; readonly day?: string | null }[];
+          const asked = request.query.part;
+          if (
+            asked !== undefined &&
+            !(typeof asked === "string" && /^[1-9][0-9]{0,3}$/.test(asked))
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          const part = asked === undefined ? undefined : Number(asked);
+          const own = 1 + new Set(Object.values(stored.pageAddresses ?? {})).size;
+          let records: readonly { readonly id: string; readonly day?: string | null }[] = [];
           let pageDays: Readonly<Record<string, string>> = {};
+          /** The part's records, or how many parts there are: only on a site too big for one file. */
+          let range: SitemapRange | undefined;
+          let index: number | undefined;
+          const place = (counts: ReadonlyMap<string, number>): void => {
+            if (own + sumOf(counts) <= sitemapWhole) {
+              if (part !== undefined) throw new Refusal(404, "not_found");
+              return;
+            }
+            const parts = sitemapParts(counts, sitemapPart);
+            if (part === undefined) index = parts.length + 1;
+            else if (part > 1) {
+              range = parts[part - 2];
+              if (range === undefined) throw new Refusal(404, "not_found");
+            }
+          };
           const listDb = options.listDb;
           if (listDb !== undefined) {
             if (!slots.take()) throw new Refusal(503, "busy");
             try {
-              const listed = await listSitemapDays(listDb, site.organizationId, site.siteId, {
-                ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
-              });
-              records = listed.records;
-              pageDays = listed.pageDays;
+              const timeLimit =
+                options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
+              place(await countSitemapRecords(listDb, site.organizationId, site.siteId, timeLimit));
+              if (index === undefined) {
+                const listed = await listSitemapDays(listDb, site.organizationId, site.siteId, {
+                  ...timeLimit,
+                  // The pages' own part lists no record: one is the least that can be asked for.
+                  ...(part === 1 ? { limit: 1 } : {}),
+                  ...(range === undefined ? {} : { range }),
+                });
+                records = part === 1 ? [] : listed.records;
+                pageDays = listed.pageDays;
+              }
             } catch (error) {
+              if (error instanceof Refusal) throw error;
               log({
                 event: "service_error",
                 operation: "sitemapRecords",
@@ -8866,7 +8969,19 @@ export function publicPages(options: PublicPageOptions): {
               slots.give();
             }
           } else {
-            records = (options.shownRecords?.(site.origin) ?? []).map((id) => ({ id }));
+            const shown = options.shownRecords?.(site.origin) ?? [];
+            const counts = new Map<string, number>();
+            for (const id of shown) {
+              counts.set(id.slice(0, 3), (counts.get(id.slice(0, 3)) ?? 0) + 1);
+            }
+            place(counts);
+            const { from, to } = range ?? { from: "000", to: "fff" };
+            records =
+              part === 1
+                ? []
+                : shown
+                    .filter((id) => id.slice(0, 3) >= from && id.slice(0, 3) <= to)
+                    .map((id) => ({ id }));
           }
           const cardCopy =
             options.cardCopies === true &&
@@ -8878,7 +8993,13 @@ export function publicPages(options: PublicPageOptions): {
             address,
             day: Object.hasOwn(pageDays, id) ? pageDays[id] : undefined,
           }));
-          return sitemapXmlReply(sitemapXml(site.origin, pages, records), { cardCopy });
+          const xml =
+            index !== undefined
+              ? sitemapIndexXml(site.origin, index)
+              : range !== undefined
+                ? sitemapXml(site.origin, [], records, true)
+                : sitemapXml(site.origin, pages, records);
+          return sitemapXmlReply(xml, { cardCopy });
         },
       },
       {

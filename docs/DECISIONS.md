@@ -6379,3 +6379,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Told:** each owner, lender, insurer or police force is a row with the day they were told; an incident closes only when all of them were. The lender of an object on a loan in is offered only to someone who may edit every record the loan names (D-196).
 - **Condition reports** are ordinary condition checks (reason `damage`), tied by `incident_reports` with their pictures, so the record's own history and fit-to-move answer have them.
 - **For the police:** a PDF under Object ID's ten headings, first filled from the record's fields and changed before printing; what is typed is not stored, only the object's own pictures can go in it. *Left out:* sending it anywhere; staff do.
+
+## D-700 — A sitemap past 50,000 addresses is an index of `?part=N` files, cut by record ID (S-440c; 2026-12-23, chat L4; follows D-564)
+
+- **Address:** `/sitemap.xml` becomes the index and names `/sitemap.xml?part=1` (the home page and the site's pages) and parts 2 on (records). A sitemap may list only addresses under its own folder, so the parts stay beside it; a number past the last is 404, so only real parts can be kept on disk. `/sitemap.txt` has no index format and redirects to it.
+- **Cut** by the first three characters of record IDs, about 20,000 to a part, so a copy stays under the 4 MB the web server keeps, and every record is in exactly one part. Smaller sites answer as before.

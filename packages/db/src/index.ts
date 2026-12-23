@@ -116,6 +116,8 @@ export {
   WORD_TEMPLATE_KEY,
   listSitemapRecords,
   listSitemapDays,
+  countSitemapRecords,
+  type SitemapRange,
   writeSitemapDays,
   type SitemapRecord,
   MAX_SITEMAP_RECORDS,

@@ -716,6 +716,44 @@ export async function listShownOnSite(
 export const MAX_SITEMAP_RECORDS = 50_000;
 
 /**
+ * How many records a site's sitemap may list, by the first three characters
+ * of their IDs (S-440c): what a sitemap past one file's limit is cut into
+ * parts by, so each part is a range of IDs and none is missed or listed
+ * twice. Only the datestamps are counted, not whether each record is public
+ * this minute (its part checks that), so a count may be a little high. One
+ * statement under `timeLimitMs`, in a read-only transaction.
+ */
+export async function countSitemapRecords(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<ReadonlyMap<string, number>> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const timeLimitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(timeLimitMs) || timeLimitMs < 1 || timeLimitMs > 60_000) bad();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ prefix: string; n: string }>(sql`
+      SELECT left(d.record_id::text, 3) AS prefix, count(*)::text AS n
+      FROM public.oai_datestamps d
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted
+      GROUP BY 1`);
+    return new Map(rows.map((row) => [row.prefix, Number(row.n)]));
+  });
+}
+
+/** A part of a sitemap: the records whose IDs start with `from` to `to`, three characters each. */
+export interface SitemapRange {
+  readonly from: string;
+  readonly to: string;
+}
+
+/**
  * The records a site's sitemap lists (S-440, D-169): those the background
  * pass stamped as shown on the site (`oai_datestamps`, not deleted: what
  * Browse lists, kept in the database, so one-request mode has it too) that
@@ -751,6 +789,11 @@ export async function listSitemapRecords(
       LIMIT ${limit}`);
     return rows.map((row) => row.id).filter((id) => isRecordId(id));
   });
+}
+
+/** The first three characters of an ID, as `countSitemapRecords` groups them. */
+function isIdStart(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{3}$/.test(value);
 }
 
 /** A sitemap day as the database writes it: `YYYY-MM-DD`. */
@@ -913,13 +956,19 @@ export interface SitemapRecord {
 /**
  * What a site's XML sitemap lists (S-440d, D-564): `listSitemapRecords`'s
  * records, each with its stored day, and each live page's stored day by its
- * ID. One read-only transaction under `timeLimitMs`.
+ * ID; with `range`, one part's records only (S-440c). One read-only
+ * transaction under `timeLimitMs`.
  */
 export async function listSitemapDays(
   db: Database,
   organizationId: string,
   siteId: string,
-  options: { readonly limit?: number; readonly timeLimitMs?: number } = {},
+  options: {
+    readonly limit?: number;
+    readonly timeLimitMs?: number;
+    /** Only the records in this range of IDs (S-440c). */
+    readonly range?: SitemapRange;
+  } = {},
 ): Promise<{
   readonly records: readonly SitemapRecord[];
   readonly pageDays: Readonly<Record<string, string>>;
@@ -929,6 +978,8 @@ export async function listSitemapDays(
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SITEMAP_RECORDS) bad();
   const timeLimitMs = options.timeLimitMs ?? 10_000;
   if (!Number.isInteger(timeLimitMs) || timeLimitMs < 1 || timeLimitMs > 60_000) bad();
+  const { range } = options;
+  if (range !== undefined && !(isIdStart(range.from) && isIdStart(range.to))) bad();
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET TRANSACTION READ ONLY`);
     await tx.execute(
@@ -943,6 +994,12 @@ export async function listSitemapDays(
        AND m.item_kind = 'record' AND m.item_id = d.record_id
       WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
         AND NOT d.deleted
+        ${
+          range === undefined
+            ? sql``
+            : sql`AND d.record_id BETWEEN ${`${range.from}00000-0000-0000-0000-000000000000`}::uuid
+                AND ${`${range.to}fffff-ffff-ffff-ffff-ffffffffffff`}::uuid`
+        }
         AND public.record_public_on_site(r, d.site_id)
       ORDER BY d.record_id
       LIMIT ${limit}`);
