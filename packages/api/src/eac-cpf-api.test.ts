@@ -249,13 +249,15 @@ describe("EAC-CPF import (T-136b)", () => {
       functionTemplate: { key: "isdf-function" },
     });
     const events = async () =>
-      (await w.service.listAuthorities(
-        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
-        { kind: "event", limit: 100 },
-      )) as { ok: true; value: { authorities: { recordId: string; title: string }[] } };
-    const before = (await events()).value.authorities.length;
+      ok(
+        await w.service.listAuthorities(
+          { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
+          { kind: "event", limit: 100 },
+        ),
+      ).authorities;
+    const before = (await events()).length;
     expect((await post(`/api/eac-cpf?${T}`, "cataloger", file)).json.functionsMade).toBe(0);
-    expect((await events()).value.authorities).toHaveLength(before);
+    expect(await events()).toHaveLength(before);
 
     const r = await post(`/api/eac-cpf?${T}&functions=isdf-function`, "cataloger", file);
     expect(r.status).toBe(201);
@@ -263,14 +265,12 @@ describe("EAC-CPF import (T-136b)", () => {
     expect(r.json.functionProblems).toEqual([
       expect.stringContaining('"teaching" is already here'),
     ]);
-    const after = (await events()).value.authorities;
+    const after = await events();
     expect(after).toHaveLength(before + 1);
     const made = after.find((e) => e.title === "Ferry crossings");
+    if (made === undefined) throw new Error("no function was made");
     const read = ok(
-      await w.service.readRecord(
-        { organizationId: w.a, actor: actorOf(w.root) },
-        made?.recordId as RecordId,
-      ),
+      await w.service.readRecord({ organizationId: w.a, actor: actorOf(w.root) }, made.recordId),
     );
     expect(read.state).toBe("draft");
     expect(read.record.fields).toMatchObject({
