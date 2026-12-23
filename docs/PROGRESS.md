@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 05:04 CT · Merge of ten held tasks (chat with John)
+
+- On main: S-658, S-655 (0810, 0811), S-633, T-176b2 (0690, 0691), S-557, S-472, S-474, S-617, S-473 (0700 to 0702), S-625. Every gate step passes, run one at a time for memory (lint in groups, no rule dropped): 12,448 tests, build, budgets (admin 551 of 570 KB; start-up 340 of 340, at the limit), browser tests, audit, licenses. Added in the merge: an upgrade test that stored donor links and visitor sign-ins pass 0701 and 0811 unchanged. One screen test timed out under load and passes alone. No review yet.
+
 ## 2026-12-23 04:45 CT · Chat L3 (five tasks, merge held)
 
 - Held: S-472, S-474 (on S-472), S-617, S-473, S-634 (on S-474). Migrations 0700 to 0703, D-690 to D-694; no follow-ups filed.

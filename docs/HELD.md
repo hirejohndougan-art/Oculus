@@ -4,16 +4,6 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
-- S-658 · signed-in group members see community records under their own protocol · autopilot/S-658 · 368fcdc1f · built on main 4afe1dadf (migration 0810, D-800) · tests passed 343
-- S-655 · visitors can also sign in with a Google or Microsoft account · autopilot/S-655 · b332c60a5 · built on main 4afe1dadf (migration 0811, D-801; with S-658, run npm run db:fingerprints after merging) · tests passed 501
-- S-633 · documentation plans, collections reviews and audits · autopilot/S-633 · bff0cc45a · built on main 59ff20d08 (migration 0690, D-680) · tests passed 254
-- S-557 · records printed as sheets, catalogue cards or a summary list · autopilot/S-557 · 896dd7727 · built on main 112e77c89 (no migration or decision) · tests passed 340
-- S-472 · lend an item, the rest: agreement, sending out, reminders, return · autopilot/S-472 · 9ade02bd7 · built on main ddafca188 (migration 0700, D-690) · tests passed 519
-- S-474 · borrow an item, the rest: arrival with intake, lender's numbers, values and policy, return · autopilot/S-474 · e380e793d · built on autopilot/S-472 (no migration, D-691) · tests passed 298
-- S-617 · deed wizard leftovers: links tied to their accession, when opened, list changed in the wizard · autopilot/S-617 · 3771c83fe · built on main b032d1cc6 (migration 0701, D-692) · tests passed 266
-- T-176b2 · links that show one report outside Oculus · autopilot/T-176b2 · b1fe9b1aa · built on main ac9be8a04 (migration 0691, D-681) · tests passed 774
-- S-473 · add a team member: the role goes with the invitation · autopilot/S-473 · 3fa34b845 · built on main 3fdcd128f (migration 0702, D-693) · tests passed 335
-- S-625 · item page in five tabs, APA and MLA citations, larger picture overlay · autopilot/S-625 · b1911ec1b · built on main 3fdcd128f (no migration or decision) · tests passed 739
 - T-167c · an "Oculus Collection" widget in Blueprint: search, newest records, one collection or one item · **in the Blueprint repository**, branch feature/oculus-collection-widget · 5cadc76 · built on Blueprint main 221cc3e, so it isn't part of an Oculus batch test (no migration or decision) · tests passed 974, Blueprint's own; needs its review before the merge
 - T-200a · Blueprint's widgets, group 1: icon, icon box, image box, blockquote, testimonial, team member, process steps, price list · autopilot/T-200 · 8252b8fec · built on main b81abd797 (no migration or decision) · tests passed 5006
 - T-200b1 · Blueprint's widgets, group 2: dual heading, rating, social icons, price table, call to action, hover card · autopilot/T-200 · 8252b8fec · built on T-200a, the same branch (no migration or decision) · tests passed 5020
@@ -44,3 +34,4 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - 2026-12-22 (John: "look at all the chats for what is complete and merge them in order"): S-493b part 2, S-489, S-475, S-616, the rest of T-116, T-171e, T-174, T-172c, gated together on main; baseline 11,977 to 12,164. Their branches are ancestors of main, so work built on them needs only main merged in.
 - 2026-12-23 (John: "If anything is waiting to merge, do so now"): T-172e, T-186, gated together on main; baseline 12,164 to 12,195. T-186's browser test got its own file names in the merge.
 - 2026-12-23 (John: "Begin merge"): S-555, S-632 (with T-076b4), S-627, S-628, S-624 (inventory checks on a phone), chat L1's five, gated together on main; baseline 12,195 to 12,289.
+- 2026-12-23 (John: "If anything can merge, merge it"): S-658, S-655, S-633, S-557, S-472, S-474, S-617, T-176b2, S-473, S-625, gated together on main; baseline 12,289 to 12,448. Work built on their branches needs only main merged in. **Main's highest migration is now 0811, and the runner refuses a new file that sorts before one already applied:** before merging a held task whose migration is lower (0692, 0693, 0703, 0710, 0711, 0720 …), renumber it above main's highest if the live server has been updated since this merge.
