@@ -1021,7 +1021,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.loan_screen.its_due_date_in_the":
     "Its due date in the move log differs from the loan's end date.",
   "admin.loans.loan_screen.none_yet": "None yet",
-  "admin.loans.loan_screen.continues": "Came on an earlier loan",
+  "admin.loans.loan_screen.continues": "Carried on from loan {number}",
+  "admin.loans.loan_screen.continues_unseen": "Carried on from an earlier loan",
+  "admin.loans.loan_screen.continued": "Continued by loan {number}",
   "admin.loans.loan_screen.cancel": "Cancel",
   "admin.loans.loan_screen.history": "History",
   "admin.loans.loan_screen.show_history": "Show history",

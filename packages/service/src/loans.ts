@@ -356,8 +356,11 @@ function withoutLoan(check: ConditionCheck): ConditionCheck {
   return Object.freeze(kept) as unknown as ConditionCheck;
 }
 
-/** `loan` without what only its managers read. */
-function restrictLoan(loan: Loan): RestrictedLoan {
+/**
+ * `loan` without what only its managers read, nor any earlier loan of
+ * `unseen` it continues (T-076b2b).
+ */
+function restrictLoan(loan: Loan, unseen: ReadonlySet<string>): RestrictedLoan {
   const hidden: ReadonlySet<string> = new Set(LOAN_FIELDS_FOR_MANAGERS);
   const kept: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(loan)) {
@@ -368,9 +371,15 @@ function restrictLoan(loan: Loan): RestrictedLoan {
   if (Array.isArray(kept.items)) {
     kept.items = Object.freeze(
       (kept.items as readonly unknown[]).map((item) =>
-        typeof item === "object" && item !== null && Object.hasOwn(item, "lenderNumber")
+        typeof item === "object" && item !== null
           ? Object.freeze(
-              Object.fromEntries(Object.entries(item).filter(([key]) => key !== "lenderNumber")),
+              Object.fromEntries(
+                Object.entries(item).filter(
+                  ([key, value]) =>
+                    key !== "lenderNumber" &&
+                    !(key === "continuesLoanId" && unseen.has(String(value))),
+                ),
+              ),
             )
           : item,
       ),
@@ -379,12 +388,29 @@ function restrictLoan(loan: Loan): RestrictedLoan {
   return Object.freeze({ ...kept, restricted: true }) as unknown as RestrictedLoan;
 }
 
-function restrictView(view: LoanView & { readonly loan: Loan }): LoanView {
-  const state = view.state as LoanState;
+/** A loan's state with the loan restricted. */
+function restrictState(state: LoanState, unseen: ReadonlySet<string>): RestrictedLoanState {
   return Object.freeze({
-    loan: restrictLoan(view.loan),
+    ...state,
+    loan: restrictLoan(state.loan, unseen),
+    items: Object.freeze(
+      state.items.map((i) =>
+        i.continues !== null && unseen.has(i.continues)
+          ? Object.freeze({ ...i, continues: null })
+          : i,
+      ),
+    ),
+  });
+}
+
+function restrictView(
+  view: LoanView & { readonly loan: Loan },
+  unseen: ReadonlySet<string>,
+): LoanView {
+  return Object.freeze({
+    loan: restrictLoan(view.loan, unseen),
     version: view.version,
-    state: Object.freeze({ ...state, loan: restrictLoan(state.loan) }),
+    state: restrictState(view.state as LoanState, unseen),
     restricted: true,
   });
 }
@@ -601,6 +627,35 @@ export function loanOperations(run: Runner): LoanOperations {
     return { ok: true, loan };
   }
 
+  /**
+   * The earlier loans `loan`'s items continue that the person may not see
+   * (one may also name another site's records): a reader isn't told their
+   * IDs, as for a condition check's loan (D-196).
+   */
+  async function unseenEarlier(
+    tx: Queryable,
+    who: { readonly organizationId: OrganizationId },
+    access: Access,
+    b: StoredLoanBook,
+    loan: Loan,
+  ): Promise<ReadonlySet<string>> {
+    const unseen = new Set<string>();
+    const named = new Set(
+      loan.items.map((i) => (i as { readonly continuesLoanId?: unknown }).continuesLoanId),
+    );
+    for (const id of named) {
+      if (typeof id !== "string") continue;
+      const earlier = isLoanId(id) ? loanById(b.book, id) : undefined;
+      if (
+        earlier === undefined ||
+        !(await mayAll(tx, who.organizationId, access, recordsOf(earlier), "records.view"))
+      ) {
+        unseen.add(id);
+      }
+    }
+    return unseen;
+  }
+
   function viewOf(book: LoanBook, loan: Loan, version: number): LoanView | undefined {
     const state = loanState(book, loan.id);
     return state.ok
@@ -657,7 +712,7 @@ export function loanOperations(run: Runner): LoanOperations {
           out.push(
             (await mayAll(tx, who.organizationId, may.access, recordsOf(loan), "records.edit"))
               ? view
-              : restrictView({ ...view, loan }),
+              : restrictView({ ...view, loan }, await unseenEarlier(tx, who, may.access, b, loan)),
           );
         }
         return { ok: true, value: Object.freeze(out) };
@@ -692,7 +747,10 @@ export function loanOperations(run: Runner): LoanOperations {
           "records.edit",
         ))
           ? whole
-          : restrictView({ ...whole, loan: found.loan });
+          : restrictView(
+              { ...whole, loan: found.loan },
+              await unseenEarlier(tx, who, may.access, b, found.loan),
+            );
         const warnings: FitToMove[] = [];
         if (found.loan.direction === "out") {
           const checks = await conditionLogOf(tx, who.organizationId);
@@ -779,13 +837,21 @@ export function loanOperations(run: Runner): LoanOperations {
           "records.edit",
           true,
         );
+        const unseen = new Set<string>();
+        if (!manages) {
+          for (const v of versions) {
+            for (const id of await unseenEarlier(tx, who, may.access, b, v.definition as Loan)) {
+              unseen.add(id);
+            }
+          }
+        }
         return {
           ok: true,
           value: Object.freeze(
             versions.map((v) =>
               Object.freeze({
                 version: v.version,
-                loan: manages ? (v.definition as Loan) : restrictLoan(v.definition as Loan),
+                loan: manages ? (v.definition as Loan) : restrictLoan(v.definition as Loan, unseen),
                 savedBy: v.savedBy,
                 savedAt: v.savedAt,
               }),
@@ -1298,7 +1364,7 @@ export function loanOperations(run: Runner): LoanOperations {
                 "records.edit",
               ))
                 ? state
-                : Object.freeze({ ...state, loan: restrictLoan(state.loan) }),
+                : restrictState(state, await unseenEarlier(tx, who, may.access, b, state.loan)),
             );
           }
         }

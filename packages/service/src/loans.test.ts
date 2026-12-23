@@ -1333,6 +1333,65 @@ describe("renewing a loan in, and the accessions an item may be kept by (T-076b2
     ).toEqual(["not_agreed"]);
   });
 
+  it("a reader who can't see the loan it continues isn't told of it", async () => {
+    await ready();
+    const w = await world();
+    const p = await places(w);
+    // The earlier loan also names a record of another site, which the reader can't see.
+    const far = await makeSite(service, w.root, w.org, "Invented annex");
+    const trunk = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(w.root), siteId: far },
+        { kind: "object", title: "Invented trunk", templateKey: "t-object", fields: {} },
+      ),
+    ).record;
+    const wide = ok(
+      await service.saveLoan(
+        ctx(w, w.root),
+        null,
+        loanIn(w, { items: [{ recordId: w.lantern.id }, { recordId: trunk.id }] }),
+        { expectedVersion: 0 },
+      ),
+    ).loan.id;
+    ok(
+      await service.recordLoanMove(
+        ctx(w, w.root),
+        wide,
+        { recordId: w.lantern.id, locationId: p.shelf, movedOn: "2026-06-03" },
+        { expectedVersion: 1 },
+      ),
+    );
+    const made = ok(
+      await service.renewLoan(ctx(w, w.root), wide, renewal({ endOn: "2026-11-30" }), {
+        expectedVersion: 2,
+      }),
+    );
+    const id = made.loan.id;
+    const reader = ctx(w, w.reader);
+    const seen = [
+      ok(await service.readLoan(reader, id)),
+      ok(await service.listLoans(reader)),
+      ok(await service.loanHistory(reader, id)),
+      ok(await service.overdueLoans(reader)),
+    ];
+    for (const reply of seen) {
+      expect(JSON.stringify(reply)).toContain(id);
+      expect(JSON.stringify(reply)).not.toContain(wide);
+    }
+    // Someone who sees both is told; so is a reader of a loan that is all theirs.
+    expect(JSON.stringify(ok(await service.readLoan(ctx(w, w.root), id)))).toContain(wide);
+    const own = await world();
+    const mine = await borrowed(own, await places(own));
+    const next = ok(
+      await service.renewLoan(ctx(own, own.cataloger), mine, renewal(), { expectedVersion: 3 }),
+    );
+    const read = ok(await service.readLoan(ctx(own, own.reader), next.loan.id));
+    expect(read.restricted).toBe(true);
+    expect(read.state.items.map((i) => i.continues)).toEqual([mine, mine]);
+    // The lender's own number may say who lent, so it stays hidden here too.
+    expect(JSON.stringify(read)).not.toContain("L-9");
+  });
+
   it("two renewals racing: one is made, the other finds nothing left", async () => {
     await ready();
     const w = await world();

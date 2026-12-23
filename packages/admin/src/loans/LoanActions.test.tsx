@@ -172,13 +172,39 @@ describe("an item's next move, from its row (T-076b2b)", () => {
       ],
     });
     renderAt(`/loans/${LOAN}`);
-    expect(
-      (await screen.findByRole("link", { name: "Came on an earlier loan" })).getAttribute("href"),
-    ).toBe(`/loans/${NEXT}`);
+    // The earlier loan isn't in this person's book: said, not linked.
+    expect(await screen.findByText("Carried on from an earlier loan")).toBeTruthy();
     expect(
       await screen.findByRole("link", { name: "Record Brass lantern going back" }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /never received/ })).toBeNull();
+  });
+});
+
+describe("the loans before and after a renewed one (T-076b2b)", () => {
+  it("links each by its number, from the person's own loan book", async () => {
+    const later = {
+      ...LOAN_IN,
+      id: NEXT,
+      number: "LI-2",
+      items: [{ recordId: LANTERN, continuesLoanId: LOAN }],
+    };
+    const old = detail(LOAN_IN, [state(LANTERN, { settledBy: "renewed" })]);
+    const now = detail(later, [state(LANTERN, { out: true, continues: LOAN })]);
+    server({
+      "GET /api/loans": () => [200, { loans: [old, now] }],
+      [`GET /api/loans/${LOAN}`]: () => [200, old],
+      [`GET /api/loans/${NEXT}`]: () => [200, now],
+    });
+    renderAt(`/loans/${LOAN}`);
+    expect(
+      (await screen.findByRole("link", { name: "Continued by loan LI-2" })).getAttribute("href"),
+    ).toBe(`/loans/${NEXT}`);
+    cleanup();
+    renderAt(`/loans/${NEXT}`);
+    expect(
+      (await screen.findByRole("link", { name: "Carried on from loan LI-1" })).getAttribute("href"),
+    ).toBe(`/loans/${LOAN}`);
   });
 });
 
