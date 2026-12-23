@@ -3994,7 +3994,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // A recording's captions, subtitles, descriptions and chapters (T-141c, D-363).
     ...recordingTrackApiRoutes({ service, log, signedIn }),
-    ...fileTextApiRoutes({ service, log, signedIn }),
+    ...fileTextApiRoutes({
+      service,
+      log,
+      signedIn,
+      servingMode: options.toolSetting?.servingMode,
+      ...(options.secondLocationEnv === undefined ? {} : { env: options.secondLocationEnv }),
+    }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
     ...deaccessionApiRoutes({ service, log, signedIn }),

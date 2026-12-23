@@ -381,6 +381,13 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     return t(`audit.sign_in_picture.${entry.kind}`, { record: recordName(entry.title) });
   }
   if (entry.type === "page_text") return pageTextText(entry);
+  if (entry.type === "page_text_all") {
+    return t(entry.all ? "audit.page_text_all.everywhere" : "audit.page_text_all.site", {
+      count: entry.files,
+      site: entry.site ?? t("audit.page_text_all.gone"),
+      stopped: entry.stopped ? "yes" : "no",
+    });
+  }
   if (entry.type === "hidden_asset") {
     return t(entry.hidden ? "audit.hidden_asset.hidden" : "audit.hidden_asset.shown", {
       record: recordName(entry.title),

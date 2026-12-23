@@ -416,6 +416,11 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "text_panel.problem.no_language": "None of the languages asked for can be read on this server.",
   "text_panel.problem.failed": "Reading it failed; it will be tried again later.",
   "text_panel.problem.timeout": "Reading it took too long; it will be tried again later.",
+  "audit.page_text_all.everywhere":
+    "Asked for the text of {count, plural, one {# file} other {# files}} not read yet, on every site{stopped, select, yes {, with the ones that had stopped} other {}}",
+  "audit.page_text_all.gone": "a site since removed",
+  "audit.page_text_all.site":
+    "Asked for the text of {count, plural, one {# file} other {# files}} not read yet, on {site}{stopped, select, yes {, with the ones that had stopped} other {}}",
   "audit.page_text.read": "Read the text of page {page} of a file on {record} by machine",
   "audit.page_text.added": "Added the text of page {page} of a file on {record}",
   "audit.page_text.replaced": "Changed the text of page {page} of a file on {record}",
@@ -1777,6 +1782,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.embed.from": "From {site}.",
   "public.embed.new_tab": "Links open on its own site in a new tab.",
   // System settings › Portal (T-161b, D-489).
+  "settings.tab.page_text": "Page text",
   "settings.tab.portal": "Portal",
   "portal.settings.title": "Portal",
   "portal.settings.lead":

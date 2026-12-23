@@ -45,6 +45,7 @@ import {
   ifMatchVersion,
   objectBody,
   onlyKeys,
+  queryText,
   recentSignIn,
   refused,
   type ApiLogRecord,
@@ -847,6 +848,8 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
   ];
 }
 
+type PaceEnv = Readonly<Record<string, string | undefined>>;
+
 /**
  * The text on a file's pages over HTTP (T-117a, D-384; service:
  * file-texts.ts). Staff only, behind a signed-in session; who may read,
@@ -871,9 +874,27 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
  * - `POST /api/records/:id/text/read` `{}`: "Read the text of every file
  *   here" (S-624, D-625; 202, `{ queued, left }`): the unread files, at
  *   most 50 a press, noted for the background job.
+ * - `GET /api/system/page-text?site=` and `POST /api/system/page-text/read`
+ *   `{ siteId?, stopped? }` (S-619, D-721; system managers): how the text of
+ *   every file stands (`read`, `waiting`, `unread`, `stopped`, `notClean`,
+ *   `stoppedFiles`), with `pace`, how many files the background job reads
+ *   and how often in minutes; and "Read the text of every file not read
+ *   yet" (202, the same and `queued`).
  */
-export function fileTextApiRoutes(shared: Shared): OculusRoute[] {
+export function fileTextApiRoutes(
+  shared: Shared & { readonly servingMode?: string | undefined; readonly env?: PaceEnv },
+): OculusRoute[] {
   const { service, log, signedIn } = shared;
+  /** The background job's usual pace: a pass each minute on a port, else each cron run. */
+  async function pace(): Promise<{ readonly files: number; readonly minutes: number }> {
+    const [{ OCR_PER_PASS }, { cronEveryMinutes }] = await Promise.all([
+      import("./ocr-pass.js"),
+      import("./host-check.js"),
+    ]);
+    const cron = shared.servingMode === "one-request";
+    const minutes = cron ? cronEveryMinutes(shared.env ?? {}) : 1;
+    return { files: OCR_PER_PASS, minutes };
+  }
   const ids = (request: OculusRequest) =>
     [request.params.id ?? "", request.params.fileId ?? ""] as const;
   // A page in the address is a whole number from 1; anything else is no page (404).
@@ -926,6 +947,24 @@ export function fileTextApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.status(202);
         return { reading: result.value };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/page-text",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.textBacklog(context, queryText(request, "site"));
+        return result.ok ? { ...result.value, pace: await pace() } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/page-text/read",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.readEveryText(context, objectBody(request));
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(202);
+        return { ...result.value, pace: await pace() };
       }),
     },
     {

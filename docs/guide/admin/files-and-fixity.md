@@ -29,3 +29,14 @@ Oculus does not yet re-read every stored file on a schedule and compare it with 
 - Keep full backups, at least one away from the server, and test a restore ([Backups and restoring](backups-and-restoring.md)).
 - Once a year compare a copy of the files folder against the live one with your own tools (for example, a checksum listing of each folder, compared). Any difference in a file's content is a problem to look into before the next backup replaces the good copy.
 - Use a file system or storage service that checks and repairs its own data (a RAID with scrubbing, ZFS, or a host's managed storage).
+
+## Page text
+
+**System settings › Files and preservation › Page text** shows how much of the words on scanned pages and in PDFs has been read by machine: read, waiting, not read yet, and stopped, with why.
+
+A file is read soon after it is added. Files added before Oculus could read pages, or whose reading stopped, wait until someone asks. **Read the text of every file not read yet** asks for all of them, on every site or one. It says first how many files that is and about how long the background job needs. Tick **Also try the files that stopped again** after something changed that could help, such as a new language installed on the server.
+
+- The background job reads a few files at a time, so the server stays quick. A page someone adds or asks for by itself is read before the rest.
+- A page a person has written or checked is never changed.
+- A file a virus scan hasn't found clean is left out until it has.
+- Each request is in the change log. One press asks for at most 20,000 files; press again for more.

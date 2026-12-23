@@ -91,6 +91,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "removed-files", label: () => t("admin.settings.settings.removed_files") },
       { path: "preservation", label: () => t("preservation.formats.tab") },
       { path: "fixity", label: () => t("preservation.fixity.tab") },
+      { path: "page-text", label: () => t("settings.tab.page_text") },
       { path: "bags", label: () => t("preservation.bags.tab") },
       { path: "archivematica", label: () => t("preservation.archivematica.tab") },
       // Kept in the files folder; System is full (S-127d, D-840).

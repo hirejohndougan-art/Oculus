@@ -6503,3 +6503,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Two stages,** because accessions, valuations, condition checks and moves are kept for good (D-114, D-118, D-467): people and records first, which an undo takes back whole, then the registers, where it cancels, voids or empties and names what stays. `deleteRecord` takes `dropNumbers` for this.
 - **Nothing lost, nothing guessed:** an unmapped column or unreadable value goes to staff notes word for word; money with nowhere to go is listed, not put in notes; card, bank and social security numbers are never read; a two-digit year is refused. Column names come from published lists, tested only on made-up files. Photographs become objects with their scans under them; loans come in as requests.
 - **Rejected:** letting an undo delete register rows (it would open every append-only table), and matching contacts to each other inside the files (they are listed as alike, to merge by hand).
+
+## D-721 — Every unread file's text at once: a backlog read after everything else (S-619; 2026-12-23, chat L6; builds on D-401, D-443, D-625)
+
+- **The same notes** (`file_text_wanted`), made together and marked `backlog` (0731): the pass takes the others first, so a page added today never waits behind thousands of old ones. No second queue, and the pass's limits are unchanged.
+- **Left out:** any file with text on a page, one already noted, one no scan has found clean, and types the pass can't read. Files that stopped are asked for again only when ticked, and never one with a person's page.
+- **Logged** once a press (`file_text_requests`, insert only): which site, how many files, who. System managers only.

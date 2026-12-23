@@ -704,6 +704,20 @@ export type AuditEntry =
       readonly title: string | null;
     }
   | {
+      /** The text of every file not read yet asked for (S-619), of a site or of all of them. */
+      readonly type: "page_text_all";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      /** The site's name now; null for every site (`all`), or one that is gone. */
+      readonly site: string | null;
+      readonly all: boolean;
+      readonly files: number;
+      /** Whether files whose reading had stopped were asked for too. */
+      readonly stopped: boolean;
+    }
+  | {
       /**
        * A page's text added, changed, published, taken off the public side,
        * removed or removed with its file (S-394, D-440), from the page
@@ -1315,6 +1329,7 @@ interface AuditRow {
   type:
     | "track"
     | "page_text"
+    | "page_text_all"
     | "api_key"
     | "sync_key"
     | "two_step_reset"
@@ -1394,6 +1409,16 @@ function auditEntryOf(
         trackKind: text(detail.trackKind) ?? "",
         language: text(detail.language) ?? "",
         label: text(detail.label) ?? "",
+      });
+    case "page_text_all":
+      return Object.freeze({
+        type: "page_text_all" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        site: r.title,
+        all: r.site_id === null,
+        files: Number(detail.files ?? 0),
+        stopped: detail.stopped === true,
       });
     case "page_text":
       return Object.freeze({
@@ -2029,6 +2054,23 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR pt.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR pt.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR pt.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Every unread file's text asked for at once (S-619, 0731): a site's
+      -- for those who see its records, all of them for whole-organization viewers.
+      SELECT 'page_text_all', q.occurred_at, 'xa' || lpad(q.id::text, 20, '0'),
+             'user:' || q.requested_by::text, NULL, NULL, NULL, s.name, NULL, NULL, NULL, NULL,
+             q.id::text, NULL, NULL, NULL, q.site_id::text, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('files', q.files, 'stopped', q.stopped)
+      FROM public.file_text_requests q
+      LEFT JOIN public.sites s ON s.organization_id = q.organization_id AND s.id = q.site_id
+      WHERE ${wantRecords && filter.recordId === undefined}::boolean
+        AND q.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR q.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::uuid IS NULL OR q.requested_by = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR q.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR q.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

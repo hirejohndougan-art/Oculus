@@ -199,6 +199,20 @@ export type AuditEntry =
       readonly title: string | null;
     }
   | {
+      /** The text of every file not read yet asked for (S-619), of a site or of all of them. */
+      readonly type: "page_text_all";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      /** The site's name now; null for every site (`all`), or one that is gone. */
+      readonly site: string | null;
+      readonly all: boolean;
+      readonly files: number;
+      /** Whether files whose reading had stopped were asked for too. */
+      readonly stopped: boolean;
+    }
+  | {
       /** A page's text added, changed, published, taken off or removed (S-394). */
       readonly type: "page_text";
       readonly at: string;

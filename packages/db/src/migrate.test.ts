@@ -117,6 +117,7 @@ const ALL_TABLES = [
   "file_store_binding",
   "file_store_epochs",
   "file_text_events",
+  "file_text_requests",
   "file_text_wanted",
   "file_text_words",
   "file_texts",
