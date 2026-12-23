@@ -61,8 +61,8 @@ const SETTINGS: Readonly<Record<string, object>> = {
 };
 /** Never in a pack, or only in a header or footer. */
 const NOT_HERE = new Set(["global", "logo", "menu", "sitesearch"]);
-/** What waits for a record or video no panel of the editor can choose. */
-const LEFT_OUT = ["filmstrip", "institution", "items", "map", "tree", "video"];
+/** What waits for a video no panel of the editor can choose (T-200d1 gave the others their panels). */
+const LEFT_OUT = ["video"];
 
 const widget = (name: string, extra: object = {}): WidgetNode =>
   ({
