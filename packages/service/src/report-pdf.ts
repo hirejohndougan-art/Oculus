@@ -20,6 +20,7 @@ import {
   finishTags,
   INK,
   MARGIN,
+  noteMissingCjkFonts,
   PAGE_WIDTH,
   runsOf,
   SECTION,
@@ -96,6 +97,7 @@ export async function reportPdf(input: ReportPdfInput): Promise<ReportPdf> {
   const faces = await facesFor(doc, charactersNeeded(texts));
   const w = new Writer(doc, faces.regular, faces.bold);
 
+  noteMissingCjkFonts(w, faces);
   w.paragraph(title, { size: TITLE, bold: true, role: "H1" });
   const made = fixed.toISOString().slice(0, 10);
   w.paragraph(`Made ${made}. ${countText(result.total, "record", "records")} matched.`, {

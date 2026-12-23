@@ -6489,3 +6489,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **An HTTPS address exists:** the Library's own SRU guidelines (loc.gov/standards/z3950/lcserver.html, updated 2026-04-30) give `https://lx2.loc.gov/sru/lcdb` beside the old port 210, so D-299's HTTPS-only rule stays as it is.
 - **Asked** by `/api/book-lookup?source=loc` under D-476's switch, limits and log: SRU 1.1, `bath.isbn` (13 and 10 digits) or one quoted `dc.title`, MARCXML, at most 10 records. The XML reader and MARC load only then. A title result carries its whole book, as old ones have no ISBN.
 - **Not checked live:** the build machine can't reach that host. Look one book up after the update.
+
+## D-840 — Chinese, Japanese and Korean on the printed forms: the fonts are an optional download (S-127d; 2026-12-23, chat L18; was D-541 on N16's branch)
+
+- **Fonts.** The regular weight of Noto Sans SC, TC, JP and KR from the Noto CJK project's own repository at tag `Sans2.004`, with its licence (OFL-1.1). Size and SHA-256 are pinned in `cjk-fonts.ts` and listed under `downloads` in `FONTS.json`; never in the repository or a release. A system manager starts each download (recent sign-in); no redirect is followed, and anything but the pinned file is thrown away. Kept in the files folder's `.oculus-fonts/`, checked again before use.
+- **In the PDF.** These fonts are CID-keyed: embedded whole by pdf-lib (as first built) some viewers drew other letters (seen in MuPDF). `cff-keep.ts` writes the font program instead: CIDs the same as places, unused outlines emptied. Right in MuPDF, PDFium and Poppler, and about 0.26 MB a form, not 4 to 8. *Rejected:* fontkit's subsetting, which damages these fonts.
+- **Not installed.** Every printed PDF with such letters says so at the top (labels: in the first sheet's margin). One made for people outside the organization doesn't mention settings.
+- **Signed deeds** now use the same fonts as the blank form, for every script; before, only Helvetica.

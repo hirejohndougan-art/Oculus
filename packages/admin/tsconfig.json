@@ -86,6 +86,7 @@
       "@oculus/db/newspapers": ["../db/src/newspapers.ts"],
       "@oculus/db/owner-check": ["../db/src/owner-check.ts"],
       "@oculus/service/omeka-import": ["../service/src/omeka-import-entry.ts"],
+      "@oculus/service/cjk-fonts": ["../service/src/cjk-fonts.ts"],
       "@oculus/service": ["../service/src/index.ts"],
       "@oculus/api": ["../api/src/index.ts"]
     }

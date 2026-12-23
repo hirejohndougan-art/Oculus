@@ -249,6 +249,7 @@ import {
   moveOmekaDetails,
   addStarterLinks,
   reportPdf,
+  setPrintedFontsFilesDir,
   type ContentSlice,
   type FileStore,
   type RecordService,
@@ -861,6 +862,12 @@ export const PORTAL_ROUTES = Object.freeze([
 
 /** The most of a shared report's reply (T-176c): its photographs together, and its words. */
 export const REPORT_REPLY_POST_BYTES = 20 * 1024 * 1024 + 64 * 1024;
+
+/** Fonts for printed forms (S-127d, D-840): system managers only, loaded on first use. */
+export const PRINTED_FONTS_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/printed-fonts" },
+  { method: "POST", path: "/api/system/printed-fonts/:id/download" },
+] as const);
 
 /** The API key routes (T-162b1, D-350), loaded on first use. */
 export const API_KEY_ROUTES = Object.freeze([
@@ -2065,6 +2072,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   }
 
   const files = options.files;
+  // The printed forms read downloaded CJK fonts from the files folder (S-127d, D-840).
+  setPrintedFontsFilesDir(files?.dir);
   // The route's own streaming cap is the store's per-file cap (D-086).
   const uploadLimit = files?.maxFileBytes ?? 1;
 
@@ -4052,6 +4061,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         ...(options.syncLinks?.transport === undefined
           ? {}
           : { transport: options.syncLinks.transport }),
+      }),
+    ),
+    // Fonts for printed forms (S-127d, D-840): system managers only.
+    ...lazyRoutes(PRINTED_FONTS_ROUTES, async () =>
+      (await import("./printed-fonts-api.js")).printedFontsApiRoutes({
+        log,
+        signedIn,
+        filesDir: options.files?.dir,
       }),
     ),
     // The install's portal (T-161, D-489): system managers only.

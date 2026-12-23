@@ -93,6 +93,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "fixity", label: () => t("preservation.fixity.tab") },
       { path: "bags", label: () => t("preservation.bags.tab") },
       { path: "archivematica", label: () => t("preservation.archivematica.tab") },
+      // Kept in the files folder; System is full (S-127d, D-840).
+      { path: "printed-fonts", label: () => t("printed_fonts.tab") },
     ],
   },
   {

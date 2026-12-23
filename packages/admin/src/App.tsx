@@ -144,6 +144,7 @@ import { FileScanSettings } from "./settings/FileScans";
 import { PreservationFixity } from "./settings/Fixity";
 import { PreservationFormats } from "./settings/Preservation";
 import { BagsLazy } from "./settings/BagsLazy";
+import { PrintedFontsLazy } from "./settings/PrintedFontsLazy";
 import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
 import { NagpraSettingsLazy } from "./settings/NagpraSettingsLazy";
 import { ProfilesLazy } from "./settings/ProfilesLazy";
@@ -521,6 +522,8 @@ export const ROUTES: RouteObject[] = [
               // Site setup, step by step (T-190a, D-613).
               { path: "site-setup", element: <SiteSetupLazy /> },
               { path: "backups", element: <Backups /> },
+              // Fonts for printed forms: Chinese, Japanese and Korean, downloaded (S-127d, D-840).
+              { path: "printed-fonts", element: <PrintedFontsLazy /> },
               // Import from Omeka S (T-099c, D-528).
               { path: "omeka-import", element: <OmekaImportLazy /> },
               // Import newspaper batches (T-118b2, D-614).
