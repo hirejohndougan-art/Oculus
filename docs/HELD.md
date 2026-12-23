@@ -8,7 +8,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-632 · condition checks with schedules and requirements (holds T-076b4, the record page's condition checks and fit-to-move answer) · autopilot/S-632 · 0baa3fe9c · built on autopilot/S-555 (migration 0681, D-671) · tests passed 585
 - S-627 · emergency planning for collections · autopilot/S-627 · 1fd87874c · built on autopilot/S-632 (migration 0682, D-672) · tests passed 577
 - S-658 · signed-in group members see community records under their own protocol · autopilot/S-658 · ddda77ed6 · built on main 8e8d3a57c (migration 0810, D-800) · tests passed 343
-- S-628 · damage and loss incidents · autopilot/S-628 · 9e924c3be · built on autopilot/S-627 (migration 0683, D-673) · tests passed 595
+- S-628 · damage and loss incidents · autopilot/S-628 · 92b4bf837 · built on autopilot/S-627 (migration 0683, D-673) · tests passed 595
 - S-624 · inventory checks on a phone · autopilot/S-624-phone · f668dab17 · built on main a72fefda8 (no decision or migration) · tests passed 79
 - S-655 · visitors can also sign in with a Google or Microsoft account · autopilot/S-655 · d5a266053 · built on main 59ff20d08 (migration 0811, D-801; with S-658, run npm run db:fingerprints after merging) · tests passed 501
 
