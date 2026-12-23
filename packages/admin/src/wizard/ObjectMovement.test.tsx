@@ -8,7 +8,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import {
+  checkAnswerText,
   comesBack,
+  movementChecks,
   decodeEntry,
   decodeExit,
   ENTRY_STEPS,
@@ -56,6 +58,9 @@ describe("Object entry (T-191)", () => {
     await user.type(screen.getByRole("textbox", { name: /What it is \(line 1\)/ }), "Tin lantern");
     await user.type(screen.getByRole("textbox", { name: /Its condition \(line 1\)/ }), "Dented");
     await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Was its condition checked as it came in?" });
+    expect(screen.getByText(/Nothing on the list is catalogued yet/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
     await screen.findByRole("heading", { name: "Has the owner accepted the receipt?" });
     await user.click(screen.getByRole("button", { name: "Not sure" }));
     await screen.findByRole("heading", { name: "Anything the owner said about it?" });
@@ -67,6 +72,11 @@ describe("Object entry (T-191)", () => {
     await screen.findByRole("heading", { name: "Check your answers" });
     await user.click(await screen.findByRole("button", { name: "Save the entry" }));
     expect(await screen.findByText(/Saved entry 2026-E-1 as an intake/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Print the receipt" }).getAttribute("href")).toBe(
+      `/intakes/${INTAKE}/receipt`,
+    );
+    // Nothing catalogued and the check "not sure": no condition check is sent.
+    expect(sent.some((s) => s.path.endsWith("/condition-checks"))).toBe(false);
     const post = sent.find((s) => s.method === "POST" && s.path === "/api/intakes");
     const intake = (post?.body as { intake: Record<string, unknown> }).intake;
     expect(intake).toMatchObject({
@@ -151,5 +161,101 @@ describe("Object exit (T-191)", () => {
         { description: " Lamp ", count: "2", condition: " ", recordId: "" },
       ]),
     ).toEqual([{ description: "Lamp", count: 2 }]);
+  });
+});
+
+describe("the condition check on entry and exit (S-475)", () => {
+  const RECORD_2 = "b2222222-2222-4222-8222-222222222222";
+  const things = [
+    { description: "Print", count: "1", condition: "", recordId: INTAKE },
+    { description: "Loose letters", count: "4", condition: "Foxed", recordId: "" },
+    { description: "Frame", count: "1", condition: "", recordId: RECORD_2 },
+    { description: "Print again", count: "1", condition: "", recordId: INTAKE },
+  ];
+  const a = { condition: "fair", checkedBy: " Invented Checker ", conditionNote: " Chip ", things };
+
+  it("makes one check per catalogued item, once each, with the context in the note", () => {
+    const checks = movementChecks(a, [], "move", "Object exit 2026-X-1", "2026-12-22");
+    expect(checks).toEqual([
+      {
+        recordId: INTAKE,
+        check: {
+          checkedOn: "2026-12-22",
+          checkedBy: "Invented Checker",
+          condition: "fair",
+          reason: "move",
+          note: "Object exit 2026-X-1: Chip",
+        },
+      },
+      {
+        recordId: RECORD_2,
+        check: {
+          checkedOn: "2026-12-22",
+          checkedBy: "Invented Checker",
+          condition: "fair",
+          reason: "move",
+          note: "Object exit 2026-X-1: Chip",
+        },
+      },
+    ]);
+    expect(checkAnswerText(a)).toBe("Fair, checked by Invented Checker (2 catalogued items)");
+  });
+
+  it("makes none when not sure, or without a condition or a checker", () => {
+    expect(movementChecks(a, ["condition"], "entry", "", "2026-12-22")).toEqual([]);
+    expect(movementChecks({ ...a, condition: "" }, [], "entry", "", "2026-12-22")).toEqual([]);
+    expect(movementChecks({ ...a, checkedBy: " " }, [], "entry", "", "2026-12-22")).toEqual([]);
+    expect(checkAnswerText({ ...a, condition: "" })).toBe("");
+  });
+
+  it("records the check on each catalogued item after the exit is saved", async () => {
+    const user = userEvent.setup();
+    const EXIT = "c3333333-3333-4333-8333-333333333333";
+    const sent = fakeServer({
+      "GET /api/me": () => [200, me([A1])],
+      "GET /api/records?q=Invented&limit=25": () => [
+        200,
+        { records: [{ recordId: RECORD_2, title: "Invented Frame", kind: "object" }], next: null },
+      ],
+      "GET /api/exits": () => [200, { exits: [] }],
+      "POST /api/exits": () => [201, { exit: { id: EXIT, number: "2026-X-9" }, version: 1 }],
+      [`POST /api/records/${RECORD_2}/condition-checks`]: () => [201, { check: {} }],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/add-object-exit`);
+    await screen.findByRole("heading", { name: "Why is it leaving? (required)" });
+    await user.click(screen.getByRole("button", { name: /Why is it leaving\?/ }));
+    await user.click(await screen.findByRole("option", { name: "Sold" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Who is taking it?" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await screen.findByRole("heading", { name: "What is leaving? (required)" });
+    await user.type(screen.getByRole("searchbox", { name: /Find a catalogued item/ }), "Invented");
+    await user.click(screen.getByRole("button", { name: /Search/ }));
+    await user.click(await screen.findByRole("button", { name: "Add Invented Frame" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Was its condition checked before it leaves?" });
+    expect(screen.getByText(/recorded on the 1 catalogued item/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Condition found/ }));
+    await user.click(await screen.findByRole("option", { name: "Good" }));
+    await user.type(screen.getByRole("textbox", { name: "Checked by" }), "Invented Checker");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: /When does it leave/ });
+    fireEvent.change(screen.getByLabelText("Leaves on"), { target: { value: "2026-12-30" } });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("button", { name: "Not sure" }));
+    await user.click(await screen.findByRole("button", { name: "Not sure" }));
+    await screen.findByRole("heading", { name: "What is the exit number? (required)" });
+    await user.type(screen.getByRole("textbox", { name: /Exit number/ }), "2026-X-9");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Check your answers" });
+    await user.click(await screen.findByRole("button", { name: "Save the exit" }));
+    expect(await screen.findByText(/Saved exit 2026-X-9 as a planned exit/)).toBeTruthy();
+    const check = sent.find((s) => s.path === `/api/records/${RECORD_2}/condition-checks`);
+    expect((check?.body as { check: Record<string, unknown> }).check).toMatchObject({
+      condition: "good",
+      checkedBy: "Invented Checker",
+      reason: "move",
+      note: "Object exit 2026-X-9",
+    });
   });
 });

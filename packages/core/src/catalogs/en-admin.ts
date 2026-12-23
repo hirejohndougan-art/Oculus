@@ -4805,6 +4805,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.movement.remove_line": "Remove line {n}",
   "admin.wizard.movement.add_line": "Add another line",
   "admin.wizard.movement.find_item": "Find a catalogued item to add",
+  "admin.wizard.movement.check_none":
+    "Nothing on the list is catalogued yet, so no check is recorded on an item: write the condition on each line instead, or say Not sure.",
+  "admin.wizard.movement.check_count":
+    "{count, plural, one {The check is recorded on the # catalogued item.} other {The check is recorded on each of the # catalogued items.}}",
+  "admin.wizard.movement.check_found": "Condition found",
+  "admin.wizard.movement.check_by": "Checked by",
+  "admin.wizard.movement.check_note": "What was seen (optional)",
+  "admin.wizard.movement.print_receipt": "Print the receipt",
   "admin.wizard.entry.title": "Object entry",
   "admin.wizard.entry.lead":
     "Something has come in before it is accessioned, or may never be: whose it is, why, when, what it is and how it looked. It is saved as an open intake, with a receipt for the owner on its page.",

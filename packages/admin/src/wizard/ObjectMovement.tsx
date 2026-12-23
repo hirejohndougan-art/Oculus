@@ -8,7 +8,14 @@
  * are on the intake's or exit's own page. The order follows Spectrum 5.1's
  * object entry and object exit procedures (a reference only; no text is
  * copied). Moving objects and deaccession are the other two procedures of
- * T-191, left as their own parts (S-475).
+ * T-191, built as their own wizards (S-475: GuidedMove.tsx and
+ * GuidedDeaccession.tsx).
+ *
+ * A condition check (S-475, as T-184's loan wizard does): entry and exit
+ * each ask whether the catalogued items were checked, and record one check
+ * per catalogued item through `POST /api/records/:id/condition-checks`
+ * after the intake or exit is saved. A check that fails then is said so,
+ * never retried by saving the intake or exit again.
  */
 import { useNavigate } from "react-router";
 import { t } from "../i18n";
@@ -18,7 +25,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
-import { DayInput } from "./AddLoan";
+import { CONDITION_CHOICES, DayInput, todayText } from "./AddLoan";
 import { Wizard, type PossibleDuplicate } from "./Wizard";
 import type { WizardStep } from "./model";
 
@@ -198,6 +205,122 @@ function thingsText(things: readonly Thing[]): string {
     .join("; ");
 }
 
+/** The condition check asked on entry and exit: what was found, by whom, and a note. */
+export interface CheckAnswers {
+  /** "", good, fair or needs_conservation. */
+  readonly condition: string;
+  readonly checkedBy: string;
+  readonly conditionNote: string;
+}
+
+/**
+ * The condition checks the answers make, one for each catalogued item, as
+ * `POST /api/records/:id/condition-checks` takes them; none when the step
+ * was answered "not sure", or no condition or checker was given. Lines
+ * that aren't catalogued keep their condition on the intake or exit itself.
+ */
+export function movementChecks(
+  a: CheckAnswers & { readonly things: readonly Thing[] },
+  notSure: readonly string[],
+  reason: "entry" | "move",
+  context: string,
+  today: string,
+): { readonly recordId: string; readonly check: Record<string, unknown> }[] {
+  if (notSure.includes("condition") || a.condition === "" || a.checkedBy.trim() === "") return [];
+  const note = [context.trim(), a.conditionNote.trim()].filter((x) => x !== "").join(": ");
+  const ids = [...new Set(a.things.map((x) => x.recordId).filter((id) => id !== ""))];
+  return ids.map((recordId) => ({
+    recordId,
+    check: {
+      checkedOn: today,
+      checkedBy: a.checkedBy.trim().slice(0, 200),
+      condition: a.condition,
+      reason,
+      ...(note === "" ? {} : { note: note.slice(0, 2000) }),
+    },
+  }));
+}
+
+/** The condition step's answer, as the review reads it. */
+export function checkAnswerText(a: CheckAnswers & { readonly things: readonly Thing[] }): string {
+  if (a.condition === "" || a.checkedBy.trim() === "") return "";
+  const n = new Set(a.things.map((x) => x.recordId).filter((id) => id !== "")).size;
+  const found = CONDITION_CHOICES.find((c) => c.id === a.condition)?.label ?? a.condition;
+  return `${found}, checked by ${a.checkedBy.trim()} (${String(n)} catalogued item${n === 1 ? "" : "s"})`;
+}
+
+/** Records each check; how many failed. The intake or exit is already saved. */
+async function recordChecks(
+  checks: readonly { readonly recordId: string; readonly check: Record<string, unknown> }[],
+): Promise<number> {
+  let failed = 0;
+  for (const c of checks) {
+    try {
+      await api(`/api/records/${encodeURIComponent(c.recordId)}/condition-checks`, {
+        method: "POST",
+        body: { check: c.check },
+      });
+    } catch {
+      failed += 1;
+    }
+  }
+  return failed;
+}
+
+function checksFailed(failed: number): string {
+  return failed === 0
+    ? ""
+    : `. ${String(failed)} condition check${failed === 1 ? " wasn't" : "s weren't"} saved: record ${failed === 1 ? "it" : "them"} on the item`;
+}
+
+function CheckStep<A extends CheckAnswers & { readonly things: readonly Thing[] }>(props: {
+  readonly answers: A;
+  readonly set: (a: A) => void;
+}) {
+  const { answers: a, set } = props;
+  const catalogued = a.things.filter((x) => x.recordId !== "").length;
+  return (
+    <>
+      <p>
+        {catalogued === 0
+          ? t("admin.wizard.movement.check_none")
+          : t("admin.wizard.movement.check_count", { count: catalogued })}
+      </p>
+      <Choice
+        label={t("admin.wizard.movement.check_found")}
+        value={a.condition}
+        options={CONDITION_CHOICES}
+        onChange={(v) => {
+          set({ ...a, condition: v });
+        }}
+      />
+      <TextInput
+        label={t("admin.wizard.movement.check_by")}
+        value={a.checkedBy}
+        maxLength={200}
+        onChange={(v) => {
+          set({ ...a, checkedBy: v });
+        }}
+      />
+      <TextInput
+        label={t("admin.wizard.movement.check_note")}
+        value={a.conditionNote}
+        multiline
+        maxLength={2000}
+        onChange={(v) => {
+          set({ ...a, conditionNote: v });
+        }}
+      />
+    </>
+  );
+}
+
+const CHECK_EMPTY: CheckAnswers = Object.freeze({
+  condition: "",
+  checkedBy: "",
+  conditionNote: "",
+});
+
 function PartyPicker(props: {
   readonly label: string;
   readonly id: string;
@@ -232,7 +355,7 @@ function PartyPicker(props: {
 // ---------------------------------------------------------------------------
 // Object entry
 
-export interface EntryAnswers {
+export interface EntryAnswers extends CheckAnswers {
   readonly ownerId: string;
   readonly ownerName: string;
   readonly reason: string;
@@ -256,6 +379,7 @@ const ENTRY_EMPTY: EntryAnswers = Object.freeze({
   receiptOn: "",
   notes: "",
   number: "",
+  ...CHECK_EMPTY,
 });
 
 export const ENTRY_STEPS: readonly WizardStep[] = Object.freeze([
@@ -285,10 +409,17 @@ export const ENTRY_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "things",
     question: "What came in?",
-    why: "A line for each thing or group, with how it looked on arrival: it is what the owner agrees to on the receipt.",
+    why: "A line for each thing or group, with how it looked on arrival: it is what the owner agrees to on the receipt. Something already catalogued can be found and added.",
     required: true,
     allowNotSure: false,
     standard: "Spectrum 5.1 object entry",
+  },
+  {
+    key: "condition",
+    question: "Was its condition checked as it came in?",
+    why: "A condition check now is what later checks are compared with. It is recorded on each catalogued item; the lines that aren't catalogued keep the condition written on them.",
+    required: false,
+    allowNotSure: true,
   },
   {
     key: "receipt",
@@ -364,6 +495,8 @@ export function entryAnswerText(step: WizardStep, a: EntryAnswers): string {
         : "";
     case "things":
       return thingsText(a.things);
+    case "condition":
+      return checkAnswerText(a);
     case "receipt":
       return DAY.test(a.receiptOn) ? `Accepted ${a.receiptOn}` : "";
     case "notes":
@@ -373,6 +506,15 @@ export function entryAnswerText(step: WizardStep, a: EntryAnswers): string {
     default:
       return "";
   }
+}
+
+/** The printable receipt, from the wizard's done screen (S-475). */
+export function ReceiptLink(props: { readonly href: string }) {
+  return (
+    <p>
+      <TextLink href={props.href}>{t("admin.wizard.movement.print_receipt")}</TextLink>
+    </p>
+  );
 }
 
 function useMovementSetup(siteId: string) {
@@ -468,12 +610,14 @@ export function AddObjectEntry(props: {
             return (
               <ThingsEditor
                 things={a.things}
-                pick={false}
+                pick
                 onChange={(things) => {
                   set({ ...a, things });
                 }}
               />
             );
+          case "condition":
+            return <CheckStep answers={a} set={set} />;
           case "receipt":
             return (
               <DayInput
@@ -532,10 +676,14 @@ export function AddObjectEntry(props: {
           method: "POST",
           body: { intake: entryBody(a, notSure, siteId) },
         });
+        const failed = await recordChecks(
+          movementChecks(a, notSure, "entry", `Object entry ${saved.intake.number}`, todayText()),
+        );
         return {
           title: `entry ${saved.intake.number}`,
           href: `/intakes/${saved.intake.id}`,
-          madeWhat: "an intake. Its receipt is on its page, for the owner to accept",
+          madeWhat: `an intake. Its receipt is on its page, for the owner to accept${checksFailed(failed)}`,
+          after: <ReceiptLink href={`/intakes/${saved.intake.id}/receipt`} />,
         };
       }}
       madeWhat="an intake"
@@ -547,7 +695,7 @@ export function AddObjectEntry(props: {
 // ---------------------------------------------------------------------------
 // Object exit
 
-export interface ExitAnswers {
+export interface ExitAnswers extends CheckAnswers {
   readonly reason: string;
   readonly recipientId: string;
   readonly recipientName: string;
@@ -571,6 +719,7 @@ const EXIT_EMPTY: ExitAnswers = Object.freeze({
   authorisedOn: "",
   notes: "",
   number: "",
+  ...CHECK_EMPTY,
 });
 
 export const EXIT_STEPS: readonly WizardStep[] = Object.freeze([
@@ -597,6 +746,13 @@ export const EXIT_STEPS: readonly WizardStep[] = Object.freeze([
     required: true,
     allowNotSure: false,
     standard: "Spectrum 5.1 object exit",
+  },
+  {
+    key: "condition",
+    question: "Was its condition checked before it leaves?",
+    why: "A condition check made now is what it is compared with if it comes back, or the record of how it left. It is recorded on each catalogued item.",
+    required: false,
+    allowNotSure: true,
   },
   {
     key: "dates",
@@ -680,6 +836,8 @@ export function exitAnswerText(step: WizardStep, a: ExitAnswers): string {
       return a.recipientId === "" ? "" : a.recipientName || a.recipientId;
     case "things":
       return thingsText(a.things);
+    case "condition":
+      return checkAnswerText(a);
     case "dates":
       return DAY.test(a.plannedOn)
         ? `${a.plannedOn}${comesBack(a.reason) && DAY.test(a.returnBy) ? `; due back ${a.returnBy}` : ""}`
@@ -760,6 +918,8 @@ export function AddObjectExit(props: {
                 }}
               />
             );
+          case "condition":
+            return <CheckStep answers={a} set={set} />;
           case "dates":
             return (
               <>
@@ -849,10 +1009,14 @@ export function AddObjectExit(props: {
           method: "POST",
           body: { exit: exitBody(a, notSure, siteId) },
         });
+        const failed = await recordChecks(
+          movementChecks(a, notSure, "move", `Object exit ${saved.exit.number}`, todayText()),
+        );
         return {
           title: `exit ${saved.exit.number}`,
           href: `/exits/${saved.exit.id}`,
-          madeWhat: "a planned exit. Mark it done on its page when the items have left",
+          madeWhat: `a planned exit. Mark it done on its page when the items have left${checksFailed(failed)}`,
+          after: <ReceiptLink href={`/exits/${saved.exit.id}/receipt`} />,
         };
       }}
       madeWhat="a planned exit"
