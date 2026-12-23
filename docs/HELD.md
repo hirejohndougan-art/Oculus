@@ -13,6 +13,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-655 · visitors can also sign in with a Google or Microsoft account · autopilot/S-655 · b332c60a5 · built on main 4afe1dadf (migration 0811, D-801; with S-658, run npm run db:fingerprints after merging) · tests passed 501
 - S-633 · documentation plans, collections reviews and audits · autopilot/S-633 · bff0cc45a · built on main 59ff20d08 (migration 0690, D-680) · tests passed 254
 - S-557 · records printed as sheets, catalogue cards or a summary list · autopilot/S-557 · 896dd7727 · built on main 112e77c89 (no migration or decision) · tests passed 340
+- S-472 · lend an item, the rest: agreement, sending out, reminders, return · autopilot/S-472 · 1323c60f4 · built on main ddafca188 (migration 0700, D-690) · tests passed 519
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
