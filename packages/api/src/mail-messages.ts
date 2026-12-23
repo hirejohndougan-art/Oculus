@@ -1259,6 +1259,11 @@ export const DATE_REMINDERS = Object.freeze({
       `Rights, permissions or licenses recorded by ${organization} end soon, or have ended:`,
     last: "Sign in to Oculus to renew them or mark them ended (Rights and licenses). You were sent this because you may change them.",
   },
+  returns: {
+    subject: "Things are due back",
+    first: (organization: string) => `Things left with ${organization}, or sent out, are due back:`,
+    last: "Sign in to Oculus to arrange each return, or to agree another day (Donors, then Intakes or Exits). You were sent this because you may change them.",
+  },
 });
 
 /** What `renderDateReminder` needs (S-629, D-710). */

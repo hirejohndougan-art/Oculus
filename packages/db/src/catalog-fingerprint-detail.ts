@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0720_rights_records.sql";
+export const CATALOG_DETAIL_MIGRATION = "0722_movement_signatures.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -77,6 +77,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_settings_events: "c4360252d27a57ab",
     ead_staff_only_reviews: "26a87065f51947c4",
     emergency_plans: "39dbb9d755acfa94",
+    entry_terms: "779e28665aed27c3",
     exhibition_records: "18192a9c555d1d41",
     exhibition_versions: "90c743e2212bfccb",
     exhibitions: "3b53a0a38baf60a4",
@@ -140,6 +141,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "b64a9b978ac33cc6",
     membership_versions: "a37db4ae765fe5df",
     memberships: "753f2c5a43efe86f",
+    movement_signatures: "56f54c73a3bb9c00",
     nagpra_consultation_file_events: "4cd0359748fc0359",
     nagpra_consultation_files: "4801b0eafa84fb03",
     nagpra_consultations: "f804d114ff5d929f",
@@ -394,6 +396,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_settings_events: "13ee7b603332e5e1",
     ead_staff_only_reviews: "d16174c4cd63cc14",
     emergency_plans: "04c0ac2df6221571",
+    entry_terms: "5046ecea663e4609",
     exhibition_records: "d556c1fe7b6c091d",
     exhibition_versions: "9b37de929346b115",
     exhibitions: "0b210bef70ac877d",
@@ -454,6 +457,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "26d79d227d8f444e",
     membership_versions: "b45bd1248a027ecd",
     memberships: "5d95f58b28c6e68b",
+    movement_signatures: "b3b5a00a118b451b",
     nagpra_consultation_file_events: "38bed6454a23899d",
     nagpra_consultation_files: "a2408935dc3454dd",
     nagpra_consultations: "ca81aec40e5f4198",
@@ -706,6 +710,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_settings_events: "6dfeb3c9694d7cbd",
     ead_staff_only_reviews: "2eb5571a587fb99e",
     emergency_plans: "b9b807f279b545e2",
+    entry_terms: "32713c8d66bebae0",
     exhibition_records: "7edd6aa64e053798",
     exhibition_versions: "01a841dc7ac0632a",
     exhibitions: "79e273a4ec221cfc",
@@ -765,6 +770,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "836a67151b97b7c9",
     membership_versions: "651032518cdc3e19",
     memberships: "dad609953353ea47",
+    movement_signatures: "78088c5d9c3c73fd",
     nagpra_consultation_file_events: "0f7ed586c510bcf8",
     nagpra_consultation_files: "37dafc0737e08284",
     nagpra_consultations: "24ae6ac4acdd9be3",
@@ -1015,6 +1021,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_settings_events: "08bb88da92b38979",
     ead_staff_only_reviews: "5be2b09d5942eae8",
     emergency_plans: "bd625aec860c1229",
+    entry_terms: "e2647d985b178189",
     exhibition_records: "69e68f2d5ecf5712",
     exhibition_versions: "bb9f6842ae446851",
     exhibitions: "af8550e2d14a5460",
@@ -1074,6 +1081,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "de7e5ea6a2d0189a",
     membership_versions: "74d84737bd34faea",
     memberships: "5f4fa1835178fb05",
+    movement_signatures: "4252f1e58abc86db",
     nagpra_consultation_file_events: "f733882c46f7c0c4",
     nagpra_consultation_files: "008c3f34da588c15",
     nagpra_consultations: "f1a9960e89ead6c1",
@@ -1700,6 +1708,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_settings_events: "08346bca39cddd60",
     ead_staff_only_reviews: "14bd953116b066bb",
     emergency_plans: "a577daa6663f145a",
+    entry_terms: "52be69acafb79273",
     exhibitions: "296d3ae1d27d4056",
     exits: "a494763c93e9ecff",
     file_fixity: "fdba82d6be4de1c8",
@@ -1744,6 +1753,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_levels: "4b1154737903de1a",
     membership_reminders: "e0e07d99c8fbd1ca",
     memberships: "1dcb8f067230cebd",
+    movement_signatures: "ad8bca9a409e564a",
     nagpra_consultation_file_events: "ee93568cd645c219",
     nagpra_consultation_files: "8c56ebb2ee223767",
     nagpra_consultations: "7419bd8d2d93fba0",

@@ -489,6 +489,18 @@ export const RIGHTS_ROUTES = Object.freeze([
   { method: "POST", path: "/api/rights-reminders" },
 ] as const);
 
+/** Entry terms, signatures and returns due (S-631, D-712), their module loaded on first use. */
+export const MOVEMENT_SIGNATURE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/entry-terms" },
+  { method: "PUT", path: "/api/entry-terms" },
+  { method: "GET", path: "/api/intakes/:id/signatures" },
+  { method: "POST", path: "/api/intakes/:id/signatures" },
+  { method: "GET", path: "/api/exits/:id/signatures" },
+  { method: "POST", path: "/api/exits/:id/signatures" },
+  { method: "GET", path: "/api/returns-due" },
+  { method: "POST", path: "/api/return-reminders" },
+] as const);
+
 /** Emergency planning's routes (S-627, D-672), their module loaded on first use. */
 export const EMERGENCY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sites/:id/emergency-plan" },
@@ -4064,6 +4076,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Rights records (S-629, D-710).
     ...lazyRoutes(RIGHTS_ROUTES, async () =>
       (await import("./rights-records-api.js")).rightsApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.dates?.remind,
+      }),
+    ),
+    // Entry terms, signatures and returns due (S-631, D-712).
+    ...lazyRoutes(MOVEMENT_SIGNATURE_ROUTES, async () =>
+      (await import("./movement-signatures-api.js")).movementSignatureApiRoutes({
         service,
         log,
         signedIn,

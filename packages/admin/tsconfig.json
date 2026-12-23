@@ -40,6 +40,7 @@
       "@oculus/core/care-tasks": ["../core/src/care-tasks.ts"],
       "@oculus/core/incidents": ["../core/src/incidents.ts"],
       "@oculus/core/rights-records": ["../core/src/rights-records.ts"],
+      "@oculus/core/movement-signatures": ["../core/src/movement-signatures.ts"],
       "@oculus/core/emergency": ["../core/src/emergency.ts"],
       "@oculus/core/nagpra": ["../core/src/nagpra.ts"],
       "@oculus/core/nagpra-requests": ["../core/src/nagpra-requests.ts"],

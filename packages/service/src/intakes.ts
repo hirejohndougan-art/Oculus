@@ -137,7 +137,15 @@ function sitesWith(access: Access, permission: RolePermission): "all" | readonly
   return [...sites];
 }
 
-function readStored(stored: StoredIntake): Intake | undefined {
+/** Whether the person holds `permission` for the site's whole catalog. */
+export const mayIntake = (
+  access: Access,
+  permission: "donors.view" | "donors.edit",
+  siteId: string,
+): boolean => access.systemManager || holdsForWholeCatalog(access, permission, siteId as SiteId);
+
+/** An intake as stored now, read back through core. */
+export function readStoredIntake(stored: StoredIntake): Intake | undefined {
   const valid = validateIntake(stored.definition);
   return valid.ok ? valid.value : undefined;
 }
@@ -151,12 +159,6 @@ export function intakeOperations(run: Runner): IntakeOperations {
     if (!access.ok) return access;
     return { ok: true, access: access.value, userId: access.userId };
   }
-
-  const may = (
-    access: Access,
-    permission: "donors.view" | "donors.edit",
-    siteId: string,
-  ): boolean => access.systemManager || holdsForWholeCatalog(access, permission, siteId as SiteId);
 
   async function today(tx: Queryable, org: OrganizationId): Promise<string> {
     const [row] = await tx.rows<{ today: string | null }>(
@@ -317,7 +319,7 @@ export function intakeOperations(run: Runner): IntakeOperations {
         const day = await today(tx, who.organizationId);
         const out: IntakeView[] = [];
         for (const stored of await readIntakes(tx, who.organizationId, sites)) {
-          const intake = readStored(stored);
+          const intake = readStoredIntake(stored);
           if (intake !== undefined) {
             out.push(await viewOf(tx, who.organizationId, got.access, intake, stored, day));
           }
@@ -332,9 +334,9 @@ export function intakeOperations(run: Runner): IntakeOperations {
         if (!got.ok) return got;
         if (!isIntakeId(intakeId)) return UNKNOWN();
         const stored = await readIntake(tx, who.organizationId, intakeId);
-        const intake = stored === undefined ? undefined : readStored(stored);
+        const intake = stored === undefined ? undefined : readStoredIntake(stored);
         if (stored === undefined || intake === undefined) return UNKNOWN();
-        if (!may(got.access, "donors.view", intake.siteId)) return UNKNOWN();
+        if (!mayIntake(got.access, "donors.view", intake.siteId)) return UNKNOWN();
         return {
           ok: true,
           value: await viewOf(
@@ -369,10 +371,10 @@ export function intakeOperations(run: Runner): IntakeOperations {
         let before: Intake | undefined;
         if (!isNew) {
           const stored = await readIntake(tx, org, intakeId);
-          before = stored === undefined ? undefined : readStored(stored);
+          before = stored === undefined ? undefined : readStoredIntake(stored);
           if (stored === undefined || before === undefined) return UNKNOWN();
-          if (!may(got.access, "donors.view", before.siteId)) return UNKNOWN();
-          if (!may(got.access, "donors.edit", before.siteId)) return NOT_PERMITTED();
+          if (!mayIntake(got.access, "donors.view", before.siteId)) return UNKNOWN();
+          if (!mayIntake(got.access, "donors.edit", before.siteId)) return NOT_PERMITTED();
           if (stored.version !== expected) return CONFLICT();
         } else if ((await countIntakes(tx, org)) >= MAX_INTAKES) {
           return refusal(
@@ -434,7 +436,7 @@ export function intakeOperations(run: Runner): IntakeOperations {
         });
         if (!candidate.ok) return prefixed(candidate.issues);
         const next = candidate.value;
-        if (!may(got.access, "donors.edit", next.siteId)) {
+        if (!mayIntake(got.access, "donors.edit", next.siteId)) {
           return refusal(["intake", "siteId"], "not_permitted", NOT_PERMITTED_MESSAGE);
         }
         const refused = await checkRecords(tx, org, got.access, next, before);
@@ -483,7 +485,7 @@ export function intakeOperations(run: Runner): IntakeOperations {
         if (!got.ok) return got;
         if (!isIntakeId(intakeId)) return UNKNOWN();
         const stored = await readIntake(tx, org, intakeId);
-        const now = stored === undefined ? undefined : readStored(stored);
+        const now = stored === undefined ? undefined : readStoredIntake(stored);
         if (now === undefined) return UNKNOWN();
         const versions: IntakeVersion[] = [];
         for (const v of await readIntakeHistory(tx, org, intakeId)) {
@@ -501,7 +503,7 @@ export function intakeOperations(run: Runner): IntakeOperations {
         }
         // Every site any version was received by must be one the person may read.
         for (const site of new Set([now.siteId, ...versions.map((v) => v.intake.siteId)])) {
-          if (!may(got.access, "donors.view", site)) return UNKNOWN();
+          if (!mayIntake(got.access, "donors.view", site)) return UNKNOWN();
         }
         return { ok: true, value: Object.freeze(versions) };
       });
@@ -526,8 +528,8 @@ export function intakeOperations(run: Runner): IntakeOperations {
         const day = await today(tx, org);
         const out: IntakeView[] = [];
         for (const stored of await intakesOfRecord(tx, org, recordId)) {
-          const intake = readStored(stored);
-          if (intake !== undefined && may(got.access, "donors.view", intake.siteId)) {
+          const intake = readStoredIntake(stored);
+          if (intake !== undefined && mayIntake(got.access, "donors.view", intake.siteId)) {
             out.push(await viewOf(tx, org, got.access, intake, stored, day));
           }
         }

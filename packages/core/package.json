@@ -52,6 +52,10 @@
       "types": "./dist/emergency.d.ts",
       "import": "./dist/emergency.js"
     },
+    "./movement-signatures": {
+      "types": "./dist/movement-signatures.d.ts",
+      "import": "./dist/movement-signatures.js"
+    },
     "./rights-records": {
       "types": "./dist/rights-records.d.ts",
       "import": "./dist/rights-records.js"

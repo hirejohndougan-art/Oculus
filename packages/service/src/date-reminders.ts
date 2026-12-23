@@ -65,13 +65,14 @@ export function reminderIdList(
   return { ok: true, ids: value };
 }
 
-/** Who reminders of `ids` go to: everyone who may edit the site each belongs to. */
+/** Who reminders of `ids` go to: everyone who may edit the site each belongs to (`mayEdit`). */
 export async function planDateReminders(
   tx: Queryable,
   org: OrganizationId,
   access: Access,
   ids: readonly string[],
   items: ReadonlyMap<string, DatedItem>,
+  mayEdit: (access: Access, siteId: string) => boolean = mayEditSite,
 ): Promise<CareReminderPlan> {
   const [clock] = await tx.rows<{ name: string; since: string }>(sql`
     SELECT name, to_char((clock_timestamp() - make_interval(days => ${REMIND_CARE_AGAIN_DAYS}::integer))
@@ -83,7 +84,7 @@ export async function planDateReminders(
   for (const itemId of ids) {
     const item = items.get(itemId);
     const at = reminded.get(itemId);
-    if (item === undefined || !mayEditSite(access, item.siteId)) {
+    if (item === undefined || !mayEdit(access, item.siteId)) {
       skipped.push({ itemId, why: "not_found" });
     } else if (item.line === undefined) {
       skipped.push({ itemId, why: "not_due" });
@@ -97,7 +98,7 @@ export async function planDateReminders(
   const staff =
     due.length === 0 ? [] : (await staffOf(tx, org)).filter((person) => person.email !== "");
   for (const { siteId, line } of due) {
-    const able = staff.filter((person) => mayEditSite(person.access, siteId));
+    const able = staff.filter((person) => mayEdit(person.access, siteId));
     if (able.length === 0) skipped.push({ itemId: line.itemId, why: "no_recipient" });
     for (const person of able) {
       const key = person.email.toLowerCase();

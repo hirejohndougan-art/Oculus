@@ -244,6 +244,7 @@ import type { CareTaskOperations } from "./care-tasks.js";
 import type { EmergencyOperations } from "./emergency.js";
 import type { IncidentOperations } from "./incidents.js";
 import type { RightsRecordOperations } from "./rights-records.js";
+import type { MovementSignatureOperations } from "./movement-signatures.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
@@ -1104,6 +1105,7 @@ export interface RecordService
     EmergencyOperations,
     IncidentOperations,
     RightsRecordOperations,
+    MovementSignatureOperations,
     CollectionUseOperations,
     TreatmentOperations,
     SystemSetupOperations,
@@ -7698,6 +7700,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "changeRightsRecord",
         "rightsReminderPlan",
         "recordRightsReminders",
+      ],
+    ),
+    // Entry terms and signatures, and what is due back (S-631, D-712).
+    ...onDemand<MovementSignatureOperations>(
+      async () => (await import("./movement-signatures.js")).movementSignatureOperations(run),
+      [
+        "entryTerms",
+        "saveEntryTerms",
+        "movementSignatures",
+        "signMovement",
+        "returnsDue",
+        "returnReminderPlan",
+        "recordReturnReminders",
       ],
     ),
     // Uses of the collection (S-616, D-649).

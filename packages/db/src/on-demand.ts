@@ -1039,3 +1039,12 @@ export type { StoredIncident } from "./incidents.js";
 // Rights records (S-629, D-710; migration 0720).
 export { insertRightsRecord, listRightsRecords, readRightsVersions } from "./rights-records.js";
 export type { StoredRightsRecord } from "./rights-records.js";
+// Entry terms and signatures on intakes and exits (S-631, D-712; migration 0722).
+export {
+  insertEntryTerms,
+  insertMovementSignature,
+  listReturnsDue,
+  readEntryTerms,
+  readMovementSignatures,
+} from "./movement-signatures.js";
+export type { StoredMovementSignature } from "./movement-signatures.js";
