@@ -71,6 +71,7 @@ import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
 import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
+import { RecordBagLazy } from "./RecordBagLazy";
 import { EacCpfPanel } from "./EacCpfPanel";
 import { BookLookup, filledFrom, isBookForm } from "./BookLookup";
 import { PhotoTagger } from "../phototags/PhotoTagger";
@@ -1754,6 +1755,16 @@ function Editor(props: EditorProps) {
               target={{ recordId: reply.record.id }}
               name={reply.record.title}
               siteId={siteId}
+            />
+          )}
+
+          {/* A BagIt bag of it (S-539): system managers. */}
+          {reply === undefined ? null : (
+            <RecordBagLazy
+              key={`bag-${reply.record.id}`}
+              recordId={reply.record.id}
+              siteId={siteId}
+              isUnit={reply.record.kind === "archival_unit"}
             />
           )}
 

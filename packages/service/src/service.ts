@@ -7999,7 +7999,23 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // BagIt export (T-144b5, D-547): the setting, bags asked for, and the background pass.
     ...onDemand<BagOperations>(
       async () =>
-        (await import("./bags.js")).bagOperations(db, run, options.files, scanQueue, fileWarning),
+        (await import("./bags.js")).bagOperations(
+          db,
+          run,
+          options.files,
+          scanQueue,
+          fileWarning,
+          // A full collection bag's finding aid (S-539): what the person who asked may export.
+          async (organizationId, actor, recordId) => {
+            const made = await composed.exportFindingAid({ organizationId, actor }, recordId, {
+              version: "ead2002",
+            });
+            if (made.ok) return { ok: true, xml: made.value.xml };
+            const code = made.issues[0]?.code ?? "not_available";
+            // The record is there (it was just read): this person may not see it.
+            return { ok: false, code: code === "unknown_record" ? "not_permitted" : code };
+          },
+        ),
       ["bagSettings", "saveBagSettings", "askForBag", "listBags", "bagToDownload", "buildBags"],
     ),
     // Two-way Archivematica (T-144b6, D-548): the settings, bags sent, and the background pass.

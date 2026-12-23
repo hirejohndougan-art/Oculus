@@ -6515,3 +6515,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **An advisory lock per organization and kind** (Omeka S, newspapers), held by a transaction open as long as the job runs: it goes by itself if the server stops, and works through a pooler. It costs one connection, spoken to every minute; if that is lost the import stops and can be run again.
 - **An import folder in the files folder, or holding it, isn't used** (links followed). The server still starts, and the screen says what to change, so a wrong setting never takes the admin down.
 - **Rejected:** a lease row (a stopped server would block the next import until it ran out).
+
+## D-723 — Bags hold a site's shared records, read as their home shows them, and a collection's finding aid (S-539; 2026-12-23, chat L6; builds on D-547)
+
+- **Shared records:** a site's public bag also lists what the site shows of others (showings, accepted shares, their scans). Each is read again when written, through the public pages' own reads, so one no longer shared is left out; its files and history come from its home organization, and `shared-from.json` names it. A full bag still holds the organization's own records only.
+- **Finding aid:** EAD 2002 as `ead.xml` on the top unit only; a full bag's is what the person who asked may export. One that can't be made leaves `ead.json` with the reason and never fails the bag.
