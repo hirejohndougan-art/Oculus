@@ -93,6 +93,7 @@ import {
   HOME_PAGE_ADDRESS,
   noticeRunning,
   legalPagesAmong,
+  READING_PAGE_ADDRESS,
   redirectFromPath,
   redirectTarget,
   pageForm,
@@ -482,6 +483,8 @@ export interface Look {
   };
   /** The footer's links to the site's live legal pages (T-088d, D-170). */
   readonly legal?: readonly DrawnLink[];
+  /** A live page is at "How to read our records" (S-426): the footer and item pages link to it. */
+  readonly reading?: true;
   /** Visitors may sign in on the site (T-172c): its footer links to their page. */
   readonly visitorSignIn?: true;
   /**
@@ -1070,6 +1073,9 @@ export function lookOf(
     ...(notice === undefined ? {} : { notice }),
     ...(itemTabs === undefined ? {} : { itemTabs }),
     ...(legal.length === 0 ? {} : { legal }),
+    ...(Object.values(stored.pageAddresses ?? {}).includes(READING_PAGE_ADDRESS)
+      ? { reading: true as const }
+      : {}),
     ...(stored.visitorSignIn === true ? { visitorSignIn: true as const } : {}),
     search: searchOf(stored),
     // On unless the site turned it off (T-108, D-218).
@@ -1354,6 +1360,7 @@ export function siteCss(look: Look): string {
     `@media (min-width:48rem){.site-nav .sub-menu{position:absolute;top:100%;left:0;z-index:20;min-width:14rem;padding:${unit(0.75)};background:${color(c.headerBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}.site-footer .site-nav .sub-menu{position:static;background:none;border:0}}`,
     "@media (hover:hover) and (min-width:48rem){.site-header .site-nav .has-sub:hover details::details-content{content-visibility:visible;display:block}}",
     `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
+    `.site-footer .reading-link{font-size:0.85rem}.item-reading-link{margin:${unit(1.5)} 0}`,
     // "Powered by Oculus" (T-108): the footer's own colours, like the legal links.
     `.site-footer .powered-by{margin:${unit(0.5)} 0 0;font-size:0.85rem}`,
     `.page-links{padding-left:1.25rem}`,
@@ -1794,7 +1801,7 @@ export function layout(
                       ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
                     </div>`
             }
-            ${nav("Legal", look.legal)}
+            ${nav("Legal", look.legal)} ${readingLinkHtml(look, "reading-link")}
             ${
               look.visitorSignIn === true
                 ? nav(pt(look.language, "public.account.title"), [
@@ -4278,6 +4285,7 @@ export function itemPage(
         ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
         ${extras?.transcribe === true ? transcribeLinkHtml(look.language, view.recordId) : ""}
         ${extras?.messages === true ? messageLinkHtml(look.language, view.recordId) : ""}
+        ${readingLinkHtml(look, "item-reading-link")}
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
           (view.wordHits !== undefined && view.wordHits.hits.length > 0)
@@ -4306,6 +4314,15 @@ function saveLinkHtml(language: string | undefined, recordId: string): SafeHtml 
       >${pt(language, "public.lists.save_link")}</a
     >
   </p>`;
+}
+
+/** "How to read our records" (S-426), while the site has that page live. */
+function readingLinkHtml(look: Look, name: string): SafeHtml | "" {
+  return look.reading === true
+    ? html`<p class="${name}">
+        <a href="${READING_PAGE_ADDRESS}">${pt(look.language, "public.reading.link")}</a>
+      </p>`
+    : "";
 }
 
 /** "Help transcribe this item" (T-140c): one link to its pages, which work with scripts off. */

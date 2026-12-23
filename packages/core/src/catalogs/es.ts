@@ -740,4 +740,56 @@ export const ES: MessageCatalog = Object.freeze({
     "Las personas que transcribieron páginas de las colecciones de {site}. ¡Gracias!",
   "public.transcribe.volunteers_none": "Todavía no hay voluntarios en la lista.",
   "public.transcribe.volunteer_pages": "{count, plural, one {# página} other {# páginas}}",
+  "public.reading.link": "Cómo leer nuestros registros",
+  // "How to read our records" (S-426): the page's wording.
+  "reading_admin.lead":
+    "Una página que explica los signos de sus registros: corchetes, signos de interrogación, encabezamientos de tema y más. Puede editarla. Mientras esté publicada en {address}, el pie de cada página y la página de cada objeto enlazan con ella.",
+  "reading_admin.there": "Este sitio la tiene, en {address}.",
+  "reading_admin.add": "Añadir esta página",
+  "reading_page.title": "Cómo leer nuestros registros",
+  "reading_page.intro":
+    "Nuestros registros siguen el estilo que usan muchas bibliotecas y archivos, así que algunos signos y palabras pueden ser nuevos para usted. Esta página explica qué significan.",
+  "reading_page.brackets_title": "Corchetes",
+  "reading_page.brackets_1":
+    "Las palabras entre corchetes las añadieron las personas que describen nuestra colección. No están escritas en el objeto.",
+  "reading_page.brackets_2":
+    "Un título entre corchetes, como [Niños en un muelle], es un título atribuido: el objeto no tenía ninguno, así que escribimos uno que dice qué es. Un título sin corchetes se copió del objeto.",
+  "reading_page.brackets_3":
+    "Una fecha entre corchetes, como [1925], no está en el objeto. Se dedujo de otra cosa, como un coche, un letrero o una carta. La descripción suele decir de qué.",
+  "reading_page.dates_title": "Fechas",
+  "reading_page.dates_1":
+    "Un signo de interrogación, o la palabra «uncertain» (incierto), significa probablemente: 1925? es probablemente 1925, pero no estamos seguros.",
+  "reading_page.dates_2": "«About 1925» (hacia 1925) significa cerca de ese año.",
+  "reading_page.dates_3":
+    "Dos años, como «1920 to 1929» o [entre 1920 y 1929], indican que el objeto se hizo en algún momento de esos años, o durante todos ellos. «1925 or earlier» (1925 o antes) significa no después de 1925.",
+  "reading_page.dates_4":
+    "Un registro sin fecha es uno que no hemos podido fechar. Lo dejamos vacío en lugar de adivinar.",
+  "reading_page.creator_title": "Creador y donante",
+  "reading_page.creator_1":
+    "El creador es la persona u organización que hizo el objeto: su fotógrafo, autor, artista o cartógrafo. [Photographer unknown] (fotógrafo desconocido) significa que no sabemos quién fue.",
+  "reading_page.creator_2":
+    "El donante es quien nos dio el objeto. Solo se nombra al donante como creador cuando también hizo el objeto.",
+  "reading_page.type_title": "Tipo y formato",
+  "reading_page.type_1":
+    "El tipo, o género, es la clase de cosa que es, como retratos de grupo, cartas o mapas.",
+  "reading_page.type_2":
+    "El formato, o soporte, dice de qué está hecho el original y cuántos hay. «1 photographic print : b&w» es una fotografía en blanco y negro sobre papel. «2 slides : color» son dos diapositivas en color.",
+  "reading_page.subjects_title": "Temas",
+  "reading_page.subjects_1":
+    "Los temas dicen qué muestra un objeto o de qué trata. Cuando hay uno adecuado, usamos un encabezamiento de la Biblioteca del Congreso de Estados Unidos (Library of Congress Subject Headings), una lista que comparten bibliotecas de todo el mundo, para que las mismas palabras encuentren las mismas cosas.",
+  "reading_page.subjects_2":
+    "Dos guiones (--) unen un encabezamiento con las palabras que lo precisan, como un lugar o unos años. «Bridges--Ohio--1920-1930» significa puentes en Ohio en la década de 1920.",
+  "reading_page.subjects_3":
+    "Las personas aparecen con el apellido primero y, cuando tenemos una fuente, con los años en que nacieron y murieron: «Example, Mary, 1880-1950».",
+  "reading_page.identifiers_title": "Identificadores",
+  "reading_page.identifiers_1":
+    "El identificador es el número propio del objeto en nuestra colección. Indíquelo cuando nos pregunte por un objeto, pida una copia o lo cite.",
+  "reading_page.rights_title": "Derechos",
+  "reading_page.rights_1":
+    "La declaración de derechos dice qué se sabe sobre los derechos de autor y cómo puede usar el objeto. Muchas enlazan con una página de rightsstatements.org o creativecommons.org que las explica por completo.",
+  "reading_page.rights_2":
+    "Si un registro no tiene declaración de derechos, o no está seguro de lo que permite, pregúntenos antes de usar el objeto.",
+  "reading_page.help_title": "¿Puede ayudarnos?",
+  "reading_page.help_1":
+    "Si conoce un nombre, una fecha o un lugar que nosotros no sabemos, cuéntenoslo. Muchos de nuestros mejores registros empezaron con un visitante que reconoció a alguien.",
 });

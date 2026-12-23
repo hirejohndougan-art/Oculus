@@ -35,10 +35,12 @@ import { useSearchParams } from "react-router";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { layoutBlocks, type PageLayout } from "@oculus/core/builder";
 import { elementBlocks, type BlueprintPage } from "@oculus/core/blueprint";
+import { readingPage } from "@oculus/core/reading-page";
+import { EN_READING } from "@oculus/core/reading-words";
 import { EMPTY_BUILT, builtFromBlocks } from "../builder/pages";
 import type { RichBlock, RichRun } from "../builder/richtext";
 import { api, problemText } from "../api";
-import { t } from "../i18n";
+import { addEnglishWords, t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import type { ListedRecord } from "../records/model";
@@ -85,6 +87,8 @@ import {
   type SitePages,
   type SitePagesView,
 } from "./types";
+
+addEnglishWords(EN_READING);
 
 export type BlockType = SitePageBlock["type"];
 
@@ -799,6 +803,26 @@ function PagesForm(props: {
     ]);
     setEditing(id);
   }
+  /** "How to read our records" (S-426), from its wording in the person's language. */
+  const reading = readingPage(t);
+  const readingThere = pages.some((p) => p.address.trim() === reading.address);
+  function addReading() {
+    const id = crypto.randomUUID();
+    setSaved(false);
+    setPages((old) => [
+      ...old,
+      {
+        id,
+        title: reading.title,
+        address: reading.address,
+        blocks: [],
+        popupGlobalId: "",
+        popupTitle: "",
+        blueprint: builtFromBlocks(reading.blocks),
+      },
+    ]);
+    setEditing(id);
+  }
   const at = (...rest: (string | number)[]) => reasonsAt(save.error, ["pages", "pages", ...rest]);
   const atGlobal = (...rest: (string | number)[]) =>
     reasonsAt(save.error, ["pages", "globals", ...rest]);
@@ -911,6 +935,21 @@ function PagesForm(props: {
       >
         {t("admin.sitedesign.pages_tab.add_a_page")}
       </Button>
+      <section className={styles.legal} aria-labelledby="reading-page-title">
+        <h3 id="reading-page-title" className={records.sectionTitle}>
+          {reading.title}
+        </h3>
+        <p className={records.meta}>
+          {t(readingThere ? "reading_admin.there" : "reading_admin.lead", {
+            address: reading.address,
+          })}
+        </p>
+        {readingThere ? null : (
+          <Button variant="secondary" isDisabled={pages.length >= MAX_PAGES} onPress={addReading}>
+            {t("reading_admin.add")}
+          </Button>
+        )}
+      </section>
       <section className={styles.legal} aria-labelledby="legal-pages-title">
         <h3 id="legal-pages-title" className={records.sectionTitle}>
           {t("admin.sitedesign.pages_tab.legal_pages")}

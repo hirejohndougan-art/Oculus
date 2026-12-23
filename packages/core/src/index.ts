@@ -1215,6 +1215,7 @@ export type { MenuItem, MenuLink, MenuName, SiteMenuItem, SiteMenus } from "./si
 export {
   EMPTY_PAGES,
   LEGAL_PAGES,
+  READING_PAGE_ADDRESS,
   MAX_GLOBAL_BLOCK_BLOCKS,
   MAX_GLOBAL_BLOCK_NAME,
   MAX_GLOBAL_BLOCKS,

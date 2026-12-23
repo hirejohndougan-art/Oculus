@@ -1077,6 +1077,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.naming.none_more": "No more records.",
   "public.item.shared_from": "Shared from {site}, {organization}",
   "public.item.part_of": "Part of",
+  "public.reading.link": "How to read our records",
   "public.item.text_pages": "Text of these pages",
   "public.item.text_page": "Text of this page",
   "public.item.file": "File {file, number}",
