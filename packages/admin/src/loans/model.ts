@@ -100,6 +100,13 @@ export interface LoanVersion {
   readonly savedAt: string;
 }
 
+/** An accession a borrowed item may be kept by (T-076b2b): never its donor. */
+export interface KeepChoice {
+  readonly accessionId: string;
+  readonly number: string;
+  readonly receivedOn: string;
+}
+
 export interface UnexplainedMoves {
   readonly departures: readonly LoanMove[];
   readonly loanOutMoves: readonly LoanMove[];

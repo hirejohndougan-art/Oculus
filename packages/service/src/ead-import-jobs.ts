@@ -43,6 +43,9 @@ export interface EadImportJobStarted {
 
 export interface EadImportJobStatus {
   readonly jobId: string;
+  /** Where it imports, and the file's name, so the person knows which one it is (S-121). */
+  readonly siteId: string | null;
+  readonly fileName: string;
   readonly state: EadJobState;
   readonly stage: EadImportStage | "finished";
   /** Units made so far and in all (0 and 0 until the plan is known). */
@@ -63,9 +66,16 @@ interface Who {
   readonly actor: string;
 }
 
+/** What an import is of, for the person who started it (S-121). */
+interface What {
+  readonly siteId: string | null;
+  readonly fileName: string;
+}
+
 interface Job {
   readonly id: string;
   readonly who: Who;
+  readonly what: What;
   state: EadJobState;
   stage: EadImportStage | "finished";
   made: number;
@@ -80,10 +90,13 @@ interface Job {
 export interface EadImportJobs {
   start(
     who: Who,
+    what: What,
     work: (hooks: EadImportHooks) => Promise<ServiceResult<EadImportDone>>,
   ): ServiceResult<EadImportJobStarted>;
   status(who: Who, jobId: string): ServiceResult<EadImportJobStatus>;
   cancel(who: Who, jobId: string): ServiceResult<EadImportJobStatus>;
+  /** The person's own jobs, running or ended within the hour, newest first (S-121). */
+  list(who: Who): readonly EadImportJobStatus[];
   /** Jobs still running (for tests and shutdown). */
   active(): number;
 }
@@ -112,6 +125,8 @@ export function createEadImportJobs(options: { clock: () => Date }): EadImportJo
   const view = (job: Job): EadImportJobStatus =>
     Object.freeze({
       jobId: job.id,
+      siteId: job.what.siteId,
+      fileName: job.what.fileName,
       state: job.state,
       stage: job.stage,
       made: job.made,
@@ -136,7 +151,7 @@ export function createEadImportJobs(options: { clock: () => Date }): EadImportJo
     refusal(["jobId"], "unknown_job", "There is no such import.");
 
   return {
-    start(who, work) {
+    start(who, what, work) {
       forget();
       const running = [...jobs.values()].filter((j) => j.finishedAt === null);
       if (running.some((j) => j.who.organizationId === who.organizationId)) {
@@ -152,6 +167,7 @@ export function createEadImportJobs(options: { clock: () => Date }): EadImportJo
       const job: Job = {
         id: randomUUID(),
         who: { organizationId: who.organizationId, actor: who.actor },
+        what: { siteId: what.siteId, fileName: what.fileName },
         state: "running",
         stage: "queued",
         made: 0,
@@ -214,6 +230,17 @@ export function createEadImportJobs(options: { clock: () => Date }): EadImportJo
       if (job === undefined) return unknown();
       if (job.finishedAt === null) job.stopping = true;
       return { ok: true, value: view(job) };
+    },
+
+    list(who) {
+      forget();
+      // Kept in the order they were started.
+      return Object.freeze(
+        [...jobs.values()]
+          .filter((j) => j.who.organizationId === who.organizationId && j.who.actor === who.actor)
+          .reverse()
+          .map(view),
+      );
     },
 
     active() {

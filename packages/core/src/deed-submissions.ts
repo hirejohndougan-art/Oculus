@@ -413,7 +413,8 @@ function checkAnswer(
   }
 }
 
-function checkSignature(
+/** Checks one signature, drawn or (where allowed) typed; also entry and exit signatures (S-631). */
+export function checkSignature(
   value: unknown,
   path: readonly (string | number)[],
   typedAllowed: boolean,

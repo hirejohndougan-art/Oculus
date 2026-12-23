@@ -109,6 +109,7 @@ describe("createSite with the starter page set (S-195)", () => {
       "/resources",
       "/donate-materials",
       "/contact",
+      "/how-to-read-our-records",
     ]);
     expect(draft.menus?.menus.main.map((i) => i.label)).toContain("Our Collections");
     expect(draft.headerFooter?.headerFooter.footer.blocks).toHaveLength(1);

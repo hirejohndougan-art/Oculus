@@ -8,6 +8,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeServer } from "../testing.fixtures";
+import type { ReportReply } from "./ReportReplies";
 import ReportShares, { type ReportShare, type ReportShareList } from "./ReportShares";
 
 afterEach(() => {
@@ -35,6 +36,7 @@ const share = (extra: Partial<ReportShare> = {}): ReportShare => ({
   opened: 2,
   lastOpenedAt: "2026-12-22T10:00:00.000Z",
   downloaded: 1,
+  allowReply: false,
   ...extra,
 });
 const list = (extra: Partial<ReportShareList> = {}): ReportShareList => ({
@@ -44,6 +46,21 @@ const list = (extra: Partial<ReportShareList> = {}): ReportShareList => ({
   ],
   shares: [share()],
   mayShare: true,
+  ...extra,
+});
+const REPLIES = `GET /api/report-replies?recordId=${RECORD}`;
+const REPLY = "55555555-5555-4555-8555-555555555555";
+const reply = (extra: Partial<ReportReply> = {}): ReportReply => ({
+  id: REPLY,
+  kind: "condition_check",
+  senderName: "Ada <b>",
+  recommendations: "Keep it flat",
+  receivedAt: "2026-12-22T10:00:00.000Z",
+  state: "waiting",
+  decidedByName: null,
+  decidedAt: null,
+  becameKind: null,
+  files: [],
   ...extra,
 });
 const show = () =>
@@ -99,6 +116,82 @@ describe("reports shared outside Oculus", () => {
     await waitFor(() => {
       expect(sent.some((s) => s.method === "POST" && s.path.endsWith("/revoke"))).toBe(true);
     });
+  });
+
+  it("ask for a reply only when ticked", async () => {
+    const sent = fakeServer({
+      [LIST]: [200, list({ shares: [] })],
+      "POST /api/report-shares": [
+        201,
+        { share: share(), path: `/shared-report/${"A".repeat(43)}` },
+      ],
+    });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Share a report" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /send recommendations/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Make the link" }));
+    await screen.findByText(/shared-report/);
+    expect(sent.find((s) => s.method === "POST")?.body).toMatchObject({ allowReply: true });
+  });
+
+  it("list what was sent back as text, and add it with the condition chosen", async () => {
+    const sent = fakeServer({
+      [LIST]: [200, list()],
+      [REPLIES]: [
+        200,
+        {
+          replies: [
+            reply({
+              files: [
+                { position: 1, name: "corner.jpg", scan: "clean" },
+                { position: 2, name: "back.jpg", scan: "pending" },
+              ],
+            }),
+            reply({
+              id: CHECK,
+              state: "accepted",
+              becameKind: "assessment",
+              decidedAt: "2026-12-23T10:00:00.000Z",
+              decidedByName: "Boss",
+            }),
+          ],
+        },
+      ],
+      [`POST /api/report-replies/${REPLY}/accept`]: [200, reply({ state: "accepted" })],
+    });
+    show();
+    const back = await screen.findByRole("list", { name: "Sent back" });
+    expect(back.textContent).toContain("Ada <b>");
+    expect(back.textContent).toContain("back.jpg: waiting for its virus scan");
+    expect(back.textContent).toContain("added as an assessment 2026-12-23 by Boss");
+    expect(screen.getAllByRole("img").map((i) => i.getAttribute("src"))).toEqual([
+      `/api/report-replies/${REPLY}/photos/1`,
+    ]);
+    // The one already decided offers nothing.
+    expect(screen.getAllByRole("button", { name: /^Dismiss/ })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: /^Add to the record: / }));
+    await userEvent.click(screen.getByRole("button", { name: /The condition they describe/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Fair" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add to the record" }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.path.endsWith("/accept"))?.body).toEqual({ condition: "fair" });
+    });
+  });
+
+  it("dismiss one only after asking, and say why it was refused", async () => {
+    const sent = fakeServer({
+      [LIST]: [200, list()],
+      [REPLIES]: [200, { replies: [reply()] }],
+      [`POST /api/report-replies/${REPLY}/dismiss`]: [
+        422,
+        { error: "invalid", issues: [{ path: [], code: "already_decided", message: "Decided." }] },
+      ],
+    });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: /^Dismiss: / }));
+    expect(sent.some((s) => s.method === "POST")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Decided.");
   });
 
   it("offer nothing to change to someone who may only look", async () => {

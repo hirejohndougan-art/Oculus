@@ -11,16 +11,29 @@
  *   the field checks). It never changes an existing record; a likely
  *   duplicate is said, not refused (staff decide, D-293).
  *
+ * **Functions** (S-635, D-683). The plan names the file's functions told
+ * with dates or a description (`functions`), each with the record here that
+ * already has its name, and the template their own records would follow
+ * (`functionTemplate`: one for events with `carried_out_by`). With
+ * `?functions=<that key>` the import also makes a draft of each that isn't
+ * here yet, carried out by the new agent, through the same `createRecord`;
+ * one that is refused is said (`functionProblems`), and the rest stay.
+ * Without it they are only names in the agent's own field, as before.
+ *
  * The body is the file (an upload, `application/octet-stream`), at most
  * `MAX_EAC_CPF_BYTES`; core's `readEacCpf` reads it safely. The file itself
  * isn't kept. Counted in the session's `import` bucket.
  */
 import {
   MAX_EAC_CPF_BYTES,
+  MAX_EAC_CPF_FUNCTIONS,
   authorityNameKey,
+  eacCpfFunctionDrafts,
   eacCpfToAgentDraft,
+  isFunctionTemplate,
   isTemplateKey,
   readEacCpf,
+  type FieldTemplate,
 } from "@oculus/core";
 import type { RecordService, ServiceContext } from "@oculus/service";
 import { Refusal } from "./errors.js";
@@ -37,6 +50,9 @@ interface Shared {
     handler: Handler,
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
 }
+
+/** Stands in for the agent while a file is only planned: the names are all that is read. */
+const NO_AGENT = { id: "", title: "" };
 
 /** How many likely duplicates are named, at most. */
 const MAX_DUPLICATES = 10;
@@ -101,7 +117,60 @@ export function eacCpfImportApiRoutes(shared: Shared): OculusRoute[] {
       reply.status(422);
       return { reply: { error: "invalid", issues: read.issues } };
     }
-    const draft = eacCpfToAgentDraft(read.value, template.value.template);
+    const wanted = queryText(request, "functions");
+    if (wanted !== undefined && !isTemplateKey(wanted)) throw new Refusal(400, "bad_query");
+    const described = read.value.record.describedFunctions;
+    let functionTemplate: FieldTemplate | undefined;
+    if (described.length > 0 || wanted !== undefined) {
+      const all = await service.listTemplates(context);
+      if (!all.ok) return { reply: refused(all, reply, log) };
+      const fit = all.value.map((t) => t.template).filter(isFunctionTemplate);
+      functionTemplate =
+        wanted === undefined
+          ? (fit.find((t) => t.key === "isdf-function") ?? fit[0])
+          : fit.find((t) => t.key === wanted);
+      if (wanted !== undefined && functionTemplate === undefined) {
+        reply.status(422);
+        return {
+          reply: {
+            error: "invalid",
+            issues: [
+              {
+                path: ["functions"],
+                code: "template_wrong_kind",
+                message: "Choose a template for functions, with a Carried out by field.",
+              },
+            ],
+          },
+        };
+      }
+    }
+    const draft = eacCpfToAgentDraft(read.value, template.value.template, {
+      functionRecords: wanted !== undefined,
+    });
+    // One draft for each name, whatever the case: the file may tell one twice.
+    const drafts =
+      functionTemplate === undefined
+        ? []
+        : [
+            ...new Map(
+              eacCpfFunctionDrafts(read.value, functionTemplate, NO_AGENT).map(
+                (f) => [f.title.toLowerCase(), f.title] as const,
+              ),
+            ).values(),
+          ];
+    const here =
+      functionTemplate === undefined || drafts.length === 0
+        ? undefined
+        : await service.eventsNamed(context, functionTemplate.key, drafts);
+    if (here?.ok === false) return { reply: refused(here, reply, log) };
+    const already = new Map(
+      (here?.value ?? []).map((e) => [e.title.toLowerCase(), e.recordId] as const),
+    );
+    const functions = drafts.map((title) => ({
+      title,
+      recordId: already.get(title.toLowerCase()) ?? null,
+    }));
     // Likely duplicates: the same name key among the agents seen here,
     // searched by the key's own words (no honorifics).
     const keyOf = authorityNameKey(draft.title);
@@ -121,7 +190,16 @@ export function eacCpfImportApiRoutes(shared: Shared): OculusRoute[] {
             .slice(0, MAX_DUPLICATES)
             .map((a) => ({ recordId: a.recordId, title: a.title }))
         : [];
-    return { draft, version: read.value.version, duplicates, templateKey: key };
+    return {
+      draft,
+      version: read.value.version,
+      duplicates,
+      templateKey: key,
+      read: read.value,
+      functions,
+      functionTemplate,
+      wanted: wanted !== undefined,
+    };
   }
 
   return [
@@ -140,6 +218,11 @@ export function eacCpfImportApiRoutes(shared: Shared): OculusRoute[] {
             fields: planned.draft.fields,
             notices: planned.draft.notices,
             duplicates: planned.duplicates,
+            functions: planned.functions,
+            functionTemplate:
+              planned.functionTemplate === undefined
+                ? null
+                : { key: planned.functionTemplate.key, label: planned.functionTemplate.label },
           };
         }),
       ),
@@ -160,12 +243,49 @@ export function eacCpfImportApiRoutes(shared: Shared): OculusRoute[] {
             fields: planned.draft.fields,
           });
           if (!saved.ok) return refused(saved, reply, log);
+          const { record: agent } = saved.value;
+          const functionProblems: string[] = [];
+          let functionsMade = 0;
+          if (planned.wanted && planned.functionTemplate !== undefined) {
+            const { functionTemplate, functions, read } = planned;
+            const left = new Map(functions.map((f) => [f.title, f.recordId] as const));
+            for (const f of eacCpfFunctionDrafts(read, functionTemplate, agent)) {
+              const here = left.get(f.title);
+              if (here === undefined) continue;
+              left.delete(f.title);
+              if (here !== null) {
+                functionProblems.push(`"${f.title}" is already here: add this name to it by hand.`);
+                continue;
+              }
+              const made = await service.createRecord(context, {
+                kind: "event",
+                title: f.title,
+                templateKey: functionTemplate.key,
+                fields: f.fields,
+              });
+              if (made.ok) functionsMade++;
+              else {
+                functionProblems.push(
+                  `"${f.title}" wasn't made: ${made.issues.map((i) => i.message).join(" ")}`,
+                );
+              }
+              functionProblems.push(...f.notices.map((n) => n.message));
+            }
+            const over = read.record.describedFunctions.length - MAX_EAC_CPF_FUNCTIONS;
+            if (over > 0) {
+              functionProblems.push(
+                `Only the first ${String(MAX_EAC_CPF_FUNCTIONS)} functions are made; ${String(over)} more are in the file.`,
+              );
+            }
+          }
           reply.status(201);
           return {
-            recordId: saved.value.record.id,
+            recordId: agent.id,
             version: saved.value.version,
             notices: planned.draft.notices,
             duplicates: planned.duplicates,
+            functionsMade,
+            functionProblems,
           };
         }),
       ),

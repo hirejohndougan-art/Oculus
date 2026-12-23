@@ -50,6 +50,7 @@ import {
   type People,
 } from "../../service/src/people.fixtures.js";
 import { editionOf, issueKey, runNewspaperImport, titleNameFromLabel } from "./newspaper-import.js";
+import { importLock } from "./import-lock.js";
 import { newspaperImportApiRoutes, newspaperImports } from "./newspaper-import-api.js";
 import { NEWSPAPER_IMPORT_ROUTES } from "./staff-api.js";
 
@@ -695,6 +696,52 @@ describe("newspaperImports (T-118b2)", () => {
     expect(stopped).toMatchObject({
       ok: true,
       value: { job: { state: "stopped", issuesFailed: 0 } },
+    });
+  });
+
+  it("imports on one server at a time, and never makes an issue twice (S-602)", async () => {
+    await ready();
+    const w = await world();
+    const root = folder("two-servers");
+    const context = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const server = () =>
+      newspaperImports({ root, service, files: s.store, hold: importLock(s.writer) });
+    const [one, two] = [server(), server()];
+    writeBatch(join(root, w.org, "batch_invented_ver01"), [
+      { date: "1925-03-14", pages: ["0001"] },
+    ]);
+    const batch = "batch_invented_ver01";
+    const answers = await Promise.all([
+      one.start(context, { batch }),
+      two.start(context, { batch }),
+    ]);
+    expect(answers.map((a) => (a.ok ? "started" : a.code)).sort()).toEqual([
+      "running_elsewhere",
+      "started",
+    ]);
+    await Promise.all([one.settled(w.org), two.settled(w.org)]);
+    const again = answers[0].ok ? two : one;
+    expect(await again.start(context, { batch })).toMatchObject({ ok: true });
+    await again.settled(w.org);
+    expect(await again.report(context, batch)).toMatchObject({
+      ok: true,
+      value: { result: { issuesMade: 0, pagesAdded: 0 } },
+    });
+  });
+
+  it("says when its folder is in the files folder (S-602)", async () => {
+    await ready();
+    const w = await world();
+    const jobs = newspaperImports({
+      root: undefined,
+      folderProblem: "in_files",
+      service,
+      files: s.store,
+    });
+    const context = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    expect(await jobs.status(context)).toMatchObject({
+      ok: true,
+      value: { configured: false, folderProblem: "in_files" },
     });
   });
 });

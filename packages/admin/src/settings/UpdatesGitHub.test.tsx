@@ -97,10 +97,10 @@ function server(
   });
 }
 
-describe("the update notice", () => {
+describe("the update notice, on the Updates tab (T-202d)", () => {
   it("shows a system manager the newer release, its notes as plain text", async () => {
     server(true);
-    renderAt(`/sites/${SITE_1}`);
+    renderAt("/settings/updates");
     expect(await screen.findByRole("heading", { name: "Oculus 0.2.0 is available." })).toBeTruthy();
     expect(screen.getByText(HOSTILE)).toBeTruthy();
     expect(document.querySelector("img")).toBeNull();
@@ -108,14 +108,19 @@ describe("the update notice", () => {
     expect(
       screen.getByText(/It changes the database, so it is never installed automatically/),
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Go to Updates" }).getAttribute("href")).toBe(
-      "/settings/updates",
-    );
+    // Above no other screen: the bell says it there.
+    cleanup();
+    const sent = server(true);
+    renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("main");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(sent.some((s) => s.path === "/api/system/update/notice")).toBe(false);
+    expect(screen.queryByText(/is available/)).toBeNull();
   });
 
   it("is never asked for by anyone else", async () => {
     const sent = server(false);
-    renderAt(`/sites/${SITE_1}`);
+    renderAt("/settings/updates");
     await screen.findByRole("main");
     await new Promise((done) => setTimeout(done, 50));
     expect(sent.some((s) => s.path === "/api/system/update/notice")).toBe(false);
@@ -144,7 +149,7 @@ describe("the update notice", () => {
         return [200, { seen: true }];
       },
     });
-    renderAt(`/sites/${SITE_1}`);
+    renderAt("/settings/updates");
     expect(
       await screen.findByRole("heading", {
         name: "The update to version 2026.12.07.2205 didn't finish.",
@@ -172,7 +177,7 @@ describe("the update notice", () => {
         return [200, { dismissed: true }];
       },
     });
-    renderAt(`/sites/${SITE_1}`);
+    renderAt("/settings/updates");
     await user.click(await screen.findByRole("button", { name: "Hide this notice" }));
     await waitFor(() => {
       expect(screen.queryByRole("heading", { name: "Oculus 0.2.0 is available." })).toBeNull();
@@ -195,7 +200,7 @@ describe("the update notice", () => {
         },
       ],
     });
-    renderAt(`/sites/${SITE_1}`);
+    renderAt("/settings/updates");
     expect(
       await screen.findByText(
         "An automatic update to this version failed: GitHub pointed Oculus outside GitHub.",

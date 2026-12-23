@@ -22,6 +22,7 @@
  */
 import type { FileStore, RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
+import type { HoldImport } from "./import-lock.js";
 import { omekaImports } from "./omeka-import-jobs.js";
 import type { OmekaReadOptions, OmekaReadResult } from "./omeka-snapshot-read.js";
 import type { RateBucket } from "./rate-limit.js";
@@ -48,6 +49,10 @@ interface Shared {
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
   /** `OCULUS_OMEKA_DIR`, or undefined when it isn't set. */
   readonly omekaDir: string | undefined;
+  /** Why the folder named can't be used (S-602). */
+  readonly folderProblem?: "in_files" | undefined;
+  /** One job at a time across servers (S-602). */
+  readonly hold?: HoldImport;
   readonly files?: FileStore;
   /** For tests: the reader (the real one reads the Omeka site, checking addresses). */
   readonly read?: (options: OmekaReadOptions) => Promise<OmekaReadResult>;
@@ -76,7 +81,7 @@ const answer =
         reply.status(503);
         return { error: code };
       }
-      if (code === "job_running") {
+      if (code === "job_running" || code === "running_elsewhere") {
         reply.status(409);
         return { error: code };
       }
@@ -94,6 +99,8 @@ export function omekaImportApiRoutes(shared: Shared): OculusRoute[] {
   } as unknown as Pick<FileStore, "receive" | "discard">;
   const imports = omekaImports({
     root: shared.omekaDir,
+    folderProblem: shared.folderProblem,
+    hold: shared.hold,
     service,
     files: shared.files ?? unavailable,
     ...(shared.read === undefined ? {} : { read: shared.read }),

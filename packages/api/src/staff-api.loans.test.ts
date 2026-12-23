@@ -27,6 +27,13 @@ import {
 const ORIGIN = "http://localhost";
 const MISSING = "018f0000-0000-7000-8000-00000000abcd";
 
+const RENEWAL = {
+  number: "LI-2027-001",
+  beginOn: "2026-11-01",
+  endOn: "2999-10-31",
+  agreedOn: "2026-10-20",
+};
+
 let w: World;
 let app: FastifyInstance;
 const tokens: Record<string, string> = {};
@@ -318,8 +325,19 @@ describe("loans over the staff API (T-076a)", () => {
           body: { move },
         }),
       );
+      replies.push(
+        await send(`/api/loans/${id}/renewals`, {
+          as: "cataloger",
+          method: "POST",
+          headers: { "if-match": '"v1"' },
+          body: { renewal: RENEWAL },
+        }),
+      );
+      replies.push(
+        await send(`/api/loans/${id}/items/${ids.print ?? ""}/accessions`, { as: "cataloger" }),
+      );
     }
-    expect(replies).toHaveLength(16);
+    expect(replies).toHaveLength(24);
     for (const r of replies) {
       expect(r.status).toBe(404);
       expect(r.json).toEqual(replies[0]?.json);
@@ -335,6 +353,53 @@ describe("loans over the staff API (T-076a)", () => {
       expect(JSON.stringify(r.json)).not.toContain(ids.farLoan ?? "none");
       expect(JSON.stringify(r.json)).not.toContain("LI-2026-900");
     }
+  });
+});
+
+describe("renewing a loan and keeping an item over the staff API (T-076b2b)", () => {
+  it("renews from the version read, for someone who may change the loan", async () => {
+    const path = `/api/loans/${ids.loan ?? ""}/renewals`;
+    const post = (as: string, over: Parameters<typeof send>[1] = {}) =>
+      send(path, {
+        as,
+        method: "POST",
+        headers: { "if-match": '"v3"' },
+        body: { renewal: RENEWAL },
+        ...over,
+      });
+    expect((await post("cataloger", { headers: {} })).status).toBe(428);
+    expect((await post("cataloger", { headers: { "if-match": '"v2"' } })).status).toBe(412);
+    expect((await post("cataloger", { csrf: false })).status).toBe(403);
+    expect((await post("reader")).status).toBe(403);
+    expect((await post("donor")).status).toBe(403);
+    expect((await post("cataloger", { body: { renewal: RENEWAL, loan: {} } })).status).toBe(422);
+    const made = await post("cataloger");
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    const id = (made.json.loan as { id: string }).id;
+    expect(made.headers.location).toBe(`/api/loans/${id}`);
+    expect(made.headers.etag).toBe('"v1"');
+    // A reader sees which loan it continues, and still not who lent it.
+    const read = await send(`/api/loans/${id}`, { as: "reader" });
+    expect(read.json.restricted).toBe(true);
+    expect(Object.hasOwn(read.json.loan as object, "agentId")).toBe(false);
+    expect((read.json.loan as { items: unknown }).items).toEqual([
+      { recordId: ids.lantern, continuesLoanId: ids.loan },
+    ]);
+  });
+
+  it("lists an item's accessions only to someone with Donor relations", async () => {
+    const path = `/api/loans/${ids.loan ?? ""}/items/${ids.lantern ?? ""}/accessions`;
+    expect((await send(path)).status).toBe(401);
+    for (const as of ["reader", "cataloger", "donor"]) {
+      expect((await send(path, { as })).status).toBe(403);
+    }
+    const listed = await send(path, { as: "root" });
+    expect(listed.status).toBe(200);
+    expect(listed.json).toEqual({ accessions: [] });
+    const other = await send(`/api/loans/${ids.loan ?? ""}/items/${ids.print ?? ""}/accessions`, {
+      as: "root",
+    });
+    expect(other.status).toBe(404);
   });
 });
 

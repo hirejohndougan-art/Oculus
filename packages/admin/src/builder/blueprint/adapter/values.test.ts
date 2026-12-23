@@ -77,6 +77,15 @@ describe("a page in the editor and back", () => {
     expect(JSON.stringify(box)).not.toMatch(/css|junk/);
   });
 
+  it("keeps a link to an anchor on the page as its name, and gives it back", () => {
+    const typed = page(widget("heading", { title: "Hi", link: { url: "#Our Hours" } }));
+    const back = pageElementsOf(typed, values);
+    expect(back).toEqual(page(widget("heading", { title: "Hi", link: { spot: "our-hours" } })));
+    expect(JSON.stringify(editorElements(back, values))).toContain('"url":"#our-hours"');
+    const none = page(widget("heading", { title: "Hi", link: { url: "#—" } }));
+    expect(() => pageElementsOf(none, values)).toThrow(LinkProblem);
+  });
+
   it("names a link that goes nowhere, and only leaves it out while drawing", () => {
     const wrong = page(widget("heading", { title: "Hi", link: { url: "javascript:alert(1)" } }));
     expect(() => pageElementsOf(wrong, values)).toThrow(LinkProblem);
