@@ -54,7 +54,7 @@ export function useNotifications() {
 }
 
 /** Reads the list again where it is open (it brings the count), else only the count. */
-async function readAgain(queries: QueryClient): Promise<void> {
+export async function readAgain(queries: QueryClient): Promise<void> {
   const open = queries.getQueryCache().find({ queryKey: LIST_KEY })?.getObserversCount() ?? 0;
   await queries.invalidateQueries({ queryKey: open > 0 ? LIST_KEY : COUNT_KEY });
 }

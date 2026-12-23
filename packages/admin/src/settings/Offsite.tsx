@@ -11,6 +11,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
+import ui from "../components/ui.module.css";
 import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
@@ -315,31 +316,32 @@ export function Offsite() {
       </p>
       <p className={styles.muted}>{t("offsite.what_is_sent")}</p>
       {FIELDS.map((f) => (
-        <p key={f.name}>
-          <label>
-            {t(f.label)}{" "}
-            <input
-              type={f.name === "secret" ? "password" : "text"}
-              autoComplete={f.name === "secret" ? "new-password" : "off"}
-              spellCheck={false}
-              aria-describedby={`offsite-${f.name}-help`}
-              value={value(f.name)}
-              placeholder={
-                f.name === "secret" && s.version > 0
-                  ? t("offsite.secret_saved", { hint: s.secretHint })
-                  : undefined
-              }
-              onChange={(event) => {
-                const text = event.target.value;
-                setEdits((now) => ({ ...now, [f.name]: text }));
-              }}
-            />
+        <div key={f.name} className={ui.field}>
+          <label className={ui.label} htmlFor={`offsite-${f.name}`}>
+            {t(f.label)}
           </label>
-          <br />
-          <span className={styles.muted} id={`offsite-${f.name}-help`}>
+          <input
+            id={`offsite-${f.name}`}
+            className={ui.input}
+            type={f.name === "secret" ? "password" : "text"}
+            autoComplete={f.name === "secret" ? "new-password" : "off"}
+            spellCheck={false}
+            aria-describedby={`offsite-${f.name}-help`}
+            value={value(f.name)}
+            placeholder={
+              f.name === "secret" && s.version > 0
+                ? t("offsite.secret_saved", { hint: s.secretHint })
+                : undefined
+            }
+            onChange={(event) => {
+              const text = event.target.value;
+              setEdits((now) => ({ ...now, [f.name]: text }));
+            }}
+          />
+          <span className={ui.help} id={`offsite-${f.name}-help`}>
             {t(f.help)}
           </span>
-        </p>
+        </div>
       ))}
       <p>
         <label>

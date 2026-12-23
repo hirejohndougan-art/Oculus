@@ -73,6 +73,7 @@ export const NOTIFICATION_KINDS = Object.freeze({
   // System: system managers only.
   backup_failed: { group: "system", sort: "condition", urgent: true },
   update_job_stopped: { group: "system", sort: "condition", urgent: true },
+  files_newly_failed: { group: "system", sort: "condition", urgent: true },
   files_failed_check: { group: "system", sort: "condition" },
   update_available: { group: "system", sort: "condition" },
   update_waiting: { group: "system", sort: "condition" },

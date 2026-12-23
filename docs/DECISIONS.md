@@ -6663,3 +6663,40 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Measured** on a local stand-in for the shared host (`scripts/shared-host.mjs`, docs/SHARED-HOSTING.md): of about 1.1 s for the list, 0.75 s is starting Oculus; a kept list could save 0.3 s, seldom, and would show a withdrawn picture until it ran out.
 - **Choice.** Nothing new is kept. The list reads each site's files once; the screen asks for one picture at a time, so twelve starts at once no longer hold up the person's own sign-in (4.9 s to 0.8 s there).
 - **Not measured:** the live host itself.
+## D-770 — Format risk: the organization's marks are read over the identified class, never written into it (S-590; 2026-12-23, chat L11; builds on D-543, D-546)
+
+- **Keyed by PRONOM identifier, else media type** (`format_risk_marks`, 0780), with a reason, who and when. Oculus's starting list and its reasons live in core (`format-registry.ts`); its classes are the identifier's own, so the two can't disagree.
+- **Read over, not into.** `file_formats.risk` stays as identified, and every reader (the report, the file's panel, the preservation copies' queue) asks for `COUNTED_RISK`. A change counts at once for every file, and taking a mark away brings Oculus's class back without identifying anything again.
+- **A file that wasn't identified has no format to mark.**
+
+## D-782 — Storage health only reads what the other features saved (S-595; 2026-12-23, chat L12; builds on D-544, D-549, D-770, D-780, D-781)
+
+- **No table of its own.** One query joins the fixity queue with the checks, off-site copies, formats and scans; each count is the length of the list behind it, from the same condition.
+- **A good copy** is one not known to be wrong: here unless its last check failed, in the second location when last found right since the file was stored (and one is set now), off-site when the storage answered right. A file only just uploaded counts as good: its upload was its check.
+
+## D-783 — A failed fixity check is told once, and stands over every screen until somebody looks (S-596; 2026-12-23, chat L12; builds on D-544, D-780, D-820)
+
+- **One failure** is a copy last known right at one moment and wrong now, so the weekly check of the same copy tells nothing new, and one put right and wrong again does. `fixity_alerts` (0859) keeps only who was told and who looked; what is wrong now is read from the checks.
+- **Email:** at most once, marked before it is handed over; all a look finds in one email per organization, 20 files named. A title kept from notifications (NAGPRA, cultural protocols) isn't in it, nor its file's name.
+- **The banner** is a new urgent kind, `files_newly_failed`; one person's "I've looked at these" ends it for everyone, up to the newest failure they were shown. After that `files_failed_check` says it in the bell while it is true.
+
+## D-771 — Technical metadata: Oculus's own readers first, an operator's programs laid over them (S-591; 2026-12-23, chat L11; builds on D-113, D-543)
+
+- **One structured result a content** (`file_technical_metadata`, 0781): image, document, recording, what is written in the file (EXIF, IPTC, XMP), and what couldn't be read, by code. It goes with the content's last file: people's words and places are in it.
+- **Built-in readers always; exiftool, ffprobe and Ghostscript only when their full path is set** (`OCULUS_EXIFTOOL`, `OCULUS_FFPROBE`, `OCULUS_GHOSTSCRIPT`), as separate programs by D-113's rules, reading the stored copy from a read-only descriptor: no copy, no path, no name. ffprobe is kept to plain containers and that one file.
+- **A row says which readers were tried,** so files are read again only when the server gains one.
+- The recording reader moved from the admin to core, so a browser and the server read a recording the same way.
+
+## D-772 — Normalization rules: one rule a format, copies kept beside the original by role (S-592; 2026-12-23, chat L11; amends D-546)
+
+- **A rule names a preservation copy (none, TIFF, PDF/A) and an access copy (none, JPEG, WebP)** by the registry's key (`normalization_rules`, 0782). No rule means what D-546 decided: a TIFF of an image whose format counts as at risk, nothing else.
+- **`preservation_copies` holds both, by `role`.** Every file job already reads that table, so access copies are counted, scanned, checked and purged with no new kind of file. A rule changed to another kind replaces the copy; a rule taken away keeps it.
+- **Programs only as D-113 allows, by full path:** Ghostscript and LibreOffice for PDF/A, cwebp for WebP; TIFF and JPEG are Oculus's own. Without the program a file waits (`no_tool`) and is tried when it is set up. LibreOffice runs with macros, links and the network off.
+- **A PDF/A is kept only if it says it is one,** and its history says nobody checked it against PDF/A's rules. **Access copies are staff only** until a later task decides otherwise.
+
+## D-784 — One preservation settings page; the schedule is one for the install (S-597; 2026-12-23, chat L12; builds on D-544, D-770, D-772, D-780, D-781)
+
+- **The schedule** (`preservation_schedule`, 0860; no row is what the jobs always did) is one row for every organization, since they share the background job: the fixity cycle, 30 to 365 days, and a pace for files still to do and for copies elsewhere. A check's time a run stays John's 20 seconds; only the days change.
+- **The fixity queue follows it by itself:** its rows are worked out from the saved days at each sweep.
+- **The cron lines** are written from this server's own node program and app folder (`OCULUS_APP_DIR`, else `~/oculus-app`, as update.sh has it), so they can be pasted as they are. Only system managers see them.
+- **The page repeats no setting:** the formats' list is the same one as on File formats, and storage is set on its own screens, linked.

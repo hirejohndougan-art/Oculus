@@ -91,6 +91,8 @@ export interface NotificationOptions {
   readonly system?: () => Promise<readonly NotificationFact[]>;
   /** The kinds `system` answers, so one it no longer names is over. */
   readonly systemKinds?: readonly NotificationKind[];
+  /** Whether this server sends email; left out when it isn't known. */
+  readonly mailAvailable?: boolean;
 }
 
 export interface NotificationOperations {
@@ -200,6 +202,7 @@ export function notificationOperations(
         userId: who.userId,
         now,
         today: who.today,
+        ...(options.mailAvailable === undefined ? {} : { mailAvailable: options.mailAvailable }),
       };
       const found = await source.find(input);
       if (found === undefined) {

@@ -54,6 +54,7 @@ export type MailKind =
   | "date_reminder"
   | "update_rolled_back"
   | "update_job_stopped"
+  | "fixity_failed"
   | "system_manager_notice"
   | "setup_test"
   | "item_messages"
@@ -876,6 +877,76 @@ export function renderUpdateJobStopped(
         text: "The Problems screen shows the same check. This email comes once a day while it fails.",
       },
       { link: `${origin}/sign-in` },
+    ],
+    [],
+    Date.now() + NOTICE_LIFE_MS,
+  );
+}
+
+/** What `renderFixityFailed` needs (S-596, D-783). */
+export interface FixityFailedMailInput {
+  /** A system manager's address. */
+  readonly email: string;
+  readonly organizationName: string;
+  /** Every failure told now. */
+  readonly count: number;
+  /** The first of them. */
+  readonly files: readonly {
+    readonly location: "primary" | "second";
+    readonly outcome: "mismatch" | "missing" | "unreadable";
+    /** null when no record holds it, or its record's title isn't for an email. */
+    readonly fileName: string | null;
+    readonly recordTitle: string | null;
+    readonly goodAt: string | null;
+  }[];
+}
+
+/** The most files one email names. */
+const MAX_FIXITY_LINES = 20;
+const FIXITY_WORDS: Readonly<Record<string, string>> = {
+  mismatch: "has changed",
+  missing: "is missing",
+  unreadable: "can't be read",
+};
+
+/**
+ * Stored files whose fixity check failed (S-596), to one system manager,
+ * once for each failure: the file, its record and when it last checked good.
+ */
+export function renderFixityFailed(input: FixityFailedMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const organization = checkName(input.organizationName);
+  const count = countOf(input.count);
+  const { files } = input;
+  if (files.length === 0 || count < files.length) throw new MailContentError("bad_value");
+  const lines = files.slice(0, MAX_FIXITY_LINES).map((f) => {
+    const what = FIXITY_WORDS[f.outcome];
+    if (what === undefined) throw new MailContentError("bad_value");
+    const name = f.fileName === null ? "A file (see it in Oculus)" : `"${titleInMail(f.fileName)}"`;
+    const record = f.recordTitle === null ? "" : ` in "${titleInMail(f.recordTitle)}"`;
+    const where = f.location === "second" ? ", its second copy," : "";
+    const good =
+      f.goodAt === null ? "" : ` Last checked good at ${expiryText(checkExpiry(f.goodAt))}.`;
+    return { text: `${name}${record}${where} ${what}.${good}` };
+  });
+  const more = count - lines.length;
+  return build(
+    "fixity_failed",
+    to,
+    count === 1
+      ? "A stored file failed its check"
+      : `${String(count)} stored files failed their check`,
+    [
+      {
+        text: `Oculus reads each stored file of ${organization} again now and then, to see that it is still what was uploaded. ${count === 1 ? "This one isn't, or couldn't be read:" : "These aren't, or couldn't be read:"}`,
+      },
+      ...lines,
+      ...(more > 0 ? [{ text: `And ${String(more)} more.` }] : []),
+      {
+        text: "Oculus never repairs a file by itself. The Fixity checks screen says whether another copy is good and can put it back; otherwise use a backup from before that time:",
+      },
+      { link: `${origin}/settings/fixity` },
+      { text: "You are told once about each failure. You were sent this as a system manager." },
     ],
     [],
     Date.now() + NOTICE_LIFE_MS,

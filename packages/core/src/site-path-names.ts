@@ -99,6 +99,7 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "time-zone",
   // Storage, containers and the shelf report (T-133c1, D-290).
   "storage",
+  "storage-health",
   // Settings › Relationships (T-155b2, D-318).
   "relationship-types",
   "updates",
@@ -116,6 +117,7 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "omeka-import",
   "portal",
   "preservation",
+  "preservation-settings",
   "reading-room",
   "researchers",
   "setup",

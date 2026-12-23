@@ -109,7 +109,7 @@ export interface SecondCopyPassOptions {
   /** The files folder's install ID, once bound: without it, nothing is copied. */
   readonly installId: string | undefined;
   readonly signal?: AbortSignal;
-  /** How long the pass may spend starting copies (default and most `SECOND_COPY_PASS_MS`). */
+  /** How long the pass may spend starting copies (default `SECOND_COPY_PASS_MS`, at most twice that: the fast pace, S-597). */
   readonly budgetMs?: number;
   /** The longest one copy may take (default: the budget and `CRON_COPY_OVERRUN_MS`). */
   readonly maxCopyMs?: number;
@@ -215,7 +215,7 @@ export async function copyToSecondLocation(
   if (bucketSettings(options.env).state !== "not_set") {
     const budgetMs = Math.max(
       0,
-      Math.min(SECOND_COPY_PASS_MS, options.budgetMs ?? SECOND_COPY_PASS_MS),
+      Math.min(2 * SECOND_COPY_PASS_MS, options.budgetMs ?? SECOND_COPY_PASS_MS),
     );
     const { copyToSecondBucket } = await import("./second-copy-bucket.js");
     return copyToSecondBucket({
@@ -241,7 +241,7 @@ export async function copyToSecondLocation(
   const now = options.now ?? Date.now;
   const budget = Math.max(
     0,
-    Math.min(SECOND_COPY_PASS_MS, options.budgetMs ?? SECOND_COPY_PASS_MS),
+    Math.min(2 * SECOND_COPY_PASS_MS, options.budgetMs ?? SECOND_COPY_PASS_MS),
   );
   const deadline = now() + budget;
   const maxCopyMs =

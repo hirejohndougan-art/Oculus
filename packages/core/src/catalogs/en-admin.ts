@@ -4025,6 +4025,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{other, select, ok {The other copy was last found unchanged {ok, date, medium}.} mismatch {The other copy has changed too.} missing {The other copy is missing too.} unreadable {The other copy couldn't be read either.} other {No other copy is known.}}",
   "preservation.fixity.repair_second":
     "When the other copy was last found unchanged, choose Put back from the other copy: Oculus reads that copy again first and writes it over the damaged one only if it is still unchanged. Oculus never does this by itself; a second copy found missing is copied there again by the background job. A file over 1 GB is put back by hand (the second location keeps the files folder's layout).",
+  "preservation.fixity.new": "New:",
+  "preservation.fixity.unseen":
+    "{count, plural, one {# file failed its check and nobody has looked yet.} other {# files failed their check and nobody has looked yet.}} A message stays at the top of every screen until someone has.",
+  "preservation.fixity.emailed": "System managers are emailed once about each.",
+  "preservation.fixity.no_email":
+    "Email isn't set up on this server, so nobody was emailed. Whoever runs the server can turn it on.",
+  "preservation.fixity.seen_button": "I've looked at these",
+  "preservation.fixity.seen_done": "Thank you. The files stay listed here until they check right.",
   "preservation.fixity.repair_button": "Put back from the other copy",
   "preservation.fixity.repair_confirm_title": "Put this copy back from the other one?",
   "preservation.fixity.repair_confirm":
@@ -5397,6 +5405,114 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "inventory.finish_confirm_text":
     "{waiting} items not checked will be marked missing, and {elsewhere} found elsewhere will be reported. It can't be reopened.",
   "inventory.finish_confirm": "Finish the inventory",
+  // Preservation settings (S-597, D-784).
+  "preservation_settings.tab": "Preservation settings",
+  "preservation_settings.title": "Preservation settings",
+  "preservation_settings.lead":
+    "How Oculus looks after your stored files, on one page. The schedule is for the whole server: every organization on it shares the background job.",
+  "preservation_settings.not_permitted": "Only system managers can see preservation settings.",
+  "preservation_settings.unreadable": "Preservation settings couldn't be read: {problem}",
+  "preservation_settings.schedule_title": "Schedule",
+  "preservation_settings.days": "Check every stored file again within this many days",
+  "preservation_settings.days_help":
+    "From 30 to 365; 90 is usual. Fewer days means more reading each day. If files become late for their check, choose more days.",
+  "preservation_settings.days_wrong": "Enter a whole number of days from 30 to 365.",
+  "preservation_settings.backfill":
+    "Working through files still to do: their formats, technical details and preservation copies",
+  "preservation_settings.copies":
+    "Sending copies to the second storage location and off-site storage",
+  "preservation_settings.pace.slow": "Slow: easiest on the server",
+  "preservation_settings.pace.normal": "Normal",
+  "preservation_settings.pace.fast": "Fast: about twice the time each run",
+  "preservation_settings.pace_help":
+    "The background job works for a few seconds every five minutes. Choose slow if the site feels slow while it runs, fast while you bring in many files.",
+  "preservation_settings.saved": "Saved. The next run of the background job follows it.",
+  "preservation_settings.conflict":
+    "Someone else saved these settings meanwhile. This is what is saved now; change it again if you need to.",
+  "preservation_settings.jobs_title": "The background job",
+  "preservation_settings.jobs_running":
+    "This server stays running and does this work by itself. Your host needs no cron lines.",
+  "preservation_settings.jobs_lead":
+    "Nothing on this page happens unless your host runs these lines. On SiteGround, add each in Site Tools › Devs › Cron Jobs, exactly as written.",
+  "preservation_settings.job.jobs": "Oculus's background job",
+  "preservation_settings.job.updates": "Updates from GitHub",
+  "preservation_settings.job_state":
+    "{state, select, ok {Running. It last started {when}.} late {{known, select, yes {It has stopped: it last started {when}. Check that the line is still there.} other {It has stopped. Check that the line is still there.}}} failed {It runs, but its last run failed ({when}). See Problems.} never {It has never run. Add the line below.} other {Oculus couldn't tell when it last ran.}}",
+  "preservation_settings.every":
+    "{count, plural, one {Run it every minute:} other {Run it every # minutes:}}",
+  "preservation_settings.copy": "Copy",
+  "preservation_settings.copy_label": "Copy the line: {name}",
+  "preservation_settings.copied": "Copied.",
+  "preservation_settings.copy_failed": "It couldn't be copied. Select the line and copy it.",
+  "preservation_settings.places_title": "Where copies are kept",
+  "preservation_settings.second":
+    "{set, select, yes {The server has a second storage location.} other {The server has no second storage location. Whoever runs the server sets one.}}",
+  "preservation_settings.see_second": "See its copies",
+  "preservation_settings.offsite":
+    "{state, select, on {Off-site copies are on.} problem {Off-site copies are on, but aren't being sent.} other {Off-site copies are off.}}",
+  "preservation_settings.see_offsite": "Off-site copies",
+  // Storage health (S-595, D-782).
+  "storage_health.tab": "Storage health",
+  "storage_health.title": "Storage health",
+  "storage_health.lead":
+    "How well your stored files are looked after: how many good copies each has, when it was last checked, and what needs attention. Choose a number to see the files behind it.",
+  "storage_health.not_permitted": "Only system managers can see storage health.",
+  "storage_health.unreadable": "Storage health couldn't be read: {problem}",
+  "storage_health.none": "No files are stored yet.",
+  "storage_health.good":
+    "Every file has a good copy, and none is failing its check or late for one.",
+  "storage_health.attention":
+    "{count, plural, one {# file is failing its check.} other {# files are failing their check.}} Look at these first.",
+  "storage_health.late":
+    "{count, plural, one {# file hasn't been checked in {days} days.} other {# files haven't been checked in {days} days.}} The background job may not be running often enough.",
+  "storage_health.last": "Last check: {when, date, medium}.",
+  "storage_health.never": "The background job hasn't checked a file again yet.",
+  "storage_health.copies_title": "Good copies of each file",
+  "storage_health.copies_caption": "Files by how many good copies they have",
+  "storage_health.copies_col": "Good copies",
+  "storage_health.copies": "{count, plural, =0 {None} one {# copy} other {# copies}}",
+  "storage_health.copies_help": "Three is the usual advice, one of them somewhere else. {places}",
+  "storage_health.places":
+    "{second, select, yes {This server keeps a second copy} other {This server has no second storage location}}{offsite, select, on {, and off-site copies are on.} problem {, and off-site copies are on but not being sent.} other {, and off-site copies are off.}}",
+  "storage_health.checks_title": "What needs attention",
+  "storage_health.checks_caption": "Files by what needs attention",
+  "storage_health.col_what": "What",
+  "storage_health.col_files": "Files",
+  "storage_health.col_size": "Size",
+  "storage_health.see": "{count}: see the files. {what}",
+  "storage_health.list.all": "All stored files",
+  "storage_health.list.no_good_copy": "No good copy known",
+  "storage_health.list.one_copy": "Only one good copy",
+  "storage_health.list.failing": "Failing their check: changed, missing or unreadable",
+  "storage_health.list.never_checked": "Not checked again since they were uploaded",
+  "storage_health.list.overdue": "Late for their check",
+  "storage_health.list.at_risk": "In a format at risk",
+  "storage_health.list.no_offsite": "No off-site copy",
+  "storage_health.list.never_scanned": "Never scanned for viruses",
+  "storage_health.list_none": "No files.",
+  "storage_health.col_file": "File",
+  "storage_health.col_copies": "Good copies",
+  "storage_health.col_check": "Last check",
+  "storage_health.col_offsite": "Off-site",
+  "storage_health.col_format": "Format",
+  "storage_health.col_scan": "Virus scan",
+  "storage_health.other_kind":
+    "Not a record's file (an accession or deed paper, a logo or another copy)",
+  "storage_health.record": "in {title}",
+  "storage_health.check":
+    "{outcome, select, ok {Unchanged, {when, date, medium}} mismatch {Changed, {when, date, medium}} missing {Missing, {when, date, medium}} unreadable {Unreadable, {when, date, medium}} other {Not since its upload}}",
+  "storage_health.last_good": "last good {when, date, medium}",
+  "storage_health.second_failing":
+    "{outcome, select, mismatch {second copy changed} missing {second copy missing} other {second copy unreadable}}",
+  "storage_health.offsite_yes": "Yes, {when, date, medium}",
+  "storage_health.no": "No",
+  "storage_health.format_unknown": "Not identified yet",
+  "storage_health.risk": "{format} (at risk)",
+  "storage_health.scanned": "Clean, {when, date, medium}",
+  "storage_health.infected": "Infected",
+  "storage_health.not_scanned": "Never",
+  "storage_health.more": "Show more",
+  "storage_health.close": "Close the list",
   // Off-site copies (S-594, D-781).
   "offsite.tab": "Off-site copies",
   "offsite.title": "Off-site copies",
@@ -7934,6 +8050,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{detail, select, missed {The last scheduled backup didn't run} other {The last backup failed}}. Until one works, new records have no fresh copy.",
   "notifications.kind.update_job_stopped":
     "{detail, select, never_run {The update job has never run} unreadable {The update job's status can't be read} other {The update job has stopped}}, so this site doesn't update itself.",
+  "notifications.kind.files_newly_failed":
+    "{count, plural, one {A stored file has} other {# stored files have}} changed, gone missing or can't be read, and nobody has looked yet{detail, select, no_email {. Email isn't set up, so nobody was emailed} other {}}",
   "notifications.kind.files_failed_check":
     "{count, plural, one {# stored file copy has} other {# stored file copies have}} failed its check",
   "notifications.kind.update_available": "Oculus {name} is available",

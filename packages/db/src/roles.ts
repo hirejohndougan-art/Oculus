@@ -514,6 +514,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // and files come and go, and how far that sweep got (S-537, D-780).
   file_fixity_due: ["INSERT", "UPDATE", "DELETE"],
   file_fixity_sweeps: ["INSERT", "UPDATE"],
+  // The failures told by email and looked at (S-596, D-783).
+  fixity_alerts: ["INSERT", "UPDATE"],
   // A large second copy made in parts (S-541, D-619): how far it got, claimed
   // by the run writing it, dropped when the copy is made or starts again.
   second_copy_progress: ["INSERT", "UPDATE", "DELETE"],
@@ -562,6 +564,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   offsite_state: ["INSERT", "UPDATE"],
   offsite_copies: ["INSERT", "UPDATE"],
   offsite_events: ["INSERT"],
+  // How often and how hard stored files are looked after (S-597, D-784).
+  preservation_schedule: ["INSERT", "UPDATE"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on

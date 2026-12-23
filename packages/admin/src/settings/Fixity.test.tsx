@@ -7,7 +7,7 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 
 afterEach(() => {
   cleanup();
@@ -65,7 +65,10 @@ const REPORT = {
   ],
 };
 
-function server(report: Reply, extra: Parameters<typeof fakeServer>[0] = {}) {
+function server(
+  report: Parameters<typeof fakeServer>[0][string],
+  extra: Parameters<typeof fakeServer>[0] = {},
+) {
   return fakeServer({
     "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
     "GET /api/people": [403, { error: "not_permitted" }],
@@ -226,5 +229,39 @@ describe("Settings › Fixity checks", () => {
     expect(
       await screen.findByText(/It wasn't put back: the second location's copy has changed too/),
     ).toBeTruthy();
+  });
+
+  it("marks what nobody has looked at, says who was told, and takes it down once somebody has (S-596)", async () => {
+    const newest = "2026-12-14T10:00:00.000Z";
+    const unseen = { count: 1, newest, keys: [`${"a".repeat(64)}:primary`] };
+    let looked = false;
+    const sent = server(
+      () => [
+        200,
+        {
+          ...REPORT,
+          mailAvailable: false,
+          unseen: looked ? { count: 0, newest: null, keys: [] } : unseen,
+        },
+      ],
+      {
+        "GET /api/notifications/count": [200, { unread: 0, urgent: [] }],
+        "POST /api/system/preservation/fixity/seen": () => {
+          looked = true;
+          return [200, { seen: 1 }];
+        },
+      },
+    );
+    renderAt("/settings/fixity");
+    expect(await screen.findByText(/1 file failed its check and nobody has looked/)).toBeTruthy();
+    expect(screen.getByText(/Email isn't set up on this server, so nobody was/)).toBeTruthy();
+    const marked = screen.getAllByText("New:");
+    expect(marked).toHaveLength(1);
+    expect(marked[0]?.closest("li")?.textContent).toContain("invented-letter.tif");
+    await userEvent.click(screen.getByRole("button", { name: "I've looked at these" }));
+    expect(await screen.findByText(/The files stay listed here/)).toBeTruthy();
+    expect(sent.find((r) => r.method === "POST")?.body).toEqual({ until: newest });
+    expect(screen.queryByText("New:")).toBeNull();
+    expect(screen.getByText(/invented-letter.tif/)).toBeTruthy();
   });
 });

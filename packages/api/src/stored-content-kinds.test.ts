@@ -116,6 +116,10 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "an original waiting for its preservation copy (T-144b4, D-546), not a copy",
     columns: "attempts copier noted_at organization_id reason retry_at role source_sha256 target",
   },
+  fixity_alerts: {
+    why: "a failed fixity check told by email or looked at (S-596, D-783), not a copy",
+    columns: "emailed_at good_at location organization_id seen_at seen_by sha256",
+  },
   offsite_copies: {
     why: "what was sent to the organization's off-site storage (S-594, D-781), a copy outside the store",
     columns:

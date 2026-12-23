@@ -215,6 +215,7 @@
  * (T-045 adds those routes beside these, with `credentials: true` for the
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
  */
+import type { PreservationJobs } from "./preservation-jobs.js";
 import type { SecondStore } from "./second-copy-pass.js";
 import type { PathSiteSettings } from "./path-sites.js";
 import type { SyncTransport } from "./sync-transport.js";
@@ -983,6 +984,7 @@ export interface ApiLogRecord {
     // The two-step alert notices (alert-notices.ts): people notified, as `code`.
     | "alert_notices"
     // The email to sites' managers about messages from the public (item-message-alerts.ts, T-196c3): emails handed over, as `code`.
+    | "fixity_alerts"
     | "item_message_alerts"
     // The hourly cleanup (cleanup-runner.ts, S-063): rows deleted or alerts written, as `code`.
     | "cleanup"
@@ -1092,6 +1094,8 @@ export interface StaffApiOptions {
     readonly keyring?: SecretKeyring;
     readonly env?: Readonly<Record<string, string | undefined>>;
   };
+  /** The cron lines this server needs, and when each last ran (S-597, D-784). */
+  readonly preservationJobs?: () => Promise<PreservationJobs>;
   /**
    * Off-site copies (S-594, D-781): the keyring their secret is sealed
    * with, and the environment saying whether private addresses are allowed.
@@ -1771,6 +1775,14 @@ const SYSTEM_SETTINGS_PATH = "/api/system-settings";
 const SESSION_PATH = "/api/session";
 
 /** The staff API's routes, for `buildServer({ routes })`. */
+/** Whether the server has a second storage location set (T-144b7, S-542b), whatever state it is in. */
+async function secondLocationSet(env: StaffApiOptions["secondLocationEnv"]): Promise<boolean> {
+  if (env === undefined) return false;
+  const { secondLocationDir } = await import("./second-location.js");
+  const { bucketSettings } = await import("./second-bucket.js");
+  return secondLocationDir(env) !== undefined || bucketSettings(env).state === "set";
+}
+
 export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   const { db, service } = options;
   const log = options.log ?? defaultLog;
@@ -4478,6 +4490,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         ...(options.updates === undefined ? {} : { updates: options.updates }),
+        ...(options.mailAvailable === undefined ? {} : { mailAvailable: options.mailAvailable }),
       }),
     ),
     // Unfinished wizards (T-179, D-385).
@@ -5113,7 +5126,87 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
                 ? { state: "problem", problem: place.problem }
                 : { state: "not_set" };
         }
-        return answer(result, reply, (value) => ({ ...value, secondLocation }));
+        return answer(result, reply, (value) => ({
+          ...value,
+          secondLocation,
+          ...(options.mailAvailable === undefined ? {} : { mailAvailable: options.mailAvailable }),
+        }));
+      }),
+    },
+    // "I've looked at these" (S-596, D-783): takes the banner down for every
+    // system manager; the files stay listed until they check right.
+    {
+      method: "POST",
+      path: "/api/system/preservation/fixity/seen",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["until"], reply);
+        if (extra) return extra;
+        const result = await service.markFixityFailuresSeen(context, { until: body.until });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // The preservation settings page (S-597, D-784): the schedule, the cron
+    // lines and when each last ran, and where copies go. System managers only.
+    {
+      method: "GET",
+      path: "/api/system/preservation/settings",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const schedule = await service.preservationSchedule(context);
+        if (!schedule.ok) return answer(schedule, reply, () => ({}));
+        const jobs = await options.preservationJobs?.();
+        const { readOffsiteSettings, readOffsiteState } = await import("@oculus/db/on-demand");
+        const offsite = await readOffsiteSettings(options.db, context.organizationId);
+        const state = await readOffsiteState(options.db, context.organizationId);
+        return {
+          schedule: schedule.value,
+          jobs: jobs ?? null,
+          secondLocation: await secondLocationSet(options.secondLocationEnv),
+          offsite: { enabled: offsite.enabled, problem: state.problem },
+        };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/preservation/settings",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["fixityDays", "backfillPace", "copyPace", "version"], reply);
+        if (extra) return extra;
+        const result = await service.savePreservationSchedule(context, {
+          fixityDays: body.fixityDays,
+          backfillPace: body.backfillPace,
+          copyPace: body.copyPace,
+          version: body.version,
+        });
+        if (!result.ok && result.issues.some((i) => i.code === "conflict")) {
+          throw new Refusal(409, "conflict");
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // Storage health (S-595, D-782): the counts over every stored file, and
+    // the files behind each, for system managers.
+    {
+      method: "GET",
+      path: "/api/system/preservation/health",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const second = await secondLocationSet(options.secondLocationEnv);
+        const result = await service.storageHealth(context, second);
+        return answer(result, reply, (value) => ({ ...value, secondLocation: second }));
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/preservation/health/files",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = queryText(request, "after");
+        const result = await service.storageHealthFiles(
+          context,
+          await secondLocationSet(options.secondLocationEnv),
+          { list: queryText(request, "list"), ...(after === undefined ? {} : { after }) },
+        );
+        return answer(result, reply, (value) => value);
       }),
     },
     // Usage statistics (T-151, D-631): a site's counts for its managers, or their CSV.

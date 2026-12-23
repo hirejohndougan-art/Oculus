@@ -47,6 +47,7 @@ import {
   sitesWithWaitingWork,
   unreadTexts,
   waitingReportReplies,
+  unseenFixityFailures,
   type SiteWaiting,
   type WaitingReportReplies,
 } from "@oculus/db/on-demand";
@@ -86,6 +87,8 @@ export interface SourceInput {
   readonly now: Date;
   /** The organization's own day, `YYYY-MM-DD`. */
   readonly today: string;
+  /** Whether this server sends email; left out when it isn't known. */
+  readonly mailAvailable?: boolean;
 }
 
 export interface SourceFound {
@@ -757,9 +760,15 @@ const ownWork: NotificationSource = {
 
 /** What a system manager looks after, for the whole install. */
 const system: NotificationSource = {
-  kinds: ["backup_failed", "files_failed_check", "problems_open", "setup_unfinished"],
+  kinds: [
+    "backup_failed",
+    "files_newly_failed",
+    "files_failed_check",
+    "problems_open",
+    "setup_unfinished",
+  ],
   may: (access) => access.systemManager,
-  async find({ context, run, now }) {
+  async find({ context, run, now, mailAvailable }) {
     const found = await run("notifications", context, async (tx, who) => {
       const org = who.organizationId;
       const access = await readAccess(tx, org, who.actor);
@@ -772,19 +781,32 @@ const system: NotificationSource = {
         value: {
           backup: backupTrouble(settings, runs, now),
           failing: await failingContents(tx, org),
+          unseen: await unseenFixityFailures(tx, org),
           problems: await openProblems(tx),
           setup: await organizationSetupUnfinished(tx, org),
         },
       };
     });
-    return from(found, ({ backup, failing, problems, setup }) => {
+    return from(found, ({ backup, failing, unseen, problems, setup }) => {
       const checked = failing
         .map((f) => f.checkedAt)
         .sort()
         .at(-1);
       const facts: NotificationFact[] = [];
       if (backup !== undefined) facts.push(backup);
-      if (checked !== undefined) {
+      // Urgent, over every screen, until a system manager says they have
+      // looked (S-596); then only in the bell, while it is still true.
+      if (unseen.newest !== null) {
+        facts.push({
+          kind: "files_newly_failed",
+          id: "all",
+          level: levelOf(unseen.newest),
+          at: unseen.newest,
+          count: unseen.count,
+          ...(mailAvailable === false ? { detail: "no_email" } : {}),
+          link: "/settings/fixity",
+        });
+      } else if (checked !== undefined) {
         facts.push({
           kind: "files_failed_check",
           id: "all",
