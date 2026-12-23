@@ -98,9 +98,22 @@ export interface StarterSummary {
   readonly purpose: string;
 }
 
+/** A starter with its wording, for a preview before it is copied (S-475). */
+export interface StarterWithTemplate extends StarterSummary {
+  readonly template: DeedTemplate;
+}
+
 export interface DeedTemplateOperations {
   /** The starter templates that ship with Oculus (to copy). */
   listStarterDeedTemplates(context: unknown): Promise<ServiceResult<readonly StarterSummary[]>>;
+  /**
+   * One starter with its wording (S-475: the deed form wizard previews it
+   * before anything is copied). The same people as the list: `donors.view`.
+   */
+  readStarterDeedTemplate(
+    context: unknown,
+    key: unknown,
+  ): Promise<ServiceResult<StarterWithTemplate>>;
   listDeedTemplates(context: unknown): Promise<ServiceResult<readonly DeedTemplateSummary[]>>;
   /** A template, at its current version or `options.version`. */
   readDeedTemplate(
@@ -352,6 +365,27 @@ export function deedTemplateOperations(run: Runner): DeedTemplateOperations {
               Object.freeze({ key: s.key, title: String(s.template.title), purpose: s.purpose }),
             ),
           ),
+        };
+      });
+    },
+
+    readStarterDeedTemplate(context, key) {
+      return run("readStarterDeedTemplate", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "donors.view")) return NOT_PERMITTED();
+        const starter = STARTER_DEED_TEMPLATES.find((s) => s.key === key);
+        if (starter === undefined) {
+          return refusal(["key"], "unknown_starter", "There is no such starter template.");
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            key: starter.key,
+            title: String(starter.template.title),
+            purpose: starter.purpose,
+            template: starter.template as unknown as DeedTemplate,
+          }),
         };
       });
     },

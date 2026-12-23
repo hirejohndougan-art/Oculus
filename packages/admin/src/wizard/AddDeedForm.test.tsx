@@ -9,7 +9,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import type { DeedTemplate } from "../deeds/model";
-import { copyBody, decodeDeedForm, shapeDeedTemplate } from "./AddDeedForm";
+import {
+  copyBody,
+  copyrightRoute,
+  decodeDeedForm,
+  deedFormSteps,
+  shapeDeedTemplate,
+} from "./AddDeedForm";
+import { donorSections, previewText } from "./DeedPreview";
 
 afterEach(() => {
   cleanup();
@@ -72,7 +79,18 @@ describe("Make a deed of gift form (T-188)", () => {
       "GET /api/me": () => [200, me([A1])],
       "GET /api/deed-templates/starters": () => [
         200,
-        { starters: [{ key: "standard-deed", title: "Standard deed", purpose: "Family papers." }] },
+        {
+          starters: [
+            { key: "standard-deed", title: "Standard deed", purpose: "Family papers." },
+            { key: "donor-keeps-copyright", title: "Donor keeps copyright", purpose: "Writers." },
+          ],
+        },
+      ],
+      "GET /api/deed-templates/starters/donor-keeps-copyright": () => [
+        200,
+        {
+          starter: { key: "donor-keeps-copyright", title: "T", purpose: "P", template: template() },
+        },
       ],
       "GET /api/deed-templates": () => [200, { templates: [] }],
       "POST /api/deed-templates": () => [201, view(1, "Standard deed")],
@@ -85,8 +103,16 @@ describe("Make a deed of gift form (T-188)", () => {
     await user.click(await screen.findByRole("button", { name: /Start from/ }));
     await user.click(await screen.findByRole("option", { name: "Standard deed" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
+    // S-475: the copyright route as a question, choosing between the two starters.
+    await screen.findByRole("heading", { name: "Who keeps the copyright? (required)" });
+    await user.click(screen.getByRole("button", { name: /Who keeps the copyright\?/ }));
+    await user.click(
+      await screen.findByRole("option", { name: "The donor keeps it and gives us a license" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "What should the form be called? (required)" });
     const name = screen.getByRole("textbox", { name: /Name of the form/ });
+    expect((name as HTMLInputElement).value).toBe("Donor keeps copyright");
     await user.clear(name);
     await user.type(name, "Our deed");
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -100,13 +126,20 @@ describe("Make a deed of gift form (T-188)", () => {
       name: "Does the donor say what happens to items you don't keep?",
     });
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await screen.findByRole("heading", { name: "Ready to save it for approval?" });
+    await screen.findByRole("heading", { name: "Does it look right?" });
+    // The preview is the form as it will be saved: the restrictions question is gone.
+    const phone = await screen.findByRole("region", { name: "The form on a donor's phone" });
+    expect(phone.textContent).toContain("Our deed");
+    expect(phone.textContent).not.toContain("Restrictions only");
+    await user.click(screen.getByRole("button", { name: "Printed" }));
+    expect(screen.getByRole("region", { name: "The form as the printed page" })).toBeTruthy();
+    expect(screen.getByText(/made from approved wording only/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Check your answers" });
     await user.click(await screen.findByRole("button", { name: "Save the form for approval" }));
     expect(await screen.findByText(/Saved Our deed as a draft deed of gift form/)).toBeTruthy();
     const post = sent.find((s) => s.method === "POST" && s.path === "/api/deed-templates");
-    expect(post?.body).toEqual({ copyOf: { starter: "standard-deed" } });
+    expect(post?.body).toEqual({ copyOf: { starter: "donor-keeps-copyright" } });
     const put = sent.find(
       (s) => s.method === "PUT" && s.path === `/api/deed-templates/${TEMPLATE_ID}`,
     );
@@ -146,5 +179,31 @@ describe("Make a deed of gift form (T-188)", () => {
     expect(copyBody("starter:")).toBeUndefined();
     expect(decodeDeedForm({ title: 3 })).toBeUndefined();
     expect(decodeDeedForm({ title: "A" })?.restrictions).toBe("keep");
+  });
+});
+
+describe("what S-475 added to Make a deed of gift form", () => {
+  it("asks about copyright only when starting from one of its two starters", () => {
+    expect(copyrightRoute("starter:standard-deed")).toBe("transfer");
+    expect(copyrightRoute("starter:donor-keeps-copyright")).toBe("keep");
+    expect(copyrightRoute("starter:oral-history-narrator")).toBeUndefined();
+    const keys = (source: string) => deedFormSteps({ source }).map((s) => s.key);
+    expect(keys("starter:standard-deed")).toContain("copyright");
+    expect(keys(`template:${TEMPLATE_ID}`)).not.toContain("copyright");
+  });
+
+  it("previews the donor's words: the organization filled in, staff-only sections left out", () => {
+    expect(previewText("Given to {{organization.name}} on {{ today }}", "Invented Society")).toBe(
+      "Given to Invented Society on ________",
+    );
+    expect(previewText("{{organization.name}}", "")).toBe("________");
+    const sections = donorSections({
+      ...template(),
+      sections: [
+        { id: "a", title: "A", blocks: [] },
+        { id: "s", title: "Staff", staffOnly: true, blocks: [] },
+      ],
+    });
+    expect(sections.map((s) => s.id)).toEqual(["a"]);
   });
 });

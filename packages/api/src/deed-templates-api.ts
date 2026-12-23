@@ -7,6 +7,7 @@
  *
  * - `GET /api/deed-templates`: the organization's templates.
  * - `GET /api/deed-templates/starters`: the starters that ship with Oculus.
+ * - `GET /api/deed-templates/starters/:key`: one, with its wording (S-475).
  * - `POST /api/deed-templates` `{ template }` or `{ copyOf: { starter } |
  *   { templateId } }`: a new draft (`201`).
  * - `GET /api/deed-templates/:id` (`?version=N` for an older one): the
@@ -61,7 +62,12 @@ interface Shared {
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
 }
 
-const MISSING = new Set(["unknown_deed_template", "unknown_version", "unknown_accession"]);
+const MISSING = new Set([
+  "unknown_deed_template",
+  "unknown_version",
+  "unknown_accession",
+  "unknown_starter",
+]);
 
 /**
  * The paper form's countersignature heading in the template's language
@@ -140,6 +146,15 @@ export function deedTemplateApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.listStarterDeedTemplates(context);
         return result.ok ? { starters: result.value } : refusedHere(result, reply);
+      }),
+    },
+    {
+      // One starter with its wording, for the deed form wizard's preview (S-475).
+      method: "GET",
+      path: "/api/deed-templates/starters/:key",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readStarterDeedTemplate(context, request.params.key ?? "");
+        return result.ok ? { starter: result.value } : refusedHere(result, reply);
       }),
     },
     {

@@ -4696,6 +4696,16 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.deed_form.organization_is": "The form will say it is given to {name}.",
   "admin.wizard.deed_form.restrictions": "Include the restrictions question",
   "admin.wizard.deed_form.disposal": "Include the question on items you don't keep",
+  "admin.wizard.deed_form.copyright": "Who keeps the copyright?",
+  "admin.wizard.deed_form.preview_as": "Show the form",
+  "admin.wizard.deed_form.preview_phone": "On a phone",
+  "admin.wizard.deed_form.preview_paper": "Printed",
+  "admin.wizard.deed_form.preview_phone_label": "The form on a donor's phone",
+  "admin.wizard.deed_form.preview_paper_label": "The form as the printed page",
+  "admin.wizard.deed_form.preview_conditional": "(shown only for some answers)",
+  "admin.wizard.deed_form.preview_pdf_note":
+    "The PDF itself is made from approved wording only, so it is on the form's page once the wording is approved.",
+  "admin.wizard.deed_form.preview_failed": "The preview couldn't be shown: {problem}",
   "admin.wizard.deed_form.ready":
     "Choose Next to check your answers, then save the form as a draft.",
   "admin.wizard.donation.take_photo": "Take a photo",
