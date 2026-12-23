@@ -79,6 +79,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "portal", label: () => t("settings.tab.portal") },
       { path: "maps", label: () => t("admin.settings.settings.maps") },
       { path: "finding-aids", label: () => t("admin.settings.settings.finding_aids") },
+      // Beside finding aids, which are printed with them; Files and System are full (S-127d, D-840).
+      { path: "printed-fonts", label: () => t("printed_fonts.tab") },
       { path: "omeka-import", label: () => t("omeka_import.tab") },
       { path: "newspaper-import", label: () => t("newspaper_import.tab") },
     ],
@@ -91,6 +93,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "removed-files", label: () => t("admin.settings.settings.removed_files") },
       { path: "preservation", label: () => t("preservation.formats.tab") },
       { path: "fixity", label: () => t("preservation.fixity.tab") },
+      { path: "page-text", label: () => t("settings.tab.page_text") },
       { path: "bags", label: () => t("preservation.bags.tab") },
       { path: "archivematica", label: () => t("preservation.archivematica.tab") },
     ],

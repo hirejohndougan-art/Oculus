@@ -11,11 +11,14 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, api, problemText } from "../api";
+import { CheckboxButton, CheckboxField } from "react-aria-components";
+import { api } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import styles from "../records/Records.module.css";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
+import { ReportReplies } from "./ReportReplies";
+import { wordsOf } from "./words";
 
 export type ShareKind = "condition_check" | "treatment" | "assessment";
 
@@ -33,6 +36,8 @@ export interface ReportShare {
   readonly opened: number;
   readonly lastOpenedAt: string | null;
   readonly downloaded: number;
+  /** The person with it may send a reply (T-176c). */
+  readonly allowReply: boolean;
 }
 export interface ReportShareList {
   readonly reports: readonly {
@@ -57,17 +62,6 @@ export function shareStateWords(s: ReportShare): string {
   return s.open
     ? t("report_share.open_until", { when: day(s.expiresAt) })
     : t("report_share.expired", { when: day(s.expiresAt) });
-}
-
-/** The server's own words for a refusal. */
-function wordsOf(error: unknown): string {
-  if (error instanceof ApiError && Array.isArray(error.body.issues)) {
-    const words = (error.body.issues as { message?: unknown }[])
-      .map((i) => i.message)
-      .filter((m): m is string => typeof m === "string");
-    if (words.length > 0) return words.join(" ");
-  }
-  return problemText(error);
 }
 
 function ShareLine(props: {
@@ -98,6 +92,7 @@ function ShareLine(props: {
               ? t("report_share.never_opened")
               : t("report_share.opened", { count: s.opened, when: day(s.lastOpenedAt) }),
             ...(s.downloaded === 0 ? [] : [t("report_share.downloaded")]),
+            ...(s.allowReply ? [t("report_share.takes_reply")] : []),
           ].join(" · ")}
         </span>
       </p>
@@ -157,6 +152,7 @@ function NewLink(props: {
   const [chosen, setChosen] = useState(reports[0] === undefined ? "" : keyOf(reports[0]));
   const [days, setDays] = useState("14");
   const [note, setNote] = useState("");
+  const [allowReply, setAllowReply] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   async function make() {
@@ -172,6 +168,7 @@ function NewLink(props: {
           reportId: report.reportId,
           lifetimeDays: /^\d{1,3}$/.test(days.trim()) ? Number(days.trim()) : days.trim(),
           ...(note.trim() === "" ? {} : { note: note.trim() }),
+          ...(allowReply ? { allowReply } : {}),
         },
       });
       props.onMade(made.path);
@@ -208,6 +205,13 @@ function NewLink(props: {
         onChange={setNote}
         maxLength={200}
       />
+      <CheckboxField isSelected={allowReply} onChange={setAllowReply}>
+        <CheckboxButton>
+          <span aria-hidden="true">{allowReply ? "☑ " : "☐ "}</span>
+          {t("report_share.allow_reply")}
+        </CheckboxButton>
+      </CheckboxField>
+      <p className={styles.meta}>{t("report_share.allow_reply_help")}</p>
       <div aria-live="polite">
         {problem === undefined ? null : (
           <Note tone="amber" alert>
@@ -227,7 +231,12 @@ function NewLink(props: {
   );
 }
 
-export default function ReportShares(props: { readonly target: ReportShareTarget }) {
+export default function ReportShares(props: {
+  readonly target: ReportShareTarget;
+  /** The record's site and template: a reply's photographs become its pictures (T-176c). */
+  readonly siteId?: string;
+  readonly templateKey?: string | undefined;
+}) {
   const { target } = props;
   const queries = useQueryClient();
   const query =
@@ -326,6 +335,14 @@ export default function ReportShares(props: { readonly target: ReportShareTarget
             />
           ))}
         </ul>
+      )}
+      {data.shares.length === 0 ? null : (
+        <ReportReplies
+          query={query}
+          mayDecide={data.mayShare}
+          siteId={props.siteId}
+          templateKey={props.templateKey}
+        />
       )}
     </section>
   );

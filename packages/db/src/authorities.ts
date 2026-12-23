@@ -339,6 +339,70 @@ export async function recordsLinkingTo(
   });
 }
 
+/**
+ * STAFF ONLY: the events on `sites` whose `field` links to agent
+ * `recordId` (an ISDF function's `carried_out_by`, S-635), by title: at
+ * most `limit` IDs, and whether there are more.
+ */
+export async function functionsCarriedOutBy(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  sites: AuthoritySites,
+  field: string,
+  limit: number,
+): Promise<{ readonly ids: readonly RecordId[]; readonly more: boolean }> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  if (!isRecordId(recordId)) throw new TypeError("Not a record ID.");
+  if (!checkSites(sites)) throw new TypeError('sites is "all" or a list of site IDs.');
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LINKING_PAGE) {
+    throw new TypeError("Not a page length.");
+  }
+  const all = sites === "all";
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.kind = 'event'
+      AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
+      AND jsonb_path_exists(r.fields -> ${field}::text, 'lax $[*] ? (@.recordId == $id)',
+                            jsonb_build_object('id', ${recordId}::text))
+    ORDER BY lower(r.title), r.title, r.id
+    LIMIT ${limit + 1}::integer`);
+  return Object.freeze({
+    ids: Object.freeze(
+      rows
+        .slice(0, limit)
+        .map((r) => r.id)
+        .filter(isRecordId),
+    ),
+    more: rows.length > limit,
+  });
+}
+
+/** STAFF ONLY: the events on `sites` of a template with one of `names`, whatever the case (S-635). */
+export async function readEventsNamed(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sites: AuthoritySites,
+  templateKey: string,
+  names: readonly string[],
+): Promise<readonly { readonly recordId: RecordId; readonly title: string }[]> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  if (!checkSites(sites)) throw new TypeError('sites is "all" or a list of site IDs.');
+  const all = sites === "all";
+  const rows = await db.rows<{ id: string; title: string }>(sql`
+    SELECT DISTINCT ON (lower(r.title)) r.id::text AS id, r.title FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.kind = 'event'
+      AND r.template_key = ${templateKey}
+      AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
+      AND lower(r.title) IN (SELECT lower(n) FROM unnest(${[...names]}::text[]) AS n)
+    ORDER BY lower(r.title), r.id`);
+  return Object.freeze(
+    rows.flatMap((r) =>
+      isRecordId(r.id) ? [Object.freeze({ recordId: r.id, title: r.title })] : [],
+    ),
+  );
+}
+
 /** The most agents `agentsRelatedTo` reads; past it the list says it was cut short. */
 export const MAX_RELATED_AGENTS = 2000;
 

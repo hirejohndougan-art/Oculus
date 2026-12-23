@@ -541,6 +541,12 @@ describe("EAD import as a background job (S-097b, D-197)", () => {
     expect((await call("GET", `/api/ead-imports/jobs/${jobId}`, { as: "jobber" })).status).toBe(
       200,
     );
+    // Listed for that person alone, the newest first (S-121).
+    const listed = await call("GET", "/api/ead-imports/jobs", { as: "jobber" });
+    expect(listed.status).toBe(200);
+    expect((listed.json.jobs as { jobId: string }[])[0]?.jobId).toBe(jobId);
+    const others = await call("GET", "/api/ead-imports/jobs", { as: "other" });
+    expect(others.json).toEqual({ jobs: [] });
     await jobEnds("cataloger", jobId);
     expect(
       (await call("GET", "/api/ead-imports/jobs/no-such-job", { as: "cataloger" })).status,

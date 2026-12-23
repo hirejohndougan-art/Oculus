@@ -1,0 +1,59 @@
+/* The bell in the top bar and the panel's frame (T-202b). */
+.bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  cursor: pointer;
+}
+.bell[data-hovered],
+.bell[aria-expanded="true"] {
+  background: var(--surface-soft);
+}
+.bell[data-focus-visible] {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.icon {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+.badge {
+  position: absolute;
+  top: 3px;
+  inset-inline-end: 1px;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--pill-red-text);
+  color: #ffffff;
+  font: 700 11px/16px var(--font-body);
+  text-align: center;
+}
+.popover {
+  box-sizing: border-box;
+  display: flex;
+  width: 420px;
+  max-width: calc(100vw - 16px);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+.dialog {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  outline: none;
+}

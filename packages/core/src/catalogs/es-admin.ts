@@ -46,7 +46,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.frame.site_lock.open_site": "Abrir el sitio",
   "admin.frame.site_selector.choose_a_site": "Elija un sitio",
   "admin.frame.site_selector.site": "Sitio",
-  "admin.frame.update_notice.go_to_updates": "Ir a Actualizaciones",
   "admin.frame.update_notice.close_this_notice": "Cerrar este aviso",
   "admin.frame.update_notice.hide_this_notice": "Ocultar este aviso",
   "admin.frame.update_notice.it_doesn_t_change_the":

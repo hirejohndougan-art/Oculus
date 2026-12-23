@@ -354,34 +354,6 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
     return { state: c.state, at: c.at, startedAt: c.startedAt, reason: c.reason, stale: c.stale };
   }
 
-  /** The last finished install (from the tab, or "Update now"), for the notice at sign-in (S-330). */
-  async function installNotice(file: string, userId: string) {
-    const p = await shownProgress(file);
-    if (p === null || (p.state !== "updated" && p.state !== "failed")) return null;
-    const v = await versionsModule();
-    if (Date.now() - Date.parse(p.at) > v.INSTALL_NOTICE_MS) return null;
-    if ((await v.readInstallSeen(file))[userId] === p.at) return null;
-    const versions = await v.readUpdateVersions(file);
-    const version =
-      versions === null
-        ? null
-        : versions.running.commit === p.commit
-          ? versions.running.version
-          : versions.latest.commit === p.commit
-            ? versions.latest.version
-            : null;
-    return {
-      state: p.state,
-      kind: p.kind,
-      commit: p.commit,
-      at: p.at,
-      startedAt: p.startedAt,
-      step: p.step,
-      backup: p.backup,
-      version,
-    };
-  }
-
   /**
    * The progress, with `stale` when a run says it is still working but is
    * older than the update lock's two hours: it died without saying so (killed,
@@ -773,7 +745,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const install =
           options.gitStatusFile === undefined || manager !== undefined
             ? null
-            : await installNotice(options.gitStatusFile, who.userId);
+            : await (await versionsModule()).installNotice(options.gitStatusFile, who.userId);
         const extra = install === null ? {} : { install };
         if (checker === undefined) return { notice: null, ...extra };
         return answer(reply, async () => {

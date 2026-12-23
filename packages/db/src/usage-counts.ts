@@ -7,7 +7,8 @@ import type { OrganizationId } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-export type UsageKind = "view" | "download" | "search" | "search_empty" | "referrer" | "scan";
+export type UsageKind =
+  "view" | "download" | "search" | "search_empty" | "referrer" | "scan" | "page";
 export const USAGE_KINDS: readonly UsageKind[] = Object.freeze([
   "view",
   "download",
@@ -16,6 +17,9 @@ export const USAGE_KINDS: readonly UsageKind[] = Object.freeze([
   "referrer",
   // A label's QR code opened (T-166, 0624): the record ID as subject.
   "scan",
+  // The home page, browse and the site's own pages (S-626, 0816): the page's
+  // address, without its query, as subject.
+  "page",
 ]);
 
 export interface UsageCount {
@@ -81,6 +85,7 @@ export interface UsageReport {
     readonly searches: number;
     readonly emptySearches: number;
     readonly scans: number;
+    readonly pages: number;
   }[];
   readonly totals: {
     readonly views: number;
@@ -88,7 +93,14 @@ export interface UsageReport {
     readonly searches: number;
     readonly emptySearches: number;
     readonly scans: number;
+    readonly pages: number;
   };
+  /** The most viewed pages that aren't an item's (S-626): the title of the live page there now, if any. */
+  readonly topPages: readonly {
+    readonly address: string;
+    readonly title: string | null;
+    readonly count: number;
+  }[];
   /** The most viewed items, with their titles now (an item deleted since: null). */
   readonly topItems: readonly Top[];
   readonly topDownloads: readonly Top[];
@@ -123,11 +135,18 @@ export async function usageReport(
   const periods = await db.rows<{ period: string; kind: UsageKind; n: string }>(sql`
     SELECT to_char(date_trunc(${trunc}, day), 'YYYY-MM-DD') AS period, kind, sum(count)::text AS n
     FROM public.usage_counts
-    WHERE ${where} AND kind IN ('view', 'download', 'search', 'search_empty', 'scan')
+    WHERE ${where} AND kind IN ('view', 'download', 'search', 'search_empty', 'scan', 'page')
     GROUP BY 1, 2 ORDER BY 1`);
   const byPeriod = new Map<
     string,
-    { views: number; downloads: number; searches: number; emptySearches: number; scans: number }
+    {
+      views: number;
+      downloads: number;
+      searches: number;
+      emptySearches: number;
+      scans: number;
+      pages: number;
+    }
   >();
   const field = {
     view: "views",
@@ -135,8 +154,9 @@ export async function usageReport(
     search: "searches",
     search_empty: "emptySearches",
     scan: "scans",
+    page: "pages",
   } as const;
-  const totals = { views: 0, downloads: 0, searches: 0, emptySearches: 0, scans: 0 };
+  const totals = { views: 0, downloads: 0, searches: 0, emptySearches: 0, scans: 0, pages: 0 };
   for (const row of periods) {
     if (row.kind === "referrer") continue;
     const entry = byPeriod.get(row.period) ?? {
@@ -145,6 +165,7 @@ export async function usageReport(
       searches: 0,
       emptySearches: 0,
       scans: 0,
+      pages: 0,
     };
     entry[field[row.kind]] += Number(row.n);
     totals[field[row.kind]] += Number(row.n);
@@ -171,19 +192,36 @@ export async function usageReport(
         ON r.organization_id = ${organizationId}::uuid AND r.id::text = u.subject
        AND r.site_id = ${siteId}::uuid
       ORDER BY u.n DESC, u.subject`);
-  const [items, downloads, searches, empty, referrers, scans] = await Promise.all([
+  // Titles from the site's live pages (a draft's is never read).
+  const topPages = () =>
+    db.rows<{ subject: string; n: string; title: string | null }>(sql`
+      SELECT u.subject, u.n::text AS n,
+             (SELECT p.value ->> 'title' FROM public.site_pages sp
+              CROSS JOIN LATERAL jsonb_array_elements(
+                CASE WHEN jsonb_typeof(sp.pages -> 'pages') = 'array' THEN sp.pages -> 'pages'
+                     ELSE '[]'::jsonb END) AS p(value)
+              WHERE sp.organization_id = ${organizationId}::uuid AND sp.site_id = ${siteId}::uuid
+                AND p.value ->> 'address' = u.subject
+              LIMIT 1) AS title
+      FROM (SELECT subject, sum(count) AS n FROM public.usage_counts
+            WHERE ${where} AND kind = 'page'
+            GROUP BY subject ORDER BY 2 DESC, 1 LIMIT ${USAGE_TOP}) u
+      ORDER BY u.n DESC, u.subject`);
+  const [items, downloads, searches, empty, referrers, scans, pages] = await Promise.all([
     top("view"),
     top("download"),
     top("search"),
     top("search_empty"),
     top("referrer"),
     topScans(),
+    topPages(),
   ]);
   const asTop = (rows: typeof items): Top[] =>
     rows.map((r) => ({ recordId: r.subject, title: r.title, count: Number(r.n) }));
   return {
     periods: [...byPeriod.entries()].map(([period, v]) => ({ period, ...v })),
     totals,
+    topPages: pages.map((r) => ({ address: r.subject, title: r.title, count: Number(r.n) })),
     topItems: asTop(items),
     topDownloads: asTop(downloads),
     topScans: asTop(scans),

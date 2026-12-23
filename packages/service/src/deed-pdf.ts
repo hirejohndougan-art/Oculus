@@ -83,7 +83,7 @@ import {
   type RGB,
   PDFRef,
 } from "pdf-lib";
-import { MAX_VALUE_LENGTH } from "./deed-pdf-load.js";
+import { MAX_VALUE_LENGTH, printedFontsFilesDir } from "./deed-pdf-load.js";
 import { woffToSfnt } from "./woff.js";
 
 /** Values a caller knows for merge fields (a blank form knows the organization's). */
@@ -102,6 +102,11 @@ export interface DeedPdf {
   readonly unprintable: readonly string[];
   /** The fonts the form is drawn with (S-090): the standard ones, or the bundled Noto Sans. */
   readonly font: "standard" | "noto-sans";
+  /**
+   * Chinese, Japanese or Korean letters printed as "?" because their fonts
+   * (an optional download, S-127d) aren't installed; the form says so too.
+   */
+  readonly cjkFontsMissing?: boolean;
 }
 
 /** How many different replaced characters `DeedPdf.unprintable` lists. */
@@ -528,6 +533,75 @@ export function drawRun(
   page.pushOperators(...ops);
 }
 
+/** A downloaded CJK font in a file being made: its bytes, and the glyphs drawn with it so far. */
+interface CjkInUse {
+  readonly font: PDFFont;
+  readonly bytes: Uint8Array;
+  readonly widths: Map<number, number>;
+}
+const CJK_IN = new WeakMap<PDFDocument, CjkInUse[]>();
+
+/**
+ * Embeds a downloaded CJK font (S-127d, D-840), noting each glyph it lays
+ * out: `finishFonts` then puts only those in the file. pdf-lib lists only
+ * the letters laid out, too, not the font's twenty thousand.
+ */
+async function embedCjkFont(doc: PDFDocument, bytes: Uint8Array, name: string): Promise<PDFFont> {
+  const widths = new Map<number, number>();
+  const letters = new Set<number>();
+  doc.registerFontkit({
+    create(data: Uint8Array) {
+      const made = fontkit.create(data);
+      const layout = made.layout.bind(made);
+      made.layout = (...given: Parameters<typeof layout>) => {
+        const laid = layout(...given);
+        for (const char of given[0]) letters.add(char.codePointAt(0) ?? 0);
+        for (const glyph of laid.glyphs) widths.set(glyph.id, glyph.advanceWidth);
+        return laid;
+      };
+      Object.defineProperty(made, "characterSet", {
+        get: () => [...letters].sort((a, b) => a - b),
+      });
+      return made;
+    },
+  });
+  const font = await doc.embedFont(bytes, { subset: false, customName: name });
+  doc.registerFontkit(fontkit);
+  CJK_IN.set(doc, [...(CJK_IN.get(doc) ?? []), { font, bytes, widths }]);
+  return font;
+}
+
+/**
+ * Puts the font program with only the glyphs drawn in place of the whole
+ * font pdf-lib embeds, numbered as the file numbers them (`cffKeeping`).
+ */
+async function finishCjkFont(doc: PDFDocument, used: CjkInUse): Promise<void> {
+  const { cffKeeping, cffTableOf } = await import("./cff-keep.js");
+  await used.font.embed();
+  const type0 = doc.context.lookup(used.font.ref, PDFDict);
+  const cidFont = type0.lookup(PDFName.of("DescendantFonts"), PDFArray).lookup(0, PDFDict);
+  // pdf-lib takes the font for a TrueType one; it is a CFF one, without that map.
+  cidFont.set(PDFName.of("Subtype"), PDFName.of("CIDFontType0"));
+  cidFont.delete(PDFName.of("CIDToGIDMap"));
+  const ids = [...used.widths.keys()].sort((a, b) => a - b);
+  // These fonts are drawn on a grid of 1000, the PDF's own.
+  cidFont.set(
+    PDFName.of("W"),
+    doc.context.obj(ids.flatMap((id) => [id, [used.widths.get(id) ?? 1000]])),
+  );
+  const descriptor = cidFont.lookup(PDFName.of("FontDescriptor"), PDFDict);
+  const file = descriptor.get(PDFName.of("FontFile2")) ?? descriptor.get(PDFName.of("FontFile3"));
+  if (!(file instanceof PDFRef)) throw new Error("The font wasn't embedded.");
+  descriptor.delete(PDFName.of("FontFile2"));
+  descriptor.set(PDFName.of("FontFile3"), file);
+  doc.context.assign(
+    file,
+    doc.context.flateStream(cffKeeping(cffTableOf(used.bytes), new Set(ids)), {
+      Subtype: "CIDFontType0C",
+    }),
+  );
+}
+
 /**
  * Writes every glyph's width into each font embedded whole (S-127b):
  * pdf-lib lists only glyphs a character maps to straight, and a viewer
@@ -536,6 +610,7 @@ export function drawRun(
  * after it may use those fonts.
  */
 export async function finishFonts(doc: PDFDocument): Promise<void> {
+  for (const font of CJK_IN.get(doc) ?? []) await finishCjkFont(doc, font);
   for (const font of SHAPED_IN.get(doc) ?? []) {
     const shaper = SHAPERS.get(font);
     if (shaper === undefined) continue;
@@ -1180,6 +1255,25 @@ function drawBlock(
  */
 const ACCEPTED_FOR_ORGANIZATION = "Accepted for the organization";
 
+/** The note on a form whose Chinese, Japanese or Korean letters have no font (S-127d). */
+export const CJK_FONTS_MISSING =
+  'Note: the Chinese, Japanese or Korean letters here print as "?" because their fonts aren\'t installed. A system manager can download them in System settings, under Files and preservation, Fonts for printed forms.';
+
+/** The same on a PDF made for people outside the organization, who can't install anything. */
+export const CJK_FONTS_MISSING_OUTSIDE =
+  'Note: the Chinese, Japanese or Korean letters here print as "?" because this server doesn\'t have their fonts yet.';
+
+/** Says at the writer's place that those letters have no font, if some on this PDF don't. */
+export function noteMissingCjkFonts(
+  w: Writer,
+  faces: { readonly cjkFontsMissing: boolean },
+  outside = false,
+): void {
+  if (faces.cjkFontsMissing) {
+    w.paragraph(outside ? CJK_FONTS_MISSING_OUTSIDE : CJK_FONTS_MISSING, { size: BODY });
+  }
+}
+
 /** What `blankDeedPdf` may be told beside the merge values. */
 export interface DeedPdfOptions {
   /**
@@ -1191,7 +1285,7 @@ export interface DeedPdfOptions {
 }
 
 /** Every string in `value`, wherever it sits (for finding which characters a form needs). */
-function stringsIn(value: unknown, out: string[]): void {
+export function stringsIn(value: unknown, out: string[]): void {
   if (typeof value === "string") out.push(value);
   else if (Array.isArray(value)) for (const item of value) stringsIn(item, out);
   else if (typeof value === "object" && value !== null) {
@@ -1228,18 +1322,22 @@ function charactersNeeded(template: DeedTemplate, values: DeedPdfValues): Set<nu
 export async function facesFor(
   doc: PDFDocument,
   needed: ReadonlySet<number>,
-): Promise<{ regular: Face; bold: Face; font: DeedPdf["font"] }> {
-  let outside = false;
+  /** The form's language, which decides which CJK font draws a Han character first (S-127d). */
+  language?: string,
+): Promise<{ regular: Face; bold: Face; font: DeedPdf["font"]; cjkFontsMissing: boolean }> {
+  const cjk = await cjkFontsFor(doc, needed, language);
+  const cjkFontsMissing = cjk.missing;
+  let outside = cjk.fonts.length > 0;
   for (const code of needed) {
+    if (outside) break;
     if (!isCp1252(code) && code > 0x20 && (await notoSubsetFor(code)) !== undefined) {
       outside = true;
-      break;
     }
   }
   if (!outside) {
     const regular = standardFace(await doc.embedFont(StandardFonts.Helvetica));
     const bold = standardFace(await doc.embedFont(StandardFonts.HelveticaBold));
-    return { regular, bold, font: "standard" };
+    return { regular, bold, font: "standard", cjkFontsMissing };
   }
   doc.registerFontkit(fontkit);
   // The Latin subset always (digits, punctuation, spaces); the others only when something needs them.
@@ -1275,6 +1373,8 @@ export async function facesFor(
       }
       fonts.push({ font, covers: await notoCoverage(subset) });
     }
+    // The downloaded CJK fonts (S-127d) after the bundled ones; one weight serves both.
+    fonts.push(...cjk.fonts);
     // Control and format characters (a zero-width space, say) are never
     // drawn invisibly: they print as "?" and are counted, as in Helvetica.
     // The joiners are the exception where a font is drawn shaped (S-127e):
@@ -1290,7 +1390,57 @@ export async function facesFor(
             : fonts.find((f) => f.covers.has(code))?.font,
     };
   };
-  return { regular: await build(400), bold: await build(700), font: "noto-sans" };
+  return {
+    regular: await build(400),
+    bold: await build(700),
+    font: "noto-sans",
+    cjkFontsMissing,
+  };
+}
+
+/** Code points each installed CJK font has, by file (read once per process). */
+const CJK_COVERAGE = new Map<string, ReadonlySet<number>>();
+
+/**
+ * The downloaded Chinese, Japanese and Korean fonts a form needs (S-127d,
+ * D-840): for its letters no bundled font has, each installed font in the
+ * form's language's order that draws one of them, embedded only if used and
+ * with only the glyphs drawn (`embedCjkFont`); and
+ * whether any such letter is left with no installed font.
+ */
+async function cjkFontsFor(
+  doc: PDFDocument,
+  needed: ReadonlySet<number>,
+  language: string | undefined,
+): Promise<{ fonts: { font: PDFFont; covers: ReadonlySet<number> }[]; missing: boolean }> {
+  const none = { fonts: [], missing: false };
+  // Nothing in the CJK blocks: the module isn't even loaded.
+  if (![...needed].some((code) => code >= 0x2e80)) return none;
+  const cjk = await import("./cjk-fonts.js");
+  const left = new Set<number>();
+  for (const code of needed) {
+    if (cjk.isCjk(code) && (await notoSubsetFor(code)) === undefined) left.add(code);
+  }
+  if (left.size === 0) return none;
+  const folder = await cjk.cjkFontsFolderOf(printedFontsFilesDir());
+  const fonts: { font: PDFFont; covers: ReadonlySet<number> }[] = [];
+  for (const id of cjk.cjkOrderFor(language)) {
+    if (left.size === 0) break;
+    const bytes = await cjk.installedCjkFont(folder, id);
+    if (bytes === undefined) continue;
+    const file = cjk.CJK_FONTS.find((f) => f.id === id)?.file ?? id;
+    let covers = CJK_COVERAGE.get(file);
+    if (covers === undefined) {
+      covers = new Set(fontkit.create(bytes).characterSet);
+      CJK_COVERAGE.set(file, covers);
+    }
+    const has = covers;
+    if (![...left].some((code) => has.has(code))) continue;
+    const font = await embedCjkFont(doc, bytes, `CCCC${id.toUpperCase()}+NotoSansCJK-${id}`);
+    fonts.push({ font, covers: has });
+    for (const code of [...left]) if (has.has(code)) left.delete(code);
+  }
+  return { fonts, missing: left.size > 0 };
 }
 
 /** Whether a signature block is the receiving organization's. */
@@ -1420,7 +1570,7 @@ export async function blankDeedPdf(
   doc.setCreator("Oculus");
   const needed = charactersNeeded(template, values);
   for (const char of heading.normalize("NFC")) needed.add(char.codePointAt(0) ?? 0x3f);
-  const faces = await facesFor(doc, needed);
+  const faces = await facesFor(doc, needed, template.language);
   const w = new Writer(doc, faces.regular, faces.bold);
   w.direction = directionOf(template.language);
   // The title a viewer shows: as on the page, never raw merge fields.
@@ -1428,6 +1578,9 @@ export async function blankDeedPdf(
   doc.setTitle(title);
   doc.setLanguage(template.language);
 
+  // Chinese, Japanese or Korean letters with no font installed (S-127d): said
+  // plainly at the top, in English, which every form can print.
+  noteMissingCjkFonts(w, faces);
   w.paragraph(wording(template.title, values), { size: TITLE, bold: true, role: "H1" });
   const organization = filled("{{organization.name}}", values);
   if (!organization.startsWith("__________")) w.paragraph(organization, { size: BODY });
@@ -1471,6 +1624,7 @@ export async function blankDeedPdf(
       replaced: w.replaced,
       unprintable: Object.freeze([...w.unprintable]),
       font: faces.font,
+      ...(faces.cjkFontsMissing ? { cjkFontsMissing: true } : {}),
     }),
   };
 }

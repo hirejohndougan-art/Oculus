@@ -1469,6 +1469,84 @@ describe("a site's search and sharing settings on its public host (T-088c2)", ()
   });
 });
 
+describe("a sitemap past one file's limit (S-440c)", () => {
+  it("is an index of its parts, each record in one of them, a withdrawn one in none", async () => {
+    const made: string[] = [];
+    for (let n = 0; n < 6; n++) {
+      const { id } = await makeObject(w, w.a, w.a1, `An invented big-site lamp ${String(n)}`);
+      await publishAs(w, w.a, id);
+      made.push(id);
+    }
+    const draft = (await makeObject(w, w.a, w.a1, "An invented unpublished lamp")).id;
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([...made, draft].map((id) => [id, "e".repeat(64)])),
+    );
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const big = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: publicPages({
+        db: reader,
+        sites,
+        listDb: w.db,
+        cardCopies: true,
+        sitemapLimits: { whole: 5, part: 2 },
+      }).routes,
+    });
+    const ask = (url: string) => big.inject({ method: "GET", url, headers: { host: "127.0.0.1" } });
+    try {
+      const index = await ask("/sitemap.xml");
+      expect([index.statusCode, index.headers["content-type"]]).toEqual([
+        200,
+        "application/xml; charset=utf-8",
+      ]);
+      expect(index.body).toContain("<sitemapindex ");
+      const parts = [...index.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1] ?? "");
+      expect(parts.length).toBeGreaterThanOrEqual(4);
+      expect(parts[0]).toBe(`${PUBLIC}/sitemap.xml?part=1`);
+      const listed: string[] = [];
+      for (const [n, part] of parts.entries()) {
+        const answer = await ask(part.slice(PUBLIC.length));
+        expect(answer.statusCode, part).toBe(200);
+        expect(answer.body).toContain("<urlset ");
+        const urls = [...answer.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1] ?? "");
+        // The home page and the site's pages in the first, no record.
+        expect(urls.includes(`${PUBLIC}/`)).toBe(n === 0);
+        expect(urls.some((u) => u.includes("/records/"))).toBe(n > 0 && urls.length > 0);
+        listed.push(...urls);
+      }
+      expect(new Set(listed).size).toBe(listed.length);
+      for (const id of made) expect(listed).toContain(`${PUBLIC}/records/${id}`);
+      expect(listed).not.toContain(`${PUBLIC}/records/${draft}`);
+      // No part past the last, nor any that isn't a number: not found, so nothing to keep.
+      for (const bad of [String(parts.length + 1), "0", "-1", "1.5", "x", "99999", ""]) {
+        expect((await ask(`/sitemap.xml?part=${bad}`)).statusCode, bad).toBe(404);
+      }
+      // The text format has no index: it sends on to the XML one.
+      const text = await ask("/sitemap.txt");
+      expect(text.statusCode).toBeGreaterThanOrEqual(300);
+      expect(text.statusCode).toBeLessThan(400);
+      expect(text.headers.location).toBe("/sitemap.xml");
+      // One withdrawn since is in no part at once.
+      const [gone = ""] = made;
+      const as = { organizationId: w.a, actor: actorOf(w.root) };
+      const now = ok(await w.service.readRecord(as, gone as never));
+      ok(await w.service.withdraw(as, gone as never, { expectedVersion: now.version }));
+      for (const part of parts) {
+        expect((await ask(part.slice(PUBLIC.length))).body).not.toContain(gone);
+      }
+    } finally {
+      await big.close();
+    }
+    // A site within one file has no parts.
+    expect((await get("/sitemap.xml?part=1")).statusCode).toBe(404);
+    expect((await get("/sitemap.xml")).body).toContain("<urlset ");
+  });
+});
+
 describe("the XML sitemap's last-changed days (S-440d)", () => {
   const dayOf = async (id: string) => {
     const rows = await w.db.rows<{ day: string }>(sql`

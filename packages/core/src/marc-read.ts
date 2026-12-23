@@ -203,7 +203,7 @@ function readMarcXml(bytes: Uint8Array): Validated<MarcRecord> {
 }
 
 /** One MARCXML `record` element read. */
-function recordFromXml(record: XmlElement): Validated<MarcRecord> {
+export function recordFromXml(record: XmlElement): Validated<MarcRecord> {
   let leader = "";
   const control: { tag: string; value: string }[] = [];
   const data: {

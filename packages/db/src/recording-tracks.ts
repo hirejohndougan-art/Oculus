@@ -7,7 +7,9 @@
  * (`@oculus/db/on-demand`, S-188's start-up budget); the writer's
  * privileges are in roles.ts.
  *
- * STAFF ONLY: nothing here may reach a public reply (T-141e decides).
+ * STAFF ONLY: nothing here may reach a public reply (T-141e decides). A
+ * change waiting for approval (S-523, `0817_recording_track_holds.sql`)
+ * never does: the public pages read `recording_tracks` only.
  */
 import { isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
 import type { Queryable } from "./client.js";
@@ -235,4 +237,181 @@ export async function readTracksOfFiles(
     ORDER BY t.file_id, t.kind, t.language, t.label, t.id
     LIMIT ${MAX_FILE_TRACKS}`);
   return Object.freeze(rows.map(summary));
+}
+
+/** What a held change of a track would do (S-523). */
+export type TrackHoldChange = "add" | "replace" | "remove";
+/** `closed`: ended by the database, its recording gone. */
+export type TrackHoldState = "pending" | "approved" | "rejected" | "withdrawn" | "closed";
+
+/** One change of a public recording's track, held for approval, without its text. */
+export interface TrackHold {
+  readonly id: string;
+  readonly recordId: string;
+  readonly fileId: string;
+  /** The track replaced or removed; for a new one, the ID it will have. */
+  readonly trackId: string;
+  readonly change: TrackHoldChange;
+  readonly kind: string;
+  readonly language: string;
+  readonly label: string;
+  readonly cueCount: number;
+  /** The person's ID. */
+  readonly proposedBy: string;
+  readonly proposedAt: string;
+  readonly state: TrackHoldState;
+}
+
+/** A waiting one with what the review queue names. */
+export interface WaitingTrackHold extends TrackHold {
+  readonly fileName: string;
+  readonly recordTitle: string;
+  readonly siteId: string | null;
+}
+
+/** The most waiting changes one read lists. */
+export const MAX_TRACK_HOLD_LIST = 200;
+
+interface HoldRow {
+  id: string;
+  record_id: string;
+  file_id: string;
+  track_id: string;
+  change: TrackHoldChange;
+  kind: string;
+  language: string;
+  label: string;
+  cue_count: number;
+  proposed_by: string;
+  proposed_at: string;
+  state: TrackHoldState;
+}
+
+const HOLD = sql`h.id::text AS id, h.record_id::text AS record_id, h.file_id::text AS file_id,
+  h.track_id::text AS track_id, h.change, h.kind, h.language, h.label, h.cue_count,
+  h.proposed_by::text AS proposed_by,
+  to_char(h.proposed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS proposed_at,
+  h.state`;
+
+function holdOf(row: HoldRow): TrackHold {
+  return Object.freeze({
+    id: row.id,
+    recordId: row.record_id,
+    fileId: row.file_id,
+    trackId: row.track_id,
+    change: row.change,
+    kind: row.kind,
+    language: row.language,
+    label: row.label,
+    cueCount: row.cue_count,
+    proposedBy: row.proposed_by,
+    proposedAt: row.proposed_at,
+    state: row.state,
+  });
+}
+
+/**
+ * Asks for a track to be added, replaced or removed, waiting; `undefined`
+ * when a change of it, or a new track of that kind and language, already
+ * waits (0817's two indexes).
+ */
+export async function insertTrackHold(
+  tx: Queryable,
+  hold: {
+    readonly organizationId: OrganizationId;
+    readonly id: string;
+    readonly recordId: RecordId;
+    readonly fileId: string;
+    readonly trackId: string;
+    readonly change: TrackHoldChange;
+    readonly kind: string;
+    readonly language: string;
+    readonly label: string;
+    readonly cueCount: number;
+    /** The proposed text as core wrote it out; `null` for a removal. */
+    readonly vtt: string | null;
+    readonly proposedBy: string;
+  },
+): Promise<TrackHold | undefined> {
+  const [row] = await tx.rows<HoldRow>(sql`
+    INSERT INTO public.recording_track_holds AS h
+      (organization_id, id, record_id, file_id, track_id, change, kind, language, label,
+       cue_count, vtt, proposed_by)
+    VALUES (${hold.organizationId}::uuid, ${hold.id}::uuid, ${hold.recordId}::uuid,
+            ${hold.fileId}::uuid, ${hold.trackId}::uuid, ${hold.change}, ${hold.kind},
+            ${hold.language}, ${hold.label}, ${hold.cueCount}, ${hold.vtt},
+            ${hold.proposedBy}::uuid)
+    ON CONFLICT DO NOTHING
+    RETURNING ${HOLD}`);
+  return row === undefined ? undefined : holdOf(row);
+}
+
+/** One held change by its ID with its proposed text (none once decided, or for a removal). */
+export async function readTrackHold(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  options: { readonly lock?: boolean } = {},
+): Promise<{ readonly hold: TrackHold; readonly vtt: string | null } | undefined> {
+  if (!isRecordId(id)) return undefined;
+  const [row] = await db.rows<HoldRow & { vtt: string | null }>(sql`
+    SELECT ${HOLD}, h.vtt FROM public.recording_track_holds h
+    WHERE h.organization_id = ${organizationId}::uuid AND h.id = ${id}::uuid
+    ${options.lock === true ? sql`FOR UPDATE` : sql``}`);
+  return row === undefined ? undefined : { hold: holdOf(row), vtt: row.vtt };
+}
+
+/**
+ * The organization's waiting track changes, oldest first: all of them after
+ * the one named, or one file's. Nothing is locked.
+ */
+export async function listWaitingTrackHolds(
+  db: Queryable,
+  organizationId: OrganizationId,
+  options: { readonly after?: string; readonly fileId?: string; readonly limit?: number } = {},
+): Promise<readonly WaitingTrackHold[]> {
+  const after = options.after ?? null;
+  const fileId = options.fileId ?? null;
+  if ((after !== null && !isRecordId(after)) || (fileId !== null && !isRecordId(fileId))) return [];
+  const limit = Math.max(1, Math.min(MAX_TRACK_HOLD_LIST, options.limit ?? MAX_TRACK_HOLD_LIST));
+  const rows = await db.rows<
+    HoldRow & { file_name: string; record_title: string; site_id: string | null }
+  >(sql`
+    SELECT ${HOLD}, f.original_name AS file_name, r.title AS record_title,
+           r.site_id::text AS site_id
+    FROM public.recording_track_holds h
+    JOIN public.stored_files f ON f.organization_id = h.organization_id AND f.id = h.file_id
+    JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
+    WHERE h.organization_id = ${organizationId}::uuid AND h.state = 'pending'
+      AND (${fileId}::uuid IS NULL OR h.file_id = ${fileId}::uuid)
+      AND (${after}::uuid IS NULL OR (h.proposed_at, h.id) > (
+        SELECT c.proposed_at, c.id FROM public.recording_track_holds c
+        WHERE c.organization_id = ${organizationId}::uuid AND c.id = ${after}::uuid))
+    ORDER BY h.proposed_at, h.id
+    LIMIT ${limit}`);
+  return Object.freeze(
+    rows.map((row) =>
+      Object.freeze({
+        ...holdOf(row),
+        fileName: row.file_name,
+        recordTitle: row.record_title,
+        siteId: row.site_id,
+      }),
+    ),
+  );
+}
+
+/** Decides a waiting change (the database stamps when and lets its text go); `false` if it wasn't waiting. */
+export async function decideTrackHold(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  state: "approved" | "rejected" | "withdrawn",
+  decidedBy: string,
+): Promise<boolean> {
+  if (!isRecordId(id)) return false;
+  const changed = await tx.execute(sql`
+    UPDATE public.recording_track_holds SET state = ${state}, decided_by = ${decidedBy}::uuid
+    WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid AND state = 'pending'`);
+  return changed === 1;
 }
