@@ -6434,3 +6434,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-760: The start-up budget is the bundle's load time against a yardstick, and its size (S-550; 2026-12-23, chat L10; amends D-273)
+- **Choice.** `npm run budgets` times `cgi.bundle.js`, what the hosts run (S-268), next to a fixed made-up module loaded the same way on the same machine, and fails over 1.7 times it (measured 1.27 to 1.46, with the processors idle or kept busy). A result over the budget is measured up to twice more before it counts. Each bundle is also held to 18 MB (15.5 today), and must be there and current.
+- **Kept:** the module count as a budget (340), because index.php and always-on.js still fall back to the unbundled files (S-560). When that path is dropped, the count becomes a printed fact.
+- **Rejected:** a limit in milliseconds (D-273's reason: it fails at random on a slow or busy machine).

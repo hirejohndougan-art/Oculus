@@ -31,6 +31,8 @@ How much room it takes: a small society's catalog is small. The files folder is 
 
 Oculus must install and run on shared hosting with no extra setup beyond what those files ask: that is a standing rule of the project (D-004 and the shared-hosting rule in `docs/AUTOPILOT.md`). Shared hosting is slower and has limits (about 80 processes for an account on SiteGround, a smaller upload size, no virus scanner); `docs/SHARED-HOSTING.md` lists them with their costs.
 
+In one-request mode the server starts afresh for each page, from one bundled file (`packages/api/dist/cgi.bundle.js`), so how fast that file loads is most of what a visitor waits for. Every change to Oculus is checked against limits on that load time and on the file's size before it is released. If the bundle is missing or can't run on a host, Oculus uses its separate files instead: slower, but nothing else changes.
+
 ## Installing on a server you run
 
 These are the steps the project's commands support. They are not yet tested on every kind of server (a plain Ubuntu server, Docker and a second shared host are still to be installed and checked: roadmap T-197).
