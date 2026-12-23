@@ -6605,3 +6605,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** `en-admin.ts` and `en-base.ts` stay whole, each key once. A build step of ours (`packages/admin/words-plugin.ts`) reads which file shows which key, gives every key to one part (the first load's, or the beginning a screen's keys share), and has each file import its parts. Other languages follow the same parts, fetched only for their readers.
 - **Rejected:** cutting the catalogs into files by hand (every new key would have to be put in the right one, and translators, the server and the checks want one catalog).
 - **If a key can't be seen being used,** `words.test.ts` fails; in the browser the key shows, the console says so, and the whole catalog is fetched once.
+
+## D-790: The admin has no word outside the catalog, and no allowance for one (S-465; 2026-12-23, chat L13; builds on D-387 and D-762)
+- **Choice.** `i18n-literals.json` lists no admin file, `--write` can't add one, and the check reads tables, helpers and messages in `.ts` files too. Names that are the same everywhere (typefaces, codecs) and text saved in records are listed in the check itself.
+- **Words are read when shown**, never while a file loads: the person's language isn't there yet (`words.test.ts` fails for one).
+- **Kept in English on purpose:** the starter wording of a site's legal pages (a site's own text) and the reason saved with a linked name.

@@ -131,10 +131,11 @@ export function DonorLinks() {
 
   const chosenSite = siteId === "" ? (sites[0]?.siteId ?? "") : siteId;
   const chosenTemplate = templateId === "" ? (approved[0]?.id ?? "") : templateId;
-  const siteName = (id: string) => sites.find((s) => s.siteId === id)?.siteName ?? "[site]";
+  const siteName = (id: string) =>
+    sites.find((s) => s.siteId === id)?.siteName ?? t("admin.accessions.donor_links.site_unknown");
   const templateName = (id: string) =>
     templates.data?.templates.find((t) => t.id === id)?.title ??
-    `[${t("admin.accessions.donor_links.deed_of_gift_form_2")}`;
+    t("admin.accessions.donor_links.deed_of_gift_form_2");
 
   async function make() {
     setBusy(true);

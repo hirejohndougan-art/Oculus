@@ -213,10 +213,8 @@ export function AcceptInvitation() {
         intro={t("admin.screens.accept_invitation.this_invitation_can_be_added_to")}
       >
         <Note tone="blue">
-          {t("admin.screens.accept_invitation.you_already_have_an_oculus_account", {
-            charAt: SIGN_IN_FIRST().charAt(0).toLowerCase(),
-            SIGN_IN_FIRST: SIGN_IN_FIRST().slice(1),
-          })}
+          {t("admin.screens.accept_invitation.you_already_have_an_oculus_account")}{" "}
+          {SIGN_IN_FIRST()}
         </Note>
         {problem === undefined ? null : (
           <Note tone="amber" alert>

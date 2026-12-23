@@ -334,10 +334,7 @@ function readJpeg(bytes: Uint8Array, sources: Sources): void {
     if (marker === 0xe1) {
       if (startsWith(data, "Exif\u0000\u0000")) readTiff(data.subarray(6), sources);
       else if (startsWith(data, XMP_ID)) readXmp(utf8(data.subarray(XMP_ID.length)), sources.xmp);
-    } else if (
-      marker === 0xed &&
-      startsWith(data, t("admin.records.photo_metadata.photoshop_3_0"))
-    ) {
+    } else if (marker === 0xed && startsWith(data, "Photoshop 3.0\u0000")) {
       readPhotoshop(data.subarray(14), sources.iptc);
     }
     i = to;

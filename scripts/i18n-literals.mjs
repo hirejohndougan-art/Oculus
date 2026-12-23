@@ -79,6 +79,8 @@ const SAME_EVERYWHERE = new Set([
   "Motion JPEG",
   "Apple Lossless",
   "H.265 (HEVC)",
+  // A mark inside a JPEG file (records/photoMetadata.ts).
+  "Photoshop 3.0\u0000",
   "Creative Commons",
   // The reason saved with a record's change, in the organization's records.
   "Linked a name typed as text to its authority (Link typed names).",

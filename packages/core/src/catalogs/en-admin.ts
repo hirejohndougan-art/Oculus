@@ -278,7 +278,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The email couldn't be handed to the mail server, so the link was withdrawn. Try again in a moment.",
   "admin.accessions.donor_links.this_link_was_already_signed_or":
     "This link was already signed or withdrawn.",
-  "admin.accessions.donor_links.deed_of_gift_form_2": "deed of gift form]",
+  "admin.accessions.donor_links.deed_of_gift_form_2": "[deed of gift form]",
+  "admin.accessions.donor_links.site_unknown": "[site]",
   "admin.accessions.donor_links.n_links": "{count, plural, one {# link} other {# links}}",
   "admin.accessions.donor_nav.donor_relations": "Donor relations",
   "admin.accessions.donor_nav.accessions": "Accessions",
@@ -3991,7 +3992,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.add_file.the_file_s_scan_record_couldn":
     "The file's scan record couldn't be made: {problem}",
   "admin.records.media_details.format_format": "format {format}",
-  "admin.records.photo_metadata.photoshop_3_0": "Photoshop 3.0\u0000",
   "admin.records.photo_metadata.title_title": "title “{title}”",
   "admin.records.photo_metadata.date_date": "date {date}",
   "admin.records.photo_metadata.caption_what": "caption “{what}”",
@@ -4182,7 +4182,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.screens.accept_invitation.this_invitation_can_be_added_to":
     "This invitation can be added to the Oculus account you already have.",
   "admin.screens.accept_invitation.you_already_have_an_oculus_account":
-    "You already have an Oculus account with that email address. If you're signed in to it in this browser, join with it now. If not, {charAt}{SIGN_IN_FIRST}",
+    "You already have an Oculus account with that email address. If you're signed in to it in this browser, join with it now. If not:",
   "admin.screens.accept_invitation.you_ve_been_invited_to_catalog":
     "You've been invited to catalog, arrange and publish the collection. Make your account: then you'll set up two-step sign-in.",
   "admin.screens.move_to_authenticator.change_the_sign_in_rules": "Change the sign-in rules",
