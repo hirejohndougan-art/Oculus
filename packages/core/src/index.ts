@@ -1517,12 +1517,17 @@ export {
 } from "./authority-lookup.js";
 export type { LookupResult, LookupSource, LookupSourceInfo } from "./authority-lookup.js";
 export {
+  CARRIED_OUT_BY_FIELD,
   EAC_CPF_1_NS,
   EAC_CPF_2_NS,
   EAC_RELATION_FIELDS,
   MAX_EAC_CPF_BYTES,
+  MAX_EAC_CPF_FUNCTIONS,
   agentToEacCpf,
+  eacCpfFunctionDrafts,
   eacCpfToAgentDraft,
+  functionToEacCpf,
+  isFunctionTemplate,
   readEacCpf,
   writeEacCpf,
 } from "./eac-cpf.js";
@@ -1530,11 +1535,13 @@ export type {
   AgentDraft,
   AgentForEacCpf,
   EacCpf,
+  EacCpfFunction,
   EacCpfNotice,
   EacCpfRead,
   EacCpfRelation,
   EacCpfWriteOptions,
   EacRelationField,
+  FunctionDraft,
 } from "./eac-cpf.js";
 // A new site's first pages are `@oculus/core/starter-site`: loaded only when a site is made.
 export type { StarterPageKey, StarterSite } from "./starter-site.js";
