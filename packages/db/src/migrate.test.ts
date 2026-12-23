@@ -123,6 +123,7 @@ const ALL_TABLES = [
   "file_texts",
   "final_deletions",
   "fixity_contents",
+  "format_risk_marks",
   "former_identifiers",
   "gift_designations",
   "gift_versions",

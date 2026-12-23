@@ -345,7 +345,12 @@ export type {
 } from "./sync.js";
 export type { DeaccessionOperations, DeaccessionVersion, DeaccessionView } from "./deaccessions.js";
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
-export type { FormatReport, PreservationOperations } from "./preservation.js";
+export type {
+  FormatReport,
+  PreservationOperations,
+  RegistryEntry,
+  RiskFilesPage,
+} from "./preservation.js";
 export type {
   BagOperations,
   BagPassOptions,

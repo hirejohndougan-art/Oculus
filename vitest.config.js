@@ -73,6 +73,10 @@ export default defineConfig({
       "@oculus/core/file-formats": fileURLToPath(
         new URL("./packages/core/src/file-formats.ts", import.meta.url),
       ),
+      // The format-risk registry's list (S-590, D-770): loaded only by its screen's routes.
+      "@oculus/core/format-registry": fileURLToPath(
+        new URL("./packages/core/src/format-registry.ts", import.meta.url),
+      ),
       // BagIt bags (T-144b5, D-547): loaded only by the bag builder.
       "@oculus/core/bagit": fileURLToPath(new URL("./packages/core/src/bagit.ts", import.meta.url)),
       // Two-way Archivematica (T-144b6, D-548): loaded only by its pass and routes.

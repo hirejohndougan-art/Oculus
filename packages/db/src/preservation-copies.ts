@@ -14,6 +14,7 @@
  */
 import { isOrganizationId, type OrganizationId } from "@oculus/core";
 import type { Queryable } from "./client.js";
+import { COUNTED_RISK } from "./file-formats.js";
 import { sql } from "./sql.js";
 
 /** Why an original has no copy yet. */
@@ -72,7 +73,7 @@ function checkAgent(agent: string): void {
 
 /**
  * Originals waiting for a copy, at most `limit`: a record file's content
- * whose format the format pass found at risk and an image, with no copy and
+ * whose format counts as at risk (S-590's marks first) and is an image, with no copy and
  * no wait still standing for `copier` (the copier's name and version: an
  * image an older copier couldn't read is tried again by a newer one). Never
  * one a virus scan hasn't found clean while scanning is on, as the format
@@ -98,7 +99,7 @@ export async function contentsToCopy(
     CROSS JOIN LATERAL (SELECT f.byte_size FROM public.stored_files f
                         WHERE f.organization_id = ff.organization_id AND f.sha256 = ff.sha256
                         LIMIT 1) sf
-    WHERE ff.risk = 'at_risk' AND ff.media_type LIKE 'image/%'
+    WHERE ${COUNTED_RISK} = 'at_risk' AND ff.media_type LIKE 'image/%'
       AND NOT EXISTS (SELECT 1 FROM public.preservation_copies p
                       WHERE p.organization_id = ff.organization_id AND p.source_sha256 = ff.sha256)
       AND NOT EXISTS (SELECT 1 FROM public.preservation_copy_waits w

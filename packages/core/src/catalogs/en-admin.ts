@@ -7627,4 +7627,61 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.kind.problems_open":
     "Oculus found {count, plural, one {# problem} other {# problems}} in itself",
   "notifications.kind.setup_unfinished": "Your system setup isn't finished yet: check my setup",
+  // The at-risk report and the format-risk registry (S-590, D-770): Settings › File formats.
+  "preservation.risk_files.which": "Which files",
+  "preservation.risk_files.record": "Record",
+  "preservation.risk_files.record_id": "Record ID",
+  "preservation.risk_files.bytes": "Size in bytes",
+  "preservation.risk_files.none": "No stored file is in an at-risk format.",
+  "preservation.risk_files.none_unidentified": "Every file looked at so far was identified.",
+  "preservation.risk_files.caption": "Files in at-risk formats, with their records",
+  "preservation.risk_files.caption_unidentified": "Files not identified, with their records",
+  "preservation.risk_files.more": "Show more files",
+  "preservation.risk_files.csv": "Save the whole list (CSV)",
+  "preservation.registry.title": "What each format counts as",
+  "preservation.registry.lead":
+    "Oculus starts with its own list, guided by the Library of Congress's recommended formats. It is a help for planning, not a verdict on any file. Change a format's class when your archive sees it differently. Images in at-risk formats get a preservation copy where Oculus can make one.",
+  "preservation.registry.show": "Formats shown",
+  "preservation.registry.show_held": "Formats your files have",
+  "preservation.registry.show_all": "Every format on the list",
+  "preservation.registry.none_held": "No stored file has been identified yet.",
+  "preservation.registry.caption": "Formats and what they count as",
+  "preservation.registry.class": "Counts as",
+  "preservation.registry.why": "Why",
+  "preservation.registry.change_col": "Change",
+  "preservation.registry.change": "Change",
+  "preservation.registry.change_of": "Change {name}",
+  "preservation.registry.form": "What {name} counts as",
+  "preservation.registry.back": "Go back to Oculus's: {risk}",
+  "preservation.registry.by": "({name}, {when, date, medium}; Oculus's own: {risk})",
+  "preservation.registry.someone": "someone no longer here",
+  "preservation.registry.marked": "{name} is changed.",
+  "preservation.registry.unmarked": "{name} counts as Oculus's list says again.",
+  "preservation.registry.reason.open_standard":
+    "Open, documented and widely read: a format archives choose to keep.",
+  "preservation.registry.reason.lossless_sound":
+    "Sound kept whole, in a documented and widely read format.",
+  "preservation.registry.reason.plain_text": "Plain text, readable without special software.",
+  "preservation.registry.reason.pdf_a":
+    "PDF/A: made for long keeping, with everything it needs inside.",
+  "preservation.registry.reason.loses_detail":
+    "Common and documented, but it leaves out some detail to save space.",
+  "preservation.registry.reason.documented": "Common and documented; watch it over the years.",
+  "preservation.registry.reason.pdf":
+    "Common and documented, but a PDF that isn't PDF/A may need fonts or files it doesn't hold.",
+  "preservation.registry.reason.office":
+    "Common and documented, but how it looks depends on the program that opens it.",
+  "preservation.registry.reason.codecs":
+    "A common container; what can play it depends on how the sound or picture inside is coded.",
+  "preservation.registry.reason.web":
+    "Documented, but how it looks depends on the browser and on files outside it.",
+  "preservation.registry.reason.one_company":
+    "One company's format, which few other programs read fully.",
+  "preservation.registry.reason.old": "An older format that fewer programs open as time passes.",
+  "preservation.registry.reason.few_readers": "Few programs read it.",
+  "preservation.registry.reason.package":
+    "A package of other files, whose own formats aren't known until it is opened.",
+  "preservation.registry.reason.same_kind": "Classed as other files of its kind are.",
+  "preservation.registry.reason.not_listed":
+    "Not on Oculus's list, so at risk until someone looks at it.",
 });

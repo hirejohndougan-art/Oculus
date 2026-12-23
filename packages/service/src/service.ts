@@ -8004,7 +8004,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           (tx, who, recordId, rowLock, all, any) =>
             mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
         ),
-      ["formatReport", "identifyFormatsAgain", "fixityReport", "fileHistory", "fileHistoryPremis"],
+      [
+        "formatReport",
+        "identifyFormatsAgain",
+        "formatRegistry",
+        "setFormatRisk",
+        "filesAtRisk",
+        "fixityReport",
+        "fileHistory",
+        "fileHistoryPremis",
+      ],
     ),
     // Putting a damaged copy back from the other copy (S-542, D-623).
     ...onDemand<FixityRepairOperations>(
