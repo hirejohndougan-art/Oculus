@@ -1,7 +1,6 @@
 /** The people a site names in public (T-201, D-730): what the server sends, and the form for one profile. */
-import { PROFILE_FIELDS, type PersonnelProfile, type ProfileField } from "@oculus/core/personnel";
+import type { PersonnelProfile, ProfileField } from "@oculus/core/personnel";
 
-export { PROFILE_FIELDS };
 export type { ProfileField };
 
 export interface Group {
