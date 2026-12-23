@@ -16,6 +16,9 @@ import { METHODS, type CopyDetails, type CopyView } from "./reproduction-words";
 
 const LINES = ["maker", "capturedOn", "reference", "rightsHolder"] as const;
 const TEXTS = ["rightsNote", "note"] as const;
+/** A field's label: catalog keys are lower case with underscores. */
+const labelOf = (key: (typeof LINES)[number] | (typeof TEXTS)[number]): string =>
+  t(`copy.${key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`);
 
 function CopyForm(props: {
   readonly recordId: string;
@@ -70,7 +73,7 @@ function CopyForm(props: {
       {LINES.map((key) => (
         <TextInput
           key={key}
-          label={t(`copy.${key}`)}
+          label={labelOf(key)}
           value={form[key]}
           onChange={(value) => {
             setForm({ ...form, [key]: value });
@@ -92,7 +95,7 @@ function CopyForm(props: {
       {TEXTS.map((key) => (
         <TextInput
           key={key}
-          label={t(`copy.${key}`)}
+          label={labelOf(key)}
           value={form[key]}
           onChange={(value) => {
             setForm({ ...form, [key]: value });
