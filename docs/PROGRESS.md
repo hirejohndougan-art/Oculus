@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 11:30 CT · Chat L9: five tasks built and held
+
+- S-495 (screens for sync keys and links), S-497 (a sync copy the other side reviews waits in its queue), T-127 (the stopped update job's email never went on shared hosting: fixed), S-599 (the saved owner's sign-in in the change log), S-540 (a transfer folder of each organization's own for Archivematica, and a question before a bag is sent again; the check against a real one needs John). Migrations 0760 to 0762, D-750 to D-752. Nothing merged.
+- All five together on main 744e8eb46: 12,931 tests passed, 4 failed: one real (S-495's address wasn't reserved, since fixed), three from one timeout under load (54 of 54 pass alone). Filed S-747: the reading room never forgets old names on a real server.
+
 ## 2026-12-23 11:00 CT · T-200d3 and T-200e (John's Blueprint chat)
 
 - T-200 is fully built. Held on `autopilot/T-200`: recordings and file downloads; chart, video, text path and back to top. Whole suite 12,926 pass; types, lint of what changed, build and budgets pass; looked at in Chromium at desktop and phone size. Browser (e2e) tests, audit and licenses not run again.
