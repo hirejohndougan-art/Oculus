@@ -249,6 +249,7 @@ import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
 import type { ArchivematicaOperations } from "./archivematica.js";
 import type { ResearcherOperations } from "./researchers.js";
+import type { CollectionUseOperations } from "./collection-uses.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
@@ -1098,6 +1099,7 @@ export interface RecordService
     BagOperations,
     ArchivematicaOperations,
     ResearcherOperations,
+    CollectionUseOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
@@ -7745,6 +7747,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "readingRoomRetention",
         "setReadingRoomRetention",
         "readingRoomStatistics",
+      ],
+    ),
+    // The use of collections log (S-616, D-649).
+    ...onDemand<CollectionUseOperations>(
+      async () => (await import("./collection-uses.js")).collectionUseOperations(run),
+      [
+        "collectionUses",
+        "collectionUseMonth",
+        "collectionUse",
+        "addCollectionUse",
+        "updateCollectionUse",
+        "deleteCollectionUse",
+        "bookVisitFromRequest",
+        "collectionUseYears",
       ],
     ),
     ...onDemand<AuthorityOperations>(

@@ -626,6 +626,18 @@ export const EXIT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/exits" },
 ] as const);
 
+/** The use of collections log's routes (S-616, D-649), loaded on first use. */
+export const COLLECTION_USE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/collection-uses" },
+  { method: "POST", path: "/api/collection-uses" },
+  { method: "GET", path: "/api/collection-uses/:id" },
+  { method: "PUT", path: "/api/collection-uses/:id" },
+  { method: "DELETE", path: "/api/collection-uses/:id" },
+  { method: "GET", path: "/api/collection-use-calendar" },
+  { method: "GET", path: "/api/collection-use-years" },
+  { method: "POST", path: "/api/sites/:id/submissions/:submissionId/visit" },
+] as const);
+
 /** The sync routes (T-162c2b1, D-361), loaded on first use: a sync key, never a session. */
 export const SYNC_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sync/records" },
@@ -1340,6 +1352,8 @@ export function refused(
         // a missing one alike, and their visits (T-198a).
         (i.code === "unknown_researcher" && onPath(i, "researcherId")) ||
         (i.code === "unknown_visit" && onPath(i, "visitId")) ||
+        // A use of the collection out of the person's sites (S-616).
+        (i.code === "unknown_use" && onPath(i, "useId")) ||
         // A request or checkout out of the person's reading rooms (T-198b).
         (i.code === "unknown_checkout" && onPath(i, "checkoutId")) ||
         (i.code === "unknown_pledge" && onPath(i, "pledgeId")) ||
@@ -3796,6 +3810,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Object exit (T-168b1, D-354).
     ...lazyRoutes(EXIT_ROUTES, async () =>
       (await import("./exits-api.js")).exitApiRoutes({ service, log, signedIn }),
+    ),
+    // The use of collections log (S-616, D-649).
+    ...lazyRoutes(COLLECTION_USE_ROUTES, async () =>
+      (await import("./collection-uses-api.js")).collectionUseApiRoutes({ service, log, signedIn }),
     ),
     // Reading a set for sync (T-162c2b1, D-361): a sync key only.
     ...lazyRoutes(SYNC_ROUTES, async () =>

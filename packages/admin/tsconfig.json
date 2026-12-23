@@ -70,6 +70,7 @@
       "@oculus/db/on-demand": ["../db/src/on-demand.ts"],
       "@oculus/db/authority-merges": ["../db/src/authority-merges.ts"],
       "@oculus/db/researchers": ["../db/src/researchers.ts"],
+      "@oculus/db/collection-uses": ["../db/src/collection-uses.ts"],
       "@oculus/db/saved-reports": ["../db/src/saved-reports.ts"],
       "@oculus/db/newspapers": ["../db/src/newspapers.ts"],
       "@oculus/db/owner-check": ["../db/src/owner-check.ts"],

@@ -24,6 +24,10 @@
       "types": "./dist/authority-merges.d.ts",
       "import": "./dist/authority-merges.js"
     },
+    "./collection-uses": {
+      "types": "./dist/collection-uses.d.ts",
+      "import": "./dist/collection-uses.js"
+    },
     "./researchers": {
       "types": "./dist/researchers.d.ts",
       "import": "./dist/researchers.js"

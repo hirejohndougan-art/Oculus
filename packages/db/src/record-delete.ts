@@ -465,6 +465,21 @@ export async function deleteRecord(
         ),
       );
     }
+    // Uses of the collection (S-616, D-649): as above, naming no one.
+    const [used] = await db.rows<{ named: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.collection_use_objects
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid)
+          OR EXISTS (SELECT 1 FROM public.collection_use_people
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS named`);
+    if (used?.named === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "in_collection_use",
+          "The log of how the collection is used names this record. Take it off those uses first.",
+        ),
+      );
+    }
     // People tagged in a photo (T-195a, D-471): the foreign key would
     // refuse anyway; said first, naming no photo.
     const [tagged] = await db.rows<{ named: boolean }>(sql`

@@ -84,6 +84,7 @@ export async function namedAsCurator(
  * details, a condition check's checker, a scan of it, a membership, gift,
  * pledge, volunteer or volunteer hours (their person, or the event they
  * were logged for), a collection event's person, a storage place's holder,
+ * someone who took part in a use of the collection (S-616),
  * an intake's owner or depositor, an exit's recipient or authoriser, or a
  * deaccession's recipient. These keep their agent by ID in their own
  * tables, not as links in fields, so a merge can't move them: the service
@@ -133,6 +134,8 @@ export async function namedOutsideFields(
                  WHERE organization_id = ${org}::uuid AND agent_id = ${id}::uuid)
       OR EXISTS (SELECT 1 FROM public.condition_checks
                  WHERE organization_id = ${org}::uuid AND checker_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.collection_use_people
+                 WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid)
       OR EXISTS (SELECT 1 FROM public.records
                  WHERE organization_id = ${org}::uuid AND represents_id = ${id}::uuid)
       OR EXISTS (SELECT 1 FROM public.deaccessions

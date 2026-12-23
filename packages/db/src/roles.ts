@@ -441,6 +441,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   reading_room_tallies: ["INSERT", "UPDATE"],
   // Copies made (T-198c, D-362): only ever added; deleted with the researcher.
   reading_room_copies: ["INSERT"],
+  // Uses of the collection (S-616, D-649): made, changed and deleted, their
+  // people and objects written whole with them; the change log insert only.
+  collection_uses: ["INSERT", "UPDATE", "DELETE"],
+  collection_use_people: ["INSERT", "DELETE"],
+  collection_use_objects: ["INSERT", "DELETE"],
+  collection_use_events: ["INSERT"],
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Custom roles (T-041a, D-121): made, changed and deleted (only while

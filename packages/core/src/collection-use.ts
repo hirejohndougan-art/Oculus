@@ -14,10 +14,15 @@
  * - **Yearly counts** (`yearlyCounts`): visits, visitors and objects shown per
  *   year and kind, for a grant report (T-143).
  *
+ * - **Problems with a field** (`useProblems`, S-616): the same checks as issues
+ *   naming the field, for the service and the form.
+ *
  * Contact details belong to the person's record (T-138) and are staff-only;
  * nothing here is for a public page. Its own entry point
  * (`@oculus/core/collection-use`), so start-up and the admin do not carry it.
  */
+
+import { issue, type Issue } from "./issues.js";
 
 export const USE_KINDS = [
   "research-visit",
@@ -33,6 +38,10 @@ export type UseStatus = (typeof USE_STATUSES)[number];
 
 export const MAX_USE_OBJECTS = 200;
 export const MAX_USE_SUMMARY = 2000;
+export const MAX_USE_PEOPLE = 50;
+export const MAX_USE_VISITORS = 100_000;
+/** The longest "where" of a use. */
+export const MAX_USE_PLACE = 200;
 
 export interface CollectionUse {
   readonly id: string;
@@ -44,12 +53,23 @@ export interface CollectionUse {
   readonly summary: string;
   /** Record IDs of the people or groups (T-138); contact details stay on them. */
   readonly peopleIds: readonly string[];
+  /**
+   * People in the reading room's register of researchers (T-198a), by their
+   * ID there: their contact details stay in it, and go with them.
+   */
+  readonly researcherIds?: readonly string[];
   /** Record IDs of the objects used or asked for. */
   readonly objectIds: readonly string[];
   /** How many people took part (a class, a film crew); at least 1. */
   readonly visitors: number;
   /** Research visits: the reading-room rules were accepted. */
   readonly rulesAccepted?: boolean;
+  /** When it starts and ends that day, `HH:MM`, and where. */
+  readonly startsAt?: string;
+  readonly endsAt?: string;
+  readonly place?: string;
+  /** What was seen or came of it, once it has happened. */
+  readonly outcome?: string;
   /** The research request form this began as (T-088h), if any. */
   readonly fromRequestId?: string;
 }
@@ -65,26 +85,83 @@ export function isDay(s: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
 }
 
-/** What is wrong with a use, in plain words; empty when it is fine to save. */
-export function checkUse(use: CollectionUse): string[] {
-  const problems: string[] = [];
-  if (!USE_KINDS.includes(use.kind))
-    problems.push("The kind of use is not one of the known kinds.");
-  if (!USE_STATUSES.includes(use.status))
-    problems.push("The status is not one of the known statuses.");
-  if (!isDay(use.date)) problems.push("The date is not a real day (YYYY-MM-DD).");
+const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+/** Control characters but tab and line ends, which no text here holds. */
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+/**
+ * What is wrong with a use, each problem naming its field; empty when it is
+ * fine to save. `today` (the organization's day) also refuses a use marked
+ * done on a day to come.
+ */
+export function useProblems(use: CollectionUse, today?: string): Issue[] {
+  const problems: Issue[] = [];
+  const add = (field: keyof CollectionUse, code: string, message: string): void => {
+    problems.push(issue([field], code, message));
+  };
+  if (!USE_KINDS.includes(use.kind)) {
+    add("kind", "invalid_kind", "The kind of use is not one of the known kinds.");
+  }
+  if (!USE_STATUSES.includes(use.status)) {
+    add("status", "invalid_status", "The status is not one of the known statuses.");
+  }
+  if (!isDay(use.date)) {
+    add("date", "invalid_date", "The date is not a real day (YYYY-MM-DD).");
+  } else if (today !== undefined && use.status === "done" && use.date > today) {
+    add("date", "date_to_come", "A use is done only on its day or later: book it until then.");
+  }
   const summary = use.summary.trim();
-  if (summary === "") problems.push("Say in a few words what was asked for or done.");
-  if (summary.length > MAX_USE_SUMMARY) problems.push("The summary is too long.");
-  if (use.peopleIds.length === 0) problems.push("Name at least one person or group.");
-  if (use.objectIds.length > MAX_USE_OBJECTS)
-    problems.push(`No more than ${String(MAX_USE_OBJECTS)} objects in one use.`);
-  if (!Number.isInteger(use.visitors) || use.visitors < 1)
-    problems.push("The number of people must be at least 1.");
+  if (summary === "") {
+    add("summary", "required", "Say in a few words what was asked for or done.");
+  }
+  if (summary.length > MAX_USE_SUMMARY) add("summary", "too_long", "The summary is too long.");
+  const people = use.peopleIds.length + (use.researcherIds?.length ?? 0);
+  if (people === 0) add("peopleIds", "required", "Name at least one person or group.");
+  if (people > MAX_USE_PEOPLE) {
+    add("peopleIds", "too_many", `No more than ${String(MAX_USE_PEOPLE)} people in one use.`);
+  }
+  if (use.objectIds.length > MAX_USE_OBJECTS) {
+    add("objectIds", "too_many", `No more than ${String(MAX_USE_OBJECTS)} objects in one use.`);
+  }
+  if (!Number.isInteger(use.visitors) || use.visitors < 1) {
+    add("visitors", "invalid_number", "The number of people must be at least 1.");
+  } else if (use.visitors > MAX_USE_VISITORS) {
+    add("visitors", "too_many", "That is more people than one use holds.");
+  }
   if (use.kind === "research-visit" && use.status === "done" && use.rulesAccepted !== true) {
-    problems.push("A research visit is done only once the reading-room rules were accepted.");
+    add(
+      "rulesAccepted",
+      "rules_not_accepted",
+      "A research visit is done only once the reading-room rules were accepted.",
+    );
+  }
+  for (const key of ["startsAt", "endsAt"] as const) {
+    const time = use[key];
+    if (time !== undefined && !TIME.test(time)) {
+      add(key, "invalid_time", "A time is written HH:MM, from 00:00 to 23:59.");
+    }
+  }
+  if (use.endsAt !== undefined && use.startsAt === undefined) {
+    add("startsAt", "required", "Give the time it starts too.");
+  } else if (use.endsAt !== undefined && use.startsAt !== undefined && use.endsAt <= use.startsAt) {
+    add("endsAt", "ends_first", "It ends after it starts.");
+  }
+  if ((use.place ?? "").length > MAX_USE_PLACE) add("place", "too_long", "The place is too long.");
+  if ((use.outcome ?? "").length > MAX_USE_SUMMARY) {
+    add("outcome", "too_long", "What came of it is too long.");
+  }
+  for (const key of ["summary", "place", "outcome"] as const) {
+    if (CONTROL.test(use[key] ?? "")) {
+      add(key, "invalid_text", "This text holds characters that can't be shown.");
+    }
   }
   return problems;
+}
+
+/** What is wrong with a use, in plain words; empty when it is fine to save. */
+export function checkUse(use: CollectionUse): string[] {
+  return useProblems(use).map((p) => p.message);
 }
 
 /** A request (T-088h) becomes a booked visit in one step; staff fill the date. */
@@ -94,29 +171,47 @@ export function visitFromRequest(request: {
   personId: string;
   objectIds: readonly string[];
   date: string;
+  /** The new use's own ID (a stored one is a UUID). */
+  useId?: string;
+  /** Whether `personId` is in the reading room's register rather than a record. */
+  researcher?: boolean;
+  startsAt?: string;
+  rulesAccepted?: boolean;
 }): CollectionUse {
+  const inRegister = request.researcher === true;
   return {
-    id: `use-${request.id}`,
+    id: request.useId ?? `use-${request.id}`,
     kind: "research-visit",
     status: "booked",
     date: request.date,
     summary: request.summary,
-    peopleIds: [request.personId],
+    peopleIds: inRegister ? [] : [request.personId],
+    ...(inRegister ? { researcherIds: [request.personId] } : {}),
     objectIds: [...new Set(request.objectIds)].slice(0, MAX_USE_OBJECTS),
     visitors: 1,
-    rulesAccepted: false,
+    rulesAccepted: request.rulesAccepted === true,
+    ...(request.startsAt === undefined ? {} : { startsAt: request.startsAt }),
     fromRequestId: request.id,
   };
 }
 
-export interface CalendarDay {
+export interface CalendarDay<U extends CalendarUse = CollectionUse> {
   readonly date: string;
-  readonly uses: readonly CollectionUse[];
+  readonly uses: readonly U[];
 }
 
-/** The uses in one month (`YYYY-MM`) by day, days in order, cancelled ones left out. */
-export function calendarOf(uses: readonly CollectionUse[], month: string): CalendarDay[] {
-  const byDay = new Map<string, CollectionUse[]>();
+/** What the calendar reads of a use. */
+export type CalendarUse = Pick<CollectionUse, "id" | "date" | "status" | "startsAt">;
+
+/**
+ * The uses in one month (`YYYY-MM`) by day, days in order, cancelled ones left
+ * out; in a day, those with no time first, then by the time they start.
+ */
+export function calendarOf<U extends CalendarUse>(
+  uses: readonly U[],
+  month: string,
+): CalendarDay<U>[] {
+  const byDay = new Map<string, U[]>();
   for (const u of uses) {
     if (u.status === "cancelled" || !u.date.startsWith(`${month}-`)) continue;
     const list = byDay.get(u.date) ?? [];
@@ -125,7 +220,9 @@ export function calendarOf(uses: readonly CollectionUse[], month: string): Calen
   }
   return [...byDay.keys()].sort().map((date) => ({
     date,
-    uses: [...(byDay.get(date) ?? [])].sort((a, b) => a.id.localeCompare(b.id)),
+    uses: [...(byDay.get(date) ?? [])].sort(
+      (a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? "") || a.id.localeCompare(b.id),
+    ),
   }));
 }
 

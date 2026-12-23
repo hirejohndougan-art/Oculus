@@ -53,6 +53,7 @@ import {
   type ResearcherVisit,
 } from "@oculus/core/researchers";
 import { readAssistantCap, readRecordPlace, sql, type Queryable } from "@oculus/db";
+import { forgetOldUseNames } from "@oculus/db/collection-uses";
 import {
   forgetOldReadingRoomNames,
   readNameYears,
@@ -1200,6 +1201,7 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         // A shorter period forgets what is now past it, a batch at once and
         // the rest at the hourly cleanup.
         await forgetOldReadingRoomNames(tx, who.organizationId);
+        await forgetOldUseNames(tx, who.organizationId);
         return { ok: true, value: { years } };
       });
     },

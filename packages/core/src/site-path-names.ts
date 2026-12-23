@@ -111,6 +111,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "preservation",
   "reading-room",
   "researchers",
+  // The log of how the collection is used (S-616).
+  "collection-uses",
   "setup",
   // System settings › Working stages (T-193b) and Import from Omeka S
   // (T-099c), train-M3-6.

@@ -370,6 +370,12 @@ export type {
   ResearcherHistoryEntry,
 } from "./researchers.js";
 export type {
+  CollectionUseDetail,
+  CollectionUseOperations,
+  CollectionUseView,
+  UsePerson,
+} from "./collection-uses.js";
+export type {
   AuthorityList,
   AuthorityOperations,
   AuthorityUses,

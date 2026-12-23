@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { apiKeyApiRoutes } from "./api-keys-api.js";
 import { authorityMergeApiRoutes } from "./authority-merge-api.js";
 import { exitApiRoutes } from "./exits-api.js";
+import { collectionUseApiRoutes } from "./collection-uses-api.js";
 import { intakeApiRoutes } from "./intakes-api.js";
 import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
 import { modsApiRoutes } from "./mods-api.js";
@@ -35,6 +36,7 @@ import {
   EAC_CPF_IMPORT_ROUTES,
   MODS_ROUTES,
   EXIT_ROUTES,
+  COLLECTION_USE_ROUTES,
   INTAKE_ROUTES,
   GIVING_ROUTES,
   RECORD_SET_ROUTES,
@@ -69,6 +71,7 @@ describe("lazy routes", () => {
       [SAVED_REPORT_ROUTES, savedReportApiRoutes(shared)],
       [INTAKE_ROUTES, intakeApiRoutes(shared)],
       [EXIT_ROUTES, exitApiRoutes(shared)],
+      [COLLECTION_USE_ROUTES, collectionUseApiRoutes(shared)],
       [API_KEY_ROUTES, apiKeyApiRoutes(shared)],
       [AUTHORITY_MERGE_ROUTES, authorityMergeApiRoutes(shared)],
       [EAC_CPF_IMPORT_ROUTES, eacCpfImportApiRoutes(shared)],

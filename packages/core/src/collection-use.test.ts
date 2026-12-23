@@ -3,6 +3,7 @@ import {
   calendarOf,
   checkUse,
   isDay,
+  useProblems,
   visitFromRequest,
   yearlyCounts,
   type CollectionUse,
@@ -79,5 +80,51 @@ describe("collection use", () => {
       { year: 2024, kind: "group-visit", uses: 1, visitors: 20, objects: 0 },
       { year: 2025, kind: "research-visit", uses: 2, visitors: 4, objects: 3 },
     ]);
+  });
+
+  it("names each problem's field, and takes people from the register too (S-616)", () => {
+    expect(useProblems({ ...base, peopleIds: [], researcherIds: ["r1"] })).toEqual([]);
+    const codes = (use: CollectionUse, today?: string) =>
+      useProblems(use, today).map((p) => `${p.path.join(".")}:${p.code}`);
+    expect(codes(base, "2025-03-04")).toEqual([]);
+    expect(codes(base, "2025-03-03")).toEqual(["date:date_to_come"]);
+    expect(codes({ ...base, status: "booked" }, "2025-03-03")).toEqual([]);
+    expect(codes({ ...base, startsAt: "10:00", endsAt: "09:30" })).toEqual(["endsAt:ends_first"]);
+    expect(codes({ ...base, endsAt: "09:30" })).toEqual(["startsAt:required"]);
+    expect(codes({ ...base, startsAt: "24:00" })).toEqual(["startsAt:invalid_time"]);
+    expect(codes({ ...base, place: "x".repeat(201), outcome: "a\u0000b" })).toEqual([
+      "place:too_long",
+      "outcome:invalid_text",
+    ]);
+  });
+
+  it("books a request for someone in the register, rules as they agreed to them", () => {
+    const v = visitFromRequest({
+      id: "r9",
+      useId: "u9",
+      summary: "Deeds",
+      personId: "p2",
+      researcher: true,
+      objectIds: [],
+      date: "2026-01-10",
+      startsAt: "10:00",
+      rulesAccepted: true,
+    });
+    expect(v).toMatchObject({
+      id: "u9",
+      peopleIds: [],
+      researcherIds: ["p2"],
+      startsAt: "10:00",
+      rulesAccepted: true,
+    });
+  });
+
+  it("orders a day by the time each starts", () => {
+    const uses = [
+      { ...base, id: "a", startsAt: "14:00" },
+      { ...base, id: "b", startsAt: "09:00" },
+      { ...base, id: "c" },
+    ];
+    expect(calendarOf(uses, "2025-03")[0]?.uses.map((u) => u.id)).toEqual(["c", "b", "a"]);
   });
 });
