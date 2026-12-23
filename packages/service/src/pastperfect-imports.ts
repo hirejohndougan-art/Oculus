@@ -10,7 +10,7 @@
  *
  * STAFF ONLY.
  */
-import { isRecordId, issue, type RecordId, type SiteId, type UserId } from "@oculus/core";
+import { isRecordId, issue, type SiteId, type UserId } from "@oculus/core";
 import {
   agentsNamed,
   insertPastPerfectImport,
@@ -176,7 +176,7 @@ export function pastPerfectOperations(run: SiteRunner): PastPerfectOperations {
         await insertPastPerfectStep(tx, who.organizationId, it.id, {
           key: step.key,
           thing: step.thing,
-          targetId: target as RecordId | null,
+          targetId: target,
           made: step.made,
         });
         return { ok: true, value: null };

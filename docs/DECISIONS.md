@@ -6434,3 +6434,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-720 — Moving from PastPerfect: two stages, ordinary saves, and an undo that leaves the registers' rules alone (S-554; 2026-12-23, chat L6; builds on D-378, D-338, D-586)
+
+- **System managers only,** since it brings donors' details and valuations and makes storage places, membership levels and a kind of ID number. Every thing is made by its ordinary operation; the log (0730) holds only IDs and row numbers, never a cell, and the files are sent with each call and never kept.
+- **Two stages,** because accessions, valuations, condition checks and moves are kept for good (D-114, D-118, D-467): people and records first, which an undo takes back whole, then the registers, where it cancels, voids or empties and names what stays. `deleteRecord` takes `dropNumbers` for this.
+- **Nothing lost, nothing guessed:** an unmapped column or unreadable value goes to staff notes word for word; money with nowhere to go is listed, not put in notes; card, bank and social security numbers are never read; a two-digit year is refused. Column names come from published lists, tested only on made-up files. Photographs become objects with their scans under them; loans come in as requests.
+- **Rejected:** letting an undo delete register rows (it would open every append-only table), and matching contacts to each other inside the files (they are listed as alike, to merge by hand).

@@ -32,8 +32,7 @@ const table = (
 ): PastPerfectTable => ({ name, header, rows, rowNumbers: rows.map((_, i) => i + 2) });
 const read = (kind: PastPerfectKind, t: PastPerfectTable, columns = {}) =>
   readPastPerfect([{ kind, table: t }], columns);
-const template = (preset: TemplatePreset): FieldTemplate =>
-  ({ ...preset, organizationId: org }) as FieldTemplate;
+const template = (preset: TemplatePreset): FieldTemplate => ({ ...preset, organizationId: org });
 const types: IdentifierType[] = [
   { organizationId: org, key: "staff_no", label: "Staff number", uniqueness: "none" },
   { organizationId: org, key: "shown_no", label: "Number", uniqueness: "current", public: true },

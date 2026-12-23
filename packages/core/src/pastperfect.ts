@@ -917,7 +917,7 @@ function methodOf(words: string, inKind: boolean): PastPerfectGift["method"] {
   const w = words.toLowerCase();
   if (inKind || /in.?kind/.test(w)) return "in_kind";
   if (/che(ck|que)|^ck/.test(w)) return "cheque";
-  if (/cash/.test(w)) return "cash";
+  if (w.includes("cash")) return "cash";
   if (/card|visa|master|amex|discover/.test(w)) return "card";
   if (/wire|transfer|ach|eft/.test(w)) return "bank_transfer";
   if (/online|web|paypal/.test(w)) return "online";
@@ -977,9 +977,9 @@ function readPledge(row: Row): PastPerfectPledge {
   const amount = row.amount("PLEDGEAMT", "AMOUNT", "TOTAL", "PLEDGE");
   const often = line(row.take("PERIOD", "SCHEDULE", "FREQUENCY")).toLowerCase();
   const n = Number(row.take("PAYMENTS", "INSTALLMENTS", "NUMPAYMENTS"));
-  const schedule = /month/.test(often)
+  const schedule = often.includes("month")
     ? ("monthly" as const)
-    : /quarter/.test(often)
+    : often.includes("quarter")
       ? ("quarterly" as const)
       : /year|annual/.test(often)
         ? ("yearly" as const)
@@ -1013,7 +1013,7 @@ function acquiredAs(words: string): PastPerfectAccession["method"] {
   if (/purchas|bought/.test(w)) return "purchase";
   if (/bequest|estate|will\b/.test(w)) return "bequest";
   if (/transfer|exchange/.test(w)) return "transfer";
-  if (/found/.test(w)) return "found_in_collection";
+  if (w.includes("found")) return "found_in_collection";
   if (/field|excavat/.test(w)) return "field_collection";
   if (/gift|donat/.test(w)) return "gift";
   return "other";
@@ -1059,7 +1059,7 @@ function readCustody(row: Row): PastPerfectCustody {
       ? ("offered_as_gift" as const)
       : /purchas|sale/.test(w)
         ? ("offered_for_sale" as const)
-        : /loan/.test(w)
+        : w.includes("loan")
           ? ("loan_in" as const)
           : ("other" as const);
   const description = row.take("DESCRIP", "DESCRIPTION", "OBJECTS", "ITEMS");
@@ -1086,11 +1086,11 @@ function days<A extends string, B extends string>(
   first: string | undefined,
   b: B,
   second: string | undefined,
-): { readonly [K in A | B]?: string } {
+): Readonly<Partial<Record<A | B, string>>> {
   return {
     ...(first === undefined ? {} : { [a]: first }),
     ...(second === undefined ? {} : { [b]: second }),
-  } as { readonly [K in A | B]?: string };
+  } as Readonly<Partial<Record<A | B, string>>>;
 }
 
 /** The gifts that aren't money have a table of their own. */
@@ -1496,7 +1496,7 @@ export function planPastPerfectItems(
   let planned = plan();
   // A value its field can't hold goes to the notes, and the row is tried again.
   for (let again = 0; again < 3 && planned.ok; again++) {
-    let moved = false;
+    const moved: string[] = [];
     planned.value.rows.forEach((row, i) => {
       const item = items[i];
       const cells = item === undefined ? undefined : values.get(item.key);
@@ -1512,10 +1512,10 @@ export function planPastPerfectItems(
           cells.set(about, instead);
           filled[field.label] = (filled[field.label] ?? 0) + 1;
         }
-        moved = true;
+        moved.push(item.key);
       }
     });
-    if (!moved) break;
+    if (moved.length === 0) break;
     planned = plan();
   }
   if (!planned.ok) return planned;

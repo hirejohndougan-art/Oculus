@@ -60,9 +60,9 @@ interface Column {
   readonly binary: boolean;
 }
 
-/** The control characters a cell may not hold; a tab and line breaks stay. */
-// eslint-disable-next-line no-control-regex
-const CONTROL =
+/** The characters a cell may not hold (control ones, and those that reorder or hide text); a tab and line breaks stay. */
+export const CONTROL =
+  // eslint-disable-next-line no-control-regex
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u2028\u2029\u202A-\u202E\u2066-\u2069]/g;
 
 const clean = (text: string): string => text.replace(/\r\n?/g, "\n").replace(CONTROL, "").trim();

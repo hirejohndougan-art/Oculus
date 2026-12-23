@@ -1147,6 +1147,122 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Signed for the owner: ______________________   Date: ____________",
   "admin.movements.movements.signed_by_the_recipient_date":
     "Signed by the recipient: ______________________   Date: ____________",
+  "admin.pastperfect.alike":
+    "These rows of the contacts file look like the same person. Each comes in as a person of their own; merge them afterwards in Authorities.",
+  "admin.pastperfect.alike_email": "Rows {rows}: the same email",
+  "admin.pastperfect.alike_name": "Rows {rows}: the same name",
+  "admin.pastperfect.begun":
+    "These files were started on {day} and {count, plural, one {# thing was} other {# things were}} made then. Nothing is made twice: this goes on from there.",
+  "admin.pastperfect.bring_records": "Bring in the people and records",
+  "admin.pastperfect.bring_registers": "Bring in the rest",
+  "admin.pastperfect.catalog":
+    "{make, plural, one {# new draft} other {# new drafts}}{here, plural, =0 {} one {, and # already here by its number, which is left as it is} other {, and # already here by their numbers, which are left as they are}}",
+  "admin.pastperfect.check": "Check the files",
+  "admin.pastperfect.check_again": "Check again",
+  "admin.pastperfect.checking": "Reading the files…",
+  "admin.pastperfect.column": "{column} ({table})",
+  "admin.pastperfect.columns": "Columns kept word for word in the staff notes: {count, number}",
+  "admin.pastperfect.columns_help":
+    "Every column Oculus has no place for is kept in the staff notes under its PastPerfect name. You can send a catalog's column to a field instead.",
+  "admin.pastperfect.currency": "Currency of the amounts",
+  "admin.pastperfect.currency_help": "Three letters, such as USD. PastPerfect doesn't say.",
+  "admin.pastperfect.file": "{name} ({rows, plural, one {# row} other {# rows}})",
+  "admin.pastperfect.files": "PastPerfect files",
+  "admin.pastperfect.files_read": "What each file holds",
+  "admin.pastperfect.filled":
+    'PastPerfect has nothing for these fields, which the template must have, so they are filled with the title or "Not recorded in PastPerfect": {fields}.',
+  "admin.pastperfect.go_on": "What was made so far is kept. Press the same button to go on.",
+  "admin.pastperfect.intro":
+    "Brings a PastPerfect 5 database into this site: objects, photos, archives and library books, contacts, accessions, receipts, memberships, gifts, locations, values and conditions. Everything comes in as staff-only drafts; nothing is published. Check the files first: nothing is saved until you press a button that says so.",
+  "admin.pastperfect.kind.accessions": "Accessions",
+  "admin.pastperfect.kind.archives": "Archives",
+  "admin.pastperfect.kind.contacts": "Contacts",
+  "admin.pastperfect.kind.custody": "Temporary custody",
+  "admin.pastperfect.kind.donations": "Donations",
+  "admin.pastperfect.kind.dues": "Membership dues",
+  "admin.pastperfect.kind.exhibit_items": "Objects in exhibits",
+  "admin.pastperfect.kind.exhibits": "Exhibits",
+  "admin.pastperfect.kind.import": "The import",
+  "admin.pastperfect.kind.library": "Library",
+  "admin.pastperfect.kind.loan_items": "Objects on loan",
+  "admin.pastperfect.kind.loans": "Outgoing loans",
+  "admin.pastperfect.kind.locations": "Location history",
+  "admin.pastperfect.kind.names": "People named in other tables",
+  "admin.pastperfect.kind.objects": "Objects",
+  "admin.pastperfect.kind.photos": "Photos",
+  "admin.pastperfect.kind.pledges": "Pledges",
+  "admin.pastperfect.leave_out": "Leave this file out",
+  "admin.pastperfect.left":
+    "These columns hold money with nothing to file it under, or facts Oculus has no place for, so they are not brought in: {columns}. Keep your PastPerfect copy for them.",
+  "admin.pastperfect.matched": "People already here",
+  "admin.pastperfect.matched_email": "Row {row}, {name}: {title} here has the same email",
+  "admin.pastperfect.matched_help":
+    "Each is linked to the person already here, whose details stay as they are. Tick one to make a separate person instead.",
+  "admin.pastperfect.matched_name": "Row {row}, {name}: {title} here has the same name",
+  "admin.pastperfect.memo_missing":
+    "This table keeps its long texts in a file of the same name ending in .fpt. Choose that one too, or descriptions and notes will be missing.",
+  "admin.pastperfect.more": "And {count, number} more.",
+  "admin.pastperfect.never":
+    "These columns can hold card, bank or social security numbers, so Oculus never reads them: {columns}.",
+  "admin.pastperfect.not_permitted":
+    "Only system managers can move a PastPerfect database into Oculus: it holds donors' details and values.",
+  "admin.pastperfect.notes": "Staff notes",
+  "admin.pastperfect.past": "Imports from PastPerfect",
+  "admin.pastperfect.past_one":
+    "{day}: {made, plural, one {# thing made} other {# things made}}{undone, plural, =0 {} other {, # undone}}{left, plural, =0 {} other {, # kept}}",
+  "admin.pastperfect.place": "{table}, row {row}",
+  "admin.pastperfect.progress": "{done, number} of {total, number} done. Keep this page open.",
+  "admin.pastperfect.ran":
+    "{made, number} made{here, plural, =0 {} other {, # already here}}{refused, plural, =0 {.} other {, # not brought in.}}",
+  "admin.pastperfect.reauth": "Bringing in a whole database needs your password again.",
+  "admin.pastperfect.reauth_undo": "Undoing an import needs your password again.",
+  "admin.pastperfect.refused": "These won't come in as they are",
+  "admin.pastperfect.refused_done": "These weren't brought in",
+  "admin.pastperfect.stale": "Something changed. Check again before bringing anything in.",
+  "admin.pastperfect.starting": "Starting…",
+  "admin.pastperfect.step_records": "1. People and records",
+  "admin.pastperfect.step_records_help":
+    "Makes the people, their contact details and the catalog records. All of it can be undone, so look at the records before the next step.",
+  "admin.pastperfect.step_registers": "2. Accessions, gifts, locations, values and the rest",
+  "admin.pastperfect.step_registers_help":
+    "Files what Oculus keeps for good: accessions, receipts, memberships, gifts, pledges, where things are, values, condition checks, exhibitions and loans. Undoing after this cancels or empties what it can, and a record with a location, a value or a condition check stays.",
+  "admin.pastperfect.template": "Template for these records",
+  "admin.pastperfect.thing.accession": "{count, plural, one {# accession} other {# accessions}}",
+  "admin.pastperfect.thing.agent":
+    "{count, plural, one {# person or organization} other {# people and organizations}}",
+  "admin.pastperfect.thing.campaign": "{count, plural, one {# campaign} other {# campaigns}}",
+  "admin.pastperfect.thing.condition":
+    "{count, plural, one {# condition check} other {# condition checks}}",
+  "admin.pastperfect.thing.contact":
+    "{count, plural, one {# person's contact details} other {# people's contact details}}",
+  "admin.pastperfect.thing.exhibition": "{count, plural, one {# exhibition} other {# exhibitions}}",
+  "admin.pastperfect.thing.fund": "{count, plural, one {# fund} other {# funds}}",
+  "admin.pastperfect.thing.gift": "{count, plural, one {# gift} other {# gifts}}",
+  "admin.pastperfect.thing.intake":
+    "{count, plural, one {# temporary custody receipt} other {# temporary custody receipts}}",
+  "admin.pastperfect.thing.level":
+    "{count, plural, one {# membership level} other {# membership levels}}",
+  "admin.pastperfect.thing.loan": "{count, plural, one {# loan} other {# loans}}",
+  "admin.pastperfect.thing.membership": "{count, plural, one {# membership} other {# memberships}}",
+  "admin.pastperfect.thing.move":
+    "{count, plural, one {# location of an object} other {# locations of objects}}",
+  "admin.pastperfect.thing.number_type":
+    "{count, plural, one {# kind of ID number} other {# kinds of ID number}}",
+  "admin.pastperfect.thing.place":
+    "{count, plural, one {# storage place} other {# storage places}}",
+  "admin.pastperfect.thing.pledge": "{count, plural, one {# pledge} other {# pledges}}",
+  "admin.pastperfect.thing.record": "{count, plural, one {# record} other {# records}}",
+  "admin.pastperfect.thing.valuation": "{count, plural, one {# valuation} other {# valuations}}",
+  "admin.pastperfect.title": "Move from PastPerfect",
+  "admin.pastperfect.undo": "Undo this import",
+  "admin.pastperfect.undo_ask": "Undo everything this import made that nobody has changed since?",
+  "admin.pastperfect.undo_left": "These stay",
+  "admin.pastperfect.undo_yes": "Yes, undo it",
+  "admin.pastperfect.undoing": "Undoing…",
+  "admin.pastperfect.undone": "{count, plural, one {# thing undone.} other {# things undone.}}",
+  "admin.pastperfect.which_files":
+    "In PastPerfect, use Utilities, then Export, one file for each catalog. Or choose the tables from its data folder (.dbf files, with the .fpt file beside each). You can choose them all at once.",
+  "admin.pastperfect.would_make": "What would be made",
   "admin.people.admin_nav.administration": "Administration",
   "admin.people.audit.audit_trail": "Audit trail",
   "admin.people.audit.restored": "Restored after deletion",

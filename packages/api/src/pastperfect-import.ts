@@ -27,7 +27,6 @@ import {
   type FieldTemplate,
   type IdentifierType,
   type RecordId,
-  type SiteId,
 } from "@oculus/core";
 import {
   NOT_RECORDED,
@@ -725,7 +724,7 @@ export class PastPerfectImport {
                 context,
                 null,
                 {
-                  siteId: context.siteId as SiteId,
+                  siteId: context.siteId,
                   number: c.number,
                   status: c.returnedOn === undefined ? "open" : "returned",
                   enteredOn: c.enteredOn,
@@ -1530,6 +1529,12 @@ export async function undoPastPerfect(
   return { ok: true as const, value: { undone, left: kept, remaining: steps.length - worked } };
 }
 
+/** What a register gave, without what only it sets, to save again. */
+const without = <T extends object, K extends PropertyKey>(value: T, ...keys: readonly K[]) =>
+  Object.fromEntries(
+    Object.entries(value).filter(([key]) => !(keys as readonly PropertyKey[]).includes(key)),
+  ) as Omit<T, K>;
+
 const UNDONE_NOTE = "The PastPerfect import that made this was undone.";
 
 async function undoStep(
@@ -1556,7 +1561,8 @@ async function undoStep(
       const there = await service.readAccession(context, id);
       if (!there.ok) return leftBy(there);
       if (there.value.version !== 1) return left("It was changed since, so it was kept.");
-      const { id: _id, organizationId: _org, note, ...rest } = there.value.accession;
+      const { note } = there.value.accession;
+      const rest = without(there.value.accession, "id", "organizationId", "note");
       const emptied = await service.updateAccession(
         context,
         id,
@@ -1575,14 +1581,15 @@ async function undoStep(
       const there = await service.readIntake(context, id);
       if (!there.ok) return leftBy(there);
       if (there.value.version !== 1) return left("It was changed since, so it was kept.");
-      const {
-        id: _id,
-        organizationId: _org,
-        depositor: _depositor,
-        returnedOn: _returned,
-        notes,
-        ...rest
-      } = there.value.intake;
+      const { notes } = there.value.intake;
+      const rest = without(
+        there.value.intake,
+        "id",
+        "organizationId",
+        "depositor",
+        "returnedOn",
+        "notes",
+      );
       const closed = await service.saveIntake(
         context,
         id,
@@ -1603,7 +1610,8 @@ async function undoStep(
         (v) => v.level.key,
         step.key,
         async (view) => {
-          const { organizationId: _org, key, ...rest } = view.level;
+          const { key } = view.level;
+          const rest = without(view.level, "organizationId", "key");
           return service.saveMembershipLevel(
             context,
             key,
@@ -1619,7 +1627,8 @@ async function undoStep(
         (v) => v.designation.key,
         step.key,
         async (view) => {
-          const { organizationId: _org, key, ...rest } = view.designation;
+          const { key } = view.designation;
+          const rest = without(view.designation, "organizationId", "key");
           return service.saveGiftDesignation(
             context,
             step.thing,
@@ -1634,7 +1643,7 @@ async function undoStep(
       if (!versions.ok) return leftBy(versions);
       const last = versions.value.at(-1);
       if (last?.version !== 1) return left("It was changed since, so it was kept.");
-      const { id: _id, organizationId: _org, ...rest } = last.membership;
+      const rest = without(last.membership, "id", "organizationId");
       return saved(
         await service.saveMembership(
           context,
@@ -1649,7 +1658,7 @@ async function undoStep(
       if (!versions.ok) return leftBy(versions);
       const last = versions.value.at(-1);
       if (last?.version !== 1) return left("It was changed since, so it was kept.");
-      const { id: _id, organizationId: _org, ...rest } = last.gift;
+      const rest = without(last.gift, "id", "organizationId");
       return saved(
         await service.saveGift(context, id, { ...rest, voided: true }, { expectedVersion: 1 }),
       );
@@ -1659,7 +1668,7 @@ async function undoStep(
       if (!versions.ok) return leftBy(versions);
       const last = versions.value.at(-1);
       if (last?.version !== 1) return left("It was changed since, so it was kept.");
-      const { id: _id, organizationId: _org, ...rest } = last.pledge;
+      const rest = without(last.pledge, "id", "organizationId");
       return saved(
         await service.savePledge(
           context,
@@ -1673,7 +1682,7 @@ async function undoStep(
       const there = await service.readExhibition(context, id);
       if (!there.ok) return leftBy(there);
       if (there.value.version !== 1) return left("It was changed since, so it was kept.");
-      const { id: _id, organizationId: _org, ...rest } = there.value.exhibition;
+      const rest = without(there.value.exhibition, "id", "organizationId");
       return saved(
         await service.saveExhibition(
           context,
@@ -1687,7 +1696,7 @@ async function undoStep(
       const there = await service.readLoan(context, id);
       if (!there.ok) return leftBy(there);
       if (there.value.version !== 1) return left("It was changed since, so it was kept.");
-      const { id: _id, organizationId: _org, ...rest } = there.value.loan;
+      const rest = without(there.value.loan, "id", "organizationId");
       return saved(
         await service.saveLoan(
           context,

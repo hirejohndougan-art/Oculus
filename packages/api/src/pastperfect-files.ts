@@ -20,7 +20,7 @@ import {
 } from "@oculus/core/pastperfect";
 import { parseCsv } from "@oculus/core/spreadsheet-import";
 import { ARCHIVAL_LEVELS, isTemplateKey, type ArchivalLevel } from "@oculus/core";
-import { DbfError, looksLikeDbf, readDbf } from "./dbf-read.js";
+import { CONTROL, DbfError, looksLikeDbf, readDbf } from "./dbf-read.js";
 import { Refusal } from "./errors.js";
 import { XLSX_LIMITS, XlsxError, looksLikeXlsx, xlsxToCsv } from "./xlsx-read.js";
 
@@ -117,21 +117,15 @@ function readHead(input: unknown): {
   return {
     files: listed,
     choices: {
-      templates: templates as PastPerfectChoices["templates"],
+      templates: templates,
       kinds: kinds as PastPerfectChoices["kinds"],
-      columns: columns as PastPerfectChoices["columns"],
+      columns: columns,
       separate: separate as number[],
       level: level as ArchivalLevel,
       currency,
     },
   };
 }
-
-// Control characters, and the ones that reorder or hide text: old exports
-// hold stray ones, which say nothing.
-const CONTROL =
-  // eslint-disable-next-line no-control-regex
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u2028\u2029\u202A-\u202E\u2066-\u2069]/g;
 
 const base = (name: string): string =>
   (name.split(/[\\/]/).pop() ?? "").replace(/\.[^.]*$/, "").toLowerCase();
@@ -173,6 +167,7 @@ function tableOf(
     } else {
       return { problem: "Oculus reads .dbf, .xlsx, .csv and tab-delimited .txt files." };
     }
+    // Old exports hold stray control characters, which say nothing.
     const table = parseCsv(text.replace(CONTROL, ""), PASTPERFECT_LIMITS);
     if (!table.ok) return { problem: table.issues.map((i) => i.message).join(" ") };
     return { name, ...table.value, memoMissing: false };

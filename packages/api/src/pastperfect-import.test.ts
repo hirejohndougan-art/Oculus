@@ -93,10 +93,35 @@ async function call(path: string, as = "root", payload?: Buffer | object) {
     },
     ...(payload === undefined ? {} : { payload }),
   });
-  return { status: res.statusCode, json: res.json<Record<string, never>>() as Json };
+  return { status: res.statusCode, json: res.json<Json>() };
 }
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- replies are read loosely here
-type Json = any;
+/** What these routes answer, as far as the tests read it. */
+interface Line {
+  readonly from: string;
+  readonly row: number;
+  readonly why: string;
+}
+interface Json {
+  readonly importId: string;
+  readonly begun: { readonly made: number } | null;
+  readonly files: readonly { readonly name: string; readonly kind: string | null }[];
+  readonly plan: {
+    readonly catalogs: readonly unknown[];
+    readonly people: unknown;
+    readonly counts: Readonly<Record<string, number>>;
+    readonly refused: readonly Line[];
+    readonly columns: readonly {
+      readonly kind: string;
+      readonly column: string;
+      readonly goes: string;
+    }[];
+  };
+  readonly made: number;
+  readonly refused: readonly Line[];
+  readonly next?: number;
+  readonly left: readonly { readonly thing: string; readonly why: string }[];
+  readonly remaining: number;
+}
 
 const CHOICES = { templates: { objects: "spectrum-object", agents: "isaar-cpf-agent" } };
 const send = (path: string, files = inventedPastPerfect(), choices: object = CHOICES) => {
@@ -106,7 +131,7 @@ const send = (path: string, files = inventedPastPerfect(), choices: object = CHO
 
 /** A whole stage, call after call; what it said it refused. */
 async function runStage(id: string, stage: "records" | "registers", files = inventedPastPerfect()) {
-  const refused: Json[] = [];
+  const refused: Line[] = [];
   let made = 0;
   let after = 0;
   for (;;) {
@@ -123,7 +148,7 @@ async function runStage(id: string, stage: "records" | "registers", files = inve
 }
 
 async function undoAll(id: string) {
-  const left: Json[] = [];
+  const left: Json["left"][number][] = [];
   for (;;) {
     const got = await call(`/api/pastperfect-imports/${id}/undo`, "root", {});
     expect(got.status, JSON.stringify(got.json)).toBe(200);
@@ -144,6 +169,8 @@ async function one(title: string, kind = "object"): Promise<RecordId> {
   if (id === undefined || more.length > 0) throw new Error(`Not one "${title}".`);
   return id;
 }
+
+const CHANGED = "It was changed since, so it was kept.";
 
 describe("PastPerfect import", () => {
   it("keeps the routes staff-api lists the same as the module's", () => {
@@ -166,7 +193,7 @@ describe("PastPerfect import", () => {
     expect(got.status).toBe(200);
     const { plan, files, begun } = got.json;
     expect(begun).toBeNull();
-    expect(Object.fromEntries(files.map((f: Json) => [f.name, f.kind]))).toEqual({
+    expect(Object.fromEntries(files.map((f) => [f.name, f.kind]))).toEqual({
       "OBJECTS.DBF": "objects",
       "CONTACTS.csv": "contacts",
       "ACCESSIONS.txt": "accessions",
@@ -204,14 +231,12 @@ describe("PastPerfect import", () => {
       exhibition: 1,
     });
     // A two-digit year, no day joined, a contact that isn't there: said, never guessed.
-    expect(plan.refused.map((r: Json) => [r.from, r.row])).toEqual([
+    expect(plan.refused.map((r) => [r.from, r.row])).toEqual([
       ["accessions", 3],
       ["contacts", 4],
       ["donations", 3],
     ]);
-    const goes = Object.fromEntries(
-      plan.columns.map((c: Json) => [`${String(c.kind)}.${String(c.column)}`, c.goes]),
-    );
+    const goes = Object.fromEntries(plan.columns.map((c) => [`${c.kind}.${c.column}`, c.goes]));
     expect(goes).toMatchObject({
       "objects.UDF1": "notes",
       "objects.FLAGNOTES": "notes",
@@ -245,7 +270,7 @@ describe("PastPerfect import", () => {
   });
 
   it("brings in the people and records, then the registers, and says what it left", async () => {
-    const id = (await send("/api/pastperfect-imports/plan")).json.importId as string;
+    const id = (await send("/api/pastperfect-imports/plan")).json.importId;
     const first = await runStage(id, "records");
     expect(first.refused).toEqual([]);
     // Four people, two contacts' details, two objects and the kind of number.
@@ -258,7 +283,7 @@ describe("PastPerfect import", () => {
     expect(fields.materials).toEqual([{ label: "Tin" }, { label: "Glass" }]);
     expect(fields.current_location).toBe("Annex: Room 2: Shelf A");
     expect(fields.brief_description).toBe("Red globe.\nDented at the base.");
-    const comments = String(fields.comments);
+    const comments = JSON.stringify(fields.comments).replace(/\\"/g, '"');
     expect(comments).toContain('UDF1: Donor said it was "his uncle\'s"');
     expect(comments).toContain("Date in PastPerfect: ca. 1910");
     expect(comments).toContain("FLAGNOTES: Check the globe");
@@ -284,7 +309,7 @@ describe("PastPerfect import", () => {
     expect((await runStage(id, "records")).made).toBe(0);
     const again = await send("/api/pastperfect-imports/plan");
     expect(again.json.importId).toBe(id);
-    expect(again.json.begun.made).toBe(9);
+    expect(again.json.begun?.made).toBe(9);
     expect(again.json.plan.counts.record).toBeUndefined();
     const other = await send(`/api/pastperfect-imports/${id}/run?stage=records`, {
       "OBJECTS.csv": Buffer.from("OBJECTID,OBJNAME\n9,Thing\n"),
@@ -349,11 +374,11 @@ describe("PastPerfect import", () => {
 
     // Undone: what may go is gone; what the registers keep is named.
     const undone = await undoAll(id);
-    const kept = undone.left.map((l: Json) => l.thing as string);
+    const kept = undone.left.map((l) => l.thing);
     expect(kept).toContain("accession");
     expect(kept).toContain("valuation");
     // The bell was moved and the lantern valued, so they stay, as drafts.
-    expect(kept.filter((t: string) => t === "record")).toHaveLength(2);
+    expect(kept.filter((t) => t === "record")).toHaveLength(2);
     expect(ok(await w.service.listGifts(ctx(), ada))[0]?.gift.voided).toBe(true);
     expect(ok(await w.service.listMemberships(ctx(), ada))[0]?.membership.status).toBe("cancelled");
     expect(ok(await w.service.listAccessions(ctx())).accessions[0]?.accession.records).toEqual([]);
@@ -368,7 +393,7 @@ describe("PastPerfect import", () => {
       "OBJECTS.csv": Buffer.from("OBJECTID,OBJNAME,TITLE\n1999.1,Kettle,Invented kettle\n"),
       "CONTACTS.csv": Buffer.from("FIRSTNAME,LASTNAME,EMAIL\nEve,Pretend,eve@example.org\n"),
     };
-    const id = (await send("/api/pastperfect-imports/plan", files)).json.importId as string;
+    const id = (await send("/api/pastperfect-imports/plan", files)).json.importId;
     expect((await runStage(id, "records", files)).made).toBe(3);
     const kettle = await one("Invented kettle");
     const undone = await undoAll(id);
@@ -383,29 +408,28 @@ describe("PastPerfect import", () => {
     expect(back).toMatchObject({ ok: false });
     const next = await send("/api/pastperfect-imports/plan", files);
     expect(next.json.importId).not.toBe(id);
-    const again = await runStage(next.json.importId as string, "records", files);
+    const again = await runStage(next.json.importId, "records", files);
     expect(again.refused).toEqual([]);
     expect(again.made).toBe(3);
     // One changed since isn't deleted.
     const now = await one("Invented kettle");
     const read = ok(await w.service.readRecord(ctx(), now));
-    const { id: _id, organizationId: _o, createdAt: _c, updatedAt: _u, ...draft } = read.record;
+    const { record } = read;
     ok(
       await w.service.updateRecord(
         ctx(),
         now,
-        { ...draft, title: "Invented kettle, mended" },
+        {
+          kind: record.kind,
+          templateKey: record.templateKey,
+          title: "Invented kettle, mended",
+          fields: "fields" in record ? record.fields : {},
+        },
         { expectedVersion: 1 },
       ),
     );
-    const last = await undoAll(next.json.importId as string);
-    expect(last.left).toEqual([
-      expect.objectContaining({
-        thing: "record",
-        targetId: now,
-        why: expect.stringContaining("changed since"),
-      }),
-    ]);
+    const last = await undoAll(next.json.importId);
+    expect(last.left).toEqual([{ thing: "record", key: "objects:2", targetId: now, why: CHANGED }]);
   });
 
   it("links to people and objects already here, and makes a second person only when told", async () => {
@@ -438,7 +462,7 @@ describe("PastPerfect import", () => {
       matched: [{ row: 2, name: "F. Pretend", recordId: eve, title: "Fay Pretend", by: "email" }],
     });
     expect(plan.json.plan.catalogs[0]).toMatchObject({ make: 0, here: 1 });
-    const id = plan.json.importId as string;
+    const id = plan.json.importId;
     const { head, body } = pastPerfectBody(files, { ...CHOICES, separate: [3] });
     const run = await call(
       `/api/pastperfect-imports/${id}/run?stage=records&head=${String(head)}`,
@@ -446,8 +470,8 @@ describe("PastPerfect import", () => {
       body,
     );
     expect(run.json).toMatchObject({ made: 1 });
-    expect(run.json.refused).toEqual([
-      expect.objectContaining({ why: expect.stringContaining("already has contact details") }),
+    expect(run.json.refused.map((r) => r.why)).toEqual([
+      "This person already has contact details here, which were left as they are.",
     ]);
     // Hers are as they were, and an undo leaves her alone.
     expect(ok(await w.service.readDonorContact(ctx(), eve)).contact.phone).toBeUndefined();

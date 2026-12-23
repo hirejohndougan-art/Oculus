@@ -302,6 +302,12 @@ export function Frame() {
           label: t("books.import_nav"),
           icon: "archive-box",
         }),
+        // A whole PastPerfect database (S-554): donors and valuations too.
+        ...link(siteLinks && signedIn?.systemAdmin === true, {
+          to: `${site}/import-pastperfect`,
+          label: t("admin.pastperfect.title"),
+          icon: "archive-box",
+        }),
       ],
     },
     {
