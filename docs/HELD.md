@@ -8,8 +8,8 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-655 · visitors can also sign in with a Google or Microsoft account · autopilot/S-655 · b332c60a5 · built on main 4afe1dadf (migration 0811, D-801; with S-658, run npm run db:fingerprints after merging) · tests passed 501
 - S-633 · documentation plans, collections reviews and audits · autopilot/S-633 · bff0cc45a · built on main 59ff20d08 (migration 0690, D-680) · tests passed 254
 - S-557 · records printed as sheets, catalogue cards or a summary list · autopilot/S-557 · 896dd7727 · built on main 112e77c89 (no migration or decision) · tests passed 340
-- S-472 · lend an item, the rest: agreement, sending out, reminders, return · autopilot/S-472 · 1323c60f4 · built on main ddafca188 (migration 0700, D-690) · tests passed 519
-- S-474 · borrow an item, the rest: arrival with intake, lender's numbers, values and policy, return · autopilot/S-474 · 8f1dd1fd0 · built on autopilot/S-472 (no migration, D-691) · tests passed 298
+- S-472 · lend an item, the rest: agreement, sending out, reminders, return · autopilot/S-472 · 9ade02bd7 · built on main ddafca188 (migration 0700, D-690) · tests passed 519
+- S-474 · borrow an item, the rest: arrival with intake, lender's numbers, values and policy, return · autopilot/S-474 · e380e793d · built on autopilot/S-472 (no migration, D-691) · tests passed 298
 - S-617 · deed wizard leftovers: links tied to their accession, when opened, list changed in the wizard · autopilot/S-617 · 3771c83fe · built on main b032d1cc6 (migration 0701, D-692) · tests passed 266
 - T-176b2 · links that show one report outside Oculus · autopilot/T-176b2 · b1fe9b1aa · built on main ac9be8a04 (migration 0691, D-681) · tests passed 774
 - S-473 · add a team member: the role goes with the invitation · autopilot/S-473 · 3fa34b845 · built on main 3fdcd128f (migration 0702, D-693) · tests passed 335
@@ -23,7 +23,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-440c · sitemap past 50,000 addresses as an index of parts · autopilot/S-440c · e3b946c74 · built on main 9af6b0114 (no migration, D-700) · tests passed 197
 - S-626 · home page, browse and the site's own pages in the usage statistics · autopilot/S-626 · 76aead707 · built on main e154a7195 (migration 0711; run npm run db:fingerprints after merging) · tests passed 294
 - S-635 · functions in EAC-CPF files · autopilot/S-635 · 0abd15b2d · built on main bb6f5dc30 (migration 0693, D-683) · tests passed 306
-- S-634 · the smaller Spectrum gaps · autopilot/S-634 · a9f9b615f · built on autopilot/S-474 (migration 0703, D-694) · tests passed 6508
+- S-634 · the smaller Spectrum gaps · autopilot/S-634 · af4cbfac4 · built on autopilot/S-474 (migration 0703, D-694) · tests passed 6508
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
