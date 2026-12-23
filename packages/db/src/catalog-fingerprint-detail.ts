@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0675_visitor_lists.sql";
+export const CATALOG_DETAIL_MIGRATION = "0691_report_shares.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -197,6 +197,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "6e458494cafa1849",
     relationship_types: "77481e266ec85e66",
     removed_files: "1479ff5518f221a2",
+    report_share_events: "f5fbecc8c4fdd2a5",
+    report_shares: "e232b753e881ad21",
     request_counts: "5becc655640df233",
     researcher_events: "acbde8a8f92f500f",
     researcher_visits: "38ec04bcc3ebbc0d",
@@ -499,6 +501,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "5a4f3c7fbcb0563f",
     relationship_types: "4d487d6bc4ed66bd",
     removed_files: "0e75612df768a0be",
+    report_share_events: "ca0b6f763008d3eb",
+    report_shares: "9fb35dec7fa1521a",
     request_counts: "467909bfc1ad3102",
     researcher_events: "b4adaba8f79776de",
     researcher_visits: "cae2ee4278ad65a5",
@@ -799,6 +803,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "444f3d4330aca853",
     relationship_types: "038e1812662bc969",
     removed_files: "62abf6b69e328be3",
+    report_share_events: "840a6e0fb3b23791",
+    report_shares: "684897d99995ffec",
     request_counts: "7150ead68a6ff623",
     researcher_events: "4491aae40f87ad60",
     researcher_visits: "2998349f920f0151",
@@ -1097,6 +1103,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "d130dee6418db7fb",
     relationship_types: "bada1dd23ecbb518",
     removed_files: "db877b42cf88991a",
+    report_share_events: "9eb5bc70c6d1e76b",
+    report_shares: "bb6ce0970f79fed2",
     request_counts: "dde7cac986439d7a",
     researcher_events: "a12ffb0ea5e179b4",
     researcher_visits: "2ef8a1b88f1572d7",
@@ -1452,6 +1460,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_version_step: "3a47f637e0e0fbce",
     relationship_types_guard: "f922287527656139",
     release_file_quarantine: "ce878f9175fc3a49",
+    report_share_events_stamp: "780f086f89ebae24",
+    report_shares_guard: "52a5b6b275452ff4",
     researcher_events_stamp: "7c93a7e9b8e8c7c3",
     researcher_visits_guard: "af53d7f13e182837",
     researchers_guard: "72e946da4e0c05cf",
@@ -1733,6 +1743,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "916d9557d4296fbc",
     relationship_types: "46fd7c02f7852222",
     removed_files: "f34053c3acf1806d",
+    report_share_events: "d7800d9ef4bd3326",
+    report_shares: "da07bc24dce3dca4",
     researcher_events: "8c371fe3fe5b52ce",
     researcher_visits: "ad8743c547e70db7",
     researchers: "eca6e0dfa4abac89",

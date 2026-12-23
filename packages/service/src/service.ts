@@ -240,6 +240,7 @@ import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
+import type { ReportShareOperations } from "./report-shares.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
@@ -1095,6 +1096,7 @@ export interface RecordService
     PhotoTagOperations,
     AssessmentOperations,
     CollectionUseOperations,
+    ReportShareOperations,
     TreatmentOperations,
     SystemSetupOperations,
     CollectionEventOperations,
@@ -7633,6 +7635,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<AssessmentOperations>(
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
+    ),
+    // Links to one report for someone without an account (T-176b2, D-681).
+    ...onDemand<ReportShareOperations>(
+      async () =>
+        (await import("./report-shares.js")).reportShareOperations(db, run, () => composed),
+      [
+        "reportShares",
+        "shareReport",
+        "revokeReportShare",
+        "openSharedReport",
+        "sharedReportFile",
+        "sharedReportPhoto",
+      ],
     ),
     // Uses of the collection (S-616, D-649).
     ...onDemand<CollectionUseOperations>(

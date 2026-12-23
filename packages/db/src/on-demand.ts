@@ -994,3 +994,14 @@ export {
   useOfRequest,
 } from "./collection-uses.js";
 export type { CollectionUseFields, CountedUse, StoredCollectionUse } from "./collection-uses.js";
+// Links that show one report to someone without an account (T-176b2, D-681; migration 0691).
+export {
+  findOpenReportShare,
+  insertReportShare,
+  listReportShares,
+  noteReportShareUse,
+  readReportShare,
+  reportTarget,
+  revokeReportShare,
+} from "./report-shares.js";
+export type { ReportShareTarget, StoredReportShare } from "./report-shares.js";

@@ -1876,6 +1876,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             // Policy renewal reminders to staff (T-170c2b).
             insurance: { remind: mailer.deliverPolicyReminder },
           }),
+      // Reports shared outside Oculus open on the admin's own address (T-176b2).
+      ...(adminOrigin === undefined || adminOrigin === ""
+        ? {}
+        : { sharedReportOrigin: new URL(adminOrigin).origin }),
       // Donors' deed form links (T-067d2): the site's own address, and the mailer.
       deedFormLinks: {
         siteOrigin: (siteId: string) => {

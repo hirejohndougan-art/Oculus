@@ -1,0 +1,178 @@
+/**
+ * Reports shared outside Oculus, over HTTP (T-176b2, D-681; service:
+ * report-shares.ts), loaded on first use (staff-api.ts
+ * `REPORT_SHARE_ROUTES`).
+ *
+ * For staff, behind the same session, CSRF, origin, size, type and
+ * per-session rules as every staff route (D-079):
+ * - `GET /api/report-shares?recordId=` or `?locationId=`: `{ reports,
+ *   shares, mayShare }`, never a link's secret.
+ * - `POST /api/report-shares` `{ kind, reportId, lifetimeDays?, note? }`:
+ *   `201 { share, path }`; the path holds the secret and is told this once.
+ * - `POST /api/report-shares/:id/revoke`: the link, revoked.
+ *
+ * For whoever has a link, signed in or not, on the admin's own host only (a
+ * public site's host answers 404):
+ * - `GET /shared-report/:token`: the report's page (shared-report-page.ts).
+ * - `GET /shared-report/:token/report.pdf` and `/photos/:n`.
+ *
+ * An unknown, expired or revoked link is one 404 page, whichever it is, for
+ * the page, the PDF and the photographs alike. At most
+ * `SHARED_REPORT_REQUESTS` requests a minute for each client address,
+ * counted in the database so the limit holds in one-request mode too. The
+ * server adds `X-Robots-Tag` to every reply under `/shared-report/`, and
+ * never logs what follows it (server.ts).
+ */
+import type { RecordService, ServiceResult } from "@oculus/service";
+import type { Queryable } from "@oculus/db";
+import { Refusal } from "./errors.js";
+import { fileReply } from "./file-replies.js";
+import { clientKey } from "./public-api.js";
+import { databaseCounts, type RateBucket } from "./rate-limit.js";
+import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
+import {
+  SHARED_REPORT_STYLE,
+  sharedReportClosedPage,
+  sharedReportPage,
+  sharedReportPaths,
+} from "./shared-report-page.js";
+import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+
+/** Requests a minute from one client address: a page with 40 photographs, its PDF, and again. */
+export const SHARED_REPORT_REQUESTS = 120;
+
+interface Shared {
+  readonly service: RecordService;
+  readonly db: Queryable;
+  readonly log: (record: ApiLogRecord) => void;
+  readonly signedIn: (
+    bucket: RateBucket,
+    unsafe: boolean,
+    handler: Handler,
+  ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
+  /** The admin's origin: links open there only. Left out (tests, development), anywhere. */
+  readonly origin?: string | undefined;
+}
+
+export function reportShareApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, db, log, signedIn } = shared;
+  const counts = databaseCounts(db);
+  const home = shared.origin === undefined ? undefined : new URL(shared.origin);
+
+  function answer(result: ServiceResult<unknown>, reply: OculusReply): unknown {
+    if (result.ok) return result.value;
+    if (result.issues.some((i) => i.code === "unknown_report_share")) {
+      throw new Refusal(404, "not_found");
+    }
+    return refused(result, reply, log);
+  }
+
+  /** On the admin's host, within the address's limit; the link's secret. */
+  async function opening(request: OculusRequest): Promise<string> {
+    if (
+      home !== undefined &&
+      (`${request.protocol}:` !== home.protocol || request.host.toLowerCase() !== home.host)
+    ) {
+      throw new Refusal(404, "not_found");
+    }
+    const key = clientKey(request.ip);
+    if (!(await counts.take("sharedReport", key, SHARED_REPORT_REQUESTS, 60_000))) {
+      throw new Refusal(429, "rate_limited");
+    }
+    return request.params.token ?? "";
+  }
+
+  return [
+    {
+      method: "GET",
+      path: "/api/report-shares",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { recordId, locationId } = request.query;
+        return answer(
+          await service.reportShares(context, {
+            ...(recordId === undefined ? {} : { recordId }),
+            ...(locationId === undefined ? {} : { locationId }),
+          }),
+          reply,
+        );
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/report-shares",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const made = await service.shareReport(context, { ...objectBody(request) });
+        if (!made.ok) return answer(made, reply);
+        reply.status(201);
+        return { share: made.value.share, path: sharedReportPaths(made.value.token).page };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/report-shares/:id/revoke",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const extra = onlyKeys(objectBody(request), [], reply);
+        if (extra) return extra;
+        return answer(await service.revokeReportShare(context, request.params.id ?? ""), reply);
+      }),
+    },
+    {
+      // The page's look: fixed, and the same for every link.
+      method: "GET",
+      path: "/shared-report/style.css",
+      handler: (_request, reply) => {
+        reply.type("text/css; charset=utf-8");
+        return Promise.resolve(SHARED_REPORT_STYLE);
+      },
+    },
+    {
+      method: "GET",
+      path: "/shared-report/:token",
+      handler: async (request) => {
+        const token = await opening(request);
+        const opened = await service.openSharedReport(token);
+        if (opened === undefined) return sharedReportClosedPage();
+        return sharedReportPage({
+          report: opened.report,
+          token,
+          expiresAt: new Date(opened.expiresAt),
+        });
+      },
+    },
+    {
+      method: "GET",
+      path: "/shared-report/:token/report.pdf",
+      handler: async (request) => {
+        const pdf = await service.sharedReportFile(await opening(request));
+        if (pdf === undefined) return sharedReportClosedPage();
+        return fileReply({
+          body: pdf,
+          size: pdf.byteLength,
+          mediaType: "application/pdf",
+          fileName: "report.pdf",
+          disposition: "attachment",
+        });
+      },
+    },
+    {
+      method: "GET",
+      path: "/shared-report/:token/photos/:n",
+      handler: async (request) => {
+        const token = await opening(request);
+        const n = request.params.n ?? "";
+        // The place is read as the page wrote it; the service finds it in the same report.
+        const jpeg = /^(0|[1-9][0-9]?)$/.test(n)
+          ? await service.sharedReportPhoto(token, Number(n))
+          : undefined;
+        if (jpeg === undefined) return sharedReportClosedPage();
+        return fileReply({
+          body: jpeg,
+          size: jpeg.byteLength,
+          mediaType: "image/jpeg",
+          fileName: "photograph.jpg",
+          disposition: "inline",
+        });
+      },
+    },
+  ];
+}

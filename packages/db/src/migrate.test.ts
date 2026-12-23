@@ -208,6 +208,8 @@ const ALL_TABLES = [
   "records",
   "relationship_types",
   "removed_files",
+  "report_share_events",
+  "report_shares",
   "request_counts",
   "researcher_events",
   "researcher_visits",
