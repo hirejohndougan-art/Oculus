@@ -14,7 +14,7 @@ import { useMe } from "../frame/useMe";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { DayInput, todayText } from "../wizard/AddLoan";
-import { movableItems } from "../wizard/loanMoves";
+import { movableItems } from "../wizard/loanMoveRules";
 import { wizardEntry } from "../wizard/registry";
 import { t } from "../i18n";
 import { loanForSave } from "./model";

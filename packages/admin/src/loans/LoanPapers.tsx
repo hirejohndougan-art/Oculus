@@ -17,7 +17,7 @@ import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
-import { checkForLoan, conditionLabel, type SavedCheck } from "../wizard/loanMoves";
+import { checkForLoan, conditionLabel, type SavedCheck } from "../wizard/loanMoveRules";
 import { t } from "../i18n";
 import type { AgreementWordings, FilledAgreement } from "./model";
 import { useLoan } from "./queries";
