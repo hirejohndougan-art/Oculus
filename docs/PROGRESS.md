@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 2 PM CT · Chat L12 (storage and alerts): five tasks held
+
+- S-537, S-594, S-595, S-596 and S-597, stacked: `autopilot/S-597` holds all five, with S-590 to S-592 merged in. Types, lint, formatting, build, budgets, the tests for what changed (964 on the last branch) and 5 browser tests passed. The full gate wasn't run (left to the check run), nor were these tested with L10's lower budgets.
+- S-594 was tested only against a stand-in on this machine with made-up keys, and S-596's emails only against a catcher. `cgi-bundle-memory.test.ts` failed once with a 503 at sign-in beside 88 other files on an older build, then passed three times alone.
+
 ## 2026-12-23 1:20 PM CT · Chat L10 (speed): five tasks held
 
 - S-550 (already merged by John's merge chat), S-551, S-552, S-553, S-421b. On today's main together: 3,572 tests for what changed and the 22 browser tests passed; types, lint, build and budgets clean. The whole suite is the check run's.
