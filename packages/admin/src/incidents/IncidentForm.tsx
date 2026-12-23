@@ -167,7 +167,7 @@ export function IncidentForm(props: {
       {TEXTS.map((key) => (
         <TextInput
           key={key}
-          label={t(`incidents.${key}`)}
+          label={t(`incidents.${key === "howFound" ? "how_found" : key}`)}
           value={form[key]}
           onChange={(value) => {
             set({ [key]: value });
