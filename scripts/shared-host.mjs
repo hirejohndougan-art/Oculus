@@ -333,7 +333,22 @@ export async function measureSharedHost(options, say = console.log) {
     const together = performance.now();
     await Promise.all(Array.from({ length: 5 }, () => timed(routes.list())));
     const five = Math.round(performance.now() - together);
+    // The pictures of one sign-in screen: all at once, as it asked before
+    // S-421b, and two, one after the other, as it asks while someone signs in.
+    // `signIn` is what a request of the person's own waits meanwhile.
+    const allAtOnce = async (count) => {
+      const start = performance.now();
+      const pictures = Array.from({ length: count }, (_, i) => timed(routes.picture(i)));
+      await wait(300);
+      const own = (await timed(routes.health())).ms;
+      await Promise.all(pictures);
+      return { all: Math.round(performance.now() - start), signIn: Math.round(own) };
+    };
+    const twelve = await allAtOnce(shown.length);
+    const one = await allAtOnce(1);
     const result = {
+      twelve,
+      one,
       health: summary(times.health),
       list: summary(times.list),
       picture: summary(times.picture),
@@ -358,6 +373,12 @@ export async function measureSharedHost(options, say = console.log) {
     );
     say(`  list, then first picture     ${String(result.opening.middle)} ms`);
     say(`  five lists at once           ${String(five)} ms`);
+    say(
+      `  every picture at once        ${String(twelve.all)} ms, and the person's own request meanwhile ${String(twelve.signIn)} ms`,
+    );
+    say(
+      `  one picture at a time        ${String(one.all)} ms each, and the person's own request meanwhile ${String(one.signIn)} ms`,
+    );
     return result;
   } finally {
     if (php?.pid !== undefined) {

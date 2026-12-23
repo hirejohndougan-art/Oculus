@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
-import { insertTemplateVersion, sql, type Database } from "@oculus/db";
+import { insertTemplateVersion, sql } from "@oculus/db";
 import { createService, openFileStore, type FileStore } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testKeyring } from "../../db/src/second-factor.fixtures.js";

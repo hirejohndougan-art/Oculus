@@ -5,8 +5,13 @@
  * or every one fails to load) the falling icons stay, as before. The list
  * is `GET /api/sign-in-pictures`, answered to anyone with only what the
  * public may see. With reduced motion the first picture stays, unchanged.
+ *
+ * Pictures are asked for one at a time (S-421b, D-763): the first, then the
+ * next once the one before it is there and it is nearly its turn. A shared
+ * host starts Oculus afresh for every request, so asking for all twelve at
+ * once made it start twelve times while the person was signing in.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { FallingIcons } from "../icons/FallingIcons";
 import styles from "./SignInPictures.module.css";
@@ -33,6 +38,12 @@ function reducedMotion(): boolean {
 export function SignInPictures() {
   const [pictures, setPictures] = useState<readonly Picture[]>([]);
   const [shown, setShown] = useState(0);
+  /** The pictures that have come, by address. */
+  const [here, setHere] = useState<ReadonlySet<string>>(new Set());
+  const now = useRef({ pictures, here });
+  useEffect(() => {
+    now.current = { pictures, here };
+  }, [pictures, here]);
 
   useEffect(() => {
     let live = true;
@@ -57,7 +68,12 @@ export function SignInPictures() {
   useEffect(() => {
     if (pictures.length < 2 || reducedMotion()) return undefined;
     const timer = window.setInterval(() => {
-      setShown((n) => (n + 1) % pictures.length);
+      setShown((n) => {
+        const next = (n + 1) % now.current.pictures.length;
+        // One that isn't here yet waits for another turn, so the screen is never blank.
+        const url = now.current.pictures[next]?.url;
+        return url !== undefined && now.current.here.has(url) ? next : n;
+      });
     }, PICTURE_SECONDS * 1000);
     return () => {
       window.clearInterval(timer);
@@ -66,21 +82,30 @@ export function SignInPictures() {
 
   if (pictures.length === 0) return <FallingIcons />;
   const current = pictures[shown % pictures.length];
+  const mayAsk = (n: number): boolean => {
+    if (n === 0 || here.has(pictures[n]?.url ?? "")) return true;
+    return !reducedMotion() && n <= shown + 1 && here.has(pictures[n - 1]?.url ?? "");
+  };
   return (
     <div className={styles.pictures} data-testid="sign-in-pictures">
-      {pictures.map((picture, n) => (
-        <img
-          key={picture.url}
-          className={n === shown % pictures.length ? styles.shown : styles.waiting}
-          src={picture.url}
-          alt=""
-          // A picture that won't load is dropped; with none left, the icons.
-          onError={() => {
-            setPictures((all) => all.filter((p) => p.url !== picture.url));
-            setShown(0);
-          }}
-        />
-      ))}
+      {pictures.map((picture, n) =>
+        mayAsk(n) ? (
+          <img
+            key={picture.url}
+            className={n === shown % pictures.length ? styles.shown : styles.waiting}
+            src={picture.url}
+            alt=""
+            onLoad={() => {
+              setHere((all) => new Set([...all, picture.url]));
+            }}
+            // A picture that won't load is dropped; with none left, the icons.
+            onError={() => {
+              setPictures((all) => all.filter((p) => p.url !== picture.url));
+              setShown(0);
+            }}
+          />
+        ) : null,
+      )}
       {current === undefined ? null : <p className={styles.credit}>{current.credit}</p>}
     </div>
   );
