@@ -420,6 +420,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // A recording's captions, subtitles, descriptions and chapters (T-141c,
   // D-363): saved, replaced and removed by staff who may edit the asset.
   recording_tracks: ["INSERT", "UPDATE", "DELETE"],
+  // Changes of a public recording's tracks waiting for approval (S-523):
+  // asked for, then decided once; never deleted (0712's guard).
+  recording_track_holds: ["INSERT", "UPDATE"],
   // The text on a file's pages (T-117a, D-384): saved and corrected; it
   // goes with its file (the cascade), never deleted on its own.
   file_texts: ["INSERT", "UPDATE"],

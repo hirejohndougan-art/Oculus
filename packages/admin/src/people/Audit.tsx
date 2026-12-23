@@ -352,6 +352,21 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
         chapters: "chapters",
       }[entry.trackKind] ?? "track";
     const which = `the ${kind} “${entry.label}”${entry.language === "" ? "" : ` (${entry.language})`}`;
+    const held = {
+      asked_add: "admin.people.audit.track_asked_add",
+      asked_replace: "admin.people.audit.track_asked_replace",
+      asked_remove: "admin.people.audit.track_asked_remove",
+      approved: "admin.people.audit.track_approved",
+      rejected: "admin.people.audit.track_rejected",
+      withdrawn: "admin.people.audit.track_withdrawn",
+      closed: "admin.people.audit.track_closed",
+    } as const;
+    if (Object.hasOwn(held, entry.kind)) {
+      return t(held[entry.kind as keyof typeof held], {
+        track: which,
+        record: recordName(entry.title),
+      });
+    }
     const verb =
       entry.kind === "added" ? "Added" : entry.kind === "replaced" ? "Changed" : "Removed";
     const tail = entry.kind === "removed_with_file" ? ", with its file," : "";

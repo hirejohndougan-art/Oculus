@@ -166,10 +166,15 @@ export type { ReportEventRow } from "./collection-events.js";
 export {
   MAX_FILE_TRACKS,
   MAX_PAGE_RECORDINGS,
+  MAX_TRACK_HOLD_LIST,
+  decideTrackHold,
   deleteFileTrack,
   insertFileTrack,
+  insertTrackHold,
+  listWaitingTrackHolds,
   readFileTrack,
   readFileTracks,
+  readTrackHold,
   readTracksOfFiles,
   recordingsWithoutCaptions,
   replaceFileTrack,
@@ -178,7 +183,10 @@ export type {
   RecordingWithoutCaptions,
   StoredTrack,
   StoredTrackSummary,
+  TrackHold,
+  TrackHoldChange,
   TrackToSave,
+  WaitingTrackHold,
 } from "./recording-tracks.js";
 export {
   DEFAULT_OCR_LANGUAGES,

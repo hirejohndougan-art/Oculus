@@ -287,6 +287,9 @@ const COVERED = [
   // 0655 (T-171e) rewrites it again with the notice's days and the
   // repatriation requests, wider: every action the narrower check let in passes.
   "0655_nagpra_requests.sql",
+  // 0712 (S-523) rewrites recording_track_events' kind check with what was
+  // asked and decided, wider: every line the narrower check let in passes.
+  "0712_recording_track_holds.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

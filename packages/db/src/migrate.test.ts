@@ -212,6 +212,7 @@ const ALL_TABLES = [
   "record_types",
   "record_versions",
   "recording_track_events",
+  "recording_track_holds",
   "recording_tracks",
   "records",
   "relationship_types",

@@ -166,7 +166,19 @@ export type AuditEntry =
       readonly actor: string;
       readonly actorName: string | null;
       readonly eventId: string;
-      readonly kind: "added" | "replaced" | "removed" | "removed_with_file";
+      readonly kind:
+        | "added"
+        | "replaced"
+        | "removed"
+        | "removed_with_file"
+        // Held for approval on a public recording, and what was decided (S-523).
+        | "asked_add"
+        | "asked_replace"
+        | "asked_remove"
+        | "approved"
+        | "rejected"
+        | "withdrawn"
+        | "closed";
       readonly recordId: string;
       readonly title: string | null;
       readonly fileId: string;

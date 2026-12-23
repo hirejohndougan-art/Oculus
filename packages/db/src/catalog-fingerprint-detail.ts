@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0683_incidents.sql";
+export const CATALOG_DETAIL_MIGRATION = "0712_recording_track_holds.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -201,6 +201,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_versions: "e699884a2800beca",
     recording_track_events: "9c147ffd27ffdfcb",
     recording_track_events_id_seq: "70bd88805df65d17",
+    recording_track_holds: "288931bed5ffe994",
     recording_tracks: "281c97e44f55ad71",
     records: "6e458494cafa1849",
     relationship_types: "77481e266ec85e66",
@@ -512,6 +513,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "48c9825b7404cd6e",
     record_versions: "e21b600ab44f353e",
     recording_track_events: "a7cba70d6d1228bb",
+    recording_track_holds: "04b8f86336020f19",
     recording_tracks: "9bc3ec4ce20630b5",
     records: "5a4f3c7fbcb0563f",
     relationship_types: "4d487d6bc4ed66bd",
@@ -820,7 +822,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions: "d029ddb5118d8e85",
     record_types: "257ac9e265f7b305",
     record_versions: "46727390c25a0019",
-    recording_track_events: "d7f2ef201c42b565",
+    recording_track_events: "cfaa21fd1c10b4a7",
+    recording_track_holds: "64b97e1ae896e8a9",
     recording_tracks: "da632edfd4dca610",
     records: "444f3d4330aca853",
     relationship_types: "038e1812662bc969",
@@ -1128,6 +1131,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "3b38a22927203aca",
     record_versions: "9cef2058493da997",
     recording_track_events: "2d2916053d1f2d57",
+    recording_track_holds: "cdde00d432163762",
     recording_tracks: "dc393f9413700841",
     records: "d130dee6418db7fb",
     relationship_types: "bada1dd23ecbb518",
@@ -1474,7 +1478,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_versions_restore_not_final: "de07a5bc1e9bc2e2",
     recording_track_events_frozen: "67903542443b14c6",
     recording_track_events_log: "055d6c5d6565a317",
+    recording_track_holds_guard: "97c590e3d2d25cfd",
+    recording_track_holds_log: "b45d7f597bde66f8",
     recording_tracks_guard: "fa33f09cb5d09826",
+    recording_tracks_need_approval: "2dc54c9c29bbc64b",
     records_arrangement_guard: "414b02eef2be910b",
     records_check_approval_step: "98b1f101ff54136e",
     records_check_staff_only_move: "c40bede06659be06",
@@ -1603,6 +1610,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_holds_guard: "9ae3cfb62da96573",
     stored_files_append_only: "878cfb5ea629ee29",
     stored_files_check_new: "9df9ea937bee3c82",
+    stored_files_close_track_holds: "6c5a364568d10d65",
     stored_files_fixed: "cc011fdf29ce0b3a",
     stored_files_hold_new: "f0292dedc312f1ab",
     stored_files_keep_removed: "07df0c7b827b946f",
@@ -1777,7 +1785,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "6fee160adc8ddf97",
     record_versions: "7f7718d1ee808628",
     recording_track_events: "cfa18f35f3819afc",
-    recording_tracks: "3e4df78e80f92e2b",
+    recording_track_holds: "79bd5c3c71604169",
+    recording_tracks: "66ade530b1239cfc",
     records: "916d9557d4296fbc",
     relationship_types: "46fd7c02f7852222",
     removed_files: "f34053c3acf1806d",
@@ -1841,7 +1850,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     storage_moves: "f13d8dfd6cf8977f",
     stored_file_events: "5cd8388fbb8e14c4",
     stored_file_holds: "dbcafa85c871fd41",
-    stored_files: "de0f44c6bba3562d",
+    stored_files: "2a1086d0685b9ab3",
     submission_records: "77e83158ef153b27",
     sync_keys: "9b4fc5195d11fd18",
     system_events: "24dc6c78a8ed707b",
