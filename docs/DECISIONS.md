@@ -6533,3 +6533,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Marks hold for a level that only rises** (when the newest thing came, or how bad it is): cleared or read stays so until it gets worse or happens again. Snoozing ends at 8:00 on the person's own clock. Urgent ones are never cleared or turned off.
 - **The count is kept 5 minutes** beside a hash of the access it was counted with, so a page load reads one small row and a changed role counts again at once.
 - **Rejected:** a row for each person and notification (thousands of rows a night, and stale after every role change); live pushing (one-request hosting has no open connections).
+
+## D-780 — The fixity queue is kept in its own indexed table, worked out by a sweep, never by triggers (S-537; 2026-12-23, chat L12; builds on D-544, D-549, D-619)
+
+- **`file_fixity_due`** (0790): one row a content and copy, with when it is next due and whether a second copy is to be made, each with an index, so a batch is an index scan (4 ms at 300,000 files). A finished check or copy writes its row in the same transaction.
+- **Files attached, attached again and removed come in by a sweep** of `fixity_contents` by SHA-256: at most 2 seconds at the start of a pass, in short slices, going on where the last stopped (`file_fixity_sweeps`). A small install is swept whole each run; 300,000 files take about five.
+- **Rejected:** a trigger on every table that holds a file (ten today, and each new one would have to remember it). The table can be emptied at any time and fills itself again.

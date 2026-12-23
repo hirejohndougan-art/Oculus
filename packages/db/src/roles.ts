@@ -493,6 +493,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   file_fixity: ["INSERT", "UPDATE"],
   file_fixity_failures: ["INSERT"],
   file_fixity_progress: ["INSERT", "UPDATE", "DELETE"],
+  // When each copy is next due for its check, worked out again as checks end
+  // and files come and go, and how far that sweep got (S-537, D-780).
+  file_fixity_due: ["INSERT", "UPDATE", "DELETE"],
+  file_fixity_sweeps: ["INSERT", "UPDATE"],
   // A large second copy made in parts (S-541, D-619): how far it got, claimed
   // by the run writing it, dropped when the copy is made or starts again.
   second_copy_progress: ["INSERT", "UPDATE", "DELETE"],

@@ -34,11 +34,20 @@
  * no longer held are removed by the copy pass (`secondCopiesToRemove`,
  * `markSecondCopyRemoved`): a deleted file doesn't live on there.
  *
+ * **The queue** (S-537, D-780; migration 0790). When each copy is next due is
+ * kept in `file_fixity_due`, indexed, so a batch is an index scan however
+ * many contents there are. A finished check or copy writes its content's row
+ * at once (`refreshFixityDue`); files attached, attached again or removed
+ * are taken in by the sweep (`sweepFixityDue`), which each pass runs first:
+ * short statements over the contents by SHA-256, going on in the next pass
+ * where it stopped. The table is only ever worked out from the view and
+ * `file_fixity`, so a row that is wrong or gone is put right by the sweep.
+ *
  * STAFF ONLY: nothing here is ever public.
  */
 import { isOrganizationId, type OrganizationId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
-import { sql } from "./sql.js";
+import { sql, type Sql } from "./sql.js";
 
 /** A full pass over every content within this many days (John's answer 4). */
 export const FIXITY_CYCLE_DAYS = 90;
@@ -48,6 +57,10 @@ export const FIXITY_DUE_DAYS = 83;
 export const FIXITY_RETRY_DAYS = 7;
 /** The most contents one call hands out. */
 export const MAX_FIXITY_BATCH = 500;
+/** The longest a pass spends taking new and removed files into the queue (S-537). */
+export const FIXITY_SWEEP_MS = 2_000;
+/** About how many contents one statement of the sweep goes over. */
+const SWEEP_SLICE = 2_000;
 /** The most failing contents the report lists by name. */
 export const MAX_FIXITY_LIST = 200;
 
@@ -149,13 +162,200 @@ export interface FixityQueryOptions {
    * usable, so a pass with none never hands one out.
    */
   readonly second?: boolean;
+  /**
+   * How long to take new and removed files into the queue first (S-537;
+   * `FIXITY_SWEEP_MS` when not given, 0 for not at all: a pass asks for it
+   * with its first batch only).
+   */
+  readonly sweepMs?: number;
+}
+
+/**
+ * The queue's rows as they should be for the contents `where` picks (a
+ * condition on `c0`, a row of `FIXITY_CONTENTS`), written where they differ;
+ * the rows `queued` picks (a condition on `d`) whose content no file holds
+ * any more are dropped. One statement, so one snapshot.
+ */
+function writeFixityDue(where: Sql, queued: Sql, second: boolean): Sql {
+  const secondRows = second
+    ? sql`
+        UNION ALL
+        SELECT c.organization_id, c.sha256, 'second', c.byte_size, c.stored_at,
+               -- A copy made since the content was last stored (or found
+               -- changed or unreadable, a person's to look at) is checked on
+               -- the same cycle; one that is missing waits for the copy pass.
+               CASE WHEN x.outcome = 'ok' AND x.checked_at > c.stored_at
+                      THEN coalesce(x.last_ok_at, x.checked_at) + ${DUE}
+                    WHEN x.outcome IN ('mismatch', 'unreadable') THEN x.checked_at + ${RETRY} END,
+               coalesce(x.outcome IN ('mismatch', 'unreadable'), false),
+               -- Copied only from a files folder copy not known to be wrong,
+               -- and never over a second copy found changed or unreadable
+               -- (no repair).
+               coalesce(c.outcome, 'ok') = 'ok'
+                 AND coalesce(x.outcome, 'missing') NOT IN ('mismatch', 'unreadable')
+                 AND (x.organization_id IS NULL OR x.checked_at <= c.stored_at
+                      OR x.outcome = 'missing')
+        FROM c
+        LEFT JOIN public.file_fixity x
+          ON x.organization_id = c.organization_id AND x.sha256 = c.sha256
+         AND x.location = 'second'`
+    : sql``;
+  return sql`
+    WITH c AS MATERIALIZED (SELECT c0.* FROM ${FIXITY_CONTENTS} c0 WHERE ${where}),
+    wanted (organization_id, sha256, location, byte_size, stored_at, due_at, failing, copy_needed)
+    AS (
+      SELECT c.organization_id, c.sha256, 'primary', c.byte_size, c.stored_at,
+             CASE WHEN coalesce(c.outcome, 'ok') = 'ok' THEN c.good_at + ${DUE}
+                  ELSE c.checked_at + ${RETRY} END,
+             coalesce(c.outcome, 'ok') <> 'ok', false
+      FROM c${secondRows}),
+    dropped AS (
+      DELETE FROM public.file_fixity_due d
+      WHERE ${queued}
+        AND NOT EXISTS (SELECT 1 FROM c WHERE c.organization_id = d.organization_id
+                          AND c.sha256 = d.sha256))
+    INSERT INTO public.file_fixity_due AS q
+      (organization_id, sha256, location, byte_size, stored_at, due_at, failing, copy_needed)
+    SELECT w.* FROM wanted w ORDER BY w.organization_id, w.sha256, w.location
+    ON CONFLICT (organization_id, sha256, location) DO UPDATE SET
+      byte_size = EXCLUDED.byte_size, stored_at = EXCLUDED.stored_at, due_at = EXCLUDED.due_at,
+      failing = EXCLUDED.failing, copy_needed = EXCLUDED.copy_needed
+    WHERE (q.byte_size, q.stored_at, q.due_at, q.failing, q.copy_needed)
+      IS DISTINCT FROM (EXCLUDED.byte_size, EXCLUDED.stored_at, EXCLUDED.due_at,
+                        EXCLUDED.failing, EXCLUDED.copy_needed)`;
+}
+
+/**
+ * Works out one content's place in the queue again, after a check or a copy
+ * of it was saved (in the same transaction). Its second copy's too, whether
+ * or not one is set now: a pass with none never asks for those.
+ */
+async function refreshFixityDue(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+): Promise<void> {
+  await db.execute(
+    writeFixityDue(
+      sql`c0.organization_id = ${organizationId}::uuid AND c0.sha256 = ${sha256}`,
+      sql`d.organization_id = ${organizationId}::uuid AND d.sha256 = ${sha256}`,
+      true,
+    ),
+  );
+}
+
+/** The next boundary after `from`, for slices named by `digits` hex digits; null at the end. */
+function sliceEnd(from: string, digits: number): string | null {
+  if (digits === 0) return null;
+  const at = Number.parseInt(from.slice(0, digits).padEnd(digits, "0"), 16) + 1;
+  return at >= 16 ** digits ? null : at.toString(16).padStart(digits, "0");
+}
+
+/**
+ * Takes files attached, attached again and removed into the queue (S-537):
+ * organization by organization, the one left part-way or swept longest ago
+ * first, for at most `budgetMs`, each once. Every slice is a transaction of
+ * its own that keeps how far it got; an organization another server is
+ * sweeping now is left to it. True when this call went over every
+ * organization from its start to its end.
+ */
+export async function sweepFixityDue(
+  db: Database,
+  options: {
+    readonly budgetMs?: number;
+    readonly timeoutMs?: number;
+    readonly second?: boolean;
+    /** Tests only: contents per slice. */
+    readonly slice?: number;
+  } = {},
+): Promise<boolean> {
+  const until = Date.now() + Math.max(0, options.budgetMs ?? FIXITY_SWEEP_MS);
+  const stopBy = options.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs;
+  const left = (): number | undefined =>
+    stopBy === undefined ? undefined : Math.max(1, stopBy - Date.now());
+  const slice = Math.max(1, options.slice ?? SWEEP_SLICE);
+  const organizations = await timed(db, left(), async (tx) => {
+    await tx.execute(sql`
+      INSERT INTO public.file_fixity_sweeps (organization_id)
+      SELECT o.id FROM public.organizations o
+      WHERE NOT EXISTS (SELECT 1 FROM public.file_fixity_sweeps s WHERE s.organization_id = o.id)
+      ON CONFLICT (organization_id) DO NOTHING`);
+    return tx.rows<{ id: string }>(sql`
+      SELECT s.organization_id::text AS id FROM public.file_fixity_sweeps s
+      ORDER BY (s.next_from = ''), s.swept_at NULLS FIRST, s.organization_id`);
+  });
+  let whole = true;
+  for (const { id } of organizations) {
+    if (Date.now() >= until) return false;
+    // About how many contents it has, for the size of the slices.
+    const counted = await timed(db, left(), (tx) =>
+      tx.rows<{ n: string | number }>(sql`
+        SELECT greatest(
+          (SELECT count(*) FROM public.stored_files f WHERE f.organization_id = ${id}::uuid),
+          (SELECT count(*) FROM public.file_fixity_due d
+           WHERE d.organization_id = ${id}::uuid AND d.location = 'primary')) AS n`),
+    );
+    const n = Number(counted[0]?.n ?? 0);
+    let digits = 0;
+    while (digits < 5 && n / 16 ** digits > slice) digits++;
+    let first = true;
+    for (;;) {
+      const done = await timed(db, left(), async (tx) => {
+        const at = await tx.rows<{ next_from: string }>(sql`
+          SELECT next_from FROM public.file_fixity_sweeps
+          WHERE organization_id = ${id}::uuid FOR UPDATE SKIP LOCKED`);
+        const from = at[0]?.next_from;
+        if (from === undefined) {
+          whole = false;
+          return true;
+        }
+        if (first && from !== "") whole = false;
+        first = false;
+        const to = sliceEnd(from, digits);
+        const range = (sha: Sql): Sql =>
+          sql`${sha} >= ${from}${to === null ? sql`` : sql` AND ${sha} < ${to}`}`;
+        await tx.execute(
+          writeFixityDue(
+            sql`c0.organization_id = ${id}::uuid AND ${range(sql`c0.sha256`)}`,
+            sql`d.organization_id = ${id}::uuid AND ${range(sql`d.sha256`)}`,
+            options.second === true,
+          ),
+        );
+        await tx.execute(sql`
+          UPDATE public.file_fixity_sweeps
+          SET next_from = ${to ?? ""},
+              swept_at = ${to === null ? sql`clock_timestamp()` : sql`swept_at`}
+          WHERE organization_id = ${id}::uuid`);
+        return to === null;
+      });
+      if (done) break;
+      if (Date.now() >= until) return false;
+    }
+  }
+  return whole;
+}
+
+/** Sweeps before a pass's first batch, for at most a third of the time it has. */
+async function sweepFirst(
+  db: Timeable,
+  options: FixityQueryOptions,
+  second: boolean,
+): Promise<void> {
+  const sweepMs = Math.min(options.sweepMs ?? FIXITY_SWEEP_MS, (options.timeoutMs ?? Infinity) / 3);
+  // Within a caller's own transaction there is no slice to commit.
+  if (sweepMs <= 0 || db.transaction === undefined) return;
+  await sweepFixityDue(db as Database, {
+    budgetMs: sweepMs,
+    second,
+    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+  });
 }
 
 /**
  * The contents still held that are due, at most `limit`: checks in progress
- * first, then failing contents a week after their last check and the
- * others `FIXITY_DUE_DAYS` after they were last known right, the oldest
- * first.
+ * first, then the others by when they fell due, the oldest first: a failing
+ * content a week after its last check, any other `FIXITY_DUE_DAYS` after it
+ * was last known right.
  */
 export async function contentsDueForFixity(
   db: Timeable,
@@ -164,23 +364,19 @@ export async function contentsDueForFixity(
 ): Promise<readonly ContentDueForFixity[]> {
   const n = Math.max(1, Math.min(MAX_FIXITY_BATCH, Math.trunc(limit)));
   const at = asOfSql(options.asOf);
-  // The second location's copies (T-144b7): each content copied there since
-  // it was last stored, on the same cycle; a copy found missing waits for
-  // the copy pass instead, which puts it back.
-  const second =
-    options.second === true
-      ? sql`
-        UNION ALL
-        SELECT c.organization_id, c.sha256, c.byte_size, 'second' AS location,
-               x.outcome, x.checked_at, coalesce(x.last_ok_at, x.checked_at) AS good_at
-        FROM c
-        JOIN public.file_fixity x
-          ON x.organization_id = c.organization_id AND x.sha256 = c.sha256
-         AND x.location = 'second'
-        WHERE x.outcome <> 'missing'
-          AND (x.checked_at > c.stored_at OR x.outcome IN ('mismatch', 'unreadable'))`
-      : sql``;
-  const rows = await timed(db, options.timeoutMs, (tx) =>
+  const started = Date.now();
+  await sweepFirst(db, options, options.second === true);
+  const timeoutMs =
+    options.timeoutMs === undefined ? undefined : options.timeoutMs - (Date.now() - started);
+  // Each location's own index scan, then the first of both.
+  const due = (location: FixityLocation) => sql`
+        (SELECT d.organization_id, d.sha256, d.location, d.byte_size, d.due_at
+         FROM public.file_fixity_due d
+         WHERE d.location = ${location} AND d.due_at < ${at}
+         ORDER BY d.due_at, d.organization_id, d.sha256
+         LIMIT ${n})`;
+  const second = options.second === true;
+  const rows = await timed(db, timeoutMs, (tx) =>
     tx.rows<{
       organization_id: string;
       sha256: string;
@@ -190,22 +386,26 @@ export async function contentsDueForFixity(
       hash_state: string | null;
       copy_stamp: string | null;
     }>(sql`
-      WITH c AS ${FIXITY_CONTENTS}
-      SELECT d.organization_id::text AS organization_id, d.sha256, d.byte_size, d.location,
+      WITH started AS (
+        SELECT d.organization_id, d.sha256, d.location, d.byte_size, d.due_at
+        FROM public.file_fixity_progress p
+        JOIN public.file_fixity_due d
+          ON d.organization_id = p.organization_id AND d.sha256 = p.sha256
+         AND d.location = p.location
+        WHERE ${second ? sql`true` : sql`p.location = 'primary'`}
+        ORDER BY d.due_at, d.organization_id, d.sha256
+        LIMIT ${n}),
+      next AS (
+        SELECT * FROM started
+        UNION
+        SELECT * FROM (${due("primary")}${second ? sql` UNION ALL ${due("second")}` : sql``}) o)
+      SELECT x.organization_id::text AS organization_id, x.sha256, x.byte_size, x.location,
              p.done_bytes, p.hash_state, p.copy_stamp
-      FROM (
-        SELECT c.organization_id, c.sha256, c.byte_size, 'primary' AS location,
-               c.outcome, c.checked_at, c.good_at
-        FROM c${second}) d
+      FROM next x
       LEFT JOIN public.file_fixity_progress p
-        ON p.organization_id = d.organization_id AND p.sha256 = d.sha256
-       AND p.location = d.location
-      WHERE p.organization_id IS NOT NULL
-         OR (coalesce(d.outcome, 'ok') = 'ok' AND d.good_at < ${at} - ${DUE})
-         OR (d.outcome <> 'ok' AND d.checked_at < ${at} - ${RETRY})
-      ORDER BY (p.organization_id IS NULL),
-               CASE WHEN d.outcome <> 'ok' THEN d.checked_at ELSE d.good_at END,
-               d.organization_id, d.sha256, d.location
+        ON p.organization_id = x.organization_id AND p.sha256 = x.sha256
+       AND p.location = x.location
+      ORDER BY (p.organization_id IS NULL), x.due_at, x.organization_id, x.sha256, x.location
       LIMIT ${n}`),
   );
   const out: ContentDueForFixity[] = [];
@@ -318,6 +518,7 @@ export async function saveFixityCheck(
       DELETE FROM public.file_fixity_progress
       WHERE organization_id = ${organizationId}::uuid AND sha256 = ${sha256}
         AND location = ${location}`);
+    await refreshFixityDue(tx, organizationId, sha256);
   };
   if (db.transaction !== undefined) await db.transaction(work);
   else await work(db);
@@ -333,19 +534,15 @@ export async function overdueFixityCount(
   options: FixityQueryOptions = {},
 ): Promise<number> {
   const at = asOfSql(options.asOf);
-  // The second location's copies too, when it is checked (T-144b7).
-  const second =
-    options.second === true
-      ? sql` + (SELECT count(*) FROM public.file_fixity x
-                WHERE x.location = 'second' AND x.outcome = 'ok'
-                  AND x.last_ok_at < ${at} - ${CYCLE}
-                  AND public.stored_content_kept(x.organization_id, x.sha256))`
-      : sql``;
+  // Due `FIXITY_DUE_DAYS` after it was last known right, so overdue the
+  // rest of the cycle after that. The second location's copies too, when it
+  // is checked (T-144b7).
+  const late = sql`${at} - make_interval(days => ${FIXITY_CYCLE_DAYS - FIXITY_DUE_DAYS})`;
+  const locations = options.second === true ? ["primary", "second"] : ["primary"];
   const rows = await timed(db, options.timeoutMs, (tx) =>
     tx.rows<{ n: string | number }>(sql`
-      SELECT (SELECT count(*) FROM ${FIXITY_CONTENTS} c
-              WHERE coalesce(c.outcome, 'ok') = 'ok' AND c.good_at < ${at} - ${CYCLE})${second}
-        AS n`),
+      SELECT count(*) AS n FROM public.file_fixity_due d
+      WHERE d.location = ANY(${locations}::text[]) AND d.due_at < ${late} AND NOT d.failing`),
   );
   return Number(rows[0]?.n ?? 0);
 }
@@ -368,7 +565,7 @@ export interface ContentForSecondCopy {
 export async function contentsNeedingSecondCopy(
   db: Timeable,
   limit: number,
-  options: Pick<FixityQueryOptions, "timeoutMs"> & {
+  options: Pick<FixityQueryOptions, "timeoutMs" | "sweepMs"> & {
     /**
      * Only those after this one in the order (S-541: the pass asks batch
      * after batch without sorting the ones it has seen again).
@@ -378,31 +575,28 @@ export async function contentsNeedingSecondCopy(
 ): Promise<readonly (ContentForSecondCopy & { readonly storedAt: string })[]> {
   const n = Math.max(1, Math.min(MAX_FIXITY_BATCH, Math.trunc(limit)));
   const a = options.after;
+  const started = Date.now();
+  if (a === undefined) await sweepFirst(db, options, true);
+  const timeoutMs =
+    options.timeoutMs === undefined ? undefined : options.timeoutMs - (Date.now() - started);
   const after =
     a === undefined
       ? sql``
-      : sql`AND (c.byte_size, c.stored_at, c.organization_id, c.sha256)
+      : sql`AND (d.byte_size, d.stored_at, d.organization_id, d.sha256)
                 > (${a.bytes}::bigint, ${a.storedAt}::timestamptz, ${a.organizationId}::uuid, ${a.sha256})`;
-  const rows = await timed(db, options.timeoutMs, (tx) =>
+  const rows = await timed(db, timeoutMs, (tx) =>
     tx.rows<{
       organization_id: string;
       sha256: string;
       byte_size: string | number;
       stored_at: string;
     }>(sql`
-      SELECT c.organization_id::text AS organization_id, c.sha256, c.byte_size,
-             c.stored_at::text AS stored_at
-      FROM ${FIXITY_CONTENTS} c
-      LEFT JOIN public.file_fixity x
-        ON x.organization_id = c.organization_id AND x.sha256 = c.sha256
-       AND x.location = 'second'
-      WHERE coalesce(c.outcome, 'ok') = 'ok'
-        AND (x.organization_id IS NULL OR x.checked_at <= c.stored_at OR x.outcome = 'missing')
-        -- A second copy found changed or unreadable is a person's to look
-        -- at: never queued again, whatever is uploaded since (no repair).
-        AND coalesce(x.outcome, 'ok') NOT IN ('mismatch', 'unreadable')
+      SELECT d.organization_id::text AS organization_id, d.sha256, d.byte_size,
+             d.stored_at::text AS stored_at
+      FROM public.file_fixity_due d
+      WHERE d.location = 'second' AND d.copy_needed
         ${after}
-      ORDER BY c.byte_size, c.stored_at, c.organization_id, c.sha256
+      ORDER BY d.byte_size, d.stored_at, d.organization_id, d.sha256
       LIMIT ${n}`),
   );
   const out: (ContentForSecondCopy & { readonly storedAt: string })[] = [];
@@ -469,7 +663,20 @@ export async function markSecondCopyRemoved(
     WHERE organization_id = ${organizationId}::uuid AND sha256 = ${sha256}
       AND location = 'second'
       AND NOT public.stored_content_kept(${organizationId}::uuid, ${sha256})`);
+  if (n > 0) await refreshFixityDue(db, organizationId, sha256);
   return n > 0;
+}
+
+/** Takes a content no file holds any more out of the queue at once (the sweep would, later). */
+export async function dropFixityDue(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+): Promise<void> {
+  await db.execute(sql`
+    DELETE FROM public.file_fixity_due
+    WHERE organization_id = ${organizationId}::uuid AND sha256 = ${sha256}
+      AND NOT public.stored_content_kept(${organizationId}::uuid, ${sha256})`);
 }
 
 /** A content's two copies as last checked, for putting a damaged one back (S-542, D-623). */
