@@ -185,12 +185,17 @@ export {
   FILE_TEXT_ATTEMPTS,
   FILE_TEXT_CLAIM_MS,
   MAX_FILE_TEXT_PAGES,
+  MAX_STOPPED_TEXTS,
+  MAX_TEXT_BACKLOG,
+  READABLE_TEXT_TYPES,
   dropSystemFileTextNote,
   dropWantedFileText,
   fileHasText,
   holdWantedFileText,
+  listStoppedFileTexts,
   markWantedFileText,
   readFileText,
+  readFileTextBacklog,
   readFileTextReading,
   readFileTexts,
   readRecordFileTextStates,
@@ -200,6 +205,7 @@ export {
   saveFileText,
   saveSiteOcrLanguages,
   wantFileText,
+  wantUnreadFileTexts,
   wantedFileTexts,
 } from "./file-texts.js";
 export {
@@ -210,6 +216,8 @@ export {
 } from "./file-text-words.js";
 export type { PageWordsToSave, PublicWordHit } from "./file-text-words.js";
 export type {
+  FileTextBacklog,
+  StoppedFileText,
   FileTextProblem,
   FileTextReading,
   PageTextToSave,

@@ -452,6 +452,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // stored file (insertStoredFile, D-550) and by "Read the text", dropped or
   // marked by the OCR pass.
   file_text_wanted: ["INSERT", "UPDATE", "DELETE"],
+  // Each time every unread file was asked for (S-619, 0731): insert-only.
+  file_text_requests: ["INSERT"],
   // Format identification (T-144b1, D-543): a result per content, added and
   // read again (its guard refuses removal and a key change).
   file_formats: ["INSERT", "UPDATE"],

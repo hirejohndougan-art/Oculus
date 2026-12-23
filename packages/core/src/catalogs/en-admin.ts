@@ -6177,6 +6177,47 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "nagpra.consent.conditions": "Conditions",
   "nagpra.consent.ends_on": "Last day (leave empty for none)",
   "nagpra.consent.record": "Record the consent",
+  "page_text.asked":
+    "{count, plural, =0 {Nothing to ask for: every file is read, waiting or being checked.} one {# file asked for. The background job reads everything waiting in {time}.} other {# files asked for. The background job reads everything waiting in {time}.}}",
+  "page_text.button": "Read the text of every file not read yet",
+  "page_text.every_site": "Every site",
+  "page_text.include_stopped": "Also try the files that stopped again",
+  "page_text.lead":
+    "The words on scanned pages and in PDFs are read by machine so searches can find them. A file is read soon after it is added. Files added before this existed, or whose reading stopped, wait until someone asks. Pages a person has checked are never changed.",
+  "page_text.not_clean":
+    "{count, plural, one {# file} other {# files}} can't be read until a virus scan finds {count, plural, one {it} other {them}} clean",
+  "page_text.not_permitted": "Only system managers can see this.",
+  "page_text.nothing": "Nothing to ask for: every file is read, waiting, or has stopped.",
+  "page_text.progress": "How far the reading has got",
+  "page_text.read": "{count, plural, one {# file} other {# files}} read",
+  "page_text.site": "Site",
+  "page_text.stopped.failed":
+    "{count, plural, one {# file} other {# files}} stopped: reading failed several times",
+  "page_text.stopped.no_language":
+    "{count, plural, one {# file} other {# files}} stopped: none of the site's languages can be read on this server",
+  "page_text.stopped.timeout":
+    "{count, plural, one {# file} other {# files}} stopped: reading took too long",
+  "page_text.stopped.too_large":
+    "{count, plural, one {# file} other {# files}} stopped: too large to read by machine",
+  "page_text.stopped.unreadable":
+    "{count, plural, one {# file} other {# files}} stopped: the machine couldn't read {count, plural, one {it} other {them}}",
+  "page_text.stopped_files": "Files that stopped ({count, number})",
+  "page_text.stopped_more": "Only the first {count, number} are listed.",
+  "page_text.time.days": "about {count, plural, one {# day} other {# days}}",
+  "page_text.time.hours": "about {count, plural, one {# hour} other {# hours}}",
+  "page_text.time.minutes": "about {count, plural, one {# minute} other {# minutes}}",
+  "page_text.title": "Page text",
+  "page_text.unread": "{count, plural, one {# file} other {# files}} not read yet",
+  "page_text.waiting":
+    "{count, plural, one {# file} other {# files}} waiting, {time} at the usual pace",
+  "page_text.waiting_none": "No files waiting",
+  "page_text.why.failed": "reading failed several times",
+  "page_text.why.no_language": "none of the site's languages can be read on this server",
+  "page_text.why.timeout": "reading took too long",
+  "page_text.why.too_large": "too large to read by machine",
+  "page_text.why.unreadable": "the machine couldn't read it",
+  "page_text.would":
+    "This asks for {count, plural, one {# file} other {# files}}. With what is waiting, the background job needs {time}. Pages added or asked for one at a time are still read first.",
   "newspaper_import.tab": "Newspaper batches",
   "newspaper_import.title": "Import newspaper batches",
   "newspaper_import.lead":

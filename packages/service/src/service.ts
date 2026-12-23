@@ -7924,6 +7924,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "readFileTextAgain",
         "recordTextStates",
         "readRecordTexts",
+        "textBacklog",
+        "readEveryText",
         "siteOcrLanguages",
         "setSiteOcrLanguages",
       ],

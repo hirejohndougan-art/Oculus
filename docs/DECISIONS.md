@@ -6434,3 +6434,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-721 — Every unread file's text at once: a backlog read after everything else (S-619; 2026-12-23, chat L6; builds on D-401, D-443, D-625)
+
+- **The same notes** (`file_text_wanted`), made together and marked `backlog` (0731): the pass takes the others first, so a page added today never waits behind thousands of old ones. No second queue, and the pass's limits are unchanged.
+- **Left out:** any file with text on a page, one already noted, one no scan has found clean, and types the pass can't read. Files that stopped are asked for again only when ticked, and never one with a person's page.
+- **Logged** once a press (`file_text_requests`, insert only): which site, how many files, who. System managers only.

@@ -128,6 +128,7 @@ import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
 import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
+import { PageTextLazy } from "./settings/PageTextLazy";
 import { NewspaperImportLazy } from "./settings/NewspaperImportLazy";
 import { OmekaImportLazy } from "./settings/OmekaImportLazy";
 import { FileCleanup } from "./settings/FileCleanup";
@@ -504,6 +505,8 @@ export const ROUTES: RouteObject[] = [
               { path: "preservation", element: <PreservationFormats /> },
               // Fixity checks (T-144b2).
               { path: "fixity", element: <PreservationFixity /> },
+              // The text of every page image and PDF (S-619, D-721).
+              { path: "page-text", element: <PageTextLazy /> },
               // BagIt bags (T-144b5, D-547).
               { path: "bags", element: <BagsLazy /> },
               // Two-way Archivematica (T-144b6, D-548).
