@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 19:17 CT · T-174 chat (one task, merge held)
+
+- Held, not merged: T-174, community records (D-661, migration 0665; autopilot/T-174, from main). Typecheck, lint, Prettier, build, budgets (admin 546 of 570 KB; start-up 340 of 340) and 1,623 touched tests pass; the full gate is the check run's.
+
 ## 2026-12-22 18:45 CT · T-116 chat (one task, merge held)
 
 - Held, not merged: the rest of T-116, spreadsheet import (autopilot/T-116-rest, from main 91399b8bf): updating records found by ID number with every change shown first and a stored undo, saved columns, files named in the sheet added to their records, boxes and folders from columns, and new records' own ID numbers (D-646, migration 0640). Also fixed there: rows filling an ID number field were refused at the save. Typecheck, lint, Prettier, i18n, build, budgets, 321 touched tests and one browser test pass; the full gate is the check run's.
