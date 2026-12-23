@@ -11,6 +11,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-628 · damage and loss incidents · autopilot/S-628 · 92b4bf837 · built on autopilot/S-627 (migration 0683, D-673) · tests passed 595
 - S-624 · inventory checks on a phone · autopilot/S-624-phone · f668dab17 · built on main a72fefda8 (no decision or migration) · tests passed 79
 - S-655 · visitors can also sign in with a Google or Microsoft account · autopilot/S-655 · d5a266053 · built on main 59ff20d08 (migration 0811, D-801; with S-658, run npm run db:fingerprints after merging) · tests passed 501
+- S-633 · documentation plans, collections reviews and audits · autopilot/S-633 · c6b7130a5 · built on main 59ff20d08 (migration 0690, D-680) · tests passed 254
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
