@@ -31,6 +31,25 @@ A bag is one file holding records, their files and their preservation history in
 
 The background job makes the bag within a few minutes. Download it from Settings, then Bags, within 14 days.
 
+## Off-site copies
+
+**System settings › Preservation › Off-site copies** copies every original to storage your organization has somewhere else: Backblaze B2, Wasabi, Amazon S3 or any other S3-compatible service. It is off until a system manager turns it on.
+
+1. Open an account with the service and make a private bucket.
+2. Make an access key that may read, write, list and delete in that bucket only.
+3. Enter the address (the service's, then the bucket, then a folder if you like), the region, the key's ID and its secret. The secret is kept encrypted with the server's secret key and never shown again.
+4. Press **Check the storage**, tick **Copy every file to this storage** and save.
+
+- The background job sends files a few at a time, the smallest first. A large file goes in parts, over as many runs as it needs.
+- Each copy is checked as it arrives, and noted in the file's preservation history. After 90 days the storage is asked about it again; a copy that is gone is sent again.
+- **Nothing is deleted there by itself.** Withdrawing a record or removing a file here leaves its copy. The screen lists what is kept only off-site, and a system manager can delete it.
+- A file the virus scan found infected, or whose copy here failed its fixity check, isn't sent.
+- Finished bags are sent too if you tick that. They stay there after the 14 days they are kept here.
+- To get files back, copy the organization's folder from the bucket into the files folder: the layout is the same.
+- After restoring Oculus on another server, the storage says it belongs to another copy of Oculus. Tick the box the screen then shows, once the old server is no longer used.
+
+This is apart from the server's second storage location (`OCULUS_SECOND_COPY_DIR` or `OCULUS_SECOND_COPY_BUCKET`), which whoever runs the server sets for every organization on it, and which lets go of a file after it is purged here.
+
 ## What is not built yet
 
 Oculus does not yet re-read every stored file on a schedule and compare it with its checksum ("fixity checking"), identify formats or report formats at risk. Those are planned (roadmap T-144; a research report and eight questions for the project's owner are in `docs/reports/2026-12-08-digital-preservation.md`). Until then:
@@ -41,7 +60,7 @@ Oculus does not yet re-read every stored file on a schedule and compare it with 
 
 ## Page text
 
-**System settings › Files and preservation › Page text** shows how much of the words on scanned pages and in PDFs has been read by machine: read, waiting, not read yet, and stopped, with why.
+**System settings › Files › Page text** shows how much of the words on scanned pages and in PDFs has been read by machine: read, waiting, not read yet, and stopped, with why.
 
 A file is read soon after it is added. Files added before Oculus could read pages, or whose reading stopped, wait until someone asks. **Read the text of every file not read yet** asks for all of them, on every site or one. It says first how many files that is and about how long the background job needs. Tick **Also try the files that stopped again** after something changed that could help, such as a new language installed on the server.
 

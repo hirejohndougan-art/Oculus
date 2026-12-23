@@ -6605,3 +6605,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **`file_fixity_due`** (0790): one row a content and copy, with when it is next due and whether a second copy is to be made, each with an index, so a batch is an index scan (4 ms at 300,000 files). A finished check or copy writes its row in the same transaction.
 - **Files attached, attached again and removed come in by a sweep** of `fixity_contents` by SHA-256: at most 2 seconds at the start of a pass, in short slices, going on where the last stopped (`file_fixity_sweeps`). A small install is swept whole each run; 300,000 files take about five.
 - **Rejected:** a trigger on every table that holds a file (ten today, and each new one would have to remember it). The table can be emptied at any time and fills itself again.
+
+## D-781 — Off-site copies are each organization's own storage, and nothing there goes without a person (S-594; 2026-12-23, chat L12; builds on D-630, D-780)
+
+- **Apart from the second location.** D-549's and D-630's is the server's, set in its environment, one for every organization, and it lets go of what the purge deletes. This one is set by a system manager (recent sign-in, two-step), off until then, and only a person's choice deletes from it. The bucket requests are the same code; the pass and its table (`offsite_copies`, 0791: one row per object and storage) are their own.
+- **A copy counts** only when the bytes read hash to the file and the storage answers the right size and, where it keeps one, SHA-256. Other bytes at a key are never replaced. A changed address is another storage, filled from the start.
+- **Public `https://` addresses only,** checked for the connection itself, since a person types them; `OCULUS_OFFSITE_PRIVATE=on` allows others. The secret is in the re-seal list (D-743).
+- **System settings has six categories now:** Files and preservation was full (D-540 allows seven pages), so Preservation is its own. Every page keeps its address.
