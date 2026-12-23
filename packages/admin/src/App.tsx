@@ -121,6 +121,8 @@ import { CareScheduleLazy } from "./care/lazy";
 import { EmergencyPlanLazy } from "./emergency/lazy";
 import { IncidentsLazy } from "./incidents/lazy";
 import { PlanningLazy } from "./planning/lazy";
+import { RightsLazy } from "./rights/lazy";
+import { CopyRequestsLazy } from "./reproductions/lazy";
 import { SiteTranscriptionsLazy } from "./transcriptions/lazy";
 import { NagpraDocumentLazy, NagpraDocumentsLazy } from "./nagpra/lazy";
 import { Invite } from "./people/Invite";
@@ -361,6 +363,12 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/incidents/:incidentId", element: <IncidentsLazy one /> },
           // Documentation plans, collections reviews and audits (S-633), loaded when opened.
           { path: "sites/:siteId/planning", element: <PlanningLazy /> },
+          // Rights records (S-629), loaded when opened.
+          { path: "sites/:siteId/rights", element: <RightsLazy /> },
+          { path: "sites/:siteId/rights/:rightsId", element: <RightsLazy one /> },
+          // Requests for copies (S-630), loaded when opened.
+          { path: "sites/:siteId/copy-requests", element: <CopyRequestsLazy /> },
+          { path: "sites/:siteId/copy-requests/:requestId", element: <CopyRequestsLazy one /> },
           // Volunteers' transcriptions to review (T-140d2), loaded when opened.
           { path: "sites/:siteId/transcriptions", element: <SiteTranscriptionsLazy /> },
           // NAGPRA summaries and inventories (T-171c2), of every site the person may see; loaded when opened.

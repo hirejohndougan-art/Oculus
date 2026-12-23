@@ -16,6 +16,7 @@ For staff and volunteers who catalog in Oculus. No technical knowledge needed.
 12. **[Looking after the collection](collections-care.md)**: care that repeats, who does it, what is due and marking it done, condition checks, the emergency plan, and damage and loss.
 13. **[Plans, reviews and audits](plans-reviews-and-audits.md)**: the backlog and the plan to work it down, collections reviews, and checking that records are right.
 14. **[Sharing a report outside Oculus](sharing-reports.md)**: a link to one condition check, treatment or assessment for a conservator, a lender or an insurer.
+13. **[Rights, licenses and requests for copies](rights-and-copies.md)**: who holds rights in your things, permissions you were given, licenses you gave, searching for a holder, reminders before they end, requests for pictures and copies, and how a copy was made.
 
 If something in Oculus doesn't match this guide, Oculus is right and the guide is out of date: tell whoever looks after your install.
 

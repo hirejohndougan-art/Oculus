@@ -5,7 +5,7 @@
  * place. Loaded when opened (lazy.tsx). STAFF ONLY: the server decides who
  * reads and who changes.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
@@ -13,80 +13,13 @@ import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { RecordPicker, type Picked } from "../records/RecordPicker";
 import styles from "../records/Records.module.css";
-import { Choice, TextInput } from "../records/controls";
+import { Choice } from "../records/controls";
 import { recordPath } from "../records/model";
 import { useStorage } from "../storage/queries";
 import { AddCareTask, CareTasks, MoreNote } from "./CareTasks";
-import {
-  CARE_KEY,
-  MAX_REMIND,
-  carePath,
-  plannedPath,
-  type CareList,
-  type PlannedCheck,
-} from "./care-words";
+import { CARE_KEY, carePath, plannedPath, type CareList, type PlannedCheck } from "./care-words";
 import { placeChoices } from "./places";
-import { problemOf } from "./parts";
-
-/** Emails the people who do what is due. */
-function Remind(props: { readonly itemIds: readonly string[] }) {
-  const queries = useQueryClient();
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<{ ok: boolean; text: string }>();
-  const itemIds = props.itemIds.slice(0, MAX_REMIND);
-
-  async function send() {
-    setBusy(true);
-    setOutcome(undefined);
-    try {
-      const r = await api<{ sent: number; reminded: number; skipped: readonly unknown[] }>(
-        "/api/care-reminders",
-        { method: "POST", body: { itemIds, ...(note.trim() === "" ? {} : { note }) } },
-      );
-      setOutcome({
-        ok: r.sent > 0,
-        text: t("care.remind.sent", {
-          sent: r.sent,
-          reminded: r.reminded,
-          skipped: r.skipped.length,
-        }),
-      });
-      await queries.invalidateQueries({ queryKey: CARE_KEY });
-    } catch (error) {
-      setOutcome({
-        ok: false,
-        text:
-          error instanceof ApiError && error.status === 409
-            ? t("care.remind.no_mail")
-            : problemOf(error),
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div role="group" aria-label={t("care.remind.title")}>
-      <p className={styles.meta}>{t("care.remind.lead")}</p>
-      <TextInput
-        label={t("care.remind.note")}
-        value={note}
-        onChange={setNote}
-        maxLength={1_000}
-        multiline
-      />
-      <Button variant="secondary" isDisabled={busy} onPress={() => void send()}>
-        {t("care.remind.send")}
-      </Button>
-      <div role="status">
-        {outcome === undefined ? null : (
-          <Note tone={outcome.ok ? "green" : "amber"}>{outcome.text}</Note>
-        )}
-      </div>
-    </div>
-  );
-}
+import { Remind } from "./Remind";
 
 /** Records whose planned condition check hasn't been made (S-632). */
 function PlannedChecks(props: {
@@ -267,7 +200,15 @@ export default function CareSchedule() {
           showTarget
         />
         <PlannedChecks checks={checksDue} label={t("condition.checks_due")} />
-        {remind.length === 0 ? null : <Remind itemIds={remind} />}
+        {remind.length === 0 ? null : (
+          <Remind
+            itemIds={remind}
+            path="/api/care-reminders"
+            lead={t("care.remind.lead")}
+            sent={(counts) => t("care.remind.sent", counts)}
+            queryKey={CARE_KEY}
+          />
+        )}
       </section>
       <section className={styles.panel} aria-labelledby="care-later">
         <h2 id="care-later" className={styles.sectionTitle}>

@@ -244,6 +244,9 @@ import type { CareNeedsOperations } from "./care-needs.js";
 import type { CareTaskOperations } from "./care-tasks.js";
 import type { EmergencyOperations } from "./emergency.js";
 import type { IncidentOperations } from "./incidents.js";
+import type { RightsRecordOperations } from "./rights-records.js";
+import type { ReproductionOperations } from "./reproductions.js";
+import type { MovementSignatureOperations } from "./movement-signatures.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
 import type { DocumentationOperations } from "./documentation.js";
 import type { RecordSheetOperations } from "./record-sheets.js";
@@ -1110,6 +1113,9 @@ export interface RecordService
     CareTaskOperations,
     EmergencyOperations,
     IncidentOperations,
+    RightsRecordOperations,
+    ReproductionOperations,
+    MovementSignatureOperations,
     CollectionUseOperations,
     DocumentationOperations,
     RecordSheetOperations,
@@ -7754,6 +7760,43 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "reportReplyPhoto",
         "acceptReportReply",
         "dismissReportReply",
+      ],
+    ),
+    // Rights records (S-629, D-710).
+    ...onDemand<RightsRecordOperations>(
+      async () => (await import("./rights-records.js")).rightsRecordOperations(run),
+      [
+        "listRightsRecords",
+        "readRightsRecord",
+        "addRightsRecord",
+        "changeRightsRecord",
+        "rightsReminderPlan",
+        "recordRightsReminders",
+      ],
+    ),
+    // Reproductions (S-630, D-711).
+    ...onDemand<ReproductionOperations>(
+      async () => (await import("./reproductions.js")).reproductionOperations(run),
+      [
+        "listReproductionRequests",
+        "readReproductionRequest",
+        "addReproductionRequest",
+        "changeReproductionRequest",
+        "reproduction",
+        "saveReproduction",
+      ],
+    ),
+    // Entry terms and signatures, and what is due back (S-631, D-712).
+    ...onDemand<MovementSignatureOperations>(
+      async () => (await import("./movement-signatures.js")).movementSignatureOperations(run),
+      [
+        "entryTerms",
+        "saveEntryTerms",
+        "movementSignatures",
+        "signMovement",
+        "returnsDue",
+        "returnReminderPlan",
+        "recordReturnReminders",
       ],
     ),
     // Uses of the collection (S-616, D-649).

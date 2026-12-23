@@ -6458,3 +6458,28 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Builds on D-633, D-302, D-328.** An event linked to an agent through `carried_out_by` is written in the agent's file with its name, dates and description (term, dates, `descriptiveNote`: EAC-CPF 2.0's order); a name also in the agent's own field is written once. 1.x has no place for a web address, so only 2.0 public files give one.
 - **Public files** tell only published functions whose own public output links to the agent (`public_agent_functions`, 0693, gives the IDs). At most 20 there and 50 for staff; the file says when some are left out.
 - **Import:** functions with dates, a description or an address are listed when the file is checked. A box makes a draft event of each, linked to the new agent; one already here by name is not made or changed. Unticked, they stay names in the agent's field, as before.
+
+## D-710 — Rights records: rights, permissions and licenses kept as versions beside a record's one rights statement (S-629; 2026-12-23, chat L5)
+
+- **What:** `rights_records` (migration 0720) holds one site's right someone has, permission received or license granted, each save a version, never deleted; the records and the holder's own record one ever named are kept. It is staff only, read and changed by the site's whole-catalog viewers and editors, and never touches the public rights statement (D-011) or what the public may see.
+- **A holder "not found"** needs at least one recorded search (due diligence); a holder who isn't known has no name.
+- **Reminders** go, when a person sends them, to everyone who may edit the site, from each one's own number of days before its end and after it (`care_reminders` keeps what was sent, D-670). They name only the site's own records. The same sender and `date_reminder` email serve later features with dates.
+
+## D-711 — Reproductions: a request for copies kept as versions, approved by those who may publish; a digital file's own details as a copy beside its record (S-630, on S-629; 2026-12-23, chat L5)
+
+- **A request** (`reproduction_requests`, migration 0721) is one site's, staff only, each save a version, never deleted; what it ever named is kept. It is asked, then approved or refused, then delivered with its copies, a fee unpaid keeping it open. Editors record and change it; giving or changing the answer, or adding a record to one approved, takes `records.publish` (as treatments, D-466).
+- **No contact details** on a request, as it is kept for good: they stay on the requester's own record (D-649).
+- **A copy's own maker, day, method, reference and rights** (`reproduction_details`) are versions beside a digital asset, not template fields, so every install has them without changing its templates; they go with a deleted file. Not public.
+- The reading room's log of copies researchers made (D-362) stays as it is.
+
+## D-713 — NAGPRA consent for requests for copies and the use-of-collections log (S-614, finishing D-603; 2026-12-23, chat L5)
+
+- **Which consent:** a marked record, or a scan of one, asked for or sent as a copy needs `photography`; so do photography, filming and copies in the use log. Every other kind of use needs `research`.
+- **When:** on naming a record, and again of all of them when a request is approved (that day) or delivered (that day), and when a use changes its status, day or kind (the use's own day). One saved before the mark is still read, changed in its other facts and cancelled, as exhibitions and loans are (D-603), and the refusal says only that a consent is needed.
+
+## D-712 — Entry terms and signatures: a site's own terms as versions, signatures kept beside intakes and exits with a digest of what was signed (S-631, on S-629; 2026-12-23, chat L5)
+
+- **Terms** (`entry_terms`, migration 0722) are each site's own words, saved by those with `donors.edit`; Oculus offers words to start from, used by nothing until a site saves its own.
+- **A signature** (`movement_signatures`, insert only) is drawn or typed as on the online deed (D-147, D-150), in front of staff, at the version and terms shown. It keeps the terms and a SHA-256 of the receipt's lines and terms, so a later change of either says the signature was for something else. Signing an intake dates its receipt.
+- **Authorised first:** an exit for a while, like one for good, can't be marked as having left without who authorised it, nor authorised after it left. Asked when it first leaves, so exits stored before still read.
+- **Returns due** within two weeks, or late, are listed, and reminders go to those with `donors.edit` there: owners and receivers are donor data.

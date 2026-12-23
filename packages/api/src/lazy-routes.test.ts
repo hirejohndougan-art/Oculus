@@ -24,6 +24,9 @@ import { assessmentApiRoutes } from "./assessments-api.js";
 import { careApiRoutes } from "./care-api.js";
 import { emergencyApiRoutes } from "./emergency-api.js";
 import { incidentApiRoutes } from "./incidents-api.js";
+import { rightsApiRoutes } from "./rights-records-api.js";
+import { reproductionApiRoutes } from "./reproductions-api.js";
+import { movementSignatureApiRoutes } from "./movement-signatures-api.js";
 import { collectionUseApiRoutes } from "./collection-uses-api.js";
 import { documentationApiRoutes } from "./documentation-api.js";
 import { recordSheetApiRoutes } from "./record-sheets-api.js";
@@ -39,6 +42,9 @@ import {
   CARE_ROUTES,
   EMERGENCY_ROUTES,
   INCIDENT_ROUTES,
+  RIGHTS_ROUTES,
+  REPRODUCTION_ROUTES,
+  MOVEMENT_SIGNATURE_ROUTES,
   COLLECTION_USE_ROUTES,
   COMMUNITY_RECORD_ROUTES,
   DOCUMENTATION_ROUTES,
@@ -102,6 +108,9 @@ describe("lazy routes", () => {
       [CARE_ROUTES, careApiRoutes(shared)],
       [EMERGENCY_ROUTES, emergencyApiRoutes(shared)],
       [INCIDENT_ROUTES, incidentApiRoutes(shared)],
+      [RIGHTS_ROUTES, rightsApiRoutes(shared)],
+      [REPRODUCTION_ROUTES, reproductionApiRoutes(shared)],
+      [MOVEMENT_SIGNATURE_ROUTES, movementSignatureApiRoutes(shared)],
       [COLLECTION_USE_ROUTES, collectionUseApiRoutes(shared)],
       [DOCUMENTATION_ROUTES, documentationApiRoutes(shared)],
       [RECORD_SHEET_ROUTES, recordSheetApiRoutes(shared)],

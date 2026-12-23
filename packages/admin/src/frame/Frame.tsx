@@ -254,6 +254,8 @@ export function Frame() {
           icon: "address-book",
         }),
         ...link(viewer, { to: `${site}/sets`, label: t("frame.nav.sets"), icon: "catalog-card" }),
+        // Rights, permissions and licenses (S-629); the server says who reads them.
+        ...link(viewer, { to: `${site}/rights`, label: t("frame.nav.rights"), icon: "ledger" }),
         ...link(viewer, { to: `${site}/reports`, label: t("frame.nav.reports"), icon: "ledger" }),
         ...link(viewer, {
           to: `${site}/work-stages`,
@@ -358,6 +360,12 @@ export function Frame() {
         ...readingRoomLinks,
         // Research and group visits, filming and the like (S-616); the server says who reads them.
         ...link(viewer, { to: `${site}/uses`, label: t("frame.nav.uses"), icon: "compass" }),
+        // Requests for pictures and copies (S-630), by the same rule.
+        ...link(viewer, {
+          to: `${site}/copy-requests`,
+          label: t("frame.nav.copy_requests"),
+          icon: "photograph",
+        }),
         ...exhibitionLinks,
       ],
     },

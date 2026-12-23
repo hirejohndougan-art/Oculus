@@ -41,6 +41,8 @@ import { CarePanelLazy, ConditionPanelLazy } from "../care/lazy";
 import { SalvagePanelLazy } from "../emergency/lazy";
 import { RecordIncidentsLazy } from "../incidents/lazy";
 import { PrintRecordsLazy } from "../printing/lazy";
+import { RecordRightsLazy } from "../rights/lazy";
+import { RecordCopiesLazy } from "../reproductions/lazy";
 import { RecordConservationLazy } from "../conservation/lazy";
 import { ReportSharesLazy } from "../reportshares/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
@@ -1799,6 +1801,29 @@ function Editor(props: EditorProps) {
               />
               {/* How soon it is saved in an emergency (S-627). */}
               <SalvagePanelLazy key={`salvage-${reply.record.id}`} recordId={reply.record.id} />
+            </>
+          ) : null}
+
+          {/* Who holds rights in it, permissions and licenses (S-629): only when the server answers. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" ||
+            reply.record.kind === "archival_unit" ||
+            reply.record.kind === "digital_asset") ? (
+            <>
+              <RecordRightsLazy
+                key={`rights-${reply.record.id}`}
+                recordId={reply.record.id}
+                title={reply.record.title}
+                siteId={siteId}
+                canEdit={can.edit}
+              />
+              {/* A file as a copy, and requests for copies (S-630), by the same rule. */}
+              <RecordCopiesLazy
+                key={`copies-${reply.record.id}`}
+                recordId={reply.record.id}
+                siteId={siteId}
+                kind={reply.record.kind}
+              />
             </>
           ) : null}
 

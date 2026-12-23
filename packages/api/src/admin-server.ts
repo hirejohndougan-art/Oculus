@@ -1899,6 +1899,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             care: { remind: mailer.deliverCareReminder },
             // Loans due back, to staff (S-472).
             loans: { remind: mailer.deliverLoanReminder },
+            // Rights and other dates coming up, to staff (S-629).
+            dates: { remind: mailer.deliverDateReminder },
           }),
       // Reports shared outside Oculus open on the admin's own address (T-176b2).
       ...(adminOrigin === undefined || adminOrigin === ""

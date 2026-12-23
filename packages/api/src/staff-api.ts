@@ -305,6 +305,7 @@ import type {
   MembershipReminderMailInput,
   CareReminderMailInput,
   LoanReminderMailInput,
+  DateReminderMailInput,
   PolicyReminderMailInput,
 } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
@@ -479,6 +480,37 @@ export const INCIDENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/incidents/:id/report.pdf" },
   { method: "GET", path: "/api/incidents/:id/objects/:recordId/description" },
   { method: "POST", path: "/api/incidents/:id/objects/:recordId/description.pdf" },
+] as const);
+
+/** Rights records' routes (S-629, D-710), their module loaded on first use. */
+export const RIGHTS_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/rights-records" },
+  { method: "POST", path: "/api/rights-records" },
+  { method: "GET", path: "/api/rights-records/:id" },
+  { method: "PUT", path: "/api/rights-records/:id" },
+  { method: "POST", path: "/api/rights-reminders" },
+] as const);
+
+/** Reproductions' routes (S-630, D-711), their module loaded on first use. */
+export const REPRODUCTION_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/reproduction-requests" },
+  { method: "POST", path: "/api/reproduction-requests" },
+  { method: "GET", path: "/api/reproduction-requests/:id" },
+  { method: "PUT", path: "/api/reproduction-requests/:id" },
+  { method: "GET", path: "/api/records/:id/reproduction" },
+  { method: "PUT", path: "/api/records/:id/reproduction" },
+] as const);
+
+/** Entry terms, signatures and returns due (S-631, D-712), their module loaded on first use. */
+export const MOVEMENT_SIGNATURE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/entry-terms" },
+  { method: "PUT", path: "/api/entry-terms" },
+  { method: "GET", path: "/api/intakes/:id/signatures" },
+  { method: "POST", path: "/api/intakes/:id/signatures" },
+  { method: "GET", path: "/api/exits/:id/signatures" },
+  { method: "POST", path: "/api/exits/:id/signatures" },
+  { method: "GET", path: "/api/returns-due" },
+  { method: "POST", path: "/api/return-reminders" },
 ] as const);
 
 /** Emergency planning's routes (S-627, D-672), their module loaded on first use. */
@@ -1036,6 +1068,10 @@ export interface StaffApiOptions {
   };
   /** The admin's origin, where a shared report's link opens and nowhere else (T-176b2). */
   readonly sharedReportOrigin?: string;
+  /** Reminders of other dates coming up, to staff (S-629): the mailer's delivery, when mail is set up. */
+  readonly dates?: {
+    readonly remind?: (message: DateReminderMailInput) => Promise<void>;
+  };
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
     readonly deliver?: (message: DeedFormLinkMailInput) => Promise<void>;
@@ -4128,6 +4164,28 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Damage and loss (S-628, D-673).
     ...lazyRoutes(INCIDENT_ROUTES, async () =>
       (await import("./incidents-api.js")).incidentApiRoutes({ service, log, signedIn }),
+    ),
+    // Rights records (S-629, D-710).
+    ...lazyRoutes(RIGHTS_ROUTES, async () =>
+      (await import("./rights-records-api.js")).rightsApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.dates?.remind,
+      }),
+    ),
+    // Reproductions (S-630, D-711).
+    ...lazyRoutes(REPRODUCTION_ROUTES, async () =>
+      (await import("./reproductions-api.js")).reproductionApiRoutes({ service, log, signedIn }),
+    ),
+    // Entry terms, signatures and returns due (S-631, D-712).
+    ...lazyRoutes(MOVEMENT_SIGNATURE_ROUTES, async () =>
+      (await import("./movement-signatures-api.js")).movementSignatureApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.dates?.remind,
+      }),
     ),
     // Emergency planning (S-627, D-672).
     ...lazyRoutes(EMERGENCY_ROUTES, async () =>
