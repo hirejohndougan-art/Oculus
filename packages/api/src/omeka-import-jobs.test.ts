@@ -61,6 +61,7 @@ import {
   type People,
 } from "../../service/src/people.fixtures.js";
 import { loadOmekaSnapshot, omekaImports, type OmekaImports } from "./omeka-import-jobs.js";
+import { importLock } from "./import-lock.js";
 import type { OmekaReadOptions, OmekaReadResult } from "./omeka-snapshot-read.js";
 
 interface Setup {
@@ -354,6 +355,54 @@ describe("omekaImports (T-099a)", () => {
     });
     ok(await real.saveMapping(context, mapping));
     expect(ok(await real.status(context)).mappingSaved).toBe(true);
+  });
+
+  it("runs one job at a time across servers, and gives the turn back however it ends (S-602)", async () => {
+    await ready();
+    const w = await world();
+    const context = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const root = mkdtempSync(join(tmpdir(), "oculus-s602-imports-"));
+    s.dirs.push(root);
+    // Two servers: jobs of their own, one database and one import folder.
+    const server = (read: ReturnType<typeof fixtureReader>) =>
+      omekaImports({ root, service, files: s.store, read, hold: importLock(s.writer) });
+    const slow = server(fixtureReader([], true));
+    const second = server(fixtureReader([]));
+    // Turned away with nothing to import: the turn isn't kept.
+    expect(await second.startImport(context)).toMatchObject({ issues: [{ code: "no_snapshot" }] });
+    ok(await slow.startRead(context, { address: "https://omeka.invalid" }));
+    for (const answer of [
+      await second.startRead(context, { address: "https://omeka.invalid" }),
+      await second.startImport(context),
+    ]) {
+      expect(answer).toMatchObject({ ok: false, issues: [{ code: "running_elsewhere" }] });
+    }
+    ok(await slow.stop(context));
+    await slow.settled(w.org);
+    ok(await second.startRead(context, { address: "https://omeka.invalid" }));
+    await second.settled(w.org);
+    ok(await second.startImport(context));
+    await second.settled(w.org);
+    expect(ok(await second.status(context)).job).toMatchObject({ kind: "import", state: "done" });
+    // The other server finds everything made, and makes nothing twice.
+    ok(await slow.startImport(context));
+    await slow.settled(w.org);
+    expect(ok(await slow.report(context)).result).toMatchObject({ created: 0 });
+  });
+
+  it("says when its folder is in the files folder (S-602)", async () => {
+    await ready();
+    const w = await world();
+    const jobs = omekaImports({
+      root: undefined,
+      folderProblem: "in_files",
+      service,
+      files: s.store,
+    });
+    expect(ok(await jobs.status({ organizationId: w.org, actor: actorOf(w.root) }))).toMatchObject({
+      configured: false,
+      folderProblem: "in_files",
+    });
   });
 });
 

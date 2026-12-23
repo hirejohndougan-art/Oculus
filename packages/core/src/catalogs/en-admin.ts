@@ -6186,6 +6186,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Only system managers and this site's managers can import newspaper batches.",
   "newspaper_import.not_configured":
     "The import isn't set up on this server. Whoever runs it sets OCULUS_NEWSPAPER_DIR to a folder with room for the batches, copies each batch into a folder of its own under the organization's folder there, then restarts Oculus.",
+  "newspaper_import.folder_in_files":
+    "The import can't be used: OCULUS_NEWSPAPER_DIR names a folder inside the files folder, or one that holds it. Whoever runs the server chooses a folder of its own, moves the batches there, then restarts Oculus.",
   "newspaper_import.none": "No batches have been copied to the server yet.",
   "newspaper_import.languages": "The text's languages",
   "newspaper_import.languages_help": "Three-letter codes joined with +, such as eng or eng+spa.",

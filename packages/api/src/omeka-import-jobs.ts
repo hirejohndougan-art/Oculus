@@ -15,7 +15,8 @@
  *   import itself runs through the service as the person who started it
  *   (T-093c's port), so every permission and check still applies.
  * - **One job at a time per organization**, `MAX_RUNNING_OMEKA_JOBS` in the
- *   process. A job is a read (address and key; the key is held in memory
+ *   process, and one on every server using the database (`hold`, S-602). A
+ *   job is a read (address and key; the key is held in memory
  *   for that read only and never written anywhere) or an import. Its stage,
  *   progress and outcome are kept in memory; a stop is asked with `stop`.
  *   Both resume: a read on the same snapshot carries on where it was, an
@@ -29,6 +30,7 @@
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+import type { HoldImport, ImportHold } from "./import-lock.js";
 import { join } from "node:path";
 import { isOrganizationId, issue, type FieldTemplate } from "@oculus/core";
 import {
@@ -56,7 +58,13 @@ import {
   type OmekaSite,
   type OmekaSnapshotManifest,
 } from "@oculus/core/omeka";
-import type { FileStore, RecordService, ServiceContext, ServiceResult } from "@oculus/service";
+import type {
+  FileStore,
+  RecordService,
+  ServiceContext,
+  ServiceRefusal,
+  ServiceResult,
+} from "@oculus/service";
 import {
   runOmekaImport,
   serviceOmekaImportPort,
@@ -177,6 +185,8 @@ export type OmekaJobState = "running" | "done" | "stopped" | "failed";
 export interface OmekaImportStatus {
   /** The folder is set up (`OCULUS_OMEKA_DIR`). */
   readonly configured: boolean;
+  /** Not set up because the folder named is in the files folder (S-602). */
+  readonly folderProblem?: "in_files";
   /** The snapshot's manifest, when there is one (its source never holds a key). */
   readonly snapshot: {
     readonly source: string;
@@ -238,6 +248,10 @@ export type OmekaImportService = OmekaPortService & Pick<RecordService, "myAcces
 export interface OmekaImportsOptions {
   /** `OCULUS_OMEKA_DIR`; undefined when not set up (every step then `not_configured`). */
   readonly root: string | undefined;
+  /** Why the folder named can't be used, for the status. */
+  readonly folderProblem?: "in_files" | undefined;
+  /** One job at a time across servers (S-602); left out (tests), only in this process. */
+  readonly hold?: HoldImport | undefined;
   readonly service: OmekaImportService;
   readonly files: Pick<FileStore, "receive" | "discard">;
   /** For tests: the reader (the real one checks addresses). */
@@ -273,7 +287,7 @@ interface Job {
   promise: Promise<void>;
 }
 
-const refuse = <T>(path: (string | number)[], code: string, message: string): ServiceResult<T> => ({
+const refuse = (path: (string | number)[], code: string, message: string): ServiceRefusal => ({
   ok: false,
   issues: [issue(path, code, message)],
 });
@@ -423,7 +437,7 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
     });
   };
 
-  const busy = (organizationId: string): ServiceResult<never> | undefined => {
+  const busy = (organizationId: string): ServiceRefusal | undefined => {
     if (jobs.get(organizationId)?.state === "running") {
       return refuse([], "job_running", "An Omeka read or import is running; wait or stop it.");
     }
@@ -433,7 +447,30 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
     return undefined;
   };
 
-  const start = (organizationId: string, kind: OmekaJobKind, work: (job: Job) => Promise<void>) => {
+  /** The organization's turn to run a job, here and on every other server. */
+  const take = async (
+    organizationId: string,
+  ): Promise<{ ok: true; held: ImportHold | undefined } | ServiceRefusal> => {
+    const taken = busy(organizationId);
+    if (taken !== undefined) return taken;
+    if (options.hold === undefined) return { ok: true, held: undefined };
+    const held = await options.hold(organizationId, "omeka");
+    if (held === undefined) {
+      return refuse(
+        [],
+        "running_elsewhere",
+        "An Omeka read or import is running on another of this install's servers; wait for it.",
+      );
+    }
+    return { ok: true, held };
+  };
+
+  const start = (
+    organizationId: string,
+    kind: OmekaJobKind,
+    held: ImportHold | undefined,
+    work: (job: Job) => Promise<void>,
+  ) => {
     const job: Job = {
       kind,
       state: "running",
@@ -446,6 +483,9 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       promise: Promise.resolve(),
     };
     jobs.set(organizationId, job);
+    held?.lost.addEventListener("abort", () => {
+      job.controller.abort();
+    });
     job.promise = (async () => {
       try {
         await work(job);
@@ -453,6 +493,9 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
         job.state = "failed";
         job.code = "internal_error";
       }
+      // Stopped because its turn was lost, not because someone asked.
+      if (held?.lost.aborted === true && job.state === "stopped") job.code = "lock_lost";
+      await held?.release();
       job.finishedAt = now().toISOString();
     })();
   };
@@ -547,6 +590,9 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
           ok: true,
           value: Object.freeze({
             configured: false,
+            ...(options.folderProblem === undefined
+              ? {}
+              : { folderProblem: options.folderProblem }),
             snapshot: null,
             mappingSaved: false,
             reportKept: false,
@@ -563,8 +609,6 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       const dir = await folder(context);
       if (!dir.ok) return dir;
       const org = context.organizationId;
-      const taken = busy(org);
-      if (taken !== undefined) return taken;
       const address = own(input, "address");
       if (typeof address !== "string" || address.trim() === "") {
         return refuse(["address"], "bad_url", "Give the Omeka S site's address.");
@@ -586,7 +630,9 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
         ...(typeof perPage === "number" ? { perPage } : {}),
         ...(downloadFiles === false ? { downloadFiles: false } : {}),
       };
-      start(org, "read", async (job) => {
+      const turn = await take(org);
+      if (!turn.ok) return turn;
+      start(org, "read", turn.held, async (job) => {
         const result = await read({
           ...readOptions,
           signal: job.controller.signal,
@@ -658,21 +704,34 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       if ((context.siteId ?? null) === null) {
         return refuse(["siteId"], "site_required", "Choose the site the archive comes into.");
       }
-      const taken = busy(org);
-      if (taken !== undefined) return taken;
-      const planned = await planFor(context, dir.value);
-      if (!planned.ok) return planned;
+      const turn = await take(org);
+      if (!turn.ok) return turn;
+      // Its turn is kept only if the import starts.
+      const planned = await planFor(context, dir.value).catch(async (error: unknown) => {
+        await turn.held?.release();
+        throw error;
+      });
+      const giveUp = async <T>(refused: ServiceResult<T>): Promise<ServiceResult<T>> => {
+        await turn.held?.release();
+        return refused;
+      };
+      if (!planned.ok) return giveUp(planned);
       const { plan, loaded, templateKey, mapping } = planned.value;
       if (plan.report.tooMany !== undefined) {
-        return refuse([], "snapshot_too_large", LOAD_MESSAGES.snapshot_too_large);
+        return giveUp(refuse([], "snapshot_too_large", LOAD_MESSAGES.snapshot_too_large));
       }
       if (loaded.manifest.finishedAt === null) {
-        return refuse([], "snapshot_unfinished", "Finish reading the Omeka site first.");
+        return giveUp(refuse([], "snapshot_unfinished", "Finish reading the Omeka site first."));
       }
       // The mapping an import used is kept, so a re-run maps the same way
       // even after the import added its new fields to the template.
       if (!(await exists(join(dir.value, MAPPING)))) {
-        await writeWhole(join(dir.value, MAPPING), JSON.stringify(mapping, null, 2));
+        await writeWhole(join(dir.value, MAPPING), JSON.stringify(mapping, null, 2)).catch(
+          async (error: unknown) => {
+            await turn.held?.release();
+            throw error;
+          },
+        );
       }
       const port = serviceOmekaImportPort({
         service,
@@ -680,7 +739,7 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
         files: options.files,
         snapshotDir: join(dir.value, SNAPSHOT),
       });
-      start(org, "import", async (job) => {
+      start(org, "import", turn.held, async (job) => {
         job.total = plan.collections.length + plan.items.length + plan.assets.length;
         const result = await runOmekaImport(plan, port, {
           templateKey,

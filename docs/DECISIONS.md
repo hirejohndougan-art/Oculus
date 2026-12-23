@@ -6434,3 +6434,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-722 — One background import at a time across servers, by a lock its transaction holds (S-602; 2026-12-23, chat L6; builds on D-528, D-614)
+
+- **An advisory lock per organization and kind** (Omeka S, newspapers), held by a transaction open as long as the job runs: it goes by itself if the server stops, and works through a pooler. It costs one connection, spoken to every minute; if that is lost the import stops and can be run again.
+- **An import folder in the files folder, or holding it, isn't used** (links followed). The server still starts, and the screen says what to change, so a wrong setting never takes the admin down.
+- **Rejected:** a lease row (a stopped server would block the next import until it ran out).

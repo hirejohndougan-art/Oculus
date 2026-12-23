@@ -291,6 +291,7 @@ import {
   researcherApiRoutes,
   storageApiRoutes,
 } from "./loans-api.js";
+import type { HoldImport } from "./import-lock.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { directoryApiRoutes, themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import type { DirectoryReader } from "./directory.js";
@@ -934,13 +935,23 @@ export interface StaffApiOptions {
    */
   readonly omekaImport?: {
     readonly dir?: string | undefined;
+    /** Why the folder named can't be used (S-602). */
+    readonly problem?: "in_files" | undefined;
     readonly read?: (options: OmekaReadOptions) => Promise<OmekaReadResult>;
     /** For tests: the GET the files-only copy uses (T-121a), and its pause. */
     readonly get?: RawGet;
     readonly sleep?: (ms: number) => Promise<void>;
   };
+  /**
+   * One background import of a kind at a time across the install's servers
+   * (S-602, import-lock.ts); left out, only in this process.
+   */
+  readonly holdImport?: HoldImport;
   /** The newspaper batch import (T-118b2, D-614): its folder (`OCULUS_NEWSPAPER_DIR`). */
-  readonly newspaperImport?: { readonly dir?: string | undefined };
+  readonly newspaperImport?: {
+    readonly dir?: string | undefined;
+    readonly problem?: "in_files" | undefined;
+  };
   /**
    * Limits on streamed files (defaults: 4 a session, 8 a person, 64 KiB every
    * 10 s; played recordings' ranges counted apart, 6 a session, 12 a
@@ -4040,6 +4051,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         omekaDir: options.omekaImport?.dir,
+        folderProblem: options.omekaImport?.problem,
+        ...(options.holdImport === undefined ? {} : { hold: options.holdImport }),
         ...(options.files === undefined ? {} : { files: options.files }),
         ...(options.omekaImport?.read === undefined ? {} : { read: options.omekaImport.read }),
       }),
@@ -4051,6 +4064,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         newspaperDir: options.newspaperImport?.dir,
+        folderProblem: options.newspaperImport?.problem,
+        ...(options.holdImport === undefined ? {} : { hold: options.holdImport }),
         ...(options.files === undefined ? {} : { files: options.files }),
       }),
     ),
