@@ -270,6 +270,40 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
         });
         return;
       }
+      case "gallery":
+      case "image-carousel":
+        entries(s.gallery).forEach((e, i) => {
+          const image = e.image as PictureValue | undefined;
+          if (image) add(pictureBlock(image, words(image.alt)), ["gallery", i, "image"]);
+          link(e.link, words(e.caption) || words(image?.alt), ["gallery", i, "link"]);
+        });
+        return;
+      case "testimonial-carousel":
+        entries(s.items).forEach((e, i) => {
+          const image = e.image as PictureValue | undefined;
+          if (image) add(pictureBlock(image, ""), ["items", i, "image"], true);
+          link(e.link, words(e.name), ["items", i, "link"]);
+        });
+        return;
+      case "logo-carousel":
+        entries(s.logos).forEach((e, i) => {
+          const image = e.image as PictureValue | undefined;
+          if (image) add(pictureBlock(image, words(e.name)), ["logos", i, "image"]);
+          link(e.link, words(e.name), ["logos", i, "link"]);
+        });
+        return;
+      case "slides":
+        // A slide's picture is behind its words, which say what matters.
+        entries(s.slides).forEach((e, i) => {
+          const image = e.image as PictureValue | undefined;
+          if (image) add(pictureBlock(image, ""), ["slides", i, "image"], true);
+          title(e.title, s.title_tag, "h2", ["slides", i, "title"]);
+          link(e.link, words(e.button_text) || words(e.title), ["slides", i, "link"]);
+        });
+        return;
+      case "table-of-contents":
+        title(s.title, s.title_tag, "div", ["title"]);
+        return;
       case "content-reveal":
       case "tooltip": {
         const content = (Array.isArray(s.content) ? s.content : []) as TextValue;

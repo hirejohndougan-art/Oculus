@@ -228,6 +228,11 @@ const base = {
     image: { recordId: RECORD, alt: "A map" },
     pins: [entry({ title: "Depot", content: answer.content })],
   },
+  gallery: { gallery: [entry({ image: { recordId: RECORD, alt: "A pier" } })] },
+  "image-carousel": { gallery: [entry({ image: { recordId: RECORD, alt: "A pier" } })] },
+  "testimonial-carousel": { items: [entry({ quote: "Lovely", name: "Ana Ruiz", rating: 5 })] },
+  "logo-carousel": { logos: [entry({ name: "Museum", image: { recordId: RECORD } })] },
+  slides: { slides: [entry({ title: "Welcome", bg_color: "#1f4d3f" })] },
   "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };
 const element = (w, settings, elements = []) => {
@@ -498,8 +503,18 @@ const TOLD = {
   "data-table": { sortable: "" },
   "notification-bar": { dismissible: "", remember: "" },
   timeline: { scroll_buttons: "" },
+  "image-carousel": { effect: "slide" },
+  "testimonial-carousel": { effect: "slide" },
+  slides: { effect: "slide", ken_burns_duration: "" },
 };
 const told = (value) =>
+  Array.isArray(value.settings?.gallery) && value.settings.gallery[0]?.image !== undefined
+    ? told({
+        ...value,
+        settings: { ...value.settings, gallery: value.settings.gallery.map((p) => p.image) },
+      })
+    : withTold(value);
+const withTold = (value) =>
   value.widgetType in TOLD
     ? { ...value, settings: { ...value.settings, ...TOLD[value.widgetType] } }
     : value;

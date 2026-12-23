@@ -70,6 +70,11 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.read_less": "Read less",
   "builder.bp.compare": "Compare before and after images",
   "builder.bp.before_shown": "{percent}% of the before image shown",
+  "builder.bp.previous": "Previous",
+  "builder.bp.next": "Next",
+  "builder.bp.slides": "Slides",
+  "builder.bp.contents": "Table of contents",
+  "builder.bp.slide_of": "{number} of {total}",
   "builder.bp.changed_elsewhere": "Someone else saved this page after you opened it.",
   "builder.bp.also_published":
     "Publishing also puts other saved changes on the site, because pages are published together:",

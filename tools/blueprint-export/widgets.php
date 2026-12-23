@@ -21,7 +21,9 @@ foreach (array('section', 'inner-section', 'column', 'container', 'page-settings
 	// Group 5, the same.
 	'tabs', 'flip-box', 'tooltip', 'business-hours', 'data-table', 'progress-tracker', 'notification-bar',
 	// Group 6, the same.
-	'timeline', 'content-toggle', 'content-reveal', 'image-accordion', 'before-after', 'hotspot') as $name) {
+	'timeline', 'content-toggle', 'content-reveal', 'image-accordion', 'before-after', 'hotspot',
+	// Group 7, the same: pictures and cards that scroll.
+	'gallery', 'image-carousel', 'testimonial-carousel', 'logo-carousel', 'slides', 'table-of-contents') as $name) {
 	$out[$name] = $manager->get($name)->get_editor_config();
 }
 echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), "\n";

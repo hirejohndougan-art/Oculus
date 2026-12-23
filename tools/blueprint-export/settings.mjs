@@ -87,10 +87,25 @@ const DROP_STARTS = {
   "image-accordion": /^(trigger|image_size)/,
   "before-after": /^hover$/,
   hotspot: /^trigger$/,
+  // A picture's link and caption are beside it in its list; opening it larger takes a script.
+  gallery:
+    /^(gallery_type|galleries|filter|order|lazy|link_to|custom_link|lightbox|overlay_(title|desc|anim|bg_anim|always)|info_)/,
+  // Moving by itself, going round and fading take a script. Visitors scroll or press instead.
+  "image-carousel":
+    /^(effect|loop|speed|autoplay|pause_|arrow_icon|carousel_direction|slides_to_scroll|link_to|custom_links|links_new_tab|lightbox)/,
+  "testimonial-carousel":
+    /^(effect|loop|speed|autoplay|pause_|arrow_icon|carousel_direction|slides_to_scroll)/,
+  "logo-carousel":
+    /^(effect|loop|speed|autoplay|pause_|arrow_icon|carousel_direction|slides_to_scroll|source|gallery|links_new_tab|marquee)/,
+  slides:
+    /^(effect|loop|speed|autoplay|pause_|arrow_icon|carousel_direction|slides_to_scroll|content_animation|ken_burns)/,
+  "table-of-contents":
+    /^(include_h1|container|exclude|collapse|scroll_offset|min_|sticky|active_|link_(color|bg)_active)/,
 };
 /** Parts of a list's entries left out, and of its samples. */
 const DROP_FIELDS = {
   "business-hours": ["weekday", "open", "close"],
+  slides: ["ken_burns"],
   timeline: [
     ...["end_date", "video", "caption", "credit", "group"],
     ...["bg_image", "now_image", "now_label"],
@@ -106,8 +121,24 @@ const without = (options, keys) =>
 const FIGURES = ["counter.end", "progress-ring.value", "progress-ring.max", "stats-grid.number"];
 const LARGEST = 1e12;
 
+/** Blueprint keeps a gallery's pictures alone; here each has its caption and link beside it. */
+const PICTURES = {
+  type: "repeater",
+  title_field: "caption",
+  default: [],
+  fields: [
+    { name: "image", type: "media", label: "Picture" },
+    { name: "caption", type: "text", label: "Caption" },
+    { name: "link", type: "url", label: "Link" },
+  ],
+};
+
 function change(widget, c) {
   if (FIGURES.includes(`${widget}.${c.name}`)) return { min: -LARGEST, max: LARGEST, ...c };
+  if (c.type === "gallery") return { ...c, ...PICTURES };
+  if (widget === "logo-carousel" && c.name === "logos") return less(c, "condition");
+  if (c.options && c.name === "caption" && ["gallery", "image-carousel"].includes(widget))
+    return { ...c, default: "caption", options: pick(c.options, ["", "caption"]) };
   switch (c.name) {
     case "_animation":
       return { ...c, options: pick(c.options, ["", "fadeIn"]) };
@@ -122,7 +153,9 @@ function change(widget, c) {
     case "html_tag":
       return { ...c, options: pick(c.options, ["section", "div", "article", "aside"]) };
     case "layout":
-      return widget === "timeline" ? { ...c, options: without(c.options, ["story"]) } : c;
+      if (widget === "timeline") return { ...c, options: without(c.options, ["story"]) };
+      if (widget === "logo-carousel") return { ...c, options: without(c.options, ["marquee"]) };
+      return c;
     case "title_tag":
     case "name_tag":
     case "label_tag":
@@ -211,8 +244,8 @@ function tidy(widget, c, names) {
     out.default = paragraph(c.default);
   // Links and pictures are Oculus's own (a page's or record's ID), so Blueprint's empty ones go.
   if (["url", "media"].includes(c.type)) delete out.default;
-  if (Array.isArray(out.default) && c.type === "repeater") {
-    const all = Object.values(c.fields);
+  if (Array.isArray(out.default) && out.type === "repeater") {
+    const all = Object.values(changed.fields);
     const named = (...types) => all.filter((f) => types.includes(f.type)).map((f) => f.name);
     const rich = named("wysiwyg");
     out.default = out.default.map((item) =>
@@ -234,8 +267,8 @@ function tidy(widget, c, names) {
     }
     if (Object.keys(out[key]).length === 0) delete out[key];
   }
-  if (c.fields) {
-    const list = Object.values(c.fields);
+  if (changed.fields) {
+    const list = Object.values(changed.fields);
     const own = new Set(list.map((f) => f.name));
     out.fields = list
       .filter((f) => !["svg", "anchor", ...(DROP_FIELDS[widget] ?? [])].includes(f.name))

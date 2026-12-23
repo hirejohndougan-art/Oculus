@@ -22,6 +22,12 @@ export const OWN_FORMS: readonly string[] = [
   "image-accordion",
   "before-after",
   "hotspot",
+  "gallery",
+  "image-carousel",
+  "testimonial-carousel",
+  "logo-carousel",
+  "slides",
+  "table-of-contents",
 ];
 
 /**
@@ -31,22 +37,34 @@ export const OWN_FORMS: readonly string[] = [
  */
 export function stillSelector(selector: string): string {
   const is = (attribute: string) => String.raw`\[${attribute}=\\?"true\\?"\]`;
-  return selector
-    .replace(new RegExp(is("aria-selected"), "g"), ":has(:checked)")
-    .replace(new RegExp(`(__switch)${is("aria-checked")}`, "g"), "$1--on")
-    .replace(/(\.bpb-ctoggle__label)\.is-active/g, "$1:has(:checked)")
-    .replace(/(\.bpb-iacc__item)\.is-active/g, "$1:has(> .bpb-iacc__toggle > :checked)")
-    .replace(
-      /(\.bpb-iacc__item):not\(\.is-active\)/g,
-      "$1:not(:has(> .bpb-iacc__toggle > :checked))",
-    )
-    .replace(new RegExp(`(\\.bpb-reveal__button)${is("aria-expanded")}`, "g"), "$1:has(:checked)")
-    .replace(/(\.bpb-reveal)\.is-open/g, "$1:has(.bpb-reveal__button :checked)")
-    .replace(
-      /(\.bpb-reveal--[a-z]+)\.is-collapsed(?::not\(\.is-short\))?/g,
-      "$1:not(:has(.bpb-reveal__button :checked))",
-    )
-    .replace(new RegExp(is("aria-expanded"), "g"), ":has(+ :popover-open)");
+  return (
+    selector
+      // A carousel's arrows and dots are the browser's own, where it has them.
+      .replace(/\.bpb-carousel__arrow--prev/g, ".bpb-carousel__viewport::scroll-button(left)")
+      .replace(/\.bpb-carousel__arrow--next/g, ".bpb-carousel__viewport::scroll-button(right)")
+      .replace(/\.bpb-carousel__arrow(?![\w-])/g, ".bpb-carousel__viewport::scroll-button(*)")
+      .replace(/\.bpb-carousel__dots/g, ".bpb-carousel__viewport::scroll-marker-group")
+      .replace(
+        /\.bpb-carousel__dot\.is-active/g,
+        ".bpb-carousel__slide::scroll-marker:target-current",
+      )
+      .replace(/\.bpb-carousel__dot(?![\w-])/g, ".bpb-carousel__slide::scroll-marker")
+      .replace(new RegExp(is("aria-selected"), "g"), ":has(:checked)")
+      .replace(new RegExp(`(__switch)${is("aria-checked")}`, "g"), "$1--on")
+      .replace(/(\.bpb-ctoggle__label)\.is-active/g, "$1:has(:checked)")
+      .replace(/(\.bpb-iacc__item)\.is-active/g, "$1:has(> .bpb-iacc__toggle > :checked)")
+      .replace(
+        /(\.bpb-iacc__item):not\(\.is-active\)/g,
+        "$1:not(:has(> .bpb-iacc__toggle > :checked))",
+      )
+      .replace(new RegExp(`(\\.bpb-reveal__button)${is("aria-expanded")}`, "g"), "$1:has(:checked)")
+      .replace(/(\.bpb-reveal)\.is-open/g, "$1:has(.bpb-reveal__button :checked)")
+      .replace(
+        /(\.bpb-reveal--[a-z]+)\.is-collapsed(?::not\(\.is-short\))?/g,
+        "$1:not(:has(.bpb-reveal__button :checked))",
+      )
+      .replace(new RegExp(is("aria-expanded"), "g"), ":has(+ :popover-open)")
+  );
 }
 
 /** A stylesheet as `query|selector{…}` lines, in order. A mask is a file here and written into the CSS there. */

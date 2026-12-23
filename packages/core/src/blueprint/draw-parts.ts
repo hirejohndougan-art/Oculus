@@ -20,7 +20,16 @@ export interface DrawnPicture {
 }
 
 /** What drawing needs to know about the site: the public site and the canvas each give their own. */
+export interface PageHeading {
+  /** Its element's. */
+  readonly id: string;
+  readonly level: number;
+  readonly words: string;
+}
+
 export interface DrawSite {
+  /** The page's headings, found when it has a table of contents. Drawing fills this in itself. */
+  readonly headings?: readonly PageHeading[];
   /** In the editor's canvas: every element is marked, and empty or hidden ones show. */
   readonly editor: boolean;
   /** A link's address, or undefined when it can't be followed (its page or record isn't public). */
@@ -83,6 +92,12 @@ export interface DrawSite {
     readonly compare: string;
     /** Where the line between two pictures is: "30% of the before image shown". */
     readonly beforeShown: (percent: string) => string;
+    readonly previous: string;
+    readonly next: string;
+    /** A dot under a carousel: "2 of 5". */
+    readonly slideOf: (number: string, total: string) => string;
+    readonly slides: string;
+    readonly contents: string;
     /** A widget's name, for one with nothing in it yet. */
     readonly widget: (name: string) => string;
   };

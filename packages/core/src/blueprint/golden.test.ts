@@ -87,6 +87,11 @@ const site: DrawSite = {
     readLess: "Read less",
     compare: "Compare before and after images",
     beforeShown: (percent) => `${percent}% of the before image shown`,
+    previous: "Previous",
+    next: "Next",
+    slideOf: (number, total) => `${number} of ${total}`,
+    slides: "Slides",
+    contents: "Table of Contents",
     widget: (n) => n,
   },
 };
@@ -138,7 +143,7 @@ describe("drawing like Blueprint (T-199e)", () => {
   });
 
   it("covers every widget with many settings", () => {
-    expect(Object.keys(golden.plain)).toHaveLength(51);
+    expect(Object.keys(golden.plain)).toHaveLength(57);
     expect(golden.cases.length).toBeGreaterThan(1000);
   });
 });

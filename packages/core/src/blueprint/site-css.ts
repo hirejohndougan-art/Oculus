@@ -136,6 +136,25 @@ const OWN_RULES = [
   `@supports (position-area:top) and (anchor-scope:all){.bpb-hotspot__spot{anchor-scope:--bpb-pin}.bpb-hotspot__pin{anchor-name:--bpb-pin}.bpb-hotspot__tip{position-anchor:--bpb-pin;inset:auto;margin:var(--bpb-tip-gap);position-area:top;position-try-fallbacks:flip-block,flip-inline,bottom,top}${["bottom", "left", "right"].map((place) => `.bpb-hotspot__spot--${place} .bpb-hotspot__tip{position-area:${place}}`).join("")}}`,
   // It draws the eye twice, then stops (WCAG 2.2.2).
   "@keyframes bpb-hotspot-pulse{0%{transform:scale(1);opacity:.55}80%,100%{transform:scale(2);opacity:0}}@media (prefers-reduced-motion:no-preference){.bpb-hotspot--pulse .bpb-hotspot__spot::before{animation-iteration-count:2}}",
+  // A carousel is a row that scrolls, one slide after another. Browsers that can draw its arrows and dots.
+  ".bpb-carousel{--bpb-dot:var(--bpb-c-inputBorder);--bpb-dot-active:var(--bpb-c-link);--bpb-arrow-bg:var(--bpb-c-page);--bpb-arrow-color:var(--bpb-c-text)}.bpb-carousel__viewport{overflow:auto hidden;touch-action:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:thin}.bpb-carousel__track{will-change:auto}.bpb-carousel__slide{scroll-snap-align:start}",
+  ".bpb-carousel__viewport:focus-visible{outline:2px solid var(--bpb-c-link);outline-offset:2px}@media (prefers-reduced-motion:no-preference){.bpb-carousel__viewport{scroll-behavior:smooth}}",
+  '@supports selector(::scroll-button(right)){.bpb-carousel--arrows>.bpb-carousel__viewport,.bpb-carousel--dots>.bpb-carousel__viewport{scrollbar-width:none}.bpb-carousel--arrows>.bpb-carousel__viewport::scroll-button(left){content:"\\2039" / attr(data-previous)}.bpb-carousel--arrows>.bpb-carousel__viewport::scroll-button(right){content:"\\203A" / attr(data-next)}.bpb-carousel__viewport::scroll-button(*){line-height:1}}',
+  '@supports selector(::scroll-marker){.bpb-carousel--dots>.bpb-carousel__viewport{scroll-marker-group:after}.bpb-carousel__viewport::scroll-marker-group{gap:14px}.bpb-carousel--dots>.bpb-carousel__viewport .bpb-carousel__slide::scroll-marker{content:"" / attr(data-name)}.bpb-carousel--dots-inside>.bpb-carousel__viewport::scroll-marker-group{position:absolute;left:0;right:0;bottom:14px;margin:0;z-index:3}}',
+  "@media print{.bpb-carousel__viewport{overflow:visible}.bpb-carousel__track{flex-wrap:wrap}}",
+  ".bpb-gallery-empty{display:none}.bpb-ic__media{background-color:var(--bpb-c-surface)}",
+  ".bpb-tc--default .bpb-tc__card{background-color:var(--bpb-c-page);color:var(--bpb-c-text);border-color:var(--bpb-c-border)}.bpb-tc{--bpb-tc-bubble:var(--bpb-c-page)}.bpb-tc__bubble{color:var(--bpb-c-text);border:1px solid var(--bpb-c-border)}.bpb-tc__job{opacity:1}.bpb-tc__mark{color:var(--bpb-c-link)}",
+  ".bpb-tc.bpb-carousel .bpb-carousel__viewport{margin:0;padding:6px 8px 14px;scroll-padding-inline:8px}@media (min-width:48rem){@supports selector(::scroll-button(right)){.bpb-tc.bpb-carousel--arrows:not(.bpb-carousel--arrows-outside)>.bpb-carousel__viewport{margin:0 44px}}}",
+  ".bpb-logos__wordmark{color:var(--bpb-c-text)}.bpb-logos__logo.bpb-logos__wordmark,.bpb-logos__name{opacity:1}.bpb-logos--grayscale .bpb-logos__item:hover .bpb-logos__wordmark{color:inherit}.bpb-logos--boxes .bpb-logos__box{background-color:var(--bpb-c-page);color:var(--bpb-c-text);border-color:var(--bpb-c-border)}",
+  "@supports not selector(::scroll-button(right)){.bpb-logos.bpb-carousel .bpb-carousel__viewport{margin:0}}",
+  ".bpb-slides{--bpb-arrow-bg:rgba(8,12,16,.6);--bpb-arrow-color:#fff;--bpb-dot:rgba(255,255,255,.75);--bpb-dot-active:#fff}.bpb-slides:not(.bpb-carousel--dots-inside){--bpb-dot:var(--bpb-c-inputBorder);--bpb-dot-active:var(--bpb-c-link)}.bpb .bpb-slides__title{color:inherit}.bpb-slides__desc{opacity:1}.bpb-slides__slide--image .bpb-slides__overlay{background-color:rgba(0,0,0,.5)}.bpb-carousel--dots-inside .bpb-slides__inner{padding-bottom:72px}",
+  // The shape of each picture in a row that fills its width, by tenths.
+  ...Array.from(
+    { length: 49 },
+    (_, i) => `.bpb-r--${String(i + 2)}{--bpb-r:${String((i + 2) / 10)}}`,
+  ),
+  ".bpb-toc{background-color:var(--bpb-c-page);color:var(--bpb-c-text);border-color:var(--bpb-c-border);--bpb-toc-marker:var(--bpb-c-muted);--bpb-toc-active:var(--bpb-c-link)}.bpb-toc__header{border-color:var(--bpb-c-border);list-style:none}.bpb-toc__header::-webkit-details-marker{display:none}summary.bpb-toc__header{cursor:pointer}.bpb-toc__header:focus-visible{outline:2px solid var(--bpb-c-link);outline-offset:-2px}",
+  ".bpb .bpb-toc__link{color:var(--bpb-c-text)}.bpb .bpb-toc__link:hover{color:var(--bpb-c-text);background-color:var(--bpb-c-surface);text-decoration:underline}.bpb .bpb-toc__toggle{color:inherit}details:not([open])>.bpb-toc__header .bpb-toc__toggle svg{transform:rotate(-90deg)}",
   // A share of a whole, by hundredths, and a table's columns: the pages take no inline style.
   ...Array.from({ length: 101 }, (_, i) => `.bpb-p--${String(i)}{--bpb-p:${String(i)}}`),
   ".bpb-review__score{--bpb-review-p:var(--bpb-p)}.bpb-review__bar-fill,.bpb-review__stars-on{width:calc(var(--bpb-p)*1%)}",

@@ -128,6 +128,11 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       readLess: t("builder.bp.read_less"),
       compare: t("builder.bp.compare"),
       beforeShown: (percent) => t("builder.bp.before_shown", { percent }),
+      previous: t("builder.bp.previous"),
+      next: t("builder.bp.next"),
+      slides: t("builder.bp.slides"),
+      contents: t("builder.bp.contents"),
+      slideOf: (number, total) => t("builder.bp.slide_of", { number, total }),
       widget: (name) => name,
     },
   });

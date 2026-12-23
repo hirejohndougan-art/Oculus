@@ -110,7 +110,7 @@ function boxHtml(
 }
 
 /** Stars out of five. How many are filled is a class: the pages take no inline style. */
-function starsHtml(rating: number, site: DrawSite): string {
+export function starsHtml(rating: number, site: DrawSite): string {
   const given = Math.min(5, Math.max(0, rating));
   const row = iconSvg("star", "bpb-icon bpb-stars__star").repeat(5);
   const share = Math.round(given * 2) * 10;

@@ -59,6 +59,11 @@ const site: DrawSite = {
     readLess: "Read less",
     compare: "Compare before and after images",
     beforeShown: (percent) => `${percent}% of the before image shown`,
+    previous: "Previous",
+    next: "Next",
+    slideOf: (number, total) => `${number} of ${total}`,
+    slides: "Slides",
+    contents: "Table of Contents",
     widget: (name) => name,
   },
 };

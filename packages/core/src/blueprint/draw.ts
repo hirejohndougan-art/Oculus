@@ -11,6 +11,7 @@ import { CHOSEN_DRAWS } from "./draw-chosen.js";
 import { CONTENT_DRAWS } from "./draw-content.js";
 import { PROMOTION_DRAWS } from "./draw-promotion.js";
 import { PRESSED_DRAWS } from "./draw-pressed.js";
+import { SCROLL_DRAWS, headingId, pageHeadings } from "./draw-scroll.js";
 import { STILL_DRAWS } from "./draw-still.js";
 import { TABLE_DRAWS } from "./draw-tables.js";
 import {
@@ -171,15 +172,20 @@ const DRAWS: Readonly<Record<string, Draw>> = {
   ...STILL_DRAWS,
   ...PRESSED_DRAWS,
   ...CHOSEN_DRAWS,
+  ...SCROLL_DRAWS,
 
-  heading(s, site) {
+  heading(s, site, element) {
     const title = text(s.title);
     if (!title.trim()) return "";
     const tag = oneOf(s.tag, ["h2", "h3", "h4", "h5", "h6", "div", "span", "p"], "h2");
     const fill = s.gradient_text as Settings | undefined;
     const filledIn = fill && (fill.type === "gradient" || fill.image);
     const words = escapeText(title).replace(/\n/g, "<br>");
-    return `<${tag} class="bpb-heading${filledIn ? " bpb-heading--fill" : ""}">${linked(words, s.link, site)}</${tag}>`;
+    // A table of contents on the page links to it.
+    const id = site.headings?.some((h) => h.id === element.id)
+      ? ` id="${headingId(element.id)}"`
+      : "";
+    return `<${tag}${id} class="bpb-heading${filledIn ? " bpb-heading--fill" : ""}">${linked(words, s.link, site)}</${tag}>`;
   },
 
   "text-editor"(s, site) {
@@ -339,5 +345,6 @@ const DRAWS: Readonly<Record<string, Draw>> = {
 
 /** These elements' markup, in order. */
 export function drawBlueprint(elements: readonly PageElement[], site: DrawSite): string {
-  return elements.map((element) => drawElement(element, site)).join("");
+  const known = site.headings ? site : { ...site, headings: pageHeadings(elements) };
+  return elements.map((element) => drawElement(element, known)).join("");
 }

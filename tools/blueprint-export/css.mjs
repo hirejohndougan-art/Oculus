@@ -61,6 +61,13 @@ const FILES = [
   "widgets/image-accordion",
   "widgets/before-after",
   "widgets/hotspot",
+  "widgets/gallery",
+  "widgets/carousel",
+  "widgets/image-carousel",
+  "widgets/testimonial-carousel",
+  "widgets/logo-carousel",
+  "widgets/slides",
+  "widgets/table-of-contents",
 ];
 
 /** The classes the drawing files can write: whole, or the start of a family. */
@@ -73,6 +80,7 @@ const drawn = [
   "draw-still.ts",
   "draw-pressed.ts",
   "draw-chosen.ts",
+  "draw-scroll.ts",
 ]
   .map((f) => readFileSync(join(target, f), "utf8"))
   .join("\n");
@@ -105,7 +113,7 @@ const kept = (name) => {
 const wanted = (selector) => {
   // Oculus puts what a tooltip says beside it in its own way (site-css.ts).
   if (
-    /bpb-tooltip--(top|bottom|left|right|arrow)|\.is-stacked|bpb-hotspot__(spot--|tip::)|mobile-list .bpb-hotspot__tip/.test(
+    /bpb-tooltip--(top|bottom|left|right|arrow)|\.is-stacked|bpb-hotspot__(spot--|tip::)|mobile-list .bpb-hotspot__tip|__arrow[^,]* svg|is-in-view/.test(
       selector,
     )
   )

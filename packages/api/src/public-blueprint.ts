@@ -141,6 +141,11 @@ export function blueprintHtml(
       readLess: pt(look.language, "public.blueprint.read_less"),
       compare: pt(look.language, "public.blueprint.compare"),
       beforeShown: (percent) => pt(look.language, "public.blueprint.before_shown", { percent }),
+      previous: pt(look.language, "public.blueprint.previous"),
+      next: pt(look.language, "public.blueprint.next"),
+      slides: pt(look.language, "public.blueprint.slides"),
+      contents: pt(look.language, "public.blueprint.contents"),
+      slideOf: (number, total) => pt(look.language, "public.blueprint.slide_of", { number, total }),
       widget: () => "",
     },
   });

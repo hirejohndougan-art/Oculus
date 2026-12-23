@@ -89,6 +89,14 @@ export function wrapperOf(id: string): string {
   return `.bpb .bpb-el-${id}`;
 }
 
+/** Slides shown at once on computers, tablets and phones. */
+const SLIDES_SHOWN: Readonly<Record<string, readonly number[]>> = {
+  "image-carousel": [3, 2, 1],
+  "testimonial-carousel": [3, 2, 1],
+  "logo-carousel": [5, 3, 2],
+  slides: [1, 1, 1],
+};
+
 class Sheet {
   private readonly rules: Rules = new Map();
 
@@ -333,6 +341,26 @@ class Sheet {
   }
 
   /** What settings alone can't say. */
+  /** How many of a carousel's slides show at once on each device, unless other numbers were chosen. */
+  private carousel(widget: string, s: Settings, wrapper: string): void {
+    if (widget === "logo-carousel" && s.layout !== "carousel") {
+      const columns = isNum(s.columns) ? Math.max(1, Math.trunc(s.columns)) : 6;
+      const root = `${wrapper} .bpb-logos`;
+      if (!isNum(s.columns_tablet) && columns > 4) this.add("tablet", root, "--bpb-logos-cols: 4;");
+      if (!isNum(s.columns_mobile) && !isNum(s.columns_tablet) && columns > 2)
+        this.add("mobile", root, "--bpb-logos-cols: 2;");
+      return;
+    }
+    const usual = Object.hasOwn(SLIDES_SHOWN, widget) ? SLIDES_SHOWN[widget] : undefined;
+    if (!usual) return;
+    let shown = 100;
+    ["desktop" as const, "tablet" as const, "mobile" as const].forEach((device, i) => {
+      const own = s[i === 0 ? "slides_per_view" : `slides_per_view_${device}`];
+      shown = isNum(own) ? Math.max(1, Math.trunc(own)) : Math.min(shown, usual[i] ?? 1);
+      this.add(device, `${wrapper} .bpb-carousel`, `--bpb-per-view: ${String(shown)};`);
+    });
+  }
+
   private extra(element: PageElement, s: Settings, wrapper: string): void {
     if (element.elType === "section" && text(s.sticky)) {
       const side = s.sticky === "bottom" ? "bottom" : "top";
@@ -463,6 +491,7 @@ class Sheet {
           );
       }
     }
+    if (element.elType === "widget") this.carousel(element.widgetType, s, wrapper);
     if (element.elType === "widget" && element.widgetType === "stats-grid") {
       // Two columns on tablets and phones unless another number was chosen.
       const columns = isNum(s.columns) ? Math.max(1, Math.trunc(s.columns)) : 4;

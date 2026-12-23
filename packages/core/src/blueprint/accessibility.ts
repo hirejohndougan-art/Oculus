@@ -154,7 +154,7 @@ interface Words {
   readonly type?: string;
   /** Their size, against the text's (up to 5) or in pixels. */
   readonly size: number;
-  readonly bold?: true;
+  readonly bold?: true | undefined;
   /** The setting for the tag they are drawn in, with the usual one: a heading takes headings' colour. */
   readonly tag?: readonly [string, string];
   /** The theme's colour they always have, whatever is round them. */
@@ -214,6 +214,14 @@ const MESSAGES: Readonly<Record<string, readonly [accent: string, back: string]>
   warning: ["#a15c00", "#fdf6e7"],
   danger: ["#b32d2e", "#fcefef"],
 };
+/** Pictures' captions, unless they stand on the pictures. */
+const CAPTIONS: readonly Words[] = [
+  line("captions", "caption", 14, {
+    said: "gallery",
+    on: ["caption_bg", ""],
+    when: (s) => s.caption === "caption" && s.caption_position === "below",
+  }),
+];
 /** Questions and answers that open. */
 const QUESTIONS: readonly Words[] = [
   line("titles", "title", 1, {
@@ -956,6 +964,93 @@ const WORDS: Readonly<
           when: (s) => s.mobile === "list",
         }),
       ),
+    ],
+  },
+  gallery: { faces: [], words: CAPTIONS },
+  "image-carousel": { faces: [], words: CAPTIONS },
+  "testimonial-carousel": {
+    faces: ["card_bg"],
+    pointed: "card_bg_hover",
+    panel: (s) => (s.skin === "bubble" ? undefined : ["page", "text"]),
+    words: [
+      line("quotes", "quote", 17, {
+        said: "items",
+        hover: "quote_color_hover",
+        when: (s) => s.skin !== "bubble",
+      }),
+      line("quotes", "quote", 17, {
+        said: "items",
+        always: "text",
+        on: ["bubble_color", "page"],
+        when: (s) => s.skin === "bubble",
+      }),
+      line("names", "name", 16, { said: "items", bold: true, hover: "name_color_hover" }),
+      line("titles or companies", "job", 14, { said: "items" }),
+      line("initials", "initials", 18, {
+        said: "items",
+        bold: true,
+        always: "onAccent",
+        on: ["initials_bg", "accent"],
+        when: (s) => s.show_initials === "yes",
+      }),
+    ],
+  },
+  "logo-carousel": {
+    faces: [],
+    words: [
+      line("names", "name", 13, { said: "logos", when: (s) => s.show_names === "yes" }),
+      line("names shown as logos", "wordmark", 20, {
+        said: "logos",
+        bold: true,
+        always: "text",
+        on: ["box_bg", "page"],
+        when: (s) => s.boxes === "yes",
+      }),
+      line("names shown as logos", "wordmark", 20, {
+        said: "logos",
+        bold: true,
+        always: "text",
+        when: (s) => s.boxes !== "yes",
+      }),
+    ],
+  },
+  slides: {
+    faces: [],
+    words: [
+      ...(["title", "desc"] as const).map((part) =>
+        line(part === "title" ? "titles" : "descriptions", part, part === "title" ? 28 : 16, {
+          said: "slides",
+          bold: part === "title" ? true : undefined,
+          always: "#ffffff",
+          on: ["content_bg", "#1f4d3f"],
+          each: ["slides", "text_color", "bg_color"],
+        }),
+      ),
+      { ...BUTTON, said: "slides", always: "#1d2127", on: ["btn_bg", "#ffffff"] },
+    ],
+  },
+  "table-of-contents": {
+    faces: ["box_bg"],
+    panel: () => ["page", "text"],
+    words: [
+      line("title", "title", 17, { bold: true, on: ["header_bg", ""] }),
+      line("links", "link", 15, {
+        said: "marker",
+        type: "list_typography",
+        hover: "link_color_hover",
+      }),
+      line("links when pointed at", "link", 15, {
+        said: "marker",
+        type: "list_typography",
+        color: "link_color_hover",
+        also: "link_color",
+        on: ["link_bg_hover", "surface"],
+      }),
+      line("numbers", "marker", 13, {
+        said: "marker",
+        always: "muted",
+        when: (s) => s.marker === "numbers",
+      }),
     ],
   },
   "hover-card": { faces: [], panel: () => "picture", words: [] },
