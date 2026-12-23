@@ -440,7 +440,7 @@ describe("the writer role", () => {
     }
   });
 
-  it("refuses a role that is (or may become) an owner, can create roles, or lacks any grant", async () => {
+  it("refuses a role that is (or may become) an owner, or can create roles", async () => {
     await ready();
     const [, , , ownerMember = "", databaseOwner = "", creator = ""] = s.roles;
     const [ownerRow] = await s.owner.rows<{ name: string }>(sql`SELECT current_user AS name`);
@@ -500,30 +500,40 @@ describe("the writer role", () => {
       await setOwner(ownerRole);
     }
     expect(await problems(databaseOwner)).toEqual([]);
-    // Each grant missing in turn.
-    const writerRole = s.roles[0] ?? "";
-    for (const [table, privileges] of Object.entries(WRITER_PRIVILEGES)) {
-      for (const privilege of [...privileges, "SELECT"]) {
-        const statement = (verb: string) =>
-          `${verb} ${privilege} ON public.${table} ${verb === "GRANT" ? "TO" : "FROM"} %I`;
-        await s.owner.transaction((q) => withRole(q, statement("REVOKE"), writerRole));
-        try {
-          expect({
-            table,
-            privilege,
-            codes: (await service.checkConnection()).map((p) => p.code),
-          }).toEqual({
-            table,
-            privilege,
-            codes: ["missing_privilege"],
-          });
-        } finally {
-          await s.owner.transaction((q) => withRole(q, statement("GRANT"), writerRole));
+  });
+
+  // Each grant missing in turn: every table, in four parts, since one test of
+  // them all outgrew its time limit as tables were added.
+  it.each([0, 1, 2, 3])(
+    "refuses a role that lacks any one grant (part %i of 0 to 3)",
+    async (part) => {
+      await ready();
+      const writerRole = s.roles[0] ?? "";
+      const tables = Object.entries(WRITER_PRIVILEGES).filter((_, n) => n % 4 === part);
+      expect(tables.length).toBeGreaterThan(0);
+      for (const [table, privileges] of tables) {
+        for (const privilege of [...privileges, "SELECT"]) {
+          const statement = (verb: string) =>
+            `${verb} ${privilege} ON public.${table} ${verb === "GRANT" ? "TO" : "FROM"} %I`;
+          await s.owner.transaction((q) => withRole(q, statement("REVOKE"), writerRole));
+          try {
+            expect({
+              table,
+              privilege,
+              codes: (await service.checkConnection()).map((p) => p.code),
+            }).toEqual({
+              table,
+              privilege,
+              codes: ["missing_privilege"],
+            });
+          } finally {
+            await s.owner.transaction((q) => withRole(q, statement("GRANT"), writerRole));
+          }
         }
       }
-    }
-    expect(await service.checkConnection()).toEqual([]);
-  });
+      expect(await service.checkConnection()).toEqual([]);
+    },
+  );
 
   it("refuses a login that can defeat the triggers some other way", async () => {
     await ready();
