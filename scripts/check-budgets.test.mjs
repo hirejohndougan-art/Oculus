@@ -1,9 +1,15 @@
 // The shared-hosting budgets (S-188b): a made-up build in a temporary folder.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { adminFirstLoad, checkBudgets, startupGraph } from "./check-budgets.mjs";
+import {
+  BUDGETS,
+  adminFirstLoad,
+  checkBudgets,
+  checkLoad,
+  startupGraph,
+} from "./check-budgets.mjs";
 
 let root;
 function file(path, text) {
@@ -23,6 +29,7 @@ function build({ js = "x", icons = "y", deedAtStart = false } = {}) {
       ? 'export {\n  blankDeedPdf,\n} from "./deed-pdf.js";\n'
       : 'export async function blankDeedPdf() { return (await import("./deed-pdf.js")).blankDeedPdf(); }\n',
   );
+  file("packages/api/dist/cgi.bundle.js", "export const all = 1;\n");
   file(
     "packages/service/dist/deed-pdf.js",
     'import {\n  PDFDocument,\n  rgb,\n} from "pdf-lib";\nimport fontkit from "@pdf-lib/fontkit";\n',
@@ -33,6 +40,8 @@ const budgets = {
   adminCssGzipBytes: 1024,
   adminIconsGzipBytes: 1024,
   startupModules: 10,
+  bundleBytes: 1024,
+  loadYardsticks: 2,
 };
 const bulky = Array.from({ length: 4000 }, (_, i) => `v${String(i * 7919)}`).join(";");
 
@@ -90,6 +99,54 @@ describe("the shared-hosting budgets (S-188b)", () => {
     rmSync(root, { recursive: true, force: true });
     build({ js: bulky });
     expect(checkBudgets(root, budgets).problems.join("\n")).not.toContain("icons' drawings");
+  });
+
+  it("holds each one-file bundle to its size, the always-running app's too (S-550)", () => {
+    build();
+    expect(checkBudgets(root, budgets).facts.join("\n")).toContain("cgi.bundle.js: 0.0 MB");
+    file("packages/api/dist/cgi.bundle.js", bulky);
+    expect(checkBudgets(root, budgets).problems.join("\n")).toContain(
+      "cgi.bundle.js is 0.0 MB, over",
+    );
+    file("packages/api/dist/cgi.bundle.js", "1");
+    file("packages/api/dist/always-on.js", 'import "node:fs";\n');
+    file("packages/api/dist/always-on.bundle.js", bulky);
+    expect(checkBudgets(root, budgets).problems.join("\n")).toContain("always-on.bundle.js is");
+  });
+
+  it("fails a build with no bundle, or one older than the server's files: hosts wouldn't run it (S-550)", () => {
+    build();
+    const bundle = join(root, "packages/api/dist/cgi.bundle.js");
+    utimesSync(bundle, new Date(0), new Date(0));
+    expect(checkBudgets(root, budgets).problems.join("\n")).toContain(
+      "missing or older than cgi.js",
+    );
+    rmSync(bundle);
+    expect(checkBudgets(root, budgets).problems.join("\n")).toContain(
+      "missing or older than cgi.js",
+    );
+  });
+
+  it("holds the bundle's load time to its budget in yardsticks, not milliseconds (S-550)", () => {
+    build();
+    const asked = [];
+    const answer = (ok) => (path, budget) => {
+      asked.push([path, budget]);
+      return { ok, ms: 900, yardstickMs: 600, ratio: 1.5 };
+    };
+    const good = checkLoad(root, budgets, answer(true));
+    expect(good.problems).toEqual([]);
+    expect(good.facts[0]).toContain("900 ms on this machine, 1.50 times the yardstick's 600 ms");
+    expect(checkLoad(root, budgets, answer(false)).problems[0]).toContain(
+      "takes too long to start",
+    );
+    expect(asked[0]).toEqual([join(root, "packages/api/dist/cgi.bundle.js"), 2]);
+  });
+
+  it("keeps the module count a budget while the unbundled files are the fallback (S-550)", () => {
+    expect(BUDGETS.startupModules).toBeLessThanOrEqual(340);
+    expect(BUDGETS.bundleBytes).toBeLessThanOrEqual(18 * 1024 * 1024);
+    expect(BUDGETS.loadYardsticks).toBeLessThanOrEqual(1.7);
   });
 
   it("says when the server isn't built", () => {
