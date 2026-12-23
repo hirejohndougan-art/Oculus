@@ -219,6 +219,8 @@ export const ES: MessageCatalog = Object.freeze({
   "public.voices.by.family": "De la familia: {who}",
   "public.voices.by.person": "De {who}",
   "public.voices.author": "Escrito por {who}",
+  "public.voices.members_only":
+    "Se le muestra como miembro de un grupo. Los demás visitantes no pueden ver esta descripción.",
   "public.voices.dates": "Fechas",
   "public.voices.names": "Nombres",
   "public.voices.form.heading": "Describa este objeto con sus propias palabras",

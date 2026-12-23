@@ -462,6 +462,11 @@ export function hashVisitorSession(token: string): string {
   return createHash("sha256").update(`visitor-session:${token}`).digest("hex");
 }
 
+/** The same for whatever a cookie holds: `undefined` for anything that isn't a token. */
+export function visitorSessionHash(token: string | undefined): string | undefined {
+  return token !== undefined && VISITOR_TOKEN.test(token) ? hashVisitorSession(token) : undefined;
+}
+
 /**
  * Runs `work` with its reads through a `visitorReads` pool made as the
  * visitor signed in with this token (their cookie's), or, for `undefined`
@@ -471,9 +476,7 @@ export function hashVisitorSession(token: string): string {
  * file) is read inside `asAnyone`.
  */
 export function asVisitor<T>(token: string | undefined, work: () => T): T {
-  const hash =
-    token !== undefined && VISITOR_TOKEN.test(token) ? hashVisitorSession(token) : undefined;
-  return readingVisitor.run(hash, work);
+  return readingVisitor.run(visitorSessionHash(token), work);
 }
 
 /** Runs `work` with its reads made as someone not signed in, whoever is asking. */

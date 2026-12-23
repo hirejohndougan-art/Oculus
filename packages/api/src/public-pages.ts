@@ -3846,6 +3846,11 @@ export function communityRecordsHtml(
             <strong>${pt(lang, `public.voices.by.${v.voice}`, { who: v.credit })}</strong
             >${v.author === "" || v.author === v.credit ? "" : html`<br />${pt(lang, "public.voices.author", { who: v.author })}`}
           </p>
+          ${
+            v.membersOnly === true
+              ? html`<p class="muted">${pt(lang, "public.voices.members_only")}</p>`
+              : ""
+          }
           <div lang="${own}">
             ${v.description
               .split(/\n{2,}/)
@@ -9809,19 +9814,27 @@ export function publicPages(options: PublicPageOptions): {
           // The items a community's own description finds (T-174, D-661): read
           // now, never kept, and part of the key of every answer that is
           // kept, so one withdrawn or hidden leaves the counts at once too.
-          const describedWith = async (s: SearchState): Promise<readonly string[]> =>
+          // A signed-in visitor's groups find by what they may read (S-658):
+          // only this read is made as them, so what is kept by their list
+          // answers nobody whose own list differs.
+          const visitorSession = request.cookies[OCULUS_COOKIES.visitorSession];
+          const describedFor = async (
+            s: SearchState,
+            as: string | undefined,
+          ): Promise<readonly string[]> =>
             s.part === undefined
-              ? recordsDescribedWith(
-                  listDb,
-                  site.organizationId,
-                  site.siteId,
-                  searchWordsOf(s),
-                  timeLimit,
-                )
+              ? recordsDescribedWith(listDb, site.organizationId, site.siteId, searchWordsOf(s), {
+                  ...timeLimit,
+                  ...(as === undefined ? {} : { visitorSession: as }),
+                })
               : [];
+          const describedWith = (s: SearchState) => describedFor(s, visitorSession);
           if (!slots.take()) throw new Refusal(503, "busy");
           const entries: ResultEntry[] = [];
           let described: readonly string[];
+          // Whether some were found only by what this visitor's groups may
+          // read: such a search isn't counted (D-658).
+          let membersOnly = false;
           let more: boolean;
           let total: number | undefined;
           let facets: SearchFacets | undefined;
@@ -9829,6 +9842,10 @@ export function publicPages(options: PublicPageOptions): {
             // IDs only from the index, a page and one more; each then read
             // as its own page reads it.
             described = await describedWith(state);
+            if (visitorSession !== undefined && described.length > 0) {
+              const anyones = new Set(await describedFor(state, undefined));
+              membersOnly = described.some((id) => !anyones.has(id));
+            }
             const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, words, {
               described,
               limit: RESULTS_PAGE_SIZE + 1,
@@ -9970,7 +9987,7 @@ export function publicPages(options: PublicPageOptions): {
           }
           sortFields ??= await readSortFields();
           // A search's first page counted (T-151), never who searched.
-          if (state.page === 1) {
+          if (state.page === 1 && !membersOnly) {
             options.usage?.count(
               request,
               {

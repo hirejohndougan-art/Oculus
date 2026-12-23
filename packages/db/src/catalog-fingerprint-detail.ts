@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0675_visitor_lists.sql";
+export const CATALOG_DETAIL_MIGRATION = "0810_community_records_for_members.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -1237,7 +1237,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     community_invitations_check: "020ebcfc66aad26a",
     community_record_events_append_only: "56ff3ad1ede4b5d0",
     community_record_events_check_new: "f0e790060295d876",
-    community_record_shown: "711ecd59c889a705",
+    community_record_shown: "fe96e54c6ad4ab10",
     community_records_check: "6ac5c9008faf045a",
     condition_checks_guard: "cac13267c6a24df7",
     conservation_treatments_guard: "1e412b3bf90f1f59",
@@ -1362,7 +1362,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges_guard: "3ab2e5b449daaf64",
     policy_reminders_stamp: "46250cf9313dc101",
     preservation_copies_check: "cad1a4c77db17a8a",
-    public_community_records: "ea129545655920c3",
+    public_community_records: "dd6d702049f89cf2",
     public_dublin_core_mapping: "6534d625577f34f3",
     public_hidden_asset_for: "8007419bfec2ac8d",
     public_hidden_assets_for: "cb99ae5c9eddc749",

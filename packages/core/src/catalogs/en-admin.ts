@@ -3833,6 +3833,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "public.voices.by.family": "From the family: {who}",
   "public.voices.by.person": "From {who}",
   "public.voices.author": "Written by {who}",
+  "public.voices.members_only":
+    "Shown to you as a member of a group. Other visitors can't see this description.",
   "public.voices.dates": "Dates",
   "public.voices.names": "Names",
   "public.voices.form.heading": "Describe this item in your own words",
@@ -4456,7 +4458,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "voices.contact": "Contact, for staff only: {email}",
   "voices.under": "Under the cultural protocol “{name}” ({access}).",
   "voices.not_shown":
-    "Published, but its cultural protocol keeps it from the public now. Nothing on the site says it is here.",
+    "Published, but its cultural protocol keeps it from the public now. Only signed-in members the protocol allows see it, in its time of year; nothing tells anyone else it is here.",
   "voices.protocol": "Cultural protocol for “{title}”",
   "voices.protocol.none": "None: anyone may see it once published",
   "voices.field.voice": "Whose description it is",

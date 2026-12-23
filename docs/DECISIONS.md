@@ -6331,6 +6331,12 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **The transfer** makes an exit (T-168) of the new reason `repatriation` in the same save; it also takes `donors.edit`. Such an exit is seen only with `nagpra.view` and changed only with `nagpra.edit`, its request's own facts never on the exits screen.
 - **Left out:** 10.10(k)'s transfer or reinterment without affiliation, and government closures (10.1(f)(1)), which staff explain in the late reason.
 
+## D-800 — A community record's own protocol lets signed-in members through, on the item page and in the site's search (S-658; 2026-12-23, chat L14; builds on D-658 and D-661)
+
+- **What:** migration 0810 makes `community_record_shown` ask 0660's `visitor_sees_protocol`, so one rule decides every read. The item page already reads as the visitor; in `/search` only the read that finds items by a description's words does (`recordsDescribedWith`), so records, counts and facets stay the public index's.
+- **Never kept for others:** kept counts and facets are keyed by the IDs found, which differ between a member and anyone else. A search only a member's groups answer isn't counted (D-658).
+- **Left as anyone's:** embed pages (framed by other websites), the portal, exports of the item, IIIF and OAI-PMH. *Rejected:* the whole search read as the visitor (its kept answers would then be theirs).
+
 ## D-661 — Community records: other people's descriptions beside a record's own, each with its own review and protocol, never part of its output (T-174; 2026-12-22, T-174 chat)
 
 - **What:** `community_records` (migration 0665) is a table of its own, not records or fields: nothing of it reaches the record's fields, Dublin Core, JSON-LD, OAI-PMH, EAD or MODS. The public item page and its JSON (`communityRecords`) show them beside the record, credited; a record shared to another organization's site doesn't carry them.
