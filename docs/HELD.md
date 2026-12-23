@@ -34,6 +34,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-614 · NAGPRA consent asked for in requests for copies and the use-of-collections log · autopilot/S-614 · e86d54bcb · built on autopilot/S-630 (no migration, D-713) · tests passed 68
 - S-484 · look a book up at the Library of Congress as well as Open Library · autopilot/S-484 · 71e6a6cac · built on main 9cf0a7732 (no migration, D-714) · tests passed 64
 - S-554 · moving a PastPerfect 5 database in: check first, people and records, then the registers, with an undo · autopilot/S-554 · 907670f64 · built on main 13252c26e (migration 0730, D-720; run npm run db:fingerprints after merging) · tests passed 386
+- S-619 · a button to read the text of every page image and PDF not read yet, with counts, time and why some stopped · autopilot/S-619 · a777a0d18 · built on main 9124588d3 (migration 0731, D-721; run npm run db:fingerprints after merging) · tests passed 636
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
