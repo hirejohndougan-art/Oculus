@@ -134,10 +134,14 @@ export function requestSummary(answers: RequestAnswers): string {
     .map((p) => (typeof p === "string" ? p.trim() : ""))
     .filter((p) => p !== "");
   const text = parts.join("\n\n");
-  const chars = [...text];
-  return chars.length <= MAX_USE_SUMMARY
-    ? text
-    : `${chars.slice(0, MAX_USE_SUMMARY - 1).join("")}…`;
+  if (text.length <= MAX_USE_SUMMARY) return text;
+  // Cut whole characters, so core's length check (UTF-16) passes with room for "…".
+  let out = "";
+  for (const c of text) {
+    if (out.length + c.length > MAX_USE_SUMMARY - 1) break;
+    out += c;
+  }
+  return `${out}…`;
 }
 
 export interface CalendarDay {

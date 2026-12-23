@@ -96,7 +96,11 @@ describe("collection use", () => {
     ).toBe("Invented mill\n\nThe 1910 wages book.");
     expect(requestSummary({})).toBe("");
     const long = requestSummary({ topic: "a".repeat(MAX_USE_SUMMARY + 10) });
-    expect([...long]).toHaveLength(MAX_USE_SUMMARY);
+    expect(long).toHaveLength(MAX_USE_SUMMARY);
+    // A character outside the BMP is never cut in half.
+    const emoji = requestSummary({ topic: "\u{1F4DC}".repeat(MAX_USE_SUMMARY) });
+    expect(emoji.length).toBeLessThanOrEqual(MAX_USE_SUMMARY);
+    expect(() => encodeURIComponent(emoji)).not.toThrow();
     expect(long.endsWith("…")).toBe(true);
   });
 });

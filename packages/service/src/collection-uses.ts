@@ -237,7 +237,7 @@ export function collectionUseOperations(run: SiteRunner): CollectionUseOperation
     if (place === undefined || !kinds(place.kind)) return false;
     const refused = await checker.onRecord(
       {
-        kind: place.kind as never,
+        kind: place.kind,
         id,
         parentId: place.parentId,
         represents: place.represents,

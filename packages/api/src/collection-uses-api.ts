@@ -21,8 +21,8 @@
  *   kind (uses, people, different objects) for grant reports, as JSON
  *   `{ counts }` or a CSV download.
  *
- * Uses are never deleted (cancel one instead). A missing use or request, or
- * one out of sight, answers 404. STAFF ONLY. Every value in a reply is data:
+ * Uses are never deleted (cancel one instead). A missing use, request or
+ * site, or one out of sight, answers 404. STAFF ONLY. Every value in a reply is data:
  * nothing here is rendered as markup.
  */
 import { reportCsvCell } from "@oculus/core";
@@ -55,11 +55,18 @@ export const KIND_WORDS: Readonly<Record<string, string>> = Object.freeze({
   "reproduction-request": "Reproduction request",
 });
 
-type Failed = { readonly ok: false; readonly issues: readonly { code: string }[] };
+interface Failed {
+  readonly ok: false;
+  readonly issues: readonly { code: string }[];
+}
 
-/** A missing or unseen use or request answers 404; a request already booked 409. */
+/** A missing or unseen use, request or site answers 404; a request already booked 409. */
 function missing(result: Failed, reply: OculusReply): unknown {
-  if (result.issues.some((i) => i.code === "unknown_use" || i.code === "unknown_request")) {
+  if (
+    result.issues.some(
+      (i) => i.code === "unknown_use" || i.code === "unknown_request" || i.code === "unknown_site",
+    )
+  ) {
     throw new Refusal(404, "not_found");
   }
   if (result.issues.some((i) => i.code === "already_booked")) {
@@ -93,7 +100,7 @@ export function collectionUseApiRoutes(shared: Shared): OculusRoute[] {
           query[key] = value;
         }
         const result = await service.listCollectionUses(context, query);
-        if (!result.ok) return refused(result, reply, log);
+        if (!result.ok) return missing(result, reply) ?? refused(result, reply, log);
         return result.value;
       }),
     },
@@ -106,7 +113,7 @@ export function collectionUseApiRoutes(shared: Shared): OculusRoute[] {
           throw new Refusal(400, "invalid_format");
         }
         const result = await service.collectionUseCounts(context);
-        if (!result.ok) return refused(result, reply, log);
+        if (!result.ok) return missing(result, reply) ?? refused(result, reply, log);
         if (format === "csv") {
           const lines = [COUNT_COLUMNS.map((c) => reportCsvCell(c)).join(",")];
           for (const row of result.value) {
