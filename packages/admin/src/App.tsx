@@ -115,6 +115,9 @@ import { NagpraSettingsLazy } from "./settings/NagpraSettingsLazy";
 import { ProfilesLazy } from "./settings/ProfilesLazy";
 import { SiteSetupForSiteLazy, SiteSetupLazy } from "./settings/SiteSetupLazy";
 import { SignIn } from "./screens/SignIn";
+// These read a one-time code out of the address and take it away at once.
+import { AcceptInvitation } from "./screens/AcceptInvitation";
+import { ResetComplete } from "./screens/ResetComplete";
 
 // Each screen is fetched when its route is first opened (S-552). A new route's
 // screen goes here too, never in the imports above: routes.test.ts checks.
@@ -278,12 +281,6 @@ const RecordTypeList = lazyScreen(() =>
 );
 const RecordTypeScreen = lazyScreen(() =>
   import("./settings/RecordTypes").then((m) => m.RecordTypeScreen),
-);
-const AcceptInvitation = lazyScreen(() =>
-  import("./screens/AcceptInvitation").then((m) => m.AcceptInvitation),
-);
-const ResetComplete = lazyScreen(() =>
-  import("./screens/ResetComplete").then((m) => m.ResetComplete),
 );
 const ResetRequest = lazyScreen(() => import("./screens/ResetRequest").then((m) => m.ResetRequest));
 const SetUp = lazyScreen(() => import("./screens/SetUp").then((m) => m.SetUp));

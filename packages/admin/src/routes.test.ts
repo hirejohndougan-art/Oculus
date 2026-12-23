@@ -20,7 +20,9 @@ const FIRST_LOAD = [
   "frame/NotFound",
   "frame/SiteHome",
   "records/ItemList",
+  "screens/AcceptInvitation",
   "screens/Code",
+  "screens/ResetComplete",
   "screens/SignIn",
 ];
 const ROUTE_FILES = ["App.tsx", "frame/SiteHome.tsx"];
