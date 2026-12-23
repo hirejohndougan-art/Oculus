@@ -1258,10 +1258,12 @@ export {
   tellSubmitter,
   tellTextRead,
   unreadTexts,
+  waitingReportReplies,
   type NotificationEventInput,
   type NotificationPerson,
   type SiteWaiting,
   type StoredNotificationEvent,
+  type WaitingReportReplies,
 } from "./notifications.js";
 // Stored files' technical metadata (S-591, D-771; migration 0853).
 export {

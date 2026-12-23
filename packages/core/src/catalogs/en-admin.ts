@@ -7878,7 +7878,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, one {# community record is} other {# community records are}} waiting for review",
   "notifications.kind.deeds_to_check":
     "{count, plural, one {# signed deed form is} other {# signed deed forms are}} waiting to be checked",
+  "notifications.kind.copy_requests":
+    "{count, plural, one {# request for copies is} other {# requests for copies are}} waiting for an answer",
+  "notifications.kind.report_replies":
+    '{count, plural, one {# reply} other {# replies}} to a shared report {count, plural, one {is} other {are}} waiting{named, select, yes { on "{name}"} other {}}',
   "notifications.kind.loan_overdue": "Loan {name} is overdue: it was due back {on}",
+  "notifications.kind.loan_due_soon":
+    "{detail, select, in {Loan {name} goes back to its lender by {on}} other {Loan {name} is due back from its borrower by {on}}}",
   "notifications.kind.condition_checks_due":
     "{count, plural, one {# condition check is} other {# condition checks are}} {detail, select, late {due or already late} other {due soon}}",
   "notifications.kind.care_due":
@@ -7886,6 +7892,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.kind.storage_overdue":
     "{count, plural, one {# item hasn't} other {# items haven't}} come back to storage by the day set",
   "notifications.kind.policy_ending": "An insurance policy ends {on}",
+  "notifications.kind.rights_ending":
+    "{count, plural, one {# right or permission} other {# rights and permissions}} {detail, select, late {ending soon or already ended} other {ending soon}}",
+  "notifications.kind.incidents_open":
+    "{count, plural, one {# incident of damage or loss is} other {# incidents of damage or loss are}} still open",
   "notifications.kind.inventory_open": 'The inventory check "{name}" is still open',
   "notifications.kind.records_missing":
     "{count, plural, one {# item is} other {# items are}} missing after an inventory check",
