@@ -22,6 +22,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-127d · Chinese, Japanese and Korean on the printed forms, the fonts as an optional download · autopilot/S-127d · 49e58d067 · built on main 1c7f5f101 (no migration, D-840) · tests passed 209
 - S-426 · code half only: a "How to read our records" page on every new site, added from the Pages tab on others, linked from the footer and each item · autopilot/S-426 · 339416b98 · built on main 99a6ee42d (no migration or decision; the record proposals are not code and wait for John) · tests passed 1,082
 - S-121 · the screen for importing large finding aids in the background · autopilot/S-121 · 735f78ba3 · built on main 461a37797 (no migration or decision) · tests passed 62
+- S-630 · requests for pictures and copies (asked, approved, fee, delivered), and how each copy was made · autopilot/S-630 · 5e10df319 · built on autopilot/S-629 (migration 0721, D-711) · tests passed 279
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
