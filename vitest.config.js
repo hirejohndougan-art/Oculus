@@ -142,6 +142,10 @@ export default defineConfig({
       "@oculus/core/cultural-labels": fileURLToPath(
         new URL("./packages/core/src/cultural-labels.ts", import.meta.url),
       ),
+      // Community records (T-174): loaded only with their operations.
+      "@oculus/core/community-records": fileURLToPath(
+        new URL("./packages/core/src/community-records.ts", import.meta.url),
+      ),
       // The NAGPRA mark (T-171b1): loaded only with its operations.
       "@oculus/core/nagpra-requests": fileURLToPath(
         new URL("./packages/core/src/nagpra-requests.ts", import.meta.url),

@@ -179,6 +179,7 @@ import {
   readPublicRecord,
   readPublicSiteEmbedOrigins,
   readPublicRecordContents,
+  recordsDescribedWith,
   searchShownOnSite,
   sortableFieldsOf,
   readPublicRecordsNaming,
@@ -272,6 +273,8 @@ import {
   problemWords,
   type DeedFormWords,
 } from "./deed-form-words.js";
+import type { PublicCommunityRecord } from "@oculus/core/community-records";
+import type { CommunityRecordRequest } from "./community-record-page.js";
 import type { ItemMessageRequest } from "./item-message-page.js";
 import type { TranscribeRequest } from "./transcribe-page.js";
 import type { ShownBook } from "./public-books.js";
@@ -1294,6 +1297,8 @@ export function siteCss(look: Look): string {
     `.editor-bar button{background:transparent;border:1px solid ${color(c.onAccent)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.125)} ${unit(0.5)};cursor:pointer}`,
     `.editor-bar a:focus-visible,.editor-bar button:focus-visible{outline:3px solid ${color(c.onAccent)};outline-offset:2px}`,
     // Forms on a site's pages (T-088h2): the theme's checked input colours.
+    // Other people's descriptions of an item (T-174), side by side where there is room.
+    `.voices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:${unit(1)};align-items:start;margin-bottom:${unit(1.5)}}.voice h3{margin-top:0}.voice{overflow-wrap:anywhere}`,
     `.site-form{margin:${unit(1.25)} 0}.form-field{margin:0 0 ${unit(1)}}`,
     `.form-field label{display:block;font-weight:700;margin-bottom:${unit(0.25)}}`,
     `.form-field input,.form-field textarea{box-sizing:border-box;width:100%;max-width:40rem;font:inherit;color:${color(c.text)};background:${color(c.inputBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)}}`,
@@ -3788,6 +3793,71 @@ export function culturalLabelsHtml(
   </section>`;
 }
 
+/**
+ * Other people's descriptions of the item, beside the record's own (T-174,
+ * D-661), as text readable with scripts off: each one's title, who it is
+ * credited to, its words, dates, names and author, marked with its
+ * language. Never mixed into the record's own; nothing says that one is
+ * kept back.
+ */
+export function communityRecordsHtml(
+  look: Look,
+  voices: readonly PublicCommunityRecord[] | undefined,
+): SafeHtml | "" {
+  if (voices === undefined || voices.length === 0) return "";
+  const lang = look.language;
+  return html`<section class="item-voices" aria-labelledby="item-voices">
+    <h2 id="item-voices">${pt(lang, "public.voices.title")}</h2>
+    <p class="muted">${pt(lang, "public.voices.about", { site: look.siteName })}</p>
+    <div class="voices">
+      ${voices.map((v) => {
+        // None given: the page's own, as it would be read anyway.
+        const own = v.language ?? lang ?? "en";
+        return html`<article
+          class="voice panel"
+          id="voice-${v.id}"
+          aria-labelledby="voice-title-${v.id}"
+        >
+          <h3 id="voice-title-${v.id}" lang="${own}">${v.title}</h3>
+          <p class="voice-by">
+            <strong>${pt(lang, `public.voices.by.${v.voice}`, { who: v.credit })}</strong
+            >${v.author === "" || v.author === v.credit ? "" : html`<br />${pt(lang, "public.voices.author", { who: v.author })}`}
+          </p>
+          <div lang="${own}">
+            ${v.description
+              .split(/\n{2,}/)
+              .filter((p) => p.trim() !== "")
+              .map(
+                (p) =>
+                  html`<p>
+                    ${p.split("\n").map((line, i) => (i === 0 ? html`${line}` : html`<br />${line}`))}
+                  </p>`,
+              )}
+          </div>
+          ${
+            v.dates === "" && v.names.length === 0
+              ? ""
+              : html`<dl>
+                  ${
+                    v.dates === ""
+                      ? ""
+                      : html`<dt>${pt(lang, "public.voices.dates")}</dt>
+                          <dd lang="${own}">${v.dates}</dd>`
+                  }
+                  ${
+                    v.names.length === 0
+                      ? ""
+                      : html`<dt>${pt(lang, "public.voices.names")}</dt>
+                          ${v.names.map((n) => html`<dd lang="${own}">${n}</dd>`)}`
+                  }
+                </dl>`
+          }
+        </article>`;
+      })}
+    </div>
+  </section>`;
+}
+
 /** "Exhibition history" (S-274): each exhibition's title and dates, as text. */
 export function exhibitionHistoryHtml(
   look: Look,
@@ -4079,6 +4149,7 @@ export function itemPage(
           story === "" ? "" : html`<div class="item-story">${story}</div>`
         }
         ${culturalLabelsHtml(look, view.culturalLabels)}
+        ${communityRecordsHtml(look, view.communityRecords)}
         ${recordingsHtml(look, view.recordId, recordings)}
         <div class="item-lower">
           <div class="item-tabbed" id="item-tab">
@@ -5708,6 +5779,14 @@ export interface PublicPageOptions {
     readonly submitWithFile?: RecordService["receiveItemMessageWithFile"];
     /** Milliseconds now, for the seal and the counts (tests). */
     readonly clock?: () => number;
+  };
+  /**
+   * An invited community's own description of an item (T-174, D-661): the
+   * service's two public operations. Left out, no such form is served.
+   */
+  readonly communityRecords?: {
+    readonly form: RecordService["communityInvitationForLink"];
+    readonly submit: RecordService["receiveCommunityRecord"];
   };
   /**
    * Volunteer transcription on the public item page (T-140c, D-606): the
@@ -8237,6 +8316,36 @@ export function publicPages(options: PublicPageOptions): {
     };
   };
 
+  /** What the invited description's module needs for one request (T-174); 404 when it is off. */
+  const communityRequest = async (
+    request: OculusRequest,
+    post: boolean,
+  ): Promise<CommunityRecordRequest> => {
+    const site = siteOf(request);
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const operations = options.communityRecords;
+    if (operations === undefined) throw new Refusal(404, "not_found");
+    const body = request.body;
+    const fields: Record<string, string> =
+      post && typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    const token = post ? fields.t : request.query.t;
+    return {
+      site,
+      look: siteLook(stored, logoServed(stored), now()),
+      token: typeof token === "string" ? token : "",
+      ...(post ? { fields } : {}),
+      form: operations.form,
+      submit: operations.submit,
+    };
+  };
+
   /** What the transcription module needs for one request (T-140c); 404 when it is off. */
   const transcribeRequest = async (
     request: OculusRequest,
@@ -8686,6 +8795,25 @@ export function publicPages(options: PublicPageOptions): {
         handler: async (request) => {
           const r = await messageRequest(request, true);
           return (await import("./item-message-page.js")).takeItemMessage(r);
+        },
+      },
+      // An invited community's own description of an item (T-174, D-661),
+      // opened from its one-time link, by its own module, loaded on first use.
+      {
+        method: "GET",
+        path: "/site/community-record",
+        handler: async (request) => {
+          const r = await communityRequest(request, false);
+          return (await import("./community-record-page.js")).showCommunityRecordForm(r);
+        },
+      },
+      {
+        method: "POST",
+        path: "/site/community-record",
+        form: true,
+        handler: async (request) => {
+          const r = await communityRequest(request, true);
+          return (await import("./community-record-page.js")).takeCommunityRecord(r);
         },
       },
       // Volunteer transcription (T-140c, D-606): an open record's pages and
@@ -9321,9 +9449,19 @@ export function publicPages(options: PublicPageOptions): {
             ...(search.type === undefined ? {} : { type: search.type }),
             ...(search.subject === undefined ? {} : { subject: search.subject }),
           };
-          const key = JSON.stringify([search.q, filters, search.page]);
+          // By a community's own description too (T-174), read now: the kept
+          // answer is kept by it, as the search page's.
+          const described = await recordsDescribedWith(
+            listDb,
+            site.organizationId,
+            site.siteId,
+            search.q,
+            timeLimit,
+          );
+          const key = JSON.stringify([search.q, filters, search.page, described]);
           const found = await embedCards(site, `search ${key}`, () =>
             searchShownOnSite(listDb, site.organizationId, site.siteId, search.q, {
+              described,
               limit: embed.EMBED_PAGE_SIZE + 1,
               offset: (search.page - 1) * embed.EMBED_PAGE_SIZE,
               filters,
@@ -9546,15 +9684,31 @@ export function publicPages(options: PublicPageOptions): {
           ) {
             throw new Refusal(404, "not_found");
           }
+          // The items a community's own description finds (T-174, D-661): read
+          // now, never kept, and part of the key of every answer that is
+          // kept, so one withdrawn or hidden leaves the counts at once too.
+          const describedWith = async (s: SearchState): Promise<readonly string[]> =>
+            s.part === undefined
+              ? recordsDescribedWith(
+                  listDb,
+                  site.organizationId,
+                  site.siteId,
+                  searchWordsOf(s),
+                  timeLimit,
+                )
+              : [];
           if (!slots.take()) throw new Refusal(503, "busy");
           const entries: ResultEntry[] = [];
+          let described: readonly string[];
           let more: boolean;
           let total: number | undefined;
           let facets: SearchFacets | undefined;
           try {
             // IDs only from the index, a page and one more; each then read
             // as its own page reads it.
+            described = await describedWith(state);
             const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, words, {
+              described,
               limit: RESULTS_PAGE_SIZE + 1,
               offset: (state.page - 1) * RESULTS_PAGE_SIZE,
               ...narrowing,
@@ -9619,10 +9773,12 @@ export function publicPages(options: PublicPageOptions): {
           const key = stateHref(withState(state, { view: undefined, sort: "relevance" }));
           const count = async (s: SearchState): Promise<number | undefined> => {
             try {
+              const by = s === state ? described : await describedWith(s);
               return await cached(
-                `count ${stateHref(withState(s, { view: undefined, sort: "relevance" }))}`,
+                `count ${stateHref(withState(s, { view: undefined, sort: "relevance" }))} ${by.join()}`,
                 () =>
                   countSearch(listDb, site.organizationId, site.siteId, searchWordsOf(s), {
+                    described: by,
                     filters: s.filters,
                     ...(s.part === undefined ? {} : { part: s.part }),
                     ...timeLimit,
@@ -9666,8 +9822,9 @@ export function publicPages(options: PublicPageOptions): {
             }
             total = await count(state);
             try {
-              facets = await cached(`facets ${key}`, () =>
+              facets = await cached(`facets ${key} ${described.join()}`, () =>
                 facetsOfSearch(listDb, site.organizationId, site.siteId, words, {
+                  described,
                   ...narrowing,
                   ...timeLimit,
                 }),

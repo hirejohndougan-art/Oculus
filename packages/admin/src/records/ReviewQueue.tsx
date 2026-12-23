@@ -10,6 +10,7 @@ import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import type { SiteChoice } from "../types";
 import { KIND_LABELS, recordPath, whenText } from "./model";
+import { CommunityWaiting } from "./CommunityWaiting";
 import { FileHoldQueue } from "./FileHoldQueue";
 import { ProposalQueue } from "./ProposalQueue";
 import { useReviewQueue } from "./queries";
@@ -133,6 +134,7 @@ export function ReviewQueue(props: {
       ) : null}
       <ProposalQueue siteId={props.siteId} />
       <FileHoldQueue siteId={props.siteId} />
+      <CommunityWaiting siteId={props.siteId} />
     </>
   );
 }

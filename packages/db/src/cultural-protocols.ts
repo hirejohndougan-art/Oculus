@@ -360,7 +360,8 @@ export async function writeCulturalProtocol(
 
 /**
  * Removes one of the site's protocols and logs it: `missing` when there is
- * no such protocol, `in_use` (nothing removed) while a record is under it.
+ * no such protocol, `in_use` (nothing removed) while a record, or a
+ * community record (T-174), is under it.
  */
 export async function deleteCulturalProtocol(
   tx: Queryable,
@@ -380,6 +381,9 @@ export async function deleteCulturalProtocol(
   if (found === undefined) return "missing";
   const [used] = await tx.rows<{ used: boolean }>(sql`
     SELECT EXISTS (SELECT 1 FROM public.record_protocols
+                   WHERE organization_id = ${organizationId}::uuid
+                     AND protocol_id = ${id}::uuid)
+        OR EXISTS (SELECT 1 FROM public.community_records
                    WHERE organization_id = ${organizationId}::uuid
                      AND protocol_id = ${id}::uuid) AS used`);
   if (used?.used === true) return "in_use";

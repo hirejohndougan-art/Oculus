@@ -24,11 +24,13 @@ import { assessmentApiRoutes } from "./assessments-api.js";
 import { collectionUseApiRoutes } from "./collection-uses-api.js";
 import { bookImportApiRoutes } from "./book-import-api.js";
 import { protocolApiRoutes } from "./protocols-api.js";
+import { communityRecordApiRoutes } from "./community-records-api.js";
 import { treatmentApiRoutes } from "./treatments-api.js";
 import { setupApiRoutes } from "./setup-api.js";
 import {
   ASSESSMENT_ROUTES,
   COLLECTION_USE_ROUTES,
+  COMMUNITY_RECORD_ROUTES,
   PROTOCOL_ROUTES,
   SETUP_ROUTES,
   API_KEY_ROUTES,
@@ -86,6 +88,7 @@ describe("lazy routes", () => {
       [COLLECTION_USE_ROUTES, collectionUseApiRoutes(shared)],
       [BOOK_IMPORT_ROUTES, bookImportApiRoutes(shared)],
       [PROTOCOL_ROUTES, protocolApiRoutes(shared)],
+      [COMMUNITY_RECORD_ROUTES, communityRecordApiRoutes(shared)],
       [TREATMENT_ROUTES, treatmentApiRoutes(shared)],
       [SETUP_ROUTES, setupApiRoutes({}, { ...shared, db: {} as never })],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],

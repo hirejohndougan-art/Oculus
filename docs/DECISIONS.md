@@ -6330,3 +6330,11 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Enforced:** a step before its first day, out of order, stayed or against an undecided competing request (across the site's documents) is refused. A step after its last day happened, so it is kept, but only with a reason, and shown late. *Rejected:* refusing late steps (the record would then be false).
 - **The transfer** makes an exit (T-168) of the new reason `repatriation` in the same save; it also takes `donors.edit`. Such an exit is seen only with `nagpra.view` and changed only with `nagpra.edit`, its request's own facts never on the exits screen.
 - **Left out:** 10.10(k)'s transfer or reinterment without affiliation, and government closures (10.1(f)(1)), which staff explain in the late reason.
+
+## D-661 — Community records: other people's descriptions beside a record's own, each with its own review and protocol, never part of its output (T-174; 2026-12-22, T-174 chat)
+
+- **What:** `community_records` (migration 0665) is a table of its own, not records or fields: nothing of it reaches the record's fields, Dublin Core, JSON-LD, OAI-PMH, EAD or MODS. The public item page and its JSON (`communityRecords`) show them beside the record, credited; a record shared to another organization's site doesn't carry them.
+- **Review:** always draft, review, published, whatever the approval step (D-137) says; new words take a published one off the public and back to review. The database holds both. Editors write, invite and put one under a protocol; only `records.publish` publishes, withdraws, or changes or takes off a protocol.
+- **Hidden means at once, everywhere:** `community_record_shown` is asked at every read, the search included (`recordsDescribedWith`, never copied to the search documents; kept counts are keyed by its answer). Until visitors sign in (T-172c, S-658) only an open protocol in season shows one.
+- **Invitations:** a one-time link (SHA-256 kept, 90 days at most, as D-160's) opens a form on the site's host; what is sent waits in review. It names the item only when the item is public.
+- **Kept:** the log keeps each change's words, so a deleted record's come back, all needing review again. *Rejected:* storing them as catalogue records (they would leak into every list, export and count, and need hiding in each).

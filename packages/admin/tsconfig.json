@@ -49,6 +49,7 @@
       "@oculus/core/item-messages": ["../core/src/item-messages.ts"],
       "@oculus/core/cultural-labels": ["../core/src/cultural-labels.ts"],
       "@oculus/core/cultural-protocols": ["../core/src/cultural-protocols.ts"],
+      "@oculus/core/community-records": ["../core/src/community-records.ts"],
       "@oculus/core/intakes": ["../core/src/intakes.ts"],
       "@oculus/core/exits": ["../core/src/exits.ts"],
       "@oculus/core/webvtt": ["../core/src/webvtt.ts"],

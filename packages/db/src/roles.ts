@@ -128,6 +128,16 @@ export const CULTURAL_LABEL_TABLE_PRIVILEGES: Readonly<Record<string, readonly s
     record_label_events: Object.freeze(["INSERT"]),
   });
 
+/** The writer's grants on 0665's tables (T-174): community records and their invitations. Here, so start-up never loads community-records.ts. */
+export const COMMUNITY_RECORD_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    community_records: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // Made, then used or withdrawn once (0665's guard).
+    community_invitations: Object.freeze(["INSERT", "UPDATE"]),
+    // The change log: insert only (0665's guard).
+    community_record_events: Object.freeze(["INSERT"]),
+  });
+
 /** The writer's grants on 0628's table (S-493): records' own positions on a map. */
 export const RECORD_POSITION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
@@ -485,6 +495,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // TK and BC Labels (T-173a): a record's list replaced whole; the log
   // insert only.
   ...CULTURAL_LABEL_TABLE_PRIVILEGES,
+  // Community records (T-174, 0665).
+  ...COMMUNITY_RECORD_TABLE_PRIVILEGES,
   ...RECORD_POSITION_TABLE_PRIVILEGES,
   // The NAGPRA switch and mark (T-171b1): the mark made, changed and taken
   // off; its log insert only.
@@ -1228,6 +1240,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_relationship_labels(uuid, text[])",
   // T-173b (D-600): the TK and BC Labels and Notices of a public record.
   "public.public_record_labels(uuid, uuid, uuid)",
+  // T-174 (D-661): the community records the public may read beside a public record.
+  "public.public_community_records(uuid, uuid, uuid)",
   // S-493 (D-637): the public points of a site's records, blurred and hidden applied.
   "public.public_record_points(uuid, uuid)",
 ]);

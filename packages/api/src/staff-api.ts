@@ -299,6 +299,7 @@ import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
 import { connectorRoutes, type ConnectorOptions, type TransactionalDb } from "./connector-api.js";
 import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
 import type {
+  CommunityInvitationMailInput,
   DeedFormLinkMailInput,
   MembershipReminderMailInput,
   PolicyReminderMailInput,
@@ -481,6 +482,20 @@ export const LABEL_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/cultural-labels" },
   { method: "PUT", path: "/api/records/:id/cultural-labels" },
   { method: "GET", path: "/api/records/:id/cultural-labels/history" },
+] as const);
+
+/** Community records' routes (T-174, D-661), their module loaded on first use. */
+export const COMMUNITY_RECORD_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/community-records" },
+  { method: "POST", path: "/api/records/:id/community-records" },
+  { method: "PUT", path: "/api/records/:id/community-records/:communityId" },
+  { method: "DELETE", path: "/api/records/:id/community-records/:communityId" },
+  { method: "POST", path: "/api/records/:id/community-records/:communityId/move" },
+  { method: "PUT", path: "/api/records/:id/community-records/:communityId/protocol" },
+  { method: "GET", path: "/api/records/:id/community-records/history" },
+  { method: "GET", path: "/api/sites/:siteId/community-records/waiting" },
+  { method: "POST", path: "/api/records/:id/community-invitations" },
+  { method: "DELETE", path: "/api/records/:id/community-invitations/:invitationId" },
 ] as const);
 
 /** The NAGPRA switch and mark (T-171b1, D-602), their module loaded on first use. */
@@ -896,6 +911,10 @@ export interface StaffApiOptions {
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
     readonly deliver?: (message: DeedFormLinkMailInput) => Promise<void>;
+  };
+  /** Emailed invitations to describe an item (T-174): the mailer's delivery, when mail is set up. */
+  readonly communityInvitations?: {
+    readonly deliver?: (message: CommunityInvitationMailInput) => Promise<void>;
   };
   /**
    * The edit bar (T-087a, D-166): the passes `POST /api/sites/:id/editor-pass`
@@ -3978,6 +3997,21 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // TK and BC Labels on records (T-173d).
     ...lazyRoutes(LABEL_ROUTES, async () =>
       (await import("./labels-api.js")).labelApiRoutes({ service, log, signedIn }),
+    ),
+    // Community records and their invitations (T-174, D-661).
+    ...lazyRoutes(COMMUNITY_RECORD_ROUTES, async () =>
+      (await import("./community-records-api.js")).communityRecordApiRoutes({
+        service,
+        log,
+        signedIn,
+        db,
+        ...(options.deedFormLinks?.siteOrigin === undefined
+          ? {}
+          : { siteOrigin: options.deedFormLinks.siteOrigin }),
+        ...(options.communityInvitations?.deliver === undefined
+          ? {}
+          : { deliver: options.communityInvitations.deliver }),
+      }),
     ),
     // The NAGPRA switch and mark (T-171b1, D-602).
     // With the consultation file routes (T-171d2), at this server's upload limit.

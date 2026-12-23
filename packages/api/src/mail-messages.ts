@@ -45,6 +45,7 @@ export type MailKind =
   | "two_step_reset_by_link"
   | "invitation"
   | "deed_form_link"
+  | "community_invitation"
   | "deed_copy"
   | "membership_reminder"
   | "policy_reminder"
@@ -549,6 +550,42 @@ export function renderDeedFormLink(
       { link: `${origin}/deed-of-gift/link?t=${token}` },
       {
         text: `The link works once and stops working at ${expiryText(at)}. If you would rather sign on paper, or weren't expecting this, contact ${organization}.`,
+      },
+    ],
+    [token],
+    at,
+  );
+}
+
+/** What `renderCommunityInvitation` needs (T-174): a community's one-time link. */
+export type CommunityInvitationMailInput = DeedFormLinkMailInput;
+
+/**
+ * An invitation to describe an item (T-174, D-661): the site's own address
+ * with the one-time secret in the query string, as staff would copy it.
+ * Says nothing about the item: the page shows what may be shown.
+ */
+export function renderCommunityInvitation(
+  input: CommunityInvitationMailInput,
+  production: boolean,
+): RenderedMail {
+  const to = checkAddress(input.email);
+  const token = checkToken(input.token);
+  const at = checkExpiry(input.expiresAt);
+  const organization = checkName(input.organizationName);
+  const site = checkName(input.siteName);
+  const origin = checkSiteAddress(input.siteOrigin, production);
+  return build(
+    "community_invitation",
+    to,
+    `${organization} invites you to describe an item`,
+    [
+      {
+        text: `${organization} would like you to describe an item in its collection in your own words, for ${site}. Your description stands beside theirs, credited to you, and nothing is published until they have read it with care. Open this link to write it:`,
+      },
+      { link: `${origin}/site/community-record?t=${token}` },
+      {
+        text: `The link works once and stops working at ${expiryText(at)}. If you would rather tell it in person, or weren't expecting this, contact ${organization}.`,
       },
     ],
     [token],

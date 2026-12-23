@@ -129,6 +129,16 @@ export function recordLabelsText(entry: Extract<AuditEntry, { type: "record_labe
     : t("audit.record_labels.set", { record, count: entry.count });
 }
 
+/** A community record beside a record, or an invitation to write one (T-174): never its words. */
+export function communityRecordText(
+  entry: Extract<AuditEntry, { type: "community_record" }>,
+): string {
+  return t(`audit.community_record.${entry.action}`, {
+    who: entry.credit,
+    record: recordName(entry.title),
+  });
+}
+
 /** A page's text changes (S-394): which page of which record, and what happened. */
 export function pageTextText(entry: Extract<AuditEntry, { type: "page_text" }>): string {
   const values = { page: String(entry.page), record: recordName(entry.title) };
@@ -299,6 +309,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     });
   }
   if (entry.type === "record_labels") return recordLabelsText(entry);
+  if (entry.type === "community_record") return communityRecordText(entry);
   if (entry.type === "site_rights_choices") {
     const site = sites.get(entry.siteId) ?? "a site";
     const n = entry.hiddenCount;

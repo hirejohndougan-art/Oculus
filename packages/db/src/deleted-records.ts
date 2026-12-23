@@ -389,6 +389,10 @@ export async function restoreDeletedRecord(
         to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at`);
     if (written === undefined) throw new Error("The restore version was not stored.");
     await restoreLabels(db, org, recordId, who.value.actor);
+    // Its community records (T-174), each waiting for its review again.
+    await (
+      await import("./community-records.js")
+    ).restoreCommunityRecords(db, org, recordId, who.value.actor);
     return {
       ok: true,
       value: Object.freeze({

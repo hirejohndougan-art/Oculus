@@ -337,6 +337,34 @@ function MessageCard(props: {
       setDone(hidden ? t("itemmessages.hidden") : t("itemmessages.not_published"));
     },
   });
+  // What they know, as a draft community record in their own words (T-174):
+  // staff read it, ask them, and send it for its review from the record.
+  const keep = useMutation({
+    mutationFn: () =>
+      api(`/api/records/${encodeURIComponent(message.recordId)}/community-records`, {
+        method: "POST",
+        body: {
+          voice: "person",
+          credit: message.senderName,
+          title: message.recordTitle,
+          description: message.message,
+          contactEmail: message.senderEmail,
+          staffNote: [
+            t("voices.from_message.note", { when: whenText(message.receivedAt) }),
+            message.howKnown ?? "",
+          ]
+            .join("\n")
+            .trim()
+            .slice(0, 2000),
+        },
+        site: siteId,
+      }),
+    onSuccess: () => {
+      setDone(
+        t("voices.from_message.done", { record: message.recordTitle, name: message.senderName }),
+      );
+    },
+  });
   const titleId = `item-message-${message.id}`;
   const adminHref = recordPath(siteId, message.recordId);
   const publicHref =
@@ -414,6 +442,18 @@ function MessageCard(props: {
         >
           {t("itemmessages.contact.make")}
         </Button>
+        {message.kind === "know_more" ? (
+          <Button
+            variant="secondary"
+            isDisabled={keep.isPending || keep.isSuccess}
+            onPress={() => {
+              setDone(undefined);
+              keep.mutate();
+            }}
+          >
+            {t("voices.from_message")}
+          </Button>
+        ) : null}
       </div>
       <div className={settings.row}>
         {STATES.filter((s) => s !== message.state).map((s) => (
@@ -519,7 +559,7 @@ function MessageCard(props: {
           </Button>
         )}
       </div>
-      <Problems error={change.error ?? remove.error ?? hide.error} />
+      <Problems error={change.error ?? remove.error ?? hide.error ?? keep.error} />
     </li>
   );
 }

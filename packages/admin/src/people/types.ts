@@ -401,6 +401,36 @@ export type AuditEntry =
       readonly count: number;
     }
   | {
+      /**
+       * A community record beside a record, or an invitation to write one,
+       * made, changed, reviewed or removed (T-174, D-661; 0665's log),
+       * with who it is credited to and the record's title now (null once
+       * deleted). Never its words. Scoped as record events are.
+       */
+      readonly type: "community_record";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action:
+        | "made"
+        | "received"
+        | "changed"
+        | "submitted"
+        | "published"
+        | "returned"
+        | "withdrawn"
+        | "protocol_set"
+        | "protocol_cleared"
+        | "removed"
+        | "restored"
+        | "invited"
+        | "invitation_withdrawn";
+      readonly credit: string;
+      readonly recordId: string;
+      readonly title: string | null;
+    }
+  | {
       /** A site's rights choices changed (T-112): how many it now hides. */
       readonly type: "site_rights_choices";
       readonly at: string;

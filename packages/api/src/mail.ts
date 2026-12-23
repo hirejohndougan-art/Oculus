@@ -68,8 +68,10 @@ import {
   renderLostCodeLink,
   renderLostCodeReset,
   renderDeedCopy,
+  renderCommunityInvitation,
   renderDeedFormLink,
   type DeedCopyMailInput,
+  type CommunityInvitationMailInput,
   type DeedFormLinkMailInput,
   type MembershipReminderMailInput,
   renderMembershipReminder,
@@ -402,6 +404,11 @@ export interface Mailer {
   readonly deliverMembershipReminder: (message: MembershipReminderMailInput) => Promise<void>;
   /** An insurance policy renewal reminder to staff (T-170c2b): a notice, no token. */
   readonly deliverPolicyReminder: (message: PolicyReminderMailInput) => Promise<void>;
+  /** An invitation to describe an item (T-174), to the community, family or person. */
+  readonly deliverCommunityInvitation: (
+    message: CommunityInvitationMailInput,
+    signal?: AbortSignal,
+  ) => Promise<void>;
   readonly deliverDeedFormLink: (
     message: DeedFormLinkMailInput,
     signal?: AbortSignal,
@@ -466,6 +473,10 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("two_step_code", undefined, () => renderTwoStepCode(message, origin)),
     deliverInvitation: (message, signal) =>
       hand("invitation", signal, () => renderInvitation(message, origin)),
+    deliverCommunityInvitation: (message, signal) =>
+      hand("community_invitation", signal, () =>
+        renderCommunityInvitation(message, options.production),
+      ),
     deliverDeedFormLink: (message, signal) =>
       hand("deed_form_link", signal, () => renderDeedFormLink(message, options.production)),
     deliverPasswordChanged: (message) =>
