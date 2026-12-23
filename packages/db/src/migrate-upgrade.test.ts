@@ -287,6 +287,10 @@ const COVERED = [
   // 0655 (T-171e) rewrites it again with the notice's days and the
   // repatriation requests, wider: every action the narrower check let in passes.
   "0655_nagpra_requests.sql",
+  // 0811 (S-655) adds visitor_sessions.provider, NULL for every stored row
+  // (a session from a password). The table is 0660's, after the seed's
+  // schema, so the seed holds none.
+  "0811_visitor_providers.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
