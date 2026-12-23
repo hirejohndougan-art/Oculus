@@ -6385,3 +6385,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **What:** `rights_records` (migration 0720) holds one site's right someone has, permission received or license granted, each save a version, never deleted; the records and the holder's own record one ever named are kept. It is staff only, read and changed by the site's whole-catalog viewers and editors, and never touches the public rights statement (D-011) or what the public may see.
 - **A holder "not found"** needs at least one recorded search (due diligence); a holder who isn't known has no name.
 - **Reminders** go, when a person sends them, to everyone who may edit the site, from each one's own number of days before its end and after it (`care_reminders` keeps what was sent, D-670). They name only the site's own records. The same sender and `date_reminder` email serve later features with dates.
+
+## D-711 — Reproductions: a request for copies kept as versions, approved by those who may publish; a digital file's own details as a copy beside its record (S-630, on S-629; 2026-12-23, chat L5)
+
+- **A request** (`reproduction_requests`, migration 0721) is one site's, staff only, each save a version, never deleted; what it ever named is kept. It is asked, then approved or refused, then delivered with its copies, a fee unpaid keeping it open. Editors record and change it; giving or changing the answer, or adding a record to one approved, takes `records.publish` (as treatments, D-466).
+- **No contact details** on a request, as it is kept for good: they stay on the requester's own record (D-649).
+- **A copy's own maker, day, method, reference and rights** (`reproduction_details`) are versions beside a digital asset, not template fields, so every install has them without changing its templates; they go with a deleted file. Not public.
+- The reading room's log of copies researchers made (D-362) stays as it is.

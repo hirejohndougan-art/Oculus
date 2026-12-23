@@ -793,6 +793,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "frame.nav.emergency": "Emergency plan",
   "frame.nav.incidents": "Damage and loss",
   "frame.nav.rights": "Rights and licenses",
+  "frame.nav.copy_requests": "Requests for copies",
   "frame.nav.wizards": "Wizards",
   "frame.nav.import_ead": "Import a finding aid",
   "frame.nav.design": "Design",

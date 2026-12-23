@@ -14,7 +14,7 @@ For staff and volunteers who catalog in Oculus. No technical knowledge needed.
 10. **[The page builder](the-page-builder.md)**: building a site's pages, header and footer by drag and drop, phones and tablets, the library, shortcuts, the accessibility check, Advanced design, and drop-down menus.
 11. **[Inventory checks](inventory-checks.md)**: checking what is really on the shelves, marking items found or missing, finishing, the report, and the missing flag on records.
 12. **[Looking after the collection](collections-care.md)**: care that repeats, who does it, what is due and marking it done, condition checks, the emergency plan, and damage and loss.
-13. **[Rights and licenses](rights-and-copies.md)**: who holds rights in your things, permissions you were given, licenses you gave, searching for a holder, and reminders before they end.
+13. **[Rights, licenses and requests for copies](rights-and-copies.md)**: who holds rights in your things, permissions you were given, licenses you gave, searching for a holder, reminders before they end, requests for pictures and copies, and how a copy was made.
 
 If something in Oculus doesn't match this guide, Oculus is right and the guide is out of date: tell whoever looks after your install.
 

@@ -41,6 +41,7 @@ import { CarePanelLazy, ConditionPanelLazy } from "../care/lazy";
 import { SalvagePanelLazy } from "../emergency/lazy";
 import { RecordIncidentsLazy } from "../incidents/lazy";
 import { RecordRightsLazy } from "../rights/lazy";
+import { RecordCopiesLazy } from "../reproductions/lazy";
 import { RecordConservationLazy } from "../conservation/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
@@ -1796,13 +1797,22 @@ function Editor(props: EditorProps) {
           (reply.record.kind === "object" ||
             reply.record.kind === "archival_unit" ||
             reply.record.kind === "digital_asset") ? (
-            <RecordRightsLazy
-              key={`rights-${reply.record.id}`}
-              recordId={reply.record.id}
-              title={reply.record.title}
-              siteId={siteId}
-              canEdit={can.edit}
-            />
+            <>
+              <RecordRightsLazy
+                key={`rights-${reply.record.id}`}
+                recordId={reply.record.id}
+                title={reply.record.title}
+                siteId={siteId}
+                canEdit={can.edit}
+              />
+              {/* A file as a copy, and requests for copies (S-630), by the same rule. */}
+              <RecordCopiesLazy
+                key={`copies-${reply.record.id}`}
+                recordId={reply.record.id}
+                siteId={siteId}
+                kind={reply.record.kind}
+              />
+            </>
           ) : null}
 
           {/* Its assessments (T-134, D-405): staff who may view it read, editors add. */}
