@@ -359,6 +359,8 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
       return { status: reply.statusCode, json: reply.json<Record<string, string>>() };
     };
 
+    const record = (recordId: string) => ({ link: { type: "record", recordId } });
+
     it("draws unsaved widgets as the public page would, and stores nothing", async () => {
       const before = await w.service.readSiteDesignDraft(
         { organizationId: w.a, actor: actorOf(w.root) },
@@ -371,6 +373,11 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
             widget("own0", "recently-added", { heading: "Fresh", count: 2 }),
             widget("own1", "image", { image: { recordId: hidden, alt: "A draft lamp" } }),
             widget("own2", "site-form", { kind: "contact" }),
+            widget("own3", "featured-record", { record: record(shown), caption: "Lit <1909>" }),
+            widget("own4", "featured-record", { record: record(hidden) }),
+            widget("own5", "arrivals-board", { heading: "Just landed" }),
+            widget("own6", "random-items", { heading: "By chance", count: 2 }),
+            widget("own7", "collection-items", {}),
           ]),
         ],
       });
@@ -379,6 +386,11 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
       expect(drawn.json.html).toContain("An invented public lamp");
       expect(drawn.json.html).toContain("Your name");
       expect(drawn.json.html).not.toContain("A draft lamp");
+      expect(drawn.json.html).toContain("Lit &lt;1909&gt;");
+      expect(drawn.json.html).toContain(`href="/records/${shown}"`);
+      expect(drawn.json.html).not.toContain(hidden);
+      for (const heading of ["Just landed", "By chance"])
+        expect(drawn.json.html).toContain(`<h2>${heading}</h2>`);
       expect(drawn.json.css).toContain("main{max-width");
       expect(drawn.json.look).toHaveProperty("colors.accent");
       expect(

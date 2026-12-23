@@ -2470,7 +2470,7 @@ export function sitePage(
               : html`<a href="${href}"
                   ><img
                     src="/site/images/${image.recordId}/${image.fileId}"
-                    alt="${block.description}"
+                    alt="${block.description || entry.title}"
                 /></a>`
           }
           <figcaption>
@@ -2583,7 +2583,7 @@ export function sitePage(
               : html`<a href="${href}"
                   ><img
                     src="/site/images/${image.recordId}/${image.fileId}"
-                    alt="${block.description}"
+                    alt="${block.description || entry.title}"
                 /></a>`
           }
           <figcaption>
