@@ -59,6 +59,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-495 · screens for sync keys and sync links, under People and access · autopilot/S-495 · 97547ca6a · built on main 27f63198c (no migration or decision) · tests passed 102
 - S-444 · a person's account at a sign-in provider shown on their page, and untied there · autopilot/S-444 · 42cfb30d8 · built on autopilot/S-443 (migration 0752, D-742; run npm run db:fingerprints after merging) · tests passed 297
 - S-445 · changing the secret key also re-seals the sign-in providers' secrets, staff's and visitors' · autopilot/S-445 · 751451f9d · built on autopilot/S-444 (no migration, D-743) · tests passed 58
+- S-497 · a sync copy the other install reviews waits in its review queue instead of failing · autopilot/S-497 · 6a8672d15 · built on autopilot/S-495 (migration 0760, D-750; run npm run db:fingerprints after merging) · tests passed 197
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
