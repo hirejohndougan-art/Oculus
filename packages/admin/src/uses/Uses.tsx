@@ -47,7 +47,7 @@ import {
   type UseList,
   type UseView,
   type YearlyCount,
-} from "./uses";
+} from "./use-words";
 
 const kindName = (kind: string) => t(`admin.uses.kind.${wordKey(kind)}`);
 const statusName = (status: string) => t(`admin.uses.status.${wordKey(status)}`);

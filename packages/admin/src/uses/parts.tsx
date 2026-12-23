@@ -6,7 +6,7 @@ import { ApiError, problemText } from "../api";
 import { Button } from "../components/ui";
 import { t } from "../i18n";
 import styles from "../records/Records.module.css";
-import type { Picked } from "./uses";
+import type { Picked } from "./use-words";
 
 /** The server's own words for a refusal; a stale change in the screen's words. */
 export function problemOf(error: unknown): string {

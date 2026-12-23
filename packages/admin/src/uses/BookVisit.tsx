@@ -19,7 +19,7 @@ import records from "../records/Records.module.css";
 import { TextInput } from "../records/controls";
 import settings from "../settings/Settings.module.css";
 import { PickedList, problemOf } from "./parts";
-import { withPicked, type UseView } from "./uses";
+import { withPicked, type UseView } from "./use-words";
 
 /** Today in the browser's own time, `YYYY-MM-DD`. */
 function today(): string {
