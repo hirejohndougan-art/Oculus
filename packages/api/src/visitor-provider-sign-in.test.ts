@@ -381,8 +381,8 @@ beforeAll(async () => {
     },
     adminFiles: loadAdminFiles(dir),
     log: (record) => {
-      if ((record as ApiLogRecord).event === "provider_sign_in_failed") {
-        logged.push(record as ApiLogRecord);
+      if (record.event === "provider_sign_in_failed") {
+        logged.push(record);
       }
     },
   });
