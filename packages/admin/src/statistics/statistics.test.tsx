@@ -24,10 +24,31 @@ const reply = {
   to: "2026-12-21",
   unit: "month",
   periods: [
-    { period: "2026-11-01", views: 120, downloads: 4, searches: 30, emptySearches: 2, scans: 6 },
-    { period: "2026-12-01", views: 80, downloads: 1, searches: 12, emptySearches: 1, scans: 0 },
+    {
+      period: "2026-11-01",
+      views: 120,
+      downloads: 4,
+      searches: 30,
+      emptySearches: 2,
+      scans: 6,
+      pages: 40,
+    },
+    {
+      period: "2026-12-01",
+      views: 80,
+      downloads: 1,
+      searches: 12,
+      emptySearches: 1,
+      scans: 0,
+      pages: 10,
+    },
   ],
-  totals: { views: 200, downloads: 5, searches: 42, emptySearches: 3, scans: 6 },
+  totals: { views: 200, downloads: 5, searches: 42, emptySearches: 3, scans: 6, pages: 50 },
+  topPages: [
+    { address: "/", title: null, count: 30 },
+    { address: "/about", title: "About <us>", count: 15 },
+    { address: "/books", title: null, count: 5 },
+  ],
   topItems: [{ recordId: RECORD, title: "Invented <storm> photograph", count: 50 }],
   topDownloads: [],
   topScans: [{ recordId: RECORD, title: "Invented scanned label", count: 6 }],
@@ -72,6 +93,12 @@ describe("Statistics (T-151)", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByRole("rowheader", { name: "2026-11" })).toBeTruthy();
+    // The home page, browse and the site's own pages (S-626), as text.
+    expect(screen.getByText("Other pages viewed: 50. All pages together: 250.")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Other page views" })).toBeTruthy();
+    expect(screen.getByText("Home page (/) · 30")).toBeTruthy();
+    expect(screen.getByText("About <us> (/about) · 15")).toBeTruthy();
+    expect(screen.getByText("/books · 5")).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Invented <storm> photograph" }).getAttribute("href"),
     ).toBe(`/sites/${SITE_1}/records/${RECORD}`);

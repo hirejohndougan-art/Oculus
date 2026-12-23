@@ -1,7 +1,8 @@
 /**
  * `/sites/:siteId/statistics` (T-151, D-631): the site's usage, counted
  * without tracking visitors (no cookies, no addresses kept, known bots left
- * out): item page views (collections included), downloads, searches and
+ * out): item page views (collections included), views of the home page,
+ * browse and the site's own pages (S-626), downloads, searches and
  * those that found nothing, the most viewed and downloaded items, and
  * referring sites, by day, month or year, with a CSV download. For the
  * site's managers and system managers; anyone else's answer is 404 and the
@@ -38,6 +39,7 @@ export interface UsageReply {
     readonly searches: number;
     readonly emptySearches: number;
     readonly scans: number;
+    readonly pages: number;
   }[];
   readonly totals: {
     readonly views: number;
@@ -45,7 +47,14 @@ export interface UsageReply {
     readonly searches: number;
     readonly emptySearches: number;
     readonly scans: number;
+    readonly pages: number;
   };
+  /** The home page, browse and the site's own pages (S-626), by address. */
+  readonly topPages: readonly {
+    readonly address: string;
+    readonly title: string | null;
+    readonly count: number;
+  }[];
   readonly topItems: readonly Top[];
   readonly topDownloads: readonly Top[];
   readonly topScans: readonly Top[];
@@ -156,6 +165,12 @@ export function Statistics() {
               empty: count(data.totals.emptySearches),
             })}
           </p>
+          <p>
+            {t("statistics.pages_total", {
+              pages: count(data.totals.pages),
+              all: count(data.totals.pages + data.totals.views),
+            })}
+          </p>
           <p>{t("statistics.scans_total", { scans: count(data.totals.scans) })}</p>
           {data.periods.length === 0 ? (
             <p className={styles.meta}>{t("statistics.none")}</p>
@@ -167,6 +182,7 @@ export function Statistics() {
                   <tr>
                     <th scope="col">{t("statistics.col.period")}</th>
                     <th scope="col">{t("statistics.col.views")}</th>
+                    <th scope="col">{t("statistics.col.pages")}</th>
                     <th scope="col">{t("statistics.col.downloads")}</th>
                     <th scope="col">{t("statistics.col.searches")}</th>
                     <th scope="col">{t("statistics.col.empty")}</th>
@@ -184,6 +200,7 @@ export function Statistics() {
                             : p.period}
                       </th>
                       <td>{count(p.views)}</td>
+                      <td>{count(p.pages)}</td>
                       <td>{count(p.downloads)}</td>
                       <td>{count(p.searches)}</td>
                       <td>{count(p.emptySearches)}</td>
@@ -194,6 +211,10 @@ export function Statistics() {
               </table>
             </div>
           )}
+          <Words
+            title={t("statistics.top_pages")}
+            rows={data.topPages.map((r) => ({ words: pageName(r), count: r.count }))}
+          />
           <TopItems siteId={siteId} title={t("statistics.top_items")} rows={data.topItems} />
           <TopItems
             siteId={siteId}
@@ -211,6 +232,18 @@ export function Statistics() {
       )}
     </section>
   );
+}
+
+/** A page by its title and address; one with no page of its own there by what Oculus draws at it. */
+function pageName(page: { readonly address: string; readonly title: string | null }): string {
+  const title =
+    page.title ??
+    (page.address === "/"
+      ? t("statistics.home_page")
+      : page.address === "/browse"
+        ? t("statistics.browse_page")
+        : null);
+  return title === null ? page.address : t("statistics.page", { title, address: page.address });
 }
 
 function TopItems(props: {

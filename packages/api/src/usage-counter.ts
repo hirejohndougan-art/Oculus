@@ -1,6 +1,7 @@
 /**
  * Usage statistics (T-151, D-631): the public server counts page views of
- * items (collections included), downloads, searches (and those that found
+ * items (collections included), of the home page, browse and the site's own
+ * pages by their address (S-626), downloads, searches (and those that found
  * nothing) and referring sites, without tracking anyone: nothing that
  * identifies a visitor is read into a count (no address, cookie or user
  * agent is kept), and known bots and link previews are left out. Counts
@@ -13,8 +14,8 @@ import type { UsageCount } from "@oculus/db/on-demand";
 export interface UsageHit {
   readonly organizationId: string;
   readonly siteId: string;
-  readonly kind: "view" | "download" | "search" | "search_empty" | "scan";
-  /** A record ID (a view, download or label scan), or the words searched. */
+  readonly kind: "view" | "download" | "search" | "search_empty" | "scan" | "page";
+  /** A record ID (a view, download or label scan), the words searched, or a page's address. */
   readonly subject: string;
 }
 
@@ -109,7 +110,7 @@ export class UsageCounter {
     if ((hit.kind === "search" || hit.kind === "search_empty") && subject === "") return;
     const day = dayOf(this.now());
     this.add({ ...hit, subject, day });
-    if (hit.kind === "view") {
+    if (hit.kind === "view" || hit.kind === "page") {
       const host = referrerHost(request.headers.referer, siteOrigin);
       if (host !== undefined) this.add({ ...hit, kind: "referrer", subject: host, day });
     }

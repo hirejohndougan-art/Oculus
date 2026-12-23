@@ -72,7 +72,7 @@
  *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
  *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
-import type { UsageCounter } from "./usage-counter.js";
+import type { UsageCounter, UsageRequest } from "./usage-counter.js";
 import { PUBLIC_ICON_FILES, loadPublicIcons } from "./public-icons.js";
 import { createHash } from "node:crypto";
 import {
@@ -300,6 +300,7 @@ import {
 import {
   artifactIconHtml,
   html,
+  isPageReply,
   pageBodyWith,
   pageReply,
   scriptAsset,
@@ -2950,6 +2951,18 @@ export function newsAddressOf(url: string | undefined): NewsAddress | undefined 
   const item = parts[1] ?? "";
   if (parts[0] === "news") return isNewsSlug(item) ? { kind: "post", slug: item } : undefined;
   return isRecordId(item) ? { kind: "event", id: item } : undefined;
+}
+
+/** A news or events address back as its path, without its page (S-626). */
+export function newsPath(asked: NewsAddress): string {
+  switch (asked.kind) {
+    case "post":
+      return `/news/${asked.slug}`;
+    case "event":
+      return `/events/${asked.id}`;
+    default:
+      return `/${asked.kind}`;
+  }
 }
 
 /** A post's day, written out ("1 December 2026"). */
@@ -6162,6 +6175,8 @@ export function publicPages(options: PublicPageOptions): {
     readonly url?: string;
     /** The Cookie header (T-088g2: the popups a visitor has closed). */
     readonly cookie?: string;
+    /** For counting the page (S-626): a request without it isn't counted. */
+    readonly visit?: UsageRequest;
   }) => Promise<PageReply | undefined>;
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
@@ -8836,7 +8851,7 @@ export function publicPages(options: PublicPageOptions): {
 
   return {
     preview,
-    routes: [
+    routes: countedRoutes([
       {
         // The edit bar (T-087a, D-166): a pass from the admin becomes the
         // bar's cookie on this host, then on to the page asked for.
@@ -10694,7 +10709,7 @@ export function publicPages(options: PublicPageOptions): {
         path: "/deed-of-gift/link/files/:fileId",
         handler: dropFile,
       },
-    ],
+    ]),
     hooks: {
       async item(site, view) {
         const stored = await read(site);
@@ -10795,82 +10810,141 @@ export function publicPages(options: PublicPageOptions): {
       );
     },
     async notFoundPage(request) {
-      // The home page (D-222) answers every GET of `/` as a page, whatever
-      // the request accepts, as D-109's fixed home page did.
-      const wantsHtml = wantsPage(request.accept) || addressOf(request.url) === HOME_PAGE_ADDRESS;
+      const drawn = await answerPage(request);
       const site = siteAt(request.protocol, request.host);
-      if (site === undefined) return undefined;
-      // Braked like every public read; past it, the plain JSON 404.
-      if (!limiter.take(clientKey(request.ip), "public")) return undefined;
-      // Data, not a page: only an old link's redirect (T-088a), else the JSON 404.
-      if (!wantsHtml) {
-        const moved = await redirectFor(site, request.url);
-        return moved === "unavailable" ? undefined : moved;
+      // The home page, the site's own pages and its news (S-626), only where
+      // one is there: a visitor's made-up address is never kept.
+      if (site !== undefined && request.visit !== undefined && isShownPage(drawn)) {
+        const news = newsAddressOf(request.url);
+        const later = news !== undefined && "page" in news && news.page > 1;
+        const address = news === undefined ? addressOf(request.url) : newsPath(news);
+        if (address !== undefined && !later) countPage(request.visit, site, address);
       }
-      const stored = await read(site);
-      // The site's name can't be read: the plain JSON 404 rather than a half page.
-      if (stored === undefined) return undefined;
-      const look = siteLook(stored, logoServed(stored), now());
-      // The site's news and events (T-088j2, D-176)?
-      const news = newsAddressOf(request.url);
-      if (news !== undefined) {
-        const drawn = await newsPage(site, look, news);
-        if (drawn === "unavailable") return undefined;
-        return drawn ?? notFoundPage(look);
-      }
-      // One of the site's own pages (T-084d3, D-161)?
-      const address = addressOf(request.url);
-      // Only the home page draws icons (its banner): the drawings load then (S-243).
-      if (address === HOME_PAGE_ADDRESS) await loadArtifactIconDrawings();
-      if (address !== undefined) {
-        const found = await readPage(site, address);
-        if (found === "unavailable") return undefined;
-        if (found !== undefined) {
-          const page = validateSitePage(found.page);
-          // A stored page core refuses is never drawn as it is.
-          if (page.ok && page.value.address === address) {
-            const images = await pageImages(site, page.value, found);
-            if (images === "unavailable") return undefined;
-            const media = await pageMedia(site, page.value, found);
-            if (media === "unavailable") return undefined;
-            const collections = await pageCollections(
-              site,
-              page.value,
-              found,
-              look,
-              // Its records maps' filters and page (S-494): from the address asked for.
-              Object.fromEntries(
-                new URLSearchParams(/\?([^#]*)/.exec(request.url ?? "")?.[1] ?? "").entries(),
-              ),
-            );
-            const form =
-              forms !== undefined && pageForm(page.value) !== undefined
-                ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
-                : undefined;
-            return sitePage(
-              look,
-              page.value,
-              found,
-              images,
-              media,
-              collections,
-              form,
-              200,
-              closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
-            );
-          }
-        }
-      }
-      // The home page with no live page at `/` (D-222): the site's own
-      // welcome in its theme, never a page-not-found.
-      if (address === HOME_PAGE_ADDRESS)
-        return defaultHomePage(look, await homeContent(site, look));
-      // An old link the site redirects (T-088a, D-167): after its own pages.
-      const moved = await redirectFor(site, request.url);
-      if (moved === "unavailable") return undefined;
-      return moved ?? notFoundPage(look);
+      return drawn;
     },
   };
+
+  async function answerPage(
+    request: Parameters<ReturnType<typeof publicPages>["notFoundPage"]>[0],
+  ): Promise<PageReply | undefined> {
+    // The home page (D-222) answers every GET of `/` as a page, whatever
+    // the request accepts, as D-109's fixed home page did.
+    const wantsHtml = wantsPage(request.accept) || addressOf(request.url) === HOME_PAGE_ADDRESS;
+    const site = siteAt(request.protocol, request.host);
+    if (site === undefined) return undefined;
+    // Braked like every public read; past it, the plain JSON 404.
+    if (!limiter.take(clientKey(request.ip), "public")) return undefined;
+    // Data, not a page: only an old link's redirect (T-088a), else the JSON 404.
+    if (!wantsHtml) {
+      const moved = await redirectFor(site, request.url);
+      return moved === "unavailable" ? undefined : moved;
+    }
+    const stored = await read(site);
+    // The site's name can't be read: the plain JSON 404 rather than a half page.
+    if (stored === undefined) return undefined;
+    const look = siteLook(stored, logoServed(stored), now());
+    // The site's news and events (T-088j2, D-176)?
+    const news = newsAddressOf(request.url);
+    if (news !== undefined) {
+      const drawn = await newsPage(site, look, news);
+      if (drawn === "unavailable") return undefined;
+      return drawn ?? notFoundPage(look);
+    }
+    // One of the site's own pages (T-084d3, D-161)?
+    const address = addressOf(request.url);
+    // Only the home page draws icons (its banner): the drawings load then (S-243).
+    if (address === HOME_PAGE_ADDRESS) await loadArtifactIconDrawings();
+    if (address !== undefined) {
+      const found = await readPage(site, address);
+      if (found === "unavailable") return undefined;
+      if (found !== undefined) {
+        const page = validateSitePage(found.page);
+        // A stored page core refuses is never drawn as it is.
+        if (page.ok && page.value.address === address) {
+          const images = await pageImages(site, page.value, found);
+          if (images === "unavailable") return undefined;
+          const media = await pageMedia(site, page.value, found);
+          if (media === "unavailable") return undefined;
+          const collections = await pageCollections(
+            site,
+            page.value,
+            found,
+            look,
+            // Its records maps' filters and page (S-494): from the address asked for.
+            Object.fromEntries(
+              new URLSearchParams(/\?([^#]*)/.exec(request.url ?? "")?.[1] ?? "").entries(),
+            ),
+          );
+          const form =
+            forms !== undefined && pageForm(page.value) !== undefined
+              ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
+              : undefined;
+          return sitePage(
+            look,
+            page.value,
+            found,
+            images,
+            media,
+            collections,
+            form,
+            200,
+            closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
+          );
+        }
+      }
+    }
+    // The home page with no live page at `/` (D-222): the site's own
+    // welcome in its theme, never a page-not-found.
+    if (address === HOME_PAGE_ADDRESS) return defaultHomePage(look, await homeContent(site, look));
+    // An old link the site redirects (T-088a, D-167): after its own pages.
+    const moved = await redirectFor(site, request.url);
+    if (moved === "unavailable") return undefined;
+    return moved ?? notFoundPage(look);
+  }
+
+  /** Counts a page drawn for a visitor by its address (S-626): how many, never who. */
+  function countPage(request: UsageRequest, site: PublicSite, address: string): void {
+    options.usage?.count(
+      request,
+      { organizationId: site.organizationId, siteId: site.siteId, kind: "page", subject: address },
+      site.origin,
+    );
+  }
+
+  /** The routes, a list page's counted when its first page is drawn (S-626; paging isn't a new visit). */
+  function countedRoutes(routes: OculusRoute[]): OculusRoute[] {
+    if (options.usage === undefined) return routes;
+    return routes.map((route) =>
+      route.method !== "GET" || !COUNTED_LISTS.has(route.path)
+        ? route
+        : {
+            ...route,
+            handler: async (request, reply) => {
+              const answer: unknown = await route.handler(request, reply);
+              const page = request.query.page;
+              if (isShownPage(answer) && (page === undefined || page === "1")) {
+                countPage(request, siteOf(request), route.path);
+              }
+              return answer;
+            },
+          },
+    );
+  }
+}
+
+/** The lists a site draws at fixed addresses, counted as pages (S-626). */
+const COUNTED_LISTS: ReadonlySet<string> = new Set([
+  "/browse",
+  "/people",
+  "/places",
+  "/books",
+  "/dictionary",
+  "/portal",
+]);
+
+/** A page that was found and drawn: not a redirect, a page-not-found or a sign-in. */
+function isShownPage(answer: unknown): answer is PageReply {
+  return isPageReply(answer) && answer.status === 200 && answer.location === undefined;
 }
 
 // ---------------------------------------------------------------------------
