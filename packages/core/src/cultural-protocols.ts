@@ -23,8 +23,8 @@
  * A record under a protocol other than an in-season `open` one is hidden,
  * as "page not found" (D-133), from everyone outside it, and so are the
  * records filed below it and the digital assets that represent any of
- * them. Until visitors can sign in (T-172c) that is everyone: such a record
- * is never public.
+ * them. On a site that doesn't let visitors sign in (T-172c, off until its
+ * manager turns it on) that is everyone.
  */
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { isRecordId } from "./record-id.js";
