@@ -487,6 +487,8 @@ export const PEOPLE_EVENT_KINDS = Object.freeze([
   // S-290 (D-388): a request to make a system manager asked for or cancelled.
   "system_manager_grant_asked",
   "system_manager_grant_cancelled",
+  // S-444 (D-742): their account at a sign-in provider was untied.
+  "provider_account_untied",
 ] as const);
 
 export type PeopleEventKind = (typeof PEOPLE_EVENT_KINDS)[number];

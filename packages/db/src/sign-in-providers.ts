@@ -692,6 +692,73 @@ export async function confirmWithProvider(
 }
 
 // ---------------------------------------------------------------------------
+// Who is tied to which account there (S-444, D-742)
+
+/** A person's account at a provider, as system managers see it: never its ID there. */
+export interface ProviderAccount {
+  readonly providerId: string;
+  readonly label: string;
+  /** Whether the provider is on now. */
+  readonly enabled: boolean;
+  /** The first sign-in with it, which tied the two. */
+  readonly linkedAt: string;
+}
+
+/** The provider accounts tied to `userId`, by the provider's label. */
+export async function listProviderAccounts(
+  q: Queryable,
+  userId: UserId,
+): Promise<ProviderAccount[]> {
+  const rows = await q.rows<{ id: string; label: string; enabled: boolean; linked_at: string }>(sql`
+    SELECT p.id::text AS id, p.label, p.enabled,
+           to_char(a.linked_at AT TIME ZONE 'UTC', ${ISO}) AS linked_at
+    FROM public.sign_in_provider_accounts a
+    JOIN public.sign_in_providers p ON p.id = a.provider_id
+    WHERE a.user_id = ${userId}::uuid ORDER BY p.label, p.id`);
+  return rows.map((r) =>
+    Object.freeze({
+      providerId: r.id,
+      label: r.label,
+      enabled: r.enabled,
+      linkedAt: r.linked_at,
+    }),
+  );
+}
+
+/**
+ * Unties `userId` from their account at a provider and ends every session
+ * they began with that provider (it may have been someone else's account),
+ * the ones waiting for a code too. Their next sign-in with it ties them
+ * again, under the usual rules. Logged; how many sessions ended, or
+ * `undefined` when they weren't tied.
+ */
+export async function untieProviderAccount(
+  tx: Queryable,
+  providerId: string,
+  userId: UserId,
+  changedBy: UserId,
+): Promise<number | undefined> {
+  // As beginProviderSession: the provider, then the person, so a sign-in
+  // under way finishes first and its session ends here too.
+  const provider = await readSignInProvider(tx, providerId, { lock: true });
+  if (provider === undefined) return undefined;
+  await tx.rows(sql`SELECT 1 FROM public.users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`);
+  const untied = await tx.execute(sql`
+    DELETE FROM public.sign_in_provider_accounts
+    WHERE provider_id = ${provider.id}::uuid AND user_id = ${userId}::uuid`);
+  if (untied !== 1) return undefined;
+  const ended = await tx.execute(sql`
+    DELETE FROM public.sessions
+    WHERE user_id = ${userId}::uuid AND signed_in_with = ${provider.id}::uuid`);
+  await tx.execute(sql`
+    INSERT INTO public.sign_in_provider_events (provider_id, kind, after, changed_by)
+    VALUES (${provider.id}::uuid, 'account_untied',
+            ${JSON.stringify({ id: provider.id, label: provider.label, userId })}::jsonb,
+            ${changedBy}::uuid)`);
+  return ended;
+}
+
+// ---------------------------------------------------------------------------
 // What an issuer publishes, kept about an hour (S-443, 0751)
 
 /** An issuer's kept addresses and keys; each `undefined` when not kept or too old. */

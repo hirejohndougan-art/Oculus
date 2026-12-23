@@ -7503,7 +7503,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // Single sign-on providers (T-156a, D-417).
     ...onDemand<SignInProviderOperations>(
       async () => (await import("./sign-in-providers.js")).signInProviderOperations(run),
-      ["listSignInProviders", "addSignInProvider", "changeSignInProvider", "removeSignInProvider"],
+      [
+        "listSignInProviders",
+        "addSignInProvider",
+        "changeSignInProvider",
+        "removeSignInProvider",
+        "listPersonProviderAccounts",
+        "untiePersonProviderAccount",
+      ],
     ),
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),

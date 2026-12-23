@@ -296,6 +296,10 @@ const COVERED = [
   // sign-in's session, NULL for every stored row, and rewrites a session's
   // check of its times, wider. A test of its own below.
   "0750_provider_reentry.sql",
+  // 0752 (S-444) rewrites people_events' and sign_in_provider_events' kind
+  // checks with an untied account, wider: every kind the narrower ones let
+  // in passes (the seed's people events, 0321's comment above).
+  "0752_provider_untied.sql",
   "0811_visitor_providers.sql",
 ];
 

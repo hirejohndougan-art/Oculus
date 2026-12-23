@@ -350,6 +350,44 @@ describe("a person's page", () => {
     open.mockRestore();
   });
 
+  it("shows a person's organization account and unties it after a confirmation (S-444)", async () => {
+    let tied = true;
+    const sent = server(
+      SYSTEM,
+      {},
+      {
+        [`GET /api/people/${PERSON}/sign-in-accounts`]: () => [
+          200,
+          {
+            accounts: tied
+              ? [
+                  {
+                    providerId: "p-1",
+                    label: "Workspace",
+                    enabled: true,
+                    linkedAt: "2026-12-01T10:00:00Z",
+                  },
+                ]
+              : [],
+          },
+        ],
+        [`POST /api/people/${PERSON}/sign-in-accounts/p-1/untie`]: () => {
+          tied = false;
+          return [200, { ended: 1 }];
+        },
+      },
+    );
+    renderAt(`/people/${PERSON}`);
+    expect(await screen.findByRole("heading", { name: "Organization accounts" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Untie" }));
+    expect(sent.some((s) => s.path.endsWith("/untie"))).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Untie the account" }));
+    expect(await screen.findByText(/Untied\. They can sign in with Workspace again/)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("heading", { name: "Organization accounts" })).toBeNull();
+    });
+  });
+
   it("resets two-step sign-in with the admin's own code, typed in the confirmation", async () => {
     const sent = server(
       SYSTEM,

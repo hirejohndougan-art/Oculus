@@ -546,6 +546,7 @@ export type {
 } from "./lost-code.js";
 export type {
   ListedSignInProvider,
+  ProviderAccount,
   OpenedSignInProvider,
   ProviderSignInRefused,
   ProviderWriteResult,

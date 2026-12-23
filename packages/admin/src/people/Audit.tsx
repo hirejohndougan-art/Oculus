@@ -445,7 +445,11 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     entry.role === null
       ? ""
       : `: ${grantText({ role: entry.role, siteId: entry.siteId, scope: entry.scope }, sites)}`;
-  return `${EVENTS[entry.kind] ?? entry.kind} ${subject}${role}`;
+  const what =
+    entry.kind === "provider_account_untied"
+      ? t("admin.people.audit.provider_untied")
+      : (EVENTS[entry.kind] ?? entry.kind);
+  return `${what} ${subject}${role}`;
 }
 
 /** A line's own key: each kind's ID, with the step for shares and the version for records and accessions. */

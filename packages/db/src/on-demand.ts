@@ -848,6 +848,7 @@ export {
   deleteSignInProvider,
   enabledSignInProviders,
   forgetProviderDocuments,
+  listProviderAccounts,
   keepProviderKeys,
   keepProviderMetadata,
   readProviderDocuments,
@@ -859,6 +860,7 @@ export {
   readSignInProvider,
   startProviderSignIn,
   takeProviderSignIn,
+  untieProviderAccount,
   writeSignInProvider,
 } from "./sign-in-providers.js";
 export {

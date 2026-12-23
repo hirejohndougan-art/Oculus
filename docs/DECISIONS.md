@@ -6447,3 +6447,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Cost:** a key the provider withdraws may be believed for up to an hour more; Oculus's own code is still needed.
 - **Addresses:** the server connects only to public ones, checked for the connection itself (`publicFetch`). A provider on the organization's own private network can't be used; there is no setting to allow it.
 - **Limit:** 120 signed-out starts a minute with one provider, from all addresses together.
+
+## D-742 — Untying a person's account at a sign-in provider ends the sessions begun with it (S-444; 2026-12-23, chat L8; builds on D-417 and D-740)
+
+- System managers see each tie (provider, since when, never the account's ID there) and untie one, with a recent sign-in and never through Claude. The tie may have been someone else's account, so its sessions end in the same transaction; a password's stay. Both change logs keep it (migration 0752).
+- The next account there with the person's address ties again under the usual rules (their authenticator app included). *Rejected:* choosing the new account by hand, since nobody can know its ID beforehand.

@@ -15,6 +15,7 @@ import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
 import styles from "./People.module.css";
 import { t } from "../i18n";
+import { ProviderAccounts } from "./ProviderAccounts";
 import { useReauthenticated } from "./Reauth";
 import { Confirm, PEOPLE_KEY, grantText, siteNames, useRoles } from "./shared";
 import { when, type Grant, type PersonDetail } from "./types";
@@ -515,6 +516,10 @@ export function Person() {
             </Confirm>
           ) : null}
         </section>
+      ) : null}
+
+      {rights.manageAccounts ? (
+        <ProviderAccounts key={person.userId} path={path} act={act} isBusy={busy} />
       ) : null}
 
       {me.systemAdmin && rights.manageAccounts && person.nameOnly !== true ? (
