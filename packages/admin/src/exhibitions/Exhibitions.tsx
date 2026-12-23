@@ -6,7 +6,6 @@
  *
  * STAFF ONLY.
  */
-import type { NavEntry } from "../frame/SidebarNav";
 import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
 import { Note, TextLink } from "../components/ui";
@@ -28,20 +27,6 @@ export function daysText(e: {
 }): string {
   if (e.opensOn === undefined && e.closesOn === undefined) return "No dates yet";
   return `${e.opensOn ?? "?"} to ${e.closesOn ?? "?"}`;
-}
-
-/** The sidebar's link, shown only when the server lists exhibitions for this person. */
-export function useExhibitionLinks(): NavEntry[] {
-  const list = useExhibitions();
-  if (list.data === undefined) return [];
-  return [
-    {
-      to: "/exhibitions",
-      label: t("admin.exhibitions.exhibitions.exhibitions"),
-      icon: "picture-frame",
-      end: true,
-    },
-  ];
 }
 
 function Row(props: { readonly view: ExhibitionView }) {

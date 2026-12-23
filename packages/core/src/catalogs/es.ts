@@ -339,6 +339,9 @@ export const ES: MessageCatalog = Object.freeze({
   "public.voices.form.problem.again": "No se pudo enviar. Inténtelo de nuevo.",
   // The admin's sign-in, frame and spreadsheet screens (T-139b).
   "common.loading": "Cargando…",
+  "common.screen_not_loaded":
+    "No se pudo cargar esta página. Puede que se haya cortado la conexión o que Oculus se acabe de actualizar.",
+  "common.load_again": "Volver a cargar",
   "common.save": "Guardar",
   "common.cancel": "Cancelar",
   "common.back": "Atrás",

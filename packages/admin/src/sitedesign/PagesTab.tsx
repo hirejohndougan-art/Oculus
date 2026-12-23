@@ -47,7 +47,7 @@ import type { ListedRecord } from "../records/model";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
-import { usePublicAccess } from "../sitesettings/SiteSettings";
+import { usePublicAccess } from "../sitesettings/publicAccess";
 import styles from "./SiteDesign.module.css";
 import {
   LEGAL_FEATURES,

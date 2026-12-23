@@ -35,7 +35,8 @@ import { Reauth } from "../people/Reauth";
 import { endSession } from "../session";
 import { WRONG_CODE } from "./Code";
 import { SetUpFromAccount } from "./SetUpFromAccount";
-import { groupedKey, sendProblem } from "./SetUp";
+import { sendProblem } from "./sendProblem";
+import { groupedKey } from "./SetUp";
 import styles from "./SetUp.module.css";
 import { t } from "../i18n";
 

@@ -31,7 +31,8 @@ import frame from "../frame/Frame.module.css";
 import { Reauth } from "../people/Reauth";
 import { endSession } from "../session";
 import { WRONG_CODE } from "./Code";
-import { groupedKey, sendProblem } from "./SetUp";
+import { groupedKey } from "./SetUp";
+import { sendProblem } from "./sendProblem";
 import styles from "./SetUp.module.css";
 
 type Method = "authenticator" | "email";

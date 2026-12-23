@@ -16,6 +16,9 @@ import type { MessageCatalog } from "../messages.js";
 export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // Words many screens share.
   "common.loading": "Loading…",
+  "common.screen_not_loaded":
+    "This page could not be loaded. The connection may have dropped, or Oculus may have just been updated.",
+  "common.load_again": "Load again",
   "common.save": "Save",
   "common.cancel": "Cancel",
   "common.back": "Back",

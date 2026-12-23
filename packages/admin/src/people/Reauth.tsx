@@ -7,7 +7,7 @@
  */
 import { useState, type SubmitEvent } from "react";
 import { ApiError, api, problemText } from "../api";
-import { sendProblem } from "../screens/SetUp";
+import { sendProblem } from "../screens/sendProblem";
 import { Button, Field, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import styles from "./People.module.css";

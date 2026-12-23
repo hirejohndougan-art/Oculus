@@ -47,6 +47,12 @@ import { RightsChoicesSection } from "./RightsChoicesSection";
 import { AdvancedDesignSection } from "./AdvancedDesignSection";
 import styles from "../settings/Settings.module.css";
 import { t } from "../i18n";
+import {
+  publicAccessKey,
+  usePublicAccess,
+  type Access,
+  type PublicAccessState,
+} from "./publicAccess";
 
 /** A site's languages (T-139a4b): its own chunk, loaded with Site settings' page. */
 const SiteLanguagesSection = lazy(() =>
@@ -62,15 +68,6 @@ const ImageRightsPanel = lazy(() =>
   import("../records/ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
 );
 
-type Access = "open" | "password" | "restricted";
-
-interface PublicAccessState {
-  readonly access: Access;
-  readonly version: number;
-  readonly passwordSet: boolean;
-  readonly effective: Access;
-}
-
 const CHOICES: readonly { readonly id: Access; readonly label: string; readonly help: string }[] = [
   { id: "open", label: "Open", help: "Anyone can see the site's public pages." },
   {
@@ -84,20 +81,6 @@ const CHOICES: readonly { readonly id: Access; readonly label: string; readonly 
     help: "Closed to the public. Every page says the site is restricted and nothing else.",
   },
 ];
-
-export function publicAccessKey(siteId: string) {
-  return ["site", siteId, "public-access"] as const;
-}
-
-/** The site's public access, or 404 for someone who can't manage the site. */
-export function usePublicAccess(siteId: string | undefined) {
-  return useQuery({
-    queryKey: publicAccessKey(siteId ?? ""),
-    queryFn: () =>
-      api<PublicAccessState>(`/api/sites/${encodeURIComponent(siteId ?? "")}/public-access`),
-    enabled: siteId !== undefined,
-  });
-}
 
 /** Sites › Site settings. */
 export function SiteSettings() {
