@@ -6434,3 +6434,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-731 — A pack's preset is remade from widgets the builder can edit; a site offers no pack until its manager chooses it (S-520; 2026-12-23, chat L7; builds on D-283, D-518, D-634)
+- **Remade, not kept whole.** Packs are written in T-131's widgets, and Blueprint's editor holds one it has no panel for as a block nobody can change. So accordions, tabs, galleries, icon lists, banners, featured items and postcards come in as headings, text, pictures and buttons (core `blueprint/presets.ts`). One waiting for a record or video no panel can choose leaves its preset out of the Library, never half of it. A widget `convertLayout` gains a match for is then kept as it is.
+- **Empty pictures are left out, not saved empty.** The draft saves at once and the accessibility check asks for the description of the picture chosen; the pack's placeholder description is dropped. This replaces D-518's failing draft.
+- **Offered per site** (0742, one row per pack), none at first; the row goes with the pack, so one installed again is offered only where chosen again.

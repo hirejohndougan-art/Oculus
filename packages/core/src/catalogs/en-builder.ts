@@ -45,6 +45,10 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
     "The link \"{typed}\" doesn't go anywhere. Use a web address, one of this site's pages, or pick a record.",
   "builder.bp.more_problems": "{message} (and {count} more)",
   "builder.bp.template_gone": "That template isn't there any more.",
+  "builder.bp.preset_pictures":
+    "{count, plural, one {Choose its picture} other {Choose its # pictures}} after inserting it.",
+  "builder.bp.preset_links":
+    "{count, plural, one {Its link goes} other {Its # links go}} to the home page until you change {count, plural, one {it} other {them}}.",
   "builder.bp.not_here": "Oculus's page builder doesn't have this.",
   "builder.bp.no_public_address": "This site has no public address yet, so it can't be opened.",
   "builder.bp.outside_theme":

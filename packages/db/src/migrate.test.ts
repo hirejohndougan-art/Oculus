@@ -276,6 +276,7 @@ const ALL_TABLES = [
   "site_menus",
   "site_news_posts",
   "site_ocr_languages",
+  "site_packs",
   "site_page_revision_events",
   "site_page_revisions",
   "site_pages",

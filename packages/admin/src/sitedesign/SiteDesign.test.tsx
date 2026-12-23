@@ -3100,6 +3100,51 @@ describe("packs and the directory (T-123b, T-123c)", () => {
     expect(await screen.findByText("Installed, this version.")).toBeTruthy();
   });
 
+  it("lets a site's manager choose the packs its page builder offers (S-520)", async () => {
+    const packs = (offered: boolean) => [
+      {
+        key: "visitor-basics",
+        name: "Visitor <basics>",
+        version: "1.0.0",
+        count: 2,
+        offered,
+        presets: [],
+      },
+      {
+        key: "schools",
+        name: "School visits",
+        version: "1.0.0",
+        count: 1,
+        offered: true,
+        presets: [],
+      },
+    ];
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      [`GET /api/sites/${SITE_1}/packs`]: [200, { packs: packs(false) }],
+      [`PUT /api/sites/${SITE_1}/packs`]: [200, { packs: packs(true) }],
+    });
+    renderAt(`${DESIGN}/themes`);
+    const box = await screen.findByRole("checkbox", { name: "Visitor <basics>" });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "School visits" }).checked).toBe(
+      true,
+    );
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole("button", { name: "Save what the builder offers" }));
+    expect(await screen.findByText(/The page builder offers these packs/)).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      offered: ["schools", "visitor-basics"],
+    });
+    // Installing is a system manager's.
+    expect(screen.queryByRole("button", { name: "Install a pack from a file" })).toBeNull();
+  });
+
   it("removes a pack after asking, one it can't read too (S-519)", async () => {
     let packs: unknown[] = [
       {

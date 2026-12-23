@@ -423,3 +423,58 @@ describe("removing a pack (S-519)", () => {
     expect([back.status, back.json.revision]).toEqual([201, 1]);
   });
 });
+
+describe("the packs a site offers (S-520)", () => {
+  const at = () => `/api/sites/${w.a1}/packs`;
+  type Listed = { key: string; offered: boolean; count: number; presets: { key: string }[] }[];
+  const listed = async (as = "manager", url = at()) =>
+    (await call("GET", url, { as })).json.packs as Listed;
+  const offer = (offered: unknown, as = "manager", url = at()) =>
+    call("PUT", url, { as, body: { offered } });
+
+  it("are chosen by the site's own managers, from the installed ones, none at first", async () => {
+    expect(await listed()).toMatchObject([
+      { key: "visitor-basics", name: "Visitor basics", offered: false, count: 1, presets: [] },
+    ]);
+    for (const as of ["cataloger", undefined]) {
+      const r = await call("GET", at(), as === undefined ? {} : { as });
+      expect(r.status).toBe(as === undefined ? 401 : 404);
+    }
+    expect((await offer(["visitor-basics"], "cataloger")).status).toBe(404);
+    // A site they don't manage.
+    expect((await offer(["visitor-basics"], "manager", `/api/sites/${w.a2}/packs`)).status).toBe(
+      404,
+    );
+    for (const bad of [["no-such-pack"], "visitor-basics", [1], null]) {
+      expect((await offer(bad)).status).toBe(422);
+    }
+    expect((await listed())[0]?.offered).toBe(false);
+  });
+
+  it("come with their presets, on that site alone", async () => {
+    const saved = await offer(["visitor-basics", "visitor-basics"]);
+    expect(saved.status).toBe(200);
+    const [pack] = await listed();
+    expect(pack?.offered).toBe(true);
+    expect(pack?.presets).toMatchObject([
+      { key: "hours", name: "Opening hours", kind: "section", node: { kind: "section" } },
+    ]);
+    const other = await listed("root", `/api/sites/${w.a2}/packs`);
+    expect(other).toMatchObject([{ offered: false, presets: [] }]);
+    // Unticked, it is offered no more.
+    await offer([]);
+    expect(await listed()).toMatchObject([{ offered: false, presets: [] }]);
+  });
+
+  it("stop being offered when the pack is removed, and stay so if it comes back", async () => {
+    await offer(["visitor-basics"]);
+    const gone = await call("DELETE", "/api/packs/visitor-basics", {
+      as: "root",
+      headers: { "if-match": '"v1"' },
+    });
+    expect(gone.status).toBe(200);
+    expect(await listed()).toEqual([]);
+    await call("POST", "/api/packs", { as: "root", body: { file: packFile() } });
+    expect(await listed()).toMatchObject([{ key: "visitor-basics", offered: false }]);
+  });
+});
