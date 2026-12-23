@@ -25,6 +25,7 @@ let onTwo = "";
 let person = "";
 let school = "";
 let otherPerson = "";
+let duplicate = "";
 
 beforeAll(async () => {
   w = await makeWorld();
@@ -79,6 +80,11 @@ beforeAll(async () => {
     kind: "agent",
     agentType: "organization",
     title: "Invented Elementary School",
+  });
+  duplicate = await create(w.a1, {
+    kind: "agent",
+    agentType: "person",
+    title: "Invented Reader (duplicate)",
   });
   otherPerson = await create(w.a2, {
     kind: "agent",
@@ -477,5 +483,15 @@ describe("uses of the collection (S-616)", () => {
     // Nothing was stored by the refusals.
     const still = await call("GET", `/api/collection-uses/from-request/${id}`, "manager");
     expect(still.json.useId).toBeNull();
+  });
+
+  it("keeps a person a use names from being merged away, as other tables naming them by ID", async () => {
+    const merged = await call("POST", `/api/authorities/${duplicate}/merge`, "root", {
+      mergedId: person,
+      keptVersion: 1,
+      mergedVersion: 1,
+    });
+    expect(merged.status).toBe(422);
+    expect(codes(merged)).toEqual(["named_by_id"]);
   });
 });

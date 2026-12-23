@@ -353,7 +353,13 @@ export function Frame() {
     {
       id: "visitors",
       label: t("frame.nav.group.visitors"),
-      links: [...loanLinks, ...readingRoomLinks, ...exhibitionLinks],
+      links: [
+        ...loanLinks,
+        ...readingRoomLinks,
+        // Research and group visits, filming and the like (S-616); the server says who reads them.
+        ...link(viewer, { to: `${site}/uses`, label: t("frame.nav.uses"), icon: "compass" }),
+        ...exhibitionLinks,
+      ],
     },
     {
       id: "storage",

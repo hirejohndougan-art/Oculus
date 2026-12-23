@@ -5514,13 +5514,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (await (await loadMerges()).namedAsCurator(tx, org, mergedId)) return curates;
           // Nor can it move what other tables name by ID (S-341): a loan, an
           // accession's source, a membership, gift, pledge, volunteer log, a
-          // collection event, a storage place, an intake, an exit or a
-          // deaccession. Refused while any does, naming none of them (some
+          // collection event, a storage place, an intake, an exit, a
+          // deaccession or a use of the collection (S-616). Refused while any does, naming none of them (some
           // are donor or money records the person may not see).
           const namedElsewhere: ServiceResult<AuthorityMerge> = refusal(
             ["mergedId"],
             "named_by_id",
-            "A loan, accession, donor's contact details, condition check, scan, membership, gift, pledge, volunteer record, collection event, storage place, intake, exit or deaccession names it. Name the kept record there instead first (one you can't open: ask someone who can), then merge.",
+            "A loan, accession, donor's contact details, condition check, scan, membership, gift, pledge, volunteer record, collection event, storage place, intake, exit, deaccession or use of the collection names it. Name the kept record there instead first (one you can't open: ask someone who can), then merge.",
           );
           if (await (await loadMerges()).namedOutsideFields(tx, org, mergedId)) {
             return namedElsewhere;

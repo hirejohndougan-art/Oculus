@@ -1,0 +1,10 @@
+/* Use of collections (S-616): a summary keeps the line breaks it was typed with. */
+.text {
+  white-space: pre-wrap;
+}
+
+/* A calendar day's uses, one under another. */
+.day {
+  display: block;
+  font-size: 0.875rem;
+}
