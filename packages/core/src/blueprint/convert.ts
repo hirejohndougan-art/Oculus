@@ -20,6 +20,7 @@ import {
   type StyleValues,
   type WidgetNode,
 } from "../builder-layout.js";
+import type { Panel, Picture } from "../builder-blocks.js";
 import type { RichBlock } from "../rich-text.js";
 import type { MenuItem, MenuLink } from "../site-menus.js";
 import { DEVICES, deviceKey, widgetSettings } from "./settings.js";
@@ -352,6 +353,63 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
       ];
     case "form":
       return ["site-form", { kind: s.kind, ...(s.intro === undefined ? {} : { intro: s.intro }) }];
+    // A pack's questions, tabs, gallery, icon list and banner (S-727), in
+    // Blueprint's own widgets, so they are edited there.
+    case "accordion":
+      return [
+        "accordion",
+        {
+          items: panelsOf(s.items, "a"),
+          // Each panel opens by itself, and all start closed, as they were.
+          title_tag: "h3",
+          behavior: "multiple",
+          first_open: "",
+        },
+      ];
+    case "tabs":
+      return ["tabs", { tabs: panelsOf(s.items, "t") }];
+    case "gallery":
+      return [
+        "gallery",
+        {
+          gallery: (s.items as readonly Picture[]).map((p, i) => ({
+            _id: `g${String(i + 1)}`,
+            image: pictureOf(p),
+            ...given("caption", p.caption),
+          })),
+          caption: "caption",
+        },
+      ];
+    case "icons":
+      return [
+        "icon-list",
+        {
+          items: (s.items as readonly { readonly icon: string; readonly text: string }[]).map(
+            (item, i) => ({
+              _id: `i${String(i + 1)}`,
+              text: item.text,
+              icon: nearestIcon(item.icon),
+            }),
+          ),
+        },
+      ];
+    case "hero": {
+      const picture = s.picture as Picture;
+      // A caption has no place in the banner: kept whole as it was.
+      if (picture.caption !== undefined) break;
+      const button = s.button as MenuItem | undefined;
+      return [
+        "call-to-action",
+        {
+          skin: "cover",
+          bg_image: pictureOf(picture),
+          title: s.heading,
+          description: text("text") ?? "",
+          button_text: button?.label ?? "",
+          ...(button === undefined ? {} : { link: { link: button.link } }),
+        },
+      ];
+    }
     case "logo":
       return ["site-logo", {}];
     case "menu":
@@ -359,9 +417,74 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
     case "divider":
       return ["divider", {}];
     default:
-      return ["oculus-block", { block: { ...s, type: node.widget } }];
+      break;
   }
+  return ["oculus-block", { block: { ...s, type: node.widget } }];
 }
+
+/** Panels of questions or tabs, each its title and its paragraphs as formatted text. */
+const panelsOf = (items: unknown, prefix: string) =>
+  (items as readonly Panel[]).map((panel, i) => ({
+    _id: `${prefix}${String(i + 1)}`,
+    title: panel.title,
+    content: paragraphs(panel.paragraphs),
+  }));
+
+/** A picture as an image setting holds it: its record or media file, and its description. */
+const pictureOf = (p: Picture) => ({
+  ...("recordId" in p ? { recordId: p.recordId } : { mediaId: p.mediaId }),
+  alt: p.description,
+});
+
+/**
+ * The builder's line icon nearest an artifact icon (S-727): Blueprint's icon
+ * list draws its own icons, not the artifact drawings, so a few that mean the
+ * same thing are matched and the rest become a tick.
+ */
+const ICON_MATCHES: Readonly<Record<string, string>> = {
+  book: "book",
+  yearbook: "book",
+  atlas: "book",
+  calendar: "calendar",
+  folder: "folder",
+  "archive-box": "archive",
+  globe: "globe",
+  map: "map-pin",
+  laptop: "laptop",
+  truck: "truck",
+  house: "home",
+  telephone: "phone",
+  letter: "mail",
+  envelope: "mail",
+  photograph: "camera",
+  "box-camera": "camera",
+  "photo-album": "album",
+  "movie-camera": "video",
+  "film-reel": "video",
+  "sheet-music": "music",
+  "vinyl-record": "music",
+  microphone: "audio",
+  key: "lock",
+  padlock: "lock",
+  "light-bulb": "lightbulb",
+  teacup: "coffee",
+  "coffee-pot": "coffee",
+  medal: "trophy",
+  "mantel-clock": "clock",
+  "pocket-watch": "clock",
+  courthouse: "building",
+  "bank-building": "building",
+  school: "building",
+  church: "building",
+  ticket: "tag",
+  "printing-press": "printer",
+  "catalog-card": "id-card",
+  newspaper: "file",
+  deed: "file",
+  certificate: "file",
+};
+const nearestIcon = (icon: string) =>
+  Object.hasOwn(ICON_MATCHES, icon) ? (ICON_MATCHES[icon] ?? "check") : "check";
 
 const recordLink = (recordId: unknown) => ({
   link: { type: "record", recordId: recordId as string } satisfies MenuLink,
@@ -419,7 +542,7 @@ export function convertLayout(
       ...(last ? { bottom: place === "header" ? 16 : 32 } : {}),
     };
   };
-  const widget = (node: WidgetNode): WidgetElement => {
+  const widget = (node: WidgetNode): WidgetElement | BoxElement => {
     if (node.widget === "spacer") {
       const step = node.settings.size as SpaceStep;
       const space = sizeFor("spacer", "space", rem(SPACE_SCALE[step] * theme.spacing));
@@ -431,6 +554,27 @@ export function convertLayout(
       };
     }
     const [widgetType, content] = widgetContent(node);
+    const heading = node.settings.heading;
+    if (widgetType === "gallery" && typeof heading === "string" && heading !== "") {
+      // Blueprint's gallery has no heading of its own: the two in a Box, which keeps the style.
+      return {
+        id: node.id,
+        elType: "container",
+        settings: {
+          gap: rem(SPACE_SCALE["4"] * theme.spacing),
+          ...styleSettings("container", node.style, theme, HOLDER),
+        },
+        elements: [
+          {
+            id: `${node.id.slice(0, 15)}h`,
+            elType: "widget",
+            widgetType: "heading",
+            settings: { title: heading, tag: "h2" },
+          },
+          { id: `${node.id.slice(0, 15)}g`, elType: "widget", widgetType, settings: content },
+        ],
+      };
+    }
     const places = PLACES[widgetType] ?? WIDGET;
     return {
       id: node.id,
