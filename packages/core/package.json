@@ -44,6 +44,10 @@
       "types": "./dist/mods.d.ts",
       "import": "./dist/mods.js"
     },
+    "./documentation": {
+      "types": "./dist/documentation.d.ts",
+      "import": "./dist/documentation.js"
+    },
     "./collection-use": {
       "types": "./dist/collection-use.d.ts",
       "import": "./dist/collection-use.js"

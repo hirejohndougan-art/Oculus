@@ -240,6 +240,7 @@ import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
+import type { DocumentationOperations } from "./documentation.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
@@ -1095,6 +1096,7 @@ export interface RecordService
     PhotoTagOperations,
     AssessmentOperations,
     CollectionUseOperations,
+    DocumentationOperations,
     TreatmentOperations,
     SystemSetupOperations,
     CollectionEventOperations,
@@ -7633,6 +7635,26 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<AssessmentOperations>(
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
+    ),
+    // Documentation plans, collections reviews and audits (S-633, D-680).
+    ...onDemand<DocumentationOperations>(
+      async () => (await import("./documentation.js")).documentationOperations(run),
+      [
+        "documentationPlans",
+        "saveDocumentationPlan",
+        "saveDocumentationProject",
+        "documentationStaff",
+        "collectionReviews",
+        "readCollectionReview",
+        "saveCollectionReview",
+        "addReviewResult",
+        "collectionAudits",
+        "readCollectionAudit",
+        "startCollectionAudit",
+        "checkAuditRecord",
+        "fixAuditRecord",
+        "finishCollectionAudit",
+      ],
     ),
     // Uses of the collection (S-616, D-649).
     ...onDemand<CollectionUseOperations>(

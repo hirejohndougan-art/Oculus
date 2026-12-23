@@ -452,6 +452,27 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
+/** Documentation plans, reviews and audits' routes (S-633, D-680), their module loaded on first use. */
+export const DOCUMENTATION_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/documentation-plans" },
+  { method: "POST", path: "/api/documentation-plans" },
+  { method: "PUT", path: "/api/documentation-plans/:id" },
+  { method: "POST", path: "/api/documentation-plans/:id/projects" },
+  { method: "PUT", path: "/api/documentation-projects/:id" },
+  { method: "GET", path: "/api/documentation-staff" },
+  { method: "GET", path: "/api/collection-reviews" },
+  { method: "POST", path: "/api/collection-reviews" },
+  { method: "GET", path: "/api/collection-reviews/:id" },
+  { method: "PUT", path: "/api/collection-reviews/:id" },
+  { method: "POST", path: "/api/collection-reviews/:id/results" },
+  { method: "GET", path: "/api/collection-audits" },
+  { method: "POST", path: "/api/collection-audits" },
+  { method: "GET", path: "/api/collection-audits/:id" },
+  { method: "POST", path: "/api/collection-audits/:id/records/:recordId/check" },
+  { method: "POST", path: "/api/collection-audits/:id/records/:recordId/fix" },
+  { method: "POST", path: "/api/collection-audits/:id/finish" },
+] as const);
+
 /** Uses of the collection's routes (S-616, D-649), their module loaded on first use. */
 export const COLLECTION_USE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/collection-uses" },
@@ -3988,6 +4009,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
+    ),
+    // Documentation plans, collections reviews and audits (S-633, D-680).
+    ...lazyRoutes(DOCUMENTATION_ROUTES, async () =>
+      (await import("./documentation-api.js")).documentationApiRoutes({ service, log, signedIn }),
     ),
     // Uses of the collection (S-616, D-649).
     ...lazyRoutes(COLLECTION_USE_ROUTES, async () =>
