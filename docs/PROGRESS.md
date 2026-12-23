@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23, chat L6: five tasks built and held
+
+S-554 (moving a PastPerfect database in), S-619 (reading the text of every page image and PDF), S-602 (import folders, and one import at a time), S-539 (bags from a record's screen, finding aids and shared records in bags) and S-501 (the kind stored with each datestamp). Nothing merged; each stands alone on main, with its own tests, type check, lint and, for all five, build and budgets passing. Migrations 0730 to 0732: run `npm run db:fingerprints` once they are together. The five were not tested together and the full gate was not run, as the rules leave it to the check run. PastPerfect was tested on invented files only. Filed: S-717.
+
 ## 2026-12-23, chat L5: five tasks built and held
 
 S-629 (rights records), S-630 (requests for copies), S-631 (terms and signatures at entry and exit), S-614 (NAGPRA consent for copies and uses) and S-484 (Library of Congress book look-up). Nothing merged. The first four are one stack ending at autopilot/S-631, 285 tests passing together; S-484 stands alone. The full gate was not run, as the rules leave it to the check run. Main moved meanwhile, so the stack will need its shared lists joined at the merge.
