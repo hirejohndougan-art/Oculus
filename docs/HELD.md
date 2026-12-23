@@ -23,6 +23,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-440c · sitemap past 50,000 addresses as an index of parts · autopilot/S-440c · e3b946c74 · built on main 9af6b0114 (no migration, D-700) · tests passed 197
 - S-626 · home page, browse and the site's own pages in the usage statistics · autopilot/S-626 · 76aead707 · built on main e154a7195 (migration 0711; run npm run db:fingerprints after merging) · tests passed 294
 - S-635 · functions in EAC-CPF files · autopilot/S-635 · 0abd15b2d · built on main bb6f5dc30 (migration 0693, D-683) · tests passed 306
+- S-634 · the smaller Spectrum gaps · autopilot/S-634 · a9f9b615f · built on autopilot/S-474 (migration 0703, D-694) · tests passed 6508
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
