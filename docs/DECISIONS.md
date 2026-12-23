@@ -6673,3 +6673,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **The check reads the tar itself,** unpacks nothing and asks the database nothing, so the same code serves the Bags screen (by the background job, going on where it stopped: `bag_checks`, 0783) and `npm run bag:check` on any computer.
 - **`xmllint-wasm` (libxml2, MIT) is now a run-time dependency,** loaded only by a check, with the METS (CC0) and PREMIS schemas kept in `packages/service/vendor/schemas`. The Library of Congress's xlink.xsd is no longer served, so Oculus has its own of the attributes METS uses.
 - Bags of a collection or of every record were already built in resumable steps (D-547); nothing changed there.
+## D-780 — The fixity queue is kept in its own indexed table, worked out by a sweep, never by triggers (S-537; 2026-12-23, chat L12; builds on D-544, D-549, D-619)
+
+- **`file_fixity_due`** (0790): one row a content and copy, with when it is next due and whether a second copy is to be made, each with an index, so a batch is an index scan (4 ms at 300,000 files). A finished check or copy writes its row in the same transaction.
+- **Files attached, attached again and removed come in by a sweep** of `fixity_contents` by SHA-256: at most 2 seconds at the start of a pass, in short slices, going on where the last stopped (`file_fixity_sweeps`). A small install is swept whole each run; 300,000 files take about five.
+- **Rejected:** a trigger on every table that holds a file (ten today, and each new one would have to remember it). The table can be emptied at any time and fills itself again.

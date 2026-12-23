@@ -60,6 +60,10 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "a content's last fixity check (T-144b2, D-544), not a copy",
     columns: "checked_at last_ok_at location organization_id outcome sha256",
   },
+  file_fixity_due: {
+    why: "when a content's copies are next checked (S-537, D-780), not a copy",
+    columns: "byte_size copy_needed due_at failing location organization_id sha256 stored_at",
+  },
   file_fixity_failures: {
     why: "a failed fixity check (T-144b2, D-544), not a copy",
     columns: "checked_at found_bytes found_sha256 id location organization_id outcome sha256",
