@@ -98,11 +98,11 @@ function day(date: Date): string {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 }
 
-const HEAD = html`<meta charset="utf-8" />
+const FORM_HEAD = html`<meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
-  <meta name="referrer" content="no-referrer" />
   <link rel="stylesheet" href="/shared-report/style.css" />`;
+const HEAD = html`${FORM_HEAD} <meta name="referrer" content="no-referrer" />`;
 
 /** The page's look (T-176b2): plain, readable and printable; no font or picture is fetched. */
 export const SHARED_REPORT_STYLE = `:root { color-scheme: light dark; }
@@ -232,7 +232,7 @@ export function sharedReportReplyPage(
     html`<!doctype html>
       <html lang="en">
         <head>
-          ${HEAD}
+          ${FORM_HEAD}
           <title>Your recommendations: ${input.report.title}</title>
         </head>
         <body>
@@ -294,6 +294,7 @@ ${state.recommendations ?? ""}</textarea>
           </main>
         </body>
       </html>`,
+    { posts: true },
   );
 }
 

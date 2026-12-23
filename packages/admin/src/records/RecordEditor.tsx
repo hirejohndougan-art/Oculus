@@ -1784,6 +1784,8 @@ function Editor(props: EditorProps) {
             <ReportSharesLazy
               key={`report-shares-${reply.record.id}`}
               target={{ recordId: reply.record.id }}
+              siteId={siteId}
+              templateKey={reply.record.templateKey}
             />
           ) : null}
 

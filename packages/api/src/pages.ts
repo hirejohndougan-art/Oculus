@@ -153,6 +153,12 @@ export interface PageReply {
   /** The page plays the collection's own recordings (T-141e1): media from this host only. */
   readonly recordings?: true;
   /**
+   * The page has a form posted without a script (T-176c). A browser sends
+   * `Origin: null` with a form from a `no-referrer` page, which the Origin
+   * check (origin.ts) refuses, so this page's Referer stays on this host.
+   */
+  readonly posts?: true;
+  /**
    * An embed page (T-167, D-493): the other websites (https origins,
    * checked by `pageReply`) that may show it in a frame, besides the site
    * itself. Left out, the page can't be framed at all.
@@ -244,18 +250,20 @@ export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Recor
           "content-security-policy": `${base["content-security-policy"] ?? ""}; media-src 'self'`,
         })
       : base;
+  const posting: Readonly<Record<string, string>> =
+    page?.posts === true ? Object.freeze({ ...played, "referrer-policy": "same-origin" }) : played;
   // An embed page (T-167, D-493) may be framed by its site and the websites it lists, no others.
   const ancestors = page?.frameAncestors;
   const framed: Readonly<Record<string, string>> =
     ancestors !== undefined && ancestors.length > 0 && ancestors.every((a) => HTTPS_ORIGIN.test(a))
       ? Object.freeze({
-          ...played,
-          "content-security-policy": (played["content-security-policy"] ?? "").replace(
+          ...posting,
+          "content-security-policy": (posting["content-security-policy"] ?? "").replace(
             "frame-ancestors 'none'",
             `frame-ancestors 'self' ${ancestors.join(" ")}`,
           ),
         })
-      : played;
+      : posting;
   const origin = page?.imageOrigin;
   if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return framed;
   return Object.freeze({
@@ -294,6 +302,7 @@ export function pageReply(
     readonly script?: boolean;
     readonly videos?: boolean;
     readonly recordings?: boolean;
+    readonly posts?: boolean;
     readonly frameAncestors?: readonly string[];
   } = {},
 ): PageReply {
@@ -325,6 +334,7 @@ export function pageReply(
     ...(options.script === true ? { script: true as const } : {}),
     ...(options.videos === true ? { videos: true as const } : {}),
     ...(options.recordings === true ? { recordings: true as const } : {}),
+    ...(options.posts === true ? { posts: true as const } : {}),
     ...(ancestors === undefined ? {} : { frameAncestors: Object.freeze([...ancestors]) }),
   });
   made.add(reply);
