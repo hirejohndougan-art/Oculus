@@ -556,7 +556,7 @@ export function detailsPanel(input: {
   /** Shown to a signed-in visitor's groups only (T-172c): the formats other systems read stay public ones. */
   readonly membersOnly?: true;
 }): SafeHtml {
-  const { dc, recordId, language } = input;
+  const { dc, language } = input;
   const extra: SafeHtml[] = [];
   if (input.partOf !== undefined) {
     extra.push(

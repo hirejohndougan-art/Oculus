@@ -13,6 +13,7 @@ import { CulturalProtocolsSection } from "./CulturalProtocolsSection";
 
 const GROUPS = `/api/sites/${SITE_1}/visitor-groups`;
 const PROTOCOLS = `/api/sites/${SITE_1}/cultural-protocols`;
+const SIGN_IN = `/api/sites/${SITE_1}/visitor-sign-in`;
 const CLAN = "00000000-0000-4000-8000-0000000000d1";
 
 afterEach(() => {
@@ -43,6 +44,7 @@ describe("CulturalProtocolsSection", () => {
     const sent = fakeServer({
       [`GET ${GROUPS}`]: () => [200, { groups }],
       [`GET ${PROTOCOLS}`]: () => [200, { protocols }],
+      [`GET ${SIGN_IN}`]: [200, { on: false, email: true }],
       [`POST ${GROUPS}`]: () => {
         groups = [clan];
         return [201, { groups }];
@@ -100,6 +102,70 @@ describe("CulturalProtocolsSection", () => {
       season: null,
       description: "",
     });
+  });
+
+  it("lets visitors sign in, and says what a protocol then means (T-172c)", async () => {
+    let on = false;
+    const sent = fakeServer({
+      [`GET ${GROUPS}`]: [200, { groups: [] }],
+      [`GET ${PROTOCOLS}`]: [200, { protocols: [] }],
+      [`GET ${SIGN_IN}`]: () => [200, { on, email: false }],
+      [`PUT ${SIGN_IN}`]: (asked) => {
+        on = (asked.body as { on: boolean }).on;
+        return [200, { on, email: false }];
+      },
+    });
+    show();
+    expect(await screen.findByText("Visitors can't sign in.")).toBeTruthy();
+    expect(screen.getByText(/This server can't send email yet/)).toBeTruthy();
+    expect(screen.getByText(/Visitors can't sign in yet, so a record/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Let visitors sign in" }));
+    expect(await screen.findByText("Visitors can sign in.")).toBeTruthy();
+    expect(screen.getByText(/Signed-in visitors in the right groups see/)).toBeTruthy();
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({ on: true });
+  });
+
+  it("adds a member by email address, makes them a steward and takes them out (T-172c)", async () => {
+    const MEMBERS = `${GROUPS}/${CLAN}/members`;
+    const ada = { visitorId: "00000000-0000-4000-8000-0000000000f3", email: "ada@example.org" };
+    let members: unknown[] = [];
+    const sent = fakeServer({
+      [`GET ${GROUPS}`]: [200, { groups: [clan] }],
+      [`GET ${PROTOCOLS}`]: [200, { protocols: [] }],
+      [`GET ${SIGN_IN}`]: [200, { on: true, email: true }],
+      [`GET ${MEMBERS}`]: () => [200, { members }],
+      [`POST ${MEMBERS}`]: () => {
+        members = [{ ...ada, steward: false }];
+        return [201, { members }];
+      },
+      [`PUT ${MEMBERS}/${ada.visitorId}`]: () => {
+        members = [{ ...ada, steward: true }];
+        return [200, { members }];
+      },
+      [`DELETE ${MEMBERS}/${ada.visitorId}`]: () => {
+        members = [];
+        return [200, { members }];
+      },
+    });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Members of Invented Clan" }));
+    const list = await screen.findByRole("group", { name: "Members of Invented Clan" });
+    expect(within(list).getByText("This group has no members yet.")).toBeTruthy();
+    await userEvent.type(within(list).getByRole("textbox"), "ada@example.org");
+    await userEvent.click(within(list).getByRole("button", { name: "Add member" }));
+    await userEvent.click(
+      await within(list).findByRole("button", { name: "Make ada@example.org a steward" }),
+    );
+    expect(
+      await within(list).findByRole("button", { name: "Stop ada@example.org being a steward" }),
+    ).toBeTruthy();
+    await userEvent.click(within(list).getByRole("button", { name: "Remove ada@example.org" }));
+    expect(await within(list).findByText("This group has no members yet.")).toBeTruthy();
+    expect(sent.filter((s) => s.method !== "GET").map((s) => [s.method, s.body])).toEqual([
+      ["POST", { email: "ada@example.org" }],
+      ["PUT", { steward: true }],
+      ["DELETE", undefined],
+    ]);
   });
 
   it("shows nothing to someone who doesn't manage the site", async () => {

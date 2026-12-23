@@ -92,7 +92,10 @@ const UNKNOWN_GROUP = (): ServiceRefusal =>
 const UNKNOWN_MEMBER = (): ServiceRefusal =>
   refusal(["visitorId"], "unknown_member", "The group has no such member.");
 
-type Who = { organizationId: OrganizationId; actor: string };
+interface Who {
+  readonly organizationId: OrganizationId;
+  readonly actor: string;
+}
 
 /** The site, if it is the organization's and the person manages it. */
 async function managed(

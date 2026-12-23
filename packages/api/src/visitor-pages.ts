@@ -106,7 +106,8 @@ export type VisitorPage =
 
 const ACCOUNT = "/site/account";
 
-function goTo(r: VisitorPageRequest, address: string): undefined {
+/** Sends the browser on, with whatever cookies were set: no page of its own. */
+function goTo(r: VisitorPageRequest, address: string): PageReply | undefined {
   r.reply.status(303).header("location", address);
   return undefined;
 }
