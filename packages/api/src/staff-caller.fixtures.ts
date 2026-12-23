@@ -1,14 +1,20 @@
 /**
  * The staff API over a test world with a caller for each invented person
- * (chat L2's tests: S-633, T-176b2, T-176c): sessions, CSRF and origin
- * headers in place, so a test says only who asks for what.
+ * (chat L2's tests: S-633, S-557, T-176b2, T-176c): sessions, CSRF and
+ * origin headers in place, so a test says only who asks for what. With
+ * `files`, pictures can be attached, kept in a throwaway folder.
  */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes, type StaffApiOptions } from "./staff-api.js";
-import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
+import { createService, openFileStore, type FileStore, type RecordService } from "@oculus/service";
+import { makeJpeg } from "../../service/src/images.fixtures.js";
+import { actorOf, fullSession, makeAs, makeWorld, ok, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
 export type PersonName =
@@ -18,6 +24,8 @@ export type PersonName =
 export interface StaffReply<J = unknown> {
   readonly status: number;
   readonly body: string;
+  /** The body's own bytes, for a PDF or a picture. */
+  readonly raw: Uint8Array;
   readonly headers: Readonly<Record<string, unknown>>;
   readonly json: J;
 }
@@ -25,6 +33,10 @@ export interface StaffReply<J = unknown> {
 export interface StaffCaller<J = unknown> {
   readonly w: World;
   readonly app: FastifyInstance;
+  /** The service the routes use (with the files, when asked for). */
+  readonly service: RecordService;
+  /** A new picture of a record on the first site; its asset's ID. Needs `files`. */
+  picture(recordId: string, title: string, bytes?: Uint8Array): Promise<string>;
   call(
     method: "GET" | "POST" | "PUT" | "DELETE",
     url: string,
@@ -35,16 +47,36 @@ export interface StaffCaller<J = unknown> {
 }
 
 export async function makeStaffCaller<J = unknown>(
-  options: Partial<StaffApiOptions> | ((w: World) => Partial<StaffApiOptions>) = {},
+  options: Partial<StaffApiOptions> | ((service: RecordService) => Partial<StaffApiOptions>) = {},
+  wants: { readonly files?: boolean } = {},
 ): Promise<StaffCaller<J>> {
   const w = await makeWorld();
+  let dir: string | undefined;
+  let store: FileStore | undefined;
+  let service = w.service;
+  if (wants.files === true) {
+    dir = mkdtempSync(join(tmpdir(), "oculus-caller-"));
+    store = await openFileStore({ dir });
+    service = createService(w.db, {
+      files: store,
+      thumbnailLimits: { perMinute: 1_000 },
+      // Every thumbnail is the same invented picture: decoding has its own tests.
+      thumbnails: {
+        render: () => Promise.resolve({ ok: true, jpeg: makeJpeg(40, 30) }),
+        processesStarted: () => 0,
+        close: () => Promise.resolve(),
+      },
+    });
+    const bound = await service.bindFileStore();
+    if (!bound.ok) throw new Error(JSON.stringify(bound));
+  }
   const app = await buildServer({
     env: TEST_ENV,
     routes: staffApiRoutes({
       db: w.db,
-      service: w.service,
+      service,
       log: () => undefined,
-      ...(typeof options === "function" ? options(w) : options),
+      ...(typeof options === "function" ? options(service) : options),
     }),
   });
   const people: readonly [PersonName, UserId, OrganizationId, string][] = [
@@ -63,6 +95,35 @@ export async function makeStaffCaller<J = unknown>(
   return {
     w,
     app,
+    service,
+    async picture(recordId, title, bytes = makeJpeg(80, 60)) {
+      if (store === undefined) throw new Error("ask for files");
+      const asset = await makeAs(w, w.a, w.a1, {
+        kind: "digital_asset",
+        title,
+        templateKey: "t-asset",
+        mediaType: "image/jpeg",
+        represents: recordId,
+        fields: {},
+      });
+      const received = await store.receive(
+        w.a,
+        (async function* () {
+          await Promise.resolve();
+          yield bytes;
+        })(),
+      );
+      if (!received.ok) throw new Error(received.code);
+      ok(
+        await service.attachFile(
+          { organizationId: w.a, actor: actorOf(w.root) },
+          asset as never,
+          received.file,
+          { name: "picture.jpg", expectedVersion: 1 },
+        ),
+      );
+      return asset;
+    },
     async call(method, url, as, body) {
       const { token, site } = sessions.get(as) ?? { token: "", site: "" };
       const res = await app.inject({
@@ -83,12 +144,19 @@ export async function makeStaffCaller<J = unknown>(
       } catch {
         // A page, a PDF or a picture.
       }
-      return { status: res.statusCode, body: res.body, headers: res.headers, json: json as J };
+      return {
+        status: res.statusCode,
+        body: res.body,
+        raw: res.rawPayload,
+        headers: res.headers,
+        json: json as J,
+      };
     },
     async close() {
       await app.close();
       await w.db.close();
       await w.testDb.drop();
+      if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
     },
   };
 }
