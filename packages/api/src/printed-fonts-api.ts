@@ -1,11 +1,13 @@
 /**
  * System settings › Fonts for printed forms (S-127d, D-840): which of the
  * optional Chinese, Japanese and Korean fonts are installed, and a download
- * of one, started by a system manager. Each file comes only from the pinned
+ * of one (in the regular weight, or the bold, S-837), started by a system
+ * manager. Each file comes only from the pinned
  * official source and is checked against its pinned SHA-256 before it is
  * kept in the files folder (`@oculus/service/cjk-fonts`). This module, and
  * that one, load on first use: never at start-up.
  */
+import { issue } from "@oculus/core";
 import type { CjkFontId, Fetcher } from "@oculus/service/cjk-fonts";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
@@ -54,14 +56,25 @@ export function printedFontsApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/system/printed-fonts/:id/download",
       handler: signedIn("write", true, async (request, reply, { session }) => {
         if (!session.systemAdmin) throw new Refusal(403, "not_permitted");
-        const extra = onlyKeys(objectBody(request), [], reply);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["weight"], reply);
         if (extra) return extra;
+        // The regular weight unless the bold one is asked for (S-837).
+        const weight = body.weight ?? "regular";
+        if (weight !== "regular" && weight !== "bold") {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [issue(["weight"], "invalid_weight", 'The weight is "regular" or "bold".')],
+          };
+        }
         const id = IDS.find((x) => x === request.params.id);
         if (id === undefined) throw new Refusal(404, "not_found");
         recentSignIn(session);
         const cjk = await import("@oculus/service/cjk-fonts");
         try {
           const fonts = await cjk.downloadCjkFont(filesDir, id, {
+            weight,
             ...(shared.fetcher === undefined ? {} : { fetcher: shared.fetcher }),
           });
           return { source: cjk.CJK_FONT_SOURCE, filesFolder: filesDir !== undefined, fonts };

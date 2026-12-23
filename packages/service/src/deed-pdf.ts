@@ -1373,8 +1373,9 @@ export async function facesFor(
       }
       fonts.push({ font, covers: await notoCoverage(subset) });
     }
-    // The downloaded CJK fonts (S-127d) after the bundled ones; one weight serves both.
-    fonts.push(...cjk.fonts);
+    // The downloaded CJK fonts (S-127d) after the bundled ones; the bold
+    // weight where it is installed (S-837), else the regular draws bold too.
+    fonts.push(...(weight === 700 ? cjk.bold : cjk.fonts));
     // Control and format characters (a zero-width space, say) are never
     // drawn invisibly: they print as "?" and are counted, as in Helvetica.
     // The joiners are the exception where a font is drawn shaped (S-127e):
@@ -1412,8 +1413,12 @@ async function cjkFontsFor(
   doc: PDFDocument,
   needed: ReadonlySet<number>,
   language: string | undefined,
-): Promise<{ fonts: { font: PDFFont; covers: ReadonlySet<number> }[]; missing: boolean }> {
-  const none = { fonts: [], missing: false };
+): Promise<{
+  fonts: { font: PDFFont; covers: ReadonlySet<number> }[];
+  bold: { font: PDFFont; covers: ReadonlySet<number> }[];
+  missing: boolean;
+}> {
+  const none = { fonts: [], bold: [], missing: false };
   // Nothing in the CJK blocks: the module isn't even loaded.
   if (![...needed].some((code) => code >= 0x2e80)) return none;
   const cjk = await import("./cjk-fonts.js");
@@ -1424,23 +1429,38 @@ async function cjkFontsFor(
   if (left.size === 0) return none;
   const folder = await cjk.cjkFontsFolderOf(printedFontsFilesDir());
   const fonts: { font: PDFFont; covers: ReadonlySet<number> }[] = [];
-  for (const id of cjk.cjkOrderFor(language)) {
-    if (left.size === 0) break;
-    const bytes = await cjk.installedCjkFont(folder, id);
-    if (bytes === undefined) continue;
-    const file = cjk.CJK_FONTS.find((f) => f.id === id)?.file ?? id;
+  const bold: { font: PDFFont; covers: ReadonlySet<number> }[] = [];
+  const coverage = (file: string, bytes: Uint8Array): ReadonlySet<number> => {
     let covers = CJK_COVERAGE.get(file);
     if (covers === undefined) {
       covers = new Set(fontkit.create(bytes).characterSet);
       CJK_COVERAGE.set(file, covers);
     }
-    const has = covers;
+    return covers;
+  };
+  for (const id of cjk.cjkOrderFor(language)) {
+    if (left.size === 0) break;
+    const bytes = await cjk.installedCjkFont(folder, id);
+    if (bytes === undefined) continue;
+    const has = coverage(cjk.CJK_FONTS.find((f) => f.id === id)?.file ?? id, bytes);
     if (![...left].some((code) => has.has(code))) continue;
     const font = await embedCjkFont(doc, bytes, `CCCC${id.toUpperCase()}+NotoSansCJK-${id}`);
     fonts.push({ font, covers: has });
+    // Its bold weight, if that is installed too (S-837): headings in these
+    // scripts print bold. Without it, the regular font draws them.
+    const heavy = await cjk.installedCjkFont(folder, id, "bold");
+    if (heavy === undefined) {
+      bold.push({ font, covers: has });
+    } else {
+      const file = cjk.CJK_BOLD_FONTS.find((f) => f.id === id)?.file ?? `${id}-bold`;
+      bold.push({
+        font: await embedCjkFont(doc, heavy, `DDDD${id.toUpperCase()}+NotoSansCJK-${id}-Bold`),
+        covers: coverage(file, heavy),
+      });
+    }
     for (const code of [...left]) if (has.has(code)) left.delete(code);
   }
-  return { fonts, missing: left.size > 0 };
+  return { fonts, bold, missing: left.size > 0 };
 }
 
 /** Whether a signature block is the receiving organization's. */

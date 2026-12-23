@@ -4820,6 +4820,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "printed_fonts.language.kr": "Korean",
   "printed_fonts.installed": "Installed",
   "printed_fonts.not_installed": "Not installed",
+  "printed_fonts.installed_bold": "Installed, with bold",
+  "printed_fonts.download_bold": "Download bold {language} ({size} MB)",
+  "printed_fonts.done_bold":
+    "The bold {language} font is installed. Headings in {language} print in bold from now on.",
   "printed_fonts.download": "Download {language} ({size} MB)",
   "printed_fonts.downloading": "Downloading…",
   "printed_fonts.done": "The {language} font is installed. Printed forms use it from now on.",

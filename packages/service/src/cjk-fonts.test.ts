@@ -21,6 +21,7 @@ import { inflateSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  CJK_BOLD_FONTS,
   CJK_FONTS,
   CJK_FONT_SOURCE,
   CJK_LICENSE,
@@ -128,6 +129,18 @@ describe("the CJK fonts' pins", () => {
     expect(CJK_LICENSE.path).toBe("LICENSE");
   });
 
+  it("offer each language's bold font from the same release too (S-837)", () => {
+    expect(CJK_BOLD_FONTS.map((f) => f.id)).toEqual(["sc", "tc", "jp", "kr"]);
+    for (const font of CJK_BOLD_FONTS) {
+      expect(font.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(font.file).toBe(`NotoSans${font.id.toUpperCase()}-Bold.otf`);
+      expect(font.path).toBe(`Sans/SubsetOTF/${font.id.toUpperCase()}/${font.file}`);
+      expect(font.bytes).toBeGreaterThan(4_000_000);
+    }
+    const files = [...CJK_FONTS, ...CJK_BOLD_FONTS].map((f) => f.file);
+    expect(new Set(files).size).toBe(8);
+  });
+
   it("match FONTS.json's list of downloads (each with its licence, D-073)", () => {
     const list = JSON.parse(
       readFileSync(new URL("../fonts/FONTS.json", import.meta.url), "utf8"),
@@ -137,7 +150,7 @@ describe("the CJK fonts' pins", () => {
         { sha256: string; bytes: number; license: string; source: string }
       >;
     };
-    for (const font of [...CJK_FONTS, CJK_LICENSE]) {
+    for (const font of [...CJK_FONTS, ...CJK_BOLD_FONTS, CJK_LICENSE]) {
       const entry = list.downloads?.[font.file];
       expect(entry, font.file).toBeDefined();
       expect(entry?.sha256).toBe(font.sha256);
@@ -146,7 +159,7 @@ describe("the CJK fonts' pins", () => {
       expect(entry?.source).toBe(CJK_FONT_SOURCE + font.path);
     }
     // Never in the repository or a release.
-    for (const font of CJK_FONTS) {
+    for (const font of [...CJK_FONTS, ...CJK_BOLD_FONTS]) {
       expect(existsSync(new URL(`../fonts/${font.file}`, import.meta.url))).toBe(false);
     }
   });
@@ -239,6 +252,31 @@ describe("downloading a CJK font", () => {
     expect(await installedCjkFont(folder, "jp")).toBeUndefined();
     expect(await installedCjkFont(undefined, "jp")).toBeUndefined();
   });
+
+  it("lists a language's bold font apart, and checks its bytes the same way (S-837)", async () => {
+    const bold = CJK_BOLD_FONTS.find((f) => f.id === "jp");
+    if (bold === undefined) throw new Error("jp bold");
+    expect((await cjkFontStates(files)).map((s) => [s.id, s.boldInstalled])).toEqual([
+      ["sc", false],
+      ["tc", false],
+      ["jp", false],
+      ["kr", false],
+    ]);
+    const folder = join(files, FONTS_FOLDER);
+    mkdirSync(folder, { mode: 0o700 });
+    writeFileSync(join(folder, bold.file), new Uint8Array(bold.bytes));
+    const jp = (await cjkFontStates(files)).find((s) => s.id === "jp");
+    expect(jp).toMatchObject({ installed: false, boldInstalled: true, boldBytes: bold.bytes });
+    // The right size but the wrong bytes: never used, in either weight.
+    expect(await installedCjkFont(folder, "jp", "bold")).toBeUndefined();
+    expect(await installedCjkFont(folder, "jp")).toBeUndefined();
+    // A bold download starts with the licence, as the regular does, and keeps nothing wrong.
+    const { fetcher, calls } = fetcherOf({ [licenseUrl]: new Uint8Array(CJK_LICENSE.bytes) });
+    await expect(downloadCjkFont(files, "jp", { fetcher, weight: "bold" })).rejects.toMatchObject({
+      reason: "mismatch",
+    });
+    expect(calls).toEqual([{ url: licenseUrl, redirect: "error" }]);
+  });
 });
 
 describe("a form in Chinese, Japanese or Korean", () => {
@@ -287,6 +325,37 @@ describe("a form in Chinese, Japanese or Korean", () => {
       expect(bytes).toContain("NotoSansCJK-kr");
       expect(bytes).not.toContain("NotoSansCJK-sc");
       expect(drawnText(made.value.pdf)).not.toContain("Note: the Chinese");
+    },
+    60_000,
+  );
+});
+
+describe("bold Chinese, Japanese and Korean (S-837)", () => {
+  it.skipIf(real === undefined || real === "")(
+    "prints a heading with the bold font once it is installed, and with the regular before",
+    async () => {
+      const folder = join(files, FONTS_FOLDER);
+      mkdirSync(folder, { mode: 0o700 });
+      const jp = CJK_FONTS.find((f) => f.id === "jp");
+      const jpBold = CJK_BOLD_FONTS.find((f) => f.id === "jp");
+      if (jp === undefined || jpBold === undefined) throw new Error("jp");
+      copyFileSync(join(real ?? "", jp.file), join(folder, jp.file));
+      setPrintedFontsFilesDir(files);
+      const deed = template("ja", "寄贈証書", "私はこの手紙を寄贈します。");
+      const before = await blankDeedPdf(deed);
+      if (!before.ok) throw new Error("refused");
+      expect(before.value.replaced).toBe(0);
+      expect(Buffer.from(before.value.pdf).toString("latin1")).not.toContain("NotoSansCJK-jp-Bold");
+      const from = join(real ?? "", jpBold.file);
+      expect(createHash("sha256").update(readFileSync(from)).digest("hex")).toBe(jpBold.sha256);
+      copyFileSync(from, join(folder, jpBold.file));
+      const after = await blankDeedPdf(deed);
+      if (!after.ok) throw new Error("refused");
+      expect(after.value.replaced).toBe(0);
+      expect(after.value.cjkFontsMissing).toBeUndefined();
+      const bytes = Buffer.from(after.value.pdf).toString("latin1");
+      expect(bytes).toContain("NotoSansCJK-jp-Bold");
+      expect(bytes).toContain("NotoSansCJK-jp");
     },
     60_000,
   );
