@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0691_report_shares.sql";
+export const CATALOG_DETAIL_MIGRATION = "0692_report_share_replies.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -198,6 +198,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     relationship_types: "77481e266ec85e66",
     removed_files: "1479ff5518f221a2",
     report_share_events: "f5fbecc8c4fdd2a5",
+    report_share_replies: "a4b2eb804cbcb4e8",
+    report_share_reply_file_events: "b72a86328977a8eb",
+    report_share_reply_files: "99211b8114ababe0",
     report_shares: "e232b753e881ad21",
     request_counts: "5becc655640df233",
     researcher_events: "acbde8a8f92f500f",
@@ -502,7 +505,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     relationship_types: "4d487d6bc4ed66bd",
     removed_files: "0e75612df768a0be",
     report_share_events: "ca0b6f763008d3eb",
-    report_shares: "9fb35dec7fa1521a",
+    report_share_replies: "488815a69047c818",
+    report_share_reply_file_events: "7746d0fe0999a9bd",
+    report_share_reply_files: "d6a4cec47a61edee",
+    report_shares: "3139d48d86ebd95c",
     request_counts: "467909bfc1ad3102",
     researcher_events: "b4adaba8f79776de",
     researcher_visits: "cae2ee4278ad65a5",
@@ -804,6 +810,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     relationship_types: "038e1812662bc969",
     removed_files: "62abf6b69e328be3",
     report_share_events: "840a6e0fb3b23791",
+    report_share_replies: "9a539cfaffbdcbf8",
+    report_share_reply_file_events: "d6b9aae3926e1391",
+    report_share_reply_files: "47d6761de22e563e",
     report_shares: "684897d99995ffec",
     request_counts: "7150ead68a6ff623",
     researcher_events: "4491aae40f87ad60",
@@ -1104,6 +1113,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     relationship_types: "bada1dd23ecbb518",
     removed_files: "db877b42cf88991a",
     report_share_events: "9eb5bc70c6d1e76b",
+    report_share_replies: "c16c94ace53a54ba",
+    report_share_reply_file_events: "43203e18e3457ec3",
+    report_share_reply_files: "e119149f36494e4f",
     report_shares: "bb6ce0970f79fed2",
     request_counts: "dde7cac986439d7a",
     researcher_events: "a12ffb0ea5e179b4",
@@ -1220,9 +1232,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     wizard_drafts: "5a6315df27dc680e",
   },
   views: {
-    fixity_contents: "6e22c1306b6bb5ee",
-    stored_content_events: "19a83f9b3de2aaeb",
-    stored_contents: "60fba4172a074e20",
+    fixity_contents: "b81e3bbfa8ced7fb",
+    stored_content_events: "af6696dd3bd41577",
+    stored_contents: "843ee3b762444f05",
   },
   functions: {
     accession_deed_day: "2ead7b67b3ac6a22",
@@ -1461,7 +1473,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     relationship_types_guard: "f922287527656139",
     release_file_quarantine: "ce878f9175fc3a49",
     report_share_events_stamp: "780f086f89ebae24",
-    report_shares_guard: "52a5b6b275452ff4",
+    report_share_replies_guard: "56885467ae6f1d7e",
+    report_share_reply_files_check: "ff3914872ea2511e",
+    report_shares_guard: "360ef37c974dac36",
     researcher_events_stamp: "7c93a7e9b8e8c7c3",
     researcher_visits_guard: "af53d7f13e182837",
     researchers_guard: "72e946da4e0c05cf",
@@ -1567,8 +1581,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stage_sets_guard: "12b37cf49ed86927",
     storage_moves_guard: "19bf1f2c6472293c",
     storage_versioned_guard: "e0e8eb5274b328fa",
-    stored_content_kept: "46e3f060e1d989f8",
-    stored_content_same_size: "ad29e6db3a846466",
+    stored_content_kept: "6599d6842e5a3a1a",
+    stored_content_same_size: "555874eb1f3c51cb",
     stored_file_events_stamp: "5bb8ef7874e7342a",
     stored_file_holds_guard: "9ae3cfb62da96573",
     stored_files_append_only: "878cfb5ea629ee29",
@@ -1744,6 +1758,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     relationship_types: "46fd7c02f7852222",
     removed_files: "f34053c3acf1806d",
     report_share_events: "d7800d9ef4bd3326",
+    report_share_replies: "30775a5f5c17d7af",
+    report_share_reply_file_events: "df73fa89ced0f353",
+    report_share_reply_files: "1b5751b9aef3350b",
     report_shares: "da07bc24dce3dca4",
     researcher_events: "8c371fe3fe5b52ce",
     researcher_visits: "ad8743c547e70db7",

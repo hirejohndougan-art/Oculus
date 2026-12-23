@@ -1005,3 +1005,15 @@ export {
   revokeReportShare,
 } from "./report-shares.js";
 export type { ReportShareTarget, StoredReportShare } from "./report-shares.js";
+// Replies to those reports (T-176c, D-682; migration 0692).
+export {
+  countReportReplies,
+  decideReportReply,
+  deleteReplyFiles,
+  insertReplyFile,
+  insertReplyFileEvent,
+  insertReportReply,
+  listReportReplies,
+  readReportReply,
+} from "./report-share-replies.js";
+export type { StoredReplyFile, StoredReportReply } from "./report-share-replies.js";

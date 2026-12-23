@@ -400,6 +400,11 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // revoked once, never deleted; what happened to each only ever added.
   report_shares: ["INSERT", "UPDATE"],
   report_share_events: ["INSERT"],
+  // Their readers' replies (T-176c, D-682, 0692): decided once, never deleted; their photographs
+  // go when they are decided, and what happened to each copy is only ever added.
+  report_share_replies: ["INSERT", "UPDATE"],
+  report_share_reply_files: ["INSERT", "DELETE"],
+  report_share_reply_file_events: ["INSERT"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
   conservation_treatments: ["INSERT"],
   // Object valuations (T-170b, D-467): only ever added.

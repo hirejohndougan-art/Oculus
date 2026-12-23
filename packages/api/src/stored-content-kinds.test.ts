@@ -222,6 +222,22 @@ async function consultation(): Promise<string> {
   return id;
 }
 
+/** A new invented reply to a link made to take one, written as the owner (0691, 0692). */
+async function reportReply(): Promise<string> {
+  const share = randomUUID();
+  const id = randomUUID();
+  await w.db.execute(sql`INSERT INTO public.report_shares
+    (organization_id, id, kind, report_id, record_id, token_hash, allow_reply, created_by,
+     expires_at)
+    VALUES (${w.a}::uuid, ${share}::uuid, 'treatment', gen_random_uuid(), ${otherAsset}::uuid,
+            ${sha(randomBytes(32))}, true, ${w.root}::uuid,
+            clock_timestamp() + interval '1 day')`);
+  await w.db.execute(sql`INSERT INTO public.report_share_replies
+    (organization_id, id, share_id, sender_name, recommendations)
+    VALUES (${w.a}::uuid, ${id}::uuid, ${share}::uuid, 'Invented Conservator', 'Keep it flat.')`);
+  return id;
+}
+
 /**
  * For each holder table, the least that makes it hold a content: one row,
  * written as the owner, with no event beside it (so only
@@ -295,6 +311,13 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
       VALUES (${w.a}::uuid, gen_random_uuid(), ${await consultation()}::uuid, ${sha(body)},
               ${body.length}, 'application/pdf', 'letter.pdf', ${w.root}::uuid)`);
   },
+  // A photograph sent with a reply to a shared report (T-176c, D-682): up to four a reply.
+  report_share_reply_files: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.report_share_reply_files
+      (organization_id, id, reply_id, position, sha256, byte_size, media_type, original_name)
+      VALUES (${w.a}::uuid, gen_random_uuid(), ${await reportReply()}::uuid, 1, ${sha(body)},
+              ${body.length}, 'image/jpeg', 'corner.jpg')`);
+  },
 };
 
 /**
@@ -361,6 +384,12 @@ const PLACING: Record<string, (body: Buffer) => Promise<void>> = {
   item_message_file_events: async (body) => {
     await w.db.execute(sql`INSERT INTO public.item_message_file_events
       (organization_id, id, kind, message_id, sha256, byte_size, actor)
+      VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${sha(body)},
+              ${body.length}, 'system:test')`);
+  },
+  report_share_reply_file_events: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.report_share_reply_file_events
+      (organization_id, id, kind, file_id, sha256, byte_size, actor)
       VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${sha(body)},
               ${body.length}, 'system:test')`);
   },
