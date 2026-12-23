@@ -92,6 +92,12 @@ describe("the move wizard's answers (S-475)", () => {
     expect(itemMoves({ ...a, reason: "rehousing" }, ["position", "note"], "2026-12-22")).toEqual([
       { recordId: ITEM, locationId: OTHER_SHELF, movedOn: "2026-12-22", reason: "rehousing" },
     ]);
+    // Who authorised it goes with each item's move (S-634).
+    const authorised = { ...a, authorisedBy: " Ada Invented " };
+    expect(itemMoves(authorised, [], "2026-12-22")[0]?.authorisedBy).toBe("Ada Invented");
+    const noteStep = MOVE_STEPS.find((s) => s.key === "note");
+    if (noteStep === undefined) throw new Error("no step");
+    expect(moveAnswerText(noteStep, authorised)).toBe("Wrapped; authorised by Ada Invented");
     const what = MOVE_STEPS.find((s) => s.key === "what");
     if (what === undefined) throw new Error("no step");
     expect(moveAnswerText(what, a)).toBe("Invented Lamp; Box 1 (a box, with everything in it)");

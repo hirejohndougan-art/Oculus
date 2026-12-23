@@ -951,3 +951,39 @@ describe("the lender's own number (S-474)", () => {
     expect(codes(whole)).toEqual([]);
   });
 });
+
+describe("a loan out's venue and the assessment of its request (S-634)", () => {
+  const assessment = {
+    assessedBy: "Ada Invented",
+    assessedOn: "2026-08-10",
+    borrower: "Borrowed twice before; both came back in good order.",
+    venue: "One gallery on the ground floor.",
+    facilities: "Locked cases, an alarm, 50% humidity.",
+  };
+
+  it("keeps the place and what was found", () => {
+    const kept = ok(validateLoan(loanOut({ venueId: newRecordId(), assessment })));
+    expect(kept.direction === "out" ? kept.assessment : undefined).toEqual(assessment);
+  });
+
+  it("needs someone, a day not to come, and something found", () => {
+    const check = (over: Record<string, unknown>) =>
+      codes(validateLoan({ ...loanOut(), assessment: { ...assessment, ...over } }));
+    expect(check({ assessedBy: undefined })).not.toEqual([]);
+    expect(check({ assessedOn: "2999-01-01" })).toEqual(["future_date"]);
+    expect(check({ verdict: "yes" })).toEqual(["unknown_property"]);
+    const { assessedBy, assessedOn } = assessment;
+    expect(codes(validateLoan({ ...loanOut(), assessment: { assessedBy, assessedOn } }))).toEqual([
+      "nothing_found",
+    ]);
+    expect(codes(validateLoan({ ...loanOut(), assessment: "fine" }))).toEqual(["not_an_object"]);
+    expect(codes(validateLoan({ ...loanOut(), venueId: "the hall" }))).toEqual(["invalid_id"]);
+  });
+
+  it("belongs to loans out only", () => {
+    expect(codes(validateLoan({ ...loanIn(), venueId: newRecordId(), assessment }))).toEqual([
+      "loan_out_only",
+      "loan_out_only",
+    ]);
+  });
+});

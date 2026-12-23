@@ -267,6 +267,8 @@ export function locationToSave(
     readonly indicator: string;
     readonly barcode: string;
     readonly profileId: string;
+    readonly environment: string;
+    readonly security: string;
     readonly note: string;
   },
 ): LocationFields {
@@ -282,6 +284,8 @@ export function locationToSave(
     "indicator",
     "barcode",
     "profileId",
+    "environment",
+    "security",
     "note",
     "agentId",
   ]);
@@ -302,6 +306,11 @@ export function locationToSave(
         profileId: given(form.profileId),
       };
       for (const [key, value] of Object.entries(fields)) if (value !== undefined) out[key] = value;
+    }
+    // Its keeper's when it is outside, so only on the organization's own places (S-634).
+    for (const key of ["environment", "security"] as const) {
+      const value = given(form[key]);
+      if (value !== undefined) out[key] = value;
     }
   } else if (existing?.agentId !== undefined) {
     out.agentId = existing.agentId;
@@ -338,6 +347,8 @@ function LocationForm(props: {
   const [indicator, setIndicator] = useState(existing?.indicator ?? "");
   const [barcode, setBarcode] = useState(existing?.barcode ?? "");
   const [profileId, setProfileId] = useState(existing?.profileId ?? "");
+  const [environment, setEnvironment] = useState(existing?.environment ?? "");
+  const [security, setSecurity] = useState(existing?.security ?? "");
   const [note, setNote] = useState(existing?.note ?? "");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -357,6 +368,8 @@ function LocationForm(props: {
         indicator,
         barcode,
         profileId,
+        environment,
+        security,
         note,
       });
       await saveLocation(existing?.id ?? null, location, version);
@@ -454,6 +467,26 @@ function LocationForm(props: {
           />
         </>
       ) : null}
+      {kind === "external" ? null : (
+        <>
+          <TextInput
+            label={t("admin.storage.storage.environment")}
+            value={environment}
+            onChange={setEnvironment}
+            multiline
+            maxLength={2000}
+            help={t("admin.storage.storage.environment_help")}
+          />
+          <TextInput
+            label={t("admin.storage.storage.security")}
+            value={security}
+            onChange={setSecurity}
+            multiline
+            maxLength={2000}
+            help={t("admin.storage.storage.security_help")}
+          />
+        </>
+      )}
       <TextInput
         label={t("admin.storage.storage.staff_note")}
         value={note}

@@ -19,6 +19,7 @@ import { useState } from "react";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { useParams } from "react-router";
 import { ApiError, api, apiFile, problemText } from "../api";
+import { BookedNoteLazy } from "../bookings/lazy";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { RecordPicker } from "../records/RecordPicker";
@@ -415,6 +416,13 @@ function UseEditor(props: {
           }}
         />
       </div>
+      <BookedNoteLazy
+        recordIds={["done", "cancelled"].includes(form.status) ? [] : form.objects.map((o) => o.id)}
+        from={form.date}
+        to={form.date}
+        except={view === undefined ? undefined : { kind: "use", id: view.use.id }}
+        nameOf={(id) => form.objects.find((o) => o.id === id)?.title ?? t("admin.uses.unseen")}
+      />
       <TextInput
         label={t("admin.uses.form.visitors")}
         value={form.visitors}

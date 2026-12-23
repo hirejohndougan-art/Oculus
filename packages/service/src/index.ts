@@ -317,6 +317,14 @@ export type {
   LoanReminderLine,
   LoanReminderPlan,
 } from "./loan-papers.js";
+export type {
+  BookingKind,
+  CareDue,
+  RecallDue,
+  RecordBooking,
+  RevaluationDue,
+  SpectrumCheckOperations,
+} from "./spectrum-checks.js";
 export { LOAN_FIELDS_FOR_MANAGERS, isRestrictedLoan } from "./loans.js";
 export type { ExhibitionOperations, ExhibitionVersion, ExhibitionView } from "./exhibitions.js";
 export type { IntakeOperations, IntakeVersion, IntakeView } from "./intakes.js";

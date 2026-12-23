@@ -429,12 +429,15 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
     org: OrganizationId,
     userId: string,
     recordId: string,
-    given: { what: string; doneOn: string; note: string; today: string },
+    given: { taskId: string; what: string; doneOn: string; note: string; today: string },
   ): Promise<{ ok: true; id: string } | ServiceRefusal> {
+    // Named as the care task's, so its one person who may publish signs it
+    // off alone (S-634, D-694; the database checks the task is this record's).
     const proposed = {
       id: newTreatmentId(),
       organizationId: org,
       recordId,
+      careTaskId: given.taskId,
       status: "proposed",
       proposedOn: given.doneOn,
       proposedBy: userId,
@@ -733,6 +736,7 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
             );
           }
           const made = await treatmentOf(tx, org, found.userId, task.recordId, {
+            taskId: task.id,
             what: task.what,
             doneOn,
             note,

@@ -202,6 +202,9 @@ const INPUT_KEYS = [
   "note",
   "deedStatus",
   "deedSignedOn",
+  "authorisedBy",
+  "authorisedOn",
+  "funding",
   "accessRestriction",
   "records",
 ];

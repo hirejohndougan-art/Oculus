@@ -884,3 +884,34 @@ describe("departure (D-044)", () => {
     expect(codes(departures({ ...fine }))).toEqual(["not_a_move_log"]);
   });
 });
+
+describe("a place's environment and security, and who authorised a move (S-634)", () => {
+  it("keeps both on the organization's own places, each as long as a note", () => {
+    const long = "x".repeat(2000);
+    const kept = ok(
+      validateStorageLocation({ ...room, environment: long, security: long, note: long }),
+    );
+    expect(kept.environment).toBe(long);
+    expect(kept.security).toBe(long);
+    expect(codes(validateStorageLocation({ ...room, environment: " " }))).toEqual(["invalid_text"]);
+    expect(codes(validateStorageLocation({ ...room, security: `${long}x` }))).toEqual(["too_long"]);
+  });
+
+  it("refuses them on an outside place, which is someone else's", () => {
+    expect(
+      codes(validateStorageLocation({ ...conservator, environment: "Dry", security: "Locked" })),
+    ).toEqual(["external_conditions", "external_conditions"]);
+  });
+
+  it("keeps who authorised a move, one line, and never needs it", () => {
+    const m = move(newRecordId(), shelfA.id, "2026-11-01", "placement");
+    expect(ok(validateStorageMove({ ...m, authorisedBy: "Ada Invented" })).authorisedBy).toBe(
+      "Ada Invented",
+    );
+    expect(codes(validateStorageMove(m))).toEqual([]);
+    expect(codes(validateStorageMove({ ...m, authorisedBy: "" }))).toEqual(["invalid_text"]);
+    expect(codes(validateStorageMove({ ...m, authorisedBy: "a\nb" }))).toEqual([
+      "control_characters",
+    ]);
+  });
+});

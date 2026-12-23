@@ -525,6 +525,7 @@ const MOVE_KEYS = [
   "movedOn",
   "reason",
   "expectedReturnOn",
+  "authorisedBy",
   "note",
 ];
 const LOCATION_KEYS = [
@@ -538,6 +539,8 @@ const LOCATION_KEYS = [
   "barcode",
   "profileId",
   "agentId",
+  "environment",
+  "security",
   "note",
 ];
 const PROFILE_KEYS = ["name", "width", "height", "depth", "unit", "note"];

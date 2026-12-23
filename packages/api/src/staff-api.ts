@@ -761,6 +761,12 @@ export const LOAN_PAPER_ROUTES = Object.freeze([
   { method: "POST", path: "/api/loan-reminders" },
 ] as const);
 
+/** What is due a second look, and what objects are booked for (S-634), loaded on first use. */
+export const SPECTRUM_CHECK_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/care-due" },
+  { method: "GET", path: "/api/bookings" },
+] as const);
+
 /** Staff notifications' routes (T-202a), their module loaded on first use. */
 export const NOTIFICATION_ROUTES = Object.freeze([
   { method: "GET", path: "/api/notifications" },
@@ -4482,6 +4488,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         remind: options.loans?.remind,
       }),
+    ),
+    // What is due a second look, and what objects are booked for (S-634, D-694).
+    ...lazyRoutes(SPECTRUM_CHECK_ROUTES, async () =>
+      (await import("./spectrum-checks-api.js")).spectrumCheckApiRoutes({ service, log, signedIn }),
     ),
     // Staff notifications (T-202, D-820).
     ...lazyRoutes(NOTIFICATION_ROUTES, async () =>

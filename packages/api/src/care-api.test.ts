@@ -258,10 +258,16 @@ describe("a task done", () => {
           proposal: "Consolidate the flaking paint",
           completedOn: today,
           methods: "Methylcellulose.",
+          careTaskId: task.id,
         },
         version: 3,
       },
     ]);
+    // Signed off by the one person who may publish, with no second approver (S-634).
+    const [first] = list.json.treatments as {
+      treatment: { proposedBy: string; approval: { by: string } };
+    }[];
+    expect(first?.treatment.approval.by).toBe(first?.treatment.proposedBy);
   });
 
   it("keeps the record it is on", async () => {

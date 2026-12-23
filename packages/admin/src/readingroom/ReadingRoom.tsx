@@ -15,6 +15,7 @@ import { NavLink, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { dayText } from "../accessions/model";
+import { BookedNoteLazy } from "../bookings/lazy";
 import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
@@ -462,6 +463,12 @@ export function ResearcherScreen() {
                   siteId={view.researcher.siteId}
                   value={picked}
                   onChange={setPicked}
+                />
+                <BookedNoteLazy
+                  recordIds={picked === undefined ? [] : [picked.id]}
+                  from={TODAY()}
+                  to={TODAY()}
+                  nameOf={() => picked?.title ?? ""}
                 />
                 <TextInput
                   label={t("admin.readingroom.reading_room.note")}

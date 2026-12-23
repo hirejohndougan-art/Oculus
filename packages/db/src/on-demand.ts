@@ -421,6 +421,16 @@ export {
   type LoanLinks,
   type StoredAgreementWording,
 } from "./loan-papers.js";
+// What is due a second look, and what an object is booked for (S-634, D-694).
+export {
+  MAX_CARE_DUE,
+  readCheckoutBookings,
+  readExhibitionBookings,
+  readLoanBookings,
+  readRevaluationsDue,
+  readTreatmentRecalls,
+  readUseBookings,
+} from "./spectrum-checks.js";
 // The page builder's saved templates (T-131l) and its pages' revisions
 // (T-131c2): staff screens and publishing only (T-131t, S-188's budget).
 export {

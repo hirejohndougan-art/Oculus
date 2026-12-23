@@ -6435,6 +6435,13 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
 
+## D-694 — The smaller Spectrum gaps: two people for a treatment, except a care task's, and one booking check that only warns (S-634; 2026-12-23, chat L3; builds on D-116, D-196, D-466, D-467, D-649, D-690)
+
+- **A treatment is approved by someone other than its proposer,** by the service and by the database (0880, built as 0703), as a deaccession already is. Approvals already given stay. **Except a care task's finished treatment** (S-555): one person who may publish signs it off alone (John, 2026-12-23: "One"); it carries `careTaskId`, set only by the care task, and the database checks that task is the record's own.
+- **One booking check** (`GET /api/bookings`) reads uses, planned and installed exhibitions, loans out and open reading-room requests; every screen that books an object shows it. It warns and never refuses. A booking the person may not read is still said, with its kind and days only, so nobody books twice unawares.
+- **Second looks** are a day on the treatment (`recallOn`) or valuation (`revalueOn`); a newer one of the same object answers it. No emails.
+- **New fields are optional and staff only,** in the JSON each thing already is; a loan's venue and assessment are hidden like the rest of what only its managers read.
+
 ## D-700 — A sitemap past 50,000 addresses is an index of `?part=N` files, cut by record ID (S-440c; 2026-12-23, chat L4; follows D-564)
 
 - **Address:** `/sitemap.xml` becomes the index and names `/sitemap.xml?part=1` (the home page and the site's pages) and parts 2 on (records). A sitemap may list only addresses under its own folder, so the parts stay beside it; a number past the last is 404, so only real parts can be kept on disk. `/sitemap.txt` has no index format and redirects to it.

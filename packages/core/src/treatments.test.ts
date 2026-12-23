@@ -221,3 +221,42 @@ describe("sumAmounts (T-170c2a)", () => {
     expect(sumAmounts([])).toEqual({ totals: {}, skipped: 0 });
   });
 });
+
+describe("the day to look again, and to value again (S-634)", () => {
+  it("may be still to come, but not before the treatment was proposed", () => {
+    expect(ok({ ...completed, recallOn: "2028-11-20" }).recallOn).toBe("2028-11-20");
+    expect(codes({ ...base, recallOn: "2026-11-01" })).toEqual(["before_start"]);
+    expect(codes({ ...base, recallOn: "in two years" })).toEqual(["invalid_date"]);
+  });
+
+  it("is kept on a valuation, on or after the day it was valued", () => {
+    const valuation = {
+      id: newValuationId(),
+      organizationId: base.organizationId,
+      recordId: base.recordId,
+      valuedOn: "2026-10-01",
+      valuer: "Invented Appraisals",
+      amount: "1250",
+      currency: "USD",
+      purpose: "insurance",
+      revalueOn: "2031-10-01",
+    };
+    const check = (over: Record<string, unknown>) => {
+      const v = validateObjectValuation({ ...valuation, ...over }, TODAY);
+      return v.ok ? [] : v.issues.map((i) => i.code);
+    };
+    expect(check({})).toEqual([]);
+    expect(check({ revalueOn: "2026-09-30" })).toEqual(["before_start"]);
+    expect(check({ revalueOn: "soon" })).toEqual(["invalid_date"]);
+  });
+});
+
+describe("a care task's mark (S-634)", () => {
+  it("is a care task's ID, and never changes", () => {
+    const taskId = newTreatmentId();
+    expect(ok({ ...base, careTaskId: taskId }).careTaskId).toBe(taskId);
+    expect(codes({ ...base, careTaskId: "care" })).toEqual(["invalid_id"]);
+    const before = ok({ ...base, careTaskId: taskId });
+    expect(treatmentChange(before, ok({ ...base })).map((i) => i.code)).toEqual(["fixed"]);
+  });
+});
