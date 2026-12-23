@@ -2410,6 +2410,8 @@ export function sitePage(
   form?: FormState,
   status: 200 | 422 | 429 = 200,
   closed: ReadonlySet<string> = new Set(),
+  /** The site's address, such as https://archive.example.org, for links that share the page. */
+  origin?: string,
 ): PageReply {
   const records = new Set(found.publicRecords);
   const draw = (block: PageBlock, index: number) => {
@@ -2662,6 +2664,9 @@ export function sitePage(
           const blocks = own.get(element.id);
           return blocks === undefined ? undefined : html`${blocks.map((one) => one())}`;
         },
+        ...(origin === undefined
+          ? {}
+          : { page: { url: `${origin}${page.address}`, title: page.title } }),
       })}
     </div>`;
   };
@@ -8581,6 +8586,7 @@ export function publicPages(options: PublicPageOptions): {
         { token: seal.seal(site.siteId, page.id, now), fields, problems },
         drawn ? status : 429,
         closedPopups(request.cookies[OCULUS_COOKIES.popups]),
+        site.origin,
       );
     };
     // The honeypot: a person never fills it in.
@@ -8732,7 +8738,18 @@ export function publicPages(options: PublicPageOptions): {
     const media = await pageMedia(site, page.value, found);
     if (images === "unavailable" || media === "unavailable") return undefined;
     const collections = await pageCollections(site, page.value, found, look);
-    const reply = sitePage(look, page.value, found, images, media, collections, { token: "" });
+    const reply = sitePage(
+      look,
+      page.value,
+      found,
+      images,
+      media,
+      collections,
+      { token: "" },
+      200,
+      new Set(),
+      site.origin,
+    );
     return { html: reply.body, css: siteCss(look), look: lookPart, baseSize, origin };
   };
 
@@ -10683,6 +10700,7 @@ export function publicPages(options: PublicPageOptions): {
               form,
               200,
               closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
+              site.origin,
             );
           }
         }

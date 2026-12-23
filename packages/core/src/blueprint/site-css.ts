@@ -155,6 +155,27 @@ const OWN_RULES = [
   ),
   ".bpb-toc{background-color:var(--bpb-c-page);color:var(--bpb-c-text);border-color:var(--bpb-c-border);--bpb-toc-marker:var(--bpb-c-muted);--bpb-toc-active:var(--bpb-c-link)}.bpb-toc__header{border-color:var(--bpb-c-border);list-style:none}.bpb-toc__header::-webkit-details-marker{display:none}summary.bpb-toc__header{cursor:pointer}.bpb-toc__header:focus-visible{outline:2px solid var(--bpb-c-link);outline-offset:-2px}",
   ".bpb .bpb-toc__link{color:var(--bpb-c-text)}.bpb .bpb-toc__link:hover{color:var(--bpb-c-text);background-color:var(--bpb-c-surface);text-decoration:underline}.bpb .bpb-toc__toggle{color:inherit}details:not([open])>.bpb-toc__header .bpb-toc__toggle svg{transform:rotate(-90deg)}",
+  // Networks' own colours, darkened where white words on them couldn't be read.
+  ".bpb-share{--bpb-share-text:currentcolor}.bpb-share--custom{--bpb-share-secondary:var(--bpb-c-onAccent)}.bpb-share--official :is(.bpb-share__btn--facebook){--bpb-share-brand:#0f62d0}.bpb-share--official .bpb-share__btn--pinterest{--bpb-share-brand:#c9001f}.bpb-share--official .bpb-share__btn--reddit{--bpb-share-brand:#c23600}.bpb-share--official .bpb-share__btn--telegram{--bpb-share-brand:#146f99}.bpb-share--official .bpb-share__btn--whatsapp{--bpb-share-brand:#12783c}",
+  ".bpb .bpb-share--gradient .bpb-share__btn{background-image:linear-gradient(135deg,transparent 45%,rgba(0,0,0,.16))}.bpb .bpb-share--framed .bpb-share__btn:not(:hover,:focus-visible){color:currentcolor}.bpb-share--minimal .bpb-share__icon{color:color-mix(in srgb,var(--bpb-share-c) 60%,currentcolor)}",
+  ".bpb .bpb-share--boxed .bpb-share__btn,.bpb .bpb-share--boxed.bpb-share--view-text .bpb-share__btn{background-color:var(--bpb-c-page);color:var(--bpb-share-text)}.bpb-share--boxed{color:var(--bpb-c-text)}.bpb .bpb-share__btn:focus-visible{outline-color:currentcolor}",
+  // A tall picture in a short frame: it moves to its other end when pointed at, or as the page scrolls.
+  ".bpb-scrollimg__frame{background-color:var(--bpb-c-surface);border-color:var(--bpb-c-border)}.bpb-scrollimg__caption{opacity:1}.bpb-scrollimg:not(.bpb-scrollimg--manual) .bpb-scrollimg__img{width:100%;height:100%;object-fit:cover;object-position:0 0;transition:object-position 4s linear}.bpb-scrollimg--down .bpb-scrollimg__img.bpb-scrollimg__img.bpb-scrollimg__img{object-position:0 100%}.bpb-scrollimg--right .bpb-scrollimg__img.bpb-scrollimg__img.bpb-scrollimg__img{object-position:100% 0}",
+  ...(
+    [
+      ["up", "0 100%"],
+      ["down", "0 0"],
+      ["left", "100% 0"],
+      ["right", "0 0"],
+    ] as const
+  ).flatMap(([way, end]) => [
+    `.bpb-scrollimg--hover.bpb-scrollimg--${way} .bpb-scrollimg__frame:is(:hover,:focus-visible) .bpb-scrollimg__img.bpb-scrollimg__img{object-position:${end}}`,
+    `@keyframes bpb-scrollimg-${way}{to{object-position:${end}}}`,
+    `@media (prefers-reduced-motion:no-preference){@supports (animation-timeline:view()){.bpb-scrollimg--scroll.bpb-scrollimg--${way} .bpb-scrollimg__img{animation:bpb-scrollimg-${way} linear both;animation-timeline:view()}}}`,
+  ]),
+  // By touch, and for people who asked for less motion, the frame scrolls instead.
+  "@media (hover:none),(prefers-reduced-motion:reduce){.bpb-scrollimg--hover .bpb-scrollimg__frame{overflow:auto;overscroll-behavior:contain}.bpb-scrollimg--hover .bpb-scrollimg__img.bpb-scrollimg__img.bpb-scrollimg__img{height:auto;transition:none}.bpb-scrollimg--hover.bpb-scrollimg--axis-x .bpb-scrollimg__img.bpb-scrollimg__img.bpb-scrollimg__img{width:auto;height:100%}.bpb-scrollimg__badge{display:none}}",
+  ".bpb-menu-anchor{scroll-margin-top:1rem}",
   // A share of a whole, by hundredths, and a table's columns: the pages take no inline style.
   ...Array.from({ length: 101 }, (_, i) => `.bpb-p--${String(i)}{--bpb-p:${String(i)}}`),
   ".bpb-review__score{--bpb-review-p:var(--bpb-p)}.bpb-review__bar-fill,.bpb-review__stars-on{width:calc(var(--bpb-p)*1%)}",

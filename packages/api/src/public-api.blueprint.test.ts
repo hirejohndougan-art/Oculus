@@ -215,6 +215,9 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
                       widget("s1", "search-form", {}),
                       widget("r1", "recently-added", { heading: "Just in", count: 3 }),
                       widget("d1", "divider", {}),
+                      widget("sh", "share-buttons", {
+                        networks: [{ _id: "n1", network: "facebook" }],
+                      }),
                     ],
                     { padding: { top: 20, right: 20, bottom: 20, left: 20, unit: "px" } },
                   ),
@@ -281,6 +284,11 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
     expect(page).not.toContain(hidden);
     expect(page).not.toContain("A draft lamp");
     expect(page).toMatch(/<a [^>]*href="\/"[^>]*>.*?Home/s);
+  });
+
+  it("shares the page's whole address", () => {
+    expect(page).toContain(encodeURIComponent(`${PUBLIC}/visit`));
+    expect(page).toContain("Share on Facebook");
   });
 
   it("draws Oculus's own widgets as their blocks", () => {

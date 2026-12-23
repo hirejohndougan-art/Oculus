@@ -59,6 +59,8 @@ const site: DrawSite = {
     slideOf: (number, total) => `${number} of ${total}`,
     slides: "Slides",
     contents: "Table of Contents",
+    shareOn: (network) => `Share on ${network}`,
+    picture: "Picture",
     widget: (name) => name,
   },
 };

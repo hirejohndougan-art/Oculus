@@ -4,6 +4,7 @@
  */
 import type { MenuLink } from "../site-menus.js";
 import { ICONS } from "./art.js";
+import { MAX_SPOT } from "./settings.js";
 import type { LinkValue, PictureValue, Settings, TextValue, WidgetElement } from "./types.js";
 
 /** A picture as it can be shown now. */
@@ -37,6 +38,8 @@ export interface DrawSite {
   readonly picture: (picture: PictureValue) => DrawnPicture | undefined;
   readonly richText: (content: TextValue) => string;
   readonly name: string;
+  /** The page drawn: its whole address and its title, to share it. Left out where it has none. */
+  readonly page?: { readonly url: string; readonly title: string };
   /** This year, for a copyright line. */
   readonly year: number;
   readonly search: { readonly action: string; readonly name: string; readonly value: string };
@@ -98,6 +101,8 @@ export interface DrawSite {
     readonly slideOf: (number: string, total: string) => string;
     readonly slides: string;
     readonly contents: string;
+    readonly shareOn: (network: string) => string;
+    readonly picture: string;
     /** A widget's name, for one with nothing in it yet. */
     readonly widget: (name: string) => string;
   };
@@ -131,8 +136,21 @@ export function iconSvg(name: string, className = "bpb-icon"): string {
   return `<svg class="${className}" viewBox="0 0 24 24" width="24" height="24" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${drawing}</svg>`;
 }
 
+/** An anchor's name as it's kept: "Our Hours" is "our-hours". */
+export const spotName = (typed: string): string =>
+  typed
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036F]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, MAX_SPOT)
+    .replace(/^-+|-+$/g, "");
+/** Its id on the page: apart from the ids the page has of its own. */
+export const spotId = (name: string): string => `go-${name}`;
+
 export function linkAttributes(value: unknown, site: DrawSite): Attributes | undefined {
   const v = value as LinkValue | undefined;
+  if (v?.spot) return { href: `#${spotId(v.spot)}` };
   const href = v?.link && site.link(v.link);
   if (!href) return undefined;
   return v.external ? { href, target: "_blank", rel: "noopener" } : { href };

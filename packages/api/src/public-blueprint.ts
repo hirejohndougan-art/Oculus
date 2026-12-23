@@ -84,6 +84,8 @@ export interface DrawOwn {
     content: Parameters<Parameters<typeof drawBlueprint>[1]["richText"]>[0],
   ) => SafeHtml;
   readonly own: (element: WidgetElement, settings: Settings) => SafeHtml | undefined;
+  /** The page's whole address and title, where it can be shared. */
+  readonly page?: { readonly url: string; readonly title: string };
 }
 
 /** The elements' markup. */
@@ -99,6 +101,7 @@ export function blueprintHtml(
     picture: (p) => pictureOf(p, shown),
     richText: (content) => draw.richText(content).toString(),
     name: look.siteName,
+    ...(draw.page === undefined ? {} : { page: draw.page }),
     year: new Date().getFullYear(),
     search: { action: "/search", name: "q", value: "" },
     own: (element, settings) => draw.own(element, settings)?.toString(),
@@ -146,6 +149,8 @@ export function blueprintHtml(
       slides: pt(look.language, "public.blueprint.slides"),
       contents: pt(look.language, "public.blueprint.contents"),
       slideOf: (number, total) => pt(look.language, "public.blueprint.slide_of", { number, total }),
+      shareOn: (network) => pt(look.language, "public.blueprint.share_on", { network }),
+      picture: pt(look.language, "public.blueprint.picture"),
       widget: () => "",
     },
   });

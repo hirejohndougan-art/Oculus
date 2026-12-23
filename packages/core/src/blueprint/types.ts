@@ -91,7 +91,9 @@ export interface WidgetInfo {
 export type Settings = Readonly<Record<string, unknown>>;
 
 export interface LinkValue {
-  readonly link: MenuLink;
+  readonly link?: MenuLink;
+  /** In place of `link`: a spot on the same page, by its anchor's name. */
+  readonly spot?: string;
   /** Opens in a new tab. */
   readonly external?: true;
 }

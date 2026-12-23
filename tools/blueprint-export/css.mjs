@@ -68,6 +68,9 @@ const FILES = [
   "widgets/logo-carousel",
   "widgets/slides",
   "widgets/table-of-contents",
+  "widgets/share-buttons",
+  "widgets/device-mockup",
+  "widgets/scrolling-image",
 ];
 
 /** The classes the drawing files can write: whole, or the start of a family. */
@@ -81,6 +84,7 @@ const drawn = [
   "draw-pressed.ts",
   "draw-chosen.ts",
   "draw-scroll.ts",
+  "draw-shown.ts",
 ]
   .map((f) => readFileSync(join(target, f), "utf8"))
   .join("\n");

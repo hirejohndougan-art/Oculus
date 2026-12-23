@@ -99,6 +99,11 @@ const DROP_STARTS = {
     /^(effect|loop|speed|autoplay|pause_|arrow_icon|carousel_direction|slides_to_scroll|source|gallery|links_new_tab|marquee)/,
   slides:
     /^(effect|loop|speed|autoplay|pause_|arrow_icon|carousel_direction|slides_to_scroll|content_animation|ken_burns)/,
+  // The page itself is what is shared; its address and a copied link's note take a script.
+  "share-buttons": /^(url_source|custom_url|share_text|native|copied_label|tip_)/,
+  // A film has a widget of its own.
+  "device-mockup": /^(media_type|video|poster|autoplay)/,
+  "scrolling-image": /^speed$/,
   "table-of-contents":
     /^(include_h1|container|exclude|collapse|scroll_offset|min_|sticky|active_|link_(color|bg)_active)/,
 };
@@ -120,6 +125,8 @@ const without = (options, keys) =>
 /** Figures people type to be read, not sizes: a budget or a count of records passes 10,000. */
 const FIGURES = ["counter.end", "progress-ring.value", "progress-ring.max", "stats-grid.number"];
 const LARGEST = 1e12;
+/** Ways to share that take a script. */
+const SCRIPTED = ["print", "copy"];
 
 /** Blueprint keeps a gallery's pictures alone; here each has its caption and link beside it. */
 const PICTURES = {
@@ -136,6 +143,19 @@ const PICTURES = {
 function change(widget, c) {
   if (FIGURES.includes(`${widget}.${c.name}`)) return { min: -LARGEST, max: LARGEST, ...c };
   if (c.type === "gallery") return { ...c, ...PICTURES };
+  if (widget === "share-buttons" && c.name === "network")
+    return { ...c, options: without(c.options, SCRIPTED) };
+  if (widget === "share-buttons" && c.name === "networks")
+    return { ...c, default: c.default.filter((n) => !SCRIPTED.includes(n.network)) };
+  // It always shows a picture here.
+  if (widget === "device-mockup" && c.condition?.media_type === "image")
+    return { ...c, condition: less(c.condition, "media_type") };
+  if (widget === "menu-anchor" && c.name === "anchor")
+    return {
+      ...c,
+      description:
+        "Letters, numbers and dashes. To link here, type # and this name as a link on the same page, such as #contact.",
+    };
   if (widget === "logo-carousel" && c.name === "logos") return less(c, "condition");
   if (c.options && c.name === "caption" && ["gallery", "image-carousel"].includes(widget))
     return { ...c, default: "caption", options: pick(c.options, ["", "caption"]) };

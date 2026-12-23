@@ -12,6 +12,7 @@ import { THEME_COLOR_ROLES, THEME_FONTS } from "../theme-color-roles.js";
 import { ICON_NAMES } from "./data.js";
 import {
   MAX_LIST_ENTRIES,
+  MAX_SPOT,
   DEVICES,
   deviceKey,
   describe,
@@ -307,8 +308,17 @@ function checkLinkValue(
   issues: Issue[],
   refuse: (message: string) => void,
 ): void {
-  if (!isPlainObject(value) || !onlyKnown(value, ["link", "external"])) {
+  if (!isPlainObject(value) || !onlyKnown(value, ["link", "spot", "external"])) {
     refuse("a link to a page, a record, a search or a web address.");
+    return;
+  }
+  if (value.spot !== undefined) {
+    const good =
+      typeof value.spot === "string" &&
+      value.spot.length <= MAX_SPOT &&
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.spot);
+    if (!good || value.link !== undefined || value.external !== undefined)
+      refuse("an anchor's name (small letters, numbers and dashes), and nothing else.");
     return;
   }
   checkMenuLink(value.link, [...path, "link"], issues);

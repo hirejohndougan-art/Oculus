@@ -133,6 +133,8 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       slides: t("builder.bp.slides"),
       contents: t("builder.bp.contents"),
       slideOf: (number, total) => t("builder.bp.slide_of", { number, total }),
+      shareOn: (network) => t("builder.bp.share_on", { network }),
+      picture: t("builder.bp.picture"),
       widget: (name) => name,
     },
   });

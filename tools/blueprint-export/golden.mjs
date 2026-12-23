@@ -233,6 +233,10 @@ const base = {
   "testimonial-carousel": { items: [entry({ quote: "Lovely", name: "Ana Ruiz", rating: 5 })] },
   "logo-carousel": { logos: [entry({ name: "Museum", image: { recordId: RECORD } })] },
   slides: { slides: [entry({ title: "Welcome", bg_color: "#1f4d3f" })] },
+  "share-buttons": { networks: [entry({ network: "facebook" })] },
+  "device-mockup": { image: { recordId: RECORD, alt: "A page" }, alt: "A page" },
+  "scrolling-image": { image: { recordId: RECORD, alt: "A page" } },
+  "menu-anchor": { anchor: "visit" },
   "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };
 const element = (w, settings, elements = []) => {

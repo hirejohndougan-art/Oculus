@@ -988,6 +988,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.blueprint.slides": "Slides",
   "public.blueprint.contents": "Table of contents",
   "public.blueprint.slide_of": "{number} of {total}",
+  "public.blueprint.share_on": "Share on {network}",
+  "public.blueprint.picture": "Picture",
   "public.image.previous": "Previous image",
   "public.image.next": "Next image",
   "public.image.zoom": "Zoom",

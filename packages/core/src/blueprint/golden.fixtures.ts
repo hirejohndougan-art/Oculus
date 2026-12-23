@@ -28,6 +28,9 @@ export const OWN_FORMS: readonly string[] = [
   "logo-carousel",
   "slides",
   "table-of-contents",
+  "share-buttons",
+  "scrolling-image",
+  "menu-anchor",
 ];
 
 /**

@@ -304,6 +304,14 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
       case "table-of-contents":
         title(s.title, s.title_tag, "div", ["title"]);
         return;
+      case "device-mockup":
+      case "scrolling-image": {
+        const image = s.image as PictureValue | undefined;
+        const said = words(s.alt) || words(image?.alt);
+        if (image) add(pictureBlock(image, said), ["image"]);
+        link(s.link, said || words(s.caption), ["link"]);
+        return;
+      }
       case "content-reveal":
       case "tooltip": {
         const content = (Array.isArray(s.content) ? s.content : []) as TextValue;

@@ -92,6 +92,8 @@ const site: DrawSite = {
     slideOf: (number, total) => `${number} of ${total}`,
     slides: "Slides",
     contents: "Table of Contents",
+    shareOn: (network) => `Share on ${network}`,
+    picture: "Picture",
     widget: (n) => n,
   },
 };
@@ -143,7 +145,7 @@ describe("drawing like Blueprint (T-199e)", () => {
   });
 
   it("covers every widget with many settings", () => {
-    expect(Object.keys(golden.plain)).toHaveLength(57);
+    expect(Object.keys(golden.plain)).toHaveLength(61);
     expect(golden.cases.length).toBeGreaterThan(1000);
   });
 });

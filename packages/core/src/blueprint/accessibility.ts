@@ -1053,6 +1053,50 @@ const WORDS: Readonly<
       }),
     ],
   },
+  "share-buttons": {
+    faces: [],
+    words: [
+      line("words", "share", 14, {
+        said: "skin",
+        color: "secondary_color",
+        type: "typography",
+        bold: true,
+        always: "onAccent",
+        on: ["primary_color", "accent"],
+        hover: "secondary_hover",
+        onHover: "primary_hover",
+        when: (s) => s.color_source === "custom" && (s.skin === "gradient" || s.skin === "flat"),
+      }),
+      line("words", "text", 14, {
+        said: "skin",
+        type: "typography",
+        bold: true,
+        hover: "text_color_hover",
+        when: (s) => s.skin === "minimal",
+      }),
+      line("words", "text", 14, {
+        said: "skin",
+        type: "typography",
+        bold: true,
+        always: "text",
+        on: ["", "page"],
+        hover: "text_color_hover",
+        when: (s) => s.skin === "boxed",
+      }),
+    ],
+  },
+  "scrolling-image": {
+    faces: [],
+    words: [
+      line("caption", "caption", 14),
+      line("badge", "badge", 12, {
+        bold: true,
+        always: "#ffffff",
+        on: ["badge_bg", "#0f141a"],
+        when: (s) => s.trigger === "hover",
+      }),
+    ],
+  },
   "hover-card": { faces: [], panel: () => "picture", words: [] },
   "price-list": {
     faces: ["list_bg", "item_bg"],

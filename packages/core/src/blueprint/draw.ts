@@ -12,6 +12,7 @@ import { CONTENT_DRAWS } from "./draw-content.js";
 import { PROMOTION_DRAWS } from "./draw-promotion.js";
 import { PRESSED_DRAWS } from "./draw-pressed.js";
 import { SCROLL_DRAWS, headingId, pageHeadings } from "./draw-scroll.js";
+import { SHOWN_DRAWS } from "./draw-shown.js";
 import { STILL_DRAWS } from "./draw-still.js";
 import { TABLE_DRAWS } from "./draw-tables.js";
 import {
@@ -173,6 +174,7 @@ const DRAWS: Readonly<Record<string, Draw>> = {
   ...PRESSED_DRAWS,
   ...CHOSEN_DRAWS,
   ...SCROLL_DRAWS,
+  ...SHOWN_DRAWS,
 
   heading(s, site, element) {
     const title = text(s.title);
