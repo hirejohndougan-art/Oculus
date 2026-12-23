@@ -40,6 +40,9 @@ export interface FormatReport {
     readonly documents?: number;
     readonly access?: number;
     readonly otherBytes?: number;
+    /** What the server's JHOVE said of the TIFFs (S-538); absent from an older server. */
+    readonly validated?: number;
+    readonly notValid?: number;
     readonly waiting: Readonly<Record<string, number>>;
   };
   /** Technical details read (S-591); absent from an older server. */
@@ -158,7 +161,13 @@ export function PreservationFormats() {
             none: (r.copies.documents ?? 0) + (r.copies.access ?? 0) === 0 ? "yes" : "no",
             tool: r.copies.waiting.no_tool ?? 0,
             failed: r.copies.waiting.tool_failed ?? 0,
-          })}
+          })}{" "}
+          {(r.copies.validated ?? 0) === 0
+            ? null
+            : t("preservation.jhove.checked", {
+                count: r.copies.validated ?? 0,
+                bad: r.copies.notValid ?? 0,
+              })}
         </p>
       )}
       {r.technical === undefined ? null : (

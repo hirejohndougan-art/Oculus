@@ -1506,6 +1506,21 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 finishStarted: cronRun,
                 ...(cronRun ? {} : { budgetMs: COPY_PASS_ALWAYS_ON_MS }),
               });
+              // Then the operator's JHOVE looks at the new TIFFs, if it is set up (S-538, D-774).
+              const { jhoveCommand, validateWaitingCopies } =
+                await import("./copy-validation-pass.js");
+              if (jhoveCommand(env) !== undefined) {
+                await validateWaitingCopies({
+                  db: options.db,
+                  store: files,
+                  env,
+                  signal: stop.signal,
+                  ...(cronRun ? {} : { budgetMs: COPY_PASS_ALWAYS_ON_MS }),
+                  report: (problem) => {
+                    problems.report(problem);
+                  },
+                });
+              }
             })()
               .catch((error: unknown) => {
                 log({ event: "service_error", operation: "copyPass", ...redactedError(error) });

@@ -7627,6 +7627,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.kind.problems_open":
     "Oculus found {count, plural, one {# problem} other {# problems}} in itself",
   "notifications.kind.setup_unfinished": "Your system setup isn't finished yet: check my setup",
+  // What the server's JHOVE said of the preservation TIFFs (S-538, D-774): Settings › File formats.
+  "preservation.jhove.checked":
+    "JHOVE, a separate program that knows the TIFF standard, checked {count, plural, one {# TIFF} other {# TIFFs}} and found {bad, plural, =0 {nothing wrong} one {# not valid: see the Problems list} other {# not valid: see the Problems list}}.",
   // Checking a finished bag (S-593, D-773): Settings › Bags.
   "preservation.bag_check.ask": "Check this bag",
   "preservation.bag_check.ask_for": "Check this bag: {what}",

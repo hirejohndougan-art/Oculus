@@ -1264,3 +1264,12 @@ export {
   type BagCheckProblem,
   type ClaimedBagCheck,
 } from "./bag-checks.js";
+// What the operator's JHOVE said of each preservation copy (S-538, D-774; migration 0784).
+export {
+  copiesToValidate,
+  dropGoneCopyVerdicts,
+  noteCopyNotValidated,
+  saveCopyVerdict,
+  type CopyToValidate,
+  type CopyVerdict,
+} from "./copy-validations.js";

@@ -61,6 +61,8 @@ The background job makes them a few at a time, never while someone uploads. The 
 | `OCULUS_LIBREOFFICE` | LibreOffice (`soffice`) | PDF/A from Word, Excel, PowerPoint, OpenDocument and RTF files |
 | `OCULUS_CWEBP` | cwebp (part of WebP) | WebP access copies |
 
+**Checking the TIFFs.** If JHOVE, a program that knows the TIFF standard, is on the server, name its full path as `OCULUS_JHOVE` in `oculus.env`. The background job then checks each preservation TIFF Oculus makes, and those it made before. What JHOVE said is on the file's **History**, and a TIFF it calls not valid goes on the Problems list. JHOVE needs Java.
+
 **Technical details.** The background job reads each file's technical details: an image's size, colour and bit depth, a PDF's page count, a recording's length and codecs, and what a camera, scanner or person wrote inside the file (EXIF, IPTC and XMP). See them on a file's **History**. Files added before this are read a few at a time until all are done. Nothing has to be installed. If the server has these programs, name their full paths in `oculus.env` and Oculus asks them too:
 
 | Setting | Program | Adds |

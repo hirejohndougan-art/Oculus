@@ -6561,3 +6561,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **The check reads the tar itself,** unpacks nothing and asks the database nothing, so the same code serves the Bags screen (by the background job, going on where it stopped: `bag_checks`, 0783) and `npm run bag:check` on any computer.
 - **`xmllint-wasm` (libxml2, MIT) is now a run-time dependency,** loaded only by a check, with the METS (CC0) and PREMIS schemas kept in `packages/service/vendor/schemas`. The Library of Congress's xlink.xsd is no longer served, so Oculus has its own of the attributes METS uses.
 - Bags of a collection or of every record were already built in resumable steps (D-547); nothing changed there.
+
+## D-774 — JHOVE checks the preservation TIFFs when the operator has it (S-538; 2026-12-23, chat L11; builds on D-113, D-545, D-546)
+
+- **`OCULUS_JHOVE`, a full path,** turns it on; the background job gives each preservation TIFF to JHOVE's TIFF module from a private copy, new ones first, then those made before. TIFF only: Oculus wrote those bytes itself, so a fault is one Oculus can mend. A PDF/A comes from another program, and JHOVE's PDF module isn't a PDF/A check.
+- **The verdict is an event of the copy** (PREMIS `validation`, its status, profile and first errors), shown in the original's history too, naming the copy. `preservation_copy_validations` (0784) holds the latest, so nothing is checked twice.
+- **Not valid goes on the Problems list,** by organization and never by file; the copy stays. No verdict (JHOVE failed) is no problem: it is tried again later.
