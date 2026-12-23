@@ -19,6 +19,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-634 · the smaller Spectrum gaps · autopilot/S-634 · af4cbfac4 · built on autopilot/S-474 (migration 0703, D-694) · tests passed 6508
 - S-629 · rights records: rights others hold, permissions received, licenses granted, searches for a holder, reminders before one ends · autopilot/S-629 · b4ca8c6e1 · built on main a81214cce (migration 0720, D-710) · tests passed 900
 - S-127d · Chinese, Japanese and Korean on the printed forms, the fonts as an optional download · autopilot/S-127d · 49e58d067 · built on main 1c7f5f101 (no migration, D-840) · tests passed 209
+- S-426 · code half only: a "How to read our records" page on every new site, added from the Pages tab on others, linked from the footer and each item · autopilot/S-426 · 339416b98 · built on main 99a6ee42d (no migration or decision; the record proposals are not code and wait for John) · tests passed 1,082
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
