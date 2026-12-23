@@ -1244,8 +1244,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_record_files(uuid, uuid, uuid)",
   // T-117e (D-402): the page text marked public of a record's public files.
   "public.public_page_texts(uuid, uuid, uuid, integer)",
-  // T-157b: the words a visitor searched for on a record's public pages, with their boxes.
-  "public.public_page_word_hits(uuid, uuid, uuid, text[], integer)",
+  // T-157b, S-618: the words a visitor searched for on a record's public pictures, with their boxes.
+  "public.public_picture_word_hits(uuid, uuid, uuid, text[], uuid[], integer)",
   // T-132c (D-404): the hidden digital asset that stands for a public record.
   "public.public_hidden_asset_for(uuid, uuid, uuid)",
   // A page of cards at once (S-416, 0445).
