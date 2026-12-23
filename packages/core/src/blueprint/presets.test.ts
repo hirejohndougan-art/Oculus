@@ -42,6 +42,7 @@ const SETTINGS: Readonly<Record<string, object>> = {
   random: { count: 3 },
   richtext: { content: [{ type: "paragraph", runs: [{ text: "Words", link: HOME }] }] },
   institution: { recordId: "" },
+  recordfiles: { recordId: "", show: "play" },
   // T-201's block, a pack's too once both are merged.
   personnel: {},
   button: { label: "Go", link: HOME },
@@ -61,8 +62,8 @@ const SETTINGS: Readonly<Record<string, object>> = {
 };
 /** Never in a pack, or only in a header or footer. */
 const NOT_HERE = new Set(["global", "logo", "menu", "sitesearch"]);
-/** What waits for a video no panel of the editor can choose (T-200d1 gave the others their panels). */
-const LEFT_OUT = ["video"];
+/** What the editor has no panel for: nothing since T-200d1 (Oculus's own widgets) and T-200e (video). */
+const LEFT_OUT: readonly string[] = [];
 
 const widget = (name: string, extra: object = {}): WidgetNode =>
   ({
