@@ -32,6 +32,11 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "bags",
   // System settings › Collection profiles (T-177, D-481).
   "profiles",
+  // A person's own public profile (T-201).
+  "my-profile",
+  // System settings › Text on pages (S-619) and Printed fonts (S-127d).
+  "page-text",
+  "printed-fonts",
   // System settings › Backups (T-130a).
   "backups",
   "claude-connections",
@@ -54,8 +59,6 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "index",
   "invitation",
   "loans",
-  // The signed-in person's own public profile (T-201, D-730).
-  "my-profile",
   // Settings › NAGPRA tools (T-171b3a, D-604).
   "nagpra",
   "notifications",
@@ -66,8 +69,6 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   // public_html's copies of the sites' fixed files (S-186a, D-254).
   "oculus-cache",
   "manifest",
-  // System settings › Fonts for printed forms (S-127d, D-840).
-  "printed-fonts",
   "react-aria",
   "reset",
   "roles",

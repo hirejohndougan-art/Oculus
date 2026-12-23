@@ -292,19 +292,22 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
-  // 0823 (S-501) adds oai_datestamps.kind, filled from each row's record: a
-  // test of its own below (the table is 0037's, after the seed's schema).
-  "0823_kind_of_each_shown_record.sql",
   "0811_visitor_providers.sql",
+  // 0812 (T-176c) adds report_shares.allow_reply, false for every stored
+  // link. The table is 0691's, after the seed's schema: a test of its own below.
+  "0812_report_share_replies.sql",
   // 0816 (S-626) rewrites usage_counts' kind check with `page`, wider: every
   // counter the narrower check let in passes.
   "0816_usage_counts_pages.sql",
   // 0817 (S-523) rewrites recording_track_events' kind check with what was
   // asked and decided, wider: every line the narrower check let in passes.
   "0817_recording_track_holds.sql",
-  // 0812 (T-176c) adds report_shares.allow_reply, false for every stored
-  // link. The table is 0691's, after the seed's schema: a test of its own below.
-  "0812_report_share_replies.sql",
+  // 0822 (S-619) adds file_text_wanted.backlog, false for every stored note.
+  // The table is 0435's, after the seed's schema: a test of its own below.
+  "0822_read_all_page_text.sql",
+  // 0823 (S-501) adds oai_datestamps.kind, filled from each row's record: a
+  // test of its own below (the table is 0037's, after the seed's schema).
+  "0823_kind_of_each_shown_record.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2412,6 +2415,32 @@ describe("upgrading a database that holds data", () => {
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0812_report_share_replies.sql");
     expect(await rows()).toEqual([{ row: { ...before?.row, allow_reply: false } }]);
+  });
+
+  it("keeps notes of files to read through 0822, none of them backlog", async () => {
+    const { db, url } = await migratedTo("0822");
+    const org = randomUUID();
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    // The file itself isn't what this checks: its reference waits.
+    await db.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      for (const problem of [null, "failed", "unreadable"]) {
+        await q.execute(sql`
+          INSERT INTO public.file_text_wanted (organization_id, file_id, requested_by, problem)
+          VALUES (${org}::uuid, ${randomUUID()}::uuid, 'system:upload', ${problem})`);
+      }
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(w) AS row FROM public.file_text_wanted w ORDER BY file_id`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(3);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0822_read_all_page_text.sql");
+    expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, backlog: false } })));
   });
 
   it("names every later migration that changes an existing table", () => {
