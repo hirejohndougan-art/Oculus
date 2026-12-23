@@ -1,7 +1,12 @@
 // How `publicFetch` sends and answers (S-443, D-741), against a local server
 // over plain HTTP: only the connection is swapped (Node's https for http, to
 // this server), after the module's own checks of the address.
-import { createServer, request as httpRequest, type RequestOptions } from "node:http";
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingMessage,
+  type RequestOptions,
+} from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { publicFetch } from "./public-fetch.js";
 
@@ -9,7 +14,7 @@ let port = 0;
 let looked: unknown;
 vi.mock("node:https", async (original) => ({
   ...(await original<object>()),
-  request: (url: URL, options: RequestOptions, done: Parameters<typeof httpRequest>[1]) => {
+  request: (url: URL, options: RequestOptions, done: (res: IncomingMessage) => void) => {
     looked = options.lookup;
     const local = new URL(url.pathname, `http://127.0.0.1:${String(port)}`);
     return httpRequest(local, { ...options, lookup: undefined }, done);

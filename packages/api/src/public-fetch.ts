@@ -10,8 +10,9 @@
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
-import type { ReadableStream } from "node:stream/web";
 import { publicAddress, publicLookup } from "./update-github.js";
+
+type ReplyBody = ConstructorParameters<typeof Response>[0];
 
 export const publicFetch: typeof fetch = (input, init = {}) =>
   new Promise((resolve, reject) => {
@@ -57,7 +58,7 @@ export const publicFetch: typeof fetch = (input, init = {}) =>
         const type = res.headers["content-type"];
         if (type !== undefined) headers.set("content-type", type);
         resolve(
-          new Response(empty ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>), {
+          new Response(empty ? null : (Readable.toWeb(res) as ReplyBody), {
             status,
             headers,
           }),
