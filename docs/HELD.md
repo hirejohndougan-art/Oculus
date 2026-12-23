@@ -11,6 +11,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-627 · emergency planning for collections · autopilot/S-627 · 1fd87874c · built on autopilot/S-632 (migration 0682, D-672) · tests passed 577
 - S-658 · signed-in group members see community records under their own protocol · autopilot/S-658 · ddda77ed6 · built on main 8e8d3a57c (migration 0810, D-800) · tests passed 343
 - S-628 · damage and loss incidents · autopilot/S-628 · 9e924c3be · built on autopilot/S-627 (migration 0683, D-673) · tests passed 595
+- S-624 · inventory checks on a phone · autopilot/S-624-phone · f668dab17 · built on main a72fefda8 (no decision or migration) · tests passed 79
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
