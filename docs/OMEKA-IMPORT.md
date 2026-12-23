@@ -108,7 +108,8 @@ private gets no redirect (D-133: it answers 404 like a missing one).
 
 ## Running it (T-099)
 
-- **Set up:** `OCULUS_OMEKA_DIR` names a folder on the server (an absolute
+- **Set up:** `OCULUS_OMEKA_DIR` names a folder on the server (never inside
+  `OCULUS_FILES_DIR`, and not one that holds it; an absolute
   path) with room for the originals; restart Oculus. Each organization gets
   a folder in it holding `snapshot/`, `mapping.json` and `report.json`
   (D-528). Unset, the import isn't offered.

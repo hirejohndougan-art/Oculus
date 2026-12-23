@@ -315,6 +315,21 @@ export async function writeConditionCheck(
   return saved.ok ? { ok: true, id: made.value.id } : UNKNOWN_RECORD();
 }
 
+/** The organization's staff who may sign in, with their access. */
+export async function staffOf(
+  tx: Queryable,
+  org: OrganizationId,
+): Promise<{ userId: string; name: string; email: string; access: Access }[]> {
+  const out = [];
+  for (const member of (await listMembers(tx, org)).members) {
+    if (member.disabled) continue;
+    const access = await loadAccess(tx, org, member.userId, { lock: false });
+    if (access === undefined || (!access.systemManager && access.grants.length === 0)) continue;
+    out.push({ userId: member.userId, name: member.displayName, email: member.email, access });
+  }
+  return out;
+}
+
 const DONE_KEYS = ["doneOn", "note", "condition", "treatment"];
 
 export function careTaskOperations(run: SiteRunner): CareTaskOperations {
@@ -355,21 +370,6 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
         version: s.version,
       }),
     );
-  }
-
-  /** The people who may do a site's tasks: active members holding `records.edit` there. */
-  async function staffOf(
-    tx: Queryable,
-    org: OrganizationId,
-  ): Promise<{ userId: string; name: string; email: string; access: Access }[]> {
-    const out = [];
-    for (const member of (await listMembers(tx, org)).members) {
-      if (member.disabled) continue;
-      const access = await loadAccess(tx, org, member.userId, { lock: false });
-      if (access === undefined || (!access.systemManager && access.grants.length === 0)) continue;
-      out.push({ userId: member.userId, name: member.displayName, email: member.email, access });
-    }
-    return out;
   }
 
   /** Whether `userId` may be named on a task of the site. */

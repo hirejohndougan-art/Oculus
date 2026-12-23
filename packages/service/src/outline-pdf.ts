@@ -15,6 +15,7 @@ import {
   finishTags,
   INK,
   MARGIN,
+  noteMissingCjkFonts,
   PAGE_HEIGHT,
   PAGE_WIDTH,
   runsOf,
@@ -98,6 +99,7 @@ export async function outlinePdf(input: OutlinePdfInput): Promise<Uint8Array> {
   }
   const faces = await facesFor(doc, codes);
   const w = new Writer(doc, faces.regular, faces.bold);
+  noteMissingCjkFonts(w, faces);
   w.paragraph(input.organizationName, { size: BODY });
   w.paragraph(input.title, { size: TITLE, bold: true, role: "H1" });
   w.paragraph(input.intro, { size: BODY });

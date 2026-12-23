@@ -79,7 +79,8 @@ import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
-import { isAbsolute, join } from "node:path";
+import { realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   databaseIdentity,
   hostCheckDue,
@@ -224,26 +225,75 @@ export const PUBLIC_LOOK_CACHE_ENV = "OCULUS_PUBLIC_LOOK_CACHE_MS";
  * logo or site name change shows on the public site within this long.
  * Anything else refuses to start, naming the variable.
  */
+export interface ImportFolder {
+  /** The folder, when it may be used. */
+  readonly dir?: string;
+  /** Why it may not: it is in the files folder, or holds it. */
+  readonly problem?: "in_files";
+}
+
+/** A path with its links followed; what doesn't exist yet stays as written. */
+function realPath(path: string): string {
+  let at = resolve(path);
+  const rest: string[] = [];
+  for (;;) {
+    try {
+      return join(realpathSync(at), ...rest);
+    } catch {
+      const up = dirname(at);
+      if (up === at) return resolve(path);
+      rest.unshift(relative(up, at));
+      at = up;
+    }
+  }
+}
+
+function inside(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+/**
+ * The folder an import reads from, as a variable names it: absolute, and
+ * apart from the files folder (S-602). One in the files folder, or holding
+ * it, is refused: every file there is Oculus's own, named by its content,
+ * and the clean-up and the checks walk it. Compared with links followed, as
+ * far as the paths exist.
+ */
+export function importFolderFrom(
+  env: Readonly<Record<string, string | undefined>>,
+  name: "OCULUS_OMEKA_DIR" | "OCULUS_NEWSPAPER_DIR",
+): ImportFolder {
+  const dir = (env[name] ?? "").trim();
+  if (dir === "" || !isAbsolute(dir)) return {};
+  const files = (env.OCULUS_FILES_DIR ?? "").trim();
+  if (files !== "" && isAbsolute(files)) {
+    const [a, b] = [realPath(files), realPath(dir)];
+    if (inside(a, b) || inside(b, a)) return { problem: "in_files" };
+  }
+  return { dir };
+}
+
 /**
  * The Omeka S import's folder (T-099b, D-528): `OCULUS_OMEKA_DIR`, an
- * absolute path; unset or relative, the import isn't offered.
+ * absolute path outside the files folder; unset, relative or in it (S-602),
+ * the import isn't offered.
  */
 export function omekaDirFrom(
   env: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
-  const dir = (env.OCULUS_OMEKA_DIR ?? "").trim();
-  return dir !== "" && isAbsolute(dir) ? dir : undefined;
+  return importFolderFrom(env, "OCULUS_OMEKA_DIR").dir;
 }
 
 /**
  * The newspaper batch import's folder (T-118b2, D-614): `OCULUS_NEWSPAPER_DIR`,
- * an absolute path; unset or relative, the import isn't offered.
+ * an absolute path outside the files folder; unset, relative or in it
+ * (S-602), the import isn't offered.
  */
 export function newspaperDirFrom(
   env: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
-  const dir = (env.OCULUS_NEWSPAPER_DIR ?? "").trim();
-  return dir !== "" && isAbsolute(dir) ? dir : undefined;
+  return importFolderFrom(env, "OCULUS_NEWSPAPER_DIR").dir;
 }
 
 export function lookCacheFromEnv(env: Readonly<Record<string, string | undefined>>): number {
@@ -1720,10 +1770,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         mailAvailable: realMail,
         ...(mailer === undefined ? {} : { deliverTest: mailer.deliverSetupTest }),
       },
+      // One import of a kind at a time across servers (S-602).
+      holdImport: async (organizationId, kind) =>
+        (await import("./import-lock.js")).importLock(options.db)(organizationId, kind),
       // The Omeka S import's folder (T-099b, D-528): none, none offered.
-      omekaImport: { dir: omekaDirFrom(env) },
+      omekaImport: importFolderFrom(env, "OCULUS_OMEKA_DIR"),
       // The newspaper batch import's folder (T-118b2, D-614): none, none offered.
-      newspaperImport: { dir: newspaperDirFrom(env) },
+      newspaperImport: importFolderFrom(env, "OCULUS_NEWSPAPER_DIR"),
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },
@@ -1899,6 +1952,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             care: { remind: mailer.deliverCareReminder },
             // Loans due back, to staff (S-472).
             loans: { remind: mailer.deliverLoanReminder },
+            // Rights and other dates coming up, to staff (S-629).
+            dates: { remind: mailer.deliverDateReminder },
           }),
       // Reports shared outside Oculus open on the admin's own address (T-176b2).
       ...(adminOrigin === undefined || adminOrigin === ""

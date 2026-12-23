@@ -23,6 +23,8 @@
  */
 import {
   AUTHORITY_RELATIONS,
+  CARRIED_OUT_BY_FIELD,
+  MAX_EAC_CPF_FUNCTIONS,
   authorityRelations,
   type AuthorityRelation,
   type FieldValue,
@@ -32,11 +34,13 @@ import {
   isAuthorityAttention,
   isAuthorityKind,
   isRecordId,
+  isTemplateKey,
   issue,
   likelyDuplicates,
   type AuthorityAttention,
   type AuthorityKind,
   type OrganizationId,
+  type RecordId,
   type SiteId,
 } from "@oculus/core";
 import {
@@ -51,6 +55,8 @@ import {
   agentsRelatedTo,
   countAuthorities,
   readAuthorities,
+  functionsCarriedOutBy,
+  readEventsNamed,
   recordsLinkingTo,
 } from "@oculus/db/on-demand";
 import { RecordAccess, noSuchRecord, notPermitted, readAccess, wholeSites } from "./access.js";
@@ -111,6 +117,25 @@ export interface AuthorityOperations {
     recordId: unknown,
     options?: unknown,
   ): Promise<ServiceResult<AuthorityUses>>;
+  /**
+   * The records of functions an agent carried out (ISDF's `carried_out_by`,
+   * S-635) that the person sees here, by title: their IDs, at most
+   * `MAX_EAC_CPF_FUNCTIONS`, and whether there are more.
+   */
+  agentFunctions(
+    context: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<{ readonly ids: readonly RecordId[]; readonly more: boolean }>>;
+  /**
+   * The events of a template that the person sees here with one of these
+   * names, whatever the case (S-635: what an import would make twice); at
+   * most `MAX_EAC_CPF_FUNCTIONS` names.
+   */
+  eventsNamed(
+    context: unknown,
+    templateKey: unknown,
+    names: unknown,
+  ): Promise<ServiceResult<readonly { readonly recordId: RecordId; readonly title: string }[]>>;
 }
 
 /** service.ts's runner, with the working site it reads from the context. */
@@ -326,6 +351,56 @@ export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): A
               ...(more ? { next: String(offset + limit) } : {}),
               truncated: all.truncated,
             }),
+          };
+        } catch (error) {
+          if (timedOut(error)) return TIMEOUT();
+          throw error;
+        }
+      });
+    },
+
+    async agentFunctions(context, recordId) {
+      return run("agentFunctions", context, async (tx, who) => {
+        if (!isRecordId(recordId)) return noSuchRecord();
+        const sites = await sitesFor(tx, who);
+        if (!sites.ok) return sites;
+        await limitTime(tx);
+        try {
+          return {
+            ok: true,
+            value: await functionsCarriedOutBy(
+              tx,
+              who.organizationId,
+              recordId,
+              sites.value,
+              CARRIED_OUT_BY_FIELD,
+              MAX_EAC_CPF_FUNCTIONS,
+            ),
+          };
+        } catch (error) {
+          if (timedOut(error)) return TIMEOUT();
+          throw error;
+        }
+      });
+    },
+
+    async eventsNamed(context, templateKey, names) {
+      return run("eventsNamed", context, async (tx, who) => {
+        if (
+          !isTemplateKey(templateKey) ||
+          !Array.isArray(names) ||
+          names.length > MAX_EAC_CPF_FUNCTIONS ||
+          !names.every((n): n is string => typeof n === "string")
+        ) {
+          return refusal(["names"], "invalid_request", "Give a template and up to 50 names.");
+        }
+        const sites = await sitesFor(tx, who);
+        if (!sites.ok) return sites;
+        await limitTime(tx);
+        try {
+          return {
+            ok: true,
+            value: await readEventsNamed(tx, who.organizationId, sites.value, templateKey, names),
           };
         } catch (error) {
           if (timedOut(error)) return TIMEOUT();

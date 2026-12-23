@@ -114,6 +114,16 @@ export function answersFor(
   };
 }
 
+/** The answers with only `recordId` going, when it is one of the items; else as given. */
+export function onlyItem(a: LoanMoveAnswers, recordId: string | null): LoanMoveAnswers {
+  return !a.items.some((i) => i.recordId === recordId)
+    ? a
+    : {
+        ...a,
+        items: a.items.map((i) => ({ ...i, going: i.recordId === recordId ? "yes" : "" })),
+      };
+}
+
 /** Stored answers read back, or undefined when they aren't this wizard's shape. */
 export function decodeLoanMove(raw: unknown): LoanMoveAnswers | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;

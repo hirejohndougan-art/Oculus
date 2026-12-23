@@ -22,6 +22,15 @@ Deleting a file from a record doesn't remove it from disk at once. **Clean up re
 - **Backups.** A full backup lists a checksum for each file. A restore checks every file against that list, and every original against its own name, before it changes anything. A damaged backup is refused.
 - **Uploads.** Each upload is stored under its own checksum.
 
+## Bags for an offsite copy or another preservation system
+
+A bag is one file holding records, their files and their preservation history in the BagIt format. System managers make them:
+
+- **Settings, then Bags:** everything the public sees on one site, or, while full bags are on, every record and file. A site's bag also holds the records it shows from your other sites and those other organizations have shared into it, with their scans; `shared-from.json` beside each shared one names the site and organization it belongs to.
+- **A record's own page, under "Make a bag":** that record and its files. On an archival unit you can also choose the unit with everything filed under it; its finding aid (EAD 2002) goes in as `ead.xml`, the public one in a public bag and the staff one in a full bag. If the finding aid can't be made, the bag is made without it and `ead.json` says why.
+
+The background job makes the bag within a few minutes. Download it from Settings, then Bags, within 14 days.
+
 ## What is not built yet
 
 Oculus does not yet re-read every stored file on a schedule and compare it with its checksum ("fixity checking"), identify formats or report formats at risk. Those are planned (roadmap T-144; a research report and eight questions for the project's owner are in `docs/reports/2026-12-08-digital-preservation.md`). Until then:
@@ -29,3 +38,14 @@ Oculus does not yet re-read every stored file on a schedule and compare it with 
 - Keep full backups, at least one away from the server, and test a restore ([Backups and restoring](backups-and-restoring.md)).
 - Once a year compare a copy of the files folder against the live one with your own tools (for example, a checksum listing of each folder, compared). Any difference in a file's content is a problem to look into before the next backup replaces the good copy.
 - Use a file system or storage service that checks and repairs its own data (a RAID with scrubbing, ZFS, or a host's managed storage).
+
+## Page text
+
+**System settings › Files and preservation › Page text** shows how much of the words on scanned pages and in PDFs has been read by machine: read, waiting, not read yet, and stopped, with why.
+
+A file is read soon after it is added. Files added before Oculus could read pages, or whose reading stopped, wait until someone asks. **Read the text of every file not read yet** asks for all of them, on every site or one. It says first how many files that is and about how long the background job needs. Tick **Also try the files that stopped again** after something changed that could help, such as a new language installed on the server.
+
+- The background job reads a few files at a time, so the server stays quick. A page someone adds or asks for by itself is read before the rest.
+- A page a person has written or checked is never changed.
+- A file a virus scan hasn't found clean is left out until it has.
+- Each request is in the change log. One press asks for at most 20,000 files; press again for more.

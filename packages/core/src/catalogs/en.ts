@@ -8,7 +8,8 @@
 import type { MessageCatalog } from "../messages.js";
 import { EN_ADMIN } from "./en-admin.js";
 import { EN_BASE } from "./en-base.js";
+import { EN_READING } from "./en-reading.js";
 
 export const EN: MessageCatalog = /*#__PURE__*/ Object.freeze(
-  /*#__PURE__*/ Object.assign({}, EN_ADMIN, EN_BASE),
+  /*#__PURE__*/ Object.assign({}, EN_ADMIN, EN_BASE, EN_READING),
 );

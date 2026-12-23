@@ -41,6 +41,8 @@ import { CarePanelLazy, ConditionPanelLazy } from "../care/lazy";
 import { SalvagePanelLazy } from "../emergency/lazy";
 import { RecordIncidentsLazy } from "../incidents/lazy";
 import { PrintRecordsLazy } from "../printing/lazy";
+import { RecordRightsLazy } from "../rights/lazy";
+import { RecordCopiesLazy } from "../reproductions/lazy";
 import { RecordConservationLazy } from "../conservation/lazy";
 import { ReportSharesLazy } from "../reportshares/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
@@ -69,6 +71,7 @@ import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
 import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
+import { RecordBagLazy } from "./RecordBagLazy";
 import { EacCpfPanel } from "./EacCpfPanel";
 import { BookLookup, filledFrom, isBookForm } from "./BookLookup";
 import { PhotoTagger } from "../phototags/PhotoTagger";
@@ -1755,6 +1758,16 @@ function Editor(props: EditorProps) {
             />
           )}
 
+          {/* A BagIt bag of it (S-539): system managers. */}
+          {reply === undefined ? null : (
+            <RecordBagLazy
+              key={`bag-${reply.record.id}`}
+              recordId={reply.record.id}
+              siteId={siteId}
+              isUnit={reply.record.kind === "archival_unit"}
+            />
+          )}
+
           {/* Its exhibition history (T-154b): only exhibitions the person sees whole. */}
           {reply !== undefined ? <RecordExhibitions recordId={reply.record.id} /> : null}
 
@@ -1802,6 +1815,29 @@ function Editor(props: EditorProps) {
             </>
           ) : null}
 
+          {/* Who holds rights in it, permissions and licenses (S-629): only when the server answers. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" ||
+            reply.record.kind === "archival_unit" ||
+            reply.record.kind === "digital_asset") ? (
+            <>
+              <RecordRightsLazy
+                key={`rights-${reply.record.id}`}
+                recordId={reply.record.id}
+                title={reply.record.title}
+                siteId={siteId}
+                canEdit={can.edit}
+              />
+              {/* A file as a copy, and requests for copies (S-630), by the same rule. */}
+              <RecordCopiesLazy
+                key={`copies-${reply.record.id}`}
+                recordId={reply.record.id}
+                siteId={siteId}
+                kind={reply.record.kind}
+              />
+            </>
+          ) : null}
+
           {/* Its assessments (T-134, D-405): staff who may view it read, editors add. */}
           {reply !== undefined &&
           (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
@@ -1819,6 +1855,8 @@ function Editor(props: EditorProps) {
             <ReportSharesLazy
               key={`report-shares-${reply.record.id}`}
               target={{ recordId: reply.record.id }}
+              siteId={siteId}
+              templateKey={reply.record.templateKey}
             />
           ) : null}
 

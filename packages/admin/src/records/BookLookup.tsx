@@ -1,7 +1,7 @@
 /**
  * "Look up this book" on the library-book form (T-149b, D-476): an ISBN or
  * title words sent to the server's look-up (`/api/book-lookup`, which asks
- * Open Library), the book or the title search's results shown as text, and
+ * Open Library or the Library of Congress, S-484), the book or the title search's results shown as text, and
  * "Fill the form" copying the chosen book's title and fields into the
  * form: only into fields that are empty, unless the cataloguer ticks
  * "Replace what is filled in". Nothing is saved: the cataloguer reads the
@@ -18,7 +18,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import settings from "../settings/Settings.module.css";
-import { TextInput } from "./controls";
+import { Choice, TextInput } from "./controls";
 import type { FieldTemplate, FormValue } from "./model";
 import styles from "./Records.module.css";
 
@@ -33,6 +33,8 @@ interface BookResult {
   readonly year?: string;
   readonly publisher?: string;
   readonly isbn?: string;
+  /** The whole book, when the source gives it with the result. */
+  readonly book?: BookFound;
 }
 
 /** Whether a template is a book's form (D-472's ISBN and call number fields). */
@@ -84,6 +86,7 @@ export function BookLookup(props: {
     staleTime: 300_000,
     retry: false,
   });
+  const [source, setSource] = useState("openlibrary");
   const [isbn, setIsbn] = useState("");
   const [title, setTitle] = useState("");
   const [found, setFound] = useState<BookFound>();
@@ -94,6 +97,7 @@ export function BookLookup(props: {
   const [filled, setFilled] = useState(false);
   if (sources.data?.enabled !== true) return null;
 
+  const from = source === "openlibrary" ? "" : `&source=${source}`;
   const words = (error: unknown) => {
     if (error instanceof ApiError) {
       if (error.status === 404) return t("books.lookup_not_found");
@@ -110,7 +114,7 @@ export function BookLookup(props: {
     setFilled(false);
     try {
       const reply = await api<{ book: BookFound }>(
-        `/api/book-lookup?isbn=${encodeURIComponent(value.trim())}`,
+        `/api/book-lookup?isbn=${encodeURIComponent(value.trim())}${from}`,
         { site: props.siteId },
       );
       setFound(reply.book);
@@ -129,7 +133,7 @@ export function BookLookup(props: {
     setFilled(false);
     try {
       const reply = await api<{ results: BookResult[] }>(
-        `/api/book-lookup?title=${encodeURIComponent(title.trim())}`,
+        `/api/book-lookup?title=${encodeURIComponent(title.trim())}${from}`,
         { site: props.siteId },
       );
       setResults(reply.results);
@@ -144,6 +148,20 @@ export function BookLookup(props: {
     <fieldset className={styles.fieldset}>
       <legend className={styles.legend}>{t("books.lookup_title")}</legend>
       <p className={styles.meta}>{t("books.lookup_lead")}</p>
+      <Choice
+        label={t("books.lookup_source")}
+        value={source}
+        options={[
+          { id: "openlibrary", label: t("books.lookup_source.openlibrary") },
+          { id: "loc", label: t("books.lookup_source.loc") },
+        ]}
+        onChange={(next) => {
+          setSource(next);
+          setFound(undefined);
+          setResults(undefined);
+          setProblem(undefined);
+        }}
+      />
       <TextInput label={t("books.lookup_isbn")} value={isbn} onChange={setIsbn} maxLength={40} />
       <div className={styles.actions}>
         <Button
@@ -180,12 +198,15 @@ export function BookLookup(props: {
                 authors: r.authors.join("; "),
                 year: r.year ?? "",
               })}{" "}
-              {r.isbn === undefined ? null : (
+              {r.isbn === undefined && r.book === undefined ? null : (
                 <Button
                   variant="link"
                   isDisabled={busy}
                   onPress={() => {
-                    if (r.isbn !== undefined) void byIsbn(r.isbn);
+                    if (r.book !== undefined) {
+                      setFilled(false);
+                      setFound(r.book);
+                    } else if (r.isbn !== undefined) void byIsbn(r.isbn);
                   }}
                 >
                   {t("books.lookup_choose")}

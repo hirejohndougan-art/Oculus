@@ -1194,3 +1194,263 @@ describe("a fit-to-move warning never names a loan the reader may not see (T-076
     expect(full.fitWarnings[0]?.check?.loanId).toBe(hidden.loan.id);
   });
 });
+
+describe("renewing a loan in, and the accessions an item may be kept by (T-076b2b)", () => {
+  /** A loan in with both records here: the lantern (the lender's L-9) and the print. */
+  async function borrowed(w: World, p: Places): Promise<string> {
+    const saved = ok(
+      await service.saveLoan(
+        ctx(w, w.cataloger),
+        null,
+        loanIn(w, {
+          purpose: "Invented exhibition",
+          terms: "Keep it dry",
+          insurance: "Invented Mutual 77",
+          valuation: { amount: "250.00", currency: "USD" },
+          authorisedBy: "The old board",
+          note: "An old note",
+          items: [{ recordId: w.lantern.id, lenderNumber: "L-9" }, { recordId: w.print.id }],
+        }),
+        { expectedVersion: 0 },
+      ),
+    );
+    for (const [recordId, expectedVersion] of [
+      [w.lantern.id, 1],
+      [w.print.id, 2],
+    ] as const) {
+      ok(
+        await service.recordLoanMove(
+          ctx(w, w.cataloger),
+          saved.loan.id,
+          { recordId, locationId: p.shelf, movedOn: "2026-06-03" },
+          { expectedVersion },
+        ),
+      );
+    }
+    return saved.loan.id;
+  }
+  const renewal = (over: Record<string, unknown> = {}) => ({
+    number: "LI-2027-001",
+    beginOn: "2026-11-01",
+    endOn: "2999-10-31",
+    agreedOn: "2026-10-20",
+    ...over,
+  });
+
+  it("makes a new agreed loan that continues the old one, and settles the old one's item", async () => {
+    await ready();
+    const w = await world();
+    const p = await places(w);
+    const id = await borrowed(w, p);
+    const made = ok(
+      await service.renewLoan(
+        ctx(w, w.cataloger),
+        id,
+        renewal({ recordIds: [w.lantern.id], authorisedBy: "The new board", terms: null }),
+        { expectedVersion: 3 },
+      ),
+    );
+    expect(made.loan).toEqual({
+      id: made.loan.id,
+      organizationId: w.org,
+      direction: "in",
+      number: "LI-2027-001",
+      agentId: w.lender.id,
+      beginOn: "2026-11-01",
+      endOn: "2999-10-31",
+      status: "agreed",
+      statusOn: "2026-10-20",
+      // Carried over, but for the terms dropped and who authorised it.
+      purpose: "Invented exhibition",
+      insurance: "Invented Mutual 77",
+      valuation: { amount: "250.00", currency: "USD" },
+      authorisedBy: "The new board",
+      authorisedOn: "2026-10-20",
+      items: [{ recordId: w.lantern.id, continuesLoanId: id, lenderNumber: "L-9" }],
+    });
+    expect(made.state.phase).toBe("on_loan");
+    const old = ok(await service.readLoan(ctx(w, w.cataloger), id));
+    // The old loan is as it was, its lantern settled and its print still owed.
+    expect(old.version).toBe(3);
+    expect(old.state.items.map((i) => i.settledBy)).toEqual(["renewed", null]);
+    expect(ok(await service.overdueLoans(ctx(w, w.reader))).map((s) => s.loan.id)).toEqual([id]);
+    // The lantern can't be renewed from the old loan again, though its version is the same.
+    const again = await service.renewLoan(
+      ctx(w, w.cataloger),
+      id,
+      renewal({ number: "LI-2027-002", recordIds: [w.lantern.id] }),
+      { expectedVersion: 3 },
+    );
+    expect(codes(again)).toEqual(["not_open"]);
+    // Left out, recordIds is everything still open: only the print now.
+    const rest = ok(
+      await service.renewLoan(ctx(w, w.cataloger), id, renewal({ number: "LI-2027-002" }), {
+        expectedVersion: 3,
+      }),
+    );
+    expect(rest.loan.items.map((i) => i.recordId)).toEqual([w.print.id]);
+    expect(ok(await service.readLoan(ctx(w, w.cataloger), id)).state.phase).toBe("renewed");
+    expect(
+      codes(
+        await service.renewLoan(ctx(w, w.cataloger), id, renewal({ number: "LI-3" }), {
+          expectedVersion: 3,
+        }),
+      ),
+    ).toEqual(["nothing_to_renew"]);
+  });
+
+  it("refuses a renewal that isn't one, and saves nothing", async () => {
+    await ready();
+    const w = await world();
+    const p = await places(w);
+    const id = await borrowed(w, p);
+    const tryIt = async (r: unknown, expectedVersion = 3, who = w.cataloger) =>
+      codes(await service.renewLoan(ctx(w, who), id, r, { expectedVersion }));
+    expect(await tryIt(renewal(), 2)).toEqual(["version_conflict"]);
+    expect(await tryIt(renewal(), 0)).toEqual(["invalid_version"]);
+    expect(await tryIt(renewal({ endOn: "2026-10-31" }))).toEqual(["not_later"]);
+    expect(await tryIt({ number: "LI-5", beginOn: "2026-11-01" })).toContain("invalid_date");
+    expect(await tryIt(renewal({ number: "LI-2026-001" }))).toEqual(["duplicate_number"]);
+    expect(await tryIt(renewal({ recordIds: [] }))).toEqual(["required"]);
+    expect(await tryIt(renewal({ recordIds: [w.lender.id] }))).toEqual(["not_open"]);
+    expect(await tryIt(renewal({ agentId: w.borrower.id }))).toEqual(["invalid_request"]);
+    expect(await tryIt(renewal(), 3, w.reader)).toEqual(["not_permitted"]);
+    expect(ok(await service.listLoans(ctx(w, w.cataloger)))).toHaveLength(1);
+    const asked = ok(
+      await service.saveLoan(
+        ctx(w, w.cataloger),
+        null,
+        loanIn(w, { number: "LI-9", status: "requested" }),
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(
+      codes(
+        await service.renewLoan(ctx(w, w.cataloger), asked.loan.id, renewal(), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["not_agreed"]);
+  });
+
+  it("a reader who can't see the loan it continues isn't told of it", async () => {
+    await ready();
+    const w = await world();
+    const p = await places(w);
+    // The earlier loan also names a record of another site, which the reader can't see.
+    const far = await makeSite(service, w.root, w.org, "Invented annex");
+    const trunk = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(w.root), siteId: far },
+        { kind: "object", title: "Invented trunk", templateKey: "t-object", fields: {} },
+      ),
+    ).record;
+    const wide = ok(
+      await service.saveLoan(
+        ctx(w, w.root),
+        null,
+        loanIn(w, { items: [{ recordId: w.lantern.id }, { recordId: trunk.id }] }),
+        { expectedVersion: 0 },
+      ),
+    ).loan.id;
+    ok(
+      await service.recordLoanMove(
+        ctx(w, w.root),
+        wide,
+        { recordId: w.lantern.id, locationId: p.shelf, movedOn: "2026-06-03" },
+        { expectedVersion: 1 },
+      ),
+    );
+    const made = ok(
+      await service.renewLoan(ctx(w, w.root), wide, renewal({ endOn: "2026-11-30" }), {
+        expectedVersion: 2,
+      }),
+    );
+    const id = made.loan.id;
+    const reader = ctx(w, w.reader);
+    const seen = [
+      ok(await service.readLoan(reader, id)),
+      ok(await service.listLoans(reader)),
+      ok(await service.loanHistory(reader, id)),
+      ok(await service.overdueLoans(reader)),
+    ];
+    for (const reply of seen) {
+      expect(JSON.stringify(reply)).toContain(id);
+      expect(JSON.stringify(reply)).not.toContain(wide);
+    }
+    // Someone who sees both is told; so is a reader of a loan that is all theirs.
+    expect(JSON.stringify(ok(await service.readLoan(ctx(w, w.root), id)))).toContain(wide);
+    const own = await world();
+    const mine = await borrowed(own, await places(own));
+    const next = ok(
+      await service.renewLoan(ctx(own, own.cataloger), mine, renewal(), { expectedVersion: 3 }),
+    );
+    const read = ok(await service.readLoan(ctx(own, own.reader), next.loan.id));
+    expect(read.restricted).toBe(true);
+    expect(read.state.items.map((i) => i.continues)).toEqual([mine, mine]);
+    // The lender's own number may say who lent, so it stays hidden here too.
+    expect(JSON.stringify(read)).not.toContain("L-9");
+  });
+
+  it("two renewals racing: one is made, the other finds nothing left", async () => {
+    await ready();
+    const w = await world();
+    const id = await borrowed(w, await places(w));
+    const both = await Promise.all(
+      ["LI-A", "LI-B"].map((number) =>
+        service.renewLoan(ctx(w, w.cataloger), id, renewal({ number }), { expectedVersion: 3 }),
+      ),
+    );
+    expect(both.map((r) => r.ok).sort()).toEqual([false, true]);
+    expect(both.flatMap(codes)).toEqual(["nothing_to_renew"]);
+  });
+
+  it("lists the accessions naming an item to someone with Donor relations who may change the loan", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const id = await borrowed(w, await places(w));
+    const accession = async (accessionId: string, number: string, records: string[]) =>
+      s.owner.execute(sql`INSERT INTO public.accessions
+        (organization_id, id, definition, number_key, created_by, updated_by)
+        VALUES (${w.org}::uuid, ${accessionId}::uuid,
+                ${JSON.stringify({
+                  id: accessionId,
+                  organizationId: w.org,
+                  number: { type: "accession", value: number },
+                  receivedOn: "2026-09-01",
+                  sourceAgent: { recordId: w.lender.id, label: "Invented donor" },
+                  deedStatus: "signed",
+                  records: records.map((recordId) => ({ recordId })),
+                })}::jsonb, ${number}, ${w.root}::uuid, ${w.root}::uuid)`);
+    const mine = "7b8f0f7e-2b1c-4c3d-9e8f-1a2b3c4d5e6f";
+    await accession(mine, "2026.001", [w.lantern.id]);
+    await accession("8b8f0f7e-2b1c-4c3d-9e8f-1a2b3c4d5e6f", "2026.002", [w.print.id]);
+    const choices = (who: UserId, loanId: unknown = id, recordId: unknown = w.lantern.id) =>
+      service.loanKeepChoices(ctx(w, who), loanId, recordId);
+    // Its number and day, never who gave it.
+    expect(ok(await choices(w.root))).toEqual([
+      { accessionId: mine, number: "2026.001", receivedOn: "2026-09-01" },
+    ]);
+    // A cataloger without Donor relations, and a reader, are refused.
+    expect(codes(await choices(w.cataloger))).toEqual(["not_permitted"]);
+    expect(codes(await choices(w.reader))).toEqual(["not_permitted"]);
+    // With Donor relations as well, the cataloger sees them.
+    await grant(service, w.root, w.org, {
+      userId: w.cataloger,
+      role: "donor_relations",
+      siteId: w.site,
+    });
+    expect(ok(await choices(w.cataloger))).toHaveLength(1);
+    // A record not on the loan, and another organization's loan.
+    expect(codes(await choices(w.root, id, w.borrower.id))).toEqual(["unknown_record"]);
+    const theirs = await service.loanKeepChoices(ctx(other, other.root), id, w.lantern.id);
+    expect(codes(theirs)).toEqual(["unknown_loan"]);
+    // Donor relations on another site only: the accessions of this one aren't listed.
+    const far = await makeSite(service, w.root, w.org, "Invented far site");
+    const split = await folks.member(w.org, `split-${w.org}`);
+    await grant(service, w.root, w.org, { userId: split, role: "cataloger", siteId: w.site });
+    await grant(service, w.root, w.org, { userId: split, role: "donor_relations", siteId: far });
+    expect(ok(await choices(split))).toEqual([]);
+  });
+});

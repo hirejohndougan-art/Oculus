@@ -35,6 +35,7 @@ import {
   isWorse,
   loanMoveAnswerText,
   movableItems,
+  onlyItem,
   type LoanMoveAnswers,
   type LoanMoveOutcome,
   type LoanStage,
@@ -545,6 +546,8 @@ export function LoanMoveWizard(props: {
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const asked = props.draftId == null ? (search.get("loan") ?? "") : "";
+  // One item of it, from its row on the loan's page (T-076b2b): only that one is ticked.
+  const only = search.get("item");
   const loans = useLoans();
   const storage = useStorage();
   const start = useQuery({
@@ -571,7 +574,7 @@ export function LoanMoveWizard(props: {
   }
   const initial =
     start.data !== undefined && movableItems(start.data.view, stage).length > 0
-      ? answersFor(start.data.view, start.data.paper, stage, todayText())
+      ? onlyItem(answersFor(start.data.view, start.data.paper, stage, todayText()), only)
       : EMPTY_MOVE;
   return (
     <Wizard<LoanMoveAnswers>
