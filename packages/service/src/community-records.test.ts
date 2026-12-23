@@ -178,7 +178,7 @@ async function world(): Promise<World> {
   const otherSite = await makeSite(service, root, org, `Invented library ${tag}`);
   const person = async (name: string, role: string, siteId: SiteId) => {
     const id = await folks.member(org, `${name}-${tag}`);
-    await grant(service, root, org, { userId: id, role, siteId } as Parameters<typeof grant>[3]);
+    await grant(service, root, org, { userId: id, role, siteId });
     return id;
   };
   const manager = await person("manager", "site_manager", site);

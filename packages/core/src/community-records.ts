@@ -91,7 +91,7 @@ const CONTROL_ON_LINE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u;
 const CONTROL_IN_TEXT = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u;
 
 const length = (text: string): number => Array.from(text).length;
-const given = (value: unknown): unknown => (value === undefined || value === null ? "" : value);
+const given = (value: unknown): unknown => value ?? "";
 
 function lineOf(
   value: Record<string, unknown>,
@@ -170,7 +170,7 @@ function voiceOf(value: unknown, issues: Issue[]): CommunityVoice {
 }
 
 function namesOf(value: unknown, issues: Issue[]): readonly string[] {
-  const list = value === undefined || value === null ? [] : value;
+  const list = value ?? [];
   if (Array.isArray(list) && list.every((n): n is string => typeof n === "string")) {
     const names = [...new Set(list.map((n) => n.normalize("NFC").trim()).filter((n) => n !== ""))];
     if (
