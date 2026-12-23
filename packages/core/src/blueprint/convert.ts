@@ -302,6 +302,37 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
         "people-list",
         { ...heading, ...(text("group") === undefined ? {} : { group: text("group") }) },
       ];
+    case "random":
+      return ["random-items", { ...heading, count: s.count, kind: text("kind") ?? "" }];
+    case "departures":
+      return ["arrivals-board", { ...heading, count: s.count }];
+    case "facets":
+      return ["browse-facets", heading];
+    case "recordmap":
+      return [
+        "records-map",
+        { ...heading, ...(s.linkedPlaces === true ? { linked_places: "yes" } : {}) },
+      ];
+    case "map":
+      return ["places-map", { ...heading, places: recordList(s.places, "place") }];
+    case "filmstrip":
+      return ["filmstrip", { ...heading, frames: recordList(s.frames, "record") }];
+    case "items":
+      return ["collection-items", { collection: recordLink(s.recordId), count: s.count }];
+    case "tree":
+      return ["collection-outline", { collection: recordLink(s.recordId) }];
+    case "institution":
+      return ["visiting-details", { ...heading, institution: recordLink(s.recordId) }];
+    case "featured":
+      return [
+        "featured-record",
+        { record: recordLink(s.recordId), alt: s.description, ...given("caption", s.caption) },
+      ];
+    case "postcard":
+      return [
+        "postcard",
+        { record: recordLink(s.recordId), alt: s.description, ...given("message", s.message) },
+      ];
     case "form":
       return ["site-form", { kind: s.kind, ...(s.intro === undefined ? {} : { intro: s.intro }) }];
     case "logo":
@@ -315,6 +346,15 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
   }
 }
 
+const recordLink = (recordId: unknown) => ({
+  link: { type: "record", recordId: recordId as string } satisfies MenuLink,
+});
+const recordList = (list: unknown, field: string) =>
+  (list as readonly { readonly recordId: string }[]).map((one, i) => ({
+    _id: `r${String(i + 1)}`,
+    [field]: recordLink(one.recordId),
+  }));
+const given = (name: string, value: unknown) => (value === undefined ? {} : { [name]: value });
 const labelOf = (label: string | undefined) => (label === undefined ? {} : { label });
 
 /**

@@ -170,7 +170,7 @@ export function checkHeaderFooterBlueprint(
     refuse: (widget) =>
       HEADER_FOOTER_ELEMENTS.has(widget)
         ? undefined
-        : "A header or footer holds the logo, a menu, a search box, headings, text, buttons, lists, spacers and dividers; pictures, forms and collection widgets go on pages.",
+        : "A header or footer holds the logo, a menu, a search box, headings, text, buttons, lists, social icons, a copyright line, spacers and dividers; pictures, forms and collection widgets go on pages.",
   });
   if (!checked.ok) found.push(...checked.issues);
   else {
