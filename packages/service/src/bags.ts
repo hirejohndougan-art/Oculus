@@ -7,7 +7,10 @@
  * **What a bag holds.** A tar file that unpacks to one folder, the bag's
  * name, with `bagit.txt`, `bag-info.txt`, SHA-512 and SHA-256 manifests
  * and tag manifests, and under `data/<record ID>/` each record's:
- * - `dc.xml`: its Dublin Core (`oai_dc`), as the public site gives it;
+ * - `dc.xml`: its Dublin Core (`oai_dc`), as the public site gives it; in a
+ *   full bag, a record that isn't public has one for staff (S-593);
+ * - `mets.xml` (S-593, D-773): METS 1.12, naming the folder's files, what
+ *   each is, and their size and SHA-256;
  * - `record.jsonld` (public bags: the public JSON-LD) or `record.json`
  *   (full bags: the record as stored, every field);
  * - `files/`: its files (a digital asset's), each checked against the
@@ -19,6 +22,9 @@
  *   `ead.json` says why when it couldn't be made;
  * - `shared-from.json` (S-539; public bags): for a record the site shows
  *   from another site, the site and organization it belongs to.
+ *
+ * The bag itself has a `mets.xml` naming every record's, and a `premis.xml`
+ * saying what the bag is and when Oculus made it (S-593), both tag files.
  *
  * **Public or full (John's answer 6).** A public bag holds what one public
  * site shows: every record read through the public reader (D-080, so a
@@ -73,6 +79,7 @@ import {
   readPublicFindingAid,
   readPublicRecord,
   readPublicRecordFiles,
+  readDublinCoreMapping,
   readSharedPublicRecord,
   readSharedScanFiles,
   readStoredRecord,
@@ -84,6 +91,8 @@ import {
 import {
   BAG_ENTRY_PAGE,
   askForBag as insertBag,
+  askForBagCheck,
+  bagChecks,
   bagDownloadLogged,
   bagEntryPage,
   bagListed,
@@ -92,6 +101,7 @@ import {
   bagWorkWaiting,
   bagsToRemove,
   claimBag,
+  claimBagCheck,
   commitBagRecord,
   failBag,
   fileHistory,
@@ -108,9 +118,11 @@ import {
   releaseBag,
   renewBagLease,
   rereadBag,
+  saveBagCheck,
   waitingBagRecords,
   writeBagSettings,
   type Bag,
+  type BagCheck,
   type BagContents,
   type BagEntryRow,
   type BagScope,
@@ -119,6 +131,7 @@ import {
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
+import type { BagProblem } from "./bag-check.js";
 import type { FileStore } from "./file-store.js";
 import type { FileScanQueue } from "./file-scans.js";
 import { shownScanState } from "./files.js";
@@ -157,6 +170,18 @@ export interface BagView {
   readonly payloadBytes: number;
   readonly bytes: number | null;
   readonly failure: string | null;
+  /** Its latest check (S-593), when one was asked for. */
+  readonly check: Omit<BagCheck, "bagId"> | null;
+}
+
+export interface BagCheckPassOptions {
+  /** The bag folder, as `buildBags` is given it. */
+  readonly dir: BagPassOptions["dir"];
+  readonly signal?: AbortSignal;
+  /** How long the pass may spend (default `BAG_PASS_MS`). */
+  readonly budgetMs?: number;
+  /** Tests only: the clock, in milliseconds. */
+  readonly now?: () => number;
 }
 
 export interface BagRequestInput {
@@ -219,6 +244,10 @@ export interface BagOperations {
   ): Promise<
     ServiceResult<{ readonly name: string; readonly bytes: number; readonly contents: BagContents }>
   >;
+  /** Asks the background job to check a finished bag (S-593). System managers only. */
+  askToCheckBag(context: unknown, id: string): Promise<ServiceResult<{ readonly id: string }>>;
+  /** One pass of checking the bags asked for; how many checks ended. */
+  checkBags(options: BagCheckPassOptions): Promise<{ readonly finished: number }>;
   /** One pass of the background job (no context: it runs as `BAG_ACTOR`). */
   buildBags(options: BagPassOptions): Promise<BagPassResult>;
 }
@@ -232,7 +261,7 @@ const refusal = (path: string, code: string, message: string): ServiceRefusal =>
   issues: [issue([path], code, message)],
 });
 
-function view(bag: Bag): BagView {
+function view(bag: Bag, check?: BagCheck): BagView {
   return Object.freeze({
     id: bag.id,
     name: bag.name,
@@ -248,6 +277,20 @@ function view(bag: Bag): BagView {
     payloadBytes: bag.payloadBytes,
     bytes: bag.bytes,
     failure: bag.failure,
+    check:
+      check === undefined
+        ? null
+        : Object.freeze({
+            state: check.state,
+            askedAt: check.askedAt,
+            finishedAt: check.finishedAt,
+            done: check.done,
+            total: check.total,
+            problems: check.problems,
+            problemCount: check.problemCount,
+            tooLarge: check.tooLarge,
+            failure: check.failure,
+          }),
   });
 }
 
@@ -656,6 +699,49 @@ export function bagOperations(
     const entries: BagEntryRow[] = [];
     let files = 0;
     let bytes = 0;
+    /** The record's METS file (S-593), written last: it names the others. */
+    const describeRecord = async (title: string, kind: string, by: string): Promise<void> => {
+      const { recordMets } = await import("@oculus/core/mets");
+      const about = (e: BagEntryRow, mediaType: string) => ({
+        path: e.path.slice(base.length + 1),
+        mediaType,
+        bytes: e.bytes,
+        sha256: e.sha256,
+      });
+      const at = (name: string) => entries.find((e) => e.path === `${base}/${name}`);
+      const kinds = [
+        ["dc.xml", "DC", "application/xml"],
+        ["ead.xml", "EAD", "application/xml"],
+        ["record.jsonld", { other: "Oculus public JSON-LD" }, "application/ld+json"],
+        ["record.json", { other: "Oculus record" }, "application/json"],
+        ["shared-from.json", { other: "Oculus sharing" }, "application/json"],
+        ["ead.json", { other: "Oculus finding aid note" }, "application/json"],
+        ["files.json", { other: "Oculus file list" }, "application/json"],
+      ] as const;
+      const descriptive = kinds.flatMap(([name, type, mediaType]) => {
+        const e = at(name);
+        return e === undefined ? [] : [{ ...about(e, mediaType), type }];
+      });
+      const history = at("premis.xml");
+      const xml = recordMets({
+        id: `urn:uuid:${recordId}`,
+        title,
+        kind,
+        createdAt: `${new Date().toISOString().slice(0, 19)}Z`,
+        organization: by,
+        software: BAG_SOFTWARE,
+        descriptive,
+        ...(history === undefined
+          ? {}
+          : { history: { ...about(history, "application/xml"), type: "PREMIS" as const } }),
+        files: entries
+          .filter((e) => e.path.startsWith(`${base}/files/`))
+          .map((e) => about(e, mediaTypes.get(e.path) ?? "application/octet-stream")),
+      });
+      add(await tar.text(`${base}/mets.xml`, Buffer.from(xml, "utf8")));
+    };
+    /** Each copied file's media type, by its path in the bag. */
+    const mediaTypes = new Map<string, string>();
     const add = (e: BagEntryRow): void => {
       entries.push(e);
       files++;
@@ -711,6 +797,7 @@ export function bagOperations(
         }
         if (entry !== undefined && typeof entry !== "string") {
           add(entry);
+          mediaTypes.set(entry.path, f.mediaType);
           copied.push(f.id);
           listed.push({
             path: `files/${name}`,
@@ -736,6 +823,12 @@ export function bagOperations(
         });
         add(await tar.text(`${base}/premis.xml`, Buffer.from(xml, "utf8")));
       }
+      // Only what the public Dublin Core says of it (its kind is staff's word).
+      await describeRecord(
+        shown.output.dublinCore.title?.[0] ?? recordId,
+        "record",
+        shown.from?.organization ?? organization,
+      );
       return { entries, files, bytes };
     }
     // A full bag: the record as stored.
@@ -749,6 +842,13 @@ export function bagOperations(
         baseUrl: `${origin}/records/`,
       });
       if (read.ok) add(await tar.text(`${base}/dc.xml`, Buffer.from(read.value.oaiDcXml, "utf8")));
+    }
+    if (entries.length === 0) {
+      // Not public, so it has no public Dublin Core: the staff's own (S-593).
+      const { staffDublinCore } = await import("@oculus/core/staff-dublin-core");
+      const mapping = await readDublinCoreMapping(db, o, record.templateKey);
+      const xml = staffDublinCore(record, mapping?.mapping);
+      add(await tar.text(`${base}/dc.xml`, Buffer.from(xml, "utf8")));
     }
     add(await tar.text(`${base}/record.json`, json({ record, version: stored.value.version })));
     if (bag.scope === "collection" && recordId === bag.recordId) {
@@ -778,6 +878,7 @@ export function bagOperations(
       };
       if (entry !== undefined && typeof entry !== "string") {
         add(entry);
+        mediaTypes.set(entry.path, f.mediaType);
         copied.push(f.id);
         listed.push({ path: `files/${name}`, ...about });
       } else {
@@ -790,6 +891,7 @@ export function bagOperations(
       const xml = premisOfHistories(await histories(o, recordId, copied));
       add(await tar.text(`${base}/premis.xml`, Buffer.from(xml, "utf8")));
     }
+    await describeRecord(record.title, record.kind, organization);
     return { entries, files, bytes };
   }
 
@@ -984,10 +1086,85 @@ export function bagOperations(
     },
 
     async listBags(context) {
-      return managed("listBags", context, async (tx, who) => ({
-        ok: true,
-        value: Object.freeze((await readBags(tx, who.organizationId)).map(view)),
-      }));
+      return managed("listBags", context, async (tx, who) => {
+        const checks = await bagChecks(tx, who.organizationId);
+        const bags = await readBags(tx, who.organizationId);
+        return {
+          ok: true,
+          value: Object.freeze(bags.map((bag) => view(bag, checks.get(bag.id)))),
+        };
+      });
+    },
+
+    async askToCheckBag(context, id) {
+      return managed("askToCheckBag", context, async (tx, who) => {
+        const bag = await readBag(tx, who.organizationId, id);
+        if (bag === undefined) return refusal("id", "unknown_bag", "There is no such bag.");
+        if (bag.state !== "done") {
+          return refusal("id", "bag_not_ready", "Only a finished bag can be checked.");
+        }
+        if (!(await askForBagCheck(tx, who.organizationId, bag.id, who.actor))) {
+          return refusal("id", "check_in_progress", "This bag is being checked already.");
+        }
+        return { ok: true, value: Object.freeze({ id: bag.id }) };
+      });
+    },
+
+    async checkBags(options) {
+      const now = options.now ?? Date.now;
+      const budget = Math.max(0, options.budgetMs ?? BAG_PASS_MS);
+      const deadline = now() + budget;
+      const minLeft = Math.min(MIN_LEFT_MS, Math.floor(budget * 0.3));
+      const goOn = (): boolean => options.signal?.aborted !== true && deadline - now() > minLeft;
+      let finished = 0;
+      while (goOn()) {
+        const check = await claimBagCheck(db);
+        if (check === undefined) break;
+        const { done, total, problems, problemCount, tooLarge } = check;
+        const before = { done, total, problems, problemCount, tooLarge };
+        const fail = async (failure: string): Promise<void> => {
+          if (await saveBagCheck(db, check, { ...before, state: "failed", failure })) finished++;
+        };
+        const dir = typeof options.dir === "function" ? options.dir() : options.dir;
+        if (check.bagState !== "done" || dir === undefined) {
+          await fail("bag_gone");
+          continue;
+        }
+        // Taken up again and again and getting nowhere (one file too large
+        // to read in a run): said, rather than tried for ever.
+        if (check.attempts > MAX_ATTEMPTS) {
+          await fail("no_progress");
+          continue;
+        }
+        const { BagOpenError, checkBag, openBag } = await import("./bag-check.js");
+        try {
+          const bag = await openBag(join(dir, bagFileName(check.bagName, true)));
+          try {
+            const report = await checkBag(
+              bag,
+              { done, problems: problems as readonly BagProblem[], problemCount },
+              goOn,
+            );
+            const state = !report.finished
+              ? "waiting"
+              : report.problemCount === 0
+                ? "passed"
+                : "problems";
+            const saved = await saveBagCheck(db, check, { ...report, state });
+            if (saved && report.finished) finished++;
+          } finally {
+            await bag.close();
+          }
+        } catch (error) {
+          if (error instanceof BagOpenError) await fail(error.code);
+          else {
+            // Not the bag's fault: taken up again by a later run.
+            await saveBagCheck(db, check, { ...before, state: "waiting" }).catch(() => false);
+            throw error;
+          }
+        }
+      }
+      return { finished };
     },
 
     async bagToDownload(context, id, first) {
@@ -1151,15 +1328,16 @@ export function bagOperations(
             : bag.scope === "collection"
               ? "A collection, everything filed under it and its finding aid"
               : "One record and its files";
+        const description = `${what}, ${
+          bag.contents === "public"
+            ? "as the public sees it"
+            : "with every field and file (a full bag)"
+        }.`;
         const info = bagit.bagInfoTxt({
           sourceOrganization: about.organization,
           organizationAddress: about.address,
           contactEmail: about.email,
-          externalDescription: `${what}, ${
-            bag.contents === "public"
-              ? "as the public sees it"
-              : "with every field and file (a full bag)"
-          }.`,
+          externalDescription: description,
           externalIdentifier:
             bag.scope === "site"
               ? bag.contents === "public"
@@ -1176,6 +1354,7 @@ export function bagOperations(
         const written: BagEntryRow[] = [
           await tar.text("bagit.txt", Buffer.from(bagit.BAGIT_TXT, "utf8")),
           await tar.text("bag-info.txt", Buffer.from(info, "utf8")),
+          ...(await writeBagMets(bag, tar, about.organization, description)),
         ];
         for (const algorithm of bagit.BAG_ALGORITHMS) {
           const size = await bagManifestBytes(db, bag, algorithm);
@@ -1191,6 +1370,101 @@ export function bagOperations(
         }
         await tar.raw(ARCHIVE_END);
         return tar.offset;
+      }
+
+      /** The bag's own PREMIS and METS files (S-593): what it is, and where each record is. */
+      async function writeBagMets(
+        bag: Bag,
+        tar: TarWriter,
+        organization: string,
+        description: string,
+      ): Promise<BagEntryRow[]> {
+        const { writePremis } = await import("@oculus/core/premis");
+        const { BAG_METS_END, bagMetsRecord, bagMetsStart } = await import("@oculus/core/mets");
+        const createdAt = `${new Date().toISOString().slice(0, 19)}Z`;
+        const agents = [
+          { id: "software:oculus", type: "software" as const, name: "Oculus" },
+          {
+            id: "organization",
+            type: "organization" as const,
+            name: organization || "The organization",
+          },
+        ];
+        const premis = await tar.text(
+          "premis.xml",
+          Buffer.from(
+            writePremis({
+              representations: [
+                {
+                  id: bag.name,
+                  properties: [
+                    { name: "contents", value: description },
+                    { name: "records", value: String(bag.records) },
+                    { name: "payload files", value: String(bag.payloadFiles) },
+                    { name: "payload bytes", value: String(bag.payloadBytes) },
+                  ],
+                },
+              ],
+              objects: [],
+              events: [
+                {
+                  id: `${bag.name}/creation`,
+                  type: "creation",
+                  at: createdAt,
+                  outcome: "success",
+                  detail:
+                    "The bag was written from the organization's records and stored files, each file's SHA-256 compared with the one made at upload as it was copied.",
+                  agents: [
+                    { id: "software:oculus", role: "executing program" },
+                    { id: "organization", role: "implementer" },
+                  ],
+                  objects: [],
+                  representations: [bag.name],
+                },
+              ],
+              agents,
+            }),
+            "utf8",
+          ),
+        );
+        const start = Buffer.from(
+          bagMetsStart({
+            name: bag.name,
+            description,
+            createdAt,
+            organization,
+            software: BAG_SOFTWARE,
+            history: { ...premis, type: "PREMIS", mediaType: "application/xml" },
+          }),
+          "utf8",
+        );
+        const end = Buffer.from(BAG_METS_END, "utf8");
+        async function* lines(): AsyncGenerator<Uint8Array> {
+          let after = "";
+          for (;;) {
+            const page = await bagEntryPage(db, bag, after);
+            const records = page.flatMap((e) => {
+              const id = /^data\/([^/]+)\/mets\.xml$/.exec(e.path)?.[1];
+              return id === undefined ? [] : [bagMetsRecord(e.path, id)];
+            });
+            if (records.length > 0) yield Buffer.from(records.join(""), "utf8");
+            after = page[page.length - 1]?.path ?? after;
+            if (page.length < BAG_ENTRY_PAGE) return;
+          }
+        }
+        // Read twice: a tar file says each entry's size before its bytes.
+        let size = start.length + end.length;
+        for await (const chunk of lines()) size += chunk.length;
+        const mets = await tar.generated(
+          "mets.xml",
+          size,
+          (async function* () {
+            yield start;
+            yield* lines();
+            yield end;
+          })(),
+        );
+        return [premis, mets];
       }
 
       /** A payload manifest's lines, a page of entries at a time, in path order. */

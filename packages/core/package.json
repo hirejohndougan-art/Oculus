@@ -260,6 +260,14 @@
       "types": "./dist/normalization.d.ts",
       "import": "./dist/normalization.js"
     },
+    "./mets": {
+      "types": "./dist/mets.d.ts",
+      "import": "./dist/mets.js"
+    },
+    "./staff-dublin-core": {
+      "types": "./dist/staff-dublin-core.d.ts",
+      "import": "./dist/staff-dublin-core.js"
+    },
     "./bagit": {
       "types": "./dist/bagit.d.ts",
       "import": "./dist/bagit.js"

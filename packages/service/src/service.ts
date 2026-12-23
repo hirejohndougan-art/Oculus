@@ -8063,7 +8063,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             return { ok: false, code: code === "unknown_record" ? "not_permitted" : code };
           },
         ),
-      ["bagSettings", "saveBagSettings", "askForBag", "listBags", "bagToDownload", "buildBags"],
+      [
+        "bagSettings",
+        "saveBagSettings",
+        "askForBag",
+        "listBags",
+        "bagToDownload",
+        "buildBags",
+        "askToCheckBag",
+        "checkBags",
+      ],
     ),
     // Two-way Archivematica (T-144b6, D-548): the settings, bags sent, and the background pass.
     ...onDemand<ArchivematicaOperations>(

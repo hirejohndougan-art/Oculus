@@ -7627,6 +7627,38 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.kind.problems_open":
     "Oculus found {count, plural, one {# problem} other {# problems}} in itself",
   "notifications.kind.setup_unfinished": "Your system setup isn't finished yet: check my setup",
+  // Checking a finished bag (S-593, D-773): Settings › Bags.
+  "preservation.bag_check.ask": "Check this bag",
+  "preservation.bag_check.ask_for": "Check this bag: {what}",
+  "preservation.bag_check.asked": "The background job checks the bag within a few minutes.",
+  "preservation.bag_check.waiting": "Being checked: {percent, number}% done.",
+  "preservation.bag_check.passed":
+    "Checked {when, date, medium}: every file is there and unchanged, and its METS and PREMIS files follow their standards.",
+  "preservation.bag_check.problems":
+    "Checked {when, date, medium}: {count, plural, one {# problem} other {# problems}} found. Make a new bag, and don't rely on this one.",
+  "preservation.bag_check.failed":
+    "{failure, select, bag_gone {The bag's file isn't there any more, so it couldn't be checked.} broken_archive {The bag's file is cut short or damaged. Make a new bag.} not_a_bag {The file isn't a bag. Make a new one.} too_many_files {The bag holds more files than can be checked here.} other {The check couldn't be finished. Ask for it again.}}",
+  "preservation.bag_check.more": "And {count, number} more.",
+  "preservation.bag_check.too_large":
+    "{count, plural, one {# METS or PREMIS file is} other {# METS or PREMIS files are}} too large to check against the standard.",
+  "preservation.bag_check.problem.unreadable": "This file couldn't be read",
+  "preservation.bag_check.problem.unsafe_path": "A path a bag may not hold",
+  "preservation.bag_check.problem.listed_twice": "The bag holds this file twice",
+  "preservation.bag_check.problem.bad_bagit_txt": "The bag doesn't say it is a BagIt 1.0 bag",
+  "preservation.bag_check.problem.no_manifest": "The bag has no list of its files",
+  "preservation.bag_check.problem.bad_manifest": "A line in the list of files can't be read",
+  "preservation.bag_check.problem.missing_file": "This file is on the list but not in the bag",
+  "preservation.bag_check.problem.not_in_manifest": "This file is in the bag but not on the list",
+  "preservation.bag_check.problem.manifest_not_in_tag_manifest":
+    "The list of files isn't itself on the bag's list of lists",
+  "preservation.bag_check.problem.wrong_checksum": "This file changed since the bag was made",
+  "preservation.bag_check.problem.wrong_total":
+    "The bag's own total of files and bytes isn't what it holds",
+  "preservation.bag_check.problem.fetch_not_supported":
+    "Part of the bag is only named by web address",
+  "preservation.bag_check.problem.bad_xml": "This file doesn't follow its standard",
+  "preservation.bag_check.problem.mets_wrong_file":
+    "The METS file names a file that isn't there, or is another",
   // Which copies are made from each format (S-592, D-772): Settings › File formats, and a file's history.
   "preservation.rules.col": "Copies made",
   "preservation.rules.none": "None",

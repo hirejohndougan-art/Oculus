@@ -68,6 +68,8 @@
       "@oculus/core/media-details": ["../core/src/media-details.ts"],
       "@oculus/core/technical-metadata": ["../core/src/technical-metadata.ts"],
       "@oculus/core/normalization": ["../core/src/normalization.ts"],
+      "@oculus/core/mets": ["../core/src/mets.ts"],
+      "@oculus/core/staff-dublin-core": ["../core/src/staff-dublin-core.ts"],
       "@oculus/core/premis": ["../core/src/premis.ts"],
       "@oculus/core/bagit": ["../core/src/bagit.ts"],
       "@oculus/core/archivematica": ["../core/src/archivematica.ts"],

@@ -1254,3 +1254,13 @@ export {
   setNormalizationRule,
   type NormalizationRule,
 } from "./preservation-copies.js";
+// Checks of finished bags (S-593, D-773; migration 0783).
+export {
+  askForBagCheck,
+  bagChecks,
+  claimBagCheck,
+  saveBagCheck,
+  type BagCheck,
+  type BagCheckProblem,
+  type ClaimedBagCheck,
+} from "./bag-checks.js";

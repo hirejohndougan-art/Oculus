@@ -47,6 +47,7 @@ const ALL_TABLES = [
   "backup_links",
   "backup_runs",
   "backup_settings",
+  "bag_checks",
   "bag_export_entries",
   "bag_export_events",
   "bag_export_items",

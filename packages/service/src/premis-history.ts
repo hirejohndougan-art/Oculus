@@ -54,6 +54,7 @@ const DETAIL: Readonly<Record<PremisEventType, string>> = {
   migration: "A preservation copy was made from the content.",
   validation: "The content was checked against its format's rules.",
   deletion: "The content was deleted.",
+  creation: "The content was made.",
 };
 
 function outcomeNote(event: HistoryEvent): string | undefined {
