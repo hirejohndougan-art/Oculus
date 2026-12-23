@@ -387,6 +387,7 @@ import {
   heldAmong,
   organizationDay,
   recordsInState,
+  beginManyRecords,
   recordCheckIssues,
   withCalculatedFields,
   refreshRecordTerms,
@@ -3188,6 +3189,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     if (!template?.ok) {
       return [issue(["templateKey"], "unknown_template", "The record's template can't be read.")];
     }
+    // No value in such a field, nothing to hold (S-122).
+    const shows = template.value.template.fields.some(
+      (f) => f.kind === "identifier" && Object.hasOwn(record.fields, f.key),
+    );
+    if (!shows) return [];
     const held = await readRecordIdentifiers(tx, record.organizationId, record.id);
     if (held === undefined) {
       return [issue(["recordId"], "unknown_record", "The organization has no such record.")];
@@ -3207,10 +3213,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     recordId: RecordId,
     input: unknown,
     confirmed: ReadonlySet<string>,
+    /** A record being made in this transaction, which holds none yet. */
+    fresh = false,
   ): Promise<ServiceResult<IdentifierSave>> {
     const draft = readIdentifierDraft(input, organizationId, recordId);
     if (!draft.ok) return draft;
-    const before = await readRecordIdentifiers(tx, organizationId, recordId);
+    const before = fresh
+      ? { ok: true as const, value: { organizationId, recordId, current: [], former: [] } }
+      : await readRecordIdentifiers(tx, organizationId, recordId);
     if (before === undefined) {
       return refusal(["recordId"], "unknown_record", "The organization has no such record.");
     }
@@ -4288,7 +4298,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       },
       identifiers === undefined
         ? undefined
-        : () => saveIdentifierSet(tx, who.organizationId, record.id, identifiers, new Set()),
+        : () => saveIdentifierSet(tx, who.organizationId, record.id, identifiers, new Set(), true),
     );
     if (!inserted.ok) return inserted;
     const fieldProblems = await identifierFieldProblems(tx, record);
@@ -4401,6 +4411,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       }
       const plan = planned.value.plan;
       if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
+      // From here on this transaction only makes units of this template, and
+      // any refusal rolls it back whole (S-122, D-841).
+      await beginManyRecords(tx, who.organizationId, planned.value.template.key);
       hooks.stage?.("making");
       hooks.progress?.(0, plan.units.length);
       const ids: RecordId[] = [];

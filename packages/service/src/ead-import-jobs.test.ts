@@ -15,6 +15,7 @@ import {
   type Validated,
 } from "@oculus/core";
 import {
+  beginManyRecords,
   grantPublicReaderRole,
   grantWriterRole,
   insertIdentifierType,
@@ -362,7 +363,7 @@ describe("EAD import as a background job", () => {
     const w = await world();
     const me = at(w, w.cataloger);
     const content = manyUnits(MAX_EAD_JOB_UNITS);
-    // 25,001 units with the top one: over the cap, refused before planning.
+    // One unit more than the cap with the top one, refused before planning.
     const over = ok(await service.startEadImportJob(me, input({ content })));
     const status = await waitFor(me, over.jobId, ended);
     expect(status.state).toBe("failed");
@@ -370,4 +371,241 @@ describe("EAD import as a background job", () => {
     expect(status.issues?.[0]?.message).not.toContain("in the background");
     expect(await recordCount(w.org)).toBe(0);
   }, 120_000);
+});
+
+// S-122 (D-841): an import keeps its locked definitions and the units it made
+// from one unit to the next. What it stores and refuses is what one save at a
+// time stores and refuses; what it asks the database for doesn't grow.
+describe("a unit made by an import", () => {
+  /** A finding aid three levels deep, with dates, notes and unit IDs. */
+  function guide(series: number, files: number, tag: string): Uint8Array {
+    let xml = `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>${tag}</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle><unitid>${tag}</unitid></did><dsc>`;
+    for (let i = 0; i < series; i += 1) {
+      const id = `${tag}-${String(i)}`;
+      xml += `<c level="series"><did><unittitle>Series ${String(i)}</unittitle><unitid>${id}</unitid><unitdate normal="1901/1950">1901-1950</unitdate></did><scopecontent><p>Invented letters.</p></scopecontent>`;
+      for (let j = 0; j < files; j += 1) {
+        xml += `<c level="file"><did><unittitle>Folder ${String(j)}</unittitle><unitid>${id}-${String(j)}</unitid><physdesc><extent>1 folder</extent></physdesc></did></c>`;
+      }
+      xml += "</c>";
+    }
+    return new TextEncoder().encode(`${xml}</dsc></archdesc></ead>`);
+  }
+
+  /** Everything stored about an organization's units, in the order they were made, without IDs and times. */
+  async function stored(org: OrganizationId) {
+    const rows = await s.owner.rows<Record<string, unknown>>(sql`
+      SELECT r.title, r.level, r.kind, r.template_key, r.version, r.workflow_state, r.fields,
+             p.title AS parent, r.site_id IS NOT NULL AS on_site,
+             v.record - 'id' - 'parentId' - 'organizationId' - 'siteId' - 'createdAt' - 'updatedAt'
+               AS snapshot,
+             v.changed_fields, v.reason, v.action,
+             t.template_version, t.fields_digest,
+             (SELECT json_agg(json_build_array(i.type_key, i.value, i.key, i.is_primary)
+                              ORDER BY i.position)
+              FROM public.record_identifiers i
+              WHERE i.organization_id = r.organization_id AND i.record_id = r.id) AS numbers,
+             (SELECT json_agg(json_build_array(h.type_key, h.key, h.current) ORDER BY h.key)
+              FROM public.identifier_holdings h
+              WHERE h.organization_id = r.organization_id AND h.record_id = r.id) AS held,
+             (SELECT json_agg(json_build_array(u.field_key, u.term_key) ORDER BY u.field_key)
+              FROM public.record_terms u
+              WHERE u.organization_id = r.organization_id AND u.record_id = r.id) AS terms
+      FROM public.records r
+      LEFT JOIN public.records p ON p.organization_id = r.organization_id AND p.id = r.parent_id
+      JOIN public.record_versions v ON v.organization_id = r.organization_id AND v.record_id = r.id
+      LEFT JOIN public.record_term_index t
+        ON t.organization_id = r.organization_id AND t.record_id = r.id
+      WHERE r.organization_id = ${org}::uuid
+      ORDER BY p.title NULLS FIRST, r.title`);
+    return rows;
+  }
+
+  it("is stored exactly as the same unit saved on its own", async () => {
+    await ready();
+    const imported = await world();
+    const byHand = await world();
+    const me = at(imported, imported.cataloger);
+    const done = ok(await service.importEad(me, input({ content: guide(3, 4, "same") })));
+    expect(done.created).toBe(16);
+
+    // The same units again in another organization, one createRecord each.
+    const units = await s.owner.rows<{
+      id: string;
+      parent: string | null;
+      title: string;
+      level: string;
+      fields: unknown;
+      numbers: { type: string; value: string; primary: boolean }[] | null;
+    }>(sql`
+      WITH RECURSIVE down(id, depth) AS (
+        SELECT id, 0 FROM public.records
+        WHERE organization_id = ${imported.org}::uuid AND parent_id IS NULL
+        UNION ALL
+        SELECT r.id, d.depth + 1 FROM down d JOIN public.records r
+          ON r.organization_id = ${imported.org}::uuid AND r.parent_id = d.id)
+      SELECT r.id::text AS id, r.parent_id::text AS parent, r.title, r.level, r.fields,
+             (SELECT json_agg(json_build_object('type', i.type_key, 'value', i.value,
+                                                'primary', i.is_primary) ORDER BY i.position)
+              FROM public.record_identifiers i
+              WHERE i.organization_id = r.organization_id AND i.record_id = r.id) AS numbers
+      FROM down JOIN public.records r ON r.organization_id = ${imported.org}::uuid AND r.id = down.id
+      ORDER BY down.depth, r.title`);
+    const made = new Map<string, string>();
+    for (const u of units) {
+      const saved = ok(
+        await service.createRecord(
+          at(byHand, byHand.cataloger),
+          {
+            kind: "archival_unit",
+            templateKey: DACS_ARCHIVAL_UNIT_PRESET.key,
+            level: u.level,
+            title: u.title,
+            fields: u.fields,
+            ...(u.parent === null ? {} : { parentId: made.get(u.parent) }),
+          },
+          { reason: "EAD import", identifiers: { current: u.numbers ?? [], former: [] } },
+        ),
+      );
+      made.set(u.id, saved.record.id);
+    }
+    const [one, other] = [await stored(imported.org), await stored(byHand.org)];
+    expect(one).toHaveLength(16);
+    expect(one).toEqual(other);
+    expect(one.every((r) => r.fields_digest !== null && r.numbers !== null)).toBe(true);
+  });
+
+  it("is refused as one saved on its own is, and nothing of the import stays", async () => {
+    await ready();
+    const w = await world();
+    const me = at(w, w.cataloger);
+    // A number another record holds, met late in the file.
+    ok(
+      await service.createRecord(
+        me,
+        {
+          kind: "archival_unit",
+          templateKey: DACS_ARCHIVAL_UNIT_PRESET.key,
+          level: "file",
+          title: "Here before",
+          fields: {},
+        },
+        {
+          identifiers: {
+            current: [{ type: "legacy_code", value: "clash-1-2", primary: true }],
+            former: [],
+          },
+        },
+      ),
+    );
+    const clash = await service.importEad(me, input({ content: guide(2, 4, "clash") }));
+    expect(codes(clash)).toEqual(["not_unique"]);
+    expect(!clash.ok && clash.issues[0]?.message).toContain("clash-1-2");
+    expect(await recordCount(w.org)).toBe(1);
+    expect(await importRows(w.org)).toBe(0);
+    // And a number the file itself gives twice.
+    const twice = new TextDecoder().decode(guide(1, 3, "twice")).replace("twice-0-2", "twice-0-0");
+    const repeated = await service.importEad(
+      me,
+      input({ content: new TextEncoder().encode(twice) }),
+    );
+    expect(codes(repeated)).toEqual(["not_unique"]);
+    expect(await recordCount(w.org)).toBe(1);
+    // The connection is as it was: the next save works.
+    expect((await service.importEad(me, input({ content: guide(1, 1, "after") }))).ok).toBe(true);
+  });
+
+  it("is refused where its place would be refused: too deep, or under a level it can't go", async () => {
+    await ready();
+    const w = await world();
+    const nested = (depth: number, level: (n: number) => string) => {
+      let xml = "";
+      for (let n = 0; n < depth; n += 1) {
+        xml += `<c level="${level(n)}"><did><unittitle>Level ${String(n)}</unittitle></did>`;
+      }
+      return new TextEncoder().encode(
+        `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>nested</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle></did><dsc>${xml}${"</c>".repeat(depth)}</dsc></archdesc></ead>`,
+      );
+    };
+    const me = at(w, w.cataloger);
+    const deep = await service.importEad(me, input({ content: nested(70, () => "series") }));
+    expect(deep.ok).toBe(false);
+    expect(codes(deep).join()).toMatch(/too_deep/);
+    expect(await recordCount(w.org)).toBe(0);
+    // As deep as a tree may be, each unit under the one before it.
+    const done = ok(await service.importEad(me, input({ content: nested(20, () => "series") })));
+    expect(done.created).toBe(21);
+    const [row] = await s.owner.rows<{ n: number }>(sql`
+      WITH RECURSIVE down(id, depth) AS (
+        SELECT id, 1 FROM public.records
+        WHERE organization_id = ${w.org}::uuid AND parent_id IS NULL
+        UNION ALL
+        SELECT r.id, d.depth + 1 FROM down d JOIN public.records r
+          ON r.organization_id = ${w.org}::uuid AND r.parent_id = d.id)
+      SELECT max(depth)::int AS n FROM down`);
+    expect(row?.n).toBe(21);
+  });
+
+  it("asks the database for the same few statements however many there are", async () => {
+    await ready();
+    const w = await world();
+    let statements = 0;
+    const counted = createService({
+      ...s.writer,
+      transaction: (work) =>
+        s.writer.transaction((tx) =>
+          work({
+            ...tx,
+            rows: (q) => {
+              statements += 1;
+              return tx.rows(q);
+            },
+            execute: (q) => {
+              statements += 1;
+              return tx.execute(q);
+            },
+          }),
+        ),
+    });
+    const cost = async (series: number, tag: string) => {
+      statements = 0;
+      const done = ok(
+        await counted.importEad(at(w, w.cataloger), input({ content: guide(series, 9, tag) })),
+      );
+      expect(done.created).toBe(series * 10 + 1);
+      return statements;
+    };
+    const [few, many] = [await cost(5, "few"), await cost(25, "many")];
+    // 200 units more: at most 12 statements each, all of them with a number of their own.
+    expect((many - few) / 200).toBeLessThanOrEqual(12);
+  }, 60_000);
+
+  it("keeps its template and types from changing until it ends", async () => {
+    await ready();
+    const w = await world();
+    const locked = async (statement: Parameters<Queryable["execute"]>[0]) =>
+      s.owner
+        .transaction(async (tx) => {
+          await tx.execute(sql`SET LOCAL lock_timeout = '200ms'`);
+          await tx.execute(statement);
+        })
+        .then(
+          () => "done",
+          (error: unknown) => (error as { code?: string }).code,
+        );
+    const template = sql`SELECT public.definition_lock(${w.org}::uuid, 'template',
+      ${DACS_ARCHIVAL_UNIT_PRESET.key}, true)`;
+    const type = sql`UPDATE public.identifier_types SET updated_at = now()
+      WHERE organization_id = ${w.org}::uuid`;
+    await s.writer.transaction(async (tx) => {
+      expect(await beginManyRecords(tx, w.org, DACS_ARCHIVAL_UNIT_PRESET.key)).toBe(true);
+      expect(await locked(template)).toBe("55P03");
+      expect(await locked(type)).toBe("55P03");
+    });
+    expect(await locked(template)).toBe("done");
+    expect(await locked(type)).toBe("done");
+    // No such template: nothing is kept, and the saves say so themselves.
+    await s.writer.transaction(async (tx) => {
+      expect(await beginManyRecords(tx, w.org, "no-such-template")).toBe(false);
+    });
+  });
 });
