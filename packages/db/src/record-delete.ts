@@ -295,6 +295,15 @@ export async function deleteRecord(
         ),
       );
     }
+    if (loans.venue) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "loan_venue",
+          "A loan names this place as its venue. Loans are kept for good, so the place is kept too.",
+        ),
+      );
+    }
     if (loans.checks) {
       problems.push(
         issue(

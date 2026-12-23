@@ -626,6 +626,7 @@ export type {
   LoanState,
   LoanProblems,
   LoanValuation,
+  LoanAssessment,
   AccessionRecords,
   LoanBookOptions,
 } from "./loans.js";

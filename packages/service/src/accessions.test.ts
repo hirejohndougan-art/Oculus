@@ -309,6 +309,20 @@ describe("accessions through the service (T-018c)", () => {
     expect(list.accessions.map((a) => a.accession.id)).toEqual([made.accession.id]);
   });
 
+  it("keeps who authorised it, when, and the funding (S-634)", async () => {
+    await ready();
+    const w = await world();
+    const facts = {
+      authorisedBy: "Invented Collections Committee",
+      authorisedOn: "2026-03-02",
+      funding: "Invented Friends' fund",
+    };
+    const made = ok(await service.createAccession(ctx(w, w.donorStaff), accessionInput(w, facts)));
+    expect(
+      ok(await service.readAccession(ctx(w, w.donorStaff), made.accession.id)).accession,
+    ).toMatchObject(facts);
+  });
+
   it("accessions an open intake in one step: the accession, and the intake marked naming it (T-168d)", async () => {
     await ready();
     const w = await world();

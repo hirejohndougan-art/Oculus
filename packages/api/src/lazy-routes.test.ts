@@ -26,6 +26,7 @@ import { bookImportApiRoutes } from "./book-import-api.js";
 import { protocolApiRoutes } from "./protocols-api.js";
 import { communityRecordApiRoutes } from "./community-records-api.js";
 import { loanPaperApiRoutes } from "./loan-papers-api.js";
+import { spectrumCheckApiRoutes } from "./spectrum-checks-api.js";
 import { treatmentApiRoutes } from "./treatments-api.js";
 import { setupApiRoutes } from "./setup-api.js";
 import {
@@ -49,6 +50,7 @@ import {
   SYNC_LINK_ROUTES,
   SYNC_ROUTES,
   LOAN_PAPER_ROUTES,
+  SPECTRUM_CHECK_ROUTES,
   TREATMENT_ROUTES,
   WIZARD_DRAFT_ROUTES,
   WORK_STAGE_ROUTES,
@@ -92,6 +94,7 @@ describe("lazy routes", () => {
       [PROTOCOL_ROUTES, protocolApiRoutes(shared)],
       [COMMUNITY_RECORD_ROUTES, communityRecordApiRoutes(shared)],
       [LOAN_PAPER_ROUTES, loanPaperApiRoutes(shared)],
+      [SPECTRUM_CHECK_ROUTES, spectrumCheckApiRoutes(shared)],
       [TREATMENT_ROUTES, treatmentApiRoutes(shared)],
       [SETUP_ROUTES, setupApiRoutes({}, { ...shared, db: {} as never })],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],

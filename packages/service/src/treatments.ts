@@ -297,6 +297,7 @@ const INPUT_KEYS = [
   "afterPhotos",
   "cost",
   "recommendations",
+  "recallOn",
   "note",
 ];
 
@@ -974,7 +975,16 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
         const org = who.organizationId;
         const access = await readAccess(tx, org, who.actor);
         if (!access.ok) return access;
-        const keys = ["recordId", "valuedOn", "valuer", "amount", "currency", "purpose", "note"];
+        const keys = [
+          "recordId",
+          "valuedOn",
+          "valuer",
+          "amount",
+          "currency",
+          "purpose",
+          "revalueOn",
+          "note",
+        ];
         if (!hasOnly(input, keys)) {
           return refusal(
             ["valuation"],
@@ -1141,6 +1151,14 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
               ["approval", "by"],
               "not_allowed",
               "An approval is recorded by the person saving it.",
+            );
+          }
+          // Two people: one proposes, another approves (S-634, D-694).
+          if (before?.treatment.proposedBy === access.userId) {
+            return refusal(
+              ["approval", "by"],
+              "own_proposal",
+              "You proposed this treatment, so someone else approves it.",
             );
           }
         }

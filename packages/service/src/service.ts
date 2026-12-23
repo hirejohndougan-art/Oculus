@@ -241,6 +241,7 @@ import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
 import type { LoanPaperOperations } from "./loan-papers.js";
+import type { SpectrumCheckOperations } from "./spectrum-checks.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
@@ -1060,6 +1061,7 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     LoanPaperOperations,
+    SpectrumCheckOperations,
     ExhibitionOperations,
     IntakeOperations,
     HiddenAssetOperations,
@@ -7704,6 +7706,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "loanReminderPlan",
         "recordLoanReminders",
       ],
+    ),
+    // What is due a second look, and what an object is booked for (S-634, D-694).
+    ...onDemand<SpectrumCheckOperations>(
+      async () => (await import("./spectrum-checks.js")).spectrumCheckOperations(run),
+      ["careDue", "recordBookings"],
     ),
     // Unfinished wizards (T-179, D-385).
     ...onDemand<WizardDraftOperations>(

@@ -232,7 +232,14 @@ export interface StorageLocation {
   readonly profileId?: ContainerProfileId;
   /** For an `external` location: the agent record of who holds things there. */
   readonly agentId?: RecordId;
-  /** Staff notes: access, security, environment. */
+  /**
+   * Its environment (S-634): light, heat, damp, air, and how it is watched.
+   * Never on an outside location.
+   */
+  readonly environment?: string;
+  /** Its security (S-634): locks, alarms, who holds the key. Staff only. */
+  readonly security?: string;
+  /** Staff notes. */
   readonly note?: string;
 }
 
@@ -251,6 +258,8 @@ export interface StorageMove {
   readonly reason: MoveReason;
   /** For a temporary move: the day it is due back, `YYYY-MM-DD`. */
   readonly expectedReturnOn?: string;
+  /** Who authorised the move: a name, one line (S-634). */
+  readonly authorisedBy?: string;
   readonly note?: string;
   /** When the move was written down, ISO 8601 UTC. Orders moves on the same day. */
   readonly recordedAt: string;
@@ -331,6 +340,8 @@ export type Condition = (typeof CONDITIONS)[number];
 export const MAX_INDICATOR_LENGTH = 60;
 export const MAX_BARCODE_LENGTH = 64;
 export const MAX_POSITION_LENGTH = 100;
+/** Who authorised a move: a name, one line (S-634). */
+export const MAX_MOVE_AUTHORISER_LENGTH = 200;
 export const MAX_PROFILE_NAME_LENGTH = 200;
 /** The largest inside dimension a profile may give (inches or centimetres). */
 export const MAX_PROFILE_DIMENSION = 10_000;
@@ -356,7 +367,8 @@ const FLAT_LIMITS = {
   maxValues: 30,
   maxStringLength: MAX_STORAGE_NOTE_LENGTH,
   maxKeyLength: 64,
-  maxTotalChars: 4000,
+  // A location's note, environment and security, and its short fields.
+  maxTotalChars: 3 * MAX_STORAGE_NOTE_LENGTH + 2000,
 } as const;
 const LEVEL_LIMITS = {
   maxDepth: 2,
@@ -379,6 +391,8 @@ const LOCATION_KEYS = [
   "barcode",
   "profileId",
   "agentId",
+  "environment",
+  "security",
   "note",
 ] as const;
 const CONTAINER_KEYS = ["containerType", "indicator", "barcode", "profileId"] as const;
@@ -407,6 +421,7 @@ const MOVE_KEYS = [
   "movedOn",
   "reason",
   "expectedReturnOn",
+  "authorisedBy",
   "note",
   "recordedAt",
 ] as const;
@@ -564,7 +579,18 @@ export function validateStorageLocation(input: unknown): Validated<StorageLocati
       if (d.agentId !== undefined && !isRecordId(d.agentId)) {
         issues.add(["agentId"], "invalid_id", "agentId must be a record ID.");
       }
+      for (const key of ["environment", "security"] as const) {
+        if (d[key] !== undefined) {
+          issues.add(
+            [key],
+            "external_conditions",
+            "An outside location's environment and security are its keeper's: put what you know in the note.",
+          );
+        }
+      }
     } else {
+      checkCare(d.environment, "environment", issues);
+      checkCare(d.security, "security", issues);
       const level = d.level;
       if (
         typeof level !== "number" ||
@@ -627,6 +653,15 @@ export function validateStorageMove(input: unknown): Validated<StorageMove> {
     }
     if (d.position !== undefined) {
       checkLine(d.position, ["position"], "A position", MAX_POSITION_LENGTH, issues);
+    }
+    if (d.authorisedBy !== undefined) {
+      checkLine(
+        d.authorisedBy,
+        ["authorisedBy"],
+        "The name of who authorised it",
+        MAX_MOVE_AUTHORISER_LENGTH,
+        issues,
+      );
     }
     const reason = d.reason;
     const knownReason = (MOVE_REASONS as readonly unknown[]).includes(reason);
@@ -2012,6 +2047,28 @@ function checkContainerFields(
   }
   if (d.profileId !== undefined && !isContainerProfileId(d.profileId)) {
     issues.add(["profileId"], "invalid_id", "profileId must be a container profile ID.");
+  }
+}
+
+/** A location's environment or security (S-634): text, as long as a note. */
+function checkCare(
+  value: JsonValue | undefined,
+  key: "environment" | "security",
+  issues: IssueList,
+): void {
+  if (value === undefined) return;
+  if (typeof value !== "string" || value.trim().length === 0) {
+    issues.add(
+      [key],
+      "invalid_text",
+      `The ${key} is text; leave it out when there is nothing to say.`,
+    );
+  } else if (value.length > MAX_STORAGE_NOTE_LENGTH) {
+    issues.add(
+      [key],
+      "too_long",
+      `The ${key} can be at most ${String(MAX_STORAGE_NOTE_LENGTH)} characters.`,
+    );
   }
 }
 

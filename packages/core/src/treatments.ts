@@ -23,7 +23,8 @@
  * started), `materials`, `methods`, `beforePhotos` and `afterPhotos` (up
  * to `MAX_TREATMENT_PHOTOS` digital asset record IDs each, each once),
  * `cost` (`{ amount, currency }`, decimal text, never a float),
- * `recommendations` and `note`. No day may be after `today`.
+ * `recommendations`, `recallOn` (S-634: the day to look at it again) and
+ * `note`. No day but `recallOn` may be after `today`.
  *
  * STAFF ONLY: a treatment says what is damaged and what was spent on it.
  * Nothing here reaches public output; the cost is shown only with
@@ -94,6 +95,12 @@ export interface Treatment {
   readonly cost?: TreatmentCost;
   /** How to care for the object afterwards. */
   readonly recommendations?: string;
+  /**
+   * The day to look at it again (S-634, Spectrum's recall for further
+   * treatment), `YYYY-MM-DD`: a day still to come is the usual one. A newer
+   * treatment of the record answers it.
+   */
+  readonly recallOn?: string;
   readonly note?: string;
 }
 
@@ -115,6 +122,7 @@ const KEYS = [
   "afterPhotos",
   "cost",
   "recommendations",
+  "recallOn",
   "note",
 ] as const;
 
@@ -188,6 +196,22 @@ function checkDay(
     issues.add(path, "invalid_date", `The ${what} is written YYYY-MM-DD.`);
   } else if (isIsoDay(today) && value > today) {
     issues.add(path, "future_date", `The ${what} can't be after today.`);
+  }
+}
+
+/** A day that may be still to come, on or after `from` (S-634). */
+function checkLaterDay(
+  value: JsonValue | undefined,
+  path: (string | number)[],
+  what: string,
+  from: JsonValue | undefined,
+  issues: IssueList,
+): void {
+  if (value === undefined) return;
+  if (!isIsoDay(value)) {
+    issues.add(path, "invalid_date", `The ${what} is written YYYY-MM-DD.`);
+  } else if (isIsoDay(from) && value < from) {
+    issues.add(path, "before_start", `The ${what} is on or after ${from}.`);
   }
 }
 
@@ -339,6 +363,7 @@ export function validateTreatment(input: unknown, today: string): Validated<Trea
       }
     }
     checkNote(d.recommendations, ["recommendations"], "care recommendations", issues);
+    checkLaterDay(d.recallOn, ["recallOn"], "day to look at it again", d.proposedOn, issues);
     checkNote(d.note, ["note"], "note", issues);
     if (issues.count > 0) return { ok: false, issues: issues.items };
     return { ok: true, value: Object.freeze(view.copy) as unknown as Treatment };
@@ -431,6 +456,8 @@ export interface ObjectValuation {
   /** ISO 4217, `"USD"`. */
   readonly currency: string;
   readonly purpose: ValuationPurpose;
+  /** The day it should be valued again (S-634), `YYYY-MM-DD`, often still to come. */
+  readonly revalueOn?: string;
   readonly note?: string;
 }
 
@@ -443,6 +470,7 @@ const VALUATION_KEYS = [
   "amount",
   "currency",
   "purpose",
+  "revalueOn",
   "note",
 ] as const;
 
@@ -505,6 +533,7 @@ export function validateObjectValuation(input: unknown, today: string): Validate
         `purpose is one of: ${VALUATION_PURPOSES.join(", ")}.`,
       );
     }
+    checkLaterDay(d.revalueOn, ["revalueOn"], "day to value it again", d.valuedOn, issues);
     checkNote(d.note, ["note"], "note", issues);
     if (issues.count > 0) return { ok: false, issues: issues.items };
     return { ok: true, value: Object.freeze(view.copy) as unknown as ObjectValuation };

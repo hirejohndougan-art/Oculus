@@ -19,7 +19,7 @@
  *   records (D-118: what `keptByAccessionId` is checked against), read here,
  *   never taken from a request.
  * - `readConditionChecks`, `insertConditionCheck` (insert only).
- * - `loanUses` says whether a record is on a loan or its lender or borrower,
+ * - `loanUses` says whether a record is on a loan, its lender or borrower or its venue,
  *   or has condition checks (record deletion).
  *
  * STAFF ONLY: nothing here may reach a public reply.
@@ -259,11 +259,22 @@ export async function loanUses(
   db: Queryable,
   organizationId: OrganizationId,
   recordId: RecordId,
-): Promise<{ readonly onLoan: boolean; readonly agent: boolean; readonly checks: boolean }> {
+): Promise<{
+  readonly onLoan: boolean;
+  readonly agent: boolean;
+  readonly checks: boolean;
+  /** Whether it is the venue of a loan out (S-634). */
+  readonly venue: boolean;
+}> {
   if (!isOrganizationId(organizationId) || !isRecordId(recordId)) {
-    return { onLoan: false, agent: false, checks: false };
+    return { onLoan: false, agent: false, checks: false, venue: false };
   }
-  const [row] = await db.rows<{ on_loan: boolean; agent: boolean; checks: boolean }>(sql`
+  const [row] = await db.rows<{
+    on_loan: boolean;
+    agent: boolean;
+    checks: boolean;
+    venue: boolean;
+  }>(sql`
     SELECT
       EXISTS (SELECT 1 FROM public.loan_records
               WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid)
@@ -274,11 +285,16 @@ export async function loanUses(
       EXISTS (SELECT 1 FROM public.condition_checks
               WHERE organization_id = ${organizationId}::uuid
                 AND (record_id = ${recordId}::uuid OR checker_id = ${recordId}::uuid))
-        AS checks`);
+        AS checks,
+      EXISTS (SELECT 1 FROM public.loans
+              WHERE organization_id = ${organizationId}::uuid
+                AND definition ->> 'venueId' = ${recordId})
+        AS venue`);
   return {
     onLoan: row?.on_loan === true,
     agent: row?.agent === true,
     checks: row?.checks === true,
+    venue: row?.venue === true,
   };
 }
 

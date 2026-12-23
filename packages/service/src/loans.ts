@@ -111,6 +111,8 @@ export const LOAN_FIELDS_FOR_MANAGERS = [
   "terms",
   "authorisedBy",
   "authorisedOn",
+  "venueId",
+  "assessment",
   "note",
 ] as const;
 type ManagersOnly = (typeof LOAN_FIELDS_FOR_MANAGERS)[number];
@@ -249,6 +251,8 @@ const LOAN_INPUT_KEYS = [
   "insurance",
   "authorisedBy",
   "authorisedOn",
+  "venueId",
+  "assessment",
   "note",
   "items",
 ];
@@ -791,6 +795,16 @@ export function loanOperations(run: Runner): LoanOperations {
           return CONFLICT();
         }
         const before = loanById(b.book, id);
+        // The venue (S-634): a place record the person may see, when it changes.
+        const venueId = next.direction === "out" ? next.venueId : undefined;
+        if (
+          venueId !== undefined &&
+          !(before?.direction === "out" && before.venueId === venueId) &&
+          ((await readRecordPlace(tx, who.organizationId, venueId))?.kind !== "place" ||
+            !(await mayAll(tx, who.organizationId, may.access, [venueId], "records.view")))
+        ) {
+          return refusal(["venueId"], "unknown_place", "The venue is a place record you may view.");
+        }
         if (before !== undefined && (before.status === "agreed" || before.status === "closed")) {
           // An agreed or closed loan reaches no new site (Stage 2 review): a
           // loan is shown only to people who may view every record it names,

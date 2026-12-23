@@ -382,6 +382,28 @@ describe("conservation treatments (T-170a)", () => {
     }
   });
 
+  it("is never approved by the one who proposed it, however much they may do (S-634)", async () => {
+    const w = await world();
+    const c = at(w.org, w.manager);
+    const { treatment } = ok(
+      await service.saveTreatment(c, null, proposal(w), { expectedVersion: 0 }),
+    );
+    const approve = (by: UserId) =>
+      service.saveTreatment(
+        at(w.org, by),
+        treatment.id,
+        proposal(w, {
+          status: "approved",
+          approval: { by, on: "2026-11-05" },
+          recallOn: "2028-11-05",
+        }),
+        { expectedVersion: 1 },
+      );
+    expect(codes(await approve(w.manager))).toEqual(["own_proposal"]);
+    const approved = ok(await approve(w.reviewer));
+    expect(approved.treatment.recallOn).toBe("2028-11-05");
+  });
+
   it("is kept by the database for every writer: versions in order, steps, and nothing changed or deleted", async () => {
     const w = await world();
     const made = ok(
@@ -409,6 +431,14 @@ describe("conservation treatments (T-170a)", () => {
         w.manager,
       ),
     ).rejects.toThrow(/recorded by the one who saves it/);
+    // Nor may the proposer approve it, whoever writes the row (S-634).
+    await expect(
+      insert(
+        2,
+        { ...t, status: "approved", approval: { by: w.manager, on: "2026-11-05" } },
+        w.manager,
+      ),
+    ).rejects.toThrow(/someone other than its proposer/);
     // The writer may only add versions; even the owner can't change or delete one.
     for (const db of [s.writer, s.owner]) {
       await expect(

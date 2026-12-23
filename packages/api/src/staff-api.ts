@@ -603,6 +603,12 @@ export const LOAN_PAPER_ROUTES = Object.freeze([
   { method: "POST", path: "/api/loan-reminders" },
 ] as const);
 
+/** What is due a second look, and what objects are booked for (S-634), loaded on first use. */
+export const SPECTRUM_CHECK_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/care-due" },
+  { method: "GET", path: "/api/bookings" },
+] as const);
+
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
 export const WIZARD_DRAFT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/wizard-drafts" },
@@ -4108,6 +4114,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         remind: options.loans?.remind,
       }),
+    ),
+    // What is due a second look, and what objects are booked for (S-634, D-694).
+    ...lazyRoutes(SPECTRUM_CHECK_ROUTES, async () =>
+      (await import("./spectrum-checks-api.js")).spectrumCheckApiRoutes({ service, log, signedIn }),
     ),
     // Unfinished wizards (T-179, D-385).
     ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>

@@ -195,6 +195,15 @@ export interface Accession {
   readonly deedStatus: DeedStatus;
   /** For a signed deed: the day it was signed, `YYYY-MM-DD`, if known. */
   readonly deedSignedOn?: string;
+  /**
+   * Who authorised the acquisition (S-634, Spectrum's acquisition and
+   * accessioning): a person or a committee, one line.
+   */
+  readonly authorisedBy?: string;
+  /** The day it was authorised, `YYYY-MM-DD`. Only with `authorisedBy`. */
+  readonly authorisedOn?: string;
+  /** Where the money for it came from: a fund, a grant, a donor. Never an amount. */
+  readonly funding?: string;
   /** The objects, archival units and digital assets cataloged from it. */
   readonly records: readonly AccessionLink[];
   readonly note?: string;
@@ -242,6 +251,9 @@ export const MAX_DONOR_CONTACTS = 100_000;
 export const MAX_MATERIALS_LENGTH = 4000;
 export const MAX_RESTRICTIONS_LENGTH = 4000;
 export const MAX_ACCESSION_NOTE_LENGTH = 4000;
+/** Who authorised an acquisition: a name or a committee, one line. */
+export const MAX_ACCESSION_AUTHORISER_LENGTH = 200;
+export const MAX_ACCESSION_FUNDING_LENGTH = 1000;
 export const MAX_LINK_LABEL_LENGTH = 500;
 export const MAX_CONTACT_LINE_LENGTH = 320;
 export const MAX_ADDRESS_LENGTH = 1000;
@@ -252,7 +264,7 @@ const LINE_BREAKS = /[\t\n\r\u2028\u2029]/;
 
 const ACCESSION_LIMITS = {
   maxDepth: 3,
-  maxValues: 45 + 3 * MAX_ACCESSION_RECORDS,
+  maxValues: 48 + 3 * MAX_ACCESSION_RECORDS,
   maxStringLength: MAX_MATERIALS_LENGTH,
   maxKeyLength: 64,
   maxTotalChars: 20_000 + MAX_ACCESSION_RECORDS * (MAX_LINK_LABEL_LENGTH + 64),
@@ -277,6 +289,9 @@ const ACCESSION_KEYS: ReadonlySet<string> = new Set([
   "accessRestriction",
   "deedStatus",
   "deedSignedOn",
+  "authorisedBy",
+  "authorisedOn",
+  "funding",
   "records",
   "note",
 ]);
@@ -392,6 +407,29 @@ export function validateAccession(input: unknown): Validated<Accession> {
         );
       }
     }
+    checkLine(
+      d.authorisedBy,
+      ["authorisedBy"],
+      "name of who authorised it",
+      MAX_ACCESSION_AUTHORISER_LENGTH,
+      issues,
+    );
+    if (d.authorisedOn !== undefined) {
+      if (!isDay(d.authorisedOn)) {
+        issues.add(
+          ["authorisedOn"],
+          "invalid_date",
+          "authorisedOn must be a day written YYYY-MM-DD.",
+        );
+      } else if (d.authorisedBy === undefined) {
+        issues.add(
+          ["authorisedBy"],
+          "required",
+          "Say who authorised it: a person or a committee, with the day.",
+        );
+      }
+    }
+    checkText(d.funding, ["funding"], "funding", MAX_ACCESSION_FUNDING_LENGTH, false, issues);
     const records = d.records;
     if (!Array.isArray(records)) {
       issues.add(
