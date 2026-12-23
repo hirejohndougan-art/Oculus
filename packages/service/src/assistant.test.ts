@@ -356,6 +356,19 @@ describe("the cap on every operation (D-210)", () => {
         ),
       ),
     ).toEqual(["not_through_assistant"]);
+    // Nor how a site's visitors sign in with Google or Microsoft (S-655).
+    for (const refused of [
+      await service.saveVisitorProvider(
+        claude(w, w.root),
+        "google",
+        { clientId: "invented", clientSecret: "an-invented-secret-QRST", version: 0 },
+        keyring,
+      ),
+      await service.removeVisitorProvider(claude(w, w.root), "google"),
+      await service.setSiteVisitorProvider(claude(w, w.root), w.siteA, "google", { on: true }),
+    ]) {
+      expect(codes(refused)).toEqual(["not_through_assistant"]);
+    }
   });
 
   it("refuses assistant on a job's context, or as anything but true", async () => {

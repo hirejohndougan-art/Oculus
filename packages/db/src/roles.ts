@@ -102,6 +102,13 @@ export const VISITOR_ACCOUNT_TABLE_PRIVILEGES: Readonly<Record<string, readonly 
     visitor_group_members: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     // The change log: insert only (0660's guard).
     visitor_group_events: Object.freeze(["INSERT"]),
+    // Google and Microsoft accounts (S-655, 0811): an organization's details,
+    // a site's switch, started sign-ins and ties (never changed), the log.
+    visitor_providers: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    visitor_provider_sites: Object.freeze(["INSERT", "UPDATE"]),
+    visitor_provider_states: Object.freeze(["INSERT", "DELETE"]),
+    visitor_provider_accounts: Object.freeze(["INSERT", "DELETE"]),
+    visitor_provider_events: Object.freeze(["INSERT"]),
   });
 
 /** The writer's grants on 0675's tables (T-172e, D-667): visitors' favourites and saved lists. Here, so start-up never loads visitor-lists.ts. */

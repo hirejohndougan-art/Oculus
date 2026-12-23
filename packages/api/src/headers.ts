@@ -14,7 +14,9 @@
  *   own "invalid header" error, which carries the header's text, can never be
  *   reached from a handler.
  * - `Location` only as a same-origin path (`/x`, never `//host` or `/\host`),
- *   so no handler can make an open redirect.
+ *   so no handler can make an open redirect. The one exception: the two
+ *   fixed sign-in addresses of Google and Microsoft (`VISITOR_SIGN_IN_AT`),
+ *   with a query, where a visitor's sign-in with one begins (S-655, D-801).
  * - Values are at most `MAX_HEADER_VALUE_LENGTH` characters; dates must be
  *   real dates; `Retry-After` at most a day; no `Vary: *`.
  * - `type()` refuses active content (`isActiveType`: HTML, any XML type,
@@ -65,6 +67,23 @@ function isLocalPath(value: string): boolean {
   return /^[\x21-\x7e]+$/.test(value) && !value.includes("\\");
 }
 
+/** Where a visitor's sign-in with a Google or Microsoft account begins (S-655): fixed, never typed. */
+export const VISITOR_SIGN_IN_AT = Object.freeze({
+  google: "https://accounts.google.com/o/oauth2/v2/auth",
+  microsoft: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+});
+
+/** A same-origin path, or one of those two addresses with its query. */
+function isLocation(value: string): boolean {
+  return (
+    isLocalPath(value) ||
+    Object.values(VISITOR_SIGN_IN_AT).some(
+      (at) =>
+        value.startsWith(`${at}?`) && /^[A-Za-z0-9%&=+._~*-]+$/.test(value.slice(at.length + 1)),
+    )
+  );
+}
+
 /** The longest value a handler may give an allowlisted header. */
 export const MAX_HEADER_VALUE_LENGTH = 1024;
 
@@ -97,7 +116,7 @@ const HANDLER_HEADERS: ReadonlyMap<string, (value: string) => boolean> = new Map
   ["etag", (v: string) => ETAG.test(v)],
   ["last-modified", isRealDate],
   ["vary", isVary],
-  ["location", isLocalPath],
+  ["location", isLocation],
   ["retry-after", isRetryAfter],
   // The Claude connector's 401 (T-128, D-240; RFC 6750 §3, RFC 9728 §5.1):
   // `Bearer` and quoted parameters without quotes or backslashes inside.

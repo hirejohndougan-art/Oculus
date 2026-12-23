@@ -14,6 +14,17 @@ import { CulturalProtocolsSection } from "./CulturalProtocolsSection";
 const GROUPS = `/api/sites/${SITE_1}/visitor-groups`;
 const PROTOCOLS = `/api/sites/${SITE_1}/cultural-protocols`;
 const SIGN_IN = `/api/sites/${SITE_1}/visitor-sign-in`;
+const PROVIDERS = `/api/sites/${SITE_1}/visitor-providers`;
+/** Google's and Microsoft's sign-in, neither set up (S-655). */
+const NO_PROVIDERS = {
+  canEdit: false,
+  providers: (["google", "microsoft"] as const).map((provider) => ({
+    provider,
+    ready: false,
+    on: false,
+    callback: null,
+  })),
+};
 const CLAN = "00000000-0000-4000-8000-0000000000d1";
 
 afterEach(() => {
@@ -44,6 +55,7 @@ describe("CulturalProtocolsSection", () => {
     const sent = fakeServer({
       [`GET ${GROUPS}`]: () => [200, { groups }],
       [`GET ${PROTOCOLS}`]: () => [200, { protocols }],
+      [`GET ${PROVIDERS}`]: [200, NO_PROVIDERS],
       [`GET ${SIGN_IN}`]: [200, { on: false, email: true }],
       [`POST ${GROUPS}`]: () => {
         groups = [clan];
@@ -109,6 +121,7 @@ describe("CulturalProtocolsSection", () => {
     const sent = fakeServer({
       [`GET ${GROUPS}`]: [200, { groups: [] }],
       [`GET ${PROTOCOLS}`]: [200, { protocols: [] }],
+      [`GET ${PROVIDERS}`]: [200, NO_PROVIDERS],
       [`GET ${SIGN_IN}`]: () => [200, { on, email: false }],
       [`PUT ${SIGN_IN}`]: (asked) => {
         on = (asked.body as { on: boolean }).on;
@@ -132,6 +145,7 @@ describe("CulturalProtocolsSection", () => {
     const sent = fakeServer({
       [`GET ${GROUPS}`]: [200, { groups: [clan] }],
       [`GET ${PROTOCOLS}`]: [200, { protocols: [] }],
+      [`GET ${PROVIDERS}`]: [200, NO_PROVIDERS],
       [`GET ${SIGN_IN}`]: [200, { on: true, email: true }],
       [`GET ${MEMBERS}`]: () => [200, { members }],
       [`POST ${MEMBERS}`]: () => {

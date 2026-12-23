@@ -879,6 +879,14 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.account.problem.code": "That code didn't work. Check the numbers, or ask for a new code.",
   "public.account.problem.too_many":
     "There have been too many tries from here. Please try again later.",
+  "public.account.problem.provider":
+    "That sign-in didn't work. Google or Microsoft must have checked that the email address is yours. You can still sign in with a code by email.",
+  "public.account.provider_title": "Or use an account you have",
+  "public.account.provider_help":
+    "This site learns only your email address that way, never your password.",
+  "public.account.provider_with": "Sign in with {provider}",
+  "public.account.provider_tied": "You have signed in here with your {provider} account.",
+  "public.account.provider_untie": "Unlink your {provider} account",
   "public.account.problem.already": "That address is in the group already.",
   "public.account.problem.full": "This group has as many members as it can have.",
   "public.lists.title": "Your favorites and lists",
@@ -1531,6 +1539,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "They sign in on the public site with this address. A steward can add and remove members there.",
   "visitors.add": "Add member",
   "visitors.saved": "Saved. It counts from the member's next page.",
+  "audit.cultural_protocol.provider_saved":
+    "Saved the organization's {name} details for visitors' sign-in",
+  "audit.cultural_protocol.provider_removed":
+    "Removed the organization's {name} details for visitors' sign-in",
+  "audit.cultural_protocol.provider_on": "Let visitors sign in with {name} on {site}",
+  "audit.cultural_protocol.provider_off": "Stopped visitors signing in with {name} on {site}",
   "audit.cultural_protocol.sign_in_on": "Let visitors sign in on {site}",
   "audit.cultural_protocol.sign_in_off": "Stopped visitors signing in on {site}",
   "audit.cultural_protocol.member_added": "Added a member to the visitor group “{name}” on {site}",

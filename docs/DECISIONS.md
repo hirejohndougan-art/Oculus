@@ -6336,6 +6336,13 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **What:** migration 0810 makes `community_record_shown` ask 0660's `visitor_sees_protocol`, so one rule decides every read. The item page already reads as the visitor; in `/search` only the read that finds items by a description's words does (`recordsDescribedWith`), so records, counts and facets stay the public index's.
 - **Never kept for others:** kept counts and facets are keyed by the IDs found, which differ between a member and anyone else. A search only a member's groups answer isn't counted (D-658).
 - **Left as anyone's:** embed pages (framed by other websites), the portal, exports of the item, IIIF and OAI-PMH. *Rejected:* the whole search read as the visitor (its kept answers would then be theirs).
+## D-801 — Visitors sign in with a Google or Microsoft account: two fixed providers, only addresses they answer for (S-655; 2026-12-23, chat L14; builds on D-417 and D-658)
+
+- **What:** migration 0811, apart from the staff's 0569. An organization's own client ID and secret (a system manager's, sealed, never answered), a switch per site (its managers'), never through Claude. The provider's addresses are in the code: nobody types an issuer, and starting a sign-in reaches no one. It ends in an ordinary visitor's session, marked with its provider, so turning one off ends its sign-ins.
+- **Which addresses:** Google's only when verified and Gmail's or a Workspace account's (Google's own rule for when it answers for one); Microsoft's only with `xms_edov`, never the plain `email`, which a tenant's administrator can set to anything. No guests. Others use the emailed code. Then the account there (issuer and `sub`) and the visitor are tied to each other only.
+- **Checked:** state (hashed, once, 10 minutes), PKCE, this browser's cookie, the site and the provider it began with; signature, issuer (Microsoft's tenant, `tid` and key must agree), audience, nonce, times; the details unchanged since.
+- **Loosened, by exactly two addresses:** `Location` may be either provider's sign-in address (headers.ts), and that one page's `form-action` its origin.
+- **Rejected:** any OpenID Connect provider per site (each could vouch for any address); `email_verified` alone from Google (an address may have changed hands).
 
 ## D-661 — Community records: other people's descriptions beside a record's own, each with its own review and protocol, never part of its output (T-174; 2026-12-22, T-174 chat)
 

@@ -222,6 +222,7 @@ import type { CulturalProtocolOperations } from "./cultural-protocols.js";
 import type { CulturalLabelOperations } from "./cultural-labels.js";
 import type { CommunityRecordOperations } from "./community-records.js";
 import type { VisitorMemberOperations } from "./visitor-members.js";
+import type { VisitorProviderOperations } from "./visitor-providers.js";
 import type { NagpraOperations } from "./nagpra.js";
 import type { NagpraDocumentOperations } from "./nagpra-documents.js";
 import type { NagpraRequestOperations } from "./nagpra-requests.js";
@@ -1074,6 +1075,7 @@ export interface RecordService
     CulturalLabelOperations,
     CommunityRecordOperations,
     VisitorMemberOperations,
+    VisitorProviderOperations,
     NagpraOperations,
     NagpraDocumentOperations,
     NagpraRequestOperations,
@@ -7383,6 +7385,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "addVisitorGroupMember",
         "changeVisitorGroupMember",
         "removeVisitorGroupMember",
+      ],
+    ),
+    // Visitors' sign-in with a Google or Microsoft account (S-655, D-801).
+    ...onDemand<VisitorProviderOperations>(
+      async () => (await import("./visitor-providers.js")).visitorProviderOperations(run),
+      [
+        "visitorProviders",
+        "setSiteVisitorProvider",
+        "saveVisitorProvider",
+        "removeVisitorProvider",
       ],
     ),
     // TK and BC Labels and Notices on records (T-173a).

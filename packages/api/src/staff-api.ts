@@ -528,6 +528,11 @@ export const PROTOCOL_ROUTES = Object.freeze([
   // The public's sign-in and the groups' members (T-172c, D-658).
   { method: "GET", path: "/api/sites/:id/visitor-sign-in" },
   { method: "PUT", path: "/api/sites/:id/visitor-sign-in" },
+  // With a Google or Microsoft account (S-655, D-801).
+  { method: "GET", path: "/api/sites/:id/visitor-providers" },
+  { method: "PUT", path: "/api/sites/:id/visitor-providers/:provider" },
+  { method: "PUT", path: "/api/system/visitor-providers/:provider" },
+  { method: "DELETE", path: "/api/system/visitor-providers/:provider" },
   { method: "GET", path: "/api/sites/:id/visitor-groups/:groupId/members" },
   { method: "POST", path: "/api/sites/:id/visitor-groups/:groupId/members" },
   { method: "PUT", path: "/api/sites/:id/visitor-groups/:groupId/members/:visitorId" },
@@ -1004,6 +1009,8 @@ export interface StaffApiOptions {
    * names go and the settings file's own names. Only behind the PHP front.
    */
   readonly pathSites?: PathSiteSettings;
+  /** A site's own address as visitors reach it, when this server has one for it (S-655). */
+  readonly visitorAddress?: (organizationId: string, siteId: string) => string | undefined;
   /** What Claude's connector tools may need to know about the install (S-198). */
   readonly toolSetting?: ToolSetting;
   /**
@@ -4075,6 +4082,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         visitorMail: options.mailAvailable === true,
+        ...(options.assistant?.keyring === undefined ? {} : { keyring: options.assistant.keyring }),
+        ...(options.visitorAddress === undefined ? {} : { visitorAddress: options.visitorAddress }),
       }),
     ),
     // TK and BC Labels on records (T-173d).

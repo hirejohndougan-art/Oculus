@@ -239,6 +239,7 @@ import {
   readPublicPhotosOfPerson,
   type PublicPhotoTag,
   type PublicTaggedPhoto,
+  type SecretKeyring,
 } from "@oculus/db";
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
@@ -5858,6 +5859,18 @@ export interface PublicPageOptions {
    */
   readonly deliverVisitorCode?: (message: VisitorCodeMailInput) => Promise<void>;
   /**
+   * Visitors' sign-in with Google or Microsoft (S-655): the keyring their
+   * details are sealed with, and a site's own address as visitors reach it,
+   * from its origin here (a path site's is under the admin's host). Left out, no
+   * site offers either.
+   */
+  readonly visitorProviders?: {
+    readonly keyring: SecretKeyring;
+    readonly addressOf: (origin: string) => string | undefined;
+    /** Reaches the providers (tests give a made-up one). */
+    readonly fetch?: typeof fetch;
+  };
+  /**
    * The online deed of gift form (T-067c1): the service's form operations,
    * run as `system:deed-form`. Left out, no form is served.
    */
@@ -5900,6 +5913,10 @@ const VISITOR_ROUTES: readonly (readonly ["GET" | "POST", string, VisitorPage])[
   ["GET", "/site/account/groups/:groupId", "group"],
   ["POST", "/site/account/groups/:groupId/add", "addMember"],
   ["POST", "/site/account/groups/:groupId/remove", "removeMember"],
+  // With a Google or Microsoft account (S-655, D-801); each comes back to an address of its own.
+  ["POST", "/site/account/provider/:provider", "providerStart"],
+  ["GET", "/site/account/provider/:provider/callback", "providerCallback"],
+  ["POST", "/site/account/provider/:provider/remove", "providerRemove"],
   // Their favourites and saved lists (visitor-list-pages.ts, T-172e, D-667).
   ["GET", "/site/account/lists", "lists"],
   ["POST", "/site/account/lists", "makeList"],
@@ -8480,8 +8497,26 @@ export function publicPages(options: PublicPageOptions): {
       const accessDb = options.accessDb;
       if (accessDb === undefined || stored.visitorSignIn !== true) return notFoundPage(look);
       const token = request.cookies[OCULUS_COOKIES.visitorSession];
+      const providers = options.visitorProviders;
+      const address = providers?.addressOf(site.origin);
       return (await import("./visitor-pages.js")).visitorPage(
         {
+          ...(providers === undefined || address === undefined
+            ? {}
+            : {
+                providers: {
+                  keyring: providers.keyring,
+                  address,
+                  failed: (code: string) => {
+                    log({
+                      event: "provider_sign_in_failed",
+                      operation: "visitorProviderSignIn",
+                      code,
+                    });
+                  },
+                  ...(providers.fetch === undefined ? {} : { fetch: providers.fetch }),
+                },
+              }),
           site,
           look,
           db: accessDb,

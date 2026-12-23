@@ -74,7 +74,7 @@
 import { UsageCounter } from "./usage-counter.js";
 import { cardCopiesDir, clearCardCopies } from "./static-cache.js";
 import { authorityLookupsEnabled } from "./authority-lookup-api.js";
-import { pathSiteSettings } from "./path-sites.js";
+import { PATH_SITE_HOST_SUFFIX, pathSiteSettings } from "./path-sites.js";
 import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
@@ -462,6 +462,8 @@ export interface AdminServerOptions {
    * passes one closes it.
    */
   readonly mailer?: Mailer;
+  /** Reaches Google and Microsoft for visitors' sign-ins (S-655) in place of `fetch` (tests). */
+  readonly visitorProviderFetch?: typeof fetch;
   /** Sends password reset links in place of the mailer's (tests). */
   readonly deliverReset?: PasswordResetDelivery;
   /**
@@ -669,6 +671,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // was already refused by the writer check, so anything but `on` is off.
           allowHostCreate: hostWriterCreateFrom(env) === true,
         });
+  // A public site's own address as visitors reach it (S-655: what Google and
+  // Microsoft send a visitor back to), a path site's under its name; none for
+  // a stand-in origin this start has no address for.
+  const visitorAddressOf = (origin: string): string | undefined => {
+    const address = options.publicAddress?.(origin) ?? origin;
+    return address.includes(PATH_SITE_HOST_SUFFIX) ? undefined : address;
+  };
   // Usage statistics (T-151, D-631): the public sites' page views, downloads
   // and searches counted (never who), added in one statement now and then:
   // every 30 seconds on a server that stays up, as a one-request answer's
@@ -1486,6 +1495,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           ...(mailer === undefined || (production && !realMail)
             ? {}
             : { deliverVisitorCode: mailer.deliverVisitorCode }),
+          visitorProviders: {
+            keyring: keys,
+            addressOf: visitorAddressOf,
+            ...(options.visitorProviderFetch === undefined
+              ? {}
+              : { fetch: options.visitorProviderFetch }),
+          },
           // T-089: read a translation's draft on a test install before John approves it.
           deedFormDraftWording: env.OCULUS_DEED_FORM_DRAFT_WORDING === "on",
           // T-139a4b: offer draft languages to visitors on a test install, for their reviewer.
@@ -1687,6 +1703,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       log,
       files,
       ...(pathSites === undefined ? {} : { pathSites }),
+      visitorAddress: (organizationId, siteId) => {
+        const origin = originsBySite.get(publicOriginKey(organizationId, siteId));
+        return origin === undefined ? undefined : visitorAddressOf(origin);
+      },
       toolSetting,
       mailAvailable: realMail,
       // The second storage location's state on the Fixity report (T-144b7).

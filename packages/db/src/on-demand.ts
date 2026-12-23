@@ -605,6 +605,27 @@ export {
   type SignedInVisitor,
   type VisitorGroupMember,
 } from "./visitor-accounts.js";
+// Visitors' sign-in with a Google or Microsoft account (S-655, D-801; migration 0811).
+export {
+  VISITOR_PROVIDERS,
+  VISITOR_PROVIDER_SECONDS,
+  deleteVisitorProvider,
+  deleteVisitorTie,
+  finishVisitorProvider,
+  isVisitorProvider,
+  offeredVisitorProviders,
+  openVisitorProvider,
+  readSiteVisitorProviders,
+  readVisitorProviders,
+  readVisitorTies,
+  startVisitorProvider,
+  takeVisitorProvider,
+  writeSiteVisitorProvider,
+  writeVisitorProvider,
+  type StoredVisitorProvider,
+  type VisitorIdentity,
+  type VisitorProvider,
+} from "./visitor-providers.js";
 // Visitors' favourites and saved lists (T-172e, D-667; migration 0675).
 export {
   FAVOURITES,

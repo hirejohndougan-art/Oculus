@@ -172,6 +172,9 @@ async function endSiteSignIns(
   await tx.execute(sql`
     DELETE FROM public.visitor_sign_in_codes
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid`);
+  await tx.execute(sql`
+    DELETE FROM public.visitor_provider_states
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid`);
 }
 
 // ---------------------------------------------------------------------------
@@ -228,7 +231,7 @@ export async function startVisitorCode(
 }
 
 /** The site lets visitors sign in, held so until the transaction ends. */
-async function signInOn(
+export async function signInOn(
   tx: Queryable,
   organizationId: OrganizationId,
   siteId: SiteId,
@@ -268,7 +271,6 @@ export async function finishVisitorCode(
   if (tried === undefined || code === undefined) return undefined;
   const given = Buffer.from(hashCode(token, code), "hex");
   if (!timingSafeEqual(given, Buffer.from(tried.code_hash, "hex"))) return undefined;
-  const session = newToken();
   return db.transaction(async (tx) => {
     if (!(await signInOn(tx, organizationId, siteId))) return undefined;
     // Used once: whoever takes the row away signs in.
@@ -281,29 +283,46 @@ export async function finishVisitorCode(
       DELETE FROM public.visitor_sign_in_codes
       WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
         AND email = ${tried.email}`);
-    const [account] = await tx.rows<{ id: string }>(sql`
-      INSERT INTO public.visitor_accounts (organization_id, site_id, id, email, last_signed_in_at)
-      VALUES (${organizationId}::uuid, ${siteId}::uuid, ${randomUUID()}::uuid, ${tried.email},
-              clock_timestamp())
-      ON CONFLICT (organization_id, site_id, email) DO UPDATE
-        SET last_signed_in_at = clock_timestamp()
-      RETURNING id::text AS id`);
-    if (account === undefined) throw new Error("no visitor account after its sign-in");
-    // The oldest browsers past the limit are signed out (the account's row is locked).
-    await tx.execute(sql`
-      DELETE FROM public.visitor_sessions
-      WHERE token_hash IN (
-        SELECT token_hash FROM public.visitor_sessions
-        WHERE organization_id = ${organizationId}::uuid AND visitor_id = ${account.id}::uuid
-        ORDER BY created_at DESC, token_hash OFFSET ${MAX_VISITOR_SESSIONS - 1})`);
-    await tx.execute(sql`
-      INSERT INTO public.visitor_sessions
-        (token_hash, organization_id, site_id, visitor_id, created_at, expires_at)
-      SELECT ${hashVisitorSession(session)}, ${organizationId}::uuid, ${siteId}::uuid,
-             ${account.id}::uuid, t.at, t.at + make_interval(secs => ${VISITOR_SESSION_SECONDS})
-      FROM (SELECT clock_timestamp() AS at) t`);
+    const { token: session } = await startVisitorSession(tx, organizationId, siteId, tried.email);
     return Object.freeze({ token: session });
   });
+}
+
+/**
+ * Starts a session for the visitor with an address already proved theirs (an
+ * emailed code, or a provider's word, S-655), making their account if there
+ * is none. In the caller's transaction, which holds `signInOn`.
+ */
+export async function startVisitorSession(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  email: string,
+  provider?: "google" | "microsoft",
+): Promise<{ readonly visitorId: string; readonly token: string }> {
+  const session = newToken();
+  const [account] = await tx.rows<{ id: string }>(sql`
+    INSERT INTO public.visitor_accounts (organization_id, site_id, id, email, last_signed_in_at)
+    VALUES (${organizationId}::uuid, ${siteId}::uuid, ${randomUUID()}::uuid, ${email},
+            clock_timestamp())
+    ON CONFLICT (organization_id, site_id, email) DO UPDATE
+      SET last_signed_in_at = clock_timestamp()
+    RETURNING id::text AS id`);
+  if (account === undefined) throw new Error("no visitor account after its sign-in");
+  // The oldest browsers past the limit are signed out (the account's row is locked).
+  await tx.execute(sql`
+    DELETE FROM public.visitor_sessions
+    WHERE token_hash IN (
+      SELECT token_hash FROM public.visitor_sessions
+      WHERE organization_id = ${organizationId}::uuid AND visitor_id = ${account.id}::uuid
+      ORDER BY created_at DESC, token_hash OFFSET ${MAX_VISITOR_SESSIONS - 1})`);
+  await tx.execute(sql`
+    INSERT INTO public.visitor_sessions
+      (token_hash, organization_id, site_id, visitor_id, provider, created_at, expires_at)
+    SELECT ${hashVisitorSession(session)}, ${organizationId}::uuid, ${siteId}::uuid,
+           ${account.id}::uuid, ${provider ?? null}, t.at, t.at + make_interval(secs => ${VISITOR_SESSION_SECONDS})
+    FROM (SELECT clock_timestamp() AS at) t`);
+  return { visitorId: account.id, token: session };
 }
 
 /** The visitor signed in with `token` on the site now, with their groups; else `undefined`. */
@@ -681,5 +700,13 @@ export async function deleteEndedVisitorSignIns(
                            WHERE created_at < clock_timestamp() - interval '1 hour' LIMIT ${limit})`,
     batches,
   );
-  return sessions + codes;
+  const states = await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.visitor_provider_states
+      WHERE state_hash IN (SELECT state_hash FROM public.visitor_provider_states
+                           WHERE expires_at <= clock_timestamp() LIMIT ${limit})`,
+    batches,
+  );
+  return sessions + codes + states;
 }
