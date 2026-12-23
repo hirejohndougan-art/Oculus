@@ -3,7 +3,7 @@
 // reminders, starting one, an entry added with its counts, an extension
 // decided, and the drafted notice with the institution's name. Every name,
 // place and count here is invented.
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
@@ -46,6 +46,12 @@ const summary = (extra = {}) => ({
   noticeDue: null,
   reminder: "within_30_days",
   noticeReminder: null,
+  noticeSubmittedOn: null,
+  noticeReturnedOn: null,
+  noticePublishedOn: null,
+  requestsOpen: 0,
+  requestDueOn: null,
+  requestReminder: null,
   ...extra,
 });
 
@@ -67,6 +73,7 @@ const view = (extra = {}) => ({
   extensions: [],
   parties: [],
   consultations: [],
+  requests: [],
   canChange: true,
   ...extra,
 });
@@ -240,7 +247,9 @@ describe("NAGPRA summaries and inventories", () => {
       screen.getByRole("textbox", { name: /What it was about/ }),
       "Invitation to consult",
     );
-    await user.click(screen.getByRole("checkbox", { name: "Invented Nation" }));
+    // The request form names the parties too (T-171e): this is the consultation's.
+    const withWhom = screen.getByRole("group", { name: "With which parties" });
+    await user.click(within(withWhom).getByRole("checkbox", { name: "Invented Nation" }));
     await user.type(screen.getByRole("textbox", { name: /Days given for an answer/ }), "24");
     await user.click(screen.getByRole("button", { name: "Record the consultation" }));
     await screen.findByText("Answer due by 2026-12-28.");
@@ -308,5 +317,238 @@ describe("NAGPRA summaries and inventories", () => {
     await user.click(screen.getByRole("button", { name: "Take off Invented letter.pdf" }));
     await screen.findByText("Took off Invented letter.pdf.");
     expect(sent.some((s) => s.method === "DELETE" && s.path === `${files}/${F1}`)).toBe(true);
+  });
+
+  it("shows the history as the server sends it", async () => {
+    server({
+      [`GET /api/nagpra/documents/${DOC}/history`]: [
+        200,
+        { changes: [{ id: EXT, at: "2026-12-20T10:00:00.000Z", actor: "u", action: "created" }] },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`/nagpra/documents/${DOC}`);
+    await user.click(await screen.findByRole("button", { name: "Show the history" }));
+    await screen.findByText(/2026-12-20 · u · created/);
+  });
+
+  describe("repatriation requests (T-171e)", () => {
+    const P1 = "f1111111-1111-4111-8111-111111111111";
+    const Q1 = "f2222222-2222-4222-8222-222222222222";
+    const S1 = "f3333333-3333-4333-8333-333333333333";
+    const EX = "f4444444-4444-4444-8444-444444444444";
+    const party = {
+      recordId: P1,
+      title: "Invented Tribe of the River",
+      agentType: "organization",
+      kind: "indian_tribe",
+    };
+    const request = (extra = {}) => ({
+      id: Q1,
+      version: 1,
+      receivedOn: "2026-03-02",
+      parties: [P1],
+      records: [R1],
+      support: "",
+      sensitive: "",
+      notes: "",
+      steps: [],
+      status: "answer_due",
+      countedOn: "2026-03-02",
+      due: { step: "answer", earliest: "2026-03-04", latest: "2026-06-01", rule: "10.10(g)" },
+      reminder: "overdue",
+      allowed: ["answer", "stay", "withdrawn"],
+      competing: [],
+      open: true,
+      ...extra,
+    });
+    const answered = {
+      id: S1,
+      kind: "answer",
+      outcome: "meets",
+      doneOn: "2026-06-02",
+      resolvedOn: null,
+      text: "",
+      lateReason: "Invented delay.",
+      exitId: null,
+      takenBackAt: null,
+      takenBackReason: null,
+      late: true,
+    };
+
+    it("records one for the entries and parties ticked", async () => {
+      const sent = server({
+        [`GET /api/nagpra/documents/${DOC}`]: [200, view({ parties: [party] })],
+        [`POST /api/nagpra/documents/${DOC}/requests`]: [
+          201,
+          view({ parties: [party], requests: [request()] }),
+        ],
+      });
+      const user = userEvent.setup();
+      renderAt(`/nagpra/documents/${DOC}`);
+      await user.type(
+        await screen.findByRole("textbox", { name: /Day the request was received/ }),
+        "2026-03-02",
+      );
+      const who = screen.getByRole("group", { name: /Who asks/ });
+      await user.click(within(who).getByRole("checkbox", { name: "Invented Tribe of the River" }));
+      const what = screen.getByRole("group", { name: "What they ask for" });
+      await user.click(within(what).getByRole("checkbox", { name: "Invented burial 1" }));
+      await user.click(screen.getByRole("button", { name: "Save the request" }));
+      await screen.findByText(/Next: Written answer, between 2026-03-04 and 2026-06-01/);
+      expect(screen.getByText(/43 CFR 10.10\(g\)/)).toBeTruthy();
+      expect(sent.find((s) => s.path.endsWith("/requests"))?.body).toEqual({
+        request: {
+          receivedOn: "2026-03-02",
+          parties: [P1],
+          records: [R1],
+          support: "",
+          sensitive: "",
+          notes: "",
+        },
+      });
+    });
+
+    it("records the next step at the version shown, and shows a refusal as given", async () => {
+      const sent = server({
+        [`GET /api/nagpra/documents/${DOC}`]: [
+          200,
+          view({ parties: [party], requests: [request()] }),
+        ],
+        [`POST /api/nagpra/documents/${DOC}/requests/${Q1}/steps`]: [
+          422,
+          {
+            error: "invalid",
+            issues: [
+              {
+                path: ["step", "lateReason"],
+                code: "late_reason_needed",
+                message: "It was due by 2026-06-01 (43 CFR 10.10(g)): say why it was late.",
+              },
+            ],
+          },
+        ],
+      });
+      const user = userEvent.setup();
+      renderAt(`/nagpra/documents/${DOC}`);
+      await user.type(
+        await screen.findByRole("textbox", { name: /Day it was sent or done/ }),
+        "2026-06-02",
+      );
+      await user.click(screen.getByRole("button", { name: "Record this step" }));
+      await screen.findByText(/say why it was late/);
+      expect(sent.find((s) => s.path.endsWith("/steps"))?.body).toEqual({
+        expectedVersion: 1,
+        step: {
+          kind: "answer",
+          outcome: "meets",
+          doneOn: "2026-06-02",
+          text: "",
+          lateReason: "",
+        },
+      });
+    });
+
+    it("records the transfer, links its exit, and takes a step back with a reason", async () => {
+      const statement = { ...answered, id: S1, kind: "statement", outcome: null };
+      const due = request({
+        version: 3,
+        status: "transfer_due",
+        due: null,
+        reminder: null,
+        allowed: ["transfer"],
+        steps: [{ ...answered, id: EX }, statement],
+      });
+      const moved = request({
+        version: 4,
+        status: "repatriated",
+        due: null,
+        reminder: null,
+        allowed: [],
+        open: false,
+        steps: [
+          statement,
+          { ...statement, id: EX, kind: "transfer", late: false, lateReason: "", exitId: EX },
+        ],
+      });
+      const sent = server({
+        [`GET /api/nagpra/documents/${DOC}`]: [200, view({ parties: [party], requests: [due] })],
+        [`POST /api/nagpra/documents/${DOC}/requests/${Q1}/transfer`]: [
+          201,
+          view({ parties: [party], requests: [moved] }),
+        ],
+        [`POST /api/nagpra/documents/${DOC}/requests/${Q1}/steps/${EX}/take-back`]: [
+          200,
+          view({ parties: [party], requests: [due] }),
+        ],
+      });
+      const user = userEvent.setup();
+      renderAt(`/nagpra/documents/${DOC}`);
+      await user.type(
+        await screen.findByRole("textbox", { name: /Day it was transferred/ }),
+        "2026-06-20",
+      );
+      await user.type(screen.getByRole("textbox", { name: "Exit number" }), "EX-1");
+      await user.type(screen.getByRole("textbox", { name: "Authorised by" }), "Invented Director");
+      await user.click(screen.getByRole("button", { name: "Record the transfer" }));
+      const link = await screen.findByRole("link", { name: "Open the object exit" });
+      expect(link.getAttribute("href")).toBe(`/exits/${EX}`);
+      expect(sent.find((s) => s.path.endsWith("/transfer"))?.body).toEqual({
+        expectedVersion: 3,
+        transfer: {
+          doneOn: "2026-06-20",
+          number: "EX-1",
+          authorisedBy: "Invented Director",
+          text: "",
+        },
+      });
+      await user.click(screen.getByRole("button", { name: "Take the last step back" }));
+      await user.type(
+        screen.getByRole("textbox", { name: /Why it is taken back/ }),
+        "Invented mistake",
+      );
+      await user.click(screen.getByRole("button", { name: "Take it back" }));
+      await waitFor(() => {
+        expect(sent.find((s) => s.path.endsWith("/take-back"))?.body).toEqual({
+          expectedVersion: 4,
+          reason: "Invented mistake",
+        });
+      });
+    });
+
+    it("keeps the notice of inventory completion's days, and only shows them to someone who may look", async () => {
+      const done = { completedOn: "2026-01-05", noticeDue: "2026-07-06" };
+      const sent = server({
+        [`GET /api/nagpra/documents/${DOC}`]: [200, view(done)],
+        [`PUT /api/nagpra/documents/${DOC}/notice`]: [
+          200,
+          view({
+            ...done,
+            version: 3,
+            noticeDue: null,
+            noticeSubmittedOn: "2026-01-12",
+            noticePublishedOn: "2026-02-02",
+            canChange: false,
+          }),
+        ],
+      });
+      const user = userEvent.setup();
+      renderAt(`/nagpra/documents/${DOC}`);
+      await user.type(
+        await screen.findByRole("textbox", { name: /Day the notice was submitted/ }),
+        "2026-01-12",
+      );
+      await user.type(
+        screen.getByRole("textbox", { name: /Day it was published in the Federal Register/ }),
+        "2026-02-02",
+      );
+      await user.click(screen.getByRole("button", { name: "Save the notice's days" }));
+      await screen.findByText(/^Published on 2026-02-02/);
+      expect(sent.find((s) => s.path.endsWith("/notice"))?.body).toEqual({
+        expectedVersion: 2,
+        notice: { submittedOn: "2026-01-12", returnedOn: null, publishedOn: "2026-02-02" },
+      });
+      expect(screen.queryByRole("button", { name: "Save the notice's days" })).toBeNull();
+    });
   });
 });

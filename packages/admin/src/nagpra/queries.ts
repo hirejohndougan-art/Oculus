@@ -3,6 +3,7 @@
  * admin's screens (T-171c2), through the fetch wrapper (D-073). In memory only.
  */
 import { useQuery } from "@tanstack/react-query";
+import type { NagpraRequestState, NagpraWindow } from "@oculus/core/nagpra-requests";
 import { api } from "../api";
 
 export type Kind = "summary" | "inventory";
@@ -34,6 +35,13 @@ export interface DocumentSummary extends DocumentFields {
   readonly noticeDue: string | null;
   readonly reminder: Reminder | null;
   readonly noticeReminder: Reminder | null;
+  readonly noticeSubmittedOn: string | null;
+  readonly noticeReturnedOn: string | null;
+  readonly noticePublishedOn: string | null;
+  /** Its repatriation requests (T-171e): how many are open, and the soonest last day. */
+  readonly requestsOpen: number;
+  readonly requestDueOn: string | null;
+  readonly requestReminder: Reminder | null;
 }
 
 export interface Entry {
@@ -97,6 +105,44 @@ export interface ConsultationEntry extends ConsultationFields {
   readonly files: readonly ConsultationFile[];
 }
 
+/** One step of a repatriation request (T-171e). */
+export interface RequestStep {
+  readonly id: string;
+  readonly kind: string;
+  readonly outcome: string | null;
+  readonly doneOn: string;
+  readonly resolvedOn: string | null;
+  readonly text: string;
+  readonly lateReason: string;
+  readonly exitId: string | null;
+  readonly takenBackAt: string | null;
+  readonly takenBackReason: string | null;
+  readonly late: boolean;
+}
+
+export interface RepatriationRequest {
+  readonly id: string;
+  readonly version: number;
+  readonly receivedOn: string;
+  readonly parties: readonly string[];
+  readonly records: readonly string[];
+  readonly support: string;
+  readonly sensitive: string;
+  readonly notes: string;
+  readonly steps: readonly RequestStep[];
+  readonly status: NagpraRequestState["status"];
+  readonly countedOn: string | null;
+  readonly due: NagpraWindow | null;
+  readonly reminder: Reminder | null;
+  readonly allowed: NagpraRequestState["allowed"];
+  readonly competing: readonly {
+    readonly id: string;
+    readonly documentTitle: string;
+    readonly receivedOn: string;
+  }[];
+  readonly open: boolean;
+}
+
 export interface DocumentView extends DocumentSummary {
   readonly today: string;
   readonly entries: readonly Entry[];
@@ -104,6 +150,7 @@ export interface DocumentView extends DocumentSummary {
   readonly extensions: readonly Extension[];
   readonly parties: readonly Party[];
   readonly consultations: readonly ConsultationEntry[];
+  readonly requests: readonly RepatriationRequest[];
   readonly canChange: boolean;
 }
 
@@ -147,7 +194,9 @@ export function useHistory(id: string, enabled: boolean) {
   return useQuery({
     queryKey: historyKey(id),
     enabled,
-    queryFn: () => api<HistoryEvent[]>(`${documentPath(id)}/history`),
+    queryFn: async () =>
+      (await api<{ readonly changes: readonly HistoryEvent[] }>(`${documentPath(id)}/history`))
+        .changes,
   });
 }
 

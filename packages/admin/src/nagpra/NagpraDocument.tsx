@@ -6,7 +6,8 @@
  * for, then granted or denied once), its history, and drafts of the notice
  * of inventory completion and the notice of intended repatriation for staff
  * to edit and copy, and its consulting parties and record of consultation
- * (T-171d1, NagpraConsultation.tsx). Nothing is sent or published (D-004). The server decides
+ * (T-171d1, NagpraConsultation.tsx), and its repatriation requests
+ * (T-171e, NagpraRequests.tsx). Nothing is sent or published (D-004). The server decides
  * who may see and change it; its words are shown as given.
  *
  * STAFF ONLY. Not legal advice.
@@ -24,6 +25,7 @@ import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { Consultation } from "./NagpraConsultation";
+import { Requests } from "./NagpraRequests";
 import { reminderText, situationOptions } from "./NagpraDocuments";
 import { Problem, useSave } from "./save";
 import {
@@ -574,6 +576,7 @@ export function NagpraDocument() {
       <Entries doc={doc} />
       <Extensions doc={doc} />
       <Consultation doc={doc} />
+      <Requests doc={doc} institution={institution} />
       <Drafts doc={doc} institution={institution} />
       <History id={doc.id} />
     </>

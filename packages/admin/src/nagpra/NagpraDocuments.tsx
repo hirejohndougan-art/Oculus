@@ -26,6 +26,7 @@ import {
   type Kind,
   type Reminder,
 } from "./queries";
+import { refusalText } from "./save";
 
 const SITUATIONS: Record<Kind, readonly string[]> = {
   summary: ["acquired", "located", "federal_funds"],
@@ -46,7 +47,9 @@ function ReminderNote(props: { readonly doc: DocumentSummary }) {
   const { doc } = props;
   const own = reminderText(doc.reminder, doc.dueOn);
   const notice = doc.noticeDue === null ? null : reminderText(doc.noticeReminder, doc.noticeDue);
-  if (own === null && notice === null) return null;
+  const request =
+    doc.requestDueOn === null ? null : reminderText(doc.requestReminder, doc.requestDueOn);
+  if (own === null && notice === null && request === null) return null;
   return (
     <>
       {own === null ? null : (
@@ -55,6 +58,11 @@ function ReminderNote(props: { readonly doc: DocumentSummary }) {
       {notice === null ? null : (
         <Note tone={doc.noticeReminder === "overdue" ? "amber" : "blue"}>
           {t("nagpra.docs.notice_reminder", { text: notice })}
+        </Note>
+      )}
+      {request === null ? null : (
+        <Note tone={doc.requestReminder === "overdue" ? "amber" : "blue"}>
+          {t("nagpra.req.reminder", { text: request })}
         </Note>
       )}
     </>
@@ -99,7 +107,7 @@ export function NagpraDocuments() {
       await queries.invalidateQueries({ queryKey: documentsKey });
       void navigate(`/nagpra/documents/${made.id}`);
     } catch (error) {
-      setProblem(problemText(error));
+      setProblem(refusalText(error));
     } finally {
       setBusy(false);
     }
@@ -140,6 +148,9 @@ export function NagpraDocuments() {
                         ? t("nagpra.docs.due", { day: doc.dueOn })
                         : t("nagpra.docs.completed", { day: doc.completedOn })}{" "}
                       · {t("nagpra.docs.entries", { count: doc.items })}
+                      {doc.requestsOpen > 0
+                        ? ` · ${t("nagpra.req.open_count", { count: doc.requestsOpen })}`
+                        : ""}
                       {doc.extensionsWaiting > 0 ? ` · ${t("nagpra.docs.extension_waiting")}` : ""}
                     </p>
                     <ReminderNote doc={doc} />
