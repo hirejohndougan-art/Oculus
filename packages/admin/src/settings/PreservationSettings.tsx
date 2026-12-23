@@ -179,7 +179,10 @@ function Jobs(props: { readonly jobs: PreservationSettingsView["jobs"] }) {
             const name = t(`preservation_settings.job.${line.id}`);
             const state = t("preservation_settings.job_state", {
               state: line.state,
-              when: new Date(line.lastAt ?? 0),
+              when: new Date(line.lastAt ?? 0).toLocaleString(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }),
               known: line.lastAt === null ? "no" : "yes",
             });
             return (
@@ -187,9 +190,11 @@ function Jobs(props: { readonly jobs: PreservationSettingsView["jobs"] }) {
                 <h4>{name}</h4>
                 {line.state === "ok" ? <p>{state}</p> : <Note tone="amber">{state}</Note>}
                 <p>{t("preservation_settings.every", { count: line.everyMinutes })}</p>
-                <pre className={styles.scroll} tabIndex={0} aria-label={name}>
-                  <code>{line.line}</code>
-                </pre>
+                <div className={styles.scroll} role="group" aria-label={name} tabIndex={0}>
+                  <pre>
+                    <code>{line.line}</code>
+                  </pre>
+                </div>
                 <Button
                   variant="secondary"
                   aria-label={t("preservation_settings.copy_label", { name })}

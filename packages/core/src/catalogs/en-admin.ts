@@ -5420,7 +5420,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation_settings.job.jobs": "Oculus's background job",
   "preservation_settings.job.updates": "Updates from GitHub",
   "preservation_settings.job_state":
-    "{state, select, ok {Running. It last started {when, date, medium}.} late {{known, select, yes {It has stopped: it last started {when, date, medium}. Check that the line is still there.} other {It has stopped. Check that the line is still there.}}} failed {It runs, but its last run failed ({when, date, medium}). See Problems.} never {It has never run. Add the line below.} other {Oculus couldn't tell when it last ran.}}",
+    "{state, select, ok {Running. It last started {when}.} late {{known, select, yes {It has stopped: it last started {when}. Check that the line is still there.} other {It has stopped. Check that the line is still there.}}} failed {It runs, but its last run failed ({when}). See Problems.} never {It has never run. Add the line below.} other {Oculus couldn't tell when it last ran.}}",
   "preservation_settings.every":
     "{count, plural, one {Run it every minute:} other {Run it every # minutes:}}",
   "preservation_settings.copy": "Copy",
