@@ -532,8 +532,9 @@ export async function saveNameYears(
  * them (T-198d), at most `FORGET_BATCH` of each a call; the next call (the
  * hourly cleanup) takes the rest. A returned checkout counts once for its
  * record in the month it went out; a cancelled one went nowhere and counts
- * nothing. Rows another transaction holds are left for the next pass.
- * Every organization, or one. Run as the writer.
+ * nothing. Checkouts another transaction holds are left for the next pass;
+ * a visit is waited for (S-747: locking visits ahead needs a right the
+ * writer hasn't). Every organization, or one. Run as the writer.
  */
 export async function forgetOldReadingRoomNames(
   db: Queryable,
@@ -550,7 +551,9 @@ export async function forgetOldReadingRoomNames(
             < (clock_timestamp() - make_interval(years => coalesce(r.name_years, ${DEFAULT_NAME_YEARS}::integer)))::date
       ORDER BY v.organization_id, v.id
       LIMIT ${FORGET_BATCH}::integer
-      FOR UPDATE OF v SKIP LOCKED
+      -- No FOR UPDATE (S-747): it needs the UPDATE right, which the writer
+      -- role hasn't on visits. The DELETE locks each row itself, and one a
+      -- concurrent run deleted first is skipped there, so it is counted once.
     ), gone AS (
       DELETE FROM public.researcher_visits v USING due
       WHERE v.organization_id = due.organization_id AND v.id = due.id
