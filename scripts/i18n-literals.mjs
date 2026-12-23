@@ -6,10 +6,17 @@
 // holds any; `node scripts/i18n-literals.mjs --write` records the counts
 // again after words are moved (never to let new ones in).
 //
+// The admin has none left (S-465): any literal in an admin file fails, and
+// `--write` never records one.
+//
 // What counts:
 // - admin (.tsx): JSX text with a letter in it, and string literals with a
 //   letter given to the attributes people read (label, aria-label, title,
 //   placeholder, alt, help, lead);
+// - admin (.ts and .tsx, S-465): words outside the markup, in a table of
+//   labels, a helper or a message: a string given to a property people read
+//   (label, title, message …), and any string that reads as a sentence or a
+//   title (a capital letter first, then more than one word);
 // - public pages (packages/api/src/public-*.ts): the text between tags in
 //   `html` templates, with a letter in it.
 // Tests and fixtures are left out.
@@ -54,6 +61,93 @@ function files(dir, test) {
 }
 
 const notTest = (name) => !/\.(test|fixtures|attacks)\./.test(name) && !name.includes(".test.");
+
+/** Names and record text that are the same in every language, or are saved as they are. */
+const SAME_EVERYWHERE = new Set([
+  // Typefaces' own names (sitedesign/types.ts).
+  "Open Sans",
+  "Atkinson Hyperlegible",
+  "Nunito Sans",
+  "IBM Plex Sans",
+  "IBM Plex Mono",
+  "Cormorant Garamond",
+  "Roboto",
+  "Lora",
+  "Inter",
+  // Codecs' own names (records/mediaDetails.ts).
+  "MPEG-4 Part 2",
+  "Motion JPEG",
+  "Apple Lossless",
+  "H.265 (HEVC)",
+  "Creative Commons",
+  // The reason saved with a record's change, in the organization's records.
+  "Linked a name typed as text to its authority (Link typed names).",
+]);
+/** Files of a site's own text, or of drawings: not words of the admin. */
+const NOT_ADMIN_WORDS =
+  /(?:^|\/)(?:sitedesign\/legal-starters\.ts|icons\/[^/]+\.ts|builder\/blueprint\/.*)$/;
+const READ_PROPERTIES = new Set([
+  "label",
+  "title",
+  "heading",
+  "lead",
+  "help",
+  "summary",
+  "placeholder",
+  "text",
+  "description",
+  "message",
+  "question",
+  "why",
+  "note",
+  "notice",
+]);
+/** A capital letter first, then more than one word. */
+const SENTENCE = /^\p{Lu}[\p{L}'’,-]* .*\p{L}{2}/u;
+/** A key of the catalog, or a word only the code reads: no capital, no space. */
+const NOT_WORDS = /^[^\s\p{Lu}]+$/u;
+
+/** Words of an admin file outside its markup (S-465): labels, helpers and messages. */
+export function adminWordsInCode(source, fileName = "x.ts") {
+  const file = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    fileName.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  let n = 0;
+  /** Not shown to anyone: code compares it, throws it, looks something up or styles with it. */
+  const forCode = (node) => {
+    const p = node.parent;
+    if (ts.isImportDeclaration(p) || ts.isLiteralTypeNode(p) || ts.isCaseClause(p)) return true;
+    if (ts.isElementAccessExpression(p) || ts.isTaggedTemplateExpression(p)) return true;
+    if (ts.isBinaryExpression(p) && /^[!=]==?$/.test(p.operatorToken.getText(file))) return true;
+    if (ts.isNewExpression(p) || (ts.isPropertyAssignment(p) && p.name === node)) return true;
+    if (ts.isCallExpression(p) && /^console\./.test(p.expression.getText(file))) return true;
+    // Markup is adminLiterals' to count.
+    return ts.isJsxAttribute(p) || (ts.isJsxExpression(p) && !ts.isJsxAttribute(p.parent));
+  };
+  const visit = (node) => {
+    const plain = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+    if ((plain || ts.isTemplateExpression(node)) && !forCode(node)) {
+      const text = plain
+        ? node.text
+        : [node.head.text, ...node.templateSpans.map((x) => `1${x.literal.text}`)].join("");
+      const p = node.parent;
+      const read =
+        ts.isPropertyAssignment(p) &&
+        READ_PROPERTIES.has(p.name.getText(file)) &&
+        LETTER.test(text) &&
+        !NOT_WORDS.test(text) &&
+        plain;
+      if ((read || SENTENCE.test(text)) && !SAME_EVERYWHERE.has(text)) n++;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return n;
+}
 
 /** Literal words in one admin .tsx file. */
 export function adminLiterals(source, fileName = "x.tsx") {
@@ -197,10 +291,14 @@ export function countAll() {
   const counts = {};
   for (const path of files(
     join(ROOT, "packages/admin/src"),
-    (n) => n.endsWith(".tsx") && notTest(n),
+    (n) => /\.tsx?$/.test(n) && !n.endsWith(".d.ts") && notTest(n),
   )) {
-    const n = adminLiterals(readFileSync(path, "utf8"), path);
-    if (n > 0) counts[relative(ROOT, path).split(sep).join("/")] = n;
+    const text = readFileSync(path, "utf8");
+    const name = relative(ROOT, path).split(sep).join("/");
+    const n =
+      (path.endsWith(".tsx") ? adminLiterals(text, path) : 0) +
+      (NOT_ADMIN_WORDS.test(name) ? 0 : adminWordsInCode(text, path));
+    if (n > 0) counts[name] = n;
   }
   for (const path of files(
     join(ROOT, "packages/api/src"),
@@ -212,6 +310,8 @@ export function countAll() {
   return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
 }
 
+const isAdmin = (file) => file.startsWith("packages/admin/");
+
 /**
  * What the counts break: files over their allowance, new files with any,
  * files whose count fell without the baseline being lowered (a ratchet that
@@ -220,7 +320,8 @@ export function countAll() {
 export function overAllowance(counts, baseline) {
   const problems = [];
   for (const [file, n] of Object.entries(counts)) {
-    const allowed = baseline[file] ?? 0;
+    // The admin has no allowance (S-465), whatever the file says.
+    const allowed = isAdmin(file) ? 0 : (baseline[file] ?? 0);
     if (n > allowed) {
       problems.push(
         `${file}: ${String(n)} literal texts, ${String(allowed)} allowed. Put new words in the English catalog (packages/core/src/catalogs/en.ts) and show them with t().`,
@@ -244,6 +345,14 @@ export function overAllowance(counts, baseline) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const counts = countAll();
   if (process.argv.includes("--write")) {
+    const words = overAllowance(
+      Object.fromEntries(Object.entries(counts).filter(([file]) => isAdmin(file))),
+      {},
+    );
+    if (words.length > 0) {
+      for (const p of words) console.error(p);
+      process.exit(1);
+    }
     writeFileSync(BASELINE, `${JSON.stringify(counts, null, 2)}\n`);
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
     console.log(

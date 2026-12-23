@@ -373,7 +373,7 @@ function TrackList(props: {
         <ul className={styles.cues}>
           {props.tracks.map((t) => (
             <li key={t.id}>
-              {`${KIND_WORDS[t.kind]}: ${t.label}${t.language === "" ? "" : ` (${t.language})`}, ${String(t.cueCount)} ${t.kind === "chapters" ? "chapters" : "lines"}`}{" "}
+              {`${KIND_WORDS[t.kind]}: ${t.label}${t.language === "" ? "" : ` (${t.language})`}, ${tr(t.kind === "chapters" ? "admin.records.recording_player.n_chapters" : "admin.records.recording_player.n_lines", { count: t.cueCount })}`}{" "}
               {props.canChange ? (
                 <Button
                   variant="link"

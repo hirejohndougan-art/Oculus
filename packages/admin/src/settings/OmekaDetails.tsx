@@ -54,8 +54,12 @@ export const OMEKA_FIELD_LABELS: Readonly<Record<string, string>> = {
   get resource_type() {
     return t("admin.settings.omeka_details.type");
   },
-  format: "Format",
-  language: "Language",
+  get format() {
+    return t("admin.settings.omeka_details.format");
+  },
+  get language() {
+    return t("admin.settings.omeka_details.language");
+  },
   get publisher() {
     return t("admin.settings.omeka_details.publisher");
   },

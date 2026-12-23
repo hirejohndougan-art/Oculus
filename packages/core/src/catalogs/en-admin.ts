@@ -1999,6 +1999,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "the email couldn't be queued; try again later",
   "admin.loans.due_loans.remind_staff_about_number": "Remind staff about {number}",
   "admin.loans.due_loans.n_items": "{owed, plural, one {# item} other {# items}}",
+  "admin.loans.due_loans.days": "{count, plural, one {# day} other {# days}}",
   "admin.movements.movements.you_may_not_see_this":
     "You may not see this: it needs Donor relations on the site.",
   "admin.movements.movements.number": "Number",
@@ -3630,20 +3631,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.audit.the_kind_entry_what": "the {kind} “{entry}”{what}",
   "admin.people.audit.added": "Added",
   "admin.people.audit.changed": "Changed",
-  "admin.people.audit.removed": "Removed",
-  "admin.people.audit.with_its_file": "with its file,",
-  "admin.people.audit.to_2": "to",
-  "admin.people.audit.of": "of",
-  "admin.people.audit.verb_which_tail_what_a_recording":
-    "{verb} {which}{tail} {what} a recording on {title}",
   "admin.people.audit.installed": "Installed",
   "admin.people.audit.installed_a_new_version_of": "Installed a new version of",
   "admin.people.audit.set": "Set",
   "admin.people.audit.asked_for_every_file_to_be":
-    "Asked for every file to be scanned for viruses again ({n} {n2, plural, one {file} other {files}})",
-  "admin.people.audit.s": "s",
+    "Asked for every file to be scanned for viruses again ({n, plural, one {# file} other {# files}})",
   "admin.people.audit.and_files_number_other_what_with":
-    "and {files, number} other{what} with the same contents",
+    "and {files, plural, one {# other} other {# others}} with the same contents",
   "admin.people.audit.file_name_on_title_others": "“{fileName}” on {title}{others}",
   "admin.people.audit.a_deed_file": "a deed file",
   "admin.people.audit.a_site_logo": "a site logo",
@@ -3726,6 +3720,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.audit.changed_changes": "Changed: {changes}",
   "admin.people.audit.it_allowed": "It allowed",
   "admin.people.audit.it_allows": "It allows",
+  "admin.people.audit.track_added": "Added {track} to a recording on {record}",
+  "admin.people.audit.track_changed": "Changed {track} of a recording on {record}",
+  "admin.people.audit.track_removed": "Removed {track} of a recording on {record}",
+  "admin.people.audit.track_removed_with_file":
+    "Removed {track}, with its file, of a recording on {record}",
   "admin.people.types.site_manager": "Site manager",
   "admin.people.types.cataloger": "Cataloger",
   "admin.people.types.reviewer": "Reviewer",
@@ -3765,8 +3764,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "A newer invitation to that address was sent meanwhile; that one works.",
   "admin.people.audit.key.sync_key_made": "Made a sync key",
   "admin.people.audit.key.sync_key_revoked": "Revoked a sync key",
-  "admin.people.audit.key.api_key_made": "Made a API key",
-  "admin.people.audit.key.api_key_revoked": "Revoked a API key",
+  "admin.people.audit.key.api_key_made": "Made an API key",
+  "admin.people.audit.key.api_key_revoked": "Revoked an API key",
   "admin.people.audit.named_key.sync_key_made": "Made the sync key “{name}”",
   "admin.people.audit.named_key.sync_key_revoked": "Revoked the sync key “{name}”",
   "admin.people.audit.named_key.api_key_made": "Made the API key “{name}”",
@@ -3810,6 +3809,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{track} wasn't removed. {problem}",
   "admin.records.recording_player.remove_label": "Remove {label}",
   "admin.records.recording_player.a_web_vtt_vtt_or_sub": "A WebVTT (.vtt) or SubRip (.srt) file",
+  "admin.records.recording_player.n_chapters":
+    "{count, plural, one {# chapter} other {# chapters}}",
+  "admin.records.recording_player.n_lines": "{count, plural, one {# line} other {# lines}}",
   "admin.records.review_queue.waiting_for_review": "Waiting for review",
   "admin.records.review_queue.records_someone_has_sent_for":
     "Records someone has sent for review. Open one, check it, then publish it or return it to draft.",
@@ -3903,6 +3905,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.model.sent_for_review": "Sent for review",
   "admin.records.model.returned_to_draft": "Returned to draft",
   "admin.records.model.unpublished": "Unpublished",
+  "admin.records.model.kind": "Kind",
+  "admin.records.model.number_type": "Number type",
+  "admin.records.model.number": "Number",
   "admin.records.capture_queue.this_browser_couldn_t_keep_it": "This browser couldn't keep it.",
   "admin.records.capture_queue.this_browser_couldn_t_send_it": "this browser couldn't send it.",
   "admin.records.capture_queue.the_server_didn_t_take_this":
@@ -5234,6 +5239,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Nothing left to move: {count, number}.",
   "admin.settings.omeka_details.not_moved": "Not moved:",
   "admin.settings.omeka_details.not_moved_outcome": "Not moved ({outcome}).",
+  "admin.settings.omeka_details.format": "Format",
+  "admin.settings.omeka_details.language": "Language",
   "admin.settings.publishing.loading": "Loading…",
   "admin.settings.publishing.review_before_publishing": "Review before publishing",
   "admin.settings.publishing.the_review_step_is_on":
@@ -7211,12 +7218,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.storage_panel.yyyy_mm_dd": "YYYY-MM-DD",
   "admin.storage.storage_panel.check": "Check",
   "admin.storage.storage_panel.do_it": "Do it",
-  "admin.storage.storage_panel.done": "Done: ",
-  "admin.storage.storage_panel.it_would": "It would ",
-  "admin.storage.storage_panel.made": "made",
-  "admin.storage.storage_panel.make": "make",
-  "admin.storage.storage_panel.placed": "placed",
-  "admin.storage.storage_panel.place": "place",
   "admin.storage.storage_panel.new_containers": "New containers",
   "admin.storage.storage_panel.left_for_you_to_place": "Left for you to place:",
   "admin.storage.storage_panel.not_placed": "Not placed",
@@ -7238,13 +7239,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.storage_panel.too_many_new_containers_at_once": "too many new containers at once",
   "admin.storage.storage_panel.for_this_record_and_everything_filed":
     "For this record and everything filed under it: text like “Box 1; Folder 2” in the storage location becomes containers on the place you choose. Records that already have a location are left alone.",
-  "admin.storage.storage_panel.what_what2_n_containers_and_what3":
-    "{what}{what2} {made, plural, one {# container} other {# containers}} and {what3} {placed, number} {count2, plural, one {record} other {records}}.",
   "admin.storage.storage_panel.link_what_since_since_what2": "{link}{what} since {since}{what2}",
   "admin.storage.storage_panel.not_in_containers_of_the_records":
     "{notInContainers} of the records aren't in a container.",
   "admin.storage.storage_panel.draft_extent_name_copy_it_into":
     "Draft extent: {name}. Copy it into the extent field if it is right.{what}",
+  "admin.storage.storage_panel.made_and_placed":
+    "Done: made {made, plural, one {# container} other {# containers}} and placed {placed, plural, one {# record} other {# records}}.",
+  "admin.storage.storage_panel.would_make_and_place":
+    "It would make {made, plural, one {# container} other {# containers}} and place {placed, plural, one {# record} other {# records}}.",
   "admin.storage.queries.you_can_t_see_storage_you":
     "You can't see storage: you need to view records on a site.",
   "admin.storage.queries.box": "Box",

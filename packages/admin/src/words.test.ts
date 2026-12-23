@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { EN_BUILDER } from "@oculus/core/builder-words";
 import { EN_BASE, loadCatalog, loadEnglishAdmin } from "@oculus/core/i18n";
 import { EN_READING } from "@oculus/core/reading-words";
+import ts from "typescript";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   FIRST,
@@ -74,6 +75,35 @@ describe("the parts of the words (S-553)", () => {
     // EadSettings.tsx has a `t` of its own inside one function: a field's text, by its name.
     const own = /^settings\/EadSettings\.tsx: (?:agency|country|descriptionLanguage)/;
     expect(lost.filter((l) => !own.test(l))).toEqual([]);
+  });
+
+  it("asks for no words while a file loads, before the person's language is there (S-465)", () => {
+    const early: string[] = [];
+    for (const file of plan.partsOf.keys()) {
+      const source = ts.createSourceFile(
+        file,
+        readFileSync(file, "utf8"),
+        ts.ScriptTarget.Latest,
+        true,
+      );
+      const visit = (node: ts.Node): void => {
+        // What a function, a getter or a class does happens later.
+        if (ts.isFunctionLike(node)) return;
+        if (
+          ts.isCallExpression(node) &&
+          ts.isIdentifier(node.expression) &&
+          ["t", "tr", "tx"].includes(node.expression.text) &&
+          node.arguments[0] !== undefined &&
+          ts.isStringLiteralLike(node.arguments[0]) &&
+          Object.hasOwn(english, node.arguments[0].text)
+        ) {
+          early.push(`${relative(SRC, file)}: ${node.arguments[0].text}`);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+    expect(early).toEqual([]);
   });
 
   it("gives each file the parts it shows, and the first load only its own", () => {

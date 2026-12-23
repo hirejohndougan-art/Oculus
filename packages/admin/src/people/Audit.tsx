@@ -319,21 +319,15 @@ export function trackText(entry: Extract<AuditEntry, { type: "track" }>): string
       record: recordName(entry.title),
     });
   }
-  const verb =
+  const said =
     entry.kind === "added"
-      ? t("admin.people.audit.added")
+      ? "admin.people.audit.track_added"
       : entry.kind === "replaced"
-        ? t("admin.people.audit.changed")
-        : t("admin.people.audit.removed");
-  const tail =
-    entry.kind === "removed_with_file" ? `, ${t("admin.people.audit.with_its_file")}` : "";
-  return t("admin.people.audit.verb_which_tail_what_a_recording", {
-    verb,
-    which,
-    tail,
-    what: entry.kind === "added" ? t("admin.people.audit.to_2") : t("admin.people.audit.of"),
-    title: recordName(entry.title),
-  });
+        ? "admin.people.audit.track_changed"
+        : entry.kind === "removed_with_file"
+          ? "admin.people.audit.track_removed_with_file"
+          : "admin.people.audit.track_removed";
+  return t(said, { track: which, record: recordName(entry.title) });
 }
 
 function definitionText(
@@ -391,14 +385,11 @@ export function imageAdjustmentText(
 function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
   if (entry.kind === "rescan") {
     const n = entry.queued ?? 0;
-    return t("admin.people.audit.asked_for_every_file_to_be", {
-      n: n.toLocaleString("en-US"),
-      n2: n,
-    });
+    return t("admin.people.audit.asked_for_every_file_to_be", { n });
   }
   const others =
     entry.files > 1
-      ? ` ${t("admin.people.audit.and_files_number_other_what_with", { files: entry.files - 1, what: entry.files === 2 ? "" : t("admin.people.audit.s") })}`
+      ? ` ${t("admin.people.audit.and_files_number_other_what_with", { files: entry.files - 1 })}`
       : "";
   const file =
     entry.fileName !== null

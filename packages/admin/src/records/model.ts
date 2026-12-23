@@ -431,7 +431,9 @@ export const PROPERTY_LABELS: Readonly<Record<string, string>> = {
   get title() {
     return t("admin.records.model.title");
   },
-  kind: "Kind",
+  get kind() {
+    return t("admin.records.model.kind");
+  },
   get siteId() {
     return t("admin.records.model.site");
   },
@@ -456,7 +458,9 @@ export const PROPERTY_LABELS: Readonly<Record<string, string>> = {
   get represents() {
     return t("admin.records.model.scan_of");
   },
-  agentType: "Person, family or organization",
+  get agentType() {
+    return t("admin.records.model.person_family_or_organization");
+  },
   get coordinates() {
     return t("admin.records.model.map_position");
   },
@@ -570,8 +574,12 @@ export const PART_LABELS: Readonly<Record<string, string>> = {
   get vocabulary() {
     return t("admin.records.model.vocabulary");
   },
-  type: "Number type",
-  value: "Number",
+  get type() {
+    return t("admin.records.model.number_type");
+  },
+  get value() {
+    return t("admin.records.model.number");
+  },
   get url() {
     return t("admin.records.model.web_address");
   },

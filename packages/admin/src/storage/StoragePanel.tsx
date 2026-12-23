@@ -145,20 +145,12 @@ function LinkText(props: { readonly recordId: string }) {
       {reply === null ? null : (
         <div role="status">
           <p>
-            {t("admin.storage.storage_panel.what_what2_n_containers_and_what3", {
-              what: reply.applied
-                ? t("admin.storage.storage_panel.done")
-                : t("admin.storage.storage_panel.it_would"),
-              what2: reply.applied
-                ? t("admin.storage.storage_panel.made")
-                : t("admin.storage.storage_panel.make"),
-              made: reply.made.length,
-              what3: reply.applied
-                ? t("admin.storage.storage_panel.placed")
-                : t("admin.storage.storage_panel.place"),
-              placed: reply.placed.length,
-              count2: reply.placed.length,
-            })}
+            {t(
+              reply.applied
+                ? "admin.storage.storage_panel.made_and_placed"
+                : "admin.storage.storage_panel.would_make_and_place",
+              { made: reply.made.length, placed: reply.placed.length },
+            )}
           </p>
           {reply.made.length === 0 ? null : (
             <ul

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   BASELINE,
   adminLiterals,
+  adminWordsInCode,
   countAll,
   overAllowance,
   publicLiterals,
@@ -26,6 +27,28 @@ describe("untranslated words (T-139a)", () => {
       ),
     ).toBe(4);
     expect(adminLiterals('const a = <Button text="Save" heading="Title words" />;')).toBe(2);
+  });
+
+  it("counts an admin file's labels, helpers and messages, not what only code reads (S-465)", () => {
+    expect(adminWordsInCode('const L = { open: "Out on loan", label: "Open" };')).toBe(2);
+    expect(adminWordsInCode("const f = (n) => `Kept ${n} records`;")).toBe(1);
+    expect(adminWordsInCode('const L = { get label() { return t("a.b"); }, title: "a.b" };')).toBe(
+      0,
+    );
+    expect(
+      adminWordsInCode(
+        'if (x === "Out on loan") throw new Error("Not a number here"); console.error("No words");',
+      ),
+    ).toBe(0);
+    // A typeface's name is the same in every language.
+    expect(adminWordsInCode('const F = { a: "Open Sans" };')).toBe(0);
+  });
+
+  it("allows an admin file no literal at all, whatever the allowances say (S-465)", () => {
+    const file = "packages/admin/src/x.ts";
+    expect(overAllowance({ [file]: 1 }, { [file]: 1 })).toHaveLength(1);
+    const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
+    expect(Object.keys(baseline).filter((f) => f.startsWith("packages/admin/"))).toEqual([]);
   });
 
   it("counts the text between tags in public html templates", () => {

@@ -17,10 +17,30 @@ import { Heading, Tabs, failure } from "./Loans";
 import { directionText, type LoanDue } from "./model";
 
 const DAYS = [
-  { id: "14", label: "14 days" },
-  { id: "30", label: "30 days" },
-  { id: "60", label: "60 days" },
-  { id: "90", label: "90 days" },
+  {
+    id: "14",
+    get label() {
+      return t("admin.loans.due_loans.days", { count: 14 });
+    },
+  },
+  {
+    id: "30",
+    get label() {
+      return t("admin.loans.due_loans.days", { count: 30 });
+    },
+  },
+  {
+    id: "60",
+    get label() {
+      return t("admin.loans.due_loans.days", { count: 60 });
+    },
+  },
+  {
+    id: "90",
+    get label() {
+      return t("admin.loans.due_loans.days", { count: 90 });
+    },
+  },
   {
     id: "366",
     get label() {
