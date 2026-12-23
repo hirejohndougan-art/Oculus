@@ -65,7 +65,7 @@ test("the guided import makes drafts, then changes one of them", async ({ page }
     site,
     "Make new drafts",
     "Object",
-    "new.csv",
+    "guided-new.csv",
     "Name,ID number\nInvented anvil,2032.001\nInvented bellows,2032.002\n,2032.003\n",
   );
   await expect(page.getByText("3 rows to import.")).toBeVisible();
@@ -90,7 +90,7 @@ test("the guided import makes drafts, then changes one of them", async ({ page }
     site,
     "Update records already here",
     "Object",
-    "changes.csv",
+    "guided-changes.csv",
     "ID number,Title\n2032.002,Invented bellows with nozzle\n2032.9,No\n",
   );
   await expect(page.getByText("2 rows to import.")).toBeVisible();
@@ -102,7 +102,7 @@ test("the guided import makes drafts, then changes one of them", async ({ page }
   await page.getByRole("button", { name: "Import them" }).click();
   await expect(page.getByText("1 record was updated.")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Undo the update from changes.csv" }),
+    page.getByRole("button", { name: "Undo the update from guided-changes.csv" }),
   ).toBeVisible();
   await accessible(page, "Import a spreadsheet, an update done");
 
