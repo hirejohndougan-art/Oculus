@@ -18,6 +18,7 @@ import {
   sql,
   type Database,
   type Queryable,
+  writeOaiStamps,
 } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
@@ -286,5 +287,102 @@ describe("a public site's languages (T-139a4b)", () => {
     });
     expect(sent.headers["content-type"], sent.body).toMatch(/^text\/html/);
     expect(langOf(sent.body)).toEqual(["es", "ltr"]);
+  });
+});
+
+describe("a record's values in several languages (S-468)", () => {
+  it("shows each in the visitor's language, else the site's, on its page and in lists", async () => {
+    const me = { organizationId: w.a, actor: actorOf(w.root) };
+    const field = (key: string, extra: object = {}) => ({
+      key,
+      label: key.replace(/_/g, " "),
+      kind: "text",
+      required: false,
+      repeatable: false,
+      visibility: "public",
+      inherited: false,
+      ...extra,
+    });
+    const inSpanish = (of: string) => ({ translationOf: { field: of, language: "es" } });
+    ok(
+      await w.service.saveTemplate(
+        me,
+        {
+          key: "t-translated",
+          label: "Translated",
+          appliesTo: ["object"],
+          fields: [
+            field("rights", { kind: "rights" }),
+            field("title_es", inSpanish("@title")),
+            field("about"),
+            field("about_es", inSpanish("about")),
+            field("medium"),
+            field("medium_es", inSpanish("medium")),
+            field("secret", { visibility: "staff" }),
+            field("secret_es", { visibility: "staff", ...inSpanish("secret") }),
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        me,
+        "t-translated",
+        {
+          entries: [
+            { field: "rights", term: "rights" },
+            { field: "about", term: "description" },
+            { field: "medium", term: "medium" },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const id = await makeAs(w, w.a, w.a1, {
+      kind: "object",
+      templateKey: "t-translated",
+      title: "An invented bell",
+      fields: {
+        rights: { uri: INC },
+        title_es: "Una campana inventada",
+        about: "Rung at noon.",
+        about_es: "Sonaba al mediodía.",
+        medium: "Bronze",
+        secret: "Kept in room 2.",
+        secret_es: "Guardada en la sala 2.",
+      },
+    });
+    await publishAs(w, w.a, id);
+    const spanish = (await get(`/records/${id}?lang=es`)).body;
+    expect(spanish).toMatch(/<h1[^>]*>\s*Una campana inventada/);
+    expect(spanish).toContain("Sonaba al mediodía.");
+    expect(spanish).not.toContain("Rung at noon.");
+    // Not translated: as it is.
+    expect(spanish).toContain("Bronze");
+    const english = (await get(`/records/${id}`)).body;
+    expect(english).toMatch(/<h1[^>]*>\s*An invented bell/);
+    expect(english).toContain("Rung at noon.");
+    expect(english).not.toContain("Sonaba");
+    // Listed once the background pass has seen it.
+    await writeOaiStamps(w.db, w.a, w.a1, new Map([[id, "0".repeat(64)]]));
+    expect((await get("/browse?lang=es")).body).toContain("Una campana inventada");
+    expect((await get("/browse")).body).toContain("An invented bell");
+    // The data has both, each with its language, and never the staff ones.
+    const data = await drafts.inject({
+      method: "GET",
+      url: `/records/${id}`,
+      headers: { host: "127.0.0.1", accept: "application/json" },
+    });
+    const { dublinCore, jsonLd } = data.json<{
+      dublinCore: Record<string, string[]>;
+      jsonLd: Record<string, unknown>;
+    }>();
+    expect(dublinCore.title).toEqual(["An invented bell"]);
+    expect(jsonLd["dcterms:title"]).toEqual([
+      "An invented bell",
+      { "@value": "Una campana inventada", "@language": "es" },
+    ]);
+    expect(spanish + english + data.body).not.toMatch(/Guardada|Kept in room/);
   });
 });

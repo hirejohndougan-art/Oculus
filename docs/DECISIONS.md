@@ -6615,3 +6615,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Emails.** The mailer asks the database for the language of the account at the address, for 2 seconds at most, and writes in English when it can't know. Donors, members and people invited without an account get English; a visitor's sign-in code follows the page they asked on.
 - **Two sets of words.** `@oculus/core/i18n` has the public pages' and the emails'; `@oculus/core/all-words` adds the staff admin's, for the admin's build only. The server's one-file bundle lost 0.8 MB.
 - **Spanish stays a draft.** Nobody is offered it until a fluent speaker has read it, except on a test install with `OCULUS_PUBLIC_DRAFT_LANGUAGES=on`, where a person may choose it for themselves.
+
+## D-792: A value in another language is a field of its own that names its original (S-468; 2026-12-23, chat L13; builds on D-012, D-612)
+- **Choice.** A template field may say `translationOf: { field, language }`, for the title (`@title`) or another one-value text field. The record form asks for it right under its original. Records, history, imports and checks treat it as any field, so no migration.
+- **It follows its original** in kind, audience, passing down, show-when rule and Dublin Core term, and is never shown where the original is held back. A person types it; nothing is translated by a machine.
+- **Public.** Pages show the visitor's language, else the site's, else what there is. JSON-LD (`@language`) and OAI-PMH (`xml:lang`) carry every value; the plain `dublinCore` list stays as it was; search finds a record in any of its languages.
+- **Rejected:** a value that is a set of languages (every reader, import and check of text values would change), and repeating fields (lists in two languages could differ in length).

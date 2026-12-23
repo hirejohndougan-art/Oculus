@@ -30,6 +30,7 @@ import {
   RECORD_KINDS,
   STAFF_ONLY_KINDS,
 } from "../records/model";
+import { RECORD_TITLE, languageChoices } from "../languageNames";
 import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
 import { useReauthenticated } from "../people/Reauth";
@@ -39,6 +40,7 @@ import { Problems, RowButton } from "./Settings";
 import {
   KIND_NAMES,
   MAX_SCREENS,
+  NO_TRANSLATION,
   SUBFIELD_KINDS,
   TEMPLATE_KEY,
   confirmationOf,
@@ -783,6 +785,8 @@ function FieldCard(props: {
     t("admin.settings.template_editor.field_index", { index: index + 1 });
   // Money, email and phone are staff only unless the field opts in (S-296, D-463).
   const locked = STAFF_ONLY_KINDS.has(field.kind) && !field.publicOptIn;
+  // A translation takes its kind, who sees it and its rules from its original (S-468).
+  const translated = field.translationOf.field !== "";
   const keyProblem =
     field.isNew && field.key !== "" && !FIELD_KEY.test(field.key.trim())
       ? t("admin.settings.template_editor.use_1_to_64_lower_case_2")
@@ -844,37 +848,41 @@ function FieldCard(props: {
           isRequired
           maxLength={200}
         />
-        <Choice
-          label={t("admin.settings.template_editor.kind")}
-          value={field.kind}
-          options={FIELD_KINDS.filter(
-            (k) => k === field.kind || OFFERED_FIELD_KINDS.includes(k),
-          ).map((k) => ({ id: k, label: KIND_NAMES[k] }))}
-          onChange={(v) => {
-            const kind = FIELD_KINDS.find((k) => k === v);
-            // Money, email and phone start staff only (D-335; S-296, D-463).
-            if (kind !== undefined) {
-              onChange(
-                STAFF_ONLY_KINDS.has(kind)
-                  ? { kind, visibility: "staff", publicOptIn: false }
-                  : { kind },
-              );
-            }
-          }}
-        />
-        <Choice
-          label={t("admin.settings.template_editor.who_sees_it")}
-          value={locked ? "staff" : field.visibility}
-          isDisabled={locked}
-          help={locked ? t("templates.public_opt_in.locked") : undefined}
-          options={[
-            { id: "staff", label: t("admin.settings.template_editor.staff_only") },
-            { id: "public", label: t("admin.settings.template_editor.public_once_published") },
-          ]}
-          onChange={(v) => {
-            onChange({ visibility: v === "public" ? "public" : "staff" });
-          }}
-        />
+        {translated ? null : (
+          <>
+            <Choice
+              label={t("admin.settings.template_editor.kind")}
+              value={field.kind}
+              options={FIELD_KINDS.filter(
+                (k) => k === field.kind || OFFERED_FIELD_KINDS.includes(k),
+              ).map((k) => ({ id: k, label: KIND_NAMES[k] }))}
+              onChange={(v) => {
+                const kind = FIELD_KINDS.find((k) => k === v);
+                // Money, email and phone start staff only (D-335; S-296, D-463).
+                if (kind !== undefined) {
+                  onChange(
+                    STAFF_ONLY_KINDS.has(kind)
+                      ? { kind, visibility: "staff", publicOptIn: false }
+                      : { kind },
+                  );
+                }
+              }}
+            />
+            <Choice
+              label={t("admin.settings.template_editor.who_sees_it")}
+              value={locked ? "staff" : field.visibility}
+              isDisabled={locked}
+              help={locked ? t("templates.public_opt_in.locked") : undefined}
+              options={[
+                { id: "staff", label: t("admin.settings.template_editor.staff_only") },
+                { id: "public", label: t("admin.settings.template_editor.public_once_published") },
+              ]}
+              onChange={(v) => {
+                onChange({ visibility: v === "public" ? "public" : "staff" });
+              }}
+            />
+          </>
+        )}
         <TextInput
           className={records.wide}
           label={t("admin.settings.template_editor.help")}
@@ -886,29 +894,31 @@ function FieldCard(props: {
           help={t("admin.settings.template_editor.optional_shown_beside_the_field")}
         />
       </div>
-      <div className={styles.checks}>
-        <Check
-          label={t("admin.settings.template_editor.required")}
-          isSelected={field.required}
-          onChange={(v) => {
-            onChange({ required: v });
-          }}
-        />
-        <Check
-          label={t("admin.settings.template_editor.can_repeat")}
-          isSelected={field.repeatable}
-          onChange={(v) => {
-            onChange({ repeatable: v });
-          }}
-        />
-        <Check
-          label={t("admin.settings.template_editor.passed_down_to_lower_levels")}
-          isSelected={field.inherited}
-          onChange={(v) => {
-            onChange({ inherited: v });
-          }}
-        />
-      </div>
+      {translated ? null : (
+        <div className={styles.checks}>
+          <Check
+            label={t("admin.settings.template_editor.required")}
+            isSelected={field.required}
+            onChange={(v) => {
+              onChange({ required: v });
+            }}
+          />
+          <Check
+            label={t("admin.settings.template_editor.can_repeat")}
+            isSelected={field.repeatable}
+            onChange={(v) => {
+              onChange({ repeatable: v });
+            }}
+          />
+          <Check
+            label={t("admin.settings.template_editor.passed_down_to_lower_levels")}
+            isSelected={field.inherited}
+            onChange={(v) => {
+              onChange({ inherited: v });
+            }}
+          />
+        </div>
+      )}
       {field.kind === "text" || field.kind === "long_text" ? (
         <TextInput
           label={t("admin.settings.template_editor.longest_value_allowed_characters")}
@@ -977,8 +987,73 @@ function FieldCard(props: {
       ) : null}
       {field.kind === "list" ? <OptionsEditor field={field} onChange={onChange} /> : null}
       {field.kind === "group" ? <SubfieldsEditor field={field} onChange={onChange} /> : null}
-      <SmartRulesEditor field={field} others={props.others} onChange={onChange} />
+      {field.kind === "text" || field.kind === "long_text" ? (
+        <TranslationEditor field={field} others={props.others} onChange={onChange} />
+      ) : null}
+      {translated ? null : (
+        <SmartRulesEditor field={field} others={props.others} onChange={onChange} />
+      )}
     </section>
+  );
+}
+
+/**
+ * "This field translates" in a text field's card (S-468, D-792): the title,
+ * or another one-value text field, in a language. Everything else follows the
+ * original; the server checks it when the template is saved.
+ */
+function TranslationEditor(props: {
+  readonly field: FieldDraft;
+  readonly others: readonly FieldDraft[];
+  readonly onChange: (next: Partial<FieldDraft>) => void;
+}) {
+  const { field, others, onChange } = props;
+  const { field: of, language } = field.translationOf;
+  const key = field.key.trim();
+  // A field others translate can't itself be a translation.
+  if (key !== "" && others.some((o) => o.translationOf.field === key)) return null;
+  const originals = others.filter(
+    (o) =>
+      o.key.trim() !== "" &&
+      (o.kind === "text" || o.kind === "long_text") &&
+      !o.repeatable &&
+      o.calculate.kind === "" &&
+      o.translationOf.field === "",
+  );
+  const known = of === "" || of === RECORD_TITLE || originals.some((o) => o.key.trim() === of);
+  return (
+    <div className={records.grid}>
+      <Choice
+        label={t("admin.settings.translated_field.this_field_translates")}
+        value={of}
+        options={[
+          { id: "", label: t("admin.settings.translated_field.nothing") },
+          { id: RECORD_TITLE, label: t("admin.settings.translated_field.the_title") },
+          ...originals.map((o) => ({ id: o.key.trim(), label: o.label.trim() || o.key })),
+          ...(known ? [] : [{ id: of, label: of }]),
+        ]}
+        help={
+          of === ""
+            ? t("admin.settings.translated_field.what_it_is_for")
+            : t("admin.settings.translated_field.follows_its_original")
+        }
+        onChange={(v) => {
+          onChange({
+            translationOf: v === "" ? NO_TRANSLATION : { field: v, language: language || "es" },
+          });
+        }}
+      />
+      {of === "" ? null : (
+        <Choice
+          label={t("admin.settings.translated_field.language")}
+          value={language}
+          options={languageChoices(language)}
+          onChange={(v) => {
+            onChange({ translationOf: { field: of, language: v } });
+          }}
+        />
+      )}
+    </div>
   );
 }
 

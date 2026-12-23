@@ -13522,4 +13522,14 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "insurance.policy.version": "Versión {version}, guardada {when}: vence {ends}",
   "insurance.policy.versions_hidden":
     "{count, plural, one {# versión anterior nombra} other {# versiones anteriores nombran}} registros para los que usted no tiene Finanzas.",
+  "admin.records.translated_field.title_in": "El título en {language}.",
+  "admin.records.translated_field.field_in": "{field}, en {language}.",
+  "admin.settings.translated_field.this_field_translates": "Este campo traduce",
+  "admin.settings.translated_field.nothing": "Nada: tiene un texto propio",
+  "admin.settings.translated_field.the_title": "El título",
+  "admin.settings.translated_field.what_it_is_for":
+    "Elija el título u otro campo de texto para guardar aquí el mismo texto en otro idioma.",
+  "admin.settings.translated_field.follows_its_original":
+    "La traducción la escribe una persona; nada se traduce con una máquina. Los visitantes la ven cuando leen el sitio en este idioma. Quién la ve, y las reglas de cuándo se muestra, son las del original.",
+  "admin.settings.translated_field.language": "Idioma",
 });

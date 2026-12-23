@@ -11752,4 +11752,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.root.api.about_n_minutes":
     "{minutes, plural, one {about a minute} other {about # minutes}}",
   "admin.nagpra.nagpra_requests.43_cfr_rule": "43 CFR {rule}",
+  "admin.records.translated_field.title_in": "The title in {language}.",
+  "admin.records.translated_field.field_in": "{field}, in {language}.",
+  "admin.settings.translated_field.this_field_translates": "This field translates",
+  "admin.settings.translated_field.nothing": "Nothing: it has a text of its own",
+  "admin.settings.translated_field.the_title": "The title",
+  "admin.settings.translated_field.what_it_is_for":
+    "Choose the title or another text field to keep the same text here in another language.",
+  "admin.settings.translated_field.follows_its_original":
+    "Someone types the translation; nothing is translated by a machine. Visitors see it when they read the site in this language. Who sees it, and the rules for when it shows, are its original's.",
+  "admin.settings.translated_field.language": "Language",
 });

@@ -244,7 +244,26 @@ export interface FieldDefinition {
    * on every save and refuses any other value.
    */
   readonly calculate?: Calculation;
+  /**
+   * `text` and `long_text` fields only (S-468, D-792): this field holds
+   * another field's value, or the title, in another language. It is as
+   * public, as inherited and as hidden as its original, and goes out with it:
+   * the page shows the visitor's language, and the exports carry each value
+   * with its language. Always written by a person, never by a machine.
+   */
+  readonly translationOf?: TranslationOf;
 }
+
+/** What a field translates (S-468, D-792). */
+export interface TranslationOf {
+  /** A field of the same template, or `RECORD_TITLE` for the record's title. */
+  readonly field: string;
+  /** The language tag this value is written in, lower case (`es`, `es-mx`). */
+  readonly language: string;
+}
+
+/** What `translationOf.field` says for the record's own title: no field key can start with `@`. */
+export const RECORD_TITLE = "@title";
 
 /** The tests a `showWhen` rule may make on another field (T-194, D-612). */
 export const SHOW_WHEN_TESTS = ["filled", "empty", "equals", "not_equals", "one_of"] as const;
@@ -402,7 +421,11 @@ const FIELD_PROPS: ReadonlySet<string> = new Set([
   "subfields",
   "showWhen",
   "calculate",
+  "translationOf",
 ]);
+const TRANSLATION_KEYS: ReadonlySet<string> = new Set(["field", "language"]);
+/** The tags `languageTag` (languages.ts) gives back; not imported, as start-up loads this file and not that one. */
+const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}$/;
 /**
  * The kinds a field may be marked sortable for (S-214, D-304; T-192c, D-377).
  * Money, email and phone are staff only, so never public, so never here.
@@ -430,6 +453,7 @@ const KIND_ONLY: ReadonlyMap<string, readonly FieldKind[]> = new Map<string, rea
   ["sortable", SORTABLE_FIELD_KINDS],
   // S-296: only the kinds that are staff only unless opted in.
   ["publicOptIn", ["money", "email", "phone"]],
+  ["translationOf", ["text", "long_text"]],
 ]);
 
 export function isFieldKind(value: unknown): value is FieldKind {
@@ -712,6 +736,7 @@ function checkTemplate(input: unknown, identifierCode: CodeRule): Validated<Fiel
     checkScreens(t.screens, fields as readonly JsonValue[], issues);
   }
   if (issues.count === 0) checkSmartRules(fields as readonly JsonValue[], issues);
+  if (issues.count === 0) checkTranslations(fields as readonly JsonValue[], issues);
 
   if (issues.count > 0) return { ok: false, issues: issues.items };
   // The copy is plain, frozen data, and every property was checked above.
@@ -2324,6 +2349,91 @@ function checkSmartRules(fields: readonly JsonValue[], issues: IssueList): void 
   });
 }
 
+/**
+ * The fields that translate another (S-468, D-792), after each field passed
+ * by itself: the original is a one-value text of this template and isn't
+ * itself a translation, there is one translation per language, and the
+ * translation follows the original in everything that decides who sees it.
+ */
+function checkTranslations(fields: readonly JsonValue[], issues: IssueList): void {
+  const byKey = new Map<string, Readonly<Record<string, JsonValue | undefined>>>();
+  for (const f of fields) {
+    if (isPlainObject(f) && typeof f.key === "string") byKey.set(f.key, ownOnly(f));
+  }
+  const seen = new Set<string>();
+  [...byKey.values()].forEach((f, i) => {
+    if (issues.full || f.translationOf === undefined) return;
+    const path = ["fields", i, "translationOf"];
+    const refuse = (code: string, message: string, at: readonly (string | number)[] = path): void =>
+      issues.add(at, code, message);
+    if (!isPlainObject(f.translationOf)) {
+      refuse("not_an_object", "translationOf must be { field, language }, or be left out.");
+      return;
+    }
+    const of = ownOnly(f.translationOf);
+    unknownProps(of, TRANSLATION_KEYS, path, "a translation", issues);
+    if (typeof of.language !== "string" || !LANGUAGE_TAG.test(of.language)) {
+      refuse(
+        "invalid_language",
+        "language must be a language tag in lower case, such as es or es-mx.",
+        [...path, "language"],
+      );
+      return;
+    }
+    const title = of.field === RECORD_TITLE;
+    const original =
+      typeof of.field === "string" && of.field !== f.key ? byKey.get(of.field) : undefined;
+    if (!title && (original === undefined || original.translationOf !== undefined)) {
+      refuse(
+        "unknown_original",
+        "A translation must name another field of this template that isn't itself a translation, or the title.",
+        [...path, "field"],
+      );
+      return;
+    }
+    const pair = `${String(of.field)}\u0000${of.language}`;
+    if (seen.has(pair)) {
+      refuse(
+        "duplicate_translation",
+        `Two fields translate ${shown(title ? "the title" : of.field)} into ${of.language}.`,
+      );
+    }
+    seen.add(pair);
+    // A list has no one value to translate: each language's could differ in number.
+    if (
+      f.repeatable === true ||
+      original?.repeatable === true ||
+      original?.calculate !== undefined ||
+      f.kind !== (title ? "text" : original?.kind)
+    ) {
+      refuse(
+        "not_translatable",
+        "A translation and its original are the same kind of text, typed by a person, with one value each.",
+      );
+    }
+    if (
+      f.visibility !== (title ? "public" : original?.visibility) ||
+      f.inherited !== (title ? false : original?.inherited)
+    ) {
+      refuse(
+        "differs_from_original",
+        "A translation is as public and as inherited as its original (the title is public, and never inherited).",
+      );
+    }
+    if (
+      f.required === true ||
+      f.showWhen !== undefined ||
+      f.calculate !== undefined ||
+      f.standards !== undefined
+    ) {
+      refuse(
+        "follows_original",
+        "A translation is never required and has no rules or standards of its own: it follows its original.",
+      );
+    }
+  });
+}
+
 function checkShowWhen(
   value: JsonValue,
   self: string,
@@ -2602,9 +2712,14 @@ export function hiddenFields(
     const isHidden = (key: string, depth: number): boolean => {
       const known = memo.get(key);
       if (known !== undefined) return known;
-      const rule = byKey.get(key)?.showWhen;
+      const field = byKey.get(key);
+      const rule = field?.showWhen;
       let result = false;
-      if (rule !== undefined && depth <= byKey.size) {
+      // A translation is hidden with its original (S-468).
+      const original = field?.translationOf?.field;
+      if (original !== undefined && depth <= byKey.size) {
+        result = byKey.has(original) && isHidden(original, depth + 1);
+      } else if (rule !== undefined && depth <= byKey.size) {
         const sourceHidden = isHidden(rule.field, depth + 1);
         const value =
           sourceHidden || !Object.hasOwn(fields, rule.field) ? undefined : fields[rule.field];

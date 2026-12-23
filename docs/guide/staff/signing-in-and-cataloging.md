@@ -148,6 +148,16 @@ Two things about templates are worth knowing even if you never edit one:
 - A field marked **Staff only** in the template is never shown to the public. If a template changes a field from staff-only to public, Oculus asks the person making the change to confirm, because values already stored would become public.
 - A record can be published only if its template has a **Dublin Core mapping** (how its fields are named for the public site). If the editor says "its template has no Dublin Core mapping that fits it", the record can be published but no public site will show it until a system manager adds the mapping.
 
+### The same text in another language
+
+A text field, or the title, can also be kept in Spanish or any other language.
+
+1. A system manager adds a field to the template (System settings, **Templates**), for example "Description (Spanish)".
+2. Under **This field translates**, they choose the title or the text field it translates, and the language.
+3. The record's form then asks for the translation right under the original.
+
+You type the translation yourself; Oculus never translates by machine. Visitors who read the site in that language see it, and everyone else sees the original. If only the translation is filled in, everyone sees that. Who may see a translation always follows its original.
+
 ### Deleting
 
 **Delete this record** is at the bottom of the editor, if your role allows it. Oculus asks you to confirm. A published record must be unpublished first. The record's history is kept even after it is deleted, so the change log still shows that it existed and who deleted it, but the record itself can't be opened again. If you are not sure, leave it as a draft instead.

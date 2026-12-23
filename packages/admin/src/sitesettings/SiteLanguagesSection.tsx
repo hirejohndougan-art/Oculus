@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { languageName } from "../languageNames";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import styles from "../settings/Settings.module.css";
@@ -26,16 +27,6 @@ export interface SiteLanguagesState {
 
 export function siteLanguagesKey(siteId: string) {
   return ["site", siteId, "languages"] as const;
-}
-
-/** A language's name in the admin's own language ("Spanish"), else its code. */
-export function languageName(code: string): string {
-  try {
-    const shown = typeof document === "undefined" ? "en" : document.documentElement.lang || "en";
-    return new Intl.DisplayNames([shown], { type: "language" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
 }
 
 export function useSiteLanguages(siteId: string | undefined) {

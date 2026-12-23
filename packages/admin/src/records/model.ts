@@ -221,6 +221,8 @@ export interface FieldDefinition {
     readonly fields: readonly string[];
     readonly separator?: string;
   };
+  /** Another field's value, or the title's, in this language (S-468, D-792). */
+  readonly translationOf?: { readonly field: string; readonly language: string };
 }
 
 export interface FieldTemplate {

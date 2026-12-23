@@ -717,6 +717,41 @@ describe("templates", () => {
     expect(screen.getAllByRole("button", { name: /Fills itself/ })).toHaveLength(1);
   });
 
+  it("makes a field the title in another language (S-468)", async () => {
+    const sent = server({
+      "PUT /api/templates/lantern": (s) => [
+        200,
+        {
+          key: "lantern",
+          version: 4,
+          template: { key: "lantern", ...(s.body as { template: object }).template },
+          publishedRecords: [],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/templates/lantern");
+    const maker = await screen.findByRole("region", { name: "Maker" });
+    await user.click(within(maker).getByRole("button", { name: /This field translates/ }));
+    await user.click(await screen.findByRole("option", { name: "The title" }));
+    // Who sees it and its rules are the title's: nothing left to choose here.
+    expect(within(maker).queryByRole("button", { name: /Who sees it/ })).toBeNull();
+    expect(within(maker).queryByRole("button", { name: /Show this field/ })).toBeNull();
+    await user.click(within(maker).getByRole("button", { name: /Language/ }));
+    await user.click(await screen.findByRole("option", { name: "French" }));
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    const fields = (put?.body as { template: { fields: Record<string, unknown>[] } }).template
+      .fields;
+    expect(fields[1]).toMatchObject({
+      key: "maker",
+      translationOf: { field: "@title", language: "fr" },
+      visibility: "public",
+      required: false,
+    });
+  });
+
   it("makes a screen for some roles (T-155e), offering custom roles too", async () => {
     const sent = server({
       "GET /api/custom-roles": [

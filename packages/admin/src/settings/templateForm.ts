@@ -101,6 +101,7 @@ const KIND_ONLY: Readonly<Record<string, readonly FieldKind[]>> = {
   recordKinds: ["record_link"],
   sortable: ["date", "number", "measurement", "duration"],
   publicOptIn: ["money", "email", "phone"],
+  translationOf: ["text", "long_text"],
   subfields: ["group"],
   min: ["number"],
   max: ["number"],
@@ -147,6 +148,23 @@ export interface FieldDraft {
   readonly showWhen: ShowWhenDraft;
   /** Smart forms (T-194b, D-612): "fills itself" as chosen; `kind` "" for typed by hand. */
   readonly calculate: CalculationDraft;
+  /** Another field's value, or the title's, in a language (S-468); `field` "" for its own text. */
+  readonly translationOf: TranslationDraft;
+}
+
+/** What a field translates, in the form (S-468). */
+export interface TranslationDraft {
+  /** The other field's key, `@title` for the record's title, or "" for none. */
+  readonly field: string;
+  readonly language: string;
+}
+
+export const NO_TRANSLATION: TranslationDraft = { field: "", language: "" };
+
+function translationDraft(value: unknown): TranslationDraft {
+  return isPlain(value)
+    ? { field: text(value.field), language: text(value.language) }
+    : NO_TRANSLATION;
 }
 
 /** A field's show-when rule in the form (T-194b). */
@@ -299,6 +317,7 @@ export function fieldDraft(field: unknown): FieldDraft {
     max: typeof f.max === "number" ? String(f.max) : "",
     showWhen: showWhenDraft(f.showWhen),
     calculate: calculationDraft(f.calculate),
+    translationOf: translationDraft(f.translationOf),
   };
 }
 
@@ -364,6 +383,7 @@ export function newFieldDraft(): FieldDraft {
     max: "",
     showWhen: NO_SHOW_WHEN,
     calculate: NO_CALCULATION,
+    translationOf: NO_TRANSLATION,
   };
 }
 
@@ -431,6 +451,23 @@ function without(source: Plain, keys: readonly string[]): Record<string, unknown
   return out;
 }
 
+/**
+ * A translation with what it takes from its original (S-468): its kind, who
+ * sees it and whether it is passed down, and no rules of its own.
+ */
+function followingOriginal(d: FieldDraft, original: FieldDraft | undefined): FieldDraft {
+  return {
+    ...d,
+    kind: original?.kind ?? "text",
+    visibility: original?.visibility ?? "public",
+    inherited: original?.inherited ?? false,
+    required: false,
+    repeatable: false,
+    showWhen: NO_SHOW_WHEN,
+    calculate: NO_CALCULATION,
+  };
+}
+
 /** The field as the API takes it. */
 export function fieldFromDraft(
   d: FieldDraft,
@@ -452,6 +489,9 @@ export function fieldFromDraft(
     "max",
     "showWhen",
     "calculate",
+    "translationOf",
+    // A translation goes out as its original's standard elements do (S-468).
+    ...(d.translationOf.field === "" ? [] : ["standards"]),
   ]);
   out.key = d.key.trim();
   out.label = d.label.trim();
@@ -475,6 +515,9 @@ export function fieldFromDraft(
   if (showWhen !== undefined) out.showWhen = showWhen;
   const calculate = calculationFromDraft(d.calculate);
   if (calculate !== undefined) out.calculate = calculate;
+  if (d.translationOf.field !== "" && (d.kind === "text" || d.kind === "long_text")) {
+    out.translationOf = { field: d.translationOf.field, language: d.translationOf.language };
+  }
   const length = d.maxLength.trim();
   if ((d.kind === "text" || d.kind === "long_text") && length !== "") {
     // Not a whole number: sent as typed, so the server says what's wrong.
@@ -498,7 +541,13 @@ export function templateFromDraft(d: TemplateDraft): Record<string, unknown> {
   if (d.description.trim() !== "") out.description = d.description.trim();
   out.appliesTo = RECORD_KINDS.filter((k) => d.appliesTo.includes(k));
   const kinds = new Map(d.fields.map((f) => [f.key.trim(), f.kind]));
-  out.fields = d.fields.map((f) => fieldFromDraft(f, kinds));
+  const byKey = new Map(d.fields.map((f) => [f.key.trim(), f]));
+  out.fields = d.fields.map((f) =>
+    fieldFromDraft(
+      f.translationOf.field === "" ? f : followingOriginal(f, byKey.get(f.translationOf.field)),
+      kinds,
+    ),
+  );
   delete out.screens;
   if (d.screens.length > 0) {
     const keyOf = new Map(d.fields.map((f) => [f.uid, f.key.trim()]));

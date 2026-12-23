@@ -55,6 +55,7 @@ import {
   type FieldTemplate,
   type FieldValue,
   type OrganizationId,
+  type PublicOutput,
   type RecordId,
   type SiteId,
   type Validated,
@@ -321,6 +322,7 @@ async function countIn(
     const pagePrints = new Map<string, string>();
     const searchDocuments = new Map<string, PublicSearchDocument>();
     const shownDublinCore = new Map<string, Readonly<Record<string, readonly string[]>>>();
+    const translated = new Map<string, PublicOutput["translations"]>();
     const sortKeys = new Map<string, Readonly<Record<string, number>>>();
     const leftOut = new Map<string, number>();
     for (const id of ids) {
@@ -356,6 +358,8 @@ async function countIn(
               ...(output.institution === undefined ? [] : [output.institution]),
               // A dictionary entry's parts (T-175b), only when it has them.
               ...(output.dictionaryEntry === undefined ? [] : [output.dictionaryEntry]),
+              // Its values in other languages (S-468), only when it has them.
+              ...(output.translations === undefined ? [] : [output.translations]),
             ]),
             "utf8",
           )
@@ -363,6 +367,7 @@ async function countIn(
       );
       // Only what the public output shows (T-080d2, T-080d3): its Dublin Core.
       shownDublinCore.set(id, output.dublinCore);
+      if (output.translations !== undefined) translated.set(id, output.translations);
       const mapped = validateDublinCoreMapping(mapping, template);
       if (!mapped.ok) continue;
       // S-214: the sortable fields' keys, from what this site's output shows.
@@ -487,6 +492,7 @@ async function countIn(
           ...(sortFields === undefined ? {} : { sortFields }),
           ...(pageText === undefined ? {} : { pageText }),
           ...(above === undefined ? {} : { ancestors: above }),
+          translations: translated.get(id),
         }),
       );
     }
