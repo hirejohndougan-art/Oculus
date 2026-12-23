@@ -16,6 +16,8 @@ const DETAILS: Readonly<Record<string, readonly string[]>> = {
   item_messages: ["urgent"],
   condition_checks_due: ["late"],
   care_due: ["late"],
+  rights_ending: ["late"],
+  loan_due_soon: ["in", "out"],
   nagpra_due: [
     "summary",
     "summary_late",

@@ -156,6 +156,49 @@ export async function plainRecordTitles(
   return new Map(rows.map((r) => [r.id, r.title]));
 }
 
+/** Replies to shared reports still waiting for staff, by what the report is about (S-817). */
+export interface WaitingReportReplies {
+  /** The record the report is about, or null for a container's. */
+  readonly recordId: string | null;
+  readonly locationId: string | null;
+  readonly count: number;
+  readonly newest: string;
+}
+
+/** The most report targets with waiting replies one read lists. */
+export const MAX_WAITING_REPLY_TARGETS = 100;
+
+/**
+ * Waiting replies to shared reports (T-176c), counted by the record or
+ * container each report is about, the newest first: one query, bounded.
+ * Who may see each is for the caller to decide.
+ */
+export async function waitingReportReplies(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly WaitingReportReplies[]> {
+  const rows = await db.rows<{
+    record_id: string | null;
+    location_id: string | null;
+    n: number;
+    newest: string;
+  }>(sql`
+    SELECT s.record_id::text AS record_id, s.location_id::text AS location_id, count(*)::int AS n,
+           to_char(max(p.received_at) AT TIME ZONE 'UTC', ${STAMP}) AS newest
+    FROM public.report_share_replies p
+    JOIN public.report_shares s ON s.organization_id = p.organization_id AND s.id = p.share_id
+    WHERE p.organization_id = ${organizationId}::uuid AND p.state = 'waiting'
+    GROUP BY s.record_id, s.location_id
+    ORDER BY max(p.received_at) DESC, s.record_id, s.location_id
+    LIMIT ${MAX_WAITING_REPLY_TARGETS}::integer`);
+  return rows.map((r) => ({
+    recordId: r.record_id,
+    locationId: r.location_id,
+    count: r.n,
+    newest: r.newest,
+  }));
+}
+
 /** What waits on one site: how many, and when the newest came. */
 export interface SiteWaiting {
   readonly siteId: string;

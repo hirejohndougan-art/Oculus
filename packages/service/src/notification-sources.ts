@@ -11,6 +11,7 @@
  */
 import {
   holdsAnywhere,
+  holdsForWholeCatalog,
   permits,
   worksOnSite,
   type Access,
@@ -41,10 +42,13 @@ import {
   newSubmissionsBySite,
   openProblems,
   plainRecordTitles,
+  readRecordSites,
   recentNotificationEvents,
   sitesWithWaitingWork,
   unreadTexts,
+  waitingReportReplies,
   type SiteWaiting,
+  type WaitingReportReplies,
 } from "@oculus/db/on-demand";
 import { RecordAccess, notPermitted, readAccess } from "./access.js";
 import type { SiteRunner } from "./authorities.js";
@@ -68,6 +72,10 @@ export type NotificationReader = Pick<
   | "membershipsDue"
   | "listNagpraDocuments"
   | "listSyncLinks"
+  | "listRightsRecords"
+  | "listReproductionRequests"
+  | "loansDue"
+  | "listIncidents"
 >;
 
 export interface SourceInput {
@@ -887,6 +895,207 @@ export const accountSource: NotificationSource = {
   },
 };
 
+/** How far ahead a loan's last day is told, as the loans due screen first shows. */
+export const LOAN_SOON_DAYS = 14;
+
+/**
+ * Loans whose last day is near (S-472, S-474), lent or borrowed, for those
+ * who may see them; overdue ones are `loan_overdue`'s. One per loan, worse
+ * in its last three days.
+ */
+const loansSoon: NotificationSource = {
+  kinds: ["loan_due_soon"],
+  may: (access) => holdsAnywhere(access, "records.view"),
+  async find({ context, read, today }) {
+    return from(await read.loansDue(context, LOAN_SOON_DAYS), (due) =>
+      due
+        .filter((loan) => !loan.overdue && loan.owed > 0)
+        .map((loan) => ({
+          kind: "loan_due_soon" as const,
+          id: `${loan.loanId}:${loan.endOn}`,
+          level: daysPast(loan.endOn, today) >= -3 ? 1 : 0,
+          at: null,
+          on: loan.endOn,
+          name: loan.number,
+          detail: loan.direction,
+          link: `/loans/${loan.loanId}`,
+        })),
+    );
+  },
+};
+
+/** Rights and permissions about to end or ended (S-629), by site, for those who may change them. */
+const rights: NotificationSource = {
+  kinds: ["rights_ending"],
+  may: (access) => holdsAnywhere(access, "records.edit"),
+  async find({ context, read }) {
+    return from(await read.listRightsRecords(context, { due: true }), (list) =>
+      grouped(
+        list.rights.filter((r) => r.mayEdit && r.endsOn !== null),
+        (r) => r.siteId,
+        (r) => r.endsOn ?? "",
+      ).map((g) => ({
+        kind: "rights_ending" as const,
+        id: g.key,
+        level: levelOf(dayStart(g.newest)),
+        at: null,
+        siteId: g.key,
+        count: g.items.length,
+        ...(g.items.some((r) => r.state === "expired") ? { detail: "late" } : {}),
+        link: `/sites/${g.key}/rights`,
+      })),
+    );
+  },
+};
+
+/** Requests for copies waiting for an answer (S-630), for those who may decide them at the site. */
+const copyRequests: NotificationSource = {
+  kinds: ["copy_requests"],
+  may: (access) => access.systemManager || holdsAnywhere(access, "records.publish"),
+  async find({ context, read, run }) {
+    const list = await read.listReproductionRequests(context);
+    if (!list.ok) return from(list, () => []);
+    const asked = list.value.requests.filter((r) => r.status === "asked");
+    if (asked.length === 0) return NOTHING;
+    // Deciding is for who may publish the site's whole catalog, as its screen says.
+    const deciding = await run("notifications", context, async (tx, who) => {
+      const access = await readAccess(tx, who.organizationId, who.actor);
+      if (!access.ok) return access;
+      const a = access.value;
+      const sites = [...new Set(asked.map((r) => r.siteId))].filter(
+        (site) =>
+          a.systemManager ||
+          (holdsForWholeCatalog(a, "records.edit", site as SiteId) &&
+            holdsForWholeCatalog(a, "records.publish", site as SiteId)),
+      );
+      return { ok: true, value: new Set(sites) };
+    });
+    return from(deciding, (sites) =>
+      grouped(
+        asked.filter((r) => sites.has(r.siteId)),
+        (r) => r.siteId,
+        (r) => r.askedOn,
+      ).map((g) => ({
+        kind: "copy_requests" as const,
+        id: g.key,
+        level: levelOf(dayStart(g.newest)),
+        at: dayStart(g.newest),
+        siteId: g.key,
+        count: g.items.length,
+        link: `/sites/${g.key}/copy-requests`,
+      })),
+    );
+  },
+};
+
+/** Incidents of damage or loss still open (S-628), by site, for those who may record them. */
+const incidents: NotificationSource = {
+  kinds: ["incidents_open"],
+  may: (access) => holdsAnywhere(access, "records.edit"),
+  async find({ context, read, run }) {
+    const list = await read.listIncidents(context);
+    if (!list.ok) return from(list, () => []);
+    const open = list.value.incidents.filter((i) => i.status === "open");
+    if (open.length === 0) return NOTHING;
+    const editing = await run("notifications", context, async (tx, who) => {
+      const access = await readAccess(tx, who.organizationId, who.actor);
+      if (!access.ok) return access;
+      const a = access.value;
+      return {
+        ok: true,
+        value: new Set(
+          [...new Set(open.map((i) => i.siteId))].filter(
+            (site) => a.systemManager || holdsForWholeCatalog(a, "records.edit", site as SiteId),
+          ),
+        ),
+      };
+    });
+    return from(editing, (sites) =>
+      grouped(
+        open.filter((i) => sites.has(i.siteId)),
+        (i) => i.siteId,
+        (i) => i.happenedOn,
+      ).map((g) => ({
+        kind: "incidents_open" as const,
+        id: g.key,
+        level: levelOf(dayStart(g.newest)),
+        at: dayStart(g.newest),
+        siteId: g.key,
+        count: g.items.length,
+        link: `/sites/${g.key}/incidents`,
+      })),
+    );
+  },
+};
+
+/**
+ * A conservator's replies to a shared report (T-176c) waiting for staff,
+ * by the record or container the report is about, for those who may take
+ * them in: the same rule as accepting one (records.edit on the record's
+ * site's whole catalog; a container's, records.edit anywhere).
+ */
+interface ReplyTargets {
+  readonly waiting: readonly WaitingReportReplies[];
+  /** The home site of each record whose replies the person may take in. */
+  readonly places: ReadonlyMap<string, string>;
+  readonly titles: ReadonlyMap<string, string>;
+}
+
+const reportReplies: NotificationSource = {
+  kinds: ["report_replies"],
+  may: (access) => holdsAnywhere(access, "records.edit"),
+  async find({ context, run }) {
+    const found = await run("notifications", context, async (tx, who) => {
+      const org = who.organizationId;
+      const access = await readAccess(tx, org, who.actor);
+      if (!access.ok) return access;
+      const a = access.value;
+      const waiting = await waitingReportReplies(tx, org);
+      if (waiting.length === 0) {
+        const none: ReplyTargets = { waiting, places: new Map(), titles: new Map() };
+        return { ok: true, value: none };
+      }
+      const recordIds = waiting.flatMap((t) => (t.recordId === null ? [] : [t.recordId]));
+      const places = new Map<string, string>();
+      for (const [recordId, place] of await readRecordSites(tx, org, recordIds)) {
+        const siteId = place.siteId;
+        if (siteId === null) continue;
+        if (a.systemManager || holdsForWholeCatalog(a, "records.edit", siteId as SiteId)) {
+          places.set(recordId, siteId);
+        }
+      }
+      const mayContainers = a.systemManager || holdsAnywhere(a, "records.edit");
+      const found: ReplyTargets = {
+        waiting: waiting.filter((t) =>
+          t.recordId === null ? mayContainers : places.has(t.recordId),
+        ),
+        places,
+        titles: await plainRecordTitles(tx, org, [...places.keys()]),
+      };
+      return { ok: true, value: found };
+    });
+    return from(found, ({ waiting, places, titles }) =>
+      waiting.map((t) => {
+        const siteId = t.recordId === null ? undefined : places.get(t.recordId);
+        const name = t.recordId === null ? undefined : titles.get(t.recordId);
+        return {
+          kind: "report_replies" as const,
+          id: t.recordId ?? `location:${t.locationId ?? ""}`,
+          level: levelOf(t.newest),
+          at: t.newest,
+          count: t.count,
+          ...(siteId === undefined ? {} : { siteId }),
+          ...(name === undefined ? {} : { name }),
+          link:
+            t.recordId === null
+              ? `/storage/locations/${t.locationId ?? ""}`
+              : `/sites/${siteId ?? ""}/records/${t.recordId}`,
+        };
+      }),
+    );
+  },
+};
+
 export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze([
   reviewQueue,
   proposals,
@@ -903,4 +1112,9 @@ export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze
   ownWork,
   system,
   sync,
+  loansSoon,
+  rights,
+  copyRequests,
+  incidents,
+  reportReplies,
 ]);
