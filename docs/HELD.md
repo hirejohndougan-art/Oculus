@@ -30,6 +30,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - T-202d · everything that told staff something, moved into the bell · autopilot/T-202 · d7d6a4655 · built on T-202c, the same branch · tests passed 12,350 (the whole suite, once, on the four together)
 - S-523 · caption changes on a published recording wait for approval · autopilot/S-523 · 5fe46a0e2 · built on main 67e88e14e (migration 0712, D-701; run npm run db:fingerprints after merging) · tests passed 306
 - S-631 · terms and signatures when things come in and go out, exits authorised first, reminders of what is due back · autopilot/S-631 · 43ff6cc52 · built on autopilot/S-629 (migration 0722, D-712) · tests passed 331
+- S-614 · NAGPRA consent asked for in requests for copies and the use-of-collections log · autopilot/S-614 · e86d54bcb · built on autopilot/S-630 (no migration, D-713) · tests passed 68
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
