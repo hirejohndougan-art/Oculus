@@ -6,6 +6,8 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
+**Being merged now (chat with John, 2026-12-23 15:12 CT):** S-421b, S-465, S-466, S-467, S-595, S-596, S-597, S-667, S-677, S-717, S-727, S-747, S-757, S-817, S-837. Other chats: don't merge these; keep building and holding. S-468 stays held.
+
 - T-167c · an "Oculus Collection" widget in Blueprint: search, newest records, one collection or one item · **in the Blueprint repository**, branch feature/oculus-collection-widget · 5cadc76 · built on Blueprint main 221cc3e, so it isn't part of an Oculus batch test (no migration or decision) · tests passed 974, Blueprint's own; needs its review before the merge
 - S-634 · the smaller Spectrum gaps · autopilot/S-634 · af4cbfac4 · built on autopilot/S-474 (migration 0703, D-694) · tests passed 6508 · **clashes with main, being fixed:** its 0703 rule (a treatment's proposer never approves it) refuses the finished treatment a care task writes (S-555, on main), so care-api.test.ts fails. John (2026-12-23): one person who may publish signs off a care task's treatment; no second approver. Next builder: fix the branch to match, renumber its migration above main's highest, rerun the tests
 
