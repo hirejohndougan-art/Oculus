@@ -326,10 +326,7 @@ export function collectionUseOperations(run: SiteRunner): CollectionUseOperation
     if (next.status === "cancelled") return undefined;
     // The same use on the same day, no further along: only what it newly names.
     const same =
-      before !== undefined &&
-      before.kind === next.kind &&
-      before.date === next.date &&
-      before.status === next.status;
+      before?.kind === next.kind && before.date === next.date && before.status === next.status;
     const had = new Set(same ? before.objectIds : []);
     return nagpraUseRefusal(
       tx,
