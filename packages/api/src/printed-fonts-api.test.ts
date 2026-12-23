@@ -38,12 +38,18 @@ const call = (
   method: string,
   path: string,
   params: Record<string, string> = {},
+  body: Record<string, unknown> = {},
+  statuses: number[] = [],
 ) => {
   const route = all.find((r) => r.method === method && r.path === path);
   if (route === undefined) throw new Error(`${method} ${path}`);
   return route.handler(
-    { params, body: {}, query: {}, headers: {} } as never,
-    { status: () => undefined } as never,
+    { params, body, query: {}, headers: {} } as never,
+    {
+      status: (code: number) => {
+        statuses.push(code);
+      },
+    } as never,
   );
 };
 
@@ -114,5 +120,44 @@ describe("Fonts for printed forms", () => {
     await expect(call(away, "POST", DOWNLOAD, { id: "kr" })).rejects.toMatchObject({
       code: "font_source_unreachable",
     });
+  });
+
+  it("downloads a language's bold font when asked, and takes no other weight (S-837)", async () => {
+    const asked: string[] = [];
+    const wrong: Fetcher = (url) => {
+      asked.push(url);
+      return Promise.resolve({ ok: false, status: 404, body: null });
+    };
+    const all = routes({ systemAdmin: true, recentlyAuthenticated: true }, wrong);
+    const statuses: number[] = [];
+    const heavy = (await call(
+      all,
+      "POST",
+      DOWNLOAD,
+      { id: "jp" },
+      { weight: "heavy" },
+      statuses,
+    )) as {
+      issues: { code: string }[];
+    };
+    expect(statuses).toEqual([422]);
+    expect(heavy.issues.map((i) => i.code)).toEqual(["invalid_weight"]);
+    expect(asked).toEqual([]);
+    await expect(
+      call(all, "POST", DOWNLOAD, { id: "jp" }, { weight: "bold" }),
+    ).rejects.toMatchObject({ code: "font_source_unreachable" });
+    // The licence first, as for the regular weight; nothing kept.
+    expect(asked).toEqual([
+      "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/LICENSE",
+    ]);
+    const listed = (await call(all, "GET", "/api/system/printed-fonts")) as {
+      fonts: { id: string; boldBytes: number; boldInstalled: boolean }[];
+    };
+    expect(listed.fonts.map((f) => [f.id, f.boldInstalled, f.boldBytes > 4_000_000])).toEqual([
+      ["sc", false, true],
+      ["tc", false, true],
+      ["jp", false, true],
+      ["kr", false, true],
+    ]);
   });
 });

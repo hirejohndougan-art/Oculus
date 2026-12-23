@@ -5,7 +5,8 @@
  * language's font here, after a recent sign-in; the server fetches it only
  * from the fonts' official source and keeps it only if it matches the
  * pinned hash. Until a language's font is installed, a form in it prints
- * its letters as "?" and says so.
+ * its letters as "?" and says so. Once it is, its bold weight can be
+ * downloaded too (S-837); until then headings in it print in the regular.
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,7 +20,11 @@ interface FontState {
   readonly id: "sc" | "tc" | "jp" | "kr";
   readonly bytes: number;
   readonly installed: boolean;
+  readonly boldBytes: number;
+  readonly boldInstalled: boolean;
 }
+
+type Weight = "regular" | "bold";
 
 interface FontsReply {
   readonly source: string;
@@ -55,12 +60,12 @@ export function PrintedFonts() {
     queryFn: () => api<FontsReply>("/api/system/printed-fonts"),
   });
   const reauth = useReauthenticated(t("printed_fonts.reauth"));
-  const [busy, setBusy] = useState<FontState["id"]>();
+  const [busy, setBusy] = useState<string>();
   const [status, setStatus] = useState<string>();
   const [problem, setProblem] = useState<string>();
 
-  async function download(font: FontState) {
-    setBusy(font.id);
+  async function download(font: FontState, weight: Weight) {
+    setBusy(`${font.id}:${weight}`);
     setProblem(undefined);
     setStatus(undefined);
     try {
@@ -68,10 +73,14 @@ export function PrintedFonts() {
         try {
           const reply = await api<FontsReply>(
             `/api/system/printed-fonts/${encodeURIComponent(font.id)}/download`,
-            { method: "POST", body: {} },
+            { method: "POST", body: weight === "bold" ? { weight } : {} },
           );
           queries.setQueryData(KEY, reply);
-          setStatus(t("printed_fonts.done", { language: t(LANGUAGE[font.id]) }));
+          setStatus(
+            t(weight === "bold" ? "printed_fonts.done_bold" : "printed_fonts.done", {
+              language: t(LANGUAGE[font.id]),
+            }),
+          );
         } catch (error) {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
           setProblem(downloadProblem(error));
@@ -111,22 +120,29 @@ export function PrintedFonts() {
                     <td>{t(LANGUAGE[font.id])}</td>
                     <td>
                       {font.installed
-                        ? t("printed_fonts.installed")
+                        ? font.boldInstalled
+                          ? t("printed_fonts.installed_bold")
+                          : t("printed_fonts.installed")
                         : t("printed_fonts.not_installed")}
                     </td>
                     <td>
-                      {font.installed ? null : (
+                      {font.installed && font.boldInstalled ? null : (
                         <Button
                           variant="secondary"
                           isDisabled={busy !== undefined || !list.data.filesFolder}
-                          onPress={() => void download(font)}
+                          onPress={() => void download(font, font.installed ? "bold" : "regular")}
                         >
-                          {busy === font.id
+                          {busy?.startsWith(`${font.id}:`) === true
                             ? t("printed_fonts.downloading")
-                            : t("printed_fonts.download", {
-                                language: t(LANGUAGE[font.id]),
-                                size: megabytes(font.bytes),
-                              })}
+                            : font.installed
+                              ? t("printed_fonts.download_bold", {
+                                  language: t(LANGUAGE[font.id]),
+                                  size: megabytes(font.boldBytes),
+                                })
+                              : t("printed_fonts.download", {
+                                  language: t(LANGUAGE[font.id]),
+                                  size: megabytes(font.bytes),
+                                })}
                         </Button>
                       )}
                     </td>

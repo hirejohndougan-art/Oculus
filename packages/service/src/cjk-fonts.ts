@@ -10,10 +10,11 @@
  * bytes again. The licence (SIL Open Font License 1.1, D-073) is fetched
  * and checked the same way and kept beside them.
  *
- * Only the regular weight of each language's subset font is offered (about
- * 4.5 to 8.3 MB each); bold text in these scripts is drawn in the regular
- * weight (S-837). A form carries only the glyphs it draws (cff-keep.ts:
- * fontkit can't subset these CFF fonts).
+ * Each language's subset font is offered in the regular weight (about 4.5
+ * to 8.3 MB each) and, as a second optional download, the bold (S-837:
+ * about 4.7 to 8.5 MB); until the bold one is there, bold text in these
+ * scripts is drawn in the regular weight. A form carries only the glyphs it
+ * draws (cff-keep.ts: fontkit can't subset these CFF fonts).
  *
  * This module is loaded only when a form needs these letters or a system
  * manager opens or starts the download: never at start-up.
@@ -72,6 +73,46 @@ export const CJK_FONTS: readonly CjkFont[] = Object.freeze([
     bytes: 4_644_748,
   },
 ]);
+
+/** The bold weight of the four (S-837), pinned the same way, from the same release. */
+export const CJK_BOLD_FONTS: readonly CjkFont[] = Object.freeze([
+  {
+    id: "sc",
+    file: "NotoSansSC-Bold.otf",
+    path: "Sans/SubsetOTF/SC/NotoSansSC-Bold.otf",
+    sha256: "c6cb5a93abaa9edc8ee7463b7ebb7f42d618d40e6ed2f7a5371c97b0b64767c0",
+    bytes: 8_543_168,
+  },
+  {
+    id: "tc",
+    file: "NotoSansTC-Bold.otf",
+    path: "Sans/SubsetOTF/TC/NotoSansTC-Bold.otf",
+    sha256: "55420b259eb119bf5f2a0aadba10cf9d736c12d64ab93e78546d69ef5f43558b",
+    bytes: 5_839_972,
+  },
+  {
+    id: "jp",
+    file: "NotoSansJP-Bold.otf",
+    path: "Sans/SubsetOTF/JP/NotoSansJP-Bold.otf",
+    sha256: "1b0edfb500b73a4fa8a4fcaae1bbbd403994e08e73e3e0da37e70d3853f42c5f",
+    bytes: 4_656_448,
+  },
+  {
+    id: "kr",
+    file: "NotoSansKR-Bold.otf",
+    path: "Sans/SubsetOTF/KR/NotoSansKR-Bold.otf",
+    sha256: "5a6ceb287ed2fc6cfc6213144ebea68cbd94b20fc9eb873d8486493bf02d9bda",
+    bytes: 4_816_044,
+  },
+]);
+
+/** A weight of the fonts: the regular one every form needs, or the bold one for headings. */
+export type CjkWeight = "regular" | "bold";
+
+/** The pinned font of one language in one weight. */
+function pinnedFont(id: CjkFontId, weight: CjkWeight): CjkFont | undefined {
+  return (weight === "bold" ? CJK_BOLD_FONTS : CJK_FONTS).find((f) => f.id === id);
+}
 
 /** The fonts' licence, kept beside them (OFL-1.1). */
 export const CJK_LICENSE: Omit<CjkFont, "id"> = Object.freeze({
@@ -152,21 +193,28 @@ export interface CjkFontState {
   readonly bytes: number;
   /** The file is there with the right size (its bytes are checked again when used). */
   readonly installed: boolean;
+  /** The bold weight's size, and whether it is there (S-837). */
+  readonly boldBytes: number;
+  readonly boldInstalled: boolean;
 }
 
 /** Which fonts are there, by size only (cheap: no hashing), for System settings. */
 export async function cjkFontStates(filesDir: string | undefined): Promise<CjkFontState[]> {
   const folder = filesDir === undefined ? undefined : await fontsFolder(filesDir, false);
+  const there = async (font: CjkFont | undefined): Promise<boolean> => {
+    if (folder === undefined || font === undefined) return false;
+    const info = await lstat(join(folder, font.file)).catch(() => undefined);
+    return info?.isFile() === true && info.size === font.bytes;
+  };
   return Promise.all(
     CJK_FONTS.map(async (font) => {
-      const info =
-        folder === undefined
-          ? undefined
-          : await lstat(join(folder, font.file)).catch(() => undefined);
+      const bold = pinnedFont(font.id, "bold");
       return {
         id: font.id,
         bytes: font.bytes,
-        installed: info?.isFile() === true && info.size === font.bytes,
+        installed: await there(font),
+        boldBytes: bold?.bytes ?? 0,
+        boldInstalled: await there(bold),
       };
     }),
   );
@@ -179,9 +227,10 @@ const READ = new Map<string, { stamp: string; bytes: Uint8Array }>();
 export async function installedCjkFont(
   folder: string | undefined,
   id: CjkFontId,
+  weight: CjkWeight = "regular",
 ): Promise<Uint8Array | undefined> {
   if (folder === undefined) return undefined;
-  const font = CJK_FONTS.find((f) => f.id === id);
+  const font = pinnedFont(id, weight);
   if (font === undefined) return undefined;
   const info = await lstat(join(folder, font.file)).catch(() => undefined);
   if (info?.isFile() !== true) return undefined;
@@ -295,16 +344,21 @@ async function fetchPinned(
 }
 
 /**
- * Downloads one language's font (and the licence, if it isn't there yet)
- * into the files folder's fonts folder. Does nothing for a font already
- * there and matching its hash.
+ * Downloads one language's font in one weight (the regular unless asked for
+ * the bold, S-837), and the licence if it isn't there yet, into the files
+ * folder's fonts folder. Does nothing for a font already there and matching
+ * its hash.
  */
 export async function downloadCjkFont(
   filesDir: string | undefined,
   id: CjkFontId,
-  options: { readonly fetcher?: Fetcher; readonly timeoutMs?: number } = {},
+  options: {
+    readonly fetcher?: Fetcher;
+    readonly timeoutMs?: number;
+    readonly weight?: CjkWeight;
+  } = {},
 ): Promise<CjkFontState[]> {
-  const font = CJK_FONTS.find((f) => f.id === id);
+  const font = pinnedFont(id, options.weight ?? "regular");
   if (font === undefined) throw new Error(`unknown CJK font ${id}`);
   const folder = filesDir === undefined ? undefined : await fontsFolder(filesDir, true);
   if (folder === undefined) {
