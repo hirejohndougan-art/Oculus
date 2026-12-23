@@ -12,20 +12,22 @@ import { randomInt } from "node:crypto";
 import {
   isSiteId,
   issue,
-  layoutFromBlocks,
-  newNodeId,
   permits,
   starterTheme,
   DEFAULT_STARTER_THEME_KEY,
-  validateBlueprint,
-  validatePageLayout,
-  validateSiteHeaderFooter,
-  validateSitePages,
   validateTheme,
   type OrganizationId,
   type SiteId,
   type UserId,
 } from "@oculus/core";
+import {
+  layoutFromBlocks,
+  newNodeId,
+  validateBlueprint,
+  validatePageLayout,
+  validateSiteHeaderFooter,
+  validateSitePages,
+} from "@oculus/core/site-checks";
 import { isBlueprintStored } from "@oculus/core/builder-revisions";
 import { convertLayout, type ConvertTheme } from "@oculus/core/blueprint";
 import { blueprintHeaderFooter, blueprintSitePages } from "@oculus/core/blueprint-move";
@@ -48,6 +50,7 @@ import {
   insertBuilderTemplate,
   insertPageRevisions,
   listBuilderTemplates,
+  markSiteDocument,
 } from "@oculus/db/on-demand";
 import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
@@ -167,6 +170,7 @@ async function move(
         );
         if (!written.ok) return written;
         pagesVersion = written.value.version;
+        await markSiteDocument(tx, organizationId, siteId, "pages", moved.pages);
         published.push("pages");
       }
     }
@@ -191,6 +195,7 @@ async function move(
         );
         if (!written.ok) return written;
         hfVersion = written.value.version;
+        await markSiteDocument(tx, organizationId, siteId, "header_footer", moved.headerFooter);
         published.push("header_footer");
       }
     }

@@ -68,6 +68,8 @@
       "@oculus/core/builder": ["../core/src/builder-layout.ts"],
       "@oculus/core/site-accessibility": ["../core/src/site-accessibility.ts"],
       "@oculus/core/blueprint": ["../core/src/blueprint/index.ts"],
+      "@oculus/core/site-checks": ["../core/src/site-checks.ts"],
+      "@oculus/core/builder-styles": ["../core/src/builder-styles.ts"],
       "@oculus/core/blueprint-move": ["../core/src/blueprint/move.ts"],
       "@oculus/core/starter-site": ["../core/src/starter-site.ts"],
       "@oculus/core/reading-page": ["../core/src/reading-page.ts"],

@@ -22,6 +22,12 @@
  */
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
+import {
+  MAX_HEADER_FOOTER_BLOCKS,
+  MAX_ITEM_TAB_LABEL,
+  MAX_NOTICE_TEXT,
+  noticeInstant,
+} from "./site-page-parts.js";
 import { checkPlainText, onlyKeys } from "./site-menus.js";
 import { checkBlock, PAGE_BLOCK_TYPES, type PageBlock } from "./site-pages.js";
 import { checkLayout, layoutWidgets, widgetPaths, type PageLayout } from "./builder-layout.js";
@@ -33,8 +39,15 @@ import { HEADER_FOOTER_ELEMENTS } from "./blueprint/oculus-widgets.js";
 import type { BlueprintPage } from "./blueprint/types.js";
 
 export { HEADER_FOOTER_ELEMENTS };
+export {
+  EMPTY_HEADER_FOOTER,
+  MAX_HEADER_FOOTER_BLOCKS,
+  MAX_ITEM_TAB_LABEL,
+  MAX_NOTICE_TEXT,
+  noticeInstant,
+  noticeRunning,
+} from "./site-page-parts.js";
 
-export const MAX_HEADER_FOOTER_BLOCKS = 10;
 export const HEADER_FOOTER_PARTS = Object.freeze(["header", "footer"] as const);
 export type HeaderFooterPart = (typeof HEADER_FOOTER_PARTS)[number];
 
@@ -43,9 +56,6 @@ export const HEADER_FOOTER_BLOCK_TYPES: ReadonlySet<string> = new Set(["heading"
 
 /** The blocks a header or footer may hold. */
 export type HeaderFooterBlock = Extract<PageBlock, { readonly type: "heading" | "text" | "links" }>;
-
-/** The longest a notice's text may be. */
-export const MAX_NOTICE_TEXT = 300;
 
 /** A dated notice above the header (T-088b, D-168). */
 export interface SiteNotice {
@@ -224,9 +234,6 @@ export interface ItemTabLabels {
   readonly details?: string;
 }
 
-/** The longest tab label (S-213). */
-export const MAX_ITEM_TAB_LABEL = 60;
-
 function checkItemTabs(value: unknown, issues: Issue[]): ItemTabLabels | undefined {
   if (value === undefined || value === null) return undefined;
   if (!isPlainObject(value)) {
@@ -247,50 +254,6 @@ function checkItemTabs(value: unknown, issues: Issue[]): ItemTabLabels | undefin
     if (text !== undefined) out[key] = text;
   }
   return out.about === undefined && out.details === undefined ? undefined : Object.freeze(out);
-}
-
-const INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?Z$/;
-
-/**
- * A UTC instant as `toISOString` writes it, or undefined: only the written
- * form (no offsets, no other formats Date.parse takes), a real date and time
- * (2026-02-30 and 24:00 refused), years 2000 to 9999.
- */
-export function noticeInstant(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const m = INSTANT.exec(value);
-  if (m === null) return undefined;
-  const [, y, mo, d, h, mi, sec = "00", ms = "0"] = m;
-  const year = Number(y);
-  if (year < 2000) return undefined;
-  const time = Date.UTC(
-    year,
-    Number(mo) - 1,
-    Number(d),
-    Number(h),
-    Number(mi),
-    Number(sec),
-    Number(ms.padEnd(3, "0")),
-  );
-  const date = new Date(time);
-  if (
-    Number.isNaN(time) ||
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== Number(mo) - 1 ||
-    date.getUTCDate() !== Number(d) ||
-    date.getUTCHours() !== Number(h) ||
-    date.getUTCMinutes() !== Number(mi) ||
-    date.getUTCSeconds() !== Number(sec)
-  ) {
-    return undefined;
-  }
-  return date.toISOString();
-}
-
-/** Whether a checked notice shows at `now` (milliseconds since 1970): start ≤ now < end. */
-export function noticeRunning(notice: SiteNotice | undefined, now: number): boolean {
-  if (notice === undefined) return false;
-  return Date.parse(notice.startsAt) <= now && now < Date.parse(notice.endsAt);
 }
 
 function checkNotice(value: unknown, issues: Issue[]): SiteNotice | undefined {
@@ -328,12 +291,6 @@ function checkNotice(value: unknown, issues: Issue[]): SiteNotice | undefined {
   if (text === undefined || startsAt === undefined || endsAt === undefined) return undefined;
   return Object.freeze({ text, startsAt, endsAt });
 }
-
-/** A site with an empty header and footer. */
-export const EMPTY_HEADER_FOOTER: SiteHeaderFooter = Object.freeze({
-  header: Object.freeze({ blocks: Object.freeze([]) }),
-  footer: Object.freeze({ blocks: Object.freeze([]) }),
-});
 
 const LIMITS = {
   // A built header's layout nests sections › columns › boxes › widgets › settings (T-131p).

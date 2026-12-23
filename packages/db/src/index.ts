@@ -1040,7 +1040,7 @@ export {
   underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
 export type { EadImportEntry, EadImportListed, NewEadImport } from "./ead-imports.js";
-export { readPublicSiteLook } from "./public-look.js";
+export { readPublicSiteLook, sitePartMark, sitePartPassed } from "./public-look.js";
 export type { PublicSiteLook } from "./public-look.js";
 export {
   MAX_CONTENTS_PAGE,

@@ -1224,7 +1224,6 @@ export {
   MAX_PAGE_PICTURES,
   MAX_PAGE_TITLE,
   MAX_PAGES,
-  COLLECTION_BLOCK_TYPES,
   MAX_FILMSTRIP_ITEMS,
   MAX_MAP_PLACES,
   MAX_GRID_ITEMS,
@@ -1234,33 +1233,20 @@ export {
   RANDOM_KINDS,
   MAX_SEARCH_LABEL,
   MAX_POPUP_TITLE,
-  PAGE_BLOCK_TYPES,
   RESERVED_PAGE_SEGMENTS,
   HOME_PAGE_ADDRESS,
   isPageAddress,
   isSitePageAddress,
   legalPageAt,
   legalPagesAmong,
-  formsInGlobals,
-  pageAt,
-  pageForm,
-  pageLinkIds,
-  pageBlocks,
-  switchedSitePages,
-  pageMediaIds,
-  pageRecordIds,
-  placedGlobalIds,
-  validateGlobalBlock,
-  validateExhibit,
   isBuilderPage,
-  validateBlueprint,
-  validatePageLayout,
-  validateSitePage,
-  validateSitePages,
   MAX_EXHIBITS,
   MAX_EXHIBIT_PAGES,
   MAX_EXHIBIT_SUMMARY,
-} from "./site-pages.js";
+} from "./site-page-parts.js";
+// The checks of pages, headers and footers are `@oculus/core/site-checks`: loaded only when a design
+// is read or saved by staff, or a stored one carries no mark that it passed them (S-551, D-761).
+export { SITE_CHECK_VERSION, sitePartText, type SitePartKind } from "./site-check-marks.js";
 export type {
   LegalPage,
   LegalPageKind,
@@ -1298,19 +1284,12 @@ export {
 } from "./site-forms.js";
 export {
   EMPTY_HEADER_FOOTER,
-  HEADER_FOOTER_PARTS,
   MAX_HEADER_FOOTER_BLOCKS,
-  headerFooterLinks,
-  HEADER_FOOTER_WIDGET_TYPES,
-  MAX_HEADER_FOOTER_SECTIONS,
-  checkHeaderFooterWidget,
-  headerFooterWidgets,
   MAX_NOTICE_TEXT,
   MAX_ITEM_TAB_LABEL,
   noticeInstant,
   noticeRunning,
-  validateSiteHeaderFooter,
-} from "./site-header-footer.js";
+} from "./site-page-parts.js";
 export type {
   HeaderFooterBlock,
   HeaderFooterPart,
@@ -1644,66 +1623,6 @@ export type { RecordSetContents } from "./record-sets.js";
 // `@oculus/core/work-stages`, loaded with their routes, never at start-up.
 // Unfinished wizards (T-179): `@oculus/core/wizard-drafts`, loaded with
 // the wizard routes, not at start-up.
-export {
-  BOX_ALIGNS,
-  BOX_FLOWS,
-  BOX_JUSTIFIES,
-  ALIGNS,
-  BORDERS,
-  CORNERS,
-  CUSTOM_BOUNDS,
-  DEVICES,
-  EMPTY_LAYOUT,
-  FONT_ROLES,
-  MAX_BOX_DEPTH,
-  MAX_CHILDREN,
-  MAX_COLUMNS,
-  MAX_GRID_COLUMNS,
-  MAX_LAYOUT_NODES,
-  MAX_SECTIONS,
-  MIN_HEIGHTS,
-  SIZE_SCALE,
-  SIZE_STEPS,
-  SPACE_SCALE,
-  SPACE_STEPS,
-  SPAN_TOTAL,
-  STYLE_KEYS,
-  WEIGHTS,
-  WIDGET_TYPES,
-  WIDTHS,
-  blocksFromLayout,
-  canContain,
-  checkStyle,
-  columnSpan,
-  customLengthPx,
-  customValuePaths,
-  deviceOverrides,
-  evenSpans,
-  findNode,
-  insertNode,
-  isColorRole,
-  isCustomColor,
-  isNodeId,
-  isStyleToken,
-  layoutBlocks,
-  layoutFromBlocks,
-  layoutIds,
-  layoutWidgets,
-  moveBy,
-  moveNode,
-  nearestSizeStep,
-  nearestSpaceStep,
-  newNodeId,
-  onDevice,
-  removeNode,
-  resolvedStyle,
-  sizePx,
-  sizeStepPx,
-  updateNode,
-  walkLayout,
-  widgetPaths,
-  withStyleValue,
-} from "./builder-layout.js";
 export type {
   BoxFlow,
   BoxNode,
@@ -1728,7 +1647,6 @@ export type {
 export type { BlueprintPage } from "./blueprint/types.js";
 // Builder pages' revisions (T-131c2) are `@oculus/core/builder-revisions`,
 // loaded only with publishing and the revisions screen (T-131t, S-188's budget).
-export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js";
 export type { StyleTheme } from "./builder-styles.js";
 // Data-only packs (T-123b, D-283) are `@oculus/core/packs`: loaded only when a pack is installed (S-188).
 export {
@@ -1746,21 +1664,9 @@ export {
   builderBlockMediaIds,
   builderBlockPictures,
   builderBlockRecordIds,
-  checkBuilderBlock,
   isBuilderBlockType,
   videoEmbedUrl,
 } from "./builder-blocks.js";
 export type { BuilderBlock, BuilderBlockType, Panel, Picture } from "./builder-blocks.js";
 export type { LayoutForAccessibility } from "./builder-accessibility.js";
-export {
-  MAX_LIST_ITEMS,
-  MAX_RICH_BLOCKS,
-  MAX_RICH_TEXT_TOTAL,
-  MAX_RUNS,
-  MAX_RUN_TEXT,
-  checkRichText,
-  richTextLinks,
-  richTextPlain,
-  richTextRuns,
-} from "./rich-text.js";
 export type { RichBlock, RichRun } from "./rich-text.js";

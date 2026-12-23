@@ -5,13 +5,17 @@
  * logo with its public text and its content's scan result. Nothing
  * staff-only.
  */
+import { createHash } from "node:crypto";
 import {
+  SITE_CHECK_VERSION,
   isOrganizationId,
   isRecordId,
   isSha256Hex,
   isSiteId,
+  sitePartText,
   type OrganizationId,
   type SiteId,
+  type SitePartKind,
 } from "@oculus/core";
 import type { Database } from "./client.js";
 import { SCAN_FAILURES, SCAN_STATES, type StoredScan } from "./file-scans.js";
@@ -39,6 +43,8 @@ export interface PublicSiteLook {
   readonly menus?: unknown;
   /** The site's live header and footer as stored, unchecked (T-084f, 0230); `null` before any. */
   readonly headerFooter?: unknown;
+  /** The marks of what passed today's checks on the site (S-551); none before any. */
+  readonly passed?: ReadonlySet<string>;
   /** Each live page's ID and address, as stored (for menu links to pages). */
   readonly pageAddresses?: Readonly<Record<string, string>>;
   /** Which records the menus link to are public on the site. */
@@ -55,6 +61,40 @@ export interface PublicSiteLook {
   readonly languages?: { readonly offered: readonly string[]; readonly default: string } | null;
   /** Whether visitors may sign in on the site (T-172c, 0660): off until a site manager turns it on. */
   readonly visitorSignIn?: boolean;
+}
+
+/** The mark of a part's exact contents, for its check and that check's version (S-551, D-761). */
+export function sitePartMark(kind: SitePartKind, value: unknown): string {
+  return createHash("sha256").update(sitePartText(kind, value), "utf8").digest("base64url");
+}
+
+/**
+ * Whether a part, as read, is one that passed today's full check: its own
+ * mark is among the site's. False for anything else, never an error (a
+ * document nested too deep to hash is checked in full instead).
+ */
+export function sitePartPassed(
+  kind: SitePartKind,
+  value: unknown,
+  passed: ReadonlySet<string> | undefined,
+): boolean {
+  if (passed === undefined || passed.size === 0) return false;
+  try {
+    return passed.has(sitePartMark(kind, value));
+  } catch {
+    return false;
+  }
+}
+
+/** The marks `public_site_checks` gave for one document, if of today's checks. */
+function passedOf(value: unknown, part: "pages" | "header_footer"): ReadonlySet<string> {
+  const none = new Set<string>();
+  if (typeof value !== "object" || value === null || !Object.hasOwn(value, part)) return none;
+  const row = (value as Record<string, unknown>)[part];
+  if (typeof row !== "object" || row === null) return none;
+  const { version, marks } = row as { version?: unknown; marks?: unknown };
+  if (version !== SITE_CHECK_VERSION || !Array.isArray(marks)) return none;
+  return new Set(marks.filter((m): m is string => typeof m === "string"));
 }
 
 function languagesOf(
@@ -76,6 +116,8 @@ export interface PublicSitePage {
    * and unchecked; never one it doesn't place.
    */
   readonly globals: Readonly<Record<string, unknown>>;
+  /** The marks of what passed today's checks on the site (S-551); none before any. */
+  readonly passed?: ReadonlySet<string>;
   readonly pageAddresses: Readonly<Record<string, string>>;
   /** Every live page's title and address, in the site's order (T-200d2, 0831). */
   readonly pages?: readonly PublicPageName[];
@@ -214,8 +256,9 @@ export async function readPublicSiteLook(
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
     );
-    const rows = await tx.rows<{ look: Record<string, unknown> | null }>(sql`
-      SELECT public.public_site_look(${organizationId}::uuid, ${siteId}::uuid) AS look`);
+    const rows = await tx.rows<{ look: Record<string, unknown> | null; checks: unknown }>(sql`
+      SELECT public.public_site_look(${organizationId}::uuid, ${siteId}::uuid) AS look,
+             public.public_site_checks(${organizationId}::uuid, ${siteId}::uuid) AS checks`);
     const look = rows[0]?.look;
     if (look === null || look === undefined) return undefined;
     if (typeof look.siteName !== "string") throw new Error("A site's look doesn't read as one.");
@@ -238,6 +281,7 @@ export async function readPublicSiteLook(
       logo: logoOf(look.logo),
       menus: look.menus ?? null,
       headerFooter: look.headerFooter ?? null,
+      passed: passedOf(rows[0]?.checks, "header_footer"),
       pageAddresses: addressesOf(look.pageAddresses),
       publicRecords: idsOf(look.publicRecords),
       search: search[0]?.search ?? null,
@@ -275,8 +319,9 @@ export async function readPublicSitePage(
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
     );
-    const rows = await tx.rows<{ found: Record<string, unknown> | null }>(sql`
-      SELECT public.public_site_page(${organizationId}::uuid, ${siteId}::uuid, ${address}) AS found`);
+    const rows = await tx.rows<{ found: Record<string, unknown> | null; checks: unknown }>(sql`
+      SELECT public.public_site_page(${organizationId}::uuid, ${siteId}::uuid, ${address}) AS found,
+             public.public_site_checks(${organizationId}::uuid, ${siteId}::uuid) AS checks`);
     const found = rows[0]?.found;
     if (found === null || found === undefined) return undefined;
     const globals: Record<string, unknown> = {};
@@ -289,6 +334,7 @@ export async function readPublicSitePage(
     return Object.freeze({
       page: found.page,
       globals: Object.freeze(globals),
+      passed: passedOf(rows[0]?.checks, "pages"),
       pageAddresses: addressesOf(found.pageAddresses),
       pages: pageNamesOf(found.pages),
       publicRecords: idsOf(found.publicRecords),

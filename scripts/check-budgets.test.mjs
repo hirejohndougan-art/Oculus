@@ -101,6 +101,22 @@ describe("the shared-hosting budgets (S-188b)", () => {
     expect(checkBudgets(root, budgets).problems.join("\n")).not.toContain("icons' drawings");
   });
 
+  it("fails a build that loads the checks of pages, headers and footers at start-up (S-551)", () => {
+    build();
+    file("packages/core/dist/index.js", "export const a = 1;\n");
+    file("packages/core/dist/site-pages.js", "export const check = 1;\n");
+    file("packages/core/dist/blueprint/check.js", "export const check = 1;\n");
+    file("packages/api/dist/a.js", 'export * from "@oculus/core";\n');
+    expect(checkBudgets(root, budgets).problems).toEqual([]);
+    file(
+      "packages/core/dist/index.js",
+      'export * from "./site-pages.js";\nexport * from "./blueprint/check.js";\n',
+    );
+    const { problems } = checkBudgets(root, budgets);
+    expect(problems.join("\n")).toContain("site-pages.js is loaded by every request");
+    expect(problems.join("\n")).toContain("check.js is loaded by every request");
+  });
+
   it("holds each one-file bundle to its size, the always-running app's too (S-550)", () => {
     build();
     expect(checkBudgets(root, budgets).facts.join("\n")).toContain("cgi.bundle.js: 0.0 MB");
@@ -144,7 +160,7 @@ describe("the shared-hosting budgets (S-188b)", () => {
   });
 
   it("keeps the module count a budget while the unbundled files are the fallback (S-550)", () => {
-    expect(BUDGETS.startupModules).toBeLessThanOrEqual(340);
+    expect(BUDGETS.startupModules).toBeLessThanOrEqual(332);
     expect(BUDGETS.bundleBytes).toBeLessThanOrEqual(18 * 1024 * 1024);
     expect(BUDGETS.loadYardsticks).toBeLessThanOrEqual(1.7);
   });

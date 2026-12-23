@@ -16,9 +16,6 @@ import {
   isSiteId,
   issue,
   permits,
-  validateSitePages,
-  validateBlueprint,
-  validatePageLayout,
   type BlueprintPage,
   type OrganizationId,
   type PageLayout,
@@ -26,6 +23,7 @@ import {
   type SitePages,
   type UserId,
 } from "@oculus/core";
+import { validateSitePages, validateBlueprint, validatePageLayout } from "@oculus/core/site-checks";
 import {
   readDesignDrafts,
   readSitePages,

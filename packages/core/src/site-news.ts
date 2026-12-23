@@ -25,7 +25,7 @@
  */
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
-import { noticeInstant } from "./site-header-footer.js";
+import { noticeInstant } from "./site-page-parts.js";
 import { checkPlainText, onlyKeys } from "./site-menus.js";
 
 export const MAX_NEWS_TITLE = 200;

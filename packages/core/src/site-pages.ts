@@ -109,6 +109,7 @@
  * NFC, trimmed, no control or format characters. Nothing else is
  * accepted: unknown keys and block types are refused.
  */
+export * from "./site-page-parts.js";
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
 import {
@@ -122,6 +123,7 @@ import { elementBlocks } from "./blueprint/blocks.js";
 import { checkBlueprintPage } from "./blueprint/check.js";
 import { HEADER_WIDGETS } from "./blueprint/oculus-widgets.js";
 import type { BlueprintPage } from "./blueprint/types.js";
+import type { RandomKind } from "./site-page-parts.js";
 import { isRecordId } from "./record-id.js";
 import { checkRichText, richTextLinks, type RichBlock } from "./rich-text.js";
 import {
@@ -129,90 +131,46 @@ import {
   builderBlockMediaIds,
   builderBlockPictures,
   builderBlockRecordIds,
-  checkBuilderBlock,
   isBuilderBlockType,
   type BuilderBlock,
 } from "./builder-blocks.js";
+import {
+  HOME_PAGE_ADDRESS,
+  MAX_BLOCK_LINKS,
+  MAX_BLOCK_LINK_LABEL,
+  MAX_EXHIBITS,
+  MAX_EXHIBIT_PAGES,
+  MAX_EXHIBIT_SUMMARY,
+  MAX_FILMSTRIP_ITEMS,
+  MAX_GLOBAL_BLOCKS,
+  MAX_GLOBAL_BLOCK_BLOCKS,
+  MAX_GLOBAL_BLOCK_NAME,
+  MAX_GRID_ITEMS,
+  MAX_HEADING,
+  MAX_IMAGE_CAPTION,
+  MAX_IMAGE_DESCRIPTION,
+  MAX_MAP_PLACES,
+  MAX_PAGES,
+  MAX_PAGE_ADDRESS,
+  MAX_PAGE_BLOCKS,
+  MAX_PAGE_PICTURES,
+  MAX_PAGE_SEGMENTS,
+  MAX_PAGE_TITLE,
+  MAX_PARAGRAPH,
+  MAX_PARAGRAPHS,
+  MAX_POPUP_TITLE,
+  MAX_POSTCARD_MESSAGE,
+  MAX_RANDOM_ITEMS,
+  MAX_RECENT_ITEMS,
+  MAX_SEARCH_LABEL,
+  RANDOM_KINDS,
+  RESERVED_PAGE_SEGMENTS,
+  addressOk,
+  isBuilderPage,
+} from "./site-page-parts.js";
+import { checkBuilderBlock } from "./builder-block-check.js";
 import { FORM_KINDS, MAX_FORM_INTRO, isFormKind, type FormKind } from "./site-forms.js";
 import { checkMenuLink, checkPlainText, onlyKeys, type MenuItem } from "./site-menus.js";
-
-export const MAX_PAGES = 50;
-export const MAX_PAGE_BLOCKS = 50;
-/**
- * The most records' pictures, and the most site images, one builder page
- * shows (T-131t review): the public host reads this many of each for a page,
- * so a builder page may not ask for more and lose some without a word.
- */
-export const MAX_PAGE_PICTURES = 40;
-export const MAX_PAGE_TITLE = 120;
-export const MAX_PAGE_ADDRESS = 100;
-export const MAX_PAGE_SEGMENTS = 4;
-export const MAX_HEADING = 200;
-export const MAX_PARAGRAPHS = 50;
-export const MAX_PARAGRAPH = 5000;
-export const MAX_IMAGE_DESCRIPTION = 250;
-export const MAX_IMAGE_CAPTION = 500;
-export const MAX_BLOCK_LINKS = 20;
-export const MAX_BLOCK_LINK_LABEL = 60;
-export const MAX_GLOBAL_BLOCKS = 50;
-export const MAX_GLOBAL_BLOCK_BLOCKS = 20;
-export const MAX_GLOBAL_BLOCK_NAME = 80;
-export const MAX_POPUP_TITLE = 80;
-
-/**
- * First segments a page's address may never use: the public pages' own
- * paths (T-080 and its parts, the deed form, OAI-PMH, IIIF, `/r/<id>`, the short
- * address of a label's QR code, T-166), the staff
- * side's, and names browsers and robots ask every host for.
- */
-export const RESERVED_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
-  "api",
-  "admin",
-  "assets",
-  "browse",
-  "collections",
-  "deed-of-gift",
-  "events",
-  "favicon",
-  "files",
-  "fonts",
-  "health",
-  "iiif",
-  "items",
-  "news",
-  "oai",
-  "pages",
-  "places",
-  "people",
-  "r",
-  "records",
-  "robots",
-  "search",
-  "sign-in",
-  "site",
-  "sitemap",
-  "static",
-  "subjects",
-  "unlock",
-]);
-
-export const MAX_SEARCH_LABEL = 60;
-export const MAX_GRID_ITEMS = 48;
-export const MAX_RECENT_ITEMS = 12;
-/** The most records a "Random items" block shows (S-189b). */
-export const MAX_RANDOM_ITEMS = 12;
-/** The record kinds a "Random items" block may keep to (S-189b); left out, any. */
-export const RANDOM_KINDS = Object.freeze([
-  "object",
-  "archival_unit",
-  "agent",
-  "place",
-  "event",
-] as const);
-export type RandomKind = (typeof RANDOM_KINDS)[number];
-export const MAX_FILMSTRIP_ITEMS = 12;
-export const MAX_POSTCARD_MESSAGE = 500;
-export const MAX_MAP_PLACES = 50;
 
 export const PAGE_BLOCK_TYPES = Object.freeze([
   "heading",
@@ -373,11 +331,6 @@ export function pageBlocks(page: SitePage): readonly SitePageBlock[] {
   return page.layout === undefined ? page.blocks : layoutBlocks(page.layout);
 }
 
-/** Whether a page is built in the page builder, today's or Blueprint's. */
-export function isBuilderPage(page: SitePage): boolean {
-  return page.layout !== undefined || page.blueprint !== undefined;
-}
-
 /** Whether a page shows more records' pictures or site images than `MAX_PAGE_PICTURES` (T-131t). */
 export function tooManyPictures(page: SitePage): boolean {
   const records = new Set<string>();
@@ -488,10 +441,6 @@ export interface Exhibit {
   readonly opensOn?: string;
   readonly closesOn?: string;
 }
-
-export const MAX_EXHIBITS = 20;
-export const MAX_EXHIBIT_PAGES = 30;
-export const MAX_EXHIBIT_SUMMARY = 1000;
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -675,9 +624,6 @@ function checkExhibits(
   return out;
 }
 
-/** A site with no pages yet. */
-export const EMPTY_PAGES: SitePages = Object.freeze({ pages: Object.freeze([]) });
-
 const LIMITS = {
   // Builder layouts nest sections › columns › boxes › widgets › settings (T-131b).
   // Blueprint's go deeper: an inner section, three Boxes, a list's links (T-199d).
@@ -687,34 +633,6 @@ const LIMITS = {
   maxKeyLength: 40,
   maxTotalChars: 2_000_000,
 };
-
-const SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-/** The home page's address (D-222): a page here is what the site shows at `/`. */
-export const HOME_PAGE_ADDRESS = "/";
-
-/**
- * An address a site's own page may have: a page address (`isPageAddress`)
- * or the home page's, `/` (D-222). Exhibits, legal pages and the sitemap's
- * page list keep to `isPageAddress`.
- */
-export function isSitePageAddress(value: unknown): value is string {
-  return value === HOME_PAGE_ADDRESS || isPageAddress(value);
-}
-
-/** A page address as stored: `/` and 1 to 4 lower-case segments, not reserved. */
-export function isPageAddress(value: unknown): value is string {
-  return typeof value === "string" && addressOk(value);
-}
-
-function addressOk(value: string): boolean {
-  if (value.length < 2 || value.length > MAX_PAGE_ADDRESS) return false;
-  if (!value.startsWith("/")) return false;
-  const segments = value.slice(1).split("/");
-  if (segments.length > MAX_PAGE_SEGMENTS) return false;
-  if (!segments.every((s) => SEGMENT.test(s))) return false;
-  return !RESERVED_PAGE_SEGMENTS.has(segments[0] ?? "");
-}
 
 function checkAddress(value: unknown, path: (string | number)[], issues: Issue[]) {
   if (typeof value !== "string") {
@@ -1783,37 +1701,6 @@ export function pageAt(pages: SitePages, address: string): SitePage | undefined 
     address.length > 1 && address.endsWith("/") ? address.slice(0, -1) : address
   ).toLowerCase();
   return pages.pages.find((p) => p.address === wanted);
-}
-
-/** The legal pages' fixed places (T-088d, D-170), in the order the footer lists them. */
-export const LEGAL_PAGES = Object.freeze([
-  Object.freeze({ kind: "privacy", address: "/privacy", label: "Privacy" }),
-  Object.freeze({ kind: "terms", address: "/terms-of-use", label: "Terms of use" }),
-  Object.freeze({ kind: "accessibility", address: "/accessibility", label: "Accessibility" }),
-] as const);
-
-/**
- * Where "How to read our records" is (S-426): the footer and the item pages
- * link to it while a live page is there. reading-page.ts, which the admin
- * loads without this file, has the same address (its test holds them equal).
- */
-export const READING_PAGE_ADDRESS = "/how-to-read-our-records";
-
-export type LegalPage = (typeof LEGAL_PAGES)[number];
-export type LegalPageKind = LegalPage["kind"];
-
-/** The legal page whose fixed place `address` is (as stored: lower case, no trailing slash). */
-export function legalPageAt(address: string): LegalPage | undefined {
-  return LEGAL_PAGES.find((l) => l.address === address);
-}
-
-/**
- * The legal pages among `addresses` (the site's page addresses), in
- * `LEGAL_PAGES` order: the footer's links to them.
- */
-export function legalPagesAmong(addresses: Iterable<string>): readonly LegalPage[] {
-  const have = new Set(addresses);
-  return LEGAL_PAGES.filter((l) => have.has(l.address));
 }
 
 /** The page's form block (at most one, T-088h1), if it has one. */

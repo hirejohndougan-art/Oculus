@@ -46,7 +46,7 @@
  *   sends every file as an attachment); only raster images the file
  *   replies allow inline, under the same checks, and 404 otherwise.
  * - **The header and footer** (T-084f2, D-161), read with the look and
- *   checked by core again: the header's blocks under the site's name, the
+ *   trusted by its mark or checked by core again (S-551): the header's blocks under the site's name, the
  *   footer's above its menu, on every page; links as the menus' (a record
  *   not public on the site, or a page not live, left out). A stored header
  *   and footer core refuses are drawn as none.
@@ -96,12 +96,7 @@ import {
   READING_PAGE_ADDRESS,
   redirectFromPath,
   redirectTarget,
-  pageForm,
-  validateSiteHeaderFooter,
   validateSiteMenus,
-  validateGlobalBlock,
-  validateExhibit,
-  validateSitePage,
   DEFAULT_MAP_TILES,
   MAP_WIDTH,
   MAP_HEIGHT,
@@ -139,8 +134,6 @@ import {
   loadArtifactIconDrawings,
   type OrganizationId,
   ARTIFACT_ICONS,
-  layoutCss,
-  pageBlocks,
   type LayoutNode,
   type BlueprintPage,
   type PageLayout,
@@ -161,6 +154,11 @@ import {
   type WidgetNode,
   MAX_PAGE_PICTURES,
   type PublicCulturalLabel,
+  type Exhibit,
+  type GlobalBlock,
+  type SiteHeaderFooter,
+  type SitePageBlock,
+  type SitePartKind,
 } from "@oculus/core";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import {
@@ -220,6 +218,7 @@ import {
   visitorUnlocked,
   readPublicSiteMedia,
   readPublicSitePage,
+  sitePartPassed,
   type FacetCount,
   type PublicSearchFilters,
   type SearchFacets,
@@ -659,38 +658,82 @@ function blocksHtml(blocks: readonly DrawnBlock[] | undefined): SafeHtml | strin
 export const MAX_BELOW_PICTURE_TRIES = 12;
 
 /**
- * The stored header and footer checked by core once per stored document
- * (S-398: the notice, the item tabs and the drawn header and footer each
- * checked it, three times a request).
+ * What may be drawn of a site's stored pages, header and footer (S-551,
+ * D-761): the parts that passed core's full check, kept by the stored object
+ * itself. `letIn` puts a part here, either because its mark says these very
+ * contents passed today's checks, or because the full check, loaded then and
+ * only then, accepted it. Everything below draws from `passedPart` alone, so
+ * a stored part nobody checked is never drawn: it reads as refused.
  */
-const checkedHeaderFooters = new WeakMap<object, ReturnType<typeof validateSiteHeaderFooter>>();
-function checkedHeaderFooter(
-  stored: PublicSiteLook,
-): ReturnType<typeof validateSiteHeaderFooter> | undefined {
-  const document: unknown = stored.headerFooter;
-  if (document === null || document === undefined) return undefined;
-  if (typeof document !== "object") return validateSiteHeaderFooter(document);
-  let checked = checkedHeaderFooters.get(document);
-  if (checked === undefined) {
-    checked = validateSiteHeaderFooter(document);
-    checkedHeaderFooters.set(document, checked);
+/** `value` is undefined for a part core refused. */
+const passedParts = new WeakMap<object, { readonly kind: SitePartKind; readonly value: unknown }>();
+
+/** Lets a stored part in if it is marked or passes the full check now. */
+async function letIn(
+  kind: SitePartKind,
+  stored: unknown,
+  passed: ReadonlySet<string> | undefined,
+): Promise<void> {
+  if (typeof stored !== "object" || stored === null || passedParts.has(stored)) return;
+  if (sitePartPassed(kind, stored, passed)) {
+    passedParts.set(stored, { kind, value: stored });
+    return;
   }
-  return checked;
+  const { checkSitePart } = await import("@oculus/core/site-checks");
+  const checked = checkSitePart(kind, stored);
+  // A refusal is kept too, so a look kept between visits isn't checked again.
+  passedParts.set(stored, { kind, value: checked.ok ? checked.value : undefined });
+}
+
+interface PassedPart {
+  readonly page: SitePage;
+  readonly global: GlobalBlock;
+  readonly exhibit: Exhibit;
+  readonly header_footer: SiteHeaderFooter;
+}
+
+/** A stored part as it may be drawn; undefined when it was refused, or never checked. */
+function passedPart<K extends SitePartKind>(kind: K, stored: unknown): PassedPart[K] | undefined {
+  if (typeof stored !== "object" || stored === null) return undefined;
+  const part = passedParts.get(stored);
+  return part?.kind === kind ? (part.value as PassedPart[K] | undefined) : undefined;
+}
+
+/** A site's look made ready to draw: its header and footer let in, and what draws them loaded. */
+export async function readyLook(stored: PublicSiteLook): Promise<void> {
+  await letIn("header_footer", stored.headerFooter, stored.passed);
+  const checked = checkedHeaderFooter(stored);
+  if (checked === undefined) return;
+  const parts = [checked.header, checked.footer];
+  if (parts.some((p) => p.blueprint !== undefined)) await loadBlueprintEngine();
+  if (parts.some((p) => p.layout !== undefined)) await loadLayoutEngine();
+}
+
+/** A site's page made ready to draw: it, its global blocks and exhibit let in, and what draws it loaded. */
+export async function readyPage(found: PublicSitePage): Promise<void> {
+  await letIn("page", found.page, found.passed);
+  for (const global of Object.values(found.globals)) await letIn("global", global, found.passed);
+  await letIn("exhibit", found.exhibit?.exhibit, found.passed);
+  const page = passedPart("page", found.page);
+  if (page?.blueprint !== undefined) await loadBlueprintEngine();
+  if (page?.layout !== undefined) await loadLayoutEngine();
+}
+
+/** The header and footer that may be drawn; none when there are none or core refuses them. */
+function checkedHeaderFooter(stored: PublicSiteLook): SiteHeaderFooter | undefined {
+  return passedPart("header_footer", stored.headerFooter);
 }
 
 /** The notice's text while it runs at `now`; none when core refuses the document. */
 function noticeOf(stored: PublicSiteLook, now: number): string | undefined {
   const checked = checkedHeaderFooter(stored);
-  if (checked === undefined) return undefined;
-  if (!checked.ok || !noticeRunning(checked.value.notice, now)) return undefined;
-  return checked.value.notice?.text;
+  if (checked === undefined || !noticeRunning(checked.notice, now)) return undefined;
+  return checked.notice?.text;
 }
 
 /** The item page's tab labels as the site renamed them (S-213); none when core refuses the document. */
 function itemTabsOf(stored: PublicSiteLook): ItemTabLabels | undefined {
-  const checked = checkedHeaderFooter(stored);
-  if (checked === undefined) return undefined;
-  return checked.ok ? checked.value.itemTabs : undefined;
+  return checkedHeaderFooter(stored)?.itemTabs;
 }
 
 /**
@@ -709,20 +752,15 @@ function legalOf(stored: PublicSiteLook): readonly DrawnLink[] {
 function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
   const checked = checkedHeaderFooter(stored);
   if (checked === undefined) return undefined;
-  if (!checked.ok) return undefined;
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
-  const header = checked.value.header.layout;
-  const footer = checked.value.footer.layout;
-  const { blueprint: headerElements } = checked.value.header;
-  const { blueprint: footerElements } = checked.value.footer;
+  const header = checked.header.layout;
+  const footer = checked.footer.layout;
+  const { blueprint: headerElements } = checked.header;
+  const { blueprint: footerElements } = checked.footer;
   return Object.freeze({
-    header: Object.freeze(
-      checked.value.header.blocks.map((b) => drawnBlock(b, records, addresses)),
-    ),
-    footer: Object.freeze(
-      checked.value.footer.blocks.map((b) => drawnBlock(b, records, addresses)),
-    ),
+    header: Object.freeze(checked.header.blocks.map((b) => drawnBlock(b, records, addresses))),
+    footer: Object.freeze(checked.footer.blocks.map((b) => drawnBlock(b, records, addresses))),
     ...(header === undefined &&
     footer === undefined &&
     headerElements === undefined &&
@@ -1468,7 +1506,7 @@ export function siteCss(look: Look): string {
     `.site-header-built{display:block}.site-header-built .builder-page{width:100%}.site-footer-built .builder-page{width:100%}`,
     `.site-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center}.site-search input{font:inherit;padding:${unit(0.4)};border:1px solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)}}.site-search button{font:inherit;padding:${unit(0.4)} ${unit(0.9)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)}}`,
     ...[look.headerFooter?.built?.header, look.headerFooter?.built?.footer].flatMap((built) =>
-      built === undefined ? [] : [layoutCss(built, styleThemeOf(look))],
+      built === undefined ? [] : [layoutEngine().layoutCss(built, styleThemeOf(look))],
     ),
   ].join("\n");
 }
@@ -2182,7 +2220,7 @@ export const MAX_PAGE_FEATURES = 12;
 export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): PageBlock[] {
   const blocksOf = globalBlocksOf(found);
   // A builder page's widgets count as its blocks (T-131d), in reading order.
-  return pageBlocks(page).flatMap((block) =>
+  return blocksOfPage(page).flatMap((block) =>
     block.type === "global" ? [...blocksOf(block.globalId)] : [block],
   );
 }
@@ -2396,7 +2434,7 @@ export function pageStyles(layout: PageLayout, look: Look): { css: string; versi
   }
   let styles = byLook.get(look);
   if (styles === undefined) {
-    const css = layoutCss(layout, styleThemeOf(look));
+    const css = layoutEngine().layoutCss(layout, styleThemeOf(look));
     styles = { css, version: assetVersion(css) };
     byLook.set(look, styles);
   }
@@ -2428,23 +2466,20 @@ export function builderLayoutHtml(
   return html`<div class="builder-page">${layout.sections.map(node)}</div>`;
 }
 
-/** A global block's blocks by ID, each checked once by core; none for one refused or missing. */
+/** A global block's blocks by ID; none for one refused or missing. */
 function globalBlocksOf(found: PublicSitePage): (id: string) => readonly PageBlock[] {
-  const checked = new Map<string, readonly PageBlock[] | undefined>();
+  const known = new Map<string, readonly PageBlock[]>();
   return (id) => {
-    if (!checked.has(id)) {
+    let blocks = known.get(id);
+    if (blocks === undefined) {
       const stored = Object.hasOwn(found.globals, id) ? found.globals[id] : undefined;
-      const global = stored === undefined ? undefined : validateGlobalBlock(stored);
-      checked.set(
-        id,
-        global?.ok === true && global.value.id === id
-          ? // A form is never drawn from a global block (S-399): its seal
-            // and its post belong to the page that holds it.
-            global.value.blocks.filter((b) => b.type !== "form")
-          : undefined,
-      );
+      const global = passedPart("global", stored);
+      // A form is never drawn from a global block (S-399): its seal
+      // and its post belong to the page that holds it.
+      blocks = global?.id === id ? global.blocks.filter((b) => b.type !== "form") : [];
+      known.set(id, blocks);
     }
-    return checked.get(id) ?? [];
+    return blocks;
   };
 }
 
@@ -2466,13 +2501,36 @@ function blueprintEngine(): typeof import("./public-blueprint.js") {
   return engine;
 }
 
-/** Whether a stored header or footer is one of Blueprint's editor. */
-function hasBlueprintPart(stored: PublicSiteLook): boolean {
-  const checked = checkedHeaderFooter(stored);
-  return (
-    checked?.ok === true &&
-    (checked.value.header.blueprint !== undefined || checked.value.footer.blueprint !== undefined)
-  );
+/** What lays out and styles pages of the first page builder (T-131), loaded the first time a site has one (S-551). */
+let layouts:
+  | (Pick<typeof import("@oculus/core/builder"), "layoutBlocks"> &
+      Pick<typeof import("@oculus/core/builder-styles"), "layoutCss">)
+  | undefined;
+export async function loadLayoutEngine(): Promise<void> {
+  if (layouts !== undefined) return;
+  const { layoutBlocks } = await import("@oculus/core/builder");
+  const { layoutCss } = await import("@oculus/core/builder-styles");
+  layouts = { layoutBlocks, layoutCss };
+}
+function layoutEngine(): NonNullable<typeof layouts> {
+  if (layouts === undefined) throw new Error("the page builder's layout engine isn't loaded");
+  return layouts;
+}
+
+/** A page's blocks, as core's `pageBlocks` lists them, with only what this page needs loaded. */
+function blocksOfPage(page: SitePage): readonly SitePageBlock[] {
+  if (page.blueprint !== undefined) {
+    return blueprintEngine()
+      .elementBlocks(page.blueprint.elements)
+      .map((b) => b.block);
+  }
+  return page.layout === undefined ? page.blocks : layoutEngine().layoutBlocks(page.layout);
+}
+
+/** The page's form block (at most one, T-088h1), if it has one. */
+function formOfPage(page: SitePage): Extract<PageBlock, { readonly type: "form" }> | undefined {
+  for (const block of blocksOfPage(page)) if (block.type === "form") return block;
+  return undefined;
 }
 
 export function sitePage(
@@ -2864,9 +2922,8 @@ function exhibitHtml(
 ): { top: SafeHtml | string; bottom: SafeHtml | string } {
   const none = { top: "", bottom: "" };
   if (found.exhibit === undefined) return none;
-  const checked = validateExhibit(found.exhibit.exhibit);
-  if (!checked.ok) return none;
-  const exhibit = checked.value;
+  const exhibit = passedPart("exhibit", found.exhibit.exhibit);
+  if (exhibit === undefined) return none;
   // Only addresses core would accept become links (never `javascript:` and the like).
   const parts = found.exhibit.parts.filter((p) => isPageAddress(p.address));
   const cover = parts.find((p) => p.id === exhibit.coverPageId);
@@ -6327,7 +6384,7 @@ export function publicPages(options: PublicPageOptions): {
         .offered) {
         await loadPublicWords(language);
       }
-      if (hasBlueprintPart(look)) await loadBlueprintEngine();
+      await readyLook(look);
     }
     return look;
   };
@@ -8067,10 +8124,7 @@ export function publicPages(options: PublicPageOptions): {
         address,
         timeLimit,
       );
-      const stored = found?.page;
-      if (typeof stored === "object" && stored !== null && Object.hasOwn(stored, "blueprint")) {
-        await loadBlueprintEngine();
-      }
+      if (found !== undefined) await readyPage(found);
       return found;
     } catch (error) {
       log({
@@ -8747,9 +8801,9 @@ export function publicPages(options: PublicPageOptions): {
     }
     const found = await readPage(site, address);
     if (found === "unavailable") throw new Refusal(503, "unavailable");
-    const checked = found === undefined ? undefined : validateSitePage(found.page);
-    const page = checked?.ok === true && checked.value.id === pageId ? checked.value : undefined;
-    const block = page === undefined ? undefined : pageForm(page);
+    const checked = passedPart("page", found?.page);
+    const page = checked?.id === pageId ? checked : undefined;
+    const block = page === undefined ? undefined : formOfPage(page);
     if (found === undefined || page === undefined || block === undefined) {
       return notFoundPage(look);
     }
@@ -8907,13 +8961,11 @@ export function publicPages(options: PublicPageOptions): {
     const lookPart = { colors: look.colors, fonts: look.fonts };
     if (input.part !== "page") {
       const empty = { blocks: [] };
-      const checked = validateSiteHeaderFooter({
-        header: empty,
-        footer: empty,
-        [input.part]: { blocks: [], blueprint },
-      });
-      if (!checked.ok) return "refused";
-      const drawn = checked.value[input.part].blueprint;
+      const draft = { header: empty, footer: empty, [input.part]: { blocks: [], blueprint } };
+      await letIn("header_footer", draft, undefined);
+      const checked = passedPart("header_footer", draft);
+      if (checked === undefined) return "refused";
+      const drawn = checked[input.part].blueprint;
       const own = Object.freeze({
         ...look,
         headerFooter: {
@@ -8935,37 +8987,40 @@ export function publicPages(options: PublicPageOptions): {
         origin,
       };
     }
-    const page = validateSitePage({
+    const draft = {
       id: PREVIEW_ID,
       // Never shown: only its widgets are taken from the page.
       title: "1",
       address: "/preview",
       blocks: [],
       blueprint,
-    });
-    if (!page.ok) return "refused";
+    };
+    await letIn("page", draft, undefined);
+    const page = passedPart("page", draft);
+    if (page === undefined) return "refused";
     const globals: Record<string, unknown> = {};
     for (const one of input.globals) {
-      const checked = validateGlobalBlock(one);
-      if (checked.ok) globals[checked.value.id] = checked.value;
+      await letIn("global", one, undefined);
+      const global = passedPart("global", one);
+      if (global !== undefined) globals[global.id] = one;
     }
     const publicRecords: string[] = [];
-    for (const id of [...recordsNamed([page.value, globals])].slice(0, MAX_PREVIEW_RECORDS)) {
+    for (const id of [...recordsNamed([page, globals])].slice(0, MAX_PREVIEW_RECORDS)) {
       if ((await entryOf(site, id)) !== undefined) publicRecords.push(id);
     }
     const found: PublicSitePage = {
-      page: page.value,
+      page: draft,
       globals,
       pageAddresses: stored.pageAddresses ?? {},
       publicRecords,
     };
-    const images = await pageImages(site, page.value, found);
-    const media = await pageMedia(site, page.value, found);
+    const images = await pageImages(site, page, found);
+    const media = await pageMedia(site, page, found);
     if (images === "unavailable" || media === "unavailable") return undefined;
-    const collections = await pageCollections(site, page.value, found, look);
+    const collections = await pageCollections(site, page, found, look);
     const reply = sitePage(
       look,
-      page.value,
+      page,
       found,
       images,
       media,
@@ -9337,30 +9392,24 @@ export function publicPages(options: PublicPageOptions): {
           }
           const found = await readPage(site, address);
           if (found === "unavailable") throw new Refusal(503, "unavailable");
-          const checked = found === undefined ? undefined : validateSitePage(found.page);
-          if (
-            found !== undefined &&
-            checked?.ok === true &&
-            checked.value.id === pageId &&
-            checked.value.blueprint !== undefined
-          ) {
+          const checked = passedPart("page", found?.page);
+          if (found !== undefined && checked?.id === pageId && checked.blueprint !== undefined) {
             // Its background pictures only as the page itself may show them now.
-            const images = await pageImages(site, checked.value, found);
-            const media = await pageMedia(site, checked.value, found);
+            const images = await pageImages(site, checked, found);
+            const media = await pageMedia(site, checked, found);
             if (images === "unavailable" || media === "unavailable") {
               throw new Refusal(503, "unavailable");
             }
             const records = new Set(found.publicRecords);
             reply.type("text/css; charset=utf-8");
-            return blueprintEngine().blueprintPageCss(checked.value.blueprint.elements, {
+            return blueprintEngine().blueprintPageCss(checked.blueprint.elements, {
               href: (l) => hrefOf(l, records, found.pageAddresses),
               images,
               media,
               records,
             });
           }
-          const layoutOf =
-            checked?.ok === true && checked.value.id === pageId ? checked.value.layout : undefined;
+          const layoutOf = checked?.id === pageId ? checked.layout : undefined;
           if (layoutOf === undefined) throw new Refusal(404, "not_found");
           reply.type("text/css; charset=utf-8");
           return pageStyles(layoutOf, siteLook(stored, logoServed(stored), now())).css;
@@ -10987,16 +11036,16 @@ export function publicPages(options: PublicPageOptions): {
       const found = await readPage(site, address);
       if (found === "unavailable") return undefined;
       if (found !== undefined) {
-        const page = validateSitePage(found.page);
+        const page = passedPart("page", found.page);
         // A stored page core refuses is never drawn as it is.
-        if (page.ok && page.value.address === address) {
-          const images = await pageImages(site, page.value, found);
+        if (page?.address === address) {
+          const images = await pageImages(site, page, found);
           if (images === "unavailable") return undefined;
-          const media = await pageMedia(site, page.value, found);
+          const media = await pageMedia(site, page, found);
           if (media === "unavailable") return undefined;
           const collections = await pageCollections(
             site,
-            page.value,
+            page,
             found,
             look,
             // Its records maps' filters and page (S-494): from the address asked for.
@@ -11005,12 +11054,12 @@ export function publicPages(options: PublicPageOptions): {
             ),
           );
           const form =
-            forms !== undefined && pageForm(page.value) !== undefined
-              ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
+            forms !== undefined && formOfPage(page) !== undefined
+              ? { token: seal.seal(site.siteId, page.id, formClock()) }
               : undefined;
           return sitePage(
             look,
-            page.value,
+            page,
             found,
             images,
             media,
