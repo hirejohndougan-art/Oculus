@@ -38,6 +38,12 @@ export interface FormatReport {
     readonly bytes: number;
     readonly waiting: Readonly<Record<string, number>>;
   };
+  /** Technical details read (S-591); absent from an older server. */
+  readonly technical?: {
+    readonly read: number;
+    readonly waiting: number;
+    readonly incomplete: number;
+  };
 }
 
 const RISK_KEYS: Readonly<Record<Risk, string>> = {
@@ -142,6 +148,9 @@ export function PreservationFormats() {
             later: (r.copies.waiting.unreadable ?? 0) + (r.copies.waiting.no_room ?? 0),
           })}
         </p>
+      )}
+      {r.technical === undefined ? null : (
+        <p className={styles.muted}>{t("preservation.formats.technical", { ...r.technical })}</p>
       )}
       {r.formats.length === 0 ? (
         <p>{t("preservation.formats.empty")}</p>

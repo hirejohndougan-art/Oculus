@@ -1235,3 +1235,15 @@ export {
   type SiteWaiting,
   type StoredNotificationEvent,
 } from "./notifications.js";
+// Stored files' technical metadata (S-591, D-771; migration 0781).
+export {
+  contentsToDescribe,
+  dropGoneTechnicalMetadata,
+  noteUndescribedContent,
+  readTechnicalMetadata,
+  saveTechnicalMetadata,
+  technicalSummary,
+  type ContentToDescribe,
+  type SavedTechnicalMetadata,
+  type TechnicalSummary,
+} from "./technical-metadata.js";

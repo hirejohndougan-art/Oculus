@@ -6539,3 +6539,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Keyed by PRONOM identifier, else media type** (`format_risk_marks`, 0780), with a reason, who and when. Oculus's starting list and its reasons live in core (`format-registry.ts`); its classes are the identifier's own, so the two can't disagree.
 - **Read over, not into.** `file_formats.risk` stays as identified, and every reader (the report, the file's panel, the preservation copies' queue) asks for `COUNTED_RISK`. A change counts at once for every file, and taking a mark away brings Oculus's class back without identifying anything again.
 - **A file that wasn't identified has no format to mark.**
+
+## D-771 — Technical metadata: Oculus's own readers first, an operator's programs laid over them (S-591; 2026-12-23, chat L11; builds on D-113, D-543)
+
+- **One structured result a content** (`file_technical_metadata`, 0781): image, document, recording, what is written in the file (EXIF, IPTC, XMP), and what couldn't be read, by code. It goes with the content's last file: people's words and places are in it.
+- **Built-in readers always; exiftool, ffprobe and Ghostscript only when their full path is set** (`OCULUS_EXIFTOOL`, `OCULUS_FFPROBE`, `OCULUS_GHOSTSCRIPT`), as separate programs by D-113's rules, reading the stored copy from a read-only descriptor: no copy, no path, no name. ffprobe is kept to plain containers and that one file.
+- **A row says which readers were tried,** so files are read again only when the server gains one.
+- The recording reader moved from the admin to core, so a browser and the server read a recording the same way.

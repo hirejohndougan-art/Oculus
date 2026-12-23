@@ -489,6 +489,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   file_format_waits: ["INSERT", "UPDATE", "DELETE"],
   // The organization's own risk marks on formats (S-590, 0780).
   format_risk_marks: ["INSERT", "UPDATE", "DELETE"],
+  // Technical metadata (S-591, 0781): a result per content, read again and
+  // dropped with its content's last file; copies that couldn't be read.
+  file_technical_metadata: ["INSERT", "UPDATE", "DELETE"],
+  file_technical_waits: ["INSERT", "UPDATE", "DELETE"],
   // Scheduled fixity checks (T-144b2, D-544): each content's last check
   // (its guard refuses removal and a key change), every failure (insert-only)
   // and a large copy's check in progress (dropped when it ends).

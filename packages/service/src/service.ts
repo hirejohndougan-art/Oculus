@@ -8013,6 +8013,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "fixityReport",
         "fileHistory",
         "fileHistoryPremis",
+        "fileTechnicalMetadata",
       ],
     ),
     // Putting a damaged copy back from the other copy (S-542, D-623).

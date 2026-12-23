@@ -108,7 +108,9 @@
  * for whoever may list the asset's files; its preservation copy (T-144b4,
  * D-546), a baseline TIFF, downloaded with `GET
  * /api/records/:id/files/:fileId/preservation-copy` (`404
- * no_preservation_copy` when it has none), under the same virus-scan rule.
+ * no_preservation_copy` when it has none), under the same virus-scan rule;
+ * and its technical metadata (S-591, D-771), `GET
+ * /api/records/:id/files/:fileId/technical` (`{ technical }`, null until read).
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -2580,6 +2582,23 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           if (fixed !== undefined) throw fixed;
         }
         return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // One file's technical metadata (S-591, D-771), or null when not read yet.
+      method: "GET",
+      path: "/api/records/:id/files/:fileId/technical",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.fileTechnicalMetadata(
+          context,
+          recordId(request),
+          request.params.fileId ?? "",
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+        }
+        return answer(result, reply, (value) => ({ technical: value }));
       }),
     },
     {

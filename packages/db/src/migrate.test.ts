@@ -116,6 +116,8 @@ const ALL_TABLES = [
   "file_scans",
   "file_store_binding",
   "file_store_epochs",
+  "file_technical_metadata",
+  "file_technical_waits",
   "file_text_events",
   "file_text_requests",
   "file_text_wanted",
