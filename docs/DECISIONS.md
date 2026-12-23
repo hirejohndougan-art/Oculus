@@ -6434,3 +6434,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-723 — Bags hold a site's shared records, read as their home shows them, and a collection's finding aid (S-539; 2026-12-23, chat L6; builds on D-547)
+
+- **Shared records:** a site's public bag also lists what the site shows of others (showings, accepted shares, their scans). Each is read again when written, through the public pages' own reads, so one no longer shared is left out; its files and history come from its home organization, and `shared-from.json` names it. A full bag still holds the organization's own records only.
+- **Finding aid:** EAD 2002 as `ead.xml` on the top unit only; a full bag's is what the person who asked may export. One that can't be made leaves `ead.json` with the reason and never fails the bag.

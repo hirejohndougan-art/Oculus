@@ -341,12 +341,28 @@ export async function bagListed(q: Queryable, bag: Bag): Promise<boolean> {
   return (rows[0]?.n ?? 0) > 0;
 }
 
+/** The records a site shows whose home is another site (S-539): its organization's own, or shared. */
+const shownFromElsewhere = (bag: Bag) => sql`
+  SELECT r.organization_id, r.id, r.site_id, r.created_at
+  FROM public.record_site_showings w
+  JOIN public.records r ON r.organization_id = w.organization_id AND r.id = w.record_id
+  WHERE w.organization_id = ${bag.organizationId}::uuid AND w.site_id = ${bag.siteId}::uuid
+  UNION
+  SELECT r.organization_id, r.id, r.site_id, r.created_at
+  FROM public.record_shares sh
+  JOIN public.records r ON r.organization_id = sh.organization_id AND r.id = sh.record_id
+  WHERE sh.target_organization_id = ${bag.organizationId}::uuid
+    AND sh.target_site_id = ${bag.siteId}::uuid AND sh.state = 'accepted'`;
+
 /**
  * Makes the bag's work list: the records it may hold, in order (a
  * collection's top first, each record before what is filed under it, a
  * record's digital assets after it). Candidates only: the builder reads
  * each one again (a public bag through the public reader, which leaves out
- * anything not public on the site). Returns how many, or `"too_many"`
+ * anything not public on the site). A public site's list also names what
+ * the site shows of others (S-539): records of the organization's other
+ * sites shown there, records shared into it from any site and accepted
+ * there, and the digital assets of both. Returns how many, or `"too_many"`
  * (more than `MAX_BAG_RECORDS`; nothing is listed) or `"none"`.
  */
 export async function listBagRecords(
@@ -359,7 +375,14 @@ export async function listBagRecords(
     candidates =
       bag.contents === "public"
         ? sql`SELECT r.id, 0 AS depth, r.created_at FROM public.records r
-              WHERE r.organization_id = ${o}::uuid AND r.site_id = ${bag.siteId}::uuid`
+              WHERE r.organization_id = ${o}::uuid AND r.site_id = ${bag.siteId}::uuid
+              UNION ALL
+              SELECT i.id, 1, i.created_at FROM (${shownFromElsewhere(bag)}) AS i
+              UNION ALL
+              SELECT a.id, 2, a.created_at FROM (${shownFromElsewhere(bag)}) AS i
+              JOIN public.records a
+                ON a.organization_id = i.organization_id AND a.represents_id = i.id
+              WHERE a.kind = 'digital_asset' AND a.site_id = i.site_id`
         : sql`SELECT r.id, 0 AS depth, r.created_at FROM public.records r
               WHERE r.organization_id = ${o}::uuid`;
   } else {

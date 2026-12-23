@@ -22,6 +22,15 @@ Deleting a file from a record doesn't remove it from disk at once. **Clean up re
 - **Backups.** A full backup lists a checksum for each file. A restore checks every file against that list, and every original against its own name, before it changes anything. A damaged backup is refused.
 - **Uploads.** Each upload is stored under its own checksum.
 
+## Bags for an offsite copy or another preservation system
+
+A bag is one file holding records, their files and their preservation history in the BagIt format. System managers make them:
+
+- **Settings, then Bags:** everything the public sees on one site, or, while full bags are on, every record and file. A site's bag also holds the records it shows from your other sites and those other organizations have shared into it, with their scans; `shared-from.json` beside each shared one names the site and organization it belongs to.
+- **A record's own page, under "Make a bag":** that record and its files. On an archival unit you can also choose the unit with everything filed under it; its finding aid (EAD 2002) goes in as `ead.xml`, the public one in a public bag and the staff one in a full bag. If the finding aid can't be made, the bag is made without it and `ead.json` says why.
+
+The background job makes the bag within a few minutes. Download it from Settings, then Bags, within 14 days.
+
 ## What is not built yet
 
 Oculus does not yet re-read every stored file on a schedule and compare it with its checksum ("fixity checking"), identify formats or report formats at risk. Those are planned (roadmap T-144; a research report and eight questions for the project's owner are in `docs/reports/2026-12-08-digital-preservation.md`). Until then:

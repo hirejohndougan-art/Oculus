@@ -307,6 +307,8 @@ describe("a public bag of a collection", () => {
         `data/${asset}/premis.xml`,
         `data/${asset}/record.jsonld`,
         `data/${unit}/dc.xml`,
+        // The collection's finding aid (S-539).
+        `data/${unit}/ead.xml`,
         `data/${unit}/record.jsonld`,
       ].sort(),
     );

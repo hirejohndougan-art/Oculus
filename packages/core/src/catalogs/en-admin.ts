@@ -3768,6 +3768,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.bags.what.record":
     "{scope, select, collection {A collection and what is filed under it} other {One record}} ({contents, select, full {full} other {public}}), {record}",
   "preservation.bags.make": "Make the bag",
+  // "Make a bag" on a record's screen (S-539).
+  "preservation.bags.record.lead":
+    "One file holding this record, its files and their preservation history in the BagIt format, for an offsite copy or for another preservation system. A public bag holds only what is published on this site.",
+  "preservation.bags.record.unit_lead":
+    "One file holding this unit, or this unit with everything filed under it and its finding aid (EAD), in the BagIt format, for an offsite copy or for another preservation system. A public bag holds only what is published on this site.",
+  "preservation.bags.record.choice":
+    "{scope, select, collection {This unit and everything filed under it} other {This record and its files}}, {contents, select, full {with every field and file (a full bag, staff data included)} other {as the public sees it}}",
+  "preservation.bags.record.asked":
+    "Asked for. The background job makes the bag within a few minutes; download it from the Bags settings.",
+  "preservation.bags.record.nothing_to_choose":
+    "This site has no public address on this server yet, and full bags are turned off, so there is nothing to make a bag of.",
+  "preservation.bags.record.see_all": "Bags asked for, and the full bags setting",
   "preservation.bags.nothing_to_choose":
     "No site has a public address on this server yet, and full bags are turned off, so there is nothing to make a bag of.",
   "preservation.bags.one_at_a_time":
