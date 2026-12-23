@@ -100,7 +100,7 @@ export function batchLimitsFor(servingMode: string | undefined): BatchLimits {
 }
 
 /** A call's time budget: the first record always runs; later ones only before the deadline. */
-function budgetOf(limits: BatchLimits): () => boolean {
+export function budgetOf(limits: BatchLimits): () => boolean {
   const deadline = Date.now() + limits.budgetMs;
   let started = false;
   return () => {
@@ -412,7 +412,7 @@ async function applyOne(
  * proposes that draft instead (`proposeRecordChange`). A record the person
  * can't see answers `not_in_set`, never more.
  */
-async function savedOrProposed(
+export async function savedOrProposed(
   service: RecordService,
   context: ServiceContext,
   id: RecordId,
@@ -543,7 +543,7 @@ export async function undoBatchEdit(
   return { ok: true, value: Object.freeze({ results: Object.freeze(results) }) };
 }
 
-async function undoOne(
+export async function undoOne(
   service: RecordService,
   context: ServiceContext,
   step: BatchUndoStep,

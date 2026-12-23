@@ -232,6 +232,7 @@ import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { InventoryOperations } from "./inventories.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
+import type { SpreadsheetImportOperations } from "./spreadsheet-imports.js";
 import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
@@ -1083,6 +1084,7 @@ export interface RecordService
     RecordSetOperations,
     InventoryOperations,
     WizardDraftOperations,
+    SpreadsheetImportOperations,
     WorkStageOperations,
     PhotoTagOperations,
     AssessmentOperations,
@@ -7635,6 +7637,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<WizardDraftOperations>(
       async () => (await import("./wizard-drafts.js")).wizardDraftOperations(run),
       ["listWizardDrafts", "readWizardDraft", "saveWizardDraft", "deleteWizardDraft"],
+    ),
+    // Spreadsheet import's saved columns and its updates (T-116, D-646).
+    ...onDemand<SpreadsheetImportOperations>(
+      async () => (await import("./spreadsheet-imports.js")).spreadsheetImportOperations(run),
+      [
+        "listSheetMappings",
+        "saveSheetMapping",
+        "deleteSheetMapping",
+        "listSheetUpdates",
+        "readSheetUpdate",
+        "noteSheetUpdate",
+        "noteSheetUndone",
+      ],
     ),
     // Volunteers and their hours (T-142e, D-338).
     ...onDemand<VolunteerOperations>(

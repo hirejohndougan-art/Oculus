@@ -31,17 +31,55 @@
  * uses what was found: a term or place already used in that field, or the
  * one record a link's title, ID number or record ID names.
  *
+ * **ID numbers, files, boxes** (T-116). A new record's own ID number (and
+ * the ones its fields show) is saved with it; a number a record here has is
+ * refused in the check. `files` in a row's answer are the file names it
+ * gives: the screen sends those files to the record afterwards, as a batch
+ * upload does. With box or folder columns, `&place=<location ID>` says where
+ * the boxes are and `&movedOn=YYYY-MM-DD` the day; the check says which
+ * boxes would be made (`boxes`), a row whose box can't be used is refused,
+ * and after the save the new records are placed in one go.
+ *
+ * **Saved columns** (D-646): `GET /api/spreadsheet-imports/mappings`, `PUT`
+ * and `DELETE …/mappings/:id` (`{ name, templateKey, mapping,
+ * expectedVersion }`; `?version=N`), the working site's.
+ *
+ * **Updating records already here** (spreadsheet-update.ts):
+ * `POST …/updates/plan`, `POST …/updates`, `GET …/updates` and
+ * `POST …/updates/:id/undo`.
+ *
  * Nothing is evaluated: a cell is only ever text (core's parser). Counted in
  * the session's `import` bucket; at most two run at once in a process.
  */
 import { createHash } from "node:crypto";
-import type { RecordService, ServiceContext } from "@oculus/service";
-import type { SheetMatch } from "@oculus/core/spreadsheet-import";
-import { isTemplateKey, issue, type ArchivalLevel, type Issue } from "@oculus/core";
+import type { RecordService, ServiceContext, ServiceRefusal } from "@oculus/service";
+import type {
+  SheetMatch,
+  SheetTable,
+  SpreadsheetImportPlan,
+} from "@oculus/core/spreadsheet-import";
+import {
+  identifierKey,
+  isTemplateKey,
+  issue,
+  type ArchivalLevel,
+  type FieldTemplate,
+  type Issue,
+} from "@oculus/core";
 import { Refusal } from "./errors.js";
+import { batchLimitsFor } from "./record-batch.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import { queryText, recentSignIn, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+import {
+  objectBody,
+  onlyKeys,
+  queryNumber,
+  queryText,
+  recentSignIn,
+  refused,
+  type ApiLogRecord,
+  type Handler,
+} from "./staff-api.js";
 
 interface Shared {
   readonly service: RecordService;
@@ -51,6 +89,8 @@ interface Shared {
     unsafe: boolean,
     handler: Handler,
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
+  /** How Oculus is served (S-424): how many records one update call takes. */
+  readonly servingMode?: string | undefined;
 }
 
 /** The largest upload, in bytes (a CSV of 5,000,000 characters, some of them multi-byte). */
@@ -103,6 +143,15 @@ async function body(
   }
 }
 
+/** The kind of record the rows are, from the query. */
+function kindOf(request: OculusRequest): "object" | "event" | "archival_unit" {
+  const kind = queryText(request, "kind");
+  if (kind !== "object" && kind !== "event" && kind !== "archival_unit") {
+    throw new Refusal(400, "bad_query");
+  }
+  return kind;
+}
+
 function mappingOf(request: OculusRequest): Record<string, string> | undefined {
   const text = queryText(request, "mapping");
   if (text === undefined) return undefined;
@@ -126,8 +175,101 @@ function mappingOf(request: OculusRequest): Record<string, string> | undefined {
   return mapping;
 }
 
+/** Names matched per call to the service, at most (`MAX_SHEET_MATCH_TEXTS`). */
+const LOOKUPS_PER_CALL = 1000;
+
+interface Lookup {
+  readonly ok: true;
+  readonly found: ReadonlyMap<string, SheetMatch>;
+}
+type Refused = Extract<Awaited<ReturnType<RecordService["sheetMatches"]>>, { ok: false }>;
+
+/** The records on the site that have these ID numbers (or are these record IDs), by `identifierKey`. */
+export async function recordsNumbered(
+  service: RecordService,
+  context: ServiceContext,
+  numbers: readonly string[],
+  recordKinds?: readonly string[],
+): Promise<Lookup | Refused> {
+  const { sheetMatchKey } = await import("@oculus/core/spreadsheet-import");
+  const byKey = new Map(numbers.map((n) => [identifierKey(n), n]));
+  byKey.delete("");
+  const texts = [...byKey.values()];
+  const found = new Map<string, SheetMatch>();
+  for (let i = 0; i < texts.length; i += LOOKUPS_PER_CALL) {
+    const some = texts.slice(i, i + LOOKUPS_PER_CALL);
+    const got = await service.sheetMatches(context, [
+      {
+        field: "number",
+        kind: "record_link",
+        numbersOnly: true,
+        texts: some,
+        ...(recordKinds === undefined ? {} : { recordKinds }),
+      },
+    ]);
+    if (!got.ok) return got;
+    const entries = new Map((got.value.number ?? []).map((e) => [e.key, e]));
+    for (const text of some) {
+      const entry = entries.get(sheetMatchKey(text));
+      if (entry === undefined) continue;
+      found.set(
+        identifierKey(text),
+        entry.ambiguous === true ? { ambiguous: true } : { value: entry.value ?? {} },
+      );
+    }
+  }
+  return { ok: true, found };
+}
+
+/** What the names in term, place and record-link columns match on the site. */
+export async function namesMatched(
+  service: RecordService,
+  context: ServiceContext,
+  table: SheetTable,
+  template: FieldTemplate,
+  mapping: Readonly<Record<string, string>>,
+): Promise<
+  { readonly ok: true; readonly matches: Record<string, ReadonlyMap<string, SheetMatch>> } | Refused
+> {
+  const { sheetMatchNeeds } = await import("@oculus/core/spreadsheet-import");
+  const matches = Object.create(null) as Record<string, ReadonlyMap<string, SheetMatch>>;
+  const needs = sheetMatchNeeds(table, template, mapping);
+  if (needs.length === 0) return { ok: true, matches };
+  const found = await service.sheetMatches(context, needs);
+  if (!found.ok) return found;
+  for (const [field, entries] of Object.entries(found.value)) {
+    matches[field] = new Map(
+      entries.map((e): [string, SheetMatch] => [
+        e.key,
+        e.ambiguous === true ? { ambiguous: true } : { value: e.value ?? {} },
+      ]),
+    );
+  }
+  return { ok: true, matches };
+}
+
+/** The place and day for box and folder columns, from the query. */
+export function placingOf(request: OculusRequest): {
+  readonly placeId?: string;
+  readonly movedOn?: string;
+} {
+  const placeId = queryText(request, "place");
+  const movedOn = queryText(request, "movedOn");
+  return {
+    ...(placeId === undefined ? {} : { placeId }),
+    ...(movedOn === undefined ? {} : { movedOn }),
+  };
+}
+
+/** What a check says of the boxes: the ones it would make, or that a place and a day are needed first. */
+export interface BoxesPlanned {
+  readonly placeNeeded: boolean;
+  readonly made: readonly string[];
+}
+
 export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
+  const limits = batchLimitsFor(shared.servingMode);
   let running = 0;
   async function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
     if (running >= SHEET_IMPORTS_AT_ONCE) throw new Refusal(503, "busy");
@@ -146,10 +288,98 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     return read.ok ? { template: read.value.template } : { reply: refused(read, reply, log) };
   }
 
+  /** The uploaded file as a table, or a reply. */
+  async function tableOf(request: OculusRequest, reply: OculusReply) {
+    const read = await body(request);
+    const issues = "issues" in read ? read.issues : undefined;
+    if ("text" in read) {
+      const { parseCsv } = await import("@oculus/core/spreadsheet-import");
+      const table = parseCsv(read.text);
+      if (table.ok) return { table: table.value, sha256: read.sha256 };
+      reply.status(422);
+      return { reply: { error: "invalid", issues: table.issues } };
+    }
+    reply.status(422);
+    return { reply: { error: "invalid", issues } };
+  }
+
+  /** What an update's plan and save both start from: the file, the template, the kind and the columns. */
+  async function updateRequest(
+    request: OculusRequest,
+    reply: OculusReply,
+    context: ServiceContext,
+  ) {
+    const got = await templateOf(request, reply, context);
+    if ("reply" in got) return { reply: got.reply };
+    const kind = kindOf(request);
+    const asked = mappingOf(request);
+    const read = await tableOf(request, reply);
+    if ("reply" in read) return { reply: read.reply };
+    const { suggestSheetMapping } = await import("@oculus/core/spreadsheet-import");
+    return {
+      input: {
+        table: read.table,
+        template: got.template,
+        kind,
+        mapping: asked ?? suggestSheetMapping(read.table.header, got.template, "update"),
+        suggested: asked === undefined,
+        placing: placingOf(request),
+      },
+    };
+  }
+
   /** When this file was saved as drafts on the working site before, or null (also when that can't be told). */
   async function alreadySaved(context: ServiceContext, sha256: string) {
     const seen = await service.spreadsheetFileSaved(context, sha256);
     return seen.ok ? seen.value : null;
+  }
+
+  /**
+   * The rows' boxes and folders checked where they would go: a row whose
+   * box can't be used is refused, in the check rather than after its record
+   * is made. Without a place or a day yet, the check only says one is needed.
+   */
+  async function planBoxes(
+    context: ServiceContext,
+    plan: SpreadsheetImportPlan,
+    { placeId, movedOn }: ReturnType<typeof placingOf>,
+  ): Promise<{ plan: SpreadsheetImportPlan; boxes?: BoxesPlanned } | ServiceRefusal> {
+    const boxed = plan.rows.filter((r) => r.container !== undefined).slice(0, MAX_ROWS_SAVED);
+    if (boxed.length === 0) return { plan };
+    if (placeId === undefined || movedOn === undefined) {
+      return { plan, boxes: { placeNeeded: true, made: [] } };
+    }
+    const checked = await service.placeFromSheet(context, {
+      placeId,
+      movedOn,
+      apply: false,
+      items: boxed.map((r) => ({ recordId: null, text: r.container })),
+    });
+    if (!checked.ok) return checked;
+    const problems = new Map(
+      checked.value.items.flatMap((item, i) =>
+        item.outcome === "unplaced"
+          ? [[boxed[i]?.row, `${boxed[i]?.container ?? ""}: ${item.message}.`] as const]
+          : [],
+      ),
+    );
+    const boxes = { placeNeeded: false, made: checked.value.made };
+    if (problems.size === 0) return { plan, boxes };
+    const rows = plan.rows.map((r) => {
+      const problem = problems.get(r.row);
+      return problem === undefined
+        ? r
+        : { row: r.row, status: "refused" as const, title: r.title, problems: [problem] };
+    });
+    return {
+      plan: {
+        ...plan,
+        rows,
+        wouldCreate: plan.wouldCreate - problems.size,
+        refused: plan.refused + problems.size,
+      },
+      boxes,
+    };
   }
 
   /** The file read and checked, or a reply. */
@@ -157,62 +387,66 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     const got = await templateOf(request, reply, context);
     if ("reply" in got) return { reply: got.reply };
     const { template } = got;
-    const kind = queryText(request, "kind");
-    if (kind !== "object" && kind !== "event" && kind !== "archival_unit") {
-      throw new Refusal(400, "bad_query");
-    }
+    const kind = kindOf(request);
     const level = queryText(request, "level");
     const type = queryText(request, "type");
     if (type !== undefined && !isTemplateKey(type)) throw new Refusal(400, "bad_query");
     const asked = mappingOf(request);
-    const read = await body(request);
-    if ("issues" in read) {
-      reply.status(422);
-      return { reply: { error: "invalid", issues: read.issues } };
-    }
+    const read = await tableOf(request, reply);
+    if ("reply" in read) return { reply: read.reply };
+    const { table } = read;
     const sheet = await import("@oculus/core/spreadsheet-import");
-    const table = sheet.parseCsv(read.text);
-    if (!table.ok) {
-      reply.status(422);
-      return { reply: { error: "invalid", issues: table.issues } };
-    }
-    const mapping = asked ?? sheet.suggestSheetMapping(table.value.header, template);
+    const mapping = asked ?? sheet.suggestSheetMapping(table.header, template);
     // Names in term, place and record-link columns, looked up on the site first.
-    const needs = sheet.sheetMatchNeeds(table.value, template, mapping);
-    const matches: Record<string, ReadonlyMap<string, SheetMatch>> = Object.create(null) as Record<
-      string,
-      ReadonlyMap<string, SheetMatch>
-    >;
-    if (needs.length > 0) {
-      const found = await service.sheetMatches(context, needs);
-      if (!found.ok) return { reply: refused(found, reply, log) };
-      for (const [field, entries] of Object.entries(found.value)) {
-        matches[field] = new Map(
-          entries.map((e): [string, SheetMatch] => [
-            e.key,
-            e.ambiguous === true ? { ambiguous: true } : { value: e.value ?? {} },
-          ]),
-        );
-      }
-    }
-    const planned = sheet.planSpreadsheetImport(table.value, {
+    const named = await namesMatched(service, context, table, template, mapping);
+    if (!named.ok) return { reply: refused(named, reply, log) };
+    const types = await service.listIdentifierTypes(context);
+    if (!types.ok) return { reply: refused(types, reply, log) };
+    const options = {
       organizationId: template.organizationId,
       template,
       kind,
       ...(type === undefined ? {} : { recordTypeKey: type }),
       ...(level === undefined ? {} : { level: level as ArchivalLevel }),
       mapping,
-      matches,
-    });
+      matches: named.matches,
+      numberTypes: types.value.map((t) => t.type),
+    } as const;
+    let planned = sheet.planSpreadsheetImport(table, options);
+    // Numbers a record here already has: its row is refused, never made twice.
+    const numbers = planned.ok
+      ? planned.value.rows.flatMap((r) => (r.numbers ?? []).map((n) => n.value))
+      : [];
+    if (numbers.length > 0) {
+      const held = await recordsNumbered(service, context, numbers);
+      if (!held.ok) return { reply: refused(held, reply, log) };
+      if (held.found.size > 0) {
+        const numbersInUse = new Map(
+          [...held.found].map(([key, m]): [string, string] => [
+            key,
+            "value" in m && typeof m.value.label === "string" ? m.value.label : "more than one",
+          ]),
+        );
+        planned = sheet.planSpreadsheetImport(table, { ...options, numbersInUse });
+      }
+    }
     if (!planned.ok) {
       reply.status(422);
-      return { reply: { error: "invalid", issues: planned.issues } };
+      // With the columns, so the person can say what each fills.
+      return {
+        reply: { error: "invalid", issues: planned.issues, header: table.header, mapping },
+      };
     }
+    const placing = placingOf(request);
+    const boxed = await planBoxes(context, planned.value, placing);
+    if ("ok" in boxed) return { reply: refused(boxed, reply, log) };
     return {
-      header: table.value.header,
+      header: table.header,
       mapping,
       suggested: asked === undefined,
-      plan: planned.value,
+      plan: boxed.plan,
+      boxes: boxed.boxes,
+      placing,
       templateKey: template.key,
       kind,
       type,
@@ -250,9 +484,14 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
             skippedColumns: p.skippedColumns,
             formulaLike: p.formulaLike.slice(0, 200),
             truncated: p.truncated,
-            rows: p.rows
-              .slice(0, MAX_ROWS_LISTED)
-              .map((r) => ({ row: r.row, status: r.status, title: r.title, problems: r.problems })),
+            rows: p.rows.slice(0, MAX_ROWS_LISTED).map((r) => ({
+              row: r.row,
+              status: r.status,
+              title: r.title,
+              problems: r.problems,
+              ...(r.files === undefined ? {} : { files: r.files }),
+            })),
+            ...(planned.boxes === undefined ? {} : { boxes: planned.boxes }),
             alreadySaved: await alreadySaved(context, planned.sha256),
           };
         }),
@@ -281,6 +520,19 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
             reply.status(413);
             return { error: "too_many_rows", max: MAX_ROWS_SAVED, wouldCreate: p.wouldCreate };
           }
+          if (planned.boxes?.placeNeeded === true) {
+            reply.status(422);
+            return {
+              error: "invalid",
+              issues: [
+                issue(
+                  ["place"],
+                  "place_required",
+                  "Choose the place the boxes are in and the day, or skip the box and folder columns.",
+                ),
+              ],
+            };
+          }
           // The same file saved here before: only when the person says it is meant.
           const before = await service.spreadsheetFileSaved(context, planned.sha256);
           if (!before.ok) return refused(before, reply, log);
@@ -292,36 +544,51 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
             row: number;
             recordId?: string;
             problems?: readonly string[];
+            files?: readonly string[];
           }[] = [];
+          const boxed: { at: number; recordId: string; text: string }[] = [];
           for (const row of p.rows) {
             if (row.record === undefined) continue;
             const r = row.record;
             // The service makes the ID and the times; everything else is the plan's, checked again.
-            const result = await service.createRecord(context, {
-              kind: r.kind,
-              title: r.title,
-              templateKey: r.templateKey,
-              ...(r.recordTypeKey === undefined ? {} : { recordTypeKey: r.recordTypeKey }),
-              ...(r.kind === "archival_unit" ? { level: r.level } : {}),
-              fields: r.fields,
-            });
+            const result = await service.createRecord(
+              context,
+              {
+                kind: r.kind,
+                title: r.title,
+                templateKey: r.templateKey,
+                ...(r.recordTypeKey === undefined ? {} : { recordTypeKey: r.recordTypeKey }),
+                ...(r.kind === "archival_unit" ? { level: r.level } : {}),
+                fields: r.fields,
+              },
+              row.numbers === undefined
+                ? {}
+                : {
+                    identifiers: {
+                      current: row.numbers.map((n, i) => ({ ...n, primary: i === 0 })),
+                      former: [],
+                    },
+                  },
+            );
             if (result.ok) {
               const recordId = result.value.record.id;
+              const problems: string[] = [];
               // Its own position on a map (S-493b), set on the new draft.
               if (row.position !== undefined) {
                 const placed = await service.setRecordPosition(context, recordId, {
                   position: row.position,
                 });
-                if (!placed.ok) {
-                  saved.push({
-                    row: row.row,
-                    recordId,
-                    problems: placed.issues.map((i) => i.message),
-                  });
-                  continue;
-                }
+                if (!placed.ok) problems.push(...placed.issues.map((i) => i.message));
               }
-              saved.push({ row: row.row, recordId });
+              if (row.container !== undefined) {
+                boxed.push({ at: saved.length, recordId, text: row.container });
+              }
+              saved.push({
+                row: row.row,
+                recordId,
+                ...(problems.length === 0 ? {} : { problems }),
+                ...(row.files === undefined ? {} : { files: row.files }),
+              });
               continue;
             }
             // Nobody may make records here: the plain refusal, nothing saved.
@@ -332,6 +599,26 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
             saved.push({ row: row.row, problems });
             // Nobody may make records here: the rest would say the same.
             if (result.issues.some((i) => i.code === "not_permitted")) break;
+          }
+          if (boxed.length > 0) {
+            // All of them in one save of the storage; the drafts stand whatever it answers.
+            const placed = await service.placeFromSheet(context, {
+              ...planned.placing,
+              apply: true,
+              items: boxed.map(({ recordId, text }) => ({ recordId, text })),
+            });
+            boxed.forEach(({ at, text }, i) => {
+              const item = placed.ok ? placed.value.items[i] : undefined;
+              const why = placed.ok
+                ? item?.outcome === "unplaced"
+                  ? item.message
+                  : undefined
+                : (placed.issues[0]?.message ?? "");
+              const row = saved[at];
+              if (why === undefined || row === undefined) return;
+              const said = `It was saved, but not put in ${text}: ${why}`;
+              saved[at] = { ...row, problems: [...(row.problems ?? []), said] };
+            });
           }
           const created = saved.filter((s) => s.recordId !== undefined).length;
           if (created > 0) {
@@ -347,5 +634,129 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
         }),
       ),
     },
+    {
+      method: "GET",
+      path: "/api/spreadsheet-imports/mappings",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listSheetMappings(context);
+        return result.ok ? { mappings: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/spreadsheet-imports/mappings/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["name", "templateKey", "mapping", "expectedVersion"], reply);
+        if (extra) return extra;
+        const result = await service.saveSheetMapping(context, request.params.id ?? "", body);
+        if (!result.ok) return refused(result, reply, log);
+        if (result.value.version === 1) reply.status(201);
+        return { mapping: result.value };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/spreadsheet-imports/mappings/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const version = queryNumber(request, "version", 2 ** 31 - 2);
+        const result = await service.deleteSheetMapping(context, request.params.id ?? "", version);
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        reply.status(204);
+        return undefined;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/spreadsheet-imports/updates",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listSheetUpdates(context);
+        return result.ok ? { updates: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/spreadsheet-imports/updates/plan",
+      upload: { maxBytes: MAX_SHEET_BYTES },
+      handler: signedIn("write", true, (request, reply, { context }) =>
+        oneAtATime(async () => {
+          const got = await updateRequest(request, reply, context);
+          if ("reply" in got) return got.reply;
+          const after = queryNumber(request, "after", 1_000_000) ?? 0;
+          const { planUpdate } = await import("./spreadsheet-update.js");
+          const planned = await planUpdate(service, context, got.input, after, limits);
+          if (planned.ok) return planned.value;
+          if (planned.issues.every((i) => i.path[0] === "mapping")) {
+            const { table, mapping } = got.input;
+            reply.status(422);
+            return { error: "invalid", issues: planned.issues, header: table.header, mapping };
+          }
+          return refused(planned, reply, log);
+        }),
+      ),
+    },
+    {
+      method: "POST",
+      path: "/api/spreadsheet-imports/updates",
+      upload: { maxBytes: MAX_SHEET_BYTES },
+      handler: signedIn("write", true, (request, reply, { session, context }) =>
+        oneAtATime(async () => {
+          recentSignIn(session);
+          const { applyUpdate, readRowVersions } = await import("./spreadsheet-update.js");
+          const rows = readRowVersions(queryText(request, "rows"), limits.perCall);
+          const run = queryText(request, "run");
+          if (rows === undefined || run === undefined) throw new Refusal(400, "bad_query");
+          const got = await updateRequest(request, reply, context);
+          if ("reply" in got) return got.reply;
+          const fileName = sheetFileName(queryText(request, "file"));
+          const done = await applyUpdate(
+            service,
+            context,
+            got.input,
+            { rows, run, fileName },
+            limits,
+          );
+          return done.ok ? done.value : refused(done, reply, log);
+        }),
+      ),
+    },
+    {
+      method: "POST",
+      path: "/api/spreadsheet-imports/updates/:id/undo",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        recentSignIn(session);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["movedOn", "after", "confirmPublic"], reply);
+        if (extra) return extra;
+        const { undoUpdate } = await import("./spreadsheet-update.js");
+        const done = await undoUpdate(service, context, request.params.id ?? "", body, limits);
+        if (!done.ok) {
+          missing(done);
+          return refused(done, reply, log);
+        }
+        return done.value;
+      }),
+    },
   ];
+}
+
+/** Saved columns or an update that isn't there (or isn't the person's): 404. */
+function missing(result: ServiceRefusal): void {
+  if (result.issues.some((i) => i.code === "unknown_mapping" || i.code === "unknown_update")) {
+    throw new Refusal(404, "not_found");
+  }
+}
+
+/** The spreadsheet's name as the change log says it: one short line, no folders. */
+function sheetFileName(text: string | undefined): string {
+  const name = (text ?? "")
+    .split(/[\\/]/)
+    .pop()
+    ?.replace(/[\p{Cc}\s]+/gu, " ")
+    .trim()
+    .slice(0, 200);
+  return name === undefined || name === "" ? "spreadsheet" : name;
 }

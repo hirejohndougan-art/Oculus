@@ -310,6 +310,18 @@ export type {
   StoredStageSet,
 } from "./work-stages.js";
 export {
+  MAX_KEPT_SHEET_UPDATES,
+  MAX_SHEET_MAPPINGS,
+  addSheetUpdateSteps,
+  deleteSheetMapping,
+  listSheetMappings,
+  listSheetUpdates,
+  readSheetUpdate,
+  saveSheetMapping,
+  setSheetUpdateSteps,
+} from "./spreadsheet-imports.js";
+export type { StoredSheetMapping, StoredSheetUpdate } from "./spreadsheet-imports.js";
+export {
   MAX_LISTED_WIZARD_DRAFTS,
   countOwnWizardDrafts,
   deleteWizardDraft,

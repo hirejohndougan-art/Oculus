@@ -162,7 +162,7 @@ export const ES: MessageCatalog = Object.freeze({
   "language.menu": "Idioma",
   "sheet.heading": "Importar una hoja de cálculo",
   "sheet.intro":
-    "Un archivo CSV o un libro de Excel (.xlsx, su primera hoja) con una fila por registro se convierte aquí en borradores nuevos. Revíselo primero: no se guarda nada hasta que elija Guardar como borradores, y ningún registro existente cambia. Las celdas solo se leen como texto; de una fórmula se toma el último valor mostrado, sin volver a calcularla.",
+    "Un archivo CSV o un libro de Excel (.xlsx, su primera hoja) con una fila por registro se convierte aquí en borradores nuevos o actualiza los registros que ya están aquí. Revíselo primero: no se guarda nada hasta que elija guardar. Las celdas solo se leen como texto; de una fórmula se toma el último valor mostrado, sin volver a calcularla.",
   "sheet.no_template": "Todavía no hay plantilla para objetos, eventos o unidades de archivo.",
   "sheet.template": "Plantilla",
   "sheet.kind": "Cada fila crea un",

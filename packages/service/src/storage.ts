@@ -54,6 +54,7 @@ import {
   issue,
   moveHistory,
   newLocationId,
+  newRecordId,
   overdueReturns,
   presetDublinCoreMapping,
   reindexLocations,
@@ -66,11 +67,15 @@ import {
   type Access,
   type ContainerProfile,
   type ExtentFound,
+  type ContainerLinkPlan,
+  type LinkTarget,
   type LocationId,
+  type LocationIndex,
   type MoveLog,
   type OrganizationId,
   type RecordId,
   type RolePermission,
+  type UnplacedReason,
   type SiteId,
   type StorageLevels,
   type StorageLocation,
@@ -92,7 +97,8 @@ import {
   type StoredStorage,
 } from "@oculus/db";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
-import { hasOnly, own, type Runner } from "./admin.js";
+import { hasOnly, own } from "./admin.js";
+import type { SiteRunner } from "./authorities.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 // The words of an exhibit label (T-166, D-498), read from a record's own fields by key: pure, so what a label says can be tested without drawing a PDF. (Kept here, not in a file of its own, to stay within the start-up module budget.)
@@ -192,6 +198,39 @@ export interface ContainerLinkReply {
     readonly reason: string;
   }[];
 }
+
+/** The most records one `placeFromSheet` places. */
+export const MAX_SHEET_PLACED = 500;
+
+/** What placing a spreadsheet's records in their boxes did, or would do (T-116). */
+export interface SheetPlacing {
+  /** The boxes and folders made (or to make), by path. */
+  readonly made: readonly string[];
+  /** One for each item, in order. */
+  readonly items: readonly SheetPlaced[];
+}
+
+/** One item: where it goes, and where it is now when it was placed before. */
+export type SheetPlaced =
+  | {
+      readonly outcome: "placed" | "same";
+      readonly locationId: LocationId;
+      readonly label: string;
+      readonly from: { readonly locationId: LocationId; readonly label: string } | null;
+    }
+  | { readonly outcome: "unplaced"; readonly message: string };
+
+/** Why a record can't go where its row says, in plain words. */
+const UNPLACED: Readonly<Record<UnplacedReason | "before_last_move", string>> = Object.freeze({
+  unreadable: "its box or folder can't be read",
+  ambiguous: "more than one box or folder there has that name",
+  already_placed: "it has a place already",
+  too_deep: "there is no storage level left below that place for it",
+  name_taken: "another place there already has that name",
+  too_many: "the spreadsheet names too many new boxes and folders at once",
+  away: "it is away (on loan, on show …): move it on its own",
+  before_last_move: "it moved after that day: give a later day",
+});
 
 /** What is in a container (or any location): "what's in this box?" (T-133a). */
 export interface ContainerContents {
@@ -362,6 +401,18 @@ export interface StorageOperations {
    * what it would do. Only records the person may edit are looked at.
    */
   linkContainerText(context: unknown, input: unknown): Promise<ServiceResult<ContainerLinkReply>>;
+  /**
+   * Records into the boxes and folders a spreadsheet's rows name (T-116), as
+   * `linkContainerText` reads such text: `{ placeId, movedOn, items: [{
+   * recordId, text }], apply }`, at most `MAX_SHEET_PLACED` items. `recordId`
+   * is null, in a check only, for a record not made yet; it stands for one
+   * on the working site. Boxes that aren't there are made under `placeId`.
+   * A record placed before moves there (a rehousing, with its event); one
+   * already there is `same`; one that can't go is `unplaced`, with why, and
+   * the others still go. Everything is saved together. Each record needs
+   * the edit permission for its home site's whole catalog.
+   */
+  placeFromSheet(context: unknown, input: unknown): Promise<ServiceResult<SheetPlacing>>;
   recordMove(context: unknown, move: unknown): Promise<ServiceResult<StorageMove>>;
   /**
    * Many records into a container, or out of it, in one save under the
@@ -432,6 +483,37 @@ function holdsSomewhere(access: Access, permission: RolePermission): boolean {
   return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
 }
 
+/** The containers a plan makes, with their new IDs, so its labels and moves can name them. */
+function containersOf(
+  plan: ContainerLinkPlan,
+  index: LocationIndex,
+  placeId: LocationId,
+  organizationId: OrganizationId,
+): {
+  readonly made: readonly StorageLocation[];
+  readonly idOf: (target: LinkTarget) => LocationId;
+} {
+  const ids = new Map(plan.make.map((m) => [m.key, newLocationId()]));
+  // Every made key has an ID (the map is built from the same plan).
+  const idOf = (t: LinkTarget): LocationId =>
+    "existing" in t ? t.existing : (ids.get(t.made) ?? placeId);
+  const kind = storageLocation(index, placeId)?.kind === "display" ? "display" : "storage";
+  return {
+    idOf,
+    made: plan.make.map((m) => ({
+      id: idOf({ made: m.key }),
+      organizationId,
+      kind,
+      name: m.name,
+      level: m.level,
+      parentId: idOf(m.parent),
+      container: true,
+      containerType: m.containerType,
+      indicator: m.indicator,
+    })),
+  };
+}
+
 function expectedOf(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
@@ -474,7 +556,7 @@ const DUPLICATE_BARCODE = (): Refusal =>
     "Another container has this barcode. Each barcode finds one container.",
   );
 
-export function storageOperations(run: Runner): StorageOperations {
+export function storageOperations(run: SiteRunner): StorageOperations {
   async function accessOf(
     tx: Queryable,
     who: { organizationId: OrganizationId; actor: string },
@@ -1621,22 +1703,7 @@ export function storageOperations(run: Runner): StorageOperations {
         if (!index.ok) return UNREADABLE();
         const plan = planContainerLinks(index.value, log.log, placeId, items);
         if (plan === undefined) return UNKNOWN_LOCATION();
-        // New containers get their IDs now, so the plan's labels and moves can name them.
-        const ids = new Map(plan.make.map((m) => [m.key, newLocationId()]));
-        const idOf = (t: { existing: LocationId } | { made: string }): LocationId =>
-          // Every made key has an ID (the map is built from the same plan).
-          "existing" in t ? t.existing : (ids.get(t.made) ?? placeId);
-        const made: StorageLocation[] = plan.make.map((m) => ({
-          id: idOf({ made: m.key }),
-          organizationId: who.organizationId,
-          kind: storageLocation(index.value, placeId)?.kind === "display" ? "display" : "storage",
-          name: m.name,
-          level: m.level,
-          parentId: idOf(m.parent),
-          container: true,
-          containerType: m.containerType,
-          indicator: m.indicator,
-        }));
+        const { made, idOf } = containersOf(plan, index.value, placeId, who.organizationId);
         const locations = [...stored.locations.map((l) => l.definition), ...made];
         const after = indexLocations(
           levelsOf(who.organizationId, stored),
@@ -1708,6 +1775,170 @@ export function storageOperations(run: Runner): StorageOperations {
           if (!saved.ok) return UNKNOWN_RECORD();
         }
         return { ok: true, value: Object.freeze(reply) };
+      });
+    },
+
+    placeFromSheet(context, input) {
+      return run("placeFromSheet", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        const bad = refusal(
+          ["placing"],
+          "invalid_request",
+          `Placing is { placeId, movedOn, items: [{ recordId, text }], apply }, at most ${String(MAX_SHEET_PLACED)} items.`,
+        );
+        if (!hasOnly(input, ["placeId", "movedOn", "items", "apply"])) return bad;
+        const placeId = own(input, "placeId");
+        const movedOn = own(input, "movedOn");
+        const list = own(input, "items");
+        const apply = own(input, "apply");
+        if (typeof apply !== "boolean" || !Array.isArray(list) || list.length > MAX_SHEET_PLACED) {
+          return bad;
+        }
+        if (!isIsoDay(movedOn)) {
+          return refusal(["movedOn"], "invalid_date", "movedOn must be a day written YYYY-MM-DD.");
+        }
+        const items: { recordId: RecordId; text: string }[] = [];
+        const refusedAt = new Map<number, string>();
+        const seen = new Set<string>();
+        for (const [i, item] of (list as unknown[]).entries()) {
+          if (!hasOnly(item, ["recordId", "text"])) return bad;
+          const text = own(item, "text");
+          const given = own(item, "recordId");
+          if (typeof text !== "string" || text.trim() === "" || text.length > 1000) return bad;
+          if (given === null) {
+            // Not made yet: only a check, and only where the person could place it.
+            if (apply) return bad;
+            if (
+              !may.access.systemManager &&
+              (who.siteId === null || !holdsForWholeCatalog(may.access, "records.edit", who.siteId))
+            ) {
+              return NOT_PERMITTED();
+            }
+            items.push({ recordId: newRecordId(), text });
+            continue;
+          }
+          const target = await onRecord(tx, who.organizationId, may.access, given, "records.edit");
+          if (!target.ok) {
+            refusedAt.set(i, target.issues[0]?.message ?? "");
+            items.push({ recordId: newRecordId(), text: "" });
+            continue;
+          }
+          if (seen.has(target.recordId)) return bad;
+          seen.add(target.recordId);
+          items.push({ recordId: target.recordId, text });
+        }
+        if (!isLocationId(placeId)) return UNKNOWN_LOCATION();
+        if (apply) await lockStorage(tx, who.organizationId);
+        const stored = await readStorage(tx, who.organizationId);
+        const log = logOf(who.organizationId, stored);
+        if (!log.ok) return log;
+        const levels = levelsOf(who.organizationId, stored);
+        const index = indexLocations(
+          levels,
+          stored.locations.map((l) => l.definition),
+          profilesOf(stored),
+        );
+        if (!index.ok) return UNREADABLE();
+        // A record that moved after the day isn't placed: its row says so,
+        // and no box is made for it.
+        const from = new Map<string, { locationId: LocationId; label: string }>();
+        items.forEach((item, i) => {
+          const where = whereabouts(log.log, item.recordId);
+          if (!where.ok || where.value === null) return;
+          from.set(item.recordId, {
+            locationId: where.value.current.id,
+            label: where.value.currentLabel,
+          });
+          if (movedOn < where.value.since) {
+            refusedAt.set(i, UNPLACED.before_last_move);
+            item.text = "";
+          }
+        });
+        const plan = planContainerLinks(index.value, log.log, placeId, items, { rehouse: true });
+        if (plan === undefined) return UNKNOWN_LOCATION();
+        const { made, idOf } = containersOf(plan, index.value, placeId, who.organizationId);
+        const after = indexLocations(
+          levels,
+          [...stored.locations.map((l) => l.definition), ...made],
+          profilesOf(stored),
+        );
+        if (!after.ok) return wholeRefusal(after.issues);
+        const label = (id: LocationId): string => locationLabel(after.value, id) ?? "";
+        const into = new Map(plan.place.map((p) => [p.recordId as string, idOf(p.into)]));
+        const why = new Map(plan.unplaced.map((u) => [u.recordId as string, u.reason]));
+        const reply = Object.freeze({
+          made: Object.freeze(made.map((m) => label(m.id))),
+          items: Object.freeze(
+            items.map(({ recordId }, i): SheetPlaced => {
+              const refused = refusedAt.get(i);
+              if (refused !== undefined) return { outcome: "unplaced", message: refused };
+              const to = into.get(recordId);
+              const now = from.get(recordId) ?? null;
+              if (to !== undefined) {
+                return { outcome: "placed", locationId: to, label: label(to), from: now };
+              }
+              const reason = why.get(recordId);
+              return reason === undefined && now !== null
+                ? { outcome: "same", locationId: now.locationId, label: now.label, from: now }
+                : { outcome: "unplaced", message: UNPLACED[reason ?? "unreadable"] };
+            }),
+          ),
+        });
+        if (!apply) return { ok: true, value: reply };
+        const now = await storageNow(tx);
+        const moves: StorageMove[] = [];
+        for (const p of plan.place) {
+          const move = createStorageMove(
+            {
+              organizationId: who.organizationId,
+              recordId: p.recordId,
+              locationId: idOf(p.into),
+              movedOn,
+              reason: from.has(p.recordId) ? "rehousing" : "placement",
+              note: "From a spreadsheet",
+            },
+            new Date(now),
+          );
+          if (!move.ok) return { ok: false, issues: move.issues };
+          moves.push(move.value);
+        }
+        // The whole storage checked once with everything new, before anything is written.
+        const all = indexMoves(after.value, [...stored.moves, ...moves]);
+        if (!all.ok) return wholeRefusal(all.issues);
+        for (const m of made) {
+          const saved = await saveStorageLocation(tx, who.organizationId, m.id, m, may.userId, 0);
+          if (!saved.ok) return CONFLICT();
+        }
+        for (const move of moves) {
+          const saved = await insertStorageMove(
+            tx,
+            who.organizationId,
+            move.id,
+            move,
+            may.userId,
+            move.recordedAt,
+          );
+          if (!saved.ok) return UNKNOWN_RECORD();
+        }
+        const rehoused = moves.filter((m) => m.reason === "rehousing");
+        if (rehoused.length > 0) {
+          // A rehousing adds a "rehoused" event (T-159b2, D-331), in this transaction.
+          const { addAutomaticEvents } = await import("./collection-events.js");
+          await addAutomaticEvents(
+            tx,
+            who.organizationId,
+            may.userId,
+            rehoused.map((m) => ({
+              recordId: m.recordId,
+              type: "rehoused" as const,
+              on: m.movedOn,
+              outcome: `Rehoused in ${label(m.locationId)}`,
+            })),
+          );
+        }
+        return { ok: true, value: reply };
       });
     },
 
