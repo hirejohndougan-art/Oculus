@@ -57,7 +57,7 @@ export const OFFSITE_PASS_MS = 10_000;
 /** On a server that stays up. */
 export const OFFSITE_PASS_ALWAYS_ON_MS = 5_000;
 /** The longest a copy may run past the pass's time in a cron run. */
-const OVERRUN_MS = 20_000;
+export const OFFSITE_OVERRUN_MS = 20_000;
 /** The longest one copy may take on a server that stays up. */
 const ALWAYS_ON_COPY_MS = 15 * 60_000;
 const BATCH = 100;
@@ -234,6 +234,8 @@ export interface OffsitePassOptions {
   readonly bagDir: () => string | undefined;
   readonly signal?: AbortSignal;
   readonly budgetMs?: number;
+  /** The longest one copy may take (by default the pass's time and `OFFSITE_OVERRUN_MS` in a cron run). */
+  readonly maxCopyMs?: number;
   readonly report?: (problem: {
     readonly source: "check";
     readonly place: string;
@@ -283,7 +285,9 @@ export async function copyOffsite(options: OffsitePassOptions): Promise<OffsiteP
   const now = options.now ?? Date.now;
   const budget = Math.max(0, options.budgetMs ?? OFFSITE_PASS_MS);
   const deadline = now() + budget;
-  const maxCopyMs = options.budgetMs === undefined ? budget + OVERRUN_MS : ALWAYS_ON_COPY_MS;
+  const maxCopyMs =
+    options.maxCopyMs ??
+    (options.budgetMs === undefined ? budget + OFFSITE_OVERRUN_MS : ALWAYS_ON_COPY_MS);
   const stopped = (): boolean => options.signal?.aborted === true;
   const overTime = (): boolean => stopped() || now() >= deadline;
   const timeLeft = (): number => Math.max(1, deadline - now());

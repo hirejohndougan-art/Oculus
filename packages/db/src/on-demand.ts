@@ -549,8 +549,7 @@ export type {
 } from "./file-formats.js";
 // Scheduled fixity checks (T-144b2, D-544): the background pass and the Fixity report.
 export {
-  FIXITY_CYCLE_DAYS,
-  FIXITY_DUE_DAYS,
+  FIXITY_SPARE_DAYS,
   FIXITY_RETRY_DAYS,
   FIXITY_SWEEP_MS,
   MAX_FIXITY_BATCH,
@@ -1335,3 +1334,13 @@ export {
   setNormalizationRule,
   type NormalizationRule,
 } from "./preservation-copies.js";
+export {
+  DEFAULT_FIXITY_DAYS,
+  MAX_FIXITY_DAYS,
+  MIN_FIXITY_DAYS,
+  isPace,
+  paced,
+  readPreservationSchedule,
+  writePreservationSchedule,
+} from "./preservation-schedule.js";
+export type { Pace, PreservationSchedule } from "./preservation-schedule.js";

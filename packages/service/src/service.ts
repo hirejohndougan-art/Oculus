@@ -271,6 +271,7 @@ import type { BagOperations } from "./bags.js";
 import type { ArchivematicaOperations } from "./archivematica.js";
 import type { OffsiteOperations } from "./offsite.js";
 import type { StorageHealthOperations } from "./storage-health.js";
+import type { PreservationScheduleOperations } from "./preservation-schedule.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -1155,6 +1156,7 @@ export interface RecordService
     ArchivematicaOperations,
     OffsiteOperations,
     StorageHealthOperations,
+    PreservationScheduleOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -8195,6 +8197,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<StorageHealthOperations>(
       async () => (await import("./storage-health.js")).storageHealthOperations(db, run),
       ["storageHealth", "storageHealthFiles"],
+    ),
+    // The preservation settings page's schedule (S-597, D-784).
+    ...onDemand<PreservationScheduleOperations>(
+      async () => (await import("./preservation-schedule.js")).preservationScheduleOperations(run),
+      ["preservationSchedule", "savePreservationSchedule"],
     ),
     // A public site's languages (T-139a4b, D-611): its settings screen only.
     ...onDemand<SiteLanguageOperations>(

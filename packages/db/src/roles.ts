@@ -559,6 +559,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   offsite_state: ["INSERT", "UPDATE"],
   offsite_copies: ["INSERT", "UPDATE"],
   offsite_events: ["INSERT"],
+  // How often and how hard stored files are looked after (S-597, D-784).
+  preservation_schedule: ["INSERT", "UPDATE"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on

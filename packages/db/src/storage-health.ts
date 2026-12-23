@@ -15,7 +15,8 @@
 import { isOrganizationId, type OrganizationId } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { COUNTED_RISK } from "./file-formats.js";
-import { FIXITY_CYCLE_DAYS, FIXITY_DUE_DAYS } from "./file-fixity.js";
+import { FIXITY_SPARE_DAYS } from "./file-fixity.js";
+import { FIXITY_DAYS } from "./preservation-schedule.js";
 import { sql, type Sql } from "./sql.js";
 
 /** The lists behind the counts. */
@@ -49,7 +50,7 @@ function facts(organizationId: OrganizationId, second: boolean): Sql {
            CASE WHEN x.checked_at > d.stored_at THEN x.checked_at END AS here_checked_at,
            greatest(x.last_ok_at, nullif(d.stored_at, '-infinity')) AS here_ok_at,
            NOT d.failing AND d.due_at < clock_timestamp()
-             - make_interval(days => ${FIXITY_CYCLE_DAYS - FIXITY_DUE_DAYS}) AS overdue,
+             - make_interval(days => ${FIXITY_SPARE_DAYS}) AS overdue,
            ${
              second
                ? sql`CASE WHEN y.checked_at > d.stored_at OR y.outcome IN ('mismatch', 'unreadable')
@@ -109,6 +110,8 @@ export interface StorageHealth {
   readonly copies: readonly [number, number, number, number];
   /** When a copy was last checked here, or null. */
   readonly lastCheckedAt: string | null;
+  /** Within how many days every file is checked again (S-597). */
+  readonly cycleDays: number;
 }
 
 export async function storageHealth(
@@ -122,13 +125,18 @@ export async function storageHealth(
     sql`coalesce(sum(h.byte_size) FILTER (WHERE ${WHICH[list]}), 0)::text`,
   ]);
   const array = columns.reduce((all, next) => sql`${all}, ${next}`);
-  const rows = await q.rows<{ numbers: string[]; copies: string[]; last: string | null }>(sql`
+  const rows = await q.rows<{
+    numbers: string[];
+    copies: string[];
+    last: string | null;
+    cycle_days: number;
+  }>(sql`
     SELECT ARRAY[${array}] AS numbers,
            ARRAY[count(*) FILTER (WHERE ${COPIES} = 0)::text,
                  count(*) FILTER (WHERE ${COPIES} = 1)::text,
                  count(*) FILTER (WHERE ${COPIES} = 2)::text,
                  count(*) FILTER (WHERE ${COPIES} = 3)::text] AS copies,
-           ${AT(sql`max(h.here_checked_at)`)} AS last
+           ${AT(sql`max(h.here_checked_at)`)} AS last, ${FIXITY_DAYS} AS cycle_days
     FROM (${facts(organizationId, second)}) h`);
   const row = rows[0];
   const at = (i: number): number => Number(row?.numbers[i] ?? 0);
@@ -143,6 +151,7 @@ export async function storageHealth(
     counts: Object.freeze(counts),
     copies: Object.freeze([copies(0), copies(1), copies(2), copies(3)] as const),
     lastCheckedAt: row?.last ?? null,
+    cycleDays: row?.cycle_days ?? 0,
   });
 }
 

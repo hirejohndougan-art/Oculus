@@ -376,6 +376,8 @@ export const SECOND_COPY_EVERY_MS = 300_000;
 export const COPY_EVERY_MS = 300_000;
 /** How long that server's pass may spend: it shares its event loop with visitors. */
 const COPY_PASS_ALWAYS_ON_MS = 5_000;
+/** The same in a cron run (preservation-copies.ts's own usual time). */
+const COPY_PASS_CRON_MS = 10_000;
 /** How often a server that stays up builds bags (T-144b5): as cron does. */
 export const BAG_EVERY_MS = 300_000;
 /** How long that server's pass may spend. */
@@ -1315,6 +1317,19 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
         })()
       : undefined;
+  // The pace a system manager chose for files still to do and for copies
+  // elsewhere (S-597, D-784), read by each pass as it starts: nothing given
+  // is the pass's own usual time in a cron run.
+  const paceOf = async (
+    which: "backfillPace" | "copyPace",
+    cronMs: number,
+    alwaysOnMs: number,
+  ): Promise<{ readonly budgetMs?: number }> => {
+    const { paced, readPreservationSchedule } = await import("@oculus/db/on-demand");
+    const pace = (await readPreservationSchedule(options.db))[which];
+    if (cronRun && pace === "normal") return {};
+    return { budgetMs: paced(cronRun ? cronMs : alwaysOnMs, pace) };
+  };
   // Format identification (T-144b1, D-543): the stored contents with no
   // format yet, a batch at a time for a bounded time, in the background job
   // only. A server on a port looks every five minutes; the cron run does
@@ -1328,22 +1343,23 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const pass = (): void => {
             if (running !== undefined || stop.signal.aborted) return;
             running = (async () => {
-              const { identifyWaitingFormats } = await import("./format-pass.js");
+              const { identifyWaitingFormats, FORMAT_PASS_MS } = await import("./format-pass.js");
               await identifyWaitingFormats({
                 db: options.db,
                 store: files,
                 env,
                 signal: stop.signal,
-                ...(cronRun ? {} : { budgetMs: FORMAT_PASS_ALWAYS_ON_MS }),
+                ...(await paceOf("backfillPace", FORMAT_PASS_MS, FORMAT_PASS_ALWAYS_ON_MS)),
               });
               // Then what is in them (S-591, D-771), now their formats are known.
-              const { describeWaitingContents } = await import("./technical-pass.js");
+              const { describeWaitingContents, TECHNICAL_PASS_MS } =
+                await import("./technical-pass.js");
               await describeWaitingContents({
                 db: options.db,
                 store: files,
                 env,
                 signal: stop.signal,
-                ...(cronRun ? {} : { budgetMs: FORMAT_PASS_ALWAYS_ON_MS }),
+                ...(await paceOf("backfillPace", TECHNICAL_PASS_MS, FORMAT_PASS_ALWAYS_ON_MS)),
               });
             })()
               .catch((error: unknown) => {
@@ -1445,21 +1461,33 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const pass = (): void => {
             if (running !== undefined || stop.signal.aborted) return;
             running = (async () => {
-              const { copyToSecondLocation, SECOND_COPY_PASS_ALWAYS_ON_MS } =
-                await import("./second-copy-pass.js");
+              const {
+                copyToSecondLocation,
+                CRON_COPY_OVERRUN_MS,
+                SECOND_COPY_PASS_ALWAYS_ON_MS,
+                SECOND_COPY_PASS_MS,
+              } = await import("./second-copy-pass.js");
               // The folder is bound to its install as the server starts, after
               // this pass is set off: it waits for that (20 s at most).
               for (let i = 0; i < 80 && files.boundTo() === undefined; i++) {
                 if (stop.signal.aborted) return;
                 await new Promise((resolve) => setTimeout(resolve, 250));
               }
+              const time = await paceOf(
+                "copyPace",
+                SECOND_COPY_PASS_MS,
+                SECOND_COPY_PASS_ALWAYS_ON_MS,
+              );
               await copyToSecondLocation({
                 db: options.db,
                 store: files,
                 env,
                 installId: files.boundTo(),
                 signal: stop.signal,
-                ...(cronRun ? {} : { budgetMs: SECOND_COPY_PASS_ALWAYS_ON_MS }),
+                ...time,
+                ...(cronRun && time.budgetMs !== undefined
+                  ? { maxCopyMs: time.budgetMs + CRON_COPY_OVERRUN_MS }
+                  : {}),
                 report: (problem) => {
                   problems.report(problem);
                 },
@@ -1507,7 +1535,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 tools: conversionTools(env),
                 env,
                 finishStarted: cronRun,
-                ...(cronRun ? {} : { budgetMs: COPY_PASS_ALWAYS_ON_MS }),
+                ...(await paceOf("backfillPace", COPY_PASS_CRON_MS, COPY_PASS_ALWAYS_ON_MS)),
               });
             })()
               .catch((error: unknown) => {
@@ -1711,12 +1739,18 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             running = (async () => {
               const { offsiteOrganizations } = await import("@oculus/db/on-demand");
               if ((await offsiteOrganizations(options.db)).length === 0) return;
-              const { copyOffsite, OFFSITE_PASS_ALWAYS_ON_MS } = await import("./offsite-pass.js");
+              const {
+                copyOffsite,
+                OFFSITE_OVERRUN_MS,
+                OFFSITE_PASS_ALWAYS_ON_MS,
+                OFFSITE_PASS_MS,
+              } = await import("./offsite-pass.js");
               // The files folder is bound to its install as the server starts (20 s at most).
               for (let i = 0; i < 80 && files.boundTo() === undefined; i++) {
                 if (stop.signal.aborted) return;
                 await new Promise((resolve) => setTimeout(resolve, 250));
               }
+              const time = await paceOf("copyPace", OFFSITE_PASS_MS, OFFSITE_PASS_ALWAYS_ON_MS);
               await copyOffsite({
                 db: options.db,
                 store: files,
@@ -1725,7 +1759,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 installId: files.boundTo(),
                 bagDir: bagFolder,
                 signal: stop.signal,
-                ...(cronRun ? {} : { budgetMs: OFFSITE_PASS_ALWAYS_ON_MS }),
+                ...time,
+                ...(cronRun && time.budgetMs !== undefined
+                  ? { maxCopyMs: time.budgetMs + OFFSITE_OVERRUN_MS }
+                  : {}),
                 report: (problem) => {
                   problems.report(problem);
                 },
@@ -1867,6 +1904,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // Two-way Archivematica (T-144b6, D-548): its keys sealed with the
       // same keyring; the operator's hosts and transfer folder.
       archivematica: { keyring: keys, env },
+      // The cron lines this server needs, and when each last ran (S-597, D-784).
+      preservationJobs: async () =>
+        (await import("./preservation-jobs.js")).preservationJobs({
+          db: options.db,
+          env,
+          oneRequest: options.servingMode === "one-request",
+          gitStatusFile,
+        }),
       // Off-site copies (S-594, D-781): their secret sealed with the same keyring.
       offsite: { keyring: keys, env },
       // Scheduled backups (T-130): the folder and connection from the settings;

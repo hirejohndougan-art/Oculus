@@ -16,9 +16,9 @@
  * **When a content is due.** The SHA-256 made at upload is its first check
  * (M-002), and so is each later attach of the same bytes (the store hashes
  * the copy it finds). A content whose last check (or attach) is older than
- * `FIXITY_DUE_DAYS` is due, the oldest first, so the pass, limited in time,
- * reaches every content before `FIXITY_CYCLE_DAYS` (John's answer 4: 90
- * days); past that it is overdue. A content whose last check failed is
+ * the cycle less a week is due, the oldest first, so the pass, limited in
+ * time, reaches every content before the cycle ends (90 days, John's answer
+ * 4, unless a system manager saved another; S-597); past that it is overdue. A content whose last check failed is
  * checked again after `FIXITY_RETRY_DAYS`, so a copy put back from a backup
  * is seen right again, and each failure is kept (John's answer 3). A check
  * in progress is finished first.
@@ -47,12 +47,15 @@
  */
 import { isOrganizationId, type OrganizationId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
+import { FIXITY_DAYS } from "./preservation-schedule.js";
 import { sql, type Sql } from "./sql.js";
 
-/** A full pass over every content within this many days (John's answer 4). */
-export const FIXITY_CYCLE_DAYS = 90;
-/** A content is due this many days after its last check: a week to spare. */
-export const FIXITY_DUE_DAYS = 83;
+/**
+ * A content is due this many days before the cycle ends: a week to spare.
+ * The cycle is a system manager's setting (S-597; John's answer 4: 90 days
+ * unless one is saved).
+ */
+export const FIXITY_SPARE_DAYS = 7;
 /** A content whose last check failed is checked again after this many days. */
 export const FIXITY_RETRY_DAYS = 7;
 /** The most contents one call hands out. */
@@ -72,9 +75,9 @@ export type FixityFailure = Exclude<FixityOutcome, "ok">;
 type Timeable = Queryable & Partial<Pick<Database, "transaction">>;
 
 const STAMP = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
-const DUE = sql`make_interval(days => ${FIXITY_DUE_DAYS})`;
+const DUE = sql`make_interval(days => ${FIXITY_DAYS} - ${FIXITY_SPARE_DAYS})`;
 const RETRY = sql`make_interval(days => ${FIXITY_RETRY_DAYS})`;
-const CYCLE = sql`make_interval(days => ${FIXITY_CYCLE_DAYS})`;
+const CYCLE = sql`make_interval(days => ${FIXITY_DAYS})`;
 
 /** The holders `FIXITY_CONTENTS` adds to the view (api/stored-content-kinds.test.ts checks every holder is read). */
 export const FIXITY_HOLDERS_BESIDE_VIEW: readonly string[] = Object.freeze(["preservation_copies"]);
@@ -354,8 +357,8 @@ async function sweepFirst(
 /**
  * The contents still held that are due, at most `limit`: checks in progress
  * first, then the others by when they fell due, the oldest first: a failing
- * content a week after its last check, any other `FIXITY_DUE_DAYS` after it
- * was last known right.
+ * content a week after its last check, any other a week before the cycle ends
+ * after it was last known right.
  */
 export async function contentsDueForFixity(
   db: Timeable,
@@ -534,10 +537,9 @@ export async function overdueFixityCount(
   options: FixityQueryOptions = {},
 ): Promise<number> {
   const at = asOfSql(options.asOf);
-  // Due `FIXITY_DUE_DAYS` after it was last known right, so overdue the
-  // rest of the cycle after that. The second location's copies too, when it
+  // Due a week before the cycle ends, so overdue a week after that. The second location's copies too, when it
   // is checked (T-144b7).
-  const late = sql`${at} - make_interval(days => ${FIXITY_CYCLE_DAYS - FIXITY_DUE_DAYS})`;
+  const late = sql`${at} - make_interval(days => ${FIXITY_SPARE_DAYS})`;
   const locations = options.second === true ? ["primary", "second"] : ["primary"];
   const rows = await timed(db, options.timeoutMs, (tx) =>
     tx.rows<{ n: string | number }>(sql`
@@ -968,8 +970,9 @@ export async function fixitySummary(
     overdue: string | number;
     failing: string | number;
     last: string | null;
+    cycle_days: number;
   }>(sql`
-    SELECT count(*) AS contents,
+    SELECT count(*) AS contents, ${FIXITY_DAYS} AS cycle_days,
            count(*) FILTER (WHERE coalesce(c.outcome, 'ok') = 'ok'
                               AND c.good_at >= clock_timestamp() - ${CYCLE}) AS current,
            count(*) FILTER (WHERE c.outcome IS NULL) AS never,
@@ -989,7 +992,7 @@ export async function fixitySummary(
     overdue: Number(r?.overdue ?? 0),
     failing: Number(r?.failing ?? 0),
     lastCheckedAt: r?.last ?? null,
-    cycleDays: FIXITY_CYCLE_DAYS,
+    cycleDays: Number(r?.cycle_days ?? 0),
   });
 }
 

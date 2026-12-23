@@ -369,6 +369,7 @@ export type {
   ArchivematicaSettingsView,
   TransferView,
 } from "./archivematica.js";
+export type { PreservationScheduleOperations } from "./preservation-schedule.js";
 export type {
   HealthFilesPage,
   StorageHealthOperations,

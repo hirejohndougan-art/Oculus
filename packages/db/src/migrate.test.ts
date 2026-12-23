@@ -214,6 +214,7 @@ const ALL_TABLES = [
   "preservation_copies",
   "preservation_copy_events",
   "preservation_copy_waits",
+  "preservation_schedule",
   "public_search_documents",
   "public_subject_counts",
   "public_submissions",

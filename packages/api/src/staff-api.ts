@@ -215,6 +215,7 @@
  * (T-045 adds those routes beside these, with `credentials: true` for the
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
  */
+import type { PreservationJobs } from "./preservation-jobs.js";
 import type { SecondStore } from "./second-copy-pass.js";
 import type { PathSiteSettings } from "./path-sites.js";
 import type { SyncTransport } from "./sync-transport.js";
@@ -1093,6 +1094,8 @@ export interface StaffApiOptions {
     readonly keyring?: SecretKeyring;
     readonly env?: Readonly<Record<string, string | undefined>>;
   };
+  /** The cron lines this server needs, and when each last ran (S-597, D-784). */
+  readonly preservationJobs?: () => Promise<PreservationJobs>;
   /**
    * Off-site copies (S-594, D-781): the keyring their secret is sealed
    * with, and the environment saying whether private addresses are allowed.
@@ -5132,6 +5135,45 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const extra = onlyKeys(body, ["until"], reply);
         if (extra) return extra;
         const result = await service.markFixityFailuresSeen(context, { until: body.until });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // The preservation settings page (S-597, D-784): the schedule, the cron
+    // lines and when each last ran, and where copies go. System managers only.
+    {
+      method: "GET",
+      path: "/api/system/preservation/settings",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const schedule = await service.preservationSchedule(context);
+        if (!schedule.ok) return answer(schedule, reply, () => ({}));
+        const jobs = await options.preservationJobs?.();
+        const { readOffsiteSettings, readOffsiteState } = await import("@oculus/db/on-demand");
+        const offsite = await readOffsiteSettings(options.db, context.organizationId);
+        const state = await readOffsiteState(options.db, context.organizationId);
+        return {
+          schedule: schedule.value,
+          jobs: jobs ?? null,
+          secondLocation: await secondLocationSet(options.secondLocationEnv),
+          offsite: { enabled: offsite.enabled, problem: state.problem },
+        };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/preservation/settings",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["fixityDays", "backfillPace", "copyPace", "version"], reply);
+        if (extra) return extra;
+        const result = await service.savePreservationSchedule(context, {
+          fixityDays: body.fixityDays,
+          backfillPace: body.backfillPace,
+          copyPace: body.copyPace,
+          version: body.version,
+        });
+        if (!result.ok && result.issues.some((i) => i.code === "conflict")) {
+          throw new Refusal(409, "conflict");
+        }
         return answer(result, reply, (value) => value);
       }),
     },
