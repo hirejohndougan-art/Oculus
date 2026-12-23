@@ -54,6 +54,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "index",
   "invitation",
   "loans",
+  // The signed-in person's own public profile (T-201, D-730).
+  "my-profile",
   // Settings › NAGPRA tools (T-171b3a, D-604).
   "nagpra",
   // Newspaper batches import (T-118b2, D-614; added by train-M3-20).

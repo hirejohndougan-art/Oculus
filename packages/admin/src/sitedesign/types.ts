@@ -296,7 +296,9 @@ export type CollectionBlockType =
   // A few public records at random (S-189b).
   | "random"
   // A holding institution's visiting details (S-492).
-  | "institution";
+  | "institution"
+  // The people the site names (T-201).
+  | "personnel";
 
 /** A collection block (T-085, core's site-pages.ts): settings only; drawn by the public pages. */
 export type CollectionBlock =
@@ -341,7 +343,9 @@ export type CollectionBlock =
   // Every record public on the site with a position (S-494, D-639).
   | { readonly type: "recordmap"; readonly heading?: string; readonly linkedPlaces?: true }
   // A published "Holding institution" record's visiting details (S-492).
-  | { readonly type: "institution"; readonly recordId: string; readonly heading?: string };
+  | { readonly type: "institution"; readonly recordId: string; readonly heading?: string }
+  // The site's listed people (T-201).
+  | { readonly type: "personnel"; readonly heading?: string; readonly group?: string };
 
 /** Core's limits for the collection and theme blocks (site-pages.ts). */
 export const MAX_SEARCH_LABEL = 60;

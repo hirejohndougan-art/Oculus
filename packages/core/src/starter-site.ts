@@ -149,9 +149,11 @@ export function starterSite(newId: () => string): StarterSite {
         {
           type: "text",
           paragraphs: [
-            "[The people who care for the collection: staff and volunteers, with their roles. Name only people who have agreed to be listed.]",
+            "[A sentence about the people who care for the collection. Add them under People on the site; each one you mark is listed below. List only people who have agreed to it.]",
           ],
         },
+        // Everyone the site lists, by group (T-201): marking someone adds them here.
+        { type: "personnel" },
         { type: "heading", level: 2, text: "Volunteer with us" },
         {
           type: "text",

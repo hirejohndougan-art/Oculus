@@ -297,6 +297,11 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
       return ["browse-by-decade", heading];
     case "collections":
       return ["collections-list", heading];
+    case "personnel":
+      return [
+        "people-list",
+        { ...heading, ...(text("group") === undefined ? {} : { group: text("group") }) },
+      ];
     case "form":
       return ["site-form", { kind: s.kind, ...(s.intro === undefined ? {} : { intro: s.intro }) }];
     case "logo":

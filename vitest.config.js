@@ -110,6 +110,9 @@ export default defineConfig({
       "@oculus/core/care-tasks": fileURLToPath(
         new URL("./packages/core/src/care-tasks.ts", import.meta.url),
       ),
+      "@oculus/core/personnel": fileURLToPath(
+        new URL("./packages/core/src/personnel.ts", import.meta.url),
+      ),
       "@oculus/core/emergency": fileURLToPath(
         new URL("./packages/core/src/emergency.ts", import.meta.url),
       ),

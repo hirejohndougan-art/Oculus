@@ -51,6 +51,8 @@
  *     - `collections` `{ heading? }`: the site's published top-level
  *       collections and fonds as cards, each with its picture, its
  *       description shortened and a link to it (S-370);
+ *     - `personnel` `{ heading?, group? }`: the people the site lists
+ *       (T-201), one group's or every group's, as cards;
  *   - the theme blocks (T-086a), drawn the same way:
  *     - `decades` `{ heading? }`: the site's decades as a bar of links to
  *       searches (Timeline);
@@ -240,6 +242,8 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "richtext",
   // A holding institution's contact, hours, access and holdings (S-492).
   "institution",
+  // The people the site names: archivists, volunteers, staff (T-201, D-730).
+  "personnel",
 ] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
@@ -303,6 +307,9 @@ export type PageBlock =
   | { readonly type: "recordmap"; readonly heading?: string; readonly linkedPlaces?: true }
   // A published "Holding institution" (ISDIAH) record's visiting details (S-492).
   | { readonly type: "institution"; readonly recordId: string; readonly heading?: string }
+  // The site's listed people as cards, one group's or every group's (T-201,
+  // D-730): `group` is a group's key, or its name as the site writes it.
+  | { readonly type: "personnel"; readonly heading?: string; readonly group?: string }
   // The page builder's own widgets (T-131n, D-513): builder pages only.
   | BuilderBlock;
 
@@ -323,6 +330,7 @@ export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
   "collections",
   "random",
   "institution",
+  "personnel",
 ]);
 
 /** A page block that places one of the site's global blocks (T-088f1). */
@@ -967,6 +975,26 @@ export function checkBlock(
         type: "institution",
         recordId,
         ...(heading === undefined ? {} : { heading }),
+      });
+    }
+    case "personnel": {
+      onlyKeys(value, ["type", "heading", "group"], path, issues);
+      const words = (key: "heading" | "group", what: string) =>
+        value[key] === undefined
+          ? undefined
+          : checkPlainText(value[key], MAX_HEADING, [...path, key], issues, what);
+      const heading = words("heading", "A heading");
+      const group = words("group", "A group");
+      if (
+        (value.heading !== undefined && heading === undefined) ||
+        (value.group !== undefined && group === undefined)
+      ) {
+        return undefined;
+      }
+      return Object.freeze({
+        type: "personnel",
+        ...(heading === undefined ? {} : { heading }),
+        ...(group === undefined ? {} : { group }),
       });
     }
     case "filmstrip": {

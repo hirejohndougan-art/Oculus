@@ -1678,6 +1678,48 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ),
   },
 
+  // -- The people a site names in public (T-201, D-730) ------------------------
+  {
+    name: "list_site_people",
+    description:
+      "The people a site names in public (archivists, volunteers, staff, board), its groups, and each profile with the fields that show (`profile.show`) and whether it shows at all (`listed`).",
+    input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(await service.sitePersonnel(context, str(input, "siteId"))),
+  },
+  {
+    name: "save_site_person",
+    description:
+      "Adds someone to a site's public people (profileId omitted, expectedVersion 0) or changes their profile. It gives no access. A listed person's name and group are public at once; every other field is public only when named in profile.show: turn one on only when the person asked for it.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        profileId: { type: "string" },
+        person: {
+          type: "object",
+          description:
+            "{ type (a group's key), userId? (the account it belongs to), listed?, profile }, as list_site_people shows them.",
+        },
+        expectedVersion: { type: "integer" },
+      },
+      ["siteId", "person", "expectedVersion"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId"), profileId: str(input, "profileId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.savePersonnelProfile(
+          context,
+          str(input, "siteId"),
+          typeof input.profileId === "string" ? input.profileId : null,
+          input.person,
+          { expectedVersion: input.expectedVersion },
+        ),
+      ),
+  },
+
   // -- Problems Oculus found in itself (T-107d, D-212; system managers) -------
   {
     name: "list_problems",

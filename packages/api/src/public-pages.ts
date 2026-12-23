@@ -285,6 +285,7 @@ import type { ItemMessageRequest } from "./item-message-page.js";
 import type { TranscribeRequest } from "./transcribe-page.js";
 import type { VisitorPage } from "./visitor-pages.js";
 import type { ShownBook } from "./public-books.js";
+import type { PersonPhoto, SitePeople, personnelBlockHtml } from "./public-personnel.js";
 import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
@@ -1230,8 +1231,9 @@ export function siteCss(look: Look): string {
     `.page-feature figcaption span{display:block;color:${color(c.muted)};font-size:0.9rem}`,
     `.page-items,.page-tree,.page-facets{margin:${unit(1.25)} 0}`,
     // The theme blocks (T-086a).
-    `.page-decades,.page-filmstrip,.page-departures,.page-postcard,.page-map,.page-collections,.page-institution{margin:${unit(1.25)} 0}`,
+    `.page-decades,.page-filmstrip,.page-departures,.page-postcard,.page-map,.page-collections,.page-institution,.page-people{margin:${unit(1.25)} 0}`,
     // A holding institution's details (S-492): label above value, in a column.
+    `.people-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.people-cards a,.people-cards span{display:block}.people-cards img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-bottom:${unit(0.5)}}.person-page>img{display:block;width:100%;max-width:20rem;height:auto}`,
     `.institution-details{margin:0;display:grid;gap:${unit(0.75)}}.institution-details dt{font-weight:600}.institution-details dd{margin:0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
     `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}`,
@@ -1869,6 +1871,11 @@ export interface PageCollections {
   readonly institutions?: ReadonlyMap<string, PageInstitution>;
   /** The records maps (S-494): one view for each setting of "Use linked places" the page's blocks use. */
   readonly recordMaps?: PageRecordMaps;
+  /** The site's listed people (T-201), with the module that draws them: read only when a block shows them. */
+  readonly people?: {
+    readonly data: SitePeople;
+    readonly draw: typeof personnelBlockHtml;
+  };
 }
 
 /** A page's records maps, read and laid out (S-494, D-639); drawn by the module that read them. */
@@ -2672,6 +2679,10 @@ export function sitePage(
               ...(look.language === undefined ? {} : { language: look.language }),
             });
       }
+      case "personnel":
+        return collections.people === undefined
+          ? ""
+          : collections.people.draw(block, collections.people.data);
       case "institution":
         // Shown only while the record is public on the site (D-080).
         return institutionBlockHtml(
@@ -6988,6 +6999,13 @@ export function publicPages(options: PublicPageOptions): {
     const recordMapKinds = [
       ...new Set(blocks.flatMap((b) => (b.type === "recordmap" ? [b.linkedPlaces === true] : []))),
     ];
+    // The site's people (T-201): a failure leaves them out, never the page.
+    const wantsPeople = blocks.some((b) => b.type === "personnel");
+    const people = wantsPeople ? await sitePeople(site) : undefined;
+    const withPeople =
+      people === undefined || people === "unavailable"
+        ? {}
+        : { people: { data: people.data, draw: people.module.personnelBlockHtml } };
     if (
       recordMapKinds.length === 0 &&
       institutionIds.length === 0 &&
@@ -7001,7 +7019,7 @@ export function publicPages(options: PublicPageOptions): {
       placeIds.length === 0 &&
       randomBlocks.length === 0
     ) {
-      return NO_COLLECTIONS;
+      return wantsPeople ? { ...NO_COLLECTIONS, ...withPeople } : NO_COLLECTIONS;
     }
     const featured = new Map<string, BrowseEntry>();
     const recent: HomeCard[] = [];
@@ -7074,7 +7092,7 @@ export function publicPages(options: PublicPageOptions): {
         }
       }
     }
-    if (!slots.take()) return { featured, recent, units, random };
+    if (!slots.take()) return { featured, recent, units, random, ...withPeople };
     try {
       // Each frame read as its own page reads it, with its first image the
       // public file rules serve; one without either is left out.
@@ -7183,6 +7201,7 @@ export function publicPages(options: PublicPageOptions): {
       ...(decades === undefined ? {} : { decades }),
       ...(collectionCards === undefined ? {} : { collectionCards }),
       ...(institutions.size === 0 ? {} : { institutions }),
+      ...withPeople,
       random,
     };
   };
@@ -7860,6 +7879,80 @@ export function publicPages(options: PublicPageOptions): {
     } finally {
       slots.give();
     }
+  };
+
+  /**
+   * The site's listed people (T-201, D-730) as the public reader gives them,
+   * with the photos it may serve now; "unavailable" when busy or it fails.
+   */
+  const sitePeople = async (site: PublicSite) => {
+    if (!slots.take()) return "unavailable" as const;
+    try {
+      const [module, core, onDemand] = await Promise.all([
+        import("./public-personnel.js"),
+        import("@oculus/core/personnel"),
+        import("@oculus/db/on-demand"),
+      ]);
+      const stored = await options.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        return onDemand.readPublicPersonnel(tx, site.organizationId, site.siteId);
+      });
+      const { types, people } = core.publicPeopleOf(stored);
+      const photos = new Map<string, PersonPhoto>();
+      const wanted = people.flatMap((p) => (p.photoMediaId === undefined ? [] : [p.photoMediaId]));
+      if (options.files !== undefined) {
+        for (const id of [...new Set(wanted)].slice(0, module.MAX_PERSONNEL_PHOTOS)) {
+          const image = await readPublicSiteMedia(
+            options.db,
+            site.organizationId,
+            site.siteId,
+            id,
+            timeLimit,
+          );
+          if (image === undefined || !imageServed(image)) continue;
+          photos.set(id, {
+            src: `/site/media/${id}?v=${String(image.version)}`,
+            alt: image.description,
+            width: image.width,
+            height: image.height,
+          });
+        }
+      }
+      return { module, data: { types, people, photos } };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicPeople",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+      return "unavailable" as const;
+    } finally {
+      slots.give();
+    }
+  };
+
+  /** `/profiles` or one person's page there (T-201); undefined when there is none. */
+  const profilesPage = async (
+    site: PublicSite,
+    look: Look,
+    slug: string | undefined,
+  ): Promise<PageReply | undefined | "unavailable"> => {
+    const found = await sitePeople(site);
+    if (found === "unavailable") return found;
+    const person = slug === undefined ? undefined : found.data.people.find((p) => p.slug === slug);
+    const drawn =
+      slug === undefined
+        ? found.module.peoplePageHtml(found.data, look.language)
+        : person === undefined
+          ? undefined
+          : found.module.profilePageHtml(person, found.data, look.language);
+    return drawn === undefined ? undefined : pageReply(200, layout(look, drawn));
   };
 
   /**
@@ -10916,7 +11009,16 @@ export function publicPages(options: PublicPageOptions): {
     // An old link the site redirects (T-088a, D-167): after its own pages.
     const moved = await redirectFor(site, request.url);
     if (moved === "unavailable") return undefined;
-    return moved ?? notFoundPage(look);
+    if (moved !== undefined) return moved;
+    // The site's people (T-201): after its own pages and redirects, so one of
+    // its own at `/profiles` stays what it was.
+    const profile = /^\/profiles(?:\/([a-z0-9-]{1,80}))?\/?(?:[?#]|$)/.exec(request.url ?? "");
+    if (profile !== null) {
+      const drawn = await profilesPage(site, look, profile[1]);
+      if (drawn === "unavailable") return undefined;
+      if (drawn !== undefined) return drawn;
+    }
+    return notFoundPage(look);
   }
 
   /** Counts a page drawn for a visitor by its address (S-626): how many, never who. */

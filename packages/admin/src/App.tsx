@@ -120,6 +120,7 @@ import { StatisticsLazy } from "./statistics/lazy";
 import { CollectionUsesLazy } from "./uses/lazy";
 import { CareScheduleLazy } from "./care/lazy";
 import { EmergencyPlanLazy } from "./emergency/lazy";
+import { MyProfileLazy, SitePeopleLazy } from "./sitepeople/lazy";
 import { IncidentsLazy } from "./incidents/lazy";
 import { PlanningLazy } from "./planning/lazy";
 import { RightsLazy } from "./rights/lazy";
@@ -360,6 +361,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/uses", element: <CollectionUsesLazy /> },
           // Recurring care (S-555), loaded when opened.
           { path: "sites/:siteId/care", element: <CareScheduleLazy /> },
+          // The people the site names in public (T-201), loaded when opened.
+          { path: "sites/:siteId/people", element: <SitePeopleLazy /> },
           // The emergency plan (S-627), loaded when opened.
           { path: "sites/:siteId/emergency", element: <EmergencyPlanLazy /> },
           // Damage and loss (S-628), loaded when opened.
@@ -448,6 +451,7 @@ export const ROUTES: RouteObject[] = [
           { path: "two-step", element: <TwoStep /> },
           // A person's own language in the admin (T-139a4, D-406).
           { path: "language", element: <LanguageScreen /> },
+          { path: "my-profile", element: <MyProfileLazy /> },
           // The Claude connector's "Sign in with Oculus" and the person's connections (T-128).
           { path: "connect-claude", element: <ConnectClaude /> },
           { path: "connect-claude/:requestId", element: <ConnectClaude /> },

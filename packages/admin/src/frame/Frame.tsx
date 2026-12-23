@@ -345,6 +345,12 @@ export function Frame() {
           label: t("frame.nav.statistics"),
           icon: "magnifier",
         }),
+        // Who the public site names (T-201).
+        ...link(manager, {
+          to: `${site}/people`,
+          label: t("frame.nav.site_people"),
+          icon: "address-book",
+        }),
         // And the pages volunteers typed up (T-140d2); publishers' lists too, the server says.
         ...link(manager, {
           to: `${site}/transcriptions`,
@@ -639,6 +645,7 @@ export function Frame() {
                   if (key === "two-step") void navigate("/two-step");
                   if (key === "claude-connections") void navigate("/claude-connections");
                   if (key === "language") void navigate("/language");
+                  if (key === "my-profile") void navigate("/my-profile");
                 }}
               >
                 <MenuItem id="who" className={styles.menuInfo} isDisabled textValue={person.email}>
@@ -659,6 +666,9 @@ export function Frame() {
                 ) : null}
                 <MenuItem id="claude-connections" className={styles.menuItem}>
                   {t("frame.claude_connections")}
+                </MenuItem>
+                <MenuItem id="my-profile" className={styles.menuItem}>
+                  {t("frame.my_profile")}
                 </MenuItem>
                 <MenuItem id="language" className={styles.menuItem}>
                   {t("language.menu")}

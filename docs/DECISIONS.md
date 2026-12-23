@@ -6520,3 +6520,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 - **Shared records:** a site's public bag also lists what the site shows of others (showings, accepted shares, their scans). Each is read again when written, through the public pages' own reads, so one no longer shared is left out; its files and history come from its home organization, and `shared-from.json` names it. A full bag still holds the organization's own records only.
 - **Finding aid:** EAD 2002 as `ead.xml` on the top unit only; a full bag's is what the person who asked may export. One that can't be made leaves `ead.json` with the reason and never fails the bag.
+
+## D-730 — People a site names in public: profiles apart from accounts, each field public only when turned on, worked out in the database (T-201; 2026-12-23, chat L7; builds on D-080, D-133, D-171)
+- **Apart from accounts and roles.** A profile (0740) belongs to one site and may be linked to an account, so its person can keep it, but nothing is copied from the account and no permission check reads a profile. Marking someone lists their name and group; the eight other fields start off.
+- **The rule is in the database.** `public_site_personnel` returns listed people and only the fields each `show` names, so no page, block or later caller can leak one. The address comes from the name now, so an old name leaves with its address.
+- **Pages.** `/profiles` and `/profiles/<name>` exist on every site after its own pages, so an existing page or redirect there wins; a "People" block shows everyone or one group, and the starter site's Archivists page holds it. Neither address is put in the sitemap.
+- **Limits.** A photo is one of the site's own images, which have public addresses of their own (D-171) whether or not a profile shows them.

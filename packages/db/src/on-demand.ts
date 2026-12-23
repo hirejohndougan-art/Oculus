@@ -1183,3 +1183,18 @@ export {
   readMovementSignatures,
 } from "./movement-signatures.js";
 export type { StoredMovementSignature } from "./movement-signatures.js";
+// The people a site names in public (T-201, D-730; migration 0740).
+export {
+  deletePersonnelProfile,
+  insertPersonnelEvent,
+  insertPersonnelProfile,
+  listPersonnelProfiles,
+  lockSitePersonnel,
+  orderPersonnelProfiles,
+  readPersonnelTypes,
+  readPublicPersonnel,
+  sitesWithProfileOf,
+  updatePersonnelProfile,
+  writePersonnelTypes,
+} from "./personnel.js";
+export type { PersonnelAction, StoredPersonnelProfile } from "./personnel.js";
