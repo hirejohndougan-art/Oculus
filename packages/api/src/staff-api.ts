@@ -1084,6 +1084,14 @@ export interface StaffApiOptions {
     readonly env?: Readonly<Record<string, string | undefined>>;
   };
   /**
+   * Off-site copies (S-594, D-781): the keyring their secret is sealed
+   * with, and the environment saying whether private addresses are allowed.
+   */
+  readonly offsite?: {
+    readonly keyring?: SecretKeyring;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  };
+  /**
    * The server's environment, for the second storage location's state on
    * the Fixity report (T-144b7, D-549): set, not set, or why it can't be
    * used (never its path).
@@ -5377,6 +5385,116 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (!result.ok && result.issues.some((i) => i.code === "conflict")) {
           throw new Refusal(409, "conflict");
         }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // Off-site copies in the organization's own storage (S-594, D-781):
+    // system managers only (the service refuses everyone else). Saving the
+    // settings sends every file there, so it needs the password entered in
+    // the last 10 minutes and a two-step method in use; asking for copies to
+    // be deleted needs a recent sign-in. The background job does both.
+    {
+      method: "GET",
+      path: "/api/system/preservation/offsite",
+      handler: signedIn("read", false, async (_request, reply, { context }) =>
+        answer(await service.offsiteCopies(context), reply, (value) => value),
+      ),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/preservation/offsite/settings",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(
+          body,
+          ["enabled", "address", "region", "keyId", "secret", "bags", "takeOver", "version"],
+          reply,
+        );
+        if (extra) return extra;
+        const may = await service.offsiteConnection(context);
+        if (!may.ok && may.issues.some((i) => i.code === "not_permitted")) {
+          return answer(may, reply, () => ({}));
+        }
+        if (!session.recentlyAuthenticated) throw new Refusal(403, "reauthentication_required");
+        const userId = context.actor.startsWith("user:") ? context.actor.slice(5) : "";
+        if (!(isUserId(userId) && (await hasActiveSecondFactor(db, userId)))) {
+          throw new Refusal(403, "two_step_required");
+        }
+        const keyring = options.offsite?.keyring;
+        if (keyring === undefined) throw new Refusal(503, "keys_unavailable");
+        const { offsiteAddressProblem } = await import("./offsite-pass.js");
+        const result = await service.saveOffsiteSettings(
+          context,
+          {
+            enabled: body.enabled,
+            address: body.address,
+            region: body.region,
+            keyId: body.keyId,
+            // An empty or left-out secret keeps the saved one.
+            ...(body.secret === undefined || body.secret === "" || body.secret === null
+              ? {}
+              : { secret: body.secret }),
+            bags: body.bags,
+            ...(body.takeOver === undefined ? {} : { takeOver: body.takeOver }),
+            version: body.version,
+          },
+          keyring,
+          (given) => offsiteAddressProblem(given, options.offsite?.env ?? {}),
+        );
+        if (!result.ok && result.issues.some((i) => i.code === "conflict")) {
+          throw new Refusal(409, "conflict");
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // Asks the storage now, with the saved settings; writes nothing to it.
+    {
+      method: "POST",
+      path: "/api/system/preservation/offsite/check",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const extra = onlyKeys(objectBody(request), [], reply);
+        if (extra) return extra;
+        const connection = await service.offsiteConnection(context);
+        if (!connection.ok) {
+          if (connection.issues.some((i) => i.code === "offsite_not_set")) {
+            throw new Refusal(409, "offsite_not_set");
+          }
+          return answer(connection, reply, () => ({}));
+        }
+        const keyring = options.offsite?.keyring;
+        const installId = options.files?.boundTo();
+        if (keyring === undefined || installId === undefined) {
+          throw new Refusal(503, "keys_unavailable");
+        }
+        const { openOffsite } = await import("./offsite-pass.js");
+        const { anyOffsiteCopies } = await import("@oculus/db/on-demand");
+        const place = await openOffsite(connection.value, {
+          keyring,
+          env: options.offsite?.env ?? {},
+          installId,
+          hasCopies: await anyOffsiteCopies(options.db, connection.value),
+        });
+        return answer({ ok: true, value: place }, reply, (value) => ({
+          problem: value.state === "problem" ? value.problem : null,
+        }));
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/preservation/offsite/removals",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["copies"], reply);
+        if (extra) return extra;
+        const may = await service.offsiteConnection(context);
+        if (!may.ok) {
+          if (may.issues.some((i) => i.code === "offsite_not_set")) {
+            throw new Refusal(409, "offsite_not_set");
+          }
+          return answer(may, reply, () => ({}));
+        }
+        recentSignIn(session);
+        const result = await service.removeOffsiteCopies(context, body.copies);
         return answer(result, reply, (value) => value);
       }),
     },

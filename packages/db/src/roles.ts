@@ -543,6 +543,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   archivematica_transfer_files: ["INSERT", "DELETE"],
   archivematica_links: ["INSERT", "UPDATE"],
   archivematica_events: ["INSERT"],
+  // Off-site copies (S-594, D-781): the settings saved, what the job last
+  // found, a copy sent and moved on; events insert-only.
+  offsite_settings: ["INSERT", "UPDATE"],
+  offsite_state: ["INSERT", "UPDATE"],
+  offsite_copies: ["INSERT", "UPDATE"],
+  offsite_events: ["INSERT"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on

@@ -104,6 +104,11 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "an original waiting for its preservation copy (T-144b4, D-546), not a copy",
     columns: "attempts copier noted_at organization_id reason retry_at source_sha256",
   },
+  offsite_copies: {
+    why: "what was sent to the organization's off-site storage (S-594, D-781), a copy outside the store",
+    columns:
+      "attempts byte_size checked_at claim_token claimed_until copied_at done_bytes failure hash_state kind object_key organization_id parts removal_asked_at removal_asked_by removed_at retry_at sha256 state target_id",
+  },
   oculus_migrations: {
     why: "the hash of a migration file, not of stored content",
     columns: "applied_at name sha256",

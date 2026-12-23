@@ -381,6 +381,8 @@ export const BAG_EVERY_MS = 300_000;
 const BAG_PASS_ALWAYS_ON_MS = 5_000;
 /** How often a server that stays up sends and follows Archivematica transfers (T-144b6). */
 export const ARCHIVEMATICA_EVERY_MS = 300_000;
+/** How often a server that stays up sends files off-site (S-594). */
+export const OFFSITE_EVERY_MS = 300_000;
 /** How long that server's pass may spend. */
 const ARCHIVEMATICA_PASS_ALWAYS_ON_MS = 5_000;
 /** How often the OCR pass asks the command for its version and languages again. */
@@ -1678,6 +1680,61 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
         })()
       : undefined;
+  // Off-site copies (S-594, D-781): each organization's files, and its
+  // finished bags when asked, sent to its own S3-compatible storage, in the
+  // background job only, at most 10 seconds a cron run (5 on a server that
+  // stays up). Off until a system manager turns it on; its code is loaded
+  // only when it runs (S-188).
+  const offsitePass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const { offsiteOrganizations } = await import("@oculus/db/on-demand");
+              if ((await offsiteOrganizations(options.db)).length === 0) return;
+              const { copyOffsite, OFFSITE_PASS_ALWAYS_ON_MS } = await import("./offsite-pass.js");
+              // The files folder is bound to its install as the server starts (20 s at most).
+              for (let i = 0; i < 80 && files.boundTo() === undefined; i++) {
+                if (stop.signal.aborted) return;
+                await new Promise((resolve) => setTimeout(resolve, 250));
+              }
+              await copyOffsite({
+                db: options.db,
+                store: files,
+                keyring: keys,
+                env,
+                installId: files.boundTo(),
+                bagDir: bagFolder,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: OFFSITE_PASS_ALWAYS_ON_MS }),
+                report: (problem) => {
+                  problems.report(problem);
+                },
+              });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "offsitePass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, OFFSITE_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              // What was sent of a large file is kept for the next run.
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
   // Two-way Archivematica (T-144b6, D-548): the transfer folder and the
   // hosts the operator allows; the pass runs in the background job only,
   // at most 10 seconds a cron run (5 on a server that stays up), and loads
@@ -1794,6 +1851,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // Two-way Archivematica (T-144b6, D-548): its keys sealed with the
       // same keyring; the operator's hosts and transfer folder.
       archivematica: { keyring: keys, env },
+      // Off-site copies (S-594, D-781): their secret sealed with the same keyring.
+      offsite: { keyring: keys, env },
       // Scheduled backups (T-130): the folder and connection from the settings;
       // download parts sized for PHP's memory in one-request mode.
       backups: {
@@ -2208,6 +2267,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await secondCopyPass?.stop();
         await copyPass?.stop();
         await bagPass?.stop();
+        await offsitePass?.stop();
         await archivematicaPass?.stop();
         // Counts of this answer (or since the last write) written before the pools close.
         await usage?.stop();
