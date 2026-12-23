@@ -38,6 +38,14 @@ The background job makes the bag within a few minutes. Download it from Settings
 - **Files at risk or not identified** lists every such file with its record, and saves the whole list as a CSV, so you know what to convert or replace first.
 - **What each format counts as** holds Oculus's own starting list, with the reason for each class. A system manager can change a format's class and say why, and can go back to Oculus's at any time. It changes no file.
 
+**Technical details.** The background job reads each file's technical details: an image's size, colour and bit depth, a PDF's page count, a recording's length and codecs, and what a camera, scanner or person wrote inside the file (EXIF, IPTC and XMP). See them on a file's **History**. Files added before this are read a few at a time until all are done. Nothing has to be installed. If the server has these programs, name their full paths in `oculus.env` and Oculus asks them too:
+
+| Setting | Program | Adds |
+| --- | --- | --- |
+| `OCULUS_EXIFTOOL` | ExifTool | more of what is written inside images and PDFs |
+| `OCULUS_FFPROBE` | ffprobe (part of FFmpeg) | more recording formats, frame rates and exact lengths |
+| `OCULUS_GHOSTSCRIPT` | Ghostscript | page counts of PDFs Oculus can't read itself |
+
 Oculus also re-reads stored files in the background and compares them with their checksums (**System settings › Fixity**). As well as that:
 
 - Keep full backups, at least one away from the server, and test a restore ([Backups and restoring](backups-and-restoring.md)).

@@ -1315,7 +1315,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // Format identification (T-144b1, D-543): the stored contents with no
   // format yet, a batch at a time for a bounded time, in the background job
   // only. A server on a port looks every five minutes; the cron run does
-  // one pass. Loaded only when it runs (S-188).
+  // one pass. Loaded only when it runs (S-188). The files' technical
+  // metadata (S-591) is read in the same run, once their formats are known.
   const formatPass =
     options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
       ? (() => {
@@ -1326,6 +1327,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             running = (async () => {
               const { identifyWaitingFormats } = await import("./format-pass.js");
               await identifyWaitingFormats({
+                db: options.db,
+                store: files,
+                env,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: FORMAT_PASS_ALWAYS_ON_MS }),
+              });
+              // Then what is in them (S-591, D-771), now their formats are known.
+              const { describeWaitingContents } = await import("./technical-pass.js");
+              await describeWaitingContents({
                 db: options.db,
                 store: files,
                 env,

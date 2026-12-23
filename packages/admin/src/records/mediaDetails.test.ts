@@ -7,7 +7,7 @@
 // on broken or hostile files; and the plan's words and the template's fields.
 // Every title and date is invented.
 import { describe, expect, it } from "vitest";
-import { parseMediaDetails, readMediaDetails, type ByteReader } from "./mediaDetails";
+import { parseMediaDetails, readMediaDetails, type ByteReader } from "@oculus/core/media-details";
 import {
   NEEDS_CONVERTING,
   detailsText,

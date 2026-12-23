@@ -244,6 +244,18 @@
       "types": "./dist/format-registry.d.ts",
       "import": "./dist/format-registry.js"
     },
+    "./date-text": {
+      "types": "./dist/date-text.d.ts",
+      "import": "./dist/date-text.js"
+    },
+    "./media-details": {
+      "types": "./dist/media-details.d.ts",
+      "import": "./dist/media-details.js"
+    },
+    "./technical-metadata": {
+      "types": "./dist/technical-metadata.d.ts",
+      "import": "./dist/technical-metadata.js"
+    },
     "./bagit": {
       "types": "./dist/bagit.d.ts",
       "import": "./dist/bagit.js"

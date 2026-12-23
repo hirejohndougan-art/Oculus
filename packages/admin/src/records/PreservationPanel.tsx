@@ -21,6 +21,7 @@ import { t } from "../i18n";
 import { sizeText, type StoredFileEntry } from "./FilesPanel";
 import { whenText } from "./model";
 import styles from "./Records.module.css";
+import { TechnicalDetails } from "./TechnicalDetails";
 
 type Outcome = "success" | "failure" | "error";
 
@@ -242,6 +243,7 @@ export function PreservationPanel(props: {
           {h.fixity !== null && h.fixity.outcome !== "ok" ? (
             <Note tone="amber">{t("preservation.fixity.repair_help")}</Note>
           ) : null}
+          <TechnicalDetails siteId={siteId} recordId={recordId} fileId={file.id} />
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <caption>{t("preservation.history.caption")}</caption>

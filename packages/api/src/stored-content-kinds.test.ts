@@ -77,6 +77,14 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     columns:
       "identified_at identifier media_type name organization_id puid requested_at risk sha256 version",
   },
+  file_technical_metadata: {
+    why: "what the background job read in a content (S-591, D-771), not a copy",
+    columns: "media_type metadata organization_id read_at readers sha256 tried",
+  },
+  file_technical_waits: {
+    why: "when the technical metadata pass tries an unreadable copy again (S-591), not a copy",
+    columns: "attempts organization_id retry_at sha256",
+  },
   file_preservation_events: {
     why: "a preservation event of a content (T-144b3, D-545), not a copy",
     columns:

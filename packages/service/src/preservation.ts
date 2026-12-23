@@ -13,7 +13,7 @@
  * STAFF ONLY: nothing here is ever public.
  */
 import { isRecordId, issue, textProblem, type OrganizationId, type RecordId } from "@oculus/core";
-import type { Queryable } from "@oculus/db";
+import { storedFileById, type Queryable } from "@oculus/db";
 import type { FormatReason, MarkableRisk } from "@oculus/core/format-registry";
 import {
   MAX_RISK_FILES,
@@ -30,16 +30,26 @@ import {
   formatSummary,
   preservationCopySummary,
   requestFormatIdentification,
+  readTechnicalMetadata,
   secondCopySummary,
+  technicalSummary,
   type ContentAtRisk,
   type FailingContent,
   type FileOfRisk,
   type FixitySummary,
   type FormatSummary,
   type PreservationCopySummary,
+  type SavedTechnicalMetadata,
   type SecondCopySummary,
+  type TechnicalSummary,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import {
+  NOT_PERMITTED_MESSAGE,
+  nagpraKeepsFiles,
+  nagpraKept,
+  nagpraViewer,
+  readAccess,
+} from "./access.js";
 import type { Runner } from "./admin.js";
 import type { PlaceCheck } from "./files.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
@@ -49,6 +59,8 @@ export interface FormatReport extends FormatSummary {
   readonly atRisk: readonly ContentAtRisk[];
   /** Preservation copies made, and the originals waiting by why (T-144b4, D-546). */
   readonly copies: PreservationCopySummary;
+  /** Technical metadata read, waiting, and read only in part (S-591). */
+  readonly technical: TechnicalSummary;
 }
 
 /** The Fixity report: counts over the contents still stored, and the failing ones by name. */
@@ -120,6 +132,16 @@ export interface PreservationOperations {
     recordId: RecordId,
     fileId: string,
   ): Promise<ServiceResult<{ readonly xml: string; readonly fileName: string }>>;
+  /**
+   * One record file's technical metadata (S-591), or null when the
+   * background job hasn't read it yet. Whoever may list the record's files;
+   * a record marked under NAGPRA keeps it as it keeps the file (D-605).
+   */
+  fileTechnicalMetadata(
+    context: unknown,
+    recordId: RecordId,
+    fileId: string,
+  ): Promise<ServiceResult<SavedTechnicalMetadata | null>>;
   /** The organization's Fixity report (T-144b2). System managers only. */
   fixityReport(context: unknown): Promise<ServiceResult<FixityReport>>;
   /** The organization's Formats report (T-144b1). System managers only. */
@@ -346,6 +368,36 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
       return history("fileHistory", context, recordId, fileId);
     },
 
+    async fileTechnicalMetadata(context, recordId, fileId) {
+      return run(
+        "fileTechnicalMetadata",
+        context,
+        async (tx, who): Promise<ServiceResult<SavedTechnicalMetadata | null>> => {
+          if (!isRecordId(recordId)) {
+            return {
+              ok: false,
+              issues: [
+                issue(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID."),
+              ],
+            };
+          }
+          const allowed = await mayChange(tx, who, recordId, "share", []);
+          if (!allowed.ok) return allowed;
+          const file = await storedFileById(tx, who.organizationId, recordId, fileId);
+          if (file === undefined) return NO_FILE();
+          const kept = await nagpraKeepsFiles(
+            tx,
+            who.organizationId,
+            recordId,
+            nagpraViewer(allowed.checker, recordId, allowed.place),
+          );
+          if (kept) return nagpraKept();
+          const found = await readTechnicalMetadata(tx, who.organizationId, file.sha256);
+          return { ok: true, value: found ?? null };
+        },
+      );
+    },
+
     async fileHistoryPremis(context, recordId, fileId) {
       const found = await history("fileHistoryPremis", context, recordId, fileId);
       if (!found.ok) return found;
@@ -361,7 +413,8 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
         const summary = await formatSummary(tx, who.organizationId);
         const atRisk = await contentsAtRisk(tx, who.organizationId);
         const copies = await preservationCopySummary(tx, who.organizationId);
-        return { ok: true, value: Object.freeze({ ...summary, atRisk, copies }) };
+        const technical = await technicalSummary(tx, who.organizationId);
+        return { ok: true, value: Object.freeze({ ...summary, atRisk, copies, technical }) };
       });
     },
 

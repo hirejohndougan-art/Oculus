@@ -32,11 +32,14 @@
  * Copyright notices are read by none of this: a record's rights are a
  * rights statement chosen from a list (D-027), not free text.
  *
- * Recordings (T-141b, D-360) are read by mediaDetails.ts, loaded only when
+ * Recordings (T-141b, D-360) are read by core's media-details.ts, loaded only when
  * a chosen file looks like audio or video: their title and recording date
  * come back here as a photo's do, and their technical details as `media`.
  */
-import type { MediaDetails } from "./mediaDetails";
+import { edtfDate } from "@oculus/core/date-text";
+import type { MediaDetails } from "@oculus/core/media-details";
+
+export { edtfDate };
 
 /** How much of a file is read: metadata sits at the start of JPEG and PNG files. */
 export const READ_BYTES = 1024 * 1024;
@@ -99,22 +102,6 @@ function addAll(into: string[], values: readonly string[]) {
     if (into.length >= MAX_VALUES) return;
     if (!into.some((x) => x.toLowerCase() === c.toLowerCase())) into.push(c);
   }
-}
-
-/** A plain EDTF date from `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or a longer ISO 8601 date-time. */
-export function edtfDate(text: string): string | undefined {
-  const m = /^\s*(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?(?:[T ].*)?\s*$/.exec(text);
-  if (m === null) return undefined;
-  const [, y, mo, d] = m;
-  if (y === undefined || y === "0000") return undefined;
-  if (mo === undefined) return y;
-  const month = Number(mo);
-  if (month < 1 || month > 12) return y;
-  if (d === undefined) return `${y}-${mo}`;
-  const day = Number(d);
-  const last = new Date(Date.UTC(Number(y), month, 0)).getUTCDate();
-  if (day < 1 || day > last) return `${y}-${mo}`;
-  return `${y}-${mo}-${d}`;
 }
 
 /** IPTC's CCYYMMDD, with zeros for an unknown month or day. */
@@ -415,7 +402,7 @@ export async function readPhotoDetails(file: Blob): Promise<PhotoDetails> {
   if (mayBeRecording(file)) {
     try {
       // Loaded only for a batch that holds a recording (T-141b).
-      const { readMediaDetails } = await import("./mediaDetails");
+      const { readMediaDetails } = await import("@oculus/core/media-details");
       const media = await readMediaDetails(file);
       if (media !== undefined) {
         return Object.freeze({
