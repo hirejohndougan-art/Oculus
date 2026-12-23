@@ -6,7 +6,6 @@
  *
  * STAFF ONLY.
  */
-import type { NavEntry } from "../frame/SidebarNav";
 import { useState } from "react";
 import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
@@ -16,20 +15,6 @@ import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { REASON_LABELS, STATUS_LABELS, useDeaccessions } from "./queries";
 import { t } from "../i18n";
-
-/** The sidebar's link, shown only when the server lists deaccessions for this person. */
-export function useDeaccessionLinks(): NavEntry[] {
-  const list = useDeaccessions();
-  if (list.data === undefined) return [];
-  return [
-    {
-      to: "/deaccessions",
-      label: t("admin.deaccessions.deaccessions.deaccessions"),
-      icon: "picture-frame",
-      end: true,
-    },
-  ];
-}
 
 /** The yearly report's downloads (T-146c): every deaccession completed in a year. */
 function YearReport() {

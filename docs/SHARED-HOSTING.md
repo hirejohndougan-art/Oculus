@@ -28,8 +28,8 @@ John, 2026-12-04: "this whole program should be able to run on hosting like site
 
 | What | Today (2026-12-23) | Budget |
 |---|---|---|
-| The admin's first load of JavaScript, gzipped | 551 KB | 570 KB |
-| The admin's first load of CSS, gzipped | 10 KB | 12 KB |
+| The admin's first load of JavaScript, gzipped | 286 KB (557 KB before S-552) | 330 KB |
+| The admin's first load of CSS, gzipped | 8 KB | 10 KB |
 | Time to load the one-file server (`cgi.bundle.js`), as a multiple of a yardstick's time on the same machine | 1.27 to 1.40 (320 to 350 ms on the build machine) | 1.7 |
 | Size of each one-file bundle | 15.5 MB | 18 MB |
 | Oculus's modules loaded at start-up when the bundle isn't used (the fallback) | 332 | 332 |

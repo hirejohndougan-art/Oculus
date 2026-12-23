@@ -60,11 +60,15 @@ export const BUDGETS = {
   // everything they import statically). A screen loaded with import() is
   // fetched only when it is opened and is no longer counted; the total is
   // still printed.
-  adminJsGzipBytes: 570 * 1024,
+  // Lowered from 570 KB to 330 KB (S-552, 2026-12-23): every screen but the
+  // sign-in, the frame, the home page and the records list is fetched when it
+  // is opened; 557 KB measured before, 286 KB after.
+  adminJsGzipBytes: 330 * 1024,
   // CSS counts the first load the same way (index.html's stylesheets; a lazy
   // screen's own stylesheet comes with it when opened), John's S-546 rule
   // applied to styles on 2026-12-14 with the page builder.
-  adminCssGzipBytes: 12 * 1024,
+  // Lowered from 12 KB (S-552): 7.6 KB measured.
+  adminCssGzipBytes: 10 * 1024,
   // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,
   // 2026-12-07: 297 of Oculus's own modules for cgi.js and always-on.js.

@@ -229,6 +229,7 @@ export async function signInRoot(page: Page): Promise<void> {
   await choice.focus();
   await page.keyboard.press("Space");
   await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
 }
 
 /**

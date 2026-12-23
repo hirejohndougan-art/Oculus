@@ -8,7 +8,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Sent } from "../testing.fixtures";
-import { connectReturn, rememberConnectReturn } from "./Connections";
+import { connectReturn, rememberConnectReturn } from "./connectReturn";
 
 afterEach(() => {
   cleanup();

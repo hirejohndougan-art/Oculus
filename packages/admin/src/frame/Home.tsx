@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, useOutletContext } from "react-router";
 import { Button as AriaButton } from "react-aria-components";
 import { Note } from "../components/ui";
-import { connectReturn } from "../assistant/Connections";
+import { connectReturn } from "../assistant/connectReturn";
 import type { FrameContext } from "./Frame";
 import styles from "./Frame.module.css";
 import { t } from "../i18n";

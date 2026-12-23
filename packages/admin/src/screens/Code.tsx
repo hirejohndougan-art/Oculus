@@ -15,7 +15,7 @@ import { Button, Field, Note } from "../components/ui";
 import { EN_BASE as EN } from "@oculus/core/i18n";
 import type { OrganizationChoice, PendingState } from "../types";
 import { usePendingSession } from "./pending";
-import { sendProblem } from "./SetUp";
+import { sendProblem } from "./sendProblem";
 import { t } from "../i18n";
 
 export const WRONG_CODE = EN["auth.code.wrong"] ?? "";

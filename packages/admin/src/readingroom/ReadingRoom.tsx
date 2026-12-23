@@ -10,7 +10,6 @@
  * "you may not see researchers". Nothing is kept in the browser beyond the
  * query cache in memory, and no ID number is ever asked for.
  */
-import type { NavEntry } from "../frame/SidebarNav";
 import { useState } from "react";
 import { NavLink, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +24,7 @@ import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
 import { RecordPicker, type Picked } from "../records/RecordPicker";
 import styles from "../records/Records.module.css";
+import { RESEARCHERS } from "./ReadingRoomNav";
 
 export const NOT_PERMITTED =
   "You may not see researchers here: it needs the researcher permission.";
@@ -67,7 +67,6 @@ export interface CheckoutRow {
 }
 
 const enc = encodeURIComponent;
-const RESEARCHERS = ["researchers"] as const;
 const checkoutsKey = (query: string) => ["checkouts", query] as const;
 
 export function failure(error: unknown) {
@@ -109,25 +108,6 @@ export function Tabs() {
       </NavLink>
     </nav>
   );
-}
-
-/** The sidebar's Reading room links, shown only when the server lists researchers for this person. */
-export function useReadingRoomLinks(): NavEntry[] {
-  const list = useQuery({
-    queryKey: RESEARCHERS,
-    queryFn: () => api<{ researchers: ResearcherView[] }>("/api/researchers"),
-  });
-  if (list.data === undefined) return [];
-  return [
-    {
-      to: "/researchers",
-      label: t("admin.readingroom.reading_room.researchers"),
-      icon: "magnifier",
-    },
-    { to: "/checkouts", label: t("admin.readingroom.reading_room.checkouts"), icon: "archive-box" },
-    { to: "/copies", label: t("readingroom.copies"), icon: "magnifier" },
-    { to: "/reading-room/statistics", label: t("readingroom.statistics"), icon: "archive-box" },
-  ];
 }
 
 const TODAY = () => new Date().toISOString().slice(0, 10);

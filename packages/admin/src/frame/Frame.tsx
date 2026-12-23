@@ -23,9 +23,9 @@ import { Button, Note } from "../components/ui";
 import { useAdminLinks } from "../people/AdminNav";
 import { useDonorLinks } from "../accessions/DonorNav";
 import { useLoanLinks } from "../loans/LoanNav";
-import { useReadingRoomLinks } from "../readingroom/ReadingRoom";
-import { useExhibitionLinks } from "../exhibitions/Exhibitions";
-import { useDeaccessionLinks } from "../deaccessions/Deaccessions";
+import { useReadingRoomLinks } from "../readingroom/ReadingRoomNav";
+import { useExhibitionLinks } from "../exhibitions/ExhibitionNav";
+import { useDeaccessionLinks } from "../deaccessions/DeaccessionNav";
 import { useStorageLinks } from "../storage/StorageNav";
 import { PinnedLinks, SidebarNav, type NavEntry, type NavGroup } from "./SidebarNav";
 import type { Me, SiteChoice } from "../types";
@@ -35,16 +35,23 @@ import { ViewPublicSite } from "./ViewPublicSite";
 import { ClaudeLauncher } from "../assistant/ClaudePanel";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
-import { usePublicAccess } from "../sitesettings/SiteSettings";
-import { SignInSettings } from "../settings/Settings";
+import { usePublicAccess } from "../sitesettings/publicAccess";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { NotificationBell, UrgentNotifications } from "../notifications/Bell";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
-import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
-import { rememberConnectReturn } from "../assistant/Connections";
+import { rememberConnectReturn } from "../assistant/connectReturn";
+import { lazyScreen } from "../lazyScreen";
 import { applyAdminLanguage, chooseAdminLanguage, loadAdminCatalog, t } from "../i18n";
+
+// Seldom shown, so fetched when they are (S-552).
+const SignInSettings = lazyScreen(() =>
+  import("../settings/Settings").then((m) => m.SignInSettings),
+);
+const MoveToAuthenticator = lazyScreen(() =>
+  import("../screens/MoveToAuthenticator").then((m) => m.MoveToAuthenticator),
+);
 
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {

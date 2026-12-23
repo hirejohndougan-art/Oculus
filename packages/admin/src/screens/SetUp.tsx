@@ -31,24 +31,13 @@ import type { LostCodeState, OrganizationChoice } from "../types";
 import { usePendingSession } from "./pending";
 import styles from "./SetUp.module.css";
 import { t } from "../i18n";
+import { sendProblem } from "./sendProblem";
 
 interface Sent {
   readonly sentTo: string;
   readonly expiresAt: string;
   /** A system manager setting up by email (S-163): said once a reset's set-up code is accepted. */
   readonly emailWarning?: boolean;
-}
-
-/** What a refused send says (T-104c). */
-export function sendProblem(error: unknown): string {
-  if (error instanceof ApiError && error.status === 429) {
-    const wait = Number(error.body.retryAfterSeconds ?? 30);
-    return t("auth.setup.retry_wait", { seconds: Math.max(1, Math.ceil(wait)) });
-  }
-  if (error instanceof ApiError && error.code === "mail_failed") {
-    return t("auth.setup.mail_failed");
-  }
-  return problemText(error);
 }
 
 interface Secret {

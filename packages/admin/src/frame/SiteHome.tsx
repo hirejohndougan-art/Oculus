@@ -6,77 +6,95 @@
  * that doesn't exist, without asking the server. Items shared with the
  * site (T-041e) have a list and a read-only view of their own.
  */
-import { RapidEntry } from "../records/RapidEntry";
-import { lazy, Suspense, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useOutletContext, useParams, useSearchParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
-import { EadImport } from "../records/EadImport";
-import { BatchUpload } from "../records/BatchUpload";
-import { Authorities } from "../authorities/Authorities";
-import { CollectionScreen, Collections } from "../collections/Collections";
-import { AuthorityScreen } from "../authorities/AuthorityScreen";
-import { DataCleaning } from "../authorities/DataCleaning";
-import { LinkNames } from "../authorities/LinkNames";
-import { UnfinishedWizards } from "../wizard/UnfinishedWizards";
-import { AddPerson } from "../wizard/AddPerson";
 
-// The wizards added in round 3 load when opened, so the admin's first download stays small.
-const AddItem = lazy(() => import("../wizard/AddItem").then((m) => ({ default: m.AddItem })));
-const AddLoan = lazy(() => import("../wizard/AddLoan").then((m) => ({ default: m.AddLoan })));
-const ObjectMovementEntry = lazy(() =>
-  import("../wizard/ObjectMovement").then((m) => ({ default: m.AddObjectEntry })),
-);
-const ObjectMovementExit = lazy(() =>
-  import("../wizard/ObjectMovement").then((m) => ({ default: m.AddObjectExit })),
-);
-const ImportSheet = lazy(() =>
-  import("../wizard/ImportSheet").then((m) => ({ default: m.ImportSheet })),
-);
-const GuidedMove = lazy(() =>
-  import("../wizard/GuidedMove").then((m) => ({ default: m.GuidedMove })),
-);
-const GuidedDeaccession = lazy(() =>
-  import("../wizard/GuidedDeaccession").then((m) => ({ default: m.GuidedDeaccession })),
-);
-const Reconcile = lazy(() => import("../wizard/Reconcile").then((m) => ({ default: m.Reconcile })));
-const AddDonation = lazy(() =>
-  import("../wizard/AddDonation").then((m) => ({ default: m.AddDonation })),
-);
-const DeedOfGift = lazy(() =>
-  import("../wizard/DeedOfGift").then((m) => ({ default: m.DeedOfGift })),
-);
-const AddDeedForm = lazy(() =>
-  import("../wizard/AddDeedForm").then((m) => ({ default: m.AddDeedForm })),
-);
-const AddBorrow = lazy(() => import("../wizard/AddBorrow").then((m) => ({ default: m.AddBorrow })));
-const LoanMoveWizard = lazy(() =>
-  import("../wizard/LoanMoves").then((m) => ({ default: m.LoanMoveWizard })),
-);
-const AddTeamMember = lazy(() =>
-  import("../wizard/AddTeamMember").then((m) => ({ default: m.AddTeamMember })),
-);
-function WizardLoading(props: { readonly children: ReactNode }) {
-  return (
-    <Suspense fallback={<p role="status">{t("common.loading")}</p>}>{props.children}</Suspense>
-  );
-}
-import { Reports } from "../reports/Reports";
-import { SetList, SetScreen } from "../sets/Sets";
-import { QuickCapture } from "../records/QuickCapture";
 import { ItemList } from "../records/ItemList";
 import { isRecordId } from "../records/model";
-import { NewRecordScreen, RecordScreen } from "../records/RecordEditor";
-import { ReviewQueue } from "../records/ReviewQueue";
 import { isId } from "../shares/model";
-import { SharedItemScreen, SharedWithSite } from "../shares/SharedWithSite";
-import { SiteShowingsScreen } from "../shares/SiteShowingsScreen";
 import type { SiteChoice } from "../types";
 import type { FrameContext } from "./Frame";
 import { t } from "../i18n";
-import { StageQueue } from "../stages/StageQueue";
-import { TaggingLists } from "../phototags/TaggingLists";
-import { BookImport } from "../records/BookImport";
 import styles from "./Frame.module.css";
+import { lazyScreen } from "../lazyScreen";
+
+// Each screen is fetched when it is first opened (S-552); only the records
+// list, a site's home page, comes with the first load.
+const AddItem = lazyScreen(() => import("../wizard/AddItem").then((m) => m.AddItem));
+const AddLoan = lazyScreen(() => import("../wizard/AddLoan").then((m) => m.AddLoan));
+const ObjectMovementEntry = lazyScreen(() =>
+  import("../wizard/ObjectMovement").then((m) => m.AddObjectEntry),
+);
+const ObjectMovementExit = lazyScreen(() =>
+  import("../wizard/ObjectMovement").then((m) => m.AddObjectExit),
+);
+const ImportSheet = lazyScreen(() => import("../wizard/ImportSheet").then((m) => m.ImportSheet));
+const GuidedMove = lazyScreen(() => import("../wizard/GuidedMove").then((m) => m.GuidedMove));
+const GuidedDeaccession = lazyScreen(() =>
+  import("../wizard/GuidedDeaccession").then((m) => m.GuidedDeaccession),
+);
+const Reconcile = lazyScreen(() => import("../wizard/Reconcile").then((m) => m.Reconcile));
+const AddDonation = lazyScreen(() => import("../wizard/AddDonation").then((m) => m.AddDonation));
+const DeedOfGift = lazyScreen(() => import("../wizard/DeedOfGift").then((m) => m.DeedOfGift));
+const AddDeedForm = lazyScreen(() => import("../wizard/AddDeedForm").then((m) => m.AddDeedForm));
+const AddBorrow = lazyScreen(() => import("../wizard/AddBorrow").then((m) => m.AddBorrow));
+const LoanMoveWizard = lazyScreen(() =>
+  import("../wizard/LoanMoves").then((m) => m.LoanMoveWizard),
+);
+const AddTeamMember = lazyScreen(() =>
+  import("../wizard/AddTeamMember").then((m) => m.AddTeamMember),
+);
+const RapidEntry = lazyScreen(() => import("../records/RapidEntry").then((m) => m.RapidEntry));
+const EadImport = lazyScreen(() => import("../records/EadImport").then((m) => m.EadImport));
+const BatchUpload = lazyScreen(() => import("../records/BatchUpload").then((m) => m.BatchUpload));
+const Authorities = lazyScreen(() =>
+  import("../authorities/Authorities").then((m) => m.Authorities),
+);
+const CollectionScreen = lazyScreen(() =>
+  import("../collections/Collections").then((m) => m.CollectionScreen),
+);
+const Collections = lazyScreen(() =>
+  import("../collections/Collections").then((m) => m.Collections),
+);
+const AuthorityScreen = lazyScreen(() =>
+  import("../authorities/AuthorityScreen").then((m) => m.AuthorityScreen),
+);
+const DataCleaning = lazyScreen(() =>
+  import("../authorities/DataCleaning").then((m) => m.DataCleaning),
+);
+const LinkNames = lazyScreen(() => import("../authorities/LinkNames").then((m) => m.LinkNames));
+const UnfinishedWizards = lazyScreen(() =>
+  import("../wizard/UnfinishedWizards").then((m) => m.UnfinishedWizards),
+);
+const AddPerson = lazyScreen(() => import("../wizard/AddPerson").then((m) => m.AddPerson));
+const Reports = lazyScreen(() => import("../reports/Reports").then((m) => m.Reports));
+const SetList = lazyScreen(() => import("../sets/Sets").then((m) => m.SetList));
+const SetScreen = lazyScreen(() => import("../sets/Sets").then((m) => m.SetScreen));
+const QuickCapture = lazyScreen(() =>
+  import("../records/QuickCapture").then((m) => m.QuickCapture),
+);
+const NewRecordScreen = lazyScreen(() =>
+  import("../records/RecordEditor").then((m) => m.NewRecordScreen),
+);
+const RecordScreen = lazyScreen(() =>
+  import("../records/RecordEditor").then((m) => m.RecordScreen),
+);
+const ReviewQueue = lazyScreen(() => import("../records/ReviewQueue").then((m) => m.ReviewQueue));
+const SharedItemScreen = lazyScreen(() =>
+  import("../shares/SharedWithSite").then((m) => m.SharedItemScreen),
+);
+const SharedWithSite = lazyScreen(() =>
+  import("../shares/SharedWithSite").then((m) => m.SharedWithSite),
+);
+const SiteShowingsScreen = lazyScreen(() =>
+  import("../shares/SiteShowingsScreen").then((m) => m.SiteShowingsScreen),
+);
+const StageQueue = lazyScreen(() => import("../stages/StageQueue").then((m) => m.StageQueue));
+const TaggingLists = lazyScreen(() =>
+  import("../phototags/TaggingLists").then((m) => m.TaggingLists),
+);
+const BookImport = lazyScreen(() => import("../records/BookImport").then((m) => m.BookImport));
 
 function SiteGuard(props: {
   readonly render: (site: SiteChoice, context: FrameContext) => ReactNode;
@@ -156,33 +174,25 @@ export function SiteEadImport() {
   return <SiteGuard render={(site) => <EadImport key={site.siteId} siteId={site.siteId} />} />;
 }
 
-const SpreadsheetImport = lazy(() => import("../sheets/SpreadsheetImport"));
+const SpreadsheetImport = lazyScreen(() =>
+  import("../sheets/SpreadsheetImport").then((m) => m.default),
+);
 
 /** `/sites/:siteId/import-spreadsheet`: make drafts from a CSV file (T-116), its own chunk. */
 export function SiteSpreadsheetImport() {
   return (
-    <SiteGuard
-      render={(site) => (
-        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-          <SpreadsheetImport key={site.siteId} siteId={site.siteId} />
-        </Suspense>
-      )}
-    />
+    <SiteGuard render={(site) => <SpreadsheetImport key={site.siteId} siteId={site.siteId} />} />
   );
 }
 
-const PastPerfectImport = lazy(() => import("../sheets/PastPerfectImport"));
+const PastPerfectImport = lazyScreen(() =>
+  import("../sheets/PastPerfectImport").then((m) => m.default),
+);
 
 /** `/sites/:siteId/import-pastperfect`: moving from PastPerfect (S-554), its own chunk. */
 export function SitePastPerfectImport() {
   return (
-    <SiteGuard
-      render={(site) => (
-        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-          <PastPerfectImport key={site.siteId} siteId={site.siteId} />
-        </Suspense>
-      )}
-    />
+    <SiteGuard render={(site) => <PastPerfectImport key={site.siteId} siteId={site.siteId} />} />
   );
 }
 
@@ -310,18 +320,20 @@ export function SiteQuickCapture() {
   );
 }
 
-const MoveByScanning = lazy(() => import("../storage/MoveByScanning"));
-const InventoryList = lazy(() => import("../inventories/InventoryList"));
-const InventoryScreen = lazy(() => import("../inventories/InventoryScreen"));
+const MoveByScanning = lazyScreen(() => import("../storage/MoveByScanning").then((m) => m.default));
+const InventoryList = lazyScreen(() =>
+  import("../inventories/InventoryList").then((m) => m.default),
+);
+const InventoryScreen = lazyScreen(() =>
+  import("../inventories/InventoryScreen").then((m) => m.default),
+);
 
 /** `/sites/:siteId/inventories`: check what is really on the shelves (T-148a). */
 export function SiteInventories() {
   return (
     <SiteGuard
       render={(site) => (
-        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-          <InventoryList key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
-        </Suspense>
+        <InventoryList key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
       )}
     />
   );
@@ -333,13 +345,11 @@ export function SiteInventory() {
   return (
     <SiteGuard
       render={(site) => (
-        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-          <InventoryScreen
-            key={`${site.siteId}-${inventoryId ?? ""}`}
-            siteId={site.siteId}
-            inventoryId={inventoryId ?? ""}
-          />
-        </Suspense>
+        <InventoryScreen
+          key={`${site.siteId}-${inventoryId ?? ""}`}
+          siteId={site.siteId}
+          inventoryId={inventoryId ?? ""}
+        />
       )}
     />
   );
@@ -352,9 +362,7 @@ export function SiteMoveByScanning() {
       render={(site) => (
         <>
           <h1 className={styles.pageTitle}>{t("scan_move.title")}</h1>
-          <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-            <MoveByScanning key={site.siteId} siteId={site.siteId} />
-          </Suspense>
+          <MoveByScanning key={site.siteId} siteId={site.siteId} />
         </>
       )}
     />
@@ -401,15 +409,7 @@ export function SiteAddPerson() {
 
 /** `/sites/:siteId/wizards/add-item`: the "Catalog an item" wizard (T-180). */
 export function SiteAddItem() {
-  return (
-    <SiteGuard
-      render={(site) => (
-        <WizardLoading>
-          <AddItem key={site.siteId} siteId={site.siteId} />
-        </WizardLoading>
-      )}
-    />
-  );
+  return <SiteGuard render={(site) => <AddItem key={site.siteId} siteId={site.siteId} />} />;
 }
 
 /** `/sites/:siteId/wizards/add-borrow`: the "Borrow an item" wizard (T-185). */
@@ -419,13 +419,7 @@ export function SiteAddBorrow() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <AddBorrow
-            key={`${site.siteId}/${draft ?? "new"}`}
-            siteId={site.siteId}
-            draftId={draft}
-          />
-        </WizardLoading>
+        <AddBorrow key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
       )}
     />
   );
@@ -439,14 +433,12 @@ export function SiteLoanMove(props: { readonly stage: "send" | "receive" | "retu
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <LoanMoveWizard
-            key={`${props.stage}/${site.siteId}/${draft ?? loan ?? "new"}`}
-            siteId={site.siteId}
-            stage={props.stage}
-            draftId={draft}
-          />
-        </WizardLoading>
+        <LoanMoveWizard
+          key={`${props.stage}/${site.siteId}/${draft ?? loan ?? "new"}`}
+          siteId={site.siteId}
+          stage={props.stage}
+          draftId={draft}
+        />
       )}
     />
   );
@@ -459,9 +451,7 @@ export function SiteAddLoan() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <AddLoan key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
-        </WizardLoading>
+        <AddLoan key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
       )}
     />
   );
@@ -474,13 +464,11 @@ export function SiteAddTeamMember() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <AddTeamMember
-            key={`${site.siteId}/${draft ?? "new"}`}
-            siteId={site.siteId}
-            draftId={draft}
-          />
-        </WizardLoading>
+        <AddTeamMember
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
       )}
     />
   );
@@ -613,13 +601,11 @@ export function SiteAddDeedForm() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <AddDeedForm
-            key={`${site.siteId}/${draft ?? "new"}`}
-            siteId={site.siteId}
-            draftId={draft}
-          />
-        </WizardLoading>
+        <AddDeedForm
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
       )}
     />
   );
@@ -632,13 +618,11 @@ export function SiteAddDonation() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <AddDonation
-            key={`${site.siteId}/${draft ?? "new"}`}
-            siteId={site.siteId}
-            draftId={draft}
-          />
-        </WizardLoading>
+        <AddDonation
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
       )}
     />
   );
@@ -651,15 +635,13 @@ export function SiteDeedOfGift() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <DeedOfGift
-            key={`${site.siteId}/${draft ?? "new"}`}
-            siteId={site.siteId}
-            draftId={draft}
-            accessionId={search.get("accession")}
-            accessionNumber={search.get("number")}
-          />
-        </WizardLoading>
+        <DeedOfGift
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+          accessionId={search.get("accession")}
+          accessionNumber={search.get("number")}
+        />
       )}
     />
   );
@@ -667,15 +649,7 @@ export function SiteDeedOfGift() {
 
 /** `/sites/:siteId/wizards/reconcile`: "File records that need sorting" (T-181). */
 export function SiteReconcile() {
-  return (
-    <SiteGuard
-      render={(site) => (
-        <WizardLoading>
-          <Reconcile key={site.siteId} siteId={site.siteId} />
-        </WizardLoading>
-      )}
-    />
-  );
+  return <SiteGuard render={(site) => <Reconcile key={site.siteId} siteId={site.siteId} />} />;
 }
 
 /** `/sites/:siteId/wizards/add-object-entry`: "Object entry" (T-191). */
@@ -685,13 +659,11 @@ export function SiteAddObjectEntry() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <ObjectMovementEntry
-            key={`${site.siteId}/${draft ?? "new"}`}
-            siteId={site.siteId}
-            draftId={draft}
-          />
-        </WizardLoading>
+        <ObjectMovementEntry
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
       )}
     />
   );
@@ -704,13 +676,11 @@ export function SiteImportSheet() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <ImportSheet
-            key={`${site.siteId}/${draft ?? "new"}`}
-            siteId={site.siteId}
-            draftId={draft}
-          />
-        </WizardLoading>
+        <ImportSheet
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
       )}
     />
   );
@@ -723,13 +693,7 @@ export function SiteGuidedMove() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <GuidedMove
-            key={`${site.siteId}/${draft ?? "new"}`}
-            siteId={site.siteId}
-            draftId={draft}
-          />
-        </WizardLoading>
+        <GuidedMove key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
       )}
     />
   );
@@ -742,13 +706,11 @@ export function SiteGuidedDeaccession() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <GuidedDeaccession
-            key={`${site.siteId}/${draft ?? "new"}`}
-            siteId={site.siteId}
-            draftId={draft}
-          />
-        </WizardLoading>
+        <GuidedDeaccession
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
       )}
     />
   );
@@ -761,13 +723,11 @@ export function SiteAddObjectExit() {
   return (
     <SiteGuard
       render={(site) => (
-        <WizardLoading>
-          <ObjectMovementExit
-            key={`${site.siteId}/${draft ?? "new"}`}
-            siteId={site.siteId}
-            draftId={draft}
-          />
-        </WizardLoading>
+        <ObjectMovementExit
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
       )}
     />
   );
