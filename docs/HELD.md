@@ -14,6 +14,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-633 · documentation plans, collections reviews and audits · autopilot/S-633 · bff0cc45a · built on main 59ff20d08 (migration 0690, D-680) · tests passed 254
 - S-557 · records printed as sheets, catalogue cards or a summary list · autopilot/S-557 · 896dd7727 · built on main 112e77c89 (no migration or decision) · tests passed 340
 - S-472 · lend an item, the rest: agreement, sending out, reminders, return · autopilot/S-472 · 1323c60f4 · built on main ddafca188 (migration 0700, D-690) · tests passed 519
+- S-474 · borrow an item, the rest: arrival with intake, lender's numbers, values and policy, return · autopilot/S-474 · 8f1dd1fd0 · built on autopilot/S-472 (no migration, D-691) · tests passed 298
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
