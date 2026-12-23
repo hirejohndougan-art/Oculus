@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 09:35 CT · Merge (John's Blueprint chat; John: "Merge what you safely can")
+
+- Merged 22 held branches together: rights, copies and signatures (S-629, S-630, S-631, S-614), the notification bell (T-202), T-176c, S-618, S-626, S-440c, S-523, S-635, S-484, S-127d, S-426's page, S-121, S-554, S-619, S-602, S-539, S-501, T-201, T-076b2b and the page builder's widgets (T-200a to T-200d2). Whole suite on the merged code: 12,899 pass; lint, build, budgets, audit and licenses pass; e2e 21 of 21 (one sign-in step slow under load, passed alone). Migrations renumbered 0812 to 0824; 0830 and 0831 as built.
+- Not merged: S-634 (needs John). Found and fixed: a page moved to the new editor had lost its shared blocks on the public site (0831).
+
 ## 2026-12-23, chat L18: finding aids, Omeka file and printing (merge held)
 
 - Held: S-127d (Chinese, Japanese and Korean on the printed forms), S-121 (the screen for a background finding aid import), S-122 (faster units, cap 60,000, on S-121) and S-525 (an Omeka S export uploaded as a ZIP). Follow-up filed: S-837.
