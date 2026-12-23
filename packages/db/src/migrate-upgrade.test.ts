@@ -287,6 +287,12 @@ const COVERED = [
   // 0655 (T-171e) rewrites it again with the notice's days and the
   // repatriation requests, wider: every action the narrower check let in passes.
   "0655_nagpra_requests.sql",
+  // 0701 (S-617) adds deed_form_links' accession, donor and first opening,
+  // NULL for every stored link; 0811 (S-655) adds visitor_sessions.provider,
+  // NULL for a sign-in by emailed code. Both tables are newer than the seed
+  // (0207, 0660): their rows are written and upgraded by a test of their own below.
+  "0701_deed_form_link_accessions.sql",
+  "0811_visitor_providers.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2243,6 +2249,78 @@ describe("upgrading a database that holds data", () => {
         SET owner_id = ${person}::uuid, starter_key = NULL, version = 2
         WHERE starter_key = 'objects-by-name'`),
     ).rejects.toMatchObject({ code: "23000" });
+  });
+
+  it("keeps donors' links and visitors' sign-ins through 0701 and 0811, with nothing made up", async () => {
+    const { db, url } = await migratedTo("0700");
+    const [org, person, site, template, visitor] = Array.from({ length: 5 }, () => randomUUID());
+    const [open, revoked] = [randomUUID(), randomUUID()];
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.deed_templates
+          (organization_id, id, family_id, language, status, current_version, approved_version, created_by)
+        VALUES (${org}::uuid, ${template}::uuid, ${template}::uuid, 'en', 'draft', 1, NULL, ${person}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.deed_template_versions
+          (organization_id, template_id, version, definition, saved_by)
+        VALUES (${org}::uuid, ${template}::uuid, 1,
+                '{"format": "oculus-deed-template", "language": "en", "title": "A deed"}'::jsonb,
+                ${person}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.deed_form_links
+          (organization_id, id, site_id, template_id, token_hash, note, created_by, created_at, expires_at)
+        SELECT ${org}::uuid, l.id, ${site}::uuid, ${template}::uuid, l.hash, 'For a donor',
+               ${person}::uuid, now(), now() + interval '7 days'
+        FROM (VALUES (${open}::uuid, ${"a".repeat(64)}), (${revoked}::uuid, ${"b".repeat(64)})) l (id, hash)`);
+      await q.execute(sql`
+        UPDATE public.deed_form_links SET revoked_at = clock_timestamp(), revoked_by = ${person}::uuid
+        WHERE id = ${revoked}::uuid`);
+      await q.execute(sql`
+        INSERT INTO public.visitor_accounts (organization_id, site_id, id, email)
+        VALUES (${org}::uuid, ${site}::uuid, ${visitor}::uuid, 'visitor@example.test')`);
+      await q.execute(sql`
+        INSERT INTO public.visitor_sessions
+          (token_hash, organization_id, site_id, visitor_id, created_at, expires_at)
+        VALUES (${"c".repeat(64)}, ${org}::uuid, ${site}::uuid, ${visitor}::uuid, now(),
+                now() + interval '1 day')`);
+    });
+    const rows = async () => ({
+      links: await db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(l) AS row FROM public.deed_form_links l ORDER BY l.token_hash`,
+      ),
+      sessions: await db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(v) AS row FROM public.visitor_sessions v`,
+      ),
+    });
+    const before = await rows();
+    expect(before.links).toHaveLength(2);
+    expect(before.sessions).toHaveLength(1);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0701_deed_form_link_accessions.sql");
+    expect(result.applied).toContain("0811_visitor_providers.sql");
+    expect(await rows()).toEqual({
+      links: before.links.map(({ row }) => ({
+        row: { ...row, accession_id: null, donor_id: null, opened_at: null },
+      })),
+      sessions: before.sessions.map(({ row }) => ({ row: { ...row, provider: null } })),
+    });
+    // An open link is stamped as opened once; a revoked one never is.
+    const opened = (id: string) =>
+      db.execute(
+        sql`UPDATE public.deed_form_links SET opened_at = clock_timestamp() WHERE id = ${id}::uuid`,
+      );
+    expect(await opened(open)).toBe(1);
+    await expect(opened(open)).rejects.toMatchObject({ code: "23000" });
+    await expect(opened(revoked)).rejects.toMatchObject({ code: "23000" });
   });
 
   it("names every later migration that changes an existing table", () => {
