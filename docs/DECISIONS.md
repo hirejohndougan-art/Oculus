@@ -6550,3 +6550,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **What grew with the file.** Trigger statements planned while the tables were small read all the organization's records for each new one. They are planned again as the import grows, and 0850 rewrites three to go by index; ordinary saves gain too.
 - **Measured** (one machine, a writer over a local socket, nine files a series), before and after: 1,001 units 11 and 4 ms each; 24,991 units 44 and 4 ms (18.4 and 1.7 minutes of lock). 60,001 units: 3.8 minutes, or 7.5 with a number on every unit.
 - **The cap** is where the lock lasts about the five minutes D-197 accepted, and less than half of what 25,000 units really took. EAD's own 100,000 would hold it for six to thirteen; past the cap, split the file.
+## D-842 — An Omeka S export uploaded as a ZIP is hostile input: parts are recognised, names are never used as paths (S-525; 2026-12-23, chat L18)
+
+- **Names.** An entry's name only says which part of a snapshot it is (manifest, page N, original of media N); the file written is named by that. A name that leads out, a link, a device or a name given twice refuses the whole ZIP, as does anything a snapshot hasn't.
+- **Sizes.** The manifest is read first; counts, each part's size, the total (32 GB) and free disk are checked before anything is written. Entries can't overlap, and one stops at the size it declares. The ZIP may be 16 GB, ZIP64 included.
+- **In place only when whole.** It is unpacked beside the organization's `snapshot/`, every original's SHA-256 checked, then moved in by renaming; an earlier snapshot is replaced only when asked. *Rejected:* the update package's reader (it takes only what Oculus writes) and a ZIP library (a new dependency for one use).

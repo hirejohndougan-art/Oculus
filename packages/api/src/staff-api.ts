@@ -414,6 +414,7 @@ export const BOOK_IMPORT_ROUTES = Object.freeze([
 export const OMEKA_IMPORT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/omeka-import" },
   { method: "POST", path: "/api/omeka-import/read" },
+  { method: "POST", path: "/api/omeka-import/upload", upload: { maxBytes: 16 * 2 ** 30 } },
   { method: "GET", path: "/api/omeka-import/mapping" },
   { method: "PUT", path: "/api/omeka-import/mapping" },
   { method: "POST", path: "/api/omeka-import/dry-run" },
@@ -4192,6 +4193,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         omekaDir: options.omekaImport?.dir,
         folderProblem: options.omekaImport?.problem,
         ...(options.holdImport === undefined ? {} : { hold: options.holdImport }),
+        watchSession,
         ...(options.files === undefined ? {} : { files: options.files }),
         ...(options.omekaImport?.read === undefined ? {} : { read: options.omekaImport.read }),
       }),

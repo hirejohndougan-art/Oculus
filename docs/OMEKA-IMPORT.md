@@ -119,10 +119,15 @@ private gets no redirect (D-133: it answers 404 like a missing one).
   run, then import into the site you are working in. A read or an import
   can be stopped and started again. The last import's report can be
   downloaded.
-- **An offline export** (for hosts that block the API): until the screen
-  takes an upload (S-525), copy the snapshot folder (`snapshot.json`, the
-  page files and `files/`) to `<OCULUS_OMEKA_DIR>/<organization ID>/snapshot/`
-  on the server; the screen then shows it as read.
+- **An offline export** (for hosts that block the API; S-525, D-842): zip the
+  snapshot folder (`snapshot.json`, the page folders and `files/`) and upload
+  it on the same screen, up to 16 GB. Oculus checks all of it (nothing that
+  leads out of its folder, no links, sizes and counts within limits, every
+  page and original the manifest names and nothing else, each original's
+  SHA-256) and only then puts it in place as the organization's snapshot; an
+  earlier snapshot is replaced only when the box is ticked. Behind a proxy or
+  PHP, their own upload limits apply first; a larger export can still be
+  copied to `<OCULUS_OMEKA_DIR>/<organization ID>/snapshot/` on the server.
 - **The mapping used is kept** after the first import, so running it again
   maps the same way.
 
