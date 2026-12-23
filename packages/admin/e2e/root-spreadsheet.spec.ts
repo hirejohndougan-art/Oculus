@@ -2,6 +2,8 @@
 // numbers, one of them then updated by its number with the change shown
 // first, and the update undone. Alfa checks the screen at its fullest, at a
 // phone's width too. Every record is invented.
+// Named root-… so it runs before site-lock.spec.ts adds more sites: with one
+// site, signing in opens it.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
