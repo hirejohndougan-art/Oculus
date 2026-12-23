@@ -383,6 +383,8 @@ export {
   insertLoanReminderBatch,
   lastLoanReminders,
   readAgreementWordings,
+  readLoanLinks,
+  type LoanLinks,
   type StoredAgreementWording,
 } from "./loan-papers.js";
 // The page builder's saved templates (T-131l) and its pages' revisions

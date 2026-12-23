@@ -5,23 +5,35 @@
  * who insures it and for how much, where it will be kept and shown, and the
  * loan's number. Saved as a loan "in" with the status "requested" through
  * `POST /api/loans`, so the server's checks apply, then the condition check
- * on arrival (reason `loan_in`, T-018) on every item. The lender's numbers
- * and where it will be kept go in the loan's note, which has no fields of
- * their own. What follows on the loan's own screen: intake (T-168), the
- * agreement, and the return. Steps follow Spectrum 5.1's loan-in procedure
+ * on arrival (reason `loan_in`, T-018) on every item when it is here already.
+ * The lender's number is a field of the loan's item (S-474); each thing's
+ * value is a valuation on its record and the policy we insure it on names
+ * the loan (loanCover.tsx); where it will be kept goes in the loan's note.
+ * What follows on the loan's own screen: the agreement, the arrival with
+ * its intake, and the return. Steps follow Spectrum 5.1's loan-in procedure
  * (a reference only).
  */
 import { useNavigate } from "react-router";
 import { t } from "../i18n";
-import { api } from "../api";
+import { api, serverWords } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
 import { useSiteAbilities } from "../records/queries";
 import styles from "../records/Records.module.css";
 import type { LoanView } from "../loans/model";
 import { CONDITION_CHOICES, DayInput, todayText } from "./AddLoan";
+import {
+  AMOUNT,
+  EMPTY_COVER,
+  PolicyFields,
+  loanValuations,
+  policyText,
+  savePolicyFor,
+  totalOf,
+  type CoverAnswers,
+} from "./loanCover";
 import { Wizard, type PossibleDuplicate } from "./Wizard";
 import type { WizardStep } from "./model";
 
@@ -32,9 +44,11 @@ export interface BorrowedItem {
   readonly title: string;
   /** The lender's own number for it. */
   readonly ownerNumber: string;
+  /** What the lender values it at, in the loan's currency; "" when not said. */
+  readonly value: string;
 }
 
-export interface BorrowAnswers {
+export interface BorrowAnswers extends CoverAnswers {
   readonly agentId: string;
   readonly agentLabel: string;
   readonly purpose: string;
@@ -68,6 +82,7 @@ const EMPTY: BorrowAnswers = Object.freeze({
   currency: "USD",
   keptAt: "",
   number: "",
+  ...EMPTY_COVER,
 });
 
 export const BORROW_STEPS: readonly WizardStep[] = Object.freeze([
@@ -101,8 +116,8 @@ export const BORROW_STEPS: readonly WizardStep[] = Object.freeze([
   },
   {
     key: "condition",
-    question: "What condition is it in on arrival?",
-    why: "A condition check at arrival is what the return is compared with. It is recorded on every item.",
+    question: "If it is here already, what condition is it in?",
+    why: "A condition check at arrival is what the return is compared with. If it hasn't come yet, choose Not sure: Receive borrowed items asks when it does.",
     required: false,
     allowNotSure: true,
   },
@@ -130,7 +145,6 @@ export const BORROW_STEPS: readonly WizardStep[] = Object.freeze([
 ]);
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const AMOUNT = /^(0|[1-9][0-9]{0,14})(\.[0-9]{1,2})?$/;
 
 /** Stored answers read back, or undefined when they aren't this wizard's shape. */
 export function decodeBorrow(raw: unknown): BorrowAnswers | undefined {
@@ -149,13 +163,15 @@ export function decodeBorrow(raw: unknown): BorrowAnswers | undefined {
     const items: BorrowedItem[] = [];
     for (const i of a.items as unknown[]) {
       if (typeof i !== "object" || i === null) return undefined;
-      const { recordId, title, ownerNumber } = i as Record<string, unknown>;
+      const { recordId, title, ownerNumber, value } = i as Record<string, unknown>;
       if (typeof recordId !== "string" || typeof title !== "string") return undefined;
       if (ownerNumber !== undefined && typeof ownerNumber !== "string") return undefined;
+      if (value !== undefined && typeof value !== "string") return undefined;
       items.push({
         recordId: recordId.slice(0, 80),
         title: title.slice(0, 500),
         ownerNumber: (ownerNumber ?? "").slice(0, 200),
+        value: (value ?? "").slice(0, 20),
       });
     }
     out.items = items.slice(0, 500);
@@ -163,21 +179,16 @@ export function decodeBorrow(raw: unknown): BorrowAnswers | undefined {
   return out as unknown as BorrowAnswers;
 }
 
-/** The loan's note: the lender's numbers and where it is kept. "" when there is nothing to say. */
+/** The loan's note: where it is kept. "" when there is nothing to say. */
 export function borrowNote(a: BorrowAnswers, notSure: readonly string[]): string {
-  const lines: string[] = [];
-  const numbered = a.items.filter((i) => i.ownerNumber.trim() !== "");
-  if (numbered.length > 0) {
-    lines.push(
-      `Lender's numbers: ${numbered
-        .map((i) => `${i.title || i.recordId} (${i.ownerNumber.trim()})`)
-        .join("; ")}.`,
-    );
-  }
-  if (!notSure.includes("kept") && a.keptAt.trim() !== "") {
-    lines.push(`Kept and shown: ${a.keptAt.trim()}.`);
-  }
-  return lines.join(" ").slice(0, 2000);
+  return notSure.includes("kept") || a.keptAt.trim() === ""
+    ? ""
+    : `Kept and shown: ${a.keptAt.trim()}.`.slice(0, 2000);
+}
+
+/** What the loan is valued at: the total given, or the sum when every item has a value. */
+export function borrowTotal(a: BorrowAnswers): string {
+  return a.amount.trim() !== "" ? a.amount.trim() : totalOf(a.items.map((i) => i.value));
 }
 
 /**
@@ -198,15 +209,22 @@ export function borrowBody(
     endOn: a.endOn,
     status: "requested",
     statusOn: today,
-    items: a.items.map((i) => ({ recordId: i.recordId })),
+    items: a.items.map((i) => ({
+      recordId: i.recordId,
+      ...(i.ownerNumber.trim() === "" ? {} : { lenderNumber: i.ownerNumber.trim() }),
+    })),
   };
   if (asked("purpose") && a.purpose.trim() !== "") loan.purpose = a.purpose.trim();
   if (asked("insurance")) {
-    if (a.amount.trim() !== "") {
-      loan.valuation = { amount: a.amount.trim(), currency: a.currency.trim().toUpperCase() };
+    const total = borrowTotal(a);
+    if (total !== "") {
+      loan.valuation = { amount: total, currency: a.currency.trim().toUpperCase() };
     }
     if (a.insurer === "lender") loan.insurance = "Insured by the lender.";
-    if (a.insurer === "us") loan.insurance = "Insured by us while it is here.";
+    if (a.insurer === "us") {
+      const policy = policyText(a);
+      loan.insurance = `Insured by us while it is here${policy === "" ? "" : `: ${policy}`}.`;
+    }
   }
   const note = borrowNote(a, notSure);
   if (note !== "") loan.note = note;
@@ -258,14 +276,20 @@ export function borrowAnswerText(step: WizardStep, a: BorrowAnswers): string {
         ? ""
         : `${CONDITION_CHOICES.find((c) => c.id === a.condition)?.label ?? a.condition}, checked by ${a.checkedBy.trim()}`;
     case "insurance": {
-      if (a.amount.trim() !== "" && !AMOUNT.test(a.amount.trim())) return "";
+      const total = borrowTotal(a);
+      if (
+        (total !== "" && !AMOUNT.test(total)) ||
+        a.items.some((i) => i.value.trim() !== "" && !AMOUNT.test(i.value.trim()))
+      ) {
+        return "";
+      }
       return [
         a.insurer === "lender"
           ? "Insured by the lender"
           : a.insurer === "us"
-            ? "Insured by us"
+            ? ["Insured by us", policyText(a)].filter((x) => x !== "").join(": ")
             : "",
-        a.amount.trim() === "" ? "" : `${a.amount.trim()} ${a.currency.trim().toUpperCase()}`,
+        total === "" ? "" : `${total} ${a.currency.trim().toUpperCase()}`,
       ]
         .filter((s) => s !== "")
         .join("; ");
@@ -404,7 +428,7 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
                       ...a,
                       items: [
                         ...a.items,
-                        { recordId: hit.recordId, title: hit.title, ownerNumber: "" },
+                        { recordId: hit.recordId, title: hit.title, ownerNumber: "", value: "" },
                       ],
                     });
                   }}
@@ -454,9 +478,27 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
                     { id: "us", label: "We insure it while it is here" },
                   ]}
                 />
+                {a.insurer === "us" ? <PolicyFields answers={a} set={set} /> : null}
+                {a.items.map((i) => (
+                  <TextInput
+                    key={i.recordId}
+                    label={t("wizard.add_borrow.value_of", { name: i.title || i.recordId })}
+                    help={t("wizard.add_loan.value_help")}
+                    value={i.value}
+                    maxLength={20}
+                    onChange={(value) => {
+                      set({
+                        ...a,
+                        items: a.items.map((x) =>
+                          x.recordId === i.recordId ? { ...x, value } : x,
+                        ),
+                      });
+                    }}
+                  />
+                ))}
                 <TextInput
-                  label={t("wizard.add_loan.value")}
-                  help={t("wizard.add_loan.value_help")}
+                  label={t("wizard.add_borrow.total")}
+                  help={t("wizard.add_borrow.total_help")}
                   value={a.amount}
                   onChange={(v) => {
                     set({ ...a, amount: v });
@@ -535,9 +577,50 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
             failed += 1;
           }
         }
+        // Values and the policy go where Finances keeps them (S-474); what
+        // couldn't be saved is said, and is added on the item or the policy.
+        const left: string[] = [];
+        if (!notSure.includes("insurance")) {
+          const problems = new Set<string>();
+          for (const v of loanValuations(
+            a.items,
+            a.agentLabel,
+            a.currency,
+            todayText(),
+            saved.loan.number,
+          )) {
+            try {
+              await api(`/api/records/${encodeURIComponent(v.recordId)}/valuations`, {
+                method: "POST",
+                body: { valuation: v.valuation },
+              });
+            } catch (error) {
+              problems.add(serverWords(error));
+            }
+          }
+          if (problems.size > 0) {
+            left.push(t("wizard.add_borrow.values_left", { why: [...problems].join(" ") }));
+          }
+          const policy = a.insurer === "us" ? await savePolicyFor(a, saved.loan.id) : undefined;
+          if (policy !== undefined) left.push(t("wizard.add_borrow.policy_left", { why: policy }));
+        }
         return {
           title: `loan in ${saved.loan.number}`,
           href: `/loans/${saved.loan.id}`,
+          after: (
+            <>
+              {left.map((words) => (
+                <Note key={words} tone="amber">
+                  {words}
+                </Note>
+              ))}
+              <p>
+                <TextLink href={`/loans/${saved.loan.id}/agreement`}>
+                  {t("admin.loans.steps.agreement")}
+                </TextLink>
+              </p>
+            </>
+          ),
           ...(failed === 0
             ? {}
             : {

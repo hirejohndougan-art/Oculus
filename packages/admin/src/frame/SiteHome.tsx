@@ -416,8 +416,8 @@ export function SiteAddBorrow() {
   );
 }
 
-/** `/sites/:siteId/wizards/loan-send` and `loan-return`: a loan's items on the move (S-472). */
-export function SiteLoanMove(props: { readonly stage: "send" | "return" }) {
+/** `/sites/:siteId/wizards/loan-send`, `loan-receive` and `loan-return`: a loan's items on the move (S-472). */
+export function SiteLoanMove(props: { readonly stage: "send" | "receive" | "return" }) {
   const [search] = useSearchParams();
   const draft = search.get("draft");
   const loan = search.get("loan");

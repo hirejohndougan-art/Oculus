@@ -1008,6 +1008,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.loan_screen.items": "Items",
   "admin.loans.loan_screen.items_on_this_loan_and": "Items on this loan and how each stands",
   "admin.loans.loan_screen.record": "Record",
+  "admin.loans.loan_screen.lender_number": "Lender's number {number}",
   "admin.loans.loan_screen.where_it_stands": "Where it stands",
   "admin.loans.loan_screen.moves": "Moves",
   "admin.loans.loan_screen.action": "Action",
@@ -1048,6 +1049,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Someone saved this loan since you opened it. Reload it and try again.",
   "admin.loans.steps.agreement": "Print the loan agreement",
   "admin.loans.steps.send": "Send the items out",
+  "admin.loans.steps.receive": "Record the items arriving",
+  "admin.loans.steps.intake": "See intake {number}",
   "admin.loans.steps.back": "Record items going back",
   "admin.loans.steps.receipt": "Print the receipt",
   "admin.loans.steps.signed": "Record the signed agreement",
@@ -1078,6 +1081,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.papers.items_lent": "The items on this loan",
   "admin.loans.papers.number": "Number",
   "admin.loans.papers.item": "Item",
+  "admin.loans.papers.lender_number": "Lender's number",
   "admin.loans.papers.receipt": "Loan receipt",
   "admin.loans.papers.receipt_out": "Receipt for objects on loan",
   "admin.loans.papers.receipt_in": "Receipt for objects borrowed",
@@ -1127,6 +1131,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Makes an accession from this intake, with its owner and objects, and marks the intake accessioned. Save any change above first.",
   "admin.movements.movements.accession_number": "Accession number",
   "admin.movements.movements.make_the_accession": "Make the accession",
+  "admin.movements.movements.see_its_loan": "See its loan",
   "admin.movements.movements.see_its_accession": "See its accession",
   "admin.movements.movements.print_the_receipt": "Print the receipt",
   "admin.movements.movements.receipt_for_objects_received": "Receipt for objects received",
@@ -5201,6 +5206,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.loan_move.send_lead":
     "Records a loan's items leaving: their condition, where they go and when.",
   "admin.wizard.loan_move.send_save": "Record the items leaving",
+  "admin.wizard.loan_move.receive_title": "Receive borrowed items",
+  "admin.wizard.loan_move.receive_lead":
+    "Records a loan's items arriving: their condition, where you put them, and an intake with a receipt for the lender.",
+  "admin.wizard.loan_move.receive_save": "Record the arrival",
+  "admin.wizard.loan_move.no_intake":
+    "The items are recorded as here, but no intake was made. {why}",
+  "admin.wizard.loan_move.entry_receipt": "Print the receipt for entry {number}",
+  "admin.wizard.loan_move.intakes_open":
+    "The items went back, but these intakes couldn't be marked returned: {numbers}.",
   "admin.wizard.loan_move.return_title": "Return a loan",
   "admin.wizard.loan_move.return_lead":
     "Records a loan's items going back, with each one's condition beside what was found before.",
@@ -5236,6 +5250,23 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.loan_move.checks_failed":
     "These items moved, but their condition check wasn't saved: {names}. Record it on each item.",
   "admin.wizard.loan_move.all_back": "Everything on this loan is back. Open the loan to close it.",
+  "wizard.add_borrow.value_of": "Value of {name}",
+  "wizard.add_borrow.total": "Value of the whole loan",
+  "wizard.add_borrow.total_help":
+    "Leave it empty to add up the items' values. Numbers only, like 2500.00.",
+  "wizard.add_borrow.policy": "Which policy covers it?",
+  "wizard.add_borrow.policy_insurer": "Insurer",
+  "wizard.add_borrow.policy_number": "Policy number",
+  "wizard.add_borrow.policy_help":
+    "With an insurer, a number and its days, the policy is added to Insurance, naming this loan.",
+  "wizard.add_borrow.policy_begins": "Policy begins",
+  "wizard.add_borrow.policy_ends": "Policy ends",
+  "wizard.add_borrow.policy_no_rights":
+    "Naming the policy takes the Finances permission. Save the loan, then ask someone with Finances to add it under Insurance.",
+  "wizard.add_borrow.policy_gone": "That policy is no longer there.",
+  "wizard.add_borrow.policy_left": "The policy wasn't saved with this loan. {why}",
+  "wizard.add_borrow.values_left":
+    "Some items' values weren't saved as valuations. {why} They can be added on each item.",
   "admin.wizard.move.no_rights": "You can't see storage: you need to view records on a site.",
   "admin.wizard.move.scan_form": "Scan or type what is moving",
   "admin.wizard.move.scan_what": "Barcode of a box, or an item's number",

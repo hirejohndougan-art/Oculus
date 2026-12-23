@@ -71,6 +71,35 @@ export async function insertAgreementWording(
   }
 }
 
+/** What a link to a loan is checked against (S-474): its direction and every record it names. */
+export interface LoanLinks {
+  readonly direction: "in" | "out";
+  readonly agentId: string;
+  readonly recordIds: readonly string[];
+}
+
+/** One loan's links, or undefined for a missing one or another organization's. */
+export async function readLoanLinks(
+  db: Queryable,
+  organizationId: OrganizationId,
+  loanId: string,
+): Promise<LoanLinks | undefined> {
+  if (!isOrganizationId(organizationId) || !isRecordId(loanId)) return undefined;
+  const [row] = await db.rows<{ direction: "in" | "out"; agent_id: string; records: string[] }>(sql`
+    SELECT l.direction, l.agent_id::text AS agent_id,
+           ARRAY(SELECT r.record_id::text FROM public.loan_records r
+                 WHERE r.organization_id = l.organization_id AND r.loan_id = l.id) AS records
+    FROM public.loans l
+    WHERE l.organization_id = ${organizationId}::uuid AND l.id = ${loanId}::uuid`);
+  return row === undefined
+    ? undefined
+    : Object.freeze({
+        direction: row.direction,
+        agentId: row.agent_id,
+        recordIds: Object.freeze(row.records),
+      });
+}
+
 /** The most loans one batch of reminders names. */
 export const MAX_REMINDER_LOANS = 100;
 

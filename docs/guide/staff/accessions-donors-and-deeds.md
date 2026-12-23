@@ -115,6 +115,8 @@ A **loan** is one agreement with one lender (a loan in) or one borrower (a loan 
 6. **Record items going back** shows what was found before each item left beside what you find now. Items can come back in more than one trip.
 7. **Close the loan** once everything is settled.
 
+**A loan in** works the same way. **Borrow an item** asks for the lender's own number and the value of each thing, and which policy covers it if you insure it (values and policies take the Finances permission). **Record the items arriving** checks each one, says where you put it, and makes an intake with a receipt for the lender. **Record items going back** also marks that intake returned.
+
 - **Who sees what.** You need to view records on the site to see loans. People who may edit every record a loan names see everything on it. Everyone else sees a **restricted** loan: number, direction, dates, status, purpose, items and where it stands, but not who lent or borrowed, the valuation, the insurance, the terms or the notes. Donor relations staff do not read valuations because of that role alone.
 - **A loan is over only when every item on it is settled** (back home, gone back to the lender, marked never sent or never received, kept by an accession, or continued by a later loan).
 - A cancelled loan stays cancelled, and a loan in can't become a loan out: record a new loan.

@@ -220,12 +220,20 @@ export function LoanScreen() {
           </thead>
           <tbody>
             {detail.state.items.map((item) => {
+              const theirs = whole.items.find((i) => i.recordId === item.recordId)?.lenderNumber;
               const name = titles.get(item.recordId) ?? NOT_THERE;
               const never = whole.direction === "out" ? "never sent" : "never received";
               const canMark = manages && item.settledBy === null && item.started === null;
               return (
                 <tr key={item.recordId}>
-                  <td>{name}</td>
+                  <td>
+                    {name}
+                    {theirs === undefined ? null : (
+                      <div className={styles.meta}>
+                        {t("admin.loans.loan_screen.lender_number", { number: theirs })}
+                      </div>
+                    )}
+                  </td>
                   <td>
                     {itemText(item, whole.direction)}
                     {item.movedSince ? (

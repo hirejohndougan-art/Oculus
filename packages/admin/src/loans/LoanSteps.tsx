@@ -7,8 +7,8 @@
  * bad date, or closed while something is out).
  */
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ApiError, serverWords } from "../api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, api, serverWords } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { TextInput } from "../records/controls";
@@ -41,11 +41,24 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
       );
     },
   });
+  // The intakes its things came in on (S-474), for people with Donor relations.
+  const read = useQuery({
+    queryKey: ["movements", "intake", "loan", loan.id],
+    queryFn: () =>
+      api<{ intakes: readonly { intake: { id: string; number: string; loanId?: string } }[] }>(
+        "/api/intakes",
+      ),
+    enabled: loan.direction === "in",
+    retry: false,
+  });
+  const intakes = (read.data?.intakes ?? []).filter((v) => v.intake.loanId === loan.id);
   const wizard = (key: string) =>
     siteId === undefined
       ? undefined
       : `${wizardEntry(key)?.path(siteId) ?? "/loans"}?loan=${encodeURIComponent(loan.id)}`;
   const send = movableItems(props.detail, "send").length > 0 ? wizard("loan-send") : undefined;
+  const receive =
+    movableItems(props.detail, "receive").length > 0 ? wizard("loan-receive") : undefined;
   const back = movableItems(props.detail, "return").length > 0 ? wizard("loan-return") : undefined;
   const moved = state.items.some((i) => i.started !== null);
   const over = loan.status === "agreed" && state.unsettled.length === 0;
@@ -72,6 +85,18 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
             <TextLink href={send}>{t("admin.loans.steps.send")}</TextLink>
           </li>
         )}
+        {receive === undefined ? null : (
+          <li>
+            <TextLink href={receive}>{t("admin.loans.steps.receive")}</TextLink>
+          </li>
+        )}
+        {intakes.map((v) => (
+          <li key={v.intake.id}>
+            <TextLink href={`/intakes/${v.intake.id}`}>
+              {t("admin.loans.steps.intake", { number: v.intake.number })}
+            </TextLink>
+          </li>
+        ))}
         {back === undefined ? null : (
           <li>
             <TextLink href={back}>{t("admin.loans.steps.back")}</TextLink>

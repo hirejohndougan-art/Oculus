@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_LOAN_ITEMS,
+  MAX_LENDER_NUMBER_LENGTH,
   createStorageMove,
   unexplainedDepartures,
   unexplainedLoanMoves,
@@ -900,5 +901,53 @@ describe("an overdue loan can't be hidden by editing it (review fixes)", () => {
     );
     expect(ok(unexplainedLoanMoves(relinked))).toEqual([]);
     expect(ok(loanState(relinked, out.id)).phase).toBe("on_loan");
+  });
+});
+
+describe("the lender's own number (S-474)", () => {
+  const loan = (direction: "in" | "out", item: Record<string, unknown>) =>
+    validateLoan({
+      id: newLoanId(),
+      organizationId: ORG,
+      direction,
+      number: "L-1",
+      agentId: LENDER,
+      beginOn: "2026-01-01",
+      endOn: "2026-02-01",
+      status: "requested",
+      statusOn: "2026-01-01",
+      items: [{ recordId: newRecordId(), ...item }],
+    });
+
+  it("is one line on an item of a loan in, and nowhere on a loan out", () => {
+    expect(ok(loan("in", { lenderNumber: "1987.4.2" })).items[0]).toMatchObject({
+      lenderNumber: "1987.4.2",
+    });
+    expect(codes(loan("out", { lenderNumber: "1987.4.2" }))).toEqual(["unknown_property"]);
+    for (const bad of ["", "two\nlines", "x".repeat(MAX_LENDER_NUMBER_LENGTH + 1), 4]) {
+      expect(codes(loan("in", { lenderNumber: bad })), String(bad)).toHaveLength(1);
+    }
+  });
+
+  it("fits on every item of the largest loan", () => {
+    const items = Array.from({ length: MAX_LOAN_ITEMS }, () => ({
+      recordId: newRecordId(),
+      arrivalMoveId: newMoveId(),
+      departureMoveId: newMoveId(),
+      lenderNumber: "n".repeat(MAX_LENDER_NUMBER_LENGTH),
+    }));
+    const whole = validateLoan({
+      id: newLoanId(),
+      organizationId: ORG,
+      direction: "in",
+      number: "L-1",
+      agentId: LENDER,
+      beginOn: "2026-01-01",
+      endOn: "2026-02-01",
+      status: "agreed",
+      statusOn: "2026-01-01",
+      items,
+    });
+    expect(codes(whole)).toEqual([]);
   });
 });

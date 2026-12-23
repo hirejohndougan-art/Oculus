@@ -119,6 +119,9 @@ export function LoanAgreement() {
             <tr>
               <th scope="col">{t("admin.loans.papers.number")}</th>
               <th scope="col">{t("admin.loans.papers.item")}</th>
+              {p.direction === "in" ? (
+                <th scope="col">{t("admin.loans.papers.lender_number")}</th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -126,6 +129,7 @@ export function LoanAgreement() {
               <tr key={item.recordId}>
                 <td>{String(i + 1)}</td>
                 <td>{item.title}</td>
+                {p.direction === "in" ? <td>{item.lenderNumber ?? ""}</td> : null}
               </tr>
             ))}
           </tbody>
@@ -184,7 +188,12 @@ export function LoanReceipt() {
     );
   }
   const p = paper.data;
-  const titles = new Map(p.items.map((i) => [i.recordId, i.title]));
+  const titles = new Map(
+    p.items.map((i) => [
+      i.recordId,
+      i.lenderNumber === undefined ? i.title : `${i.title} (${i.lenderNumber})`,
+    ]),
+  );
   const moved = items
     .map((item, i) => ({ item, checks: checks.of(i) }))
     .filter(({ item }) => item.started !== null);

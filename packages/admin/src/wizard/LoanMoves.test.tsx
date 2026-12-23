@@ -11,8 +11,10 @@ import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import {
   EMPTY_MOVE,
+  carryOutLoanMove,
   checkForLoan,
   decodeLoanMove,
+  goesToOther,
   isWorse,
   movableItems,
   moveChecks,
@@ -273,6 +275,149 @@ describe("Return a loan (S-472)", () => {
       (sent.find((s) => s.path.endsWith("/moves"))?.body as { move: { locationId: string } }).move
         .locationId,
     ).toBe(SHELF);
+  });
+});
+
+describe("Receive borrowed items (S-474)", () => {
+  const LENDER_PAPER = {
+    ...PAPER,
+    direction: "in",
+    items: [
+      { recordId: LANTERN, title: "Brass lantern", lenderNumber: "L-9" },
+      { recordId: PRINT, title: "Depot print" },
+    ],
+  };
+  const INTAKE = "c1111111-1111-4111-8111-111111111111";
+
+  it("houses what came, checks it, and makes an intake for the lender", async () => {
+    const user = userEvent.setup();
+    const v = view([item(LANTERN), item(PRINT)], 2, "agreed", { direction: "in", number: "LI-1" });
+    const sent = fakeServer({
+      ...base(v),
+      [`GET /api/loans/${LOAN}/agreement`]: () => [200, LENDER_PAPER],
+      [`POST /api/loans/${LOAN}/moves`]: () => [201, { loan: { ...v, version: 3 }, move: {} }],
+      [`POST /api/records/${LANTERN}/condition-checks`]: () => [201, { id: "c" }],
+      "POST /api/intakes": () => [201, { intake: { id: INTAKE, number: "E-7" }, version: 1 }],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/loan-receive?loan=${LOAN}`);
+    await screen.findByText("LI-1, Invented Coastal Museum");
+    const next = () => user.click(screen.getByRole("button", { name: "Next" }));
+    await next();
+    expect(await screen.findByRole("checkbox", { name: "Brass lantern (L-9)" })).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: "Depot print" }));
+    await next();
+    await user.type(await screen.findByRole("textbox", { name: "Checked by" }), "R");
+    await user.click(screen.getByRole("button", { name: /Condition of Brass lantern/ }));
+    await user.click(await screen.findByRole("option", { name: "Fair" }));
+    await next();
+    // Into our own places, not the lender's.
+    await user.type(await screen.findByRole("textbox", { name: /Find the place/ }), "hall");
+    expect(screen.queryByRole("button", { name: "Main hall" })).toBeNull();
+    await user.clear(screen.getByRole("textbox", { name: /Find the place/ }));
+    await user.type(screen.getByRole("textbox", { name: /Find the place/ }), "vault");
+    await user.click(screen.getByRole("button", { name: "Vault" }));
+    await next();
+    await next();
+    await screen.findByRole("heading", { name: /What is the entry number/ });
+    await user.type(screen.getByRole("textbox"), "E-7");
+    await next();
+    await user.click(await screen.findByRole("button", { name: "Not sure" }));
+    await user.click(await screen.findByRole("button", { name: "Record the arrival" }));
+    expect(await screen.findByText(/Saved loan LI-1 as arrived: 1 item/)).toBeTruthy();
+    expect(sent.find((s) => s.method === "POST" && s.path === "/api/intakes")?.body).toEqual({
+      intake: {
+        siteId: SITE_1,
+        number: "E-7",
+        status: "open",
+        enteredOn: todayText(),
+        reason: "loan_in",
+        owner: { recordId: BORROWER, name: "Invented Coastal Museum" },
+        objects: [{ description: "Brass lantern (L-9)", recordId: LANTERN, condition: "Fair" }],
+        returnBy: "2026-10-31",
+        loanId: LOAN,
+      },
+    });
+    expect(
+      (
+        sent.find((s) => s.method === "POST" && s.path.endsWith("/condition-checks"))?.body as {
+          check: { reason: string };
+        }
+      ).check.reason,
+    ).toBe("loan_in");
+    expect(
+      screen.getByRole("link", { name: "Print the receipt for entry E-7" }).getAttribute("href"),
+    ).toBe(`/intakes/${INTAKE}/receipt`);
+  });
+
+  it("sends borrowed items back to their lender and marks their intake returned", async () => {
+    const answers: LoanMoveAnswers = {
+      ...EMPTY_MOVE,
+      loanId: LOAN,
+      loanNumber: "LI-1",
+      direction: "in",
+      agentId: BORROWER,
+      placeId: HALL,
+      movedOn: "2026-10-30",
+      items: [{ recordId: LANTERN, title: "A", going: "yes", condition: "", note: "" }],
+    };
+    const before = view([item(LANTERN, { out: true })], 4, "on_loan", { direction: "in" });
+    const after = view([item(LANTERN, { settledBy: "departed" })], 5, "returned", {
+      direction: "in",
+    });
+    const intakeOf = (id: string, change: Record<string, unknown> = {}) => ({
+      version: 2,
+      intake: {
+        id,
+        organizationId: ORG_A,
+        siteId: SITE_1,
+        number: id,
+        status: "open",
+        reason: "loan_in",
+        loanId: LOAN,
+        objects: [{ description: "A", recordId: LANTERN }],
+        ...change,
+      },
+    });
+    const sent = fakeServer({
+      [`GET /api/loans/${LOAN}`]: () => [200, before],
+      [`POST /api/loans/${LOAN}/moves`]: () => [201, { loan: after, move: {} }],
+      "GET /api/intakes": () => [
+        200,
+        {
+          intakes: [
+            intakeOf("mine"),
+            intakeOf("not-ours", { loanId: PRINT }),
+            intakeOf("more-here", {
+              objects: [{ recordId: LANTERN }, { description: "Its crate" }],
+            }),
+          ],
+        },
+      ],
+      "PUT /api/intakes/mine": () => [200, intakeOf("mine")],
+    });
+    const outcome = await carryOutLoanMove(answers, [], "return", SITE_1);
+    expect(outcome).toMatchObject({ phase: "returned", openIntakes: [], refused: [] });
+    const puts = sent.filter((s) => s.method === "PUT");
+    expect(puts.map((p) => p.path)).toEqual(["/api/intakes/mine"]);
+    expect(puts[0]?.headers["if-match"]).toBe('"v2"');
+    expect(puts[0]?.body).toEqual({
+      intake: {
+        siteId: SITE_1,
+        number: "mine",
+        status: "returned",
+        returnedOn: "2026-10-30",
+        reason: "loan_in",
+        loanId: LOAN,
+        objects: [{ description: "A", recordId: LANTERN }],
+      },
+    });
+    // A borrowed thing goes back to its lender's place; ours come home.
+    expect([
+      goesToOther("return", "in"),
+      goesToOther("return", "out"),
+      goesToOther("receive", "in"),
+      goesToOther("send", "out"),
+    ]).toEqual([true, false, false, true]);
   });
 });
 

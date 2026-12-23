@@ -29,6 +29,8 @@ export interface LoanItem {
   readonly notReceived?: true;
   readonly keptByAccessionId?: string;
   readonly continuesLoanId?: string;
+  /** Loan in: the lender's own number for it (S-474). */
+  readonly lenderNumber?: string;
 }
 
 export interface LoanBody {
@@ -172,7 +174,11 @@ export interface FilledAgreement {
   readonly otherParty: string;
   readonly wordingVersion: number;
   readonly paragraphs: readonly string[];
-  readonly items: readonly { readonly recordId: string; readonly title: string }[];
+  readonly items: readonly {
+    readonly recordId: string;
+    readonly title: string;
+    readonly lenderNumber?: string;
+  }[];
 }
 
 /** An agreed loan with something owed, ending soon or past its end (S-472). */

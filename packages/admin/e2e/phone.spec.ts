@@ -42,6 +42,7 @@ const SITE_ROUTES = [
   "wizards/add-borrow",
   "wizards/loan-send",
   "wizards/loan-return",
+  "wizards/loan-receive",
   "wizards/add-team-member",
   "wizards/import-spreadsheet",
   "shared",

@@ -814,6 +814,13 @@ function MovementForm(props: {
           ) : null}
         </section>
       ) : null}
+      {typeof stored?.movement.loanId !== "string" ? null : (
+        <p>
+          <TextLink href={`/loans/${stored.movement.loanId}`}>
+            {t("admin.movements.movements.see_its_loan")}
+          </TextLink>
+        </p>
+      )}
       {stored?.movement.accessionId === undefined ? null : (
         <p>
           <TextLink href={`/accessions/${stored.movement.accessionId}`}>

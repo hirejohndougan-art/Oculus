@@ -1,5 +1,6 @@
 /**
- * "Send out a loan" and "Return a loan" (S-472): the moves a loan makes, in
+ * "Send out a loan" and "Return a loan" (S-472), and "Receive borrowed items"
+ * (S-474), which also makes the intake: the moves a loan makes, in
  * the order the work goes. Which loan, which of its items, each item's
  * condition (the return shows what was found before it left, beside what is
  * found now), where they go, the day and how. Sending is a loan's object
@@ -21,7 +22,7 @@ import { readLoan, useLoans } from "../loans/queries";
 import { pathOf } from "../storage/boxList";
 import { useStorage, type StorageView } from "../storage/queries";
 import { CONDITION_CHOICES, DayInput, todayText } from "./AddLoan";
-import { ReceiptLink } from "./ObjectMovement";
+import { ENTRY_METHODS, ReceiptLink } from "./ObjectMovement";
 import { Wizard } from "./Wizard";
 import {
   EMPTY_MOVE,
@@ -43,6 +44,7 @@ import type { WizardStep } from "./model";
 
 export const LOAN_SEND = "loan-send";
 export const LOAN_RETURN = "loan-return";
+export const LOAN_RECEIVE = "loan-receive";
 
 const STANDARD = "Spectrum 5.1 lending objects";
 
@@ -87,6 +89,61 @@ export const SEND_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "how",
     question: "How is it going?",
+    why: "The courier, the crate, who carried it: kept with the move.",
+    required: false,
+    allowNotSure: true,
+  },
+]);
+
+export const RECEIVE_STEPS: readonly WizardStep[] = Object.freeze([
+  {
+    key: "loan",
+    question: "Which loan has arrived?",
+    why: "Only an agreed loan can arrive: record the signed agreement on the loan's page first.",
+    required: true,
+    allowNotSure: false,
+    standard: "Spectrum 5.1 borrowing objects",
+  },
+  {
+    key: "items",
+    question: "Which items are here?",
+    why: "Check each against the lender's own number, shown in brackets. Untick any that haven't come.",
+    required: true,
+    allowNotSure: false,
+  },
+  {
+    key: "condition",
+    question: "What condition is each item in as it arrives?",
+    why: "This is what you compare with before it goes back. Tell the lender now about anything you find.",
+    required: false,
+    allowNotSure: true,
+    standard: "Spectrum 5.1 borrowing objects",
+  },
+  {
+    key: "place",
+    question: "Where are you putting it?",
+    why: "The room, shelf or case it will be kept in, so anyone can find it.",
+    required: true,
+    allowNotSure: false,
+  },
+  {
+    key: "day",
+    question: "What day did it arrive?",
+    why: "The day it came into your care, inside the loan's dates.",
+    required: true,
+    allowNotSure: false,
+  },
+  {
+    key: "entry",
+    question: "What is the entry number, and how did it come?",
+    why: "This makes an intake with a receipt for the lender, due back on the loan's end date. It takes Donor relations; choose Not sure to leave it out.",
+    required: false,
+    allowNotSure: true,
+    standard: "Spectrum 5.1 object entry",
+  },
+  {
+    key: "how",
+    question: "Anything to note about the journey?",
     why: "The courier, the crate, who carried it: kept with the move.",
     required: false,
     allowNotSure: true,
@@ -139,6 +196,13 @@ export const RETURN_STEPS: readonly WizardStep[] = Object.freeze([
   },
 ]);
 
+/** What each stage is called, asks and is kept under. */
+const STAGES = {
+  send: { key: LOAN_SEND, steps: SEND_STEPS, done: "sent out" },
+  receive: { key: LOAN_RECEIVE, steps: RECEIVE_STEPS, done: "arrived" },
+  return: { key: LOAN_RETURN, steps: RETURN_STEPS, done: "gone back" },
+} as const;
+
 const readPaper = (loanId: string) =>
   api<FilledAgreement>(`/api/loans/${encodeURIComponent(loanId)}/agreement`);
 
@@ -153,7 +217,10 @@ function LoanStep(props: {
   const [busy, setBusy] = useState(false);
   const eligible = props.loans.filter((v) => movableItems(v, stage).length > 0);
   const waiting = props.loans.filter(
-    (v) => stage === "send" && v.loan.direction === "out" && v.loan.status === "requested",
+    (v) =>
+      stage !== "return" &&
+      v.loan.direction === (stage === "send" ? "out" : "in") &&
+      v.loan.status === "requested",
   );
   const choose = async (view: LoanView) => {
     setBusy(true);
@@ -447,6 +514,22 @@ function Outcome(props: { readonly outcome: LoanMoveOutcome; readonly loanId: st
           {t("admin.wizard.loan_move.checks_failed", { names: outcome.unchecked.join(", ") })}
         </Note>
       )}
+      {outcome.intake === undefined ? null : "problem" in outcome.intake ? (
+        <Note tone="amber">
+          {t("admin.wizard.loan_move.no_intake", { why: outcome.intake.problem })}
+        </Note>
+      ) : (
+        <p>
+          <TextLink href={`/intakes/${outcome.intake.id}/receipt`}>
+            {t("admin.wizard.loan_move.entry_receipt", { number: outcome.intake.number })}
+          </TextLink>
+        </p>
+      )}
+      {outcome.openIntakes.length === 0 ? null : (
+        <Note tone="amber">
+          {t("admin.wizard.loan_move.intakes_open", { numbers: outcome.openIntakes.join(", ") })}
+        </Note>
+      )}
       {outcome.phase === "returned" ? <p>{t("admin.wizard.loan_move.all_back")}</p> : null}
       <ReceiptLink href={`/loans/${props.loanId}/receipt`} />
     </>
@@ -473,10 +556,8 @@ export function LoanMoveWizard(props: {
     gcTime: 0,
     staleTime: Infinity,
   });
-  const title =
-    stage === "send"
-      ? t("admin.wizard.loan_move.send_title")
-      : t("admin.wizard.loan_move.return_title");
+  const { key, steps, done } = STAGES[stage];
+  const title = t(`admin.wizard.loan_move.${stage}_title`);
   if (loans.isPending || storage.isPending || (asked !== "" && start.isPending)) {
     return <p role="status">{t("common.loading")}</p>;
   }
@@ -495,14 +576,10 @@ export function LoanMoveWizard(props: {
   return (
     <Wizard<LoanMoveAnswers>
       siteId={siteId}
-      wizard={stage === "send" ? LOAN_SEND : LOAN_RETURN}
+      wizard={key}
       title={title}
-      lead={
-        stage === "send"
-          ? t("admin.wizard.loan_move.send_lead")
-          : t("admin.wizard.loan_move.return_lead")
-      }
-      steps={stage === "send" ? SEND_STEPS : RETURN_STEPS}
+      lead={t(`admin.wizard.loan_move.${stage}_lead`)}
+      steps={steps}
       initial={initial}
       draftId={props.draftId ?? undefined}
       decode={decodeLoanMove}
@@ -528,6 +605,27 @@ export function LoanMoveWizard(props: {
                 }}
               />
             );
+          case "entry":
+            return (
+              <>
+                <TextInput
+                  label={t("admin.wizard.entry.number")}
+                  value={a.entryNumber}
+                  maxLength={100}
+                  onChange={(entryNumber) => {
+                    set({ ...a, entryNumber });
+                  }}
+                />
+                <Choice
+                  label={t("admin.wizard.entry.how")}
+                  value={a.method}
+                  options={ENTRY_METHODS.filter((m) => m.id !== "found")}
+                  onChange={(method) => {
+                    set({ ...a, method });
+                  }}
+                />
+              </>
+            );
           default:
             return (
               <TextInput
@@ -547,21 +645,17 @@ export function LoanMoveWizard(props: {
         void navigate(a.loanId === "" ? "/loans" : `/loans/${a.loanId}`);
       }}
       save={async (a, notSure) => {
-        const outcome = await carryOutLoanMove(a, notSure, stage);
+        const outcome = await carryOutLoanMove(a, notSure, stage, siteId);
         const n = outcome.moved.length;
         return {
           title: `loan ${a.loanNumber}`,
           href: `/loans/${a.loanId}`,
-          madeWhat: `${stage === "send" ? "sent out" : "gone back"}: ${String(n)} ${n === 1 ? "item" : "items"}`,
+          madeWhat: `${done}: ${String(n)} ${n === 1 ? "item" : "items"}`,
           after: <Outcome outcome={outcome} loanId={a.loanId} />,
         };
       }}
       madeWhat=""
-      saveLabel={
-        stage === "send"
-          ? t("admin.wizard.loan_move.send_save")
-          : t("admin.wizard.loan_move.return_save")
-      }
+      saveLabel={t(`admin.wizard.loan_move.${stage}_save`)}
     />
   );
 }

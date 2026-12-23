@@ -308,6 +308,10 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/wizards/add-item", element: <SiteAddItem /> },
           { path: "sites/:siteId/wizards/add-loan", element: <SiteAddLoan /> },
           { path: "sites/:siteId/wizards/loan-send", element: <SiteLoanMove stage="send" /> },
+          {
+            path: "sites/:siteId/wizards/loan-receive",
+            element: <SiteLoanMove stage="receive" />,
+          },
           { path: "sites/:siteId/wizards/loan-return", element: <SiteLoanMove stage="return" /> },
           { path: "sites/:siteId/wizards/add-borrow", element: <SiteAddBorrow /> },
           { path: "sites/:siteId/wizards/add-deed-form", element: <SiteAddDeedForm /> },

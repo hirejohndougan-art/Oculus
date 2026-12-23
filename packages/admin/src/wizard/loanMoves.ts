@@ -11,8 +11,11 @@ import type { FilledAgreement, LoanItemState, LoanView } from "../loans/model";
 import { CONDITION_CHOICES } from "./AddLoan";
 import { WizardProblem, type WizardStep } from "./model";
 
-/** `send`: our items leave for the borrower. `return`: a loan's items go back where they came from. */
-export type LoanStage = "send" | "return";
+/**
+ * `send`: our items leave for the borrower. `receive`: borrowed items arrive
+ * (S-474). `return`: a loan's items go back where they came from.
+ */
+export type LoanStage = "send" | "receive" | "return";
 
 export interface MovingItem {
   readonly recordId: string;
@@ -39,6 +42,9 @@ export interface LoanMoveAnswers {
   readonly newPlace: string;
   readonly movedOn: string;
   readonly note: string;
+  /** Receiving: the entry number of the intake it makes, "" for none, and how it came. */
+  readonly entryNumber: string;
+  readonly method: string;
 }
 
 export const EMPTY_MOVE: LoanMoveAnswers = Object.freeze({
@@ -54,22 +60,27 @@ export const EMPTY_MOVE: LoanMoveAnswers = Object.freeze({
   newPlace: "",
   movedOn: "",
   note: "",
+  entryNumber: "",
+  method: "",
 });
 
 /** The items of a loan that can move at `stage`: never sent yet, or out and owed. */
 export function movableItems(view: LoanView, stage: LoanStage): readonly LoanItemState[] {
   if (view.restricted || view.loan.status !== "agreed") return [];
-  if (stage === "send") {
-    return view.loan.direction !== "out"
+  if (stage !== "return") {
+    // An item continued from an earlier loan is here already.
+    return view.loan.direction !== (stage === "send" ? "out" : "in")
       ? []
-      : view.state.items.filter((i) => i.started === null && i.settledBy === null);
+      : view.state.items.filter(
+          (i) => i.started === null && i.settledBy === null && i.continues === null,
+        );
   }
   return view.state.items.filter((i) => i.out && i.settledBy === null);
 }
 
 /** Whether the items go to the other party (sent out, or a borrowed thing going back). */
 export function goesToOther(stage: LoanStage, direction: string): boolean {
-  return stage === "send" || direction === "in";
+  return stage === "send" || (stage === "return" && direction === "in");
 }
 
 /** The answers a chosen loan starts with: every item that can move, going. */
@@ -79,7 +90,12 @@ export function answersFor(
   stage: LoanStage,
   today: string,
 ): LoanMoveAnswers {
-  const titles = new Map(paper.items.map((i) => [i.recordId, i.title]));
+  const titles = new Map(
+    paper.items.map((i) => [
+      i.recordId,
+      i.lenderNumber === undefined ? i.title : `${i.title} (${i.lenderNumber})`,
+    ]),
+  );
   return {
     ...EMPTY_MOVE,
     loanId: view.loan.id,
@@ -154,6 +170,8 @@ export function loanMoveAnswerText(step: WizardStep, a: LoanMoveAnswers): string
       return DAY.test(a.movedOn) ? a.movedOn : "";
     case "how":
       return a.note.trim();
+    case "entry":
+      return a.entryNumber.trim();
     default:
       return "";
   }
@@ -174,7 +192,7 @@ export function moveChecks(
         checkedOn: a.movedOn,
         checkedBy: a.checkedBy.trim(),
         condition: i.condition,
-        reason: stage === "send" ? "loan_out" : "loan_return",
+        reason: stage === "send" ? "loan_out" : stage === "receive" ? "loan_in" : "loan_return",
         loanId: a.loanId,
         ...(i.note.trim() === "" ? {} : { note: i.note.trim() }),
       },
@@ -219,8 +237,86 @@ export interface LoanMoveOutcome {
   readonly refused: readonly { readonly title: string; readonly problem: string }[];
   /** Items whose condition check wasn't saved. */
   readonly unchecked: readonly string[];
+  /** Returning to a lender: intakes that couldn't be marked returned, by number. */
+  readonly openIntakes: readonly string[];
+  /** Receiving: the intake made, or why it wasn't. */
+  readonly intake?: { readonly id: string; readonly number: string } | { readonly problem: string };
   /** Where the loan stands after the last move (`returned` when everything is back). */
   readonly phase: string;
+}
+
+/** The intake for what arrived, as `POST /api/intakes` takes it (S-474). */
+export function arrivalIntake(
+  a: LoanMoveAnswers,
+  arrived: readonly MovingItem[],
+  view: LoanView,
+  siteId: string,
+): Record<string, unknown> {
+  return {
+    siteId,
+    number: a.entryNumber.trim(),
+    status: "open",
+    enteredOn: a.movedOn,
+    reason: "loan_in",
+    ...(a.method === "" ? {} : { method: a.method }),
+    owner: { recordId: a.agentId, ...(a.otherParty === "" ? {} : { name: a.otherParty }) },
+    objects: arrived.map((i) => ({
+      description: (i.title || i.recordId).slice(0, 200),
+      recordId: i.recordId,
+      ...(i.condition === "" ? {} : { condition: conditionLabel(i.condition) }),
+    })),
+    returnBy: view.loan.endOn,
+    loanId: a.loanId,
+  };
+}
+
+/** An intake as this wizard reads it. */
+interface IntakeView {
+  readonly intake: {
+    readonly id: string;
+    readonly number: string;
+    readonly status: string;
+    readonly loanId?: string;
+    readonly objects: readonly { readonly recordId?: string }[];
+    readonly [key: string]: unknown;
+  };
+  readonly version: number;
+}
+
+/**
+ * The open intakes a loan's things came in on, marked returned once every
+ * thing on them has gone back to the lender (S-474). Someone without Donor
+ * relations can't see intakes: nothing is marked, and nothing is said.
+ */
+async function closeIntakes(loan: LoanView, movedOn: string): Promise<readonly string[]> {
+  let open: readonly IntakeView[];
+  try {
+    open = (await api<{ intakes: readonly IntakeView[] }>("/api/intakes")).intakes.filter(
+      (v) => v.intake.loanId === loan.loan.id && v.intake.status === "open",
+    );
+  } catch {
+    return [];
+  }
+  const gone = new Set(
+    loan.state.items.filter((i) => i.settledBy === "departed").map((i) => i.recordId),
+  );
+  const unmarked: string[] = [];
+  for (const v of open) {
+    if (!v.intake.objects.every((o) => o.recordId !== undefined && gone.has(o.recordId))) continue;
+    const rest = Object.fromEntries(
+      Object.entries(v.intake).filter(([k]) => k !== "id" && k !== "organizationId"),
+    );
+    try {
+      await api(`/api/intakes/${encodeURIComponent(v.intake.id)}`, {
+        method: "PUT",
+        body: { intake: { ...rest, status: "returned", returnedOn: movedOn } },
+        ifMatch: v.version,
+      });
+    } catch {
+      unmarked.push(v.intake.number);
+    }
+  }
+  return unmarked;
 }
 
 /**
@@ -234,6 +330,7 @@ export async function carryOutLoanMove(
   a: LoanMoveAnswers,
   notSure: readonly string[],
   stage: LoanStage,
+  siteId: string,
 ): Promise<LoanMoveOutcome> {
   const enc = encodeURIComponent;
   let placeId = a.placeId;
@@ -300,5 +397,26 @@ export async function carryOutLoanMove(
       unchecked.push(item.title || item.recordId);
     }
   }
-  return { moved, refused, unchecked, phase: loan.state.phase };
+  let intake: LoanMoveOutcome["intake"];
+  if (stage === "receive" && !notSure.includes("entry") && a.entryNumber.trim() !== "") {
+    try {
+      const made = await api<{ intake: { id: string; number: string } }>("/api/intakes", {
+        method: "POST",
+        body: { intake: arrivalIntake(a, moved, loan, siteId) },
+      });
+      intake = { id: made.intake.id, number: made.intake.number };
+    } catch (error) {
+      intake = { problem: serverWords(error) };
+    }
+  }
+  const openIntakes =
+    stage === "return" && loan.loan.direction === "in" ? await closeIntakes(loan, a.movedOn) : [];
+  return {
+    moved,
+    refused,
+    unchecked,
+    openIntakes,
+    ...(intake === undefined ? {} : { intake }),
+    phase: loan.state.phase,
+  };
 }

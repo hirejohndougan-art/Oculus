@@ -79,7 +79,12 @@ export interface FilledAgreement {
   /** The wording's version it was filled from; 0 for the starter. */
   readonly wordingVersion: number;
   readonly paragraphs: readonly string[];
-  readonly items: readonly { readonly recordId: string; readonly title: string }[];
+  readonly items: readonly {
+    readonly recordId: string;
+    readonly title: string;
+    /** Loan in: the lender's own number for it (S-474). */
+    readonly lenderNumber?: string;
+  }[];
 }
 
 /** An agreed loan with something still owed, ending soon or already past its end. */
@@ -381,7 +386,11 @@ export function loanPaperOperations(run: Runner): LoanPaperOperations {
             }),
             items: Object.freeze(
               loan.items.map((i) =>
-                Object.freeze({ recordId: i.recordId, title: titles.get(i.recordId) ?? "" }),
+                Object.freeze({
+                  recordId: i.recordId,
+                  title: titles.get(i.recordId) ?? "",
+                  ...("lenderNumber" in i ? { lenderNumber: i.lenderNumber } : {}),
+                }),
               ),
             ),
           }),

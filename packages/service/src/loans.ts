@@ -313,6 +313,19 @@ function restrictLoan(loan: Loan): RestrictedLoan {
   for (const [key, value] of Object.entries(loan)) {
     if (!hidden.has(key)) kept[key] = value;
   }
+  // The lender's own numbers may say who lent (S-474). An old version is read
+  // straight from storage, so its items are looked at, never trusted.
+  if (Array.isArray(kept.items)) {
+    kept.items = Object.freeze(
+      (kept.items as readonly unknown[]).map((item) =>
+        typeof item === "object" && item !== null && Object.hasOwn(item, "lenderNumber")
+          ? Object.freeze(
+              Object.fromEntries(Object.entries(item).filter(([key]) => key !== "lenderNumber")),
+            )
+          : item,
+      ),
+    );
+  }
   return Object.freeze({ ...kept, restricted: true }) as unknown as RestrictedLoan;
 }
 

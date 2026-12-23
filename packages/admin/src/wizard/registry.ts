@@ -60,6 +60,12 @@ export const WIZARDS: readonly WizardEntry[] = Object.freeze([
     "shipping-label",
     "wax-seal",
   ]),
+  // S-474: borrowed items arriving, with their intake.
+  entry("loan-receive", "Receive borrowed items", "loan-receive", [
+    "archive-box",
+    "magnifier",
+    "shipping-label",
+  ]),
   // T-181: work through records that need something.
   entry("reconcile", "File records that need sorting", "reconcile", [
     "catalog-card",
