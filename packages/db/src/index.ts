@@ -830,6 +830,7 @@ export {
   onAgreedLoan,
   onOpenExhibition,
   readAccessionRecordsMap,
+  readAccessionsNaming,
   readConditionChecks,
   readLoanHistory,
   readLoans,

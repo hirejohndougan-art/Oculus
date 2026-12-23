@@ -302,6 +302,7 @@ export type {
   LoanDetail,
   LoanOperations,
   LoanVersion,
+  KeepChoice,
   LoanView,
   RestrictedLoan,
   RestrictedLoanState,

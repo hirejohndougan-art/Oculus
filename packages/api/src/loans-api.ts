@@ -24,6 +24,12 @@
  *   of one item and the loan's link to it, in one save. `201`, the loan's
  *   new `ETag`, and `{ move, loan, fitWarning }` (the warning never stops
  *   the move).
+ * - `POST /api/loans/:id/renewals` `{ renewal }` with `If-Match`: renews it
+ *   as a new loan that continues it (T-076b2b). `201`, the new loan as read,
+ *   its `ETag` and `Location`. The loan in the address isn't edited.
+ * - `GET /api/loans/:id/items/:recordId/accessions`: `{ accessions }`, the
+ *   accessions naming that borrowed item, to mark it kept by one: for people
+ *   with Donor relations who may change the loan.
  * - `GET /api/records/:id/condition-checks`: `{ checks, fitToday }`.
  * - `POST /api/records/:id/condition-checks` `{ check }`: a check of that
  *   record (the record comes from the address; a `recordId` in the body is
@@ -159,6 +165,37 @@ export function loanApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.status(201).header("etag", tag(result.value.loan.version));
         return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/loans/:id/renewals",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["renewal"], reply);
+        if (extra) return extra;
+        const result = await service.renewLoan(context, loanId(request), body.renewal, {
+          expectedVersion,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply
+          .status(201)
+          .header("etag", tag(result.value.version))
+          .header("location", `/api/loans/${result.value.loan.id}`);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/loans/:id/items/:recordId/accessions",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.loanKeepChoices(
+          context,
+          loanId(request),
+          request.params.recordId ?? "",
+        );
+        return result.ok ? { accessions: result.value } : refused(result, reply, log);
       }),
     },
     {

@@ -1030,6 +1030,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.loan_screen.its_due_date_in_the":
     "Its due date in the move log differs from the loan's end date.",
   "admin.loans.loan_screen.none_yet": "None yet",
+  "admin.loans.loan_screen.continues": "Carried on from loan {number}",
+  "admin.loans.loan_screen.continues_unseen": "Carried on from an earlier loan",
+  "admin.loans.loan_screen.continued": "Continued by loan {number}",
   "admin.loans.loan_screen.cancel": "Cancel",
   "admin.loans.loan_screen.history": "History",
   "admin.loans.loan_screen.show_history": "Show history",
@@ -1074,6 +1077,33 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.steps.close_lead":
     "Every item is settled. Close the loan once its conditions are met.",
   "admin.loans.steps.close": "Close the loan",
+  "admin.loans.item.move_send": "Send out {name}",
+  "admin.loans.item.move_receive": "Record {name} arriving",
+  "admin.loans.item.move_return": "Record {name} going back",
+  "admin.loans.item.keep": "Keep {name} for good",
+  "admin.loans.item.keep_legend": "Keep {name} for good",
+  "admin.loans.item.keep_none":
+    "No accession lists this item yet. Log the accession it was given or bought in, listing it, then come back here.",
+  "admin.loans.item.keep_log": "Go to Accessions",
+  "admin.loans.item.keep_by": "Which accession is it kept by?",
+  "admin.loans.item.keep_help":
+    "Only accessions that list this item are shown. It is then settled on this loan and no longer due back.",
+  "admin.loans.item.keep_choice": "{number}, received {day}",
+  "admin.loans.item.keep_save": "Mark {name} as kept",
+  "admin.loans.renew.title": "Renew this loan",
+  "admin.loans.renew.lead":
+    "Makes a new agreed loan from the same lender that continues this one. The items you tick go on to it and are settled here.",
+  "admin.loans.renew.items": "Which items are renewed?",
+  "admin.loans.renew.number": "The new loan's number",
+  "admin.loans.renew.number_help": "This loan is {number}. No two loans in share a number.",
+  "admin.loans.renew.begins": "The new loan begins",
+  "admin.loans.renew.ends": "The new loan ends",
+  "admin.loans.renew.agreed_on": "Agreed on",
+  "admin.loans.renew.amount": "Valued at",
+  "admin.loans.renew.currency": "Currency",
+  "admin.loans.renew.insurance": "Insurance",
+  "admin.loans.renew.terms": "Terms",
+  "admin.loans.renew.save": "Renew the loan",
   "admin.loans.papers.not_permitted":
     "Only people who may edit every record on this loan can see this, because it names the borrower or lender.",
   "admin.loans.papers.back_to_loan": "Back to the loan",

@@ -6,7 +6,7 @@
  * borrower, valuation, insurance, terms or notes and says so. Only the
  * server decides what a person may do: a refusal is shown in words.
  */
-import { LoanStepsLazy } from "./lazy";
+import { LoanItemActionsLazy, LoanStepsLazy } from "./lazy";
 import { LoanPoliciesLazy } from "../conservation/lazy";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -27,6 +27,7 @@ import {
   type LoanItem,
   loanForSave,
   type LoanItemState,
+  type LoanView,
 } from "./model";
 import {
   LOANS_KEY,
@@ -36,6 +37,7 @@ import {
   saveLoan,
   useLoan,
   useLoanHistory,
+  useLoans,
   useRecordTitles,
 } from "./queries";
 import { t } from "../i18n";
@@ -102,8 +104,44 @@ function itemText(state: LoanItemState, direction: string): string {
   return direction === "out" ? "Not sent yet" : "Not arrived yet";
 }
 
+/** The loan that continues `recordId`'s item of loan `id`, among those the person may see. */
+export function continuedBy(
+  known: readonly LoanView[] | undefined,
+  id: string,
+  recordId: string,
+): string | null {
+  return (
+    known?.find((v) =>
+      v.loan.items.some((i) => i.recordId === recordId && i.continuesLoanId === id),
+    )?.loan.id ?? null
+  );
+}
+
+/**
+ * The loan before or after this one, by number and linked when it is in the
+ * person's own loan book; else only that there is an earlier one.
+ */
+function OtherLoan(props: {
+  readonly known: readonly LoanView[] | undefined;
+  readonly id: string | null;
+  readonly words: "continues" | "continued";
+}) {
+  const number = props.known?.find((v) => v.loan.id === props.id)?.loan.number;
+  if (number === undefined || props.id === null) {
+    return props.words === "continues" ? (
+      <>{t("admin.loans.loan_screen.continues_unseen")}</>
+    ) : null;
+  }
+  return (
+    <TextLink href={`/loans/${props.id}`}>
+      {t(`admin.loans.loan_screen.${props.words}`, { number })}
+    </TextLink>
+  );
+}
+
 export function LoanScreen() {
   const { loanId = "" } = useParams();
+  const book = useLoans();
   const loan = useLoan(loanId);
   const [showHistory, setShowHistory] = useState(false);
   const history = useLoanHistory(loanId, showHistory);
@@ -223,7 +261,11 @@ export function LoanScreen() {
               const theirs = whole.items.find((i) => i.recordId === item.recordId)?.lenderNumber;
               const name = titles.get(item.recordId) ?? NOT_THERE;
               const never = whole.direction === "out" ? "never sent" : "never received";
-              const canMark = manages && item.settledBy === null && item.started === null;
+              const canMark =
+                manages &&
+                item.settledBy === null &&
+                item.started === null &&
+                item.continues === null;
               return (
                 <tr key={item.recordId}>
                   <td>
@@ -236,6 +278,15 @@ export function LoanScreen() {
                   </td>
                   <td>
                     {itemText(item, whole.direction)}
+                    {item.settledBy !== "renewed" ? null : (
+                      <div className={styles.meta}>
+                        <OtherLoan
+                          known={book.data?.loans}
+                          id={continuedBy(book.data?.loans, whole.id, item.recordId)}
+                          words="continued"
+                        />
+                      </div>
+                    )}
                     {item.movedSince ? (
                       <div className={styles.meta}>
                         {t("admin.loans.loan_screen.it_moved_again_after_its")}
@@ -248,13 +299,23 @@ export function LoanScreen() {
                     ) : null}
                   </td>
                   <td>
-                    {item.started === null
-                      ? t("admin.loans.loan_screen.none_yet")
-                      : dayText(item.started.movedOn)}
+                    {item.continues !== null ? (
+                      <OtherLoan known={book.data?.loans} id={item.continues} words="continues" />
+                    ) : item.started === null ? (
+                      t("admin.loans.loan_screen.none_yet")
+                    ) : (
+                      dayText(item.started.movedOn)
+                    )}
                     {item.ended === null ? "" : `, then ${dayText(item.ended.movedOn)}`}
                   </td>
                   {manages ? (
                     <td>
+                      <LoanItemActionsLazy
+                        key={detail.version}
+                        detail={detail}
+                        item={item}
+                        name={name}
+                      />
                       {!canMark ? null : asked === item.recordId ? (
                         <div className={styles.actions}>
                           <Button
