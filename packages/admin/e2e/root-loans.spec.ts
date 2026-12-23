@@ -7,15 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import {
-  accessible,
-  ask,
-  collectErrors,
-  makeMember,
-  seed,
-  signInAndSetUp,
-  signInRoot,
-} from "./helpers";
+import { accessible, ask, collectErrors, makeMember, seed, signInAndSetUp } from "./helpers";
 import { measure } from "./measure";
 
 const SHOTS = join("test-results", "loans");
@@ -48,8 +40,14 @@ test("the loan screens pass the accessibility rules, whole and restricted", asyn
   test.setTimeout(300_000);
   await page.setViewportSize(DESKTOP);
   const errors = collectErrors(page);
-  await signInRoot(page);
   const { siteName, password } = seed();
+  // Someone who looks after loans and may keep a borrowed item: no system manager.
+  await makeMember({
+    email: "loan-keeper@example.org",
+    displayName: "Kit Invented",
+    roles: ["cataloger", "donor_relations"],
+  });
+  await signInAndSetUp(page, "loan-keeper@example.org", password);
   await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
   const siteId = /\/sites\/([^/?#]+)/.exec(page.url())?.[1] ?? "";
   const post = (path: string, body: unknown, version?: number) =>
@@ -234,7 +232,7 @@ test("the loan screens pass the accessibility rules, whole and restricted", asyn
   await makeMember({
     email: "loan-reader@example.org",
     displayName: "Rae Invented",
-    role: "read_only",
+    roles: ["read_only"],
   });
   await signInAndSetUp(theirs, "loan-reader@example.org", password);
   await expect(theirs.getByRole("heading", { level: 1, name: siteName })).toBeVisible();

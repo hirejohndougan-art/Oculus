@@ -345,14 +345,15 @@ export async function openSidebarGroup(
 }
 
 /**
- * A new member of the seed's organization with one role on its site, made
- * straight in the throwaway database as its owner, for a test that needs
- * someone with fewer rights than the seed's people.
+ * A new member of the seed's organization with roles on its site, made
+ * straight in the throwaway database as its owner, for a test that needs its
+ * own person: the seed's have one two-step set-up each, and the system
+ * manager's ten recovery codes are shared by every spec that signs in as them.
  */
 export async function makeMember(input: {
   readonly email: string;
   readonly displayName: string;
-  readonly role: "read_only" | "cataloger";
+  readonly roles: readonly ("read_only" | "cataloger" | "donor_relations")[];
 }): Promise<void> {
   const { databaseUrl, rootEmail, password, siteName } = seed();
   const db = openDatabase(databaseUrl, { max: 2 });
@@ -390,17 +391,19 @@ export async function makeMember(input: {
         password,
       }),
     ).userId;
-    must(
-      await insertRoleAssignment(db, {
-        id: crypto.randomUUID(),
-        organizationId: place.organization_id,
-        userId,
-        role: input.role,
-        siteId: place.site_id,
-        scope: null,
-        grantedBy: place.root,
-      }),
-    );
+    for (const role of input.roles) {
+      must(
+        await insertRoleAssignment(db, {
+          id: crypto.randomUUID(),
+          organizationId: place.organization_id,
+          userId,
+          role,
+          siteId: place.site_id,
+          scope: null,
+          grantedBy: place.root,
+        }),
+      );
+    }
   } finally {
     await db.close();
   }
