@@ -71,6 +71,8 @@ async function giveWork(db: Database): Promise<void> {
   await db.execute(sql`
     INSERT INTO public.backup_runs (id, kind, started_at, finished_at, outcome, error_code)
     VALUES (${randomUUID()}::uuid, 'database', now(), now(), 'failed', 'dump_failed')`);
+  // Another test may have counted a moment ago: a count is kept five minutes.
+  await db.execute(sql`DELETE FROM public.notification_people`);
 }
 
 /** A good backup, so no later test meets the banner. */

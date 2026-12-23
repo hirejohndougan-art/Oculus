@@ -97,7 +97,6 @@
   padding: 3px 0;
   color: var(--text);
   text-decoration: none;
-  overflow-wrap: anywhere;
 }
 .row[data-unread="true"] .text {
   font-weight: 600;
