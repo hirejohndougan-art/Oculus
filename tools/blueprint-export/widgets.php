@@ -17,7 +17,9 @@ foreach (array('section', 'inner-section', 'column', 'container', 'page-settings
 	// Group 3.
 	'review-box', 'comparison-table', 'how-to', 'copyright', 'image-swap',
 	// Group 4: Blueprint runs a script for these; here they need none.
-	'accordion', 'toggle', 'alert', 'progress-bar', 'progress-ring', 'counter', 'stats-grid') as $name) {
+	'accordion', 'toggle', 'alert', 'progress-bar', 'progress-ring', 'counter', 'stats-grid',
+	// Group 5, the same.
+	'tabs', 'flip-box', 'tooltip', 'business-hours', 'data-table', 'progress-tracker', 'notification-bar') as $name) {
 	$out[$name] = $manager->get($name)->get_editor_config();
 }
 echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), "\n";

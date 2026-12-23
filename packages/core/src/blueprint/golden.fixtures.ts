@@ -12,6 +12,9 @@ const QUERIES: readonly (readonly [string, string])[] = [
   ["(max-width: 767px)", "(max-width:47.99rem)"],
 ];
 
+/** Drawn in a form of Oculus's own, as Blueprint's needs a script: only their styles are compared. */
+export const OWN_FORMS: readonly string[] = ["tabs", "tooltip", "progress-tracker"];
+
 /** A stylesheet as `query|selector{…}` lines, in order. A mask is a file here and written into the CSS there. */
 export function cssRules(css: string): string[] {
   const out: string[] = [];
@@ -23,7 +26,12 @@ export function cssRules(css: string): string[] {
     } else if (part === "}") query = "";
     // A call to action's picture is in the page's stylesheet here, in the markup there.
     else if (!part.includes(".bpb-cta__bg{background-image: url("))
-      out.push(`${query}|${part.replace(/url\("(data:image|\/mask-)[^"]*"\)/g, "url(mask)")}`);
+      out.push(
+        `${query}|${part
+          .replace(/\[aria-selected="true"\]/g, ":has(:checked)")
+          .replace(/\[aria-expanded="true"\]/g, ":popover-open")
+          .replace(/url\("(data:image|\/mask-)[^"]*"\)/g, "url(mask)")}`,
+      );
   }
   return out;
 }
@@ -47,7 +55,7 @@ export function tidyHtml(html: string): string {
       .replace(/ (?:bpb-p--\d+|bpb-cmp--cols-\d+)/g, "")
       // What tells Blueprint's scripts how to move, close or count; here nothing does.
       .replace(
-        / (?:data-(?:to|from|decimals|duration|animate|stagger|thousands|point|single)="[^"]*"|aria-live="off"|bpb-alert--dismissible|bpb-ring--animate)/g,
+        / (?:data-(?:label|weekday|offset|tz|badge-pos|days|dtable|to|from|decimals|duration|animate|stagger|thousands|point|single)="[^"]*"|aria-live="off"|bpb-alert--dismissible|bpb-ring--animate)/g,
         "",
       )
       .replace(/ style="(?:--bpb-progress: [\d.]+%|--bpb-ring-pct: [\d.]+;)"/g, "")

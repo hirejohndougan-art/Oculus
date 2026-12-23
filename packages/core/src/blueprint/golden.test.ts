@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { checkBlueprintPage } from "./check.js";
 import { blueprintCss, type CssSite } from "./css.js";
 import { drawBlueprint, type DrawSite } from "./draw.js";
-import { cssRules, tidyHtml } from "./golden.fixtures.js";
+import { OWN_FORMS, cssRules, tidyHtml } from "./golden.fixtures.js";
 import type { PageElement, Settings } from "./types.js";
 
 interface Golden {
@@ -77,6 +77,10 @@ const site: DrawSite = {
     ofMost: (most) => `of ${most}`,
     valueOf: (value, most, percent) => `${value} of ${most} (${percent}%)`,
     item: (number) => `Item ${number}`,
+    tabs: "Tabs",
+    table: "Table",
+    announcement: "Announcement",
+    moreInformation: "More information",
     widget: (n) => n,
   },
 };
@@ -95,11 +99,11 @@ function page(w: string, s: Settings): readonly PageElement[] {
   return holder([{ id: "p2", elType: "column", settings: {}, elements: [el] }]);
 }
 
-function ours(elements: readonly PageElement[]) {
+function ours(elements: readonly PageElement[], w = "") {
   const checked = checkBlueprintPage({ v: 1, elements });
   if (!checked.ok) throw new Error(JSON.stringify(checked.issues));
   return {
-    html: tidyHtml(drawBlueprint(elements, site)),
+    html: OWN_FORMS.includes(w) ? "" : tidyHtml(drawBlueprint(elements, site)),
     css: cssRules(blueprintCss(elements, css)),
   };
 }
@@ -107,11 +111,11 @@ function ours(elements: readonly PageElement[]) {
 describe("drawing like Blueprint (T-199e)", () => {
   it.each(Object.keys(golden.plain))("%s, every setting", (w) => {
     const plain = golden.plain[w];
-    expect(ours(page(w, {}))).toEqual(plain);
+    expect(ours(page(w, {}), w)).toEqual(plain);
     const wrong: unknown[] = [];
     for (const c of golden.cases) {
       if (c.w !== w || !plain) continue;
-      const drawn = ours(page(w, c.s));
+      const drawn = ours(page(w, c.s), w);
       const got = {
         html: drawn.html,
         css: drawn.css.filter((r) => !plain.css.includes(r)),
@@ -128,7 +132,7 @@ describe("drawing like Blueprint (T-199e)", () => {
   });
 
   it("covers every widget with many settings", () => {
-    expect(Object.keys(golden.plain)).toHaveLength(38);
+    expect(Object.keys(golden.plain)).toHaveLength(45);
     expect(golden.cases.length).toBeGreaterThan(1000);
   });
 });

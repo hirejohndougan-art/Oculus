@@ -70,6 +70,11 @@ export interface DrawSite {
     readonly valueOf: (value: string, most: string, percent: string) => string;
     /** The third item of a list, when it has no title. */
     readonly item: (number: string) => string;
+    /** What a row of tabs, a table with no caption and a message across the page are called. */
+    readonly tabs: string;
+    readonly table: string;
+    readonly announcement: string;
+    readonly moreInformation: string;
     /** A widget's name, for one with nothing in it yet. */
     readonly widget: (name: string) => string;
   };

@@ -5,6 +5,7 @@
  */
 import { MASKS } from "./art.js";
 import { BASE_RULES, PATTERNS } from "./base-css.js";
+import { MAX_LIST_ENTRIES } from "./settings.js";
 
 /** Oculus's own rules: hiding by device, columns on small screens, the fade-in, and forms of address. */
 const OWN_RULES = [
@@ -65,6 +66,48 @@ const OWN_RULES = [
   ".bpb-ring{--bpb-ring-pct:var(--bpb-p);--bpb-ring-track:var(--bpb-c-border)}.bpb-ring__value,.bpb-ring__sub,.bpb-ring__desc{color:inherit}.bpb-ring__of{opacity:1}",
   ".bpb-counter__number-wrap{color:var(--bpb-c-link)}",
   ".bpb-stats{--bpb-stats-div-c:var(--bpb-c-border)}.bpb-stats__item{--bpb-stat-accent:var(--bpb-c-link)}.bpb-stats__label,.bpb-stats__desc{color:inherit}",
+  // Tabs: each has a choice in it, and the one chosen shows its panel. With no way to tell, all show.
+  ".bpb-tabs{--bpb-tabs-accent:var(--bpb-c-link);--bpb-tabs-line:var(--bpb-c-border)}.bpb-tabs__tab:hover{color:inherit;text-decoration:underline}.bpb-tabs__tab:has(:focus-visible){outline:2px solid currentColor;outline-offset:2px}",
+  `@media screen{@supports selector(:has(a)){.bpb-tabs__panel{display:none}${Array.from({ length: MAX_LIST_ENTRIES }, (_, i) => `.bpb-tabs:has(>.bpb-tabs__nav>:nth-child(${String(i + 1)})>:checked)>.bpb-tabs__panels>:nth-child(${String(i + 1)})`).join(",")}{display:block}}}`,
+  "@media (max-width:47.99rem){.bpb-tabs--vertical{flex-direction:column;align-items:stretch}.bpb-tabs--vertical>.bpb-tabs__nav{flex:none;max-width:none}.bpb-tabs.bpb-tabs--vertical>.bpb-tabs__panels{margin:0}.bpb-tabs.bpb-tabs--vertical>.bpb-tabs__panels>.bpb-tabs__panel{padding:20px 0}}",
+  // A box that turns over: where nothing can be pointed at, both sides show, one under the other.
+  ".bpb-flip-box,a.bpb-flip-box,a.bpb-flip-box:hover{color:var(--bpb-c-onAccent)}.bpb-flip-box__back{color:#fff}.bpb .bpb-flip-box__title{color:inherit}.bpb-flip-box__desc{opacity:1}.bpb-flip-box:is(:focus-visible,:has(:focus-visible)){--bpb-fb-p:1}",
+  "@media not all and (hover:hover){.bpb-flip-box{height:auto!important;overflow:hidden;perspective:none}.bpb-flip-box .bpb-flip-box__layer{position:relative;min-height:11rem;border-radius:0;transform:none!important;opacity:1;z-index:auto}}",
+  "@media print{.bpb-flip-box{height:auto!important}.bpb-flip-box .bpb-flip-box__layer{position:relative;transform:none!important;opacity:1;z-index:auto}}",
+  // What a tooltip says opens over the page, beside its button where the browser can place it, or in the middle.
+  ".bpb-tooltip--text .bpb-tooltip__trigger,.bpb-tooltip--icon .bpb-tooltip__trigger{color:var(--bpb-c-link);cursor:pointer}.bpb-tooltip--icon .bpb-tooltip__trigger{min-width:24px;min-height:24px}",
+  ".bpb-tooltip__bubble{position:fixed;inset:0;margin:auto;height:fit-content;border:0}.bpb-tooltip__bubble:popover-open{display:block}.bpb-tooltip__bubble>:first-child{margin-top:0}.bpb-tooltip__bubble>:last-child{margin-bottom:0}.bpb .bpb-tooltip__bubble a:not([class]){color:inherit}",
+  `@supports (position-area:top) and (anchor-scope:all){.bpb-tooltip{anchor-scope:--bpb-tip}.bpb-tooltip__trigger{anchor-name:--bpb-tip}.bpb-tooltip__bubble{position-anchor:--bpb-tip;inset:auto;margin:var(--bpb-tip-offset);position-area:top;position-try-fallbacks:flip-block,flip-inline,bottom,top}${[
+    ["top-start", "top span-right"],
+    ["top-end", "top span-left"],
+    ["bottom", "bottom"],
+    ["bottom-start", "bottom span-right"],
+    ["bottom-end", "bottom span-left"],
+    ["left", "left"],
+    ["left-start", "left span-bottom"],
+    ["left-end", "left span-top"],
+    ["right", "right"],
+    ["right-start", "right span-bottom"],
+    ["right-end", "right span-top"],
+  ]
+    .map(
+      ([place, area]) =>
+        `.bpb-tooltip--${String(place)} .bpb-tooltip__bubble{position-area:${String(area)}}`,
+    )
+    .join("")}}`,
+  ".bpb-hours{--bpb-hours-div-color:var(--bpb-c-border)}.bpb-hours__row.is-closed .bpb-hours__time{color:inherit}.bpb-hours--striped .bpb-hours__row:nth-child(even){background-color:var(--bpb-c-surface)}.bpb-hours--leader .bpb-hours__row::after{border-color:var(--bpb-c-inputBorder)}",
+  // A bar read against the page's own colours, whatever is round the table.
+  ".bpb-dtable{--bpb-dt-line:var(--bpb-c-border);--bpb-dt-stripe:var(--bpb-c-surface);--bpb-dt-hover:var(--bpb-c-surface);color:var(--bpb-c-text)}.bpb-dtable__scroll{background-color:var(--bpb-c-page)}",
+  ".bpb .bpb-dtable__table thead th,.bpb .bpb-dtable__table tfoot td,.bpb .bpb-dtable__table tfoot th{background-color:var(--bpb-c-surface);color:var(--bpb-c-text)}.bpb .bpb-dtable__caption{color:var(--bpb-c-text)}.bpb .bpb-dtable__table a{color:var(--bpb-c-link)}",
+  // How far down the page someone is: the page's own scrolling moves it, or it isn't there.
+  ".bpb-ptrack{--bpb-pt-track:var(--bpb-c-border)}.bpb-ptrack__ring{background-color:var(--bpb-c-page)}.bpb-ptrack--fixed{pointer-events:none}.bpb-ptrack__track{background-color:var(--bpb-c-border)}.bpb-ptrack__fill,.bpb-ptrack__bar{transition:none}.bpb-ptrack--editor{--bpb-pt-p:var(--bpb-p)}",
+  // Over what comes after it on the page, not only what is beside it.
+  ".bpb :has(.bpb-ptrack--fixed){z-index:50}",
+  '@property --bpb-pt-p{syntax:"<number>";inherits:true;initial-value:0}',
+  "@keyframes bpb-ptrack{from{--bpb-pt-p:0}to{--bpb-pt-p:100}}",
+  "@supports not (animation-timeline:scroll(root)){.bpb-ptrack:not(.bpb-ptrack--editor){display:none}}",
+  "@supports (animation-timeline:scroll(root)){.bpb-ptrack:not(.bpb-ptrack--editor){animation:bpb-ptrack linear both;animation-timeline:scroll(root)}}",
+  ".bpb-nbar{color:var(--bpb-c-onAccent)}.bpb-nbar__button--button,.bpb-nbar__button--button:hover,.bpb-nbar__button--button:focus-visible{background:var(--bpb-c-onAccent);color:var(--bpb-c-accent)}",
   // A share of a whole, by hundredths, and a table's columns: the pages take no inline style.
   ...Array.from({ length: 101 }, (_, i) => `.bpb-p--${String(i)}{--bpb-p:${String(i)}}`),
   ".bpb-review__score{--bpb-review-p:var(--bpb-p)}.bpb-review__bar-fill,.bpb-review__stars-on{width:calc(var(--bpb-p)*1%)}",

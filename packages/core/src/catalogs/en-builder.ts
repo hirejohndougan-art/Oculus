@@ -60,6 +60,10 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.of_most": "of {most}",
   "builder.bp.value_of": "{value} of {most} ({percent}%)",
   "builder.bp.item": "Item {number}",
+  "builder.bp.tabs": "Tabs",
+  "builder.bp.table": "Table",
+  "builder.bp.announcement": "Announcement",
+  "builder.bp.more_information": "More information",
   "builder.bp.changed_elsewhere": "Someone else saved this page after you opened it.",
   "builder.bp.also_published":
     "Publishing also puts other saved changes on the site, because pages are published together:",

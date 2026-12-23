@@ -11,6 +11,7 @@ import { checkMenuLink } from "../site-menus.js";
 import { THEME_COLOR_ROLES, THEME_FONTS } from "../theme-color-roles.js";
 import { ICON_NAMES } from "./data.js";
 import {
+  MAX_LIST_ENTRIES,
   DEVICES,
   deviceKey,
   describe,
@@ -20,12 +21,13 @@ import {
 } from "./settings.js";
 import type { BlueprintPage, Setting, Settings } from "./types.js";
 
+export { MAX_LIST_ENTRIES };
+
 export const MAX_PAGE_SECTIONS = 40;
 export const MAX_SECTION_COLUMNS = 6;
 export const MAX_CHILD_ELEMENTS = 50;
 export const MAX_BOX_LEVELS = 3;
 export const MAX_PAGE_ELEMENTS = 300;
-export const MAX_LIST_ENTRIES = 50;
 const MAX_TEXT = 500;
 const MAX_LONG_TEXT = 5000;
 /** No size, position or time on a page needs more than this. */

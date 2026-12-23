@@ -23,7 +23,7 @@ import {
 import type { PictureValue, Settings } from "./types.js";
 
 /** One button; with nowhere to go it is drawn only in the editor. */
-function buttonHtml(
+export function buttonHtml(
   words: string,
   s: Settings,
   site: DrawSite,

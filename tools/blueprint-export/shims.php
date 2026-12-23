@@ -20,3 +20,7 @@ function taxonomy_exists(...$a){return '';}
 function post_type_exists(...$a){return '';}
 function get_users(...$a){return '';}
 function wp_trim_words($t,$n=55,$more=null){$w=preg_split('/\s+/',trim(strip_tags($t)));return count($w)>$n?implode(' ',array_slice($w,0,$n)).($more??'…'):implode(' ',$w);}
+/* Opening hours and tables (T-200c). No sample has an address in it, so none is made a link. */
+function wp_timezone(){return new DateTimeZone('UTC');}
+function make_clickable($s){return $s;}
+function sanitize_file_name($s){return preg_replace('/[^\w.-]+/','-',$s);}

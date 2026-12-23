@@ -55,6 +55,8 @@ const DROP_FROM = {
   "progress-ring": new Set(["animate", "duration", "gradient"]),
   counter: new Set(["start", "duration"]),
   "stats-grid": new Set(["animate", "duration", "stagger"]),
+  tabs: new Set(["content_type", "layout_note", "accordion_on", "title_tag"]),
+  "notification-bar": new Set(["position", "push", "remember", "schedule", "start", "end"]),
   // Facts for search engines go in a script.
   "review-box": new Set(["schema", "author", "item_type"]),
   "how-to": new Set(["schema"]),
@@ -63,6 +65,22 @@ const DROP_FROM = {
   "dual-heading": new Set(["animate", "hl_duration"]),
   // A link that sends the quote to X.
   blockquote: new Set(["share", "share_label", "share_via", "share_url"]),
+};
+/** The same, by how their names begin. */
+const DROP_STARTS = {
+  // It opens when pressed and closes with Escape, where the browser finds room.
+  tooltip: /^(link|flip|event|delay_|editor_show|arrow|tip_z|tip_duration|trig_bg_hover)/,
+  // Which day it is: a page kept by a browser or a proxy would be wrong about it.
+  "business-hours": /^(highlight_|show_status|open_|closed_label|status_|shut_|badge_|today_)/,
+  // Searching, sorting and turning pages take a script; so does a card for each row.
+  "data-table":
+    /^(csv_file|csv_url|cache_hours|search|sort|pagination|per_page|pages_|info_|export|responsive|stack_on|card_|head_(bg_hover|color_active))/,
+  "progress-tracker": /^(relative|selector|show_percent|percent_|label|hide_top|z_index)/,
+  "notification-bar": /^(dismissible|close_|z_index)/,
+};
+/** Parts of a list's entries left out, and of its samples. */
+const DROP_FIELDS = {
+  "business-hours": ["weekday", "open", "close"],
 };
 const less = (o, ...keys) =>
   Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
@@ -171,6 +189,7 @@ function tidy(widget, c, names) {
   if (widget === "copyright" && c.name === "text")
     out.description =
       "{copy} is the © sign, {year} this year and {site} the site's name. The rest is shown as typed.";
+  if (widget === "tooltip" && c.name === "content") out.default = paragraph(c.default);
   // Links and pictures are Oculus's own (a page's or record's ID), so Blueprint's empty ones go.
   if (["url", "media"].includes(c.type)) delete out.default;
   if (Array.isArray(out.default) && c.type === "repeater") {
@@ -179,10 +198,9 @@ function tidy(widget, c, names) {
     const rich = named("wysiwyg");
     out.default = out.default.map((item) =>
       Object.fromEntries(
-        Object.entries(less(item, ...named("url", "media"))).map(([k, v]) => [
-          k,
-          rich.includes(k) ? paragraph(v) : v,
-        ]),
+        Object.entries(less(item, ...named("url", "media"), ...(DROP_FIELDS[widget] ?? []))).map(
+          ([k, v]) => [k, rich.includes(k) ? paragraph(v) : v],
+        ),
       ),
     );
   }
@@ -201,7 +219,7 @@ function tidy(widget, c, names) {
     const list = Object.values(c.fields);
     const own = new Set(list.map((f) => f.name));
     out.fields = list
-      .filter((f) => !["svg", "anchor"].includes(f.name))
+      .filter((f) => !["svg", "anchor", ...(DROP_FIELDS[widget] ?? [])].includes(f.name))
       .map((f) => tidy(widget, f, own))
       .filter(Boolean);
   }
@@ -219,7 +237,8 @@ for (const [name, w] of Object.entries(all)) {
     (c) =>
       !DROP_SECTIONS.has(c.section) &&
       !DROP.some((d) => d.test(c.name)) &&
-      !DROP_FROM[name]?.has(c.name),
+      !DROP_FROM[name]?.has(c.name) &&
+      !DROP_STARTS[name]?.test(c.name),
   );
   const names = new Set(kept.map((c) => c.name));
   const groups = [];
@@ -253,14 +272,17 @@ for (const [name, w] of Object.entries(all)) {
         ...rest,
         controls: controls.map((c) => less(c, "tab", "section")),
       };
-      const text = JSON.stringify(block);
+      // A chosen tab has its choice in it: no script marks it.
+      const text = JSON.stringify(block)
+        .replaceAll(String.raw`[aria-selected=\"true\"]`, ":has(:checked)")
+        .replaceAll(String.raw`[aria-expanded=\"true\"]`, ":popover-open");
       let key = known.get(text);
       if (!key) {
         const plain = g.id.replace(/^_?section_?/, "") || "hidden";
         key = plain;
         for (let n = 2; key in blocks; n += 1) key = `${plain}_${n}`;
         known.set(text, key);
-        blocks[key] = block;
+        blocks[key] = JSON.parse(text);
       }
       return key;
     }),

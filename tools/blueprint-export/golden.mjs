@@ -13,7 +13,11 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { WIDGETS } from "../../packages/core/dist/blueprint/data.js";
 import { deviceKey, widgetSettings } from "../../packages/core/dist/blueprint/settings.js";
-import { cssRules, tidyHtml } from "../../packages/core/src/blueprint/golden.fixtures.ts";
+import {
+  OWN_FORMS,
+  cssRules,
+  tidyHtml,
+} from "../../packages/core/src/blueprint/golden.fixtures.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RECORD = "0b4d3c1e-5a6f-4e2d-9c8b-7a6f5e4d3c2b";
@@ -188,6 +192,24 @@ const base = {
   "stats-grid": {
     items: [entry({ icon: "users", number: 12500.5, suffix: "+", label: "Visits" })],
   },
+  tabs: {
+    tabs: [answer, { ...answer, _id: "bb2", title: "Where?", icon: "star", icon_active: "check" }],
+  },
+  "flip-box": { link: { link: { type: "home" } } },
+  tooltip: { content: answer.content },
+  "business-hours": {
+    rows: [
+      entry({ day: "Monday", hours: "9 to 5" }),
+      { _id: "bb2", day: "Sunday", closed: "yes", hours: "9 to 5" },
+    ],
+  },
+  "data-table": {
+    header: "Name | Year | Paid",
+    rows: [entry({ cells: "Ana | 1910 | $5" }), { _id: "bb2", cells: "Ben | 1912 | " }],
+    rows_text: "Name | Year\nAna | 1910\n\nBen & Co | 1912 | more",
+    csv_text: 'Name,Year\n"Ruiz, Ana",1910\n"He said ""yes""",1912',
+  },
+  "notification-bar": { link: { link: { type: "home" } } },
   "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };
 const element = (w, settings, elements = []) => {
@@ -451,6 +473,18 @@ const pages = [
   ],
 ];
 
+/** What Blueprint is told besides, so it leaves out what Oculus has no setting for. */
+const TOLD = {
+  tabs: { accordion_on: "none" },
+  "business-hours": { highlight_today: "", show_status: "" },
+  "data-table": { sortable: "" },
+  "notification-bar": { dismissible: "", remember: "" },
+};
+const told = (value) =>
+  value.widgetType in TOLD
+    ? { ...value, settings: { ...value.settings, ...TOLD[value.widgetType] } }
+    : value;
+
 /** The same page as Blueprint keeps it: addresses for links and pictures, HTML for text. */
 function forBlueprint(value) {
   if (Array.isArray(value)) {
@@ -467,7 +501,7 @@ function forBlueprint(value) {
     };
   if (value.recordId) return { id: 0, url: "https://site.test/pier.jpg", alt: value.alt ?? "" };
   return Object.fromEntries(
-    Object.entries(value).map(([k, v]) => [k, k === "family" ? "Inter" : forBlueprint(v)]),
+    Object.entries(told(value)).map(([k, v]) => [k, k === "family" ? "Inter" : forBlueprint(v)]),
   );
 }
 
@@ -480,7 +514,7 @@ const drawn = JSON.parse(
 );
 const answers = all.map((elements, i) => ({
   elements,
-  html: tidyHtml(drawn[i].html),
+  html: OWN_FORMS.includes(cases[i]?.w) ? "" : tidyHtml(drawn[i].html),
   css: cssRules(drawn[i].css),
 }));
 // Most cases change a rule or two of the widget's plain drawing: keep only the difference.

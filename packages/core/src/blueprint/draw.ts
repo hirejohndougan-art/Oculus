@@ -9,6 +9,7 @@ import { SHAPES } from "./art.js";
 import { colorCss, text } from "./css.js";
 import { CONTENT_DRAWS } from "./draw-content.js";
 import { PROMOTION_DRAWS } from "./draw-promotion.js";
+import { PRESSED_DRAWS } from "./draw-pressed.js";
 import { STILL_DRAWS } from "./draw-still.js";
 import { TABLE_DRAWS } from "./draw-tables.js";
 import {
@@ -167,6 +168,7 @@ const DRAWS: Readonly<Record<string, Draw>> = {
   ...PROMOTION_DRAWS,
   ...TABLE_DRAWS,
   ...STILL_DRAWS,
+  ...PRESSED_DRAWS,
 
   heading(s, site) {
     const title = text(s.title);

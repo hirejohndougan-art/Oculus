@@ -213,6 +213,32 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
           if (content.length > 0) add({ type: "richtext", content }, ["items", i, "content"]);
         });
         return;
+      case "tabs":
+        entries(s.tabs).forEach((e, i) => {
+          const content = (Array.isArray(e.content) ? e.content : []) as TextValue;
+          if (content.length > 0) add({ type: "richtext", content }, ["tabs", i, "content"]);
+        });
+        return;
+      case "flip-box": {
+        const image = s.graphic_image as PictureValue | undefined;
+        if (s.graphic === "image" && image)
+          add(pictureBlock(image, words(image.alt)), ["graphic_image"]);
+        title(s.front_title, s.title_tag, "h3", ["front_title"]);
+        title(s.back_title, s.title_tag, "h3", ["back_title"]);
+        link(s.link, words(s.button_text) || words(s.back_title), ["link"]);
+        return;
+      }
+      case "tooltip": {
+        const content = (Array.isArray(s.content) ? s.content : []) as TextValue;
+        if (content.length > 0) add({ type: "richtext", content }, ["content"]);
+        return;
+      }
+      case "business-hours":
+        title(s.title, s.title_tag, "h3", ["title"]);
+        return;
+      case "notification-bar":
+        link(s.link, words(s.button_text), ["link"]);
+        return;
       case "alert":
       case "counter":
         title(s.title, s.title_tag, "div", ["title"]);

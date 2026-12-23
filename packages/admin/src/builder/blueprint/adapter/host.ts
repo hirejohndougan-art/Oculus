@@ -118,6 +118,10 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       ofMost: (most) => t("builder.bp.of_most", { most }),
       valueOf: (value, most, percent) => t("builder.bp.value_of", { value, most, percent }),
       item: (number) => t("builder.bp.item", { number }),
+      tabs: t("builder.bp.tabs"),
+      table: t("builder.bp.table"),
+      announcement: t("builder.bp.announcement"),
+      moreInformation: t("builder.bp.more_information"),
       widget: (name) => name,
     },
   });

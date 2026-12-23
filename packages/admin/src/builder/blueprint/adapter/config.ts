@@ -146,7 +146,8 @@ const editorControl = (control: Setting): object =>
 
 /** Defaults are stored values; only formatted text looks different in the editor. */
 function editorDefault(control: Setting): unknown {
-  if (control.type === "wysiwyg" && Array.isArray(control.default)) return "";
+  if (control.type === "wysiwyg" && Array.isArray(control.default))
+    return richHtml(control.default as TextValue, []);
   const rich = control.fields?.filter((f) => f.type === "wysiwyg").map((f) => f.name) ?? [];
   if (rich.length === 0 || !Array.isArray(control.default)) return control.default;
   return (control.default as readonly Record<string, unknown>[]).map((entry) => ({

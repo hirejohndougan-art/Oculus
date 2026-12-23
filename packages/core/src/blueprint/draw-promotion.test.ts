@@ -49,6 +49,10 @@ const site: DrawSite = {
     ofMost: (most) => `of ${most}`,
     valueOf: (value, most, percent) => `${value} of ${most} (${percent}%)`,
     item: (number) => `Item ${number}`,
+    tabs: "Tabs",
+    table: "Table",
+    announcement: "Announcement",
+    moreInformation: "More information",
     widget: (name) => name,
   },
 };

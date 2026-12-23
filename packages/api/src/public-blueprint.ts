@@ -131,6 +131,10 @@ export function blueprintHtml(
       valueOf: (value, most, percent) =>
         pt(look.language, "public.blueprint.value_of", { value, most, percent }),
       item: (number) => pt(look.language, "public.blueprint.item", { number }),
+      tabs: pt(look.language, "public.blueprint.tabs"),
+      table: pt(look.language, "public.blueprint.table"),
+      announcement: pt(look.language, "public.blueprint.announcement"),
+      moreInformation: pt(look.language, "public.blueprint.more_information"),
       widget: () => "",
     },
   });

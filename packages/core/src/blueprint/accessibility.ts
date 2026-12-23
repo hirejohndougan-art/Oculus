@@ -166,8 +166,8 @@ interface Words {
   readonly also?: string;
   /** What they stand on when pointed at. */
   readonly onHover?: string;
-  /** A list whose entries can each have a colour for them, and the entries' setting. */
-  readonly each?: readonly [list: string, setting: string];
+  /** A list whose entries can each have a colour for them, and perhaps a background: the entries' settings. */
+  readonly each?: readonly [list: string, setting: string, back?: string];
 }
 
 /** A panel's own colours, whatever is round it: its back and its words. */
@@ -206,6 +206,7 @@ const RIBBON: Words = {
   when: (s) => s.ribbon_show === "yes",
 };
 
+const LINKED = /https?:\/\/|www\.|@/;
 /** Each kind of message's own colours: its title (and a bar of that kind) and its panel. */
 const MESSAGES: Readonly<Record<string, readonly [accent: string, back: string]>> = {
   info: ["#2563a8", "#eef5fc"],
@@ -658,6 +659,170 @@ const WORDS: Readonly<
       line("descriptions", "desc", 14.5, { said: "items" }),
     ],
   },
+  tabs: {
+    faces: [],
+    words: [
+      line("tabs", "tab", 1, {
+        said: "tabs",
+        hover: "tab_color_hover",
+        on: ["tab_bg", ""],
+        onHover: "tab_bg_hover",
+      }),
+      line("chosen tab", "tab", 1, {
+        said: "tabs",
+        color: "tab_color_active",
+        always: "link",
+        on: ["tab_bg_active", ""],
+        when: (s) => Boolean(s.tab_bg_active) || !s.tab_bg,
+      }),
+      line("chosen tab", "tab", 1, {
+        said: "tabs",
+        color: "tab_color_active",
+        always: "link",
+        on: ["tab_bg", ""],
+        when: (s) => !s.tab_bg_active && Boolean(s.tab_bg),
+      }),
+      line("text", "content", 1, { said: "tabs", on: ["content_bg", ""] }),
+      line("links", "content_link", 1, {
+        said: "tabs",
+        type: "content_typography",
+        always: "link",
+        on: ["content_bg", ""],
+        when: (s) => JSON.stringify(s.tabs ?? "").includes('"link"'),
+      }),
+    ],
+  },
+  "flip-box": {
+    faces: [],
+    words: [
+      ...(
+        [
+          ["front", "onAccent", "accent"],
+          ["back", "#ffffff", "#24302c"],
+        ] as const
+      ).flatMap(([side, always, back]) => [
+        line(`${side}'s title`, `${side}_title`, 1.35, {
+          bold: true,
+          always,
+          on: [`${side}_bg`, back],
+        }),
+        line(`${side}'s words`, `${side}_desc`, 0.97, { always, on: [`${side}_bg`, back] }),
+      ]),
+      { ...BUTTON, always: "#1c2321", on: ["btn_bg", "#ffffff"] },
+    ],
+  },
+  tooltip: {
+    faces: [],
+    words: [
+      line("words", "surround", 1, { said: "trigger_type" }),
+      line("word to press", "trig", 1, {
+        said: "text",
+        always: "link",
+        hover: "trig_color_hover",
+        on: ["trig_bg", ""],
+        when: (s) => s.trigger_type === "text",
+      }),
+      line("button's words", "trig", BUTTON_PX, {
+        said: "text",
+        always: "onAccent",
+        hover: "trig_color_hover",
+        on: ["trig_bg", "accent"],
+        when: (s) => s.trigger_type === "button",
+      }),
+      line("explanation", "tip", 14, {
+        said: "trigger_type",
+        always: "#ffffff",
+        on: ["tip_bg", "#1d2127"],
+      }),
+    ],
+  },
+  "business-hours": {
+    faces: ["box_bg"],
+    words: [
+      line("title", "title", 1.25, { bold: true, tag: ["title_tag", "h3"] }),
+      ...(["day", "time"] as const).flatMap((part) => [
+        line(`${part}s`, part, 1, {
+          said: "rows",
+          on: ["row_bg", ""],
+          onHover: "row_bg_hover",
+          each: ["rows", "color", "bg"],
+        }),
+        line(`${part}s on striped rows`, part, 1, {
+          said: "rows",
+          on: ["stripe_bg", "surface"],
+          when: (s) => s.striped === "yes",
+        }),
+      ]),
+      line("closed days", "closed", 1, {
+        said: "rows",
+        also: "time_color",
+        type: "time_typography",
+        on: ["row_bg", ""],
+        when: (s) => Array.isArray(s.rows) && s.rows.some((r: Settings) => r.closed === "yes"),
+      }),
+    ],
+  },
+  "data-table": {
+    faces: [],
+    panel: () => ["page", "text"],
+    words: [
+      line("caption", "caption", 14),
+      line("column names", "head", 13, {
+        said: "source",
+        bold: true,
+        always: "text",
+        on: ["head_bg", "surface"],
+      }),
+      line("cells", "body", 15, { said: "source", on: ["body_bg", ""] }),
+      line("cells on striped rows", "body", 15, {
+        said: "source",
+        on: ["stripe_bg", "surface"],
+        when: (s) => s.striped === "yes",
+      }),
+      line("cells when pointed at", "body", 15, {
+        said: "source",
+        color: "body_color_hover",
+        also: "body_color",
+        on: ["hover_bg", "surface"],
+        when: (s) => s.hover_rows === "yes",
+      }),
+      line("rows' names", "row_head", 15, {
+        said: "source",
+        also: "body_color",
+        type: "body_typography",
+        on: ["body_bg", ""],
+        when: (s) => s.row_headers === "yes",
+      }),
+      line("links", "link", 15, {
+        said: "source",
+        type: "body_typography",
+        always: "link",
+        on: ["body_bg", ""],
+        when: (s) => s.autolink === "yes" && LINKED.test(JSON.stringify(s)),
+      }),
+      line("last row", "foot", 15, {
+        said: "source",
+        bold: true,
+        always: "text",
+        on: ["foot_bg", "surface"],
+        when: (s) => s.footer_row === "yes",
+      }),
+    ],
+  },
+  "notification-bar": {
+    faces: ["bar_bg"],
+    panel: () => ["accent", "onAccent"],
+    words: [
+      line("message", "text", 15),
+      {
+        ...BUTTON,
+        always: "accent",
+        on: ["btn_bg", "onAccent"],
+        when: (s) => s.button_style !== "link",
+      },
+      { ...BUTTON, always: "onAccent", on: ["btn_bg", ""], when: (s) => s.button_style === "link" },
+    ],
+  },
   "hover-card": { faces: [], panel: () => "picture", words: [] },
   "price-list": {
     faces: ["list_bg", "item_bg"],
@@ -895,11 +1060,16 @@ export function checkElementsAccessibility(
         const chosen = text(s[w.color]) !== "" || (w.also !== undefined && text(s[w.also]) !== "");
         if (chosen || (at.changed && !themed))
           readable(w.what, w.color, words, at.behind, Math.min(...px), bold);
-        const list = w.each && !chosen ? s[w.each[0]] : undefined;
+        const list = w.each ? s[w.each[0]] : undefined;
         for (const e of Array.isArray(list) ? (list as readonly Settings[]) : []) {
-          const own = w.each && text(e[w.each[1]]);
-          if (own)
-            readable(w.what, w.each[0], color(usualRole, own), at.behind, Math.min(...px), bold);
+          if (!w.each) break;
+          const own = text(e[w.each[1]]);
+          const back = w.each[2] === undefined ? "" : text(e[w.each[2]]);
+          if (own === "" && back === "") continue;
+          // The widget's own colour for these words, when set, is the one they take.
+          const seen = chosen || own === "" ? words : color(usualRole, own);
+          const stood = back === "" ? at : face(back, at);
+          readable(w.what, w.each[0], seen, stood.behind, Math.min(...px), bold);
         }
         const hover = w.hover === undefined ? "" : text(s[w.hover]);
         const pointedBack = under(pointedAt);
