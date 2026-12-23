@@ -69,16 +69,32 @@ const ImageRightsPanel = lazy(() =>
 );
 
 const CHOICES: readonly { readonly id: Access; readonly label: string; readonly help: string }[] = [
-  { id: "open", label: "Open", help: "Anyone can see the site's public pages." },
+  {
+    id: "open",
+    get label() {
+      return t("admin.sitesettings.site_settings.open");
+    },
+    get help() {
+      return t("admin.sitesettings.site_settings.anyone_can_see_the_site_s");
+    },
+  },
   {
     id: "password",
-    label: "Password",
-    help: "Visitors enter the site's password first. Give it only to the people who should see the site.",
+    get label() {
+      return t("admin.sitesettings.site_settings.password");
+    },
+    get help() {
+      return t("admin.sitesettings.site_settings.visitors_enter_the_site_s_password");
+    },
   },
   {
     id: "restricted",
-    label: "Restricted",
-    help: "Closed to the public. Every page says the site is restricted and nothing else.",
+    get label() {
+      return t("admin.sitesettings.site_settings.restricted");
+    },
+    get help() {
+      return t("admin.sitesettings.site_settings.closed_to_the_public_every_page");
+    },
   },
 ];
 
@@ -91,7 +107,9 @@ export function SiteSettings() {
   const heading = (
     <div>
       <h1 className={records.pageTitle}>
-        Site settings{site === undefined ? "" : `: ${site.siteName}`}
+        {t("admin.sitesettings.site_settings.site_settings_what", {
+          what: site === undefined ? "" : `: ${site.siteName}`,
+        })}
       </h1>
       <p className={records.lead}>
         {t("admin.sitesettings.site_settings.settings_for_this_site_alone")}
@@ -223,12 +241,10 @@ function FooterCreditForm(props: { readonly siteId: string; readonly current: Fo
           }}
         />
         <span>
-          Show &lsquo;Powered by Oculus&rsquo; in the footer
+          {t("admin.sitesettings.site_settings.show_powered_by_oculus_in_the")}
           <span id="footer-credit-help" className={records.meta}>
             {" "}
-            A small line at the end of every public page&apos;s footer, linking to the Oculus
-            project on GitHub. Visitors&apos; browsers fetch nothing from GitHub unless they follow
-            the link.
+            {t("admin.sitesettings.site_settings.a_small_line_at_the_end")}
           </span>
         </span>
       </label>
@@ -270,7 +286,9 @@ function PublicAccessForm(props: { readonly siteId: string; readonly current: Pu
       queries.setQueryData(publicAccessKey(siteId), reply);
     },
   });
-  const reauth = useReauthenticated("For changes to who may see this site");
+  const reauth = useReauthenticated(
+    t("admin.sitesettings.site_settings.for_changes_to_who_may_see"),
+  );
 
   function submit(event: SubmitEvent) {
     event.preventDefault();

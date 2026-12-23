@@ -55,29 +55,67 @@ interface SubmissionPage {
 }
 
 const KIND_LABELS: Readonly<Record<string, string>> = {
-  contact: "Contact form",
-  research_request: "Research request",
-  donation_offer: "Donation offer",
+  get contact() {
+    return t("admin.submissions.submissions.contact_form");
+  },
+  get research_request() {
+    return t("admin.submissions.submissions.research_request");
+  },
+  get donation_offer() {
+    return t("admin.submissions.submissions.donation_offer");
+  },
 };
 
 /** The forms' own fields (core's FORM_FIELDS), as staff read them. */
 const FIELD_LABELS: Readonly<Record<string, string>> = {
-  message: "Message",
-  topic: "What they are researching",
-  details: "What they would like to know or see",
-  records: "Records or collections they already know of",
-  items: "What they would like to offer",
-  history: "How they came to have them",
+  get message() {
+    return t("admin.submissions.submissions.message");
+  },
+  get topic() {
+    return t("admin.submissions.submissions.what_they_are_researching");
+  },
+  get details() {
+    return t("admin.submissions.submissions.what_they_would_like_to_know");
+  },
+  get records() {
+    return t("admin.submissions.submissions.records_or_collections_they_already_know");
+  },
+  get items() {
+    return t("admin.submissions.submissions.what_they_would_like_to_offer");
+  },
+  get history() {
+    return t("admin.submissions.submissions.how_they_came_to_have_them");
+  },
 };
 
 /** The fields shown in the card's line under its title, not as paragraphs. */
 const CONTACT_FIELDS = new Set(["name", "email", "phone"]);
 
 const FILTERS: readonly { readonly status: SubmissionStatus | "all"; readonly label: string }[] = [
-  { status: "new", label: "New" },
-  { status: "read", label: "Read" },
-  { status: "archived", label: "Archived" },
-  { status: "all", label: "All" },
+  {
+    status: "new",
+    get label() {
+      return t("admin.submissions.submissions.new");
+    },
+  },
+  {
+    status: "read",
+    get label() {
+      return t("admin.submissions.submissions.read");
+    },
+  },
+  {
+    status: "archived",
+    get label() {
+      return t("admin.submissions.submissions.archived");
+    },
+  },
+  {
+    status: "all",
+    get label() {
+      return t("admin.submissions.submissions.all");
+    },
+  },
 ];
 
 const LIMIT = 25;
@@ -121,7 +159,9 @@ export function SiteSubmissions() {
   const heading = (
     <div>
       <h1 className={records.pageTitle}>
-        Public submissions{site === undefined ? "" : `: ${site.siteName}`}
+        {t("admin.submissions.submissions.public_submissions_what", {
+          what: site === undefined ? "" : `: ${site.siteName}`,
+        })}
       </h1>
       <p className={records.lead}>
         {t("admin.submissions.submissions.what_visitors_sent_through_the")}
@@ -208,12 +248,16 @@ function SubmissionCard(props: {
       ),
     onSuccess: async (reply) => {
       const words: Record<SubmissionStatus, string> = {
-        new: "Marked as new.",
-        read: "Marked as read.",
-        archived: "Archived.",
+        new: t("admin.submissions.submissions.marked_as_new"),
+        read: t("admin.submissions.submissions.marked_as_read"),
+        archived: t("admin.submissions.submissions.archived_2"),
       };
       setDone(
-        `${KIND_LABELS[submission.kind] ?? "Form"} from ${submission.answers?.name ?? "a visitor"}: ${words[reply.submission.status]}`,
+        t("admin.submissions.submissions.kind_from_answers_status", {
+          kind: KIND_LABELS[submission.kind] ?? t("admin.submissions.submissions.form"),
+          answers: submission.answers?.name ?? t("admin.submissions.submissions.a_visitor"),
+          status: words[reply.submission.status],
+        }),
       );
       await queries.invalidateQueries({ queryKey: ["site", siteId, "submissions"] });
     },
@@ -221,15 +265,21 @@ function SubmissionCard(props: {
   const answers = submission.answers;
   const [toReadingRoom, setToReadingRoom] = useState(false);
   const [booking, setBooking] = useState(false);
-  const title = KIND_LABELS[submission.kind] ?? "Form";
+  const title = KIND_LABELS[submission.kind] ?? t("admin.submissions.submissions.form");
   const titleId = `submission-${submission.id}`;
   return (
     <li className={records.panel} aria-labelledby={titleId}>
       <h2 id={titleId} className={records.sectionTitle}>
         {title}
-        {submission.status === "new" ? <span className={styles.newMark}> New</span> : null}
+        {submission.status === "new" ? (
+          <span className={styles.newMark}> {t("admin.submissions.submissions.new")}</span>
+        ) : null}
       </h2>
-      <p className={records.meta}>Received {whenText(submission.receivedAt)}</p>
+      <p className={records.meta}>
+        {t("admin.submissions.submissions.received_received_at", {
+          receivedAt: whenText(submission.receivedAt),
+        })}
+      </p>
       {answers === undefined ? (
         <Note tone="amber">{t("admin.submissions.submissions.this_submission_can_t_be")}</Note>
       ) : (
@@ -354,11 +404,11 @@ function SubmissionCard(props: {
             answers={answers}
             labelOf={(key) =>
               key === "name"
-                ? "Name"
+                ? t("admin.submissions.submissions.name")
                 : key === "email"
-                  ? "Email"
+                  ? t("admin.submissions.submissions.email")
                   : key === "phone"
-                    ? "Phone"
+                    ? t("admin.submissions.submissions.phone")
                     : (FIELD_LABELS[key] ?? key)
             }
           />

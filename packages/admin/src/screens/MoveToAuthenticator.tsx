@@ -45,10 +45,10 @@ interface Secret {
   readonly otpauthUri: string;
 }
 
-const REQUIRED_INTRO =
-  "Your organization now asks everyone to sign in with a code from an authenticator app on their phone instead of an emailed code. Set it up now to go on; it takes a minute. Until you finish, your emailed codes keep working.";
-const OFFERED_INTRO =
-  "An authenticator app on your phone is safer than emailed codes: someone who gets into your email can't use it to sign in as you. Once the app is set up, emailed codes stop working for your account, and you can't go back to them without a system manager's reset.";
+const REQUIRED_INTRO = () =>
+  t("admin.screens.move_to_authenticator.your_organization_now_asks_everyone_to");
+const OFFERED_INTRO = () =>
+  t("admin.screens.move_to_authenticator.an_authenticator_app_on_your_phone");
 
 export function MoveToAuthenticator(props: {
   /** The rule requires it: a page of its own, before anything else. */
@@ -81,17 +81,19 @@ export function MoveToAuthenticator(props: {
     } else if (error.code === "reauthentication_required") {
       setReauth(true);
     } else if (error.code === "invalid_code") {
-      setProblem(WRONG_CODE);
+      setProblem(WRONG_CODE());
     } else if (error.code === "move_not_started") {
       setSecret(undefined);
       setCode("");
-      setProblem("That set-up has ended. Start again to get a new QR code.");
+      setProblem(t("admin.screens.move_to_authenticator.that_set_up_has_ended_start"));
     } else if (error.code === "not_by_email") {
       // Already on an authenticator (another tab finished it, say).
       await queries.invalidateQueries({ queryKey: ME_KEY });
       await navigate("/", { replace: true });
     } else if (error.code === "method_not_allowed") {
-      setProblem("Your organization doesn't use authenticator apps for two-step sign-in.");
+      setProblem(
+        t("admin.screens.move_to_authenticator.your_organization_doesn_t_use_authenticator"),
+      );
     } else if (error.code === "too_many_attempts" || error.code === "unauthenticated") {
       endSession(queries);
       await navigate("/sign-in", {
@@ -99,8 +101,8 @@ export function MoveToAuthenticator(props: {
         state: {
           notice:
             error.code === "too_many_attempts"
-              ? "Too many wrong codes. Sign in again."
-              : "Your session has ended. Sign in again.",
+              ? t("admin.screens.move_to_authenticator.too_many_wrong_codes_sign_in")
+              : t("admin.screens.move_to_authenticator.your_session_has_ended_sign_in"),
         },
       });
     } else {
@@ -131,12 +133,12 @@ export function MoveToAuthenticator(props: {
         body: { purpose: "move" },
       });
       setEmailed(
-        `We sent a code to ${reply.sentTo}. It works for 10 minutes. Nobody from your organization will ever ask you for it.`,
+        t("admin.screens.move_to_authenticator.we_sent_a_code_to_sent", { sentTo: reply.sentTo }),
       );
     } catch (error) {
       setProblem(
         error instanceof ApiError && error.code === "method_not_allowed"
-          ? "Oculus can't send email here: type one of your recovery codes instead."
+          ? t("admin.screens.move_to_authenticator.oculus_can_t_send_email_here")
           : sendProblem(error),
       );
     }
@@ -147,11 +149,11 @@ export function MoveToAuthenticator(props: {
     if (busy) return;
     const typedProof = proof.trim();
     if (typedProof === "") {
-      setProblem("Type the code from your email, or one of your recovery codes.");
+      setProblem(t("admin.screens.move_to_authenticator.type_the_code_from_your_email"));
       return;
     }
     if (code.trim() === "") {
-      setProblem("Type the 6-digit code your app shows now.");
+      setProblem(t("admin.screens.move_to_authenticator.type_the_6_digit_code_your"));
       return;
     }
     setBusy(true);
@@ -185,14 +187,21 @@ export function MoveToAuthenticator(props: {
       await api("/api/sign-out", { body: {} });
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) {
-        setProblem(`You are still signed in: ${problemText(error)}`);
+        setProblem(
+          t("admin.screens.move_to_authenticator.you_are_still_signed_in_problem", {
+            problem: problemText(error),
+          }),
+        );
         return;
       }
     }
     announceSignedOut(props.sessionMarker, "manual");
     await clearCaptureQueue();
     endSession(queries);
-    await navigate("/sign-in", { replace: true, state: { notice: "You are signed out." } });
+    await navigate("/sign-in", {
+      replace: true,
+      state: { notice: t("admin.screens.move_to_authenticator.you_are_signed_out") },
+    });
   }
 
   const problemNote =
@@ -224,7 +233,7 @@ export function MoveToAuthenticator(props: {
       <Page
         required={props.required}
         title={t("admin.screens.move_to_authenticator.save_your_new_recovery_codes")}
-        intro="Your authenticator app is set up, and emailed codes no longer work for your account. Your old recovery codes stopped working too: if you lose your phone, each of these codes lets you sign in once instead. They are shown only now."
+        intro={t("admin.screens.move_to_authenticator.your_authenticator_app_is_set_up")}
       >
         <Note tone="amber">
           {t("admin.screens.move_to_authenticator.write_these_down_or_print")}
@@ -241,8 +250,8 @@ export function MoveToAuthenticator(props: {
         </ol>
         <CheckboxField isSelected={saved} onChange={setSaved}>
           <CheckboxButton className={styles.check}>
-            <span className={styles.box} aria-hidden="true" />I have saved these codes somewhere
-            safe
+            <span className={styles.box} aria-hidden="true" />
+            {t("admin.screens.move_to_authenticator.i_have_saved_these_codes_somewhere")}
           </CheckboxButton>
         </CheckboxField>
         <div>
@@ -259,7 +268,7 @@ export function MoveToAuthenticator(props: {
       <Page
         required={props.required}
         title={t("admin.screens.move_to_authenticator.scan_the_code_with_your")}
-        intro="Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 2FAS), add an account, and scan this code. Then type the code we emailed you and the 6-digit code the app shows."
+        intro={t("admin.screens.move_to_authenticator.open_an_authenticator_app_on_your")}
       >
         <div className={styles.qr}>
           <QrCode
@@ -323,11 +332,11 @@ export function MoveToAuthenticator(props: {
           ? t("admin.screens.move_to_authenticator.set_up_an_authenticator_app")
           : t("admin.screens.move_to_authenticator.use_an_authenticator_app")
       }
-      intro={props.required ? REQUIRED_INTRO : OFFERED_INTRO}
+      intro={props.required ? REQUIRED_INTRO() : OFFERED_INTRO()}
     >
       {reauth ? (
         <Reauth
-          what="To set up an authenticator app"
+          what={t("admin.screens.move_to_authenticator.to_set_up_an_authenticator_app")}
           onDone={() => void start()}
           onCancel={() => {
             setReauth(false);

@@ -1,5 +1,6 @@
 /** The shapes the people, roles and audit routes answer with (T-048, D-084). */
 
+import { t } from "../i18n";
 export interface Grant {
   readonly id: string;
   readonly role: string;
@@ -559,32 +560,76 @@ export interface AuditPage {
 }
 
 export const ROLE_NAMES: Readonly<Record<string, string>> = {
-  site_manager: "Site manager",
-  cataloger: "Cataloger",
-  reviewer: "Reviewer",
+  get site_manager() {
+    return t("admin.people.types.site_manager");
+  },
+  get cataloger() {
+    return t("admin.people.types.cataloger");
+  },
+  get reviewer() {
+    return t("admin.people.types.reviewer");
+  },
   read_only: "Read-only",
-  scanner: "Scanner",
-  donor_relations: "Donor relations",
+  get scanner() {
+    return t("admin.people.types.scanner");
+  },
+  get donor_relations() {
+    return t("admin.people.types.donor_relations");
+  },
 };
 
 export const PERMISSION_NAMES: Readonly<Record<string, string>> = {
-  "records.view": "See records",
-  "records.create": "Add records",
-  "records.edit": "Edit records",
-  "records.delete": "Delete records",
-  "records.history": "See old versions",
-  "records.publish": "Publish",
-  "media.attach": "Attach scans",
-  "donors.view": "See donor details",
-  "donors.edit": "Edit donor details",
-  "finances.view": "See amounts of money (dues, gifts, pledges)",
-  "finances.edit": "Record amounts of money",
-  "researchers.view": "See reading-room researchers",
-  "researchers.edit": "Register researchers and their visits",
-  "nagpra.view": "See the NAGPRA mark and marked records",
-  "nagpra.edit": "Mark records as possibly NAGPRA-related",
-  "site.settings": "Site settings",
-  "site.people": "Manage the site's people",
+  get "records.view"() {
+    return t("admin.people.types.see_records");
+  },
+  get "records.create"() {
+    return t("admin.people.types.add_records");
+  },
+  get "records.edit"() {
+    return t("admin.people.types.edit_records");
+  },
+  get "records.delete"() {
+    return t("admin.people.types.delete_records");
+  },
+  get "records.history"() {
+    return t("admin.people.types.see_old_versions");
+  },
+  get "records.publish"() {
+    return t("admin.people.types.publish");
+  },
+  get "media.attach"() {
+    return t("admin.people.types.attach_scans");
+  },
+  get "donors.view"() {
+    return t("admin.people.types.see_donor_details");
+  },
+  get "donors.edit"() {
+    return t("admin.people.types.edit_donor_details");
+  },
+  get "finances.view"() {
+    return t("admin.people.types.see_amounts_of_money_dues_gifts");
+  },
+  get "finances.edit"() {
+    return t("admin.people.types.record_amounts_of_money");
+  },
+  get "researchers.view"() {
+    return t("admin.people.types.see_reading_room_researchers");
+  },
+  get "researchers.edit"() {
+    return t("admin.people.types.register_researchers_and_their_visits");
+  },
+  get "nagpra.view"() {
+    return t("admin.people.types.see_the_nagpra_mark_and_marked");
+  },
+  get "nagpra.edit"() {
+    return t("admin.people.types.mark_records_as_possibly_nagpra_related");
+  },
+  get "site.settings"() {
+    return t("admin.people.types.site_settings");
+  },
+  get "site.people"() {
+    return t("admin.people.types.manage_the_site_s_people");
+  },
 };
 
 /** A time as the reader's locale shows it. */

@@ -57,6 +57,7 @@ import {
   type TemplateDraft,
 } from "./templateForm";
 import styles from "./Settings.module.css";
+import { tx } from "../tx";
 
 interface TemplateReply {
   readonly key: string;
@@ -109,13 +110,18 @@ export function TemplateList() {
       <div className={records.header}>
         <div>
           <h2 id="templates-list" className={records.sectionTitle}>
-            Templates of {me.organizationName}
+            {t("admin.settings.template_editor.templates_of_organization_name", {
+              organizationName: me.organizationName,
+            })}
           </h2>
           <p className={records.meta}>
             {t("admin.settings.template_editor.a_template_says_which_fields")}
           </p>
         </div>
-        <TextLink href="/settings/new-template">+ New template</TextLink>
+        <TextLink href="/settings/new-template">
+          {"+ "}
+          {t("admin.settings.template_editor.new_template")}
+        </TextLink>
       </div>
       <StartFromStandard organizationId={me.organizationId} />
       {list.data === undefined ? (
@@ -194,7 +200,7 @@ export function StartFromStandard(props: { readonly organizationId: string }) {
   const [preset, setPreset] = useState("");
   const [key, setKey] = useState("");
   const [label, setLabel] = useState("");
-  const reauth = useReauthenticated("For changes to templates");
+  const reauth = useReauthenticated(t("admin.settings.template_editor.for_changes_to_templates"));
   const make = useMutation({
     mutationFn: () =>
       api<TemplateReply>(`/api/template-presets/${preset}`, {
@@ -211,7 +217,7 @@ export function StartFromStandard(props: { readonly organizationId: string }) {
   const chosen = presets.data?.find((p) => p.key === preset);
   const keyProblem =
     key !== "" && !TEMPLATE_KEY.test(key.trim())
-      ? "Use 1 to 64 lower case letters, digits, hyphens and underscores, starting with a letter."
+      ? t("admin.settings.template_editor.use_1_to_64_lower_case")
       : undefined;
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -245,7 +251,12 @@ export function StartFromStandard(props: { readonly organizationId: string }) {
           isDisabled={make.isPending}
           {...(chosen === undefined
             ? {}
-            : { help: `${chosen.description} ${String(chosen.fields)} fields.` })}
+            : {
+                help: t("admin.settings.template_editor.description_fields_fields", {
+                  description: chosen.description,
+                  fields: chosen.fields,
+                }),
+              })}
         />
         <TextInput
           label={t("admin.settings.template_editor.key")}
@@ -299,10 +310,14 @@ export function TemplateScreen(props: { readonly isNew?: boolean }) {
   if (missing) {
     return (
       <Note tone="amber">
-        There is no template with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/templates">
-          {t("admin.settings.template_editor.back_to_the_templates")}
-        </TextLink>
+        {tx("admin.settings.template_editor.there_is_no_template_with_that", {
+          organizationName: me.organizationName,
+          link: (
+            <TextLink href="/settings/templates">
+              {t("admin.settings.template_editor.back_to_the_templates")}
+            </TextLink>
+          ),
+        })}
       </Note>
     );
   }
@@ -431,7 +446,7 @@ function TemplateForm(props: {
 
   // Saving needs a recent sign-in (S-060a): the server asks for the password
   // and a code again, and the save runs again once they're entered.
-  const reauth = useReauthenticated("For changes to templates");
+  const reauth = useReauthenticated(t("admin.settings.template_editor.for_changes_to_templates"));
   // Each change to the draft starts a new generation: a save asked for an
   // earlier one (waiting for the password form, or answered by it after the
   // change) is dropped, never sent with the new draft (S-060a review).
@@ -451,7 +466,7 @@ function TemplateForm(props: {
   const confirming = error instanceof ApiError && error.code === "confirmation_required";
   const keyProblem =
     stored === undefined && newKey !== "" && !TEMPLATE_KEY.test(newKey.trim())
-      ? "Use 1 to 64 lower case letters, digits, hyphens and underscores, starting with a letter."
+      ? t("admin.settings.template_editor.use_1_to_64_lower_case")
       : undefined;
 
   function change(next: Partial<TemplateDraft>) {
@@ -508,7 +523,10 @@ function TemplateForm(props: {
             </h2>
             {stored === undefined ? null : (
               <p className={records.meta}>
-                Key {stored.key} · version {stored.version}
+                {t("admin.settings.template_editor.key_key_version_version", {
+                  key: stored.key,
+                  version: stored.version,
+                })}
                 {TEMPLATE_KEY.test(stored.key) ? (
                   <>
                     {" · "}
@@ -625,7 +643,8 @@ function TemplateForm(props: {
                 change({ fields: [...draft.fields, newFieldDraft()] });
               }}
             >
-              + Add a field
+              {"+ "}
+              {t("admin.settings.template_editor.add_a_field")}
             </Button>
           </div>
 
@@ -682,8 +701,8 @@ function TemplateForm(props: {
           <ConfirmPanel
             isOpen={blocker.state === "blocked"}
             title={t("admin.settings.template_editor.leave_without_saving")}
-            confirmLabel="Leave and discard my changes"
-            cancelLabel="Stay on this template"
+            confirmLabel={t("admin.settings.template_editor.leave_and_discard_my_changes")}
+            cancelLabel={t("admin.settings.template_editor.stay_on_this_template")}
             danger
             onCancel={() => {
               blocker.reset?.();
@@ -698,7 +717,7 @@ function TemplateForm(props: {
             key={asks}
             isOpen={asked !== undefined}
             title={t("admin.settings.template_editor.confirm_these_changes")}
-            confirmLabel="Save with these changes"
+            confirmLabel={t("admin.settings.template_editor.save_with_these_changes")}
             busy={save.isPending}
             onConfirm={() => {
               send(asked);
@@ -714,11 +733,9 @@ function TemplateForm(props: {
               ))}
               {asked !== undefined && asked.publishedRecords > 0 ? (
                 <li>
-                  This change shows values at once on {asked.publishedRecords} published{" "}
-                  {asked.publishedRecords === 1
-                    ? t("admin.settings.template_editor.record")
-                    : t("admin.settings.template_editor.records")}
-                  .
+                  {t("admin.settings.template_editor.this_change_shows_values_at_once", {
+                    publishedRecords: asked.publishedRecords,
+                  })}
                   <RecordLinks
                     ids={asked.publishedIds ?? []}
                     label={t("admin.settings.template_editor.show_these_records")}
@@ -760,12 +777,15 @@ function FieldCard(props: {
   readonly onRemove: () => void;
 }) {
   const { field, index, count, onChange } = props;
-  const name = field.label.trim() || field.key || `Field ${String(index + 1)}`;
+  const name =
+    field.label.trim() ||
+    field.key ||
+    t("admin.settings.template_editor.field_index", { index: index + 1 });
   // Money, email and phone are staff only unless the field opts in (S-296, D-463).
   const locked = STAFF_ONLY_KINDS.has(field.kind) && !field.publicOptIn;
   const keyProblem =
     field.isNew && field.key !== "" && !FIELD_KEY.test(field.key.trim())
-      ? "Use 1 to 64 lower case letters, digits and underscores, starting with a letter."
+      ? t("admin.settings.template_editor.use_1_to_64_lower_case_2")
       : undefined;
   return (
     <section className={styles.fieldCard} aria-label={name}>
@@ -773,7 +793,7 @@ function FieldCard(props: {
         <span className={styles.fieldName}>{name}</span>
         <div className={records.actions}>
           <RowButton
-            label={`Move up ${name}`}
+            label={t("admin.settings.template_editor.move_up_name", { name })}
             isDisabled={index === 0}
             onPress={() => {
               props.onMove(-1);
@@ -782,7 +802,7 @@ function FieldCard(props: {
             {t("admin.settings.template_editor.move_up")}
           </RowButton>
           <RowButton
-            label={`Move down ${name}`}
+            label={t("admin.settings.template_editor.move_down_name", { name })}
             isDisabled={index === count - 1}
             onPress={() => {
               props.onMove(1);
@@ -790,7 +810,10 @@ function FieldCard(props: {
           >
             {t("admin.settings.template_editor.move_down")}
           </RowButton>
-          <RowButton label={`Remove ${name}`} onPress={props.onRemove}>
+          <RowButton
+            label={t("admin.settings.template_editor.remove_name", { name })}
+            onPress={props.onRemove}
+          >
             {t("admin.settings.template_editor.remove")}
           </RowButton>
         </div>
@@ -845,8 +868,8 @@ function FieldCard(props: {
           isDisabled={locked}
           help={locked ? t("templates.public_opt_in.locked") : undefined}
           options={[
-            { id: "staff", label: "Staff only" },
-            { id: "public", label: "Public, once published" },
+            { id: "staff", label: t("admin.settings.template_editor.staff_only") },
+            { id: "public", label: t("admin.settings.template_editor.public_once_published") },
           ]}
           onChange={(v) => {
             onChange({ visibility: v === "public" ? "public" : "staff" });
@@ -1177,7 +1200,7 @@ function OptionsEditor(props: {
         <div key={index} className={styles.row}>
           <TextInput
             className={styles.grow}
-            label={`Choice ${String(index + 1)}: stored as`}
+            label={t("admin.settings.template_editor.choice_index_stored_as", { index: index + 1 })}
             value={option.value}
             onChange={(v) => {
               set(index, { value: v });
@@ -1186,7 +1209,7 @@ function OptionsEditor(props: {
           />
           <TextInput
             className={styles.grow}
-            label={`Choice ${String(index + 1)}: shown as`}
+            label={t("admin.settings.template_editor.choice_index_shown_as", { index: index + 1 })}
             value={option.label}
             onChange={(v) => {
               set(index, { label: v });
@@ -1194,7 +1217,7 @@ function OptionsEditor(props: {
             isRequired
           />
           <RowButton
-            label={`Remove choice ${String(index + 1)}`}
+            label={t("admin.settings.template_editor.remove_choice_index", { index: index + 1 })}
             onPress={() => {
               onChange({ options: field.options.filter((_, i) => i !== index) });
             }}
@@ -1210,7 +1233,8 @@ function OptionsEditor(props: {
             onChange({ options: [...field.options, { value: "", label: "" }] });
           }}
         >
-          + Add a choice
+          {"+ "}
+          {t("admin.settings.template_editor.add_a_choice")}
         </Button>
       </div>
     </fieldset>
@@ -1244,7 +1268,7 @@ function SubfieldsEditor(props: {
             <div className={styles.row}>
               <TextInput
                 className={styles.grow}
-                label={`Part ${n}: key`}
+                label={t("admin.settings.template_editor.part_n_key", { n })}
                 value={sub.key}
                 maxLength={64}
                 onChange={(v) => {
@@ -1254,7 +1278,7 @@ function SubfieldsEditor(props: {
               />
               <TextInput
                 className={styles.grow}
-                label={`Part ${n}: name`}
+                label={t("admin.settings.template_editor.part_n_name", { n })}
                 value={sub.label}
                 maxLength={200}
                 onChange={(v) => {
@@ -1263,7 +1287,7 @@ function SubfieldsEditor(props: {
                 isRequired
               />
               <Choice
-                label={`Part ${n}: kind`}
+                label={t("admin.settings.template_editor.part_n_kind", { n })}
                 value={sub.kind}
                 options={SUBFIELD_KINDS.map((k) => ({ id: k, label: KIND_NAMES[k] }))}
                 onChange={(v) => {
@@ -1271,18 +1295,18 @@ function SubfieldsEditor(props: {
                 }}
               />
               <Choice
-                label={`Part ${n}: required`}
+                label={t("admin.settings.template_editor.part_n_required", { n })}
                 value={sub.required ? "yes" : "no"}
                 options={[
-                  { id: "no", label: "Optional" },
-                  { id: "yes", label: "Required" },
+                  { id: "no", label: t("admin.settings.template_editor.optional_2") },
+                  { id: "yes", label: t("admin.settings.template_editor.required") },
                 ]}
                 onChange={(v) => {
                   set(index, { required: v === "yes" });
                 }}
               />
               <RowButton
-                label={`Remove part ${n}`}
+                label={t("admin.settings.template_editor.remove_part_n", { n })}
                 onPress={() => {
                   onChange({ subfields: field.subfields.filter((_, i) => i !== index) });
                 }}
@@ -1292,7 +1316,7 @@ function SubfieldsEditor(props: {
             </div>
             {sub.kind === "list" ? (
               <TextInput
-                label={`Part ${n}: choices`}
+                label={t("admin.settings.template_editor.part_n_choices", { n })}
                 value={sub.choices}
                 multiline
                 help={t("admin.settings.template_editor.one_per_line_what_is")}
@@ -1316,7 +1340,8 @@ function SubfieldsEditor(props: {
             });
           }}
         >
-          + Add a part
+          {"+ "}
+          {t("admin.settings.template_editor.add_a_part")}
         </Button>
       </div>
     </fieldset>
@@ -1364,14 +1389,14 @@ function ScreensEditor(props: {
       ) : null}
       {screens.map((sc, index) => {
         const n = String(index + 1);
-        const name = sc.label.trim() || `Screen ${n}`;
+        const name = sc.label.trim() || t("admin.settings.template_editor.screen_n", { n });
         return (
           <fieldset key={sc.uid} className={records.fieldset}>
             <legend className={records.legend}>{name}</legend>
             <div className={styles.row}>
               <TextInput
                 className={styles.grow}
-                label={`Screen ${n}: name`}
+                label={t("admin.settings.template_editor.screen_n_name", { n })}
                 value={sc.label}
                 maxLength={200}
                 onChange={(v) => {
@@ -1380,7 +1405,7 @@ function ScreensEditor(props: {
                 isRequired
               />
               <RowButton
-                label={`Remove screen ${n}`}
+                label={t("admin.settings.template_editor.remove_screen_n", { n })}
                 onPress={() => {
                   onChange(screens.filter((_, i) => i !== index));
                 }}
@@ -1389,7 +1414,9 @@ function ScreensEditor(props: {
               </RowButton>
             </div>
             <fieldset className={records.fieldset}>
-              <legend className={records.legend}>{`Roles using ${name}`}</legend>
+              <legend className={records.legend}>
+                {t("admin.settings.template_editor.roles_using_name", { name })}
+              </legend>
               {[...roleNames].map(([role, label]) => {
                 const owner = screens.findIndex((other) => other.roles.includes(role));
                 return (
@@ -1409,14 +1436,16 @@ function ScreensEditor(props: {
               })}
             </fieldset>
             <fieldset className={records.fieldset}>
-              <legend className={records.legend}>{`Fields on ${name}`}</legend>
+              <legend className={records.legend}>
+                {t("admin.settings.template_editor.fields_on_name", { name })}
+              </legend>
               {fields.length === 0 ? (
                 <p className={records.meta}>{t("admin.settings.template_editor.no_fields_yet")}</p>
               ) : null}
               {fields.map((field, f) => (
                 <Check
                   key={field.uid}
-                  label={`${field.label.trim() || field.key.trim() || `Field ${String(f + 1)}`}${field.required ? " (required)" : ""}`}
+                  label={`${field.label.trim() || field.key.trim() || t("admin.settings.template_editor.field_value", { value: f + 1 })}${field.required ? " (required)" : ""}`}
                   isSelected={field.required || sc.fieldUids.includes(field.uid)}
                   isDisabled={field.required}
                   onChange={(on) => {
@@ -1440,7 +1469,8 @@ function ScreensEditor(props: {
               onChange([...screens, newScreenDraft(screens, fields)]);
             }}
           >
-            + Add a screen
+            {"+ "}
+            {t("admin.settings.template_editor.add_a_screen")}
           </Button>
         </div>
       ) : null}

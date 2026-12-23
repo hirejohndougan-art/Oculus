@@ -461,7 +461,7 @@ describe("Settings › ID numbers", () => {
     await user.click(screen.getByRole("button", { name: "Save ID number type" }));
     expect(
       await screen.findByText(
-        /This change shows at once on 5200 published records that carry numbers of this type\. That is too many to list one by one: saving confirms that number/,
+        /This change shows at once on 5,200 published records that carry numbers of this type\. That is too many to list one by one: saving confirms that number/,
       ),
     ).toBeTruthy();
     // No list to show: nothing offers one, and nothing is read.

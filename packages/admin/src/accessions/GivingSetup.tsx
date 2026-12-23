@@ -74,18 +74,30 @@ async function readList(kind: Kind): Promise<readonly Listed[] | null> {
   }
 }
 
-function failure(error: unknown): string {
+function failure(error: unknown, download = false): string {
   if (error instanceof ApiError && error.status === 403) {
-    return "Not saved: your role doesn't include this (levels are system managers'; funds and campaigns need Finances).";
+    return download
+      ? t("admin.accessions.giving_setup.not_downloaded_role")
+      : t("admin.accessions.giving_setup.not_saved_your_role_doesn_t");
   }
   if (error instanceof ApiError) {
     const issues = (error.body as { issues?: { message?: unknown }[] }).issues ?? [];
     const messages = issues
       .map((i) => (typeof i.message === "string" ? i.message : ""))
       .filter((m) => m !== "");
-    if (messages.length > 0) return `Not saved: ${messages.join(" ")}`;
+    if (messages.length > 0)
+      return t(
+        download
+          ? "admin.accessions.giving_setup.not_downloaded"
+          : "admin.accessions.giving_setup.not_saved_messages",
+        {
+          messages: messages.join(" "),
+        },
+      );
   }
-  return `Not saved. ${problemText(error)}`;
+  if (download)
+    return t("admin.accessions.giving_setup.not_downloaded", { messages: problemText(error) });
+  return t("admin.accessions.giving_setup.not_saved_problem", { problem: problemText(error) });
 }
 
 /** The definition as it is sent back: everything but its key and organization. */
@@ -130,11 +142,15 @@ function DefinitionList(props: { readonly kind: Kind; readonly title: string }) 
           {list.data.map((row) => (
             <li key={row.definition.key}>
               {row.definition.label} ({row.definition.key})
-              {row.definition.dues === undefined ? "" : ` · dues ${moneyText(row.definition.dues)}`}
-              {row.definition.goal === undefined ? "" : ` · goal ${moneyText(row.definition.goal)}`}
+              {row.definition.dues === undefined
+                ? ""
+                : ` · ${t("admin.accessions.giving_setup.dues_dues", { dues: moneyText(row.definition.dues) })}`}
+              {row.definition.goal === undefined
+                ? ""
+                : ` · ${t("admin.accessions.giving_setup.goal_goal", { goal: moneyText(row.definition.goal) })}`}
               {row.totals === undefined
                 ? ""
-                : ` · given ${row.totals.length === 0 ? "nothing yet" : row.totals.map(moneyText).join(", ")}`}
+                : ` · ${t("admin.accessions.giving_setup.given_what", { what: row.totals.length === 0 ? t("admin.accessions.giving_setup.nothing_yet") : row.totals.map(moneyText).join(", ") })}`}
               {row.definition.retired === true ? t("admin.accessions.giving_setup.retired") : ""}{" "}
               {row.definition.retired === true ? null : (
                 <Button
@@ -149,7 +165,11 @@ function DefinitionList(props: { readonly kind: Kind; readonly title: string }) 
                       ifMatch: row.version,
                     })
                       .then(() => {
-                        done(`${row.definition.label} is retired.`);
+                        done(
+                          t("admin.accessions.giving_setup.definition_is_retired", {
+                            definition: row.definition.label,
+                          }),
+                        );
                       })
                       .catch((error: unknown) => {
                         setOutcome({ ok: false, text: failure(error) });
@@ -159,7 +179,9 @@ function DefinitionList(props: { readonly kind: Kind; readonly title: string }) 
                       });
                   }}
                 >
-                  {`Retire ${row.definition.label}`}
+                  {t("admin.accessions.giving_setup.retire_definition", {
+                    definition: row.definition.label,
+                  })}
                 </Button>
               )}
             </li>
@@ -167,7 +189,9 @@ function DefinitionList(props: { readonly kind: Kind; readonly title: string }) 
         </ul>
       )}
       <form
-        aria-label={`Add to ${props.title.toLowerCase()}`}
+        aria-label={t("admin.accessions.giving_setup.add_to_title", {
+          title: props.title.toLowerCase(),
+        })}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -181,7 +205,7 @@ function DefinitionList(props: { readonly kind: Kind; readonly title: string }) 
             .then(() => {
               setKey("");
               setLabel("");
-              done("Added.");
+              done(t("admin.accessions.giving_setup.added"));
             })
             .catch((error: unknown) => {
               setOutcome({ ok: false, text: failure(error) });
@@ -328,11 +352,11 @@ function DueToRenew() {
                 {d.agentTitle} · {d.levelName}
                 {d.membership.expiresOn === undefined
                   ? ""
-                  : ` · ends ${dayText(d.membership.expiresOn)}`}
+                  : ` · ${t("admin.accessions.giving_setup.ends_expires_on", { expiresOn: dayText(d.membership.expiresOn) })}`}
                 {d.hasEmail ? "" : t("admin.accessions.giving_setup.no_email_saved")}
                 {d.lastRemindedAt === undefined
                   ? ""
-                  : ` · reminded ${dayText(d.lastRemindedAt.slice(0, 10))}`}
+                  : ` · ${t("admin.accessions.giving_setup.reminded_last_reminded_at", { lastRemindedAt: dayText(d.lastRemindedAt.slice(0, 10)) })}`}
               </li>
             ))}
           </ul>
@@ -361,7 +385,13 @@ function DueToRenew() {
                   .then((r) => {
                     setOutcome({
                       ok: true,
-                      text: `${String(r.sent)} sent${r.skipped.length === 0 ? "" : `, ${String(r.skipped.length)} not sent`}.`,
+                      text: t("admin.accessions.giving_setup.sent_sent_what", {
+                        sent: r.sent,
+                        what:
+                          r.skipped.length === 0
+                            ? ""
+                            : `, ${t("admin.accessions.giving_setup.skipped_number_not_sent", { skipped: r.skipped.length })}`,
+                      }),
                     });
                   })
                   .catch((error: unknown) => {
@@ -369,7 +399,7 @@ function DueToRenew() {
                       ok: false,
                       text:
                         error instanceof ApiError && error.status === 409
-                          ? "Not sent: Oculus has no email set up."
+                          ? t("admin.accessions.giving_setup.not_sent_oculus_has_no_email")
                           : failure(error),
                     });
                   })
@@ -378,7 +408,9 @@ function DueToRenew() {
                   });
               }}
             >
-              {`Send reminders to ${String(withEmail.length)} with an email`}
+              {t("admin.accessions.giving_setup.send_reminders_to_with_email_number", {
+                withEmail: withEmail.length,
+              })}
             </Button>
           </div>
         </>
@@ -392,14 +424,21 @@ function DueToRenew() {
   );
 }
 
-const LIST_COLUMNS = ["Name", "Level", "Email", "Phone", "Address"] as const;
+const LIST_COLUMNS = () =>
+  [
+    t("admin.accessions.giving_setup.name"),
+    t("admin.accessions.giving_setup.level"),
+    t("admin.accessions.giving_setup.email"),
+    t("admin.accessions.giving_setup.phone"),
+    t("admin.accessions.giving_setup.address"),
+  ] as const;
 
 /** A mailing list as CSV: a header row, CRLF line ends, formula-like cells made text. */
 export function mailingListCsv(
   people: readonly { name: string; level: string; email: string; phone: string; address: string }[],
 ): string {
   const lines = [
-    [...LIST_COLUMNS],
+    [...LIST_COLUMNS()],
     ...people.map((p) => [p.name, p.level, p.email, p.phone, p.address.replace(/\r?\n/g, ", ")]),
   ];
   return lines.map((cells) => cells.map(csvCell).join(",")).join("\r\n") + "\r\n";
@@ -421,10 +460,14 @@ function MailingLists() {
         a.download = `${who === "members" ? "members" : "contacts"}-mailing-list.csv`;
         a.click();
         URL.revokeObjectURL(url);
-        setOutcome(`${String(r.people.length)} people in the list.`);
+        setOutcome(
+          t("admin.accessions.giving_setup.people_number_people_in_the_list", {
+            people: r.people.length,
+          }),
+        );
       })
       .catch((error: unknown) => {
-        setOutcome(failure(error).replace("Not saved", "Not downloaded"));
+        setOutcome(failure(error, true));
       });
   };
   return (
@@ -522,7 +565,10 @@ export function GivingSetup() {
     <>
       <div className={styles.header}>
         <div>
-          <TextLink href="/donors">← Donors</TextLink>
+          <TextLink href="/donors">
+            {"← "}
+            {t("admin.accessions.giving_setup.donors")}
+          </TextLink>
           <h1 className={styles.pageTitle}>
             {t("admin.accessions.giving_setup.giving_setup_and_totals")}
           </h1>

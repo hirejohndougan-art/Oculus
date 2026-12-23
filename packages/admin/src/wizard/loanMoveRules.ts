@@ -10,6 +10,7 @@ import { saveLocation, type StorageView } from "../storage/queries";
 import type { FilledAgreement, LoanItemState, LoanView } from "../loans/model";
 import { CONDITION_CHOICES } from "./AddLoan";
 import { WizardProblem, type WizardStep } from "./model";
+import { t } from "../i18n";
 
 /**
  * `send`: our items leave for the borrower. `receive`: borrowed items arrive
@@ -165,14 +166,22 @@ export function loanMoveAnswerText(step: WizardStep, a: LoanMoveAnswers): string
     case "loan":
       return a.loanId === ""
         ? ""
-        : `Loan ${a.loanNumber}${a.otherParty === "" ? "" : `, ${a.otherParty}`}`;
+        : t("admin.wizard.loan_move_rules.loan_loan_number_what", {
+            loanNumber: a.loanNumber,
+            what: a.otherParty === "" ? "" : `, ${a.otherParty}`,
+          });
     case "items":
       return going.map((i) => i.title || i.recordId).join("; ");
     case "condition": {
       const checked = going.filter((i) => i.condition !== "");
       return checked.length === 0 || a.checkedBy.trim() === ""
         ? ""
-        : `${checked.map((i) => `${i.title || i.recordId}: ${conditionLabel(i.condition)}`).join("; ")}. Checked by ${a.checkedBy.trim()}`;
+        : t("admin.wizard.loan_move_rules.checked_checked_by_checked_by", {
+            checked: checked
+              .map((i) => `${i.title || i.recordId}: ${conditionLabel(i.condition)}`)
+              .join("; "),
+            checkedBy: a.checkedBy.trim(),
+          });
     }
     case "place":
       return a.placeId === "" ? a.newPlace.trim() : a.placeLabel || a.placeId;
@@ -390,8 +399,10 @@ export async function carryOutLoanMove(
   if (moved.length === 0) {
     throw new WizardProblem(
       refused.length === 0
-        ? "Choose at least one item to move."
-        : `Nothing was moved. ${refused.map((r) => `${r.title}: ${r.problem}`).join(" ")}`,
+        ? t("admin.wizard.loan_move_rules.choose_at_least_one_item_to")
+        : t("admin.wizard.loan_move_rules.nothing_was_moved_problem", {
+            problem: refused.map((r) => `${r.title}: ${r.problem}`).join(" "),
+          }),
     );
   }
   const unchecked: string[] = [];

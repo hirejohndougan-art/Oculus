@@ -27,7 +27,7 @@ import { useLoans, useOverdue, useRecordTitles, useUnexplained } from "./queries
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { t } from "../i18n";
 
-export const LOANS_NOT_PERMITTED = "You can't see loans: you need to view records on a site.";
+export const LOANS_NOT_PERMITTED = () => t("admin.loans.loans.you_can_t_see_loans_you");
 
 export function PhasePill(props: { readonly phase: string }) {
   const tone = PHASE_TONES[props.phase] ?? "gray";
@@ -41,7 +41,9 @@ export function PhasePill(props: { readonly phase: string }) {
 export function failure(error: unknown) {
   return (
     <Note tone="amber" alert>
-      {error instanceof ApiError && error.status === 403 ? LOANS_NOT_PERMITTED : problemText(error)}
+      {error instanceof ApiError && error.status === 403
+        ? LOANS_NOT_PERMITTED()
+        : problemText(error)}
     </Note>
   );
 }
@@ -79,7 +81,7 @@ export function Heading(props: { readonly title: string; readonly lead: string }
 /** Whether any loan on a screen is restricted: said once, in words. */
 function restrictedNote(loans: readonly { readonly loan: { readonly restricted?: true } }[]) {
   return loans.some((l) => l.loan.restricted === true) ? (
-    <Note tone="blue">{RESTRICTED_NOTE}</Note>
+    <Note tone="blue">{RESTRICTED_NOTE()}</Note>
   ) : null;
 }
 
@@ -125,7 +127,7 @@ export function LoanBook() {
             label={t("admin.loans.loans.where_it_stands")}
             value={phase}
             options={[
-              { id: "", label: "Any" },
+              { id: "", label: t("admin.loans.loans.any") },
               ...Object.entries(PHASE_LABELS).map(([id, label]) => ({ id, label })),
             ]}
             onChange={setPhase}
@@ -177,11 +179,16 @@ function LoanRow(props: { readonly view: LoanView }) {
         {loan.purpose === undefined ? null : <div className={styles.meta}>{loan.purpose}</div>}
       </td>
       <td>{directionText(loan.direction)}</td>
-      <td>{`${dayText(loan.beginOn)} to ${dayText(loan.endOn)}`}</td>
       <td>
-        {`${String(loan.items.length)} ${loan.items.length === 1 ? "item" : "items"}`}
+        {t("admin.loans.loans.begin_on_to_end_on", {
+          beginOn: dayText(loan.beginOn),
+          endOn: dayText(loan.endOn),
+        })}
+      </td>
+      <td>
+        {t("admin.loans.loans.n_items", { items: loan.items.length })}
         {state.unsettled.length > 0 && state.phase !== "unknown"
-          ? `, ${String(state.unsettled.length)} not settled`
+          ? `, ${t("admin.loans.loans.unsettled_number_not_settled", { unsettled: state.unsettled.length })}`
           : ""}
       </td>
       <td>
@@ -205,7 +212,7 @@ function OverdueRow(props: {
         <TextLink href={`/loans/${state.loan.id}`}>{state.loan.number}</TextLink>
         <div className={styles.meta}>{directionText(state.loan.direction)}</div>
       </td>
-      <td>{`was due ${dayText(state.loan.endOn)}`}</td>
+      <td>{t("admin.loans.loans.was_due_end_on", { endOn: dayText(state.loan.endOn) })}</td>
       <td>
         <ul>
           {state.unsettled.map((id) => (
@@ -220,7 +227,9 @@ function OverdueRow(props: {
         <PhasePill phase={state.phase} />
         {state.problems.length > 0 ? (
           <div className={styles.meta}>
-            {`${String(state.problems.length)} ${state.problems.length === 1 ? "problem" : "problems"} with its links: open it to see`}
+            {t("admin.loans.loans.n_problems_with_its_links_open", {
+              problems: state.problems.length,
+            })}
           </div>
         ) : null}
       </td>
@@ -300,7 +309,7 @@ export function OverdueLoans() {
         <p className={styles.empty}>{t("admin.loans.loans.every_departure_arrival_and_loan")}</p>
       ) : (
         <p className={styles.meta}>
-          {`${String(count)} ${count === 1 ? "move" : "moves"}: see Unexplained moves.`}
+          {t("admin.loans.loans.n_moves_see_unexplained_moves", { count })}
         </p>
       )}
     </>
@@ -320,18 +329,18 @@ export function UnexplainedMoves() {
       ? []
       : [
           [
-            "Borrowed records that left",
-            "Sent back to a lender with no loan in naming the move.",
+            t("admin.loans.loans.borrowed_records_that_left"),
+            t("admin.loans.loans.sent_back_to_a_lender_with"),
             moves.departures,
           ],
           [
-            "Records sent out with no loan",
-            "A loan out move that no loan out names.",
+            t("admin.loans.loans.records_sent_out_with_no_loan"),
+            t("admin.loans.loans.a_loan_out_move_that_no"),
             moves.loanOutMoves,
           ],
           [
-            "Borrowed records that arrived",
-            "Brought into our care in a move no loan in names.",
+            t("admin.loans.loans.borrowed_records_that_arrived"),
+            t("admin.loans.loans.brought_into_our_care_in_a"),
             moves.arrivals,
           ],
         ];

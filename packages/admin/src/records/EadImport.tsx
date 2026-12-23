@@ -29,6 +29,7 @@ import { useTemplates } from "./queries";
 import styles from "./Records.module.css";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 /** How many entries of each long list are shown. */
 const SHOWN = 50;
@@ -84,8 +85,9 @@ interface Done {
 
 const LEVELS = ["fonds", "series", "collection", "file", "item"];
 
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${String(n)} ${n === 1 ? one : many}`;
+/** How many units of a level, in words. */
+function levelCount(level: string, count: number): string {
+  return t(`admin.records.ead_import.level.${level}`, { count });
 }
 
 function Check(props: {
@@ -132,12 +134,15 @@ function Listed(props: {
             setAll(true);
           }}
         >
-          Show all {String(props.items.length)}: {props.title}
+          {t("admin.records.ead_import.show_all_items_number_title", {
+            items: props.items.length,
+            title: props.title,
+          })}
         </Button>
       ) : null}
       {uncounted > 0 ? (
         <p className={styles.meta}>
-          And {plural(uncounted, "more", "more")} the server counted but didn't list.
+          {t("admin.records.ead_import.and_n_more_the_server_counted", { uncounted })}
         </p>
       ) : null}
     </section>
@@ -148,25 +153,25 @@ function refusalText(error: unknown): string {
   if (!(error instanceof ApiError)) return problemText(error);
   switch (error.code) {
     case "already_imported":
-      return "This file was imported before. Choose “Import it again as a new copy” to make its units again.";
+      return t("admin.records.ead_import.this_file_was_imported_before_choose");
     case "infected_file":
-      return "The virus scanner found a virus in this file, so nothing was imported and the file wasn't kept.";
+      return t("admin.records.ead_import.the_virus_scanner_found_a_virus");
     case "too_large_to_scan":
-      return "This file is larger than the virus scanner takes, so it can't be imported.";
+      return t("admin.records.ead_import.this_file_is_larger_than_the");
     case "scan_failed":
-      return "The file couldn't be scanned for viruses just now, so nothing was imported. Try again in a minute.";
+      return t("admin.records.ead_import.the_file_couldn_t_be_scanned");
     case "payload_too_large":
-      return "The file is too large to import (at most 50 MB).";
+      return t("admin.records.ead_import.the_file_is_too_large_to");
     case "not_permitted":
-      return "You can't add archival units on this site.";
+      return t("admin.records.ead_import.you_can_t_add_archival_units");
     case "rate_limited":
-      return "Too many files checked in the last minute. Wait a minute and try again.";
+      return t("admin.records.ead_import.too_many_files_checked_in_the");
     case "import_running":
       return t("admin.records.ead_import.job.running");
     case "busy":
       return t("admin.records.ead_import.job.busy");
     case "too_many_imports":
-      return "Another finding aid is still being checked or imported. Wait for it to finish and try again.";
+      return t("admin.records.ead_import.another_finding_aid_is_still_being");
     case "invalid": {
       const issues = (error.body.issues ?? []) as { message?: unknown }[];
       const first = issues.find((i) => typeof i.message === "string")?.message;
@@ -300,7 +305,7 @@ export function EadImport(props: { readonly siteId: string }) {
           <span className={styles.meta} aria-live="polite">
             {file === undefined
               ? t("admin.records.ead_import.no_file_chosen")
-              : `Chosen: ${file.name}`}
+              : t("admin.records.ead_import.chosen_file", { file: file.name })}
           </span>
         </div>
         <Choice
@@ -318,7 +323,7 @@ export function EadImport(props: { readonly siteId: string }) {
           label={t("admin.records.ead_import.identifier_type_for_the_file")}
           value={identifierType}
           options={[
-            { id: "", label: "Don't import unit IDs" },
+            { id: "", label: t("admin.records.ead_import.don_t_import_unit_ids") },
             ...(types.data ?? []).map((t) => ({ id: t.key, label: t.label })),
           ]}
           onChange={(value) => {
@@ -374,13 +379,18 @@ export function EadImport(props: { readonly siteId: string }) {
 
       {done === undefined ? null : (
         <Note tone="green" alert>
-          Imported {plural(done.created, "unit")} as drafts.{" "}
-          {(done.staffOnly ?? 0) > 0
-            ? `The file marks ${plural(done.staffOnly ?? 0, "of them", "of them")} staff-only: read each before publishing it. `
-            : ""}
-          <TextLink href={`/sites/${siteId}/records/${done.topRecordId}`}>
-            {t("admin.records.ead_import.open_the_top_unit")}
-          </TextLink>
+          {tx("admin.records.ead_import.imported_n_units_as_drafts_what", {
+            created: done.created,
+            what:
+              (done.staffOnly ?? 0) > 0
+                ? `${t("admin.records.ead_import.the_file_marks_n_of_them", { staffOnly: done.staffOnly ?? 0 })} `
+                : "",
+            link: (
+              <TextLink href={`/sites/${siteId}/records/${done.topRecordId}`}>
+                {t("admin.records.ead_import.open_the_top_unit")}
+              </TextLink>
+            ),
+          })}
         </Note>
       )}
 
@@ -390,22 +400,23 @@ export function EadImport(props: { readonly siteId: string }) {
             {t("admin.records.ead_import.what_the_import_would_make")}
           </h2>
           <p>
-            {plural(report.unitCount, "archival unit")} from an{" "}
-            {report.version === "ead3"
-              ? t("admin.records.ead_import.ead3")
-              : t("admin.records.ead_import.ead_2002")}{" "}
-            file
-            {report.fileId === undefined ? "" : ` (${report.fileId})`}:{" "}
-            {LEVELS.filter((l) => (report.byLevel[l] ?? 0) > 0)
-              .map((l) => plural(report.byLevel[l] ?? 0, l, l === "series" ? "series" : `${l}s`))
-              .join(", ")}
-            .
+            {t("admin.records.ead_import.n_archival_units_from_an_what", {
+              unitCount: report.unitCount,
+              what:
+                report.version === "ead3"
+                  ? t("admin.records.ead_import.ead3")
+                  : t("admin.records.ead_import.ead_2002"),
+              what2: report.fileId === undefined ? "" : ` (${report.fileId})`,
+              LEVELS: LEVELS.filter((l) => (report.byLevel[l] ?? 0) > 0)
+                .map((l) => levelCount(l, report.byLevel[l] ?? 0))
+                .join(", "),
+            })}
           </p>
           {report.blocked ? (
             <Note tone="amber">
-              {plural(blocked.length, "unit is", "units are")} missing values the template requires,
-              so nothing can be imported yet. Fill required text and dates, or choose a template
-              that doesn't require them.
+              {t("admin.records.ead_import.n_units_are_missing_values_the", {
+                blocked: blocked.length,
+              })}
             </Note>
           ) : null}
           <Listed
@@ -414,9 +425,9 @@ export function EadImport(props: { readonly siteId: string }) {
           />
           {report.staffOnlyUnits > 0 ? (
             <Note tone="blue">
-              The file marks {plural(report.staffOnlyUnits, "unit")} as staff-only. Their notes go
-              only into staff-only fields, but their titles, identifiers, names and links are
-              imported like any other unit's: read each one before publishing it.
+              {t("admin.records.ead_import.the_file_marks_n_units_as", {
+                staffOnlyUnits: report.staffOnlyUnits,
+              })}
             </Note>
           ) : null}
           {importedBefore ? (
@@ -433,11 +444,15 @@ export function EadImport(props: { readonly siteId: string }) {
           ) : null}
           <Listed
             title={t("admin.records.ead_import.levels_changed")}
-            items={report.levelChanges.map((c) => `${c.path}: ${c.from || "none"} → ${c.to}`)}
+            items={report.levelChanges.map(
+              (c) => `${c.path}: ${c.from || t("admin.records.ead_import.level.none")} → ${c.to}`,
+            )}
           />
           <Listed
             title={t("admin.records.ead_import.names_in_the_file_for")}
-            items={report.names.map((n) => `${n.label} (${plural(n.units, "unit")})`)}
+            items={report.names.map(
+              (n) => `${n.label} (${t("admin.records.ead_import.n_units", { units: n.units })})`,
+            )}
           />
           <Listed
             title={t("admin.records.ead_import.warnings")}
@@ -470,7 +485,9 @@ export function EadImport(props: { readonly siteId: string }) {
                 ? t("admin.records.ead_import.importing")
                 : inBackground
                   ? t("admin.records.ead_import.job.start", { count: report.unitCount })
-                  : `Import ${plural(report.unitCount, "unit")} as drafts`}
+                  : t("admin.records.ead_import.import_n_units_as_drafts", {
+                      unitCount: report.unitCount,
+                    })}
             </Button>
           </div>
         </section>

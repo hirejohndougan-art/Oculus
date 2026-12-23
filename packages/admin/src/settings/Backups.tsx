@@ -89,40 +89,84 @@ export interface DownloadLink {
   }[];
 }
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEKDAYS = () => [
+  t("admin.settings.backups.sunday"),
+  t("admin.settings.backups.monday"),
+  t("admin.settings.backups.tuesday"),
+  t("admin.settings.backups.wednesday"),
+  t("admin.settings.backups.thursday"),
+  t("admin.settings.backups.friday"),
+  t("admin.settings.backups.saturday"),
+];
 
 /** What each fixed code means, in plain words. */
 export const BACKUP_PROBLEMS: Readonly<Record<string, string>> = {
-  too_many_parts:
-    "This backup is too large to download in parts this small on this server. Ask whoever runs the server to raise PHP's memory_limit, or copy the backup off the server directly.",
-  backup_not_configured:
-    "No connection for backups is set. Ask whoever runs the server to set OCULUS_BACKUP_DATABASE_URL to the database owner's connection (the one updates use).",
-  no_tools:
-    "This server has no PostgreSQL backup tools (pg_dump) as new as the database. Until it does, keep your host's own backups (on SiteGround: Site Tools › Security › Backups).",
-  tools_too_old:
-    "This server's PostgreSQL backup tools are older than the database. Until newer ones are found, keep your host's own backups (on SiteGround: Site Tools › Security › Backups).",
-  server_too_old: "The database server is too old to back up.",
-  dump_failed: "The database backup tool stopped with an error.",
-  write_failed: "The backup couldn't be written to the backup folder (is the disk full?).",
-  exists: "A backup with the same name already existed.",
-  interrupted: "The backup was stopped before it finished (the server stopped or restarted).",
-  heartbeat_lost:
-    "The backup was stopped because it lost touch with the database for several minutes, so a second backup could not start beside it.",
-  folder_not_absolute: "The backup folder must be a full path (OCULUS_BACKUP_DIR).",
-  folder_public:
-    "The backup folder is inside a folder the web server serves. Choose one outside public_html.",
-  folder_in_files: "The backup folder is inside the stored files' folder. Choose another.",
-  folder_in_app: "The backup folder is inside Oculus's own folder. Choose another.",
-  folder_link: "The backup folder is a link to another folder. Name the folder itself.",
-  folder_not_folder: "Something other than a folder is where the backup folder should be.",
-  folder_not_owned: "The backup folder belongs to another account on the server.",
-  folder_open:
-    "Others on the server can read or change the backup folder. Make it private (chmod 700).",
-  folder_shared:
-    "Another Oculus install on this account already uses this backup folder, and two installs sharing one would delete each other's backups. Give each install its own folder with OCULUS_BACKUP_DIR (a staging copy needs its own).",
-  folder_unusable: "The backup folder can't be made or read.",
-  not_enough_space: "There wasn't enough free space on the disk for the backup.",
-  failed: "The backup failed.",
+  get too_many_parts() {
+    return t("admin.settings.backups.this_backup_is_too_large_to");
+  },
+  get backup_not_configured() {
+    return t("admin.settings.backups.no_connection_for_backups_is_set");
+  },
+  get no_tools() {
+    return t("admin.settings.backups.this_server_has_no_postgre_sql");
+  },
+  get tools_too_old() {
+    return t("admin.settings.backups.this_server_s_postgre_sql_backup");
+  },
+  get server_too_old() {
+    return t("admin.settings.backups.the_database_server_is_too_old");
+  },
+  get dump_failed() {
+    return t("admin.settings.backups.the_database_backup_tool_stopped_with");
+  },
+  get write_failed() {
+    return t("admin.settings.backups.the_backup_couldn_t_be_written");
+  },
+  get exists() {
+    return t("admin.settings.backups.a_backup_with_the_same_name");
+  },
+  get interrupted() {
+    return t("admin.settings.backups.the_backup_was_stopped_before_it");
+  },
+  get heartbeat_lost() {
+    return t("admin.settings.backups.the_backup_was_stopped_because_it");
+  },
+  get folder_not_absolute() {
+    return t("admin.settings.backups.the_backup_folder_must_be_a");
+  },
+  get folder_public() {
+    return t("admin.settings.backups.the_backup_folder_is_inside_a");
+  },
+  get folder_in_files() {
+    return t("admin.settings.backups.the_backup_folder_is_inside_the");
+  },
+  get folder_in_app() {
+    return t("admin.settings.backups.the_backup_folder_is_inside_oculus");
+  },
+  get folder_link() {
+    return t("admin.settings.backups.the_backup_folder_is_a_link");
+  },
+  get folder_not_folder() {
+    return t("admin.settings.backups.something_other_than_a_folder_is");
+  },
+  get folder_not_owned() {
+    return t("admin.settings.backups.the_backup_folder_belongs_to_another");
+  },
+  get folder_open() {
+    return t("admin.settings.backups.others_on_the_server_can_read");
+  },
+  get folder_shared() {
+    return t("admin.settings.backups.another_oculus_install_on_this_account");
+  },
+  get folder_unusable() {
+    return t("admin.settings.backups.the_backup_folder_can_t_be");
+  },
+  get not_enough_space() {
+    return t("admin.settings.backups.there_wasn_t_enough_free_space");
+  },
+  get failed() {
+    return t("admin.settings.backups.the_backup_failed");
+  },
 };
 
 /** How many parts a backup of `bytes` downloads in here (S-227). */
@@ -132,20 +176,38 @@ export function partCount(bytes: number | null, partBytes: number | undefined): 
 }
 
 const STOPPED: Readonly<Record<string, string>> = {
-  stopped: "Stopped.",
-  expired: "The download link has run out. Make a new one to carry on.",
-  too_many_tries: "This part has been started three times already. Make a new link to carry on.",
-  removed: "This backup has been deleted.",
-  not_found: "The download link no longer works in this browser. Make a new one to carry on.",
-  changed: "The backup changed on the server. Make a new link.",
-  part_in_progress: "This part is already being downloaded in another tab.",
+  get stopped() {
+    return t("admin.settings.backups.stopped");
+  },
+  get expired() {
+    return t("admin.settings.backups.the_download_link_has_run_out");
+  },
+  get too_many_tries() {
+    return t("admin.settings.backups.this_part_has_been_started_three");
+  },
+  get removed() {
+    return t("admin.settings.backups.this_backup_has_been_deleted");
+  },
+  get not_found() {
+    return t("admin.settings.backups.the_download_link_no_longer_works");
+  },
+  get changed() {
+    return t("admin.settings.backups.the_backup_changed_on_the_server");
+  },
+  get part_in_progress() {
+    return t("admin.settings.backups.this_part_is_already_being_downloaded");
+  },
 };
 
 function size(bytes: number | null): string {
   if (bytes === null) return "";
-  if (bytes < 1024 * 1024) return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (bytes < 1024 * 1024)
+    return t("admin.settings.backups.value_kb", { value: Math.max(1, Math.round(bytes / 1024)) });
+  if (bytes < 1024 * 1024 * 1024)
+    return t("admin.settings.backups.to_fixed_mb", { toFixed: (bytes / (1024 * 1024)).toFixed(1) });
+  return t("admin.settings.backups.to_fixed_gb", {
+    toFixed: (bytes / (1024 * 1024 * 1024)).toFixed(1),
+  });
 }
 
 function timeText(minute: number): string {
@@ -172,17 +234,21 @@ function scheduleOf(s: BackupsView["settings"]): BackupSchedule {
 }
 
 function outcomeText(run: BackupRunView): string {
-  if (run.outcome === null) return "Running…";
+  if (run.outcome === null) return t("admin.settings.backups.running");
   if (run.outcome === "ok") {
-    return run.removedAt === null ? `Made, ${size(run.bytes)}` : "Made; deleted as an older one";
+    return run.removedAt === null
+      ? t("admin.settings.backups.made_bytes", { bytes: size(run.bytes) })
+      : t("admin.settings.backups.made_deleted_as_an_older_one");
   }
   const why = BACKUP_PROBLEMS[run.errorCode ?? "failed"] ?? BACKUP_PROBLEMS.failed;
-  return run.outcome === "interrupted" ? `Stopped. ${why ?? ""}` : `Failed. ${why ?? ""}`;
+  return run.outcome === "interrupted"
+    ? t("admin.settings.backups.stopped_why", { why: why ?? "" })
+    : t("admin.settings.backups.failed_why", { why: why ?? "" });
 }
 
 export function Backups() {
   const queries = useQueryClient();
-  const reauth = useReauthenticated("To change backups");
+  const reauth = useReauthenticated(t("admin.settings.backups.to_change_backups"));
   const [draft, setDraft] = useState<BackupSchedule>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -244,7 +310,7 @@ export function Backups() {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
           setProblem(
             error instanceof ApiError && error.code === "version_conflict"
-              ? "Someone else changed the schedule meanwhile. The page shows theirs now; make your change again."
+              ? t("admin.settings.backups.someone_else_changed_the_schedule_meanwhile")
               : problemText(error),
           );
           if (error instanceof ApiError && error.code === "version_conflict") setDraft(undefined);
@@ -269,14 +335,16 @@ export function Backups() {
         ...(version === 0 ? {} : { ifMatch: version }),
       });
       setDraft(undefined);
-      return sending.enabled ? "Saved. Backups run on this schedule." : "Saved. Backups are off.";
+      return sending.enabled
+        ? t("admin.settings.backups.saved_backups_run_on_this_schedule")
+        : t("admin.settings.backups.saved_backups_are_off");
     });
   }
 
   function backUpNow() {
     void send(async () => {
       await api("/api/system/backups/run", { body: { kind: shown.kind } });
-      return "Asked for. The background job makes the backup within a few minutes; it appears below.";
+      return t("admin.settings.backups.asked_for_the_background_job_makes");
     });
   }
 
@@ -319,11 +387,18 @@ export function Backups() {
             setFetching({ done, stop });
           },
         });
-        setFetched(`All ${String(link.parts.length)} parts are saved.`);
+        setFetched(
+          t("admin.settings.backups.all_parts_number_parts_are_saved", {
+            parts: link.parts.length,
+          }),
+        );
       } catch (error) {
         const at = error instanceof PartsStopped ? error : new PartsStopped("failed", from);
         setFetched(
-          `${STOPPED[at.code] ?? "A part couldn't be downloaded."} Parts before part ${String(at.part)} are saved; to carry on, choose "Carry on from part ${String(at.part)}".`,
+          t("admin.settings.backups.code_parts_before_part_part_are", {
+            code: STOPPED[at.code] ?? t("admin.settings.backups.a_part_couldn_t_be_downloaded"),
+            part: at.part,
+          }),
         );
         setResume(at.part);
       } finally {
@@ -343,7 +418,7 @@ export function Backups() {
         },
       );
       setDownload({ ...link, runId });
-      return "Download link made. Start it within 15 minutes; it then works for 6 hours, in this browser only. A part that stops halfway can be downloaded again (each part up to three times).";
+      return t("admin.settings.backups.download_link_made_start_it_within");
     });
   }
 
@@ -390,7 +465,7 @@ export function Backups() {
                   set({ enabled: event.target.checked });
                 }}
               />{" "}
-              Make backups on a schedule
+              {t("admin.settings.backups.make_backups_on_a_schedule")}
             </label>
           </div>
           <div className={styles.label}>
@@ -416,7 +491,7 @@ export function Backups() {
                   set({ weekday: Number(event.target.value) });
                 }}
               >
-                {WEEKDAYS.map((day, i) => (
+                {WEEKDAYS().map((day, i) => (
                   <option key={day} value={i}>
                     {day}
                   </option>
@@ -425,7 +500,9 @@ export function Backups() {
             </div>
           ) : null}
           <div className={styles.label}>
-            <label htmlFor="backup-time">At ({shown.timeZone})</label>
+            <label htmlFor="backup-time">
+              {t("admin.settings.backups.at_time_zone", { timeZone: shown.timeZone })}
+            </label>
             <input
               id="backup-time"
               type="time"
@@ -481,15 +558,15 @@ export function Backups() {
                   : "blue"
               }
             >
-              A full backup now would be{" "}
-              {estimate.partial === 1
-                ? t("admin.settings.backups.at_least")
-                : t("admin.settings.backups.about")}{" "}
-              {size(estimate.bytes)} ({String(estimate.files)} stored file
-              {estimate.files === 1 ? "" : t("admin.settings.backups.s")}).
-              {estimate.freeBytes === null
-                ? ""
-                : ` The backup folder's disk has ${size(estimate.freeBytes)} free${estimate.freeBytes < estimate.bytes * 1.1 ? ": not enough, so it would be refused." : "."}`}
+              {t("admin.settings.backups.a_full_backup_now_would_be", {
+                partial: estimate.partial,
+                bytes: size(estimate.bytes),
+                files: estimate.files,
+                what:
+                  estimate.freeBytes === null
+                    ? ""
+                    : ` ${t("admin.settings.backups.the_backup_folder_s_disk_has", { freeBytes: size(estimate.freeBytes), what: estimate.freeBytes < estimate.bytes * 1.1 ? `: ${t("admin.settings.backups.not_enough_so_it_would_be")}` : "." })}`,
+              })}
             </Note>
           )}
           <div className={styles.label}>
@@ -509,10 +586,15 @@ export function Backups() {
             />
           </div>
           <p className={styles.muted}>
-            {view.settings.enabled && view.next !== null
-              ? `The next backup is due ${when(view.next)}.`
-              : t("admin.settings.backups.backups_are_off")}{" "}
-            Backups go to {view.config.dir}.
+            {t("admin.settings.backups.what_backups_go_to_dir", {
+              what:
+                view.settings.enabled && view.next !== null
+                  ? t("admin.settings.backups.the_next_backup_is_due_next", {
+                      next: when(view.next),
+                    })
+                  : t("admin.settings.backups.backups_are_off"),
+              dir: view.config.dir,
+            })}
           </p>
           <div className={styles.actions}>
             <Button type="submit" variant="dark" isDisabled={busy}>
@@ -573,7 +655,9 @@ export function Backups() {
                     partCount(run.bytes, view.partBytes) > 1 ? (
                       <span className={styles.muted}>
                         {" "}
-                        in {String(partCount(run.bytes, view.partBytes))} parts
+                        {t("admin.settings.backups.in_bytes_number_parts", {
+                          bytes: partCount(run.bytes, view.partBytes),
+                        })}
                       </span>
                     ) : null}
                   </td>
@@ -585,10 +669,10 @@ export function Backups() {
         {download === undefined ? null : (
           <div aria-live="polite">
             <p>
-              {download.parts.length === 1
-                ? t("admin.settings.backups.download_the_backup")
-                : `This backup is in ${String(download.parts.length)} parts. Keep them all together in one folder; npm run restore puts them back together`}{" "}
-              (start before {when(download.expiresAt)}; the link then works for 6 hours)
+              {t("admin.settings.backups.this_backup_is_in_n_parts", {
+                count: download.parts.length,
+                expiresAt: when(download.expiresAt),
+              })}
             </p>
             {download.parts.length === 1 ? null : (
               <p>
@@ -600,7 +684,9 @@ export function Backups() {
                         downloadAll(download, 1);
                       }}
                     >
-                      {`Download all ${String(download.parts.length)} parts`}
+                      {t("admin.settings.backups.download_all_parts_number_parts", {
+                        parts: download.parts.length,
+                      })}
                     </Button>{" "}
                     {resume === undefined ? null : (
                       <Button
@@ -610,14 +696,17 @@ export function Backups() {
                           downloadAll(download, resume);
                         }}
                       >
-                        {`Carry on from part ${String(resume)}`}
+                        {t("admin.settings.backups.carry_on_from_part_resume", { resume })}
                       </Button>
                     )}
                   </>
                 ) : (
                   <>
                     <span role="status">
-                      {`Downloading: ${String(fetching.done)} of ${String(download.parts.length)} parts saved.`}
+                      {t("admin.settings.backups.downloading_done_of_parts_number_parts", {
+                        done: fetching.done,
+                        parts: download.parts.length,
+                      })}
                     </span>{" "}
                     <Button
                       variant="secondary"
@@ -639,9 +728,9 @@ export function Backups() {
             )}
             <details open={download.parts.length <= 10}>
               <summary>
-                {download.parts.length === 1
-                  ? t("admin.settings.backups.the_download")
-                  : `Or one part at a time (${String(download.parts.length)} links)`}
+                {t("admin.settings.backups.or_one_part_at_a_time", {
+                  count: download.parts.length,
+                })}
               </summary>
               <ul>
                 {download.parts.map((p) => (

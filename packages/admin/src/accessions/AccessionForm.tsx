@@ -48,7 +48,7 @@ import {
 } from "./queries";
 import { t } from "../i18n";
 
-const DAY_HELP = "A day written YYYY-MM-DD, such as 2026-11-30.";
+const DAY_HELP = () => t("admin.accessions.accession_form.a_day_written_yyyy_mm_dd");
 
 /** What a new accession's screen hands the saved one's (router state). */
 export interface SavedState {
@@ -115,14 +115,15 @@ function Section(props: { readonly title: string; readonly children: ReactNode }
 function saveFailure(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 403) {
-      return "Not saved: your role doesn't include changing accessions (Donor relations does).";
+      return t("admin.accessions.accession_form.not_saved_your_role_doesn_t");
     }
-    if (error.status === 404) return "Not saved: this accession can't be found any more.";
+    if (error.status === 404)
+      return t("admin.accessions.accession_form.not_saved_this_accession_can_t");
     if (error.status === 409) {
-      return "Not saved: something it names was changed or removed meanwhile. Check the donor and records and try again.";
+      return t("admin.accessions.accession_form.not_saved_something_it_names_was");
     }
   }
-  return `Not saved. ${problemText(error)}`;
+  return t("admin.accessions.accession_form.not_saved_problem", { problem: problemText(error) });
 }
 
 /** `/accessions/new` and `/accessions/:accessionId`. */
@@ -136,7 +137,10 @@ export function AccessionScreen(props: { readonly isNew?: boolean }) {
     const refused = reply.error instanceof ApiError && reply.error.status === 403;
     return (
       <>
-        <TextLink href="/accessions">← Accessions</TextLink>
+        <TextLink href="/accessions">
+          {"← "}
+          {t("admin.accessions.accession_form.accessions")}
+        </TextLink>
         <h1 className={frame.pageTitle}>
           {missing
             ? t("admin.accessions.accession_form.no_such_accession")
@@ -146,7 +150,7 @@ export function AccessionScreen(props: { readonly isNew?: boolean }) {
           {missing
             ? t("admin.accessions.accession_form.there_is_no_such_accession")
             : refused
-              ? DONOR_ONLY
+              ? DONOR_ONLY()
               : problemText(reply.error)}
         </Note>
       </>
@@ -259,7 +263,10 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
         queries.setQueryData<AccessionView>(accessionKey(saved.accession.id), viewOf(saved));
         await queries.invalidateQueries({ queryKey: ACCESSIONS_KEY });
         await queries.invalidateQueries({ queryKey: DONORS_KEY });
-        const state: SavedState = { notice: "The accession is logged.", held: saved.nowHeld };
+        const state: SavedState = {
+          notice: t("admin.accessions.accession_form.the_accession_is_logged"),
+          held: saved.nowHeld,
+        };
         leaving.current = true;
         await navigate(`/accessions/${saved.accession.id}`, { replace: true, state });
         return;
@@ -271,7 +278,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
       queries.setQueryData<AccessionView>(accessionKey(saved.accession.id), viewOf(saved));
       await queries.invalidateQueries({ queryKey: ACCESSIONS_KEY });
       await queries.invalidateQueries({ queryKey: DONORS_KEY });
-      setStatus({ tone: "green", text: "Saved." });
+      setStatus({ tone: "green", text: t("admin.accessions.accession_form.saved") });
       setHeld(
         saved.nowHeld.length > 0 ? { key: (held?.key ?? 0) + 1, ids: saved.nowHeld } : undefined,
       );
@@ -301,7 +308,12 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
     try {
       fresh = await readAccession(view.accession.id);
     } catch (error) {
-      setStatus({ tone: "amber", text: `It couldn't be reloaded. ${problemText(error)}` });
+      setStatus({
+        tone: "amber",
+        text: t("admin.accessions.accession_form.it_couldn_t_be_reloaded_problem", {
+          problem: problemText(error),
+        }),
+      });
       setFocusOn("status");
       return;
     }
@@ -313,13 +325,17 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
     setIssues([]);
     setStatus({
       tone: "blue",
-      text: "Showing the latest saved version. Your changes were discarded.",
+      text: t("admin.accessions.accession_form.showing_the_latest_saved_version_your"),
     });
     setFocusOn("status");
   }
 
   const title =
-    view === undefined ? "Log an accession" : `Accession ${view.accession.number.value}`;
+    view === undefined
+      ? t("admin.accessions.accession_form.log_an_accession")
+      : t("admin.accessions.accession_form.accession_number", {
+          number: view.accession.number.value,
+        });
   const typeOptions = [
     ...staffTypes.map((t) => ({ id: t.key, label: t.label })),
     ...(staffTypes.some((t) => t.key === numberType)
@@ -331,7 +347,10 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
     <>
       <div className={styles.header}>
         <div>
-          <TextLink href="/accessions">← Accessions</TextLink>
+          <TextLink href="/accessions">
+            {"← "}
+            {t("admin.accessions.accession_form.accessions")}
+          </TextLink>
           <h1 className={frame.pageTitle}>{title}</h1>
           {view === undefined ? (
             <p className={frame.lead}>
@@ -339,7 +358,10 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             </p>
           ) : (
             <p className={styles.meta}>
-              {view.accession.sourceAgent.label} · Version {String(view.version)}{" "}
+              {t("admin.accessions.accession_form.source_agent_version_version", {
+                sourceAgent: view.accession.sourceAgent.label,
+                version: view.version,
+              })}{" "}
               <DeedPill status={view.accession.deedStatus} />
             </p>
           )}
@@ -420,7 +442,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
               label={t("admin.accessions.accession_form.someone_who_has_given_before")}
               value={knownDonors.some((d) => d.agentId === draft.sourceId) ? draft.sourceId : ""}
               options={[
-                { id: "", label: "Choose one, or fill in below" },
+                { id: "", label: t("admin.accessions.accession_form.choose_one_or_fill_in_below") },
                 ...knownDonors.map((d) => ({ id: d.agentId, label: d.label })),
               ]}
               onChange={(id) => {
@@ -433,7 +455,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           <CatalogPicker
             label={t("admin.accessions.accession_form.find_the_donor_in_the")}
             want="agent"
-            verb="Choose"
+            verb={t("admin.accessions.accession_form.choose")}
             onChoose={(hit) => {
               update({ sourceId: hit.recordId, sourceLabel: hit.title });
             }}
@@ -491,7 +513,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           )}
           <TextInput
             label={t("admin.accessions.accession_form.date_received_required")}
-            help={DAY_HELP}
+            help={DAY_HELP()}
             value={draft.receivedOn}
             isRequired
             onChange={(v) => {
@@ -532,9 +554,15 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             help={t("admin.accessions.accession_form.holds_the_records_back_from")}
             value={draft.restrictionKind}
             options={[
-              { id: "", label: "None" },
-              { id: "closed_until", label: "Closed until a date" },
-              { id: "staff_and_researchers", label: "Staff and researchers only" },
+              { id: "", label: t("admin.accessions.accession_form.none") },
+              {
+                id: "closed_until",
+                label: t("admin.accessions.accession_form.closed_until_a_date"),
+              },
+              {
+                id: "staff_and_researchers",
+                label: t("admin.accessions.accession_form.staff_and_researchers_only"),
+              },
             ]}
             onChange={(v) => {
               update({ restrictionKind: v as AccessionDraft["restrictionKind"] });
@@ -544,7 +572,9 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           {draft.restrictionKind === "closed_until" ? (
             <TextInput
               label={t("admin.accessions.accession_form.closed_until_required")}
-              help={`Nothing from this accession will be published before then. ${DAY_HELP}`}
+              help={t("admin.accessions.accession_form.nothing_from_this_accession_will_be", {
+                DAY_HELP: DAY_HELP(),
+              })}
               value={draft.closedUntil}
               isRequired
               onChange={(v) => {
@@ -580,7 +610,9 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           {draft.deedStatus === "signed" ? (
             <TextInput
               label={t("admin.accessions.accession_form.signed_on")}
-              help={`If known. ${DAY_HELP}`}
+              help={t("admin.accessions.accession_form.if_known_day_help", {
+                DAY_HELP: DAY_HELP(),
+              })}
               value={draft.deedSignedOn}
               onChange={(v) => {
                 update({ deedSignedOn: v });
@@ -603,7 +635,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           {draft.records.map((r, n) => (
             <div key={n} className={styles.grid}>
               <TextInput
-                label={`Record ${String(n + 1)} ID`}
+                label={t("admin.accessions.accession_form.record_n_id", { n: n + 1 })}
                 value={r.recordId}
                 onChange={(v) => {
                   update({
@@ -612,7 +644,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
                 }}
               />
               <TextInput
-                label={`Record ${String(n + 1)} name`}
+                label={t("admin.accessions.accession_form.record_n_name", { n: n + 1 })}
                 value={r.label}
                 maxLength={500}
                 onChange={(v) => {
@@ -628,7 +660,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
                     update({ records: draft.records.filter((_, i) => i !== n) });
                   }}
                 >
-                  Remove record {String(n + 1)}
+                  {t("admin.accessions.accession_form.remove_record_n", { n: n + 1 })}
                 </Button>
               </div>
             </div>
@@ -637,7 +669,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             <CatalogPicker
               label={t("admin.accessions.accession_form.find_a_record_cataloged_from")}
               want="record"
-              verb="Add"
+              verb={t("admin.accessions.accession_form.add")}
               onChoose={(hit) => {
                 setDraft((d) =>
                   d.records.some((r) => r.recordId === hit.recordId)
@@ -691,8 +723,8 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
       <ConfirmPanel
         isOpen={blocker.state === "blocked"}
         title={t("admin.accessions.accession_form.leave_without_saving")}
-        confirmLabel="Leave and discard my changes"
-        cancelLabel="Stay on this accession"
+        confirmLabel={t("admin.accessions.accession_form.leave_and_discard_my_changes")}
+        cancelLabel={t("admin.accessions.accession_form.stay_on_this_accession")}
         danger
         onCancel={() => {
           blocker.reset?.();

@@ -30,48 +30,49 @@ import { Problems, RowButton } from "./Settings";
 import { TEMPLATE_KEY, confirmationOf, issuesOf, type Confirmation } from "./templateForm";
 import styles from "./Settings.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 /**
  * The DCMI terms a field can go out as: core's `DUBLIN_CORE_TERMS`, in the
  * same order (a test keeps the two in step), with DCMI's labels.
  */
-export const DUBLIN_CORE_TERM_LABELS: readonly (readonly [string, string])[] = [
-  ["title", "Title"],
-  ["alternative", "Alternative title"],
-  ["creator", "Creator"],
-  ["contributor", "Contributor"],
-  ["publisher", "Publisher"],
-  ["date", "Date"],
-  ["created", "Date created"],
-  ["description", "Description"],
-  ["abstract", "Abstract"],
-  ["type", "Type"],
-  ["format", "Format"],
-  ["extent", "Extent"],
-  ["medium", "Medium"],
-  ["identifier", "Identifier"],
-  ["bibliographicCitation", "Bibliographic citation"],
-  ["source", "Source"],
-  ["language", "Language"],
-  ["relation", "Relation"],
-  ["isPartOf", "Is part of"],
-  ["hasPart", "Has part"],
-  ["isFormatOf", "Is format of"],
-  ["hasFormat", "Has format"],
-  ["replaces", "Replaces"],
-  ["isReplacedBy", "Is replaced by"],
-  ["coverage", "Coverage"],
-  ["spatial", "Spatial coverage (places)"],
-  ["temporal", "Temporal coverage (periods)"],
-  ["subject", "Subject"],
-  ["rights", "Rights"],
-  ["accessRights", "Access rights"],
-  ["license", "License"],
-  ["rightsHolder", "Rights holder"],
-  ["provenance", "Provenance"],
+export const DUBLIN_CORE_TERM_LABELS = (): readonly (readonly [string, string])[] => [
+  ["title", t("admin.settings.dublin_core_editor.title")],
+  ["alternative", t("admin.settings.dublin_core_editor.alternative_title")],
+  ["creator", t("admin.settings.dublin_core_editor.creator")],
+  ["contributor", t("admin.settings.dublin_core_editor.contributor")],
+  ["publisher", t("admin.settings.dublin_core_editor.publisher")],
+  ["date", t("admin.settings.dublin_core_editor.date")],
+  ["created", t("admin.settings.dublin_core_editor.date_created")],
+  ["description", t("admin.settings.dublin_core_editor.description")],
+  ["abstract", t("admin.settings.dublin_core_editor.abstract")],
+  ["type", t("admin.settings.dublin_core_editor.type")],
+  ["format", t("admin.settings.dublin_core_editor.format")],
+  ["extent", t("admin.settings.dublin_core_editor.extent")],
+  ["medium", t("admin.settings.dublin_core_editor.medium")],
+  ["identifier", t("admin.settings.dublin_core_editor.identifier")],
+  ["bibliographicCitation", t("admin.settings.dublin_core_editor.bibliographic_citation")],
+  ["source", t("admin.settings.dublin_core_editor.source")],
+  ["language", t("admin.settings.dublin_core_editor.language")],
+  ["relation", t("admin.settings.dublin_core_editor.relation")],
+  ["isPartOf", t("admin.settings.dublin_core_editor.is_part_of")],
+  ["hasPart", t("admin.settings.dublin_core_editor.has_part")],
+  ["isFormatOf", t("admin.settings.dublin_core_editor.is_format_of")],
+  ["hasFormat", t("admin.settings.dublin_core_editor.has_format")],
+  ["replaces", t("admin.settings.dublin_core_editor.replaces")],
+  ["isReplacedBy", t("admin.settings.dublin_core_editor.is_replaced_by")],
+  ["coverage", t("admin.settings.dublin_core_editor.coverage")],
+  ["spatial", t("admin.settings.dublin_core_editor.spatial_coverage_places")],
+  ["temporal", t("admin.settings.dublin_core_editor.temporal_coverage_periods")],
+  ["subject", t("admin.settings.dublin_core_editor.subject")],
+  ["rights", t("admin.settings.dublin_core_editor.rights")],
+  ["accessRights", t("admin.settings.dublin_core_editor.access_rights")],
+  ["license", t("admin.settings.dublin_core_editor.license")],
+  ["rightsHolder", t("admin.settings.dublin_core_editor.rights_holder")],
+  ["provenance", t("admin.settings.dublin_core_editor.provenance")],
 ];
 
-const TERMS: ReadonlySet<string> = new Set(DUBLIN_CORE_TERM_LABELS.map(([t]) => t));
+const TERMS: ReadonlySet<string> = new Set(DUBLIN_CORE_TERM_LABELS().map(([t]) => t));
 
 interface MappingReply {
   readonly key: string;
@@ -177,7 +178,11 @@ export function mappingIssueLines(
     if (first === "entries" && typeof index === "number") {
       const field = sent[index]?.field;
       const name = fields.find((f) => f.key === field)?.label ?? field ?? "";
-      return `Row ${String(index + 1)}${name === "" ? "" : ` (${name})`}: ${i.message}`;
+      return t("admin.settings.dublin_core_editor.row_index_what_message", {
+        index: index + 1,
+        what: name === "" ? "" : ` (${name})`,
+        message: i.message,
+      });
     }
     return i.message;
   });
@@ -211,10 +216,14 @@ export function DublinCoreScreen() {
   if (missing) {
     return (
       <Note tone="amber">
-        There is no template with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/templates">
-          {t("admin.settings.dublin_core_editor.back_to_the_templates")}
-        </TextLink>
+        {tx("admin.settings.dublin_core_editor.there_is_no_template_with_that", {
+          organizationName: me.organizationName,
+          link: (
+            <TextLink href="/settings/templates">
+              {t("admin.settings.dublin_core_editor.back_to_the_templates")}
+            </TextLink>
+          ),
+        })}
       </Note>
     );
   }
@@ -319,7 +328,9 @@ function MappingForm(props: {
 
   // Saving needs a recent sign-in (S-060a): the server asks for the password
   // and a code again, and the save runs again once they're entered.
-  const reauth = useReauthenticated("For changes to what the public sites show");
+  const reauth = useReauthenticated(
+    t("admin.settings.dublin_core_editor.for_changes_to_what_the_public"),
+  );
   // Each change to the draft starts a new generation: a save asked for an
   // earlier one (waiting for the password form, or answered by it after the
   // change) is dropped, never sent with the new draft (S-060a review).
@@ -366,11 +377,11 @@ function MappingForm(props: {
         const f = fields.find((x) => x.key === k);
         return {
           id: k,
-          label: `${f?.label ?? k} (${k}): ${f === undefined ? "not in this template" : "staff only, can't be published"}`,
+          label: `${f?.label ?? k} (${k}): ${f === undefined ? t("admin.settings.dublin_core_editor.not_in_this_template") : t("admin.settings.dublin_core_editor.staff_only_can_t_be_published")}`,
         };
       }),
   ];
-  const termOptions = DUBLIN_CORE_TERM_LABELS.map(([id, label]) => ({ id, label }));
+  const termOptions = DUBLIN_CORE_TERM_LABELS().map(([id, label]) => ({ id, label }));
   const suggestions = suggestedEntries(fields);
   const noPublicFields = !fields.some((f) => f.isPublic);
 
@@ -384,11 +395,21 @@ function MappingForm(props: {
         <div className={records.panel}>
           <div>
             <TextLink href={`/settings/templates/${templateKey}`}>← {templateName}</TextLink>
-            <h2 className={records.sectionTitle}>Dublin Core for {templateName}</h2>
+            <h2 className={records.sectionTitle}>
+              {t("admin.settings.dublin_core_editor.dublin_core_for_template_name", {
+                templateName,
+              })}
+            </h2>
             <p className={records.meta}>
               {t("admin.settings.dublin_core_editor.public_sites_share_each_published")}
             </p>
-            {hasMapping ? <p className={records.meta}>Version {stored.version}</p> : null}
+            {hasMapping ? (
+              <p className={records.meta}>
+                {t("admin.settings.dublin_core_editor.version_version", {
+                  version: stored.version,
+                })}
+              </p>
+            ) : null}
           </div>
           {hasMapping ? null : (
             <Note tone="amber">
@@ -415,7 +436,9 @@ function MappingForm(props: {
                 <li key={row.uid} className={styles.row}>
                   <Choice
                     className={styles.grow}
-                    label={`Row ${String(index + 1)}: field`}
+                    label={t("admin.settings.dublin_core_editor.row_index_field", {
+                      index: index + 1,
+                    })}
                     value={row.field}
                     options={fieldOptions}
                     onChange={(v) => {
@@ -424,7 +447,9 @@ function MappingForm(props: {
                   />
                   <Choice
                     className={styles.grow}
-                    label={`Row ${String(index + 1)}: goes out as`}
+                    label={t("admin.settings.dublin_core_editor.row_index_goes_out_as", {
+                      index: index + 1,
+                    })}
                     value={row.term}
                     options={termOptions}
                     onChange={(v) => {
@@ -432,7 +457,9 @@ function MappingForm(props: {
                     }}
                   />
                   <RowButton
-                    label={`Remove row ${String(index + 1)}`}
+                    label={t("admin.settings.dublin_core_editor.remove_row_index", {
+                      index: index + 1,
+                    })}
                     onPress={() => {
                       change(rows.filter((r) => r.uid !== row.uid));
                     }}
@@ -451,7 +478,8 @@ function MappingForm(props: {
                 change([...rows, { uid: nextUid++, field: "", term: "" }]);
               }}
             >
-              + Map a field
+              {"+ "}
+              {t("admin.settings.dublin_core_editor.map_a_field")}
             </Button>
             {rows.length === 0 && suggestions.length > 0 ? (
               <Button
@@ -506,7 +534,7 @@ function MappingForm(props: {
               <Note tone="green">
                 {t("admin.settings.dublin_core_editor.saved")}
                 {saved.shownOn > 0
-                  ? ` The public sites show it now on ${String(saved.shownOn)} published ${saved.shownOn === 1 ? "record" : "records"}.`
+                  ? ` ${t("admin.settings.dublin_core_editor.the_public_sites_show_it_now", { shownOn: saved.shownOn })}`
                   : ""}
               </Note>
             </div>
@@ -514,8 +542,8 @@ function MappingForm(props: {
           <ConfirmPanel
             isOpen={blocker.state === "blocked"}
             title={t("admin.settings.dublin_core_editor.leave_without_saving")}
-            confirmLabel="Leave and discard my changes"
-            cancelLabel="Stay on this mapping"
+            confirmLabel={t("admin.settings.dublin_core_editor.leave_and_discard_my_changes")}
+            cancelLabel={t("admin.settings.dublin_core_editor.stay_on_this_mapping")}
             danger
             onCancel={() => {
               blocker.reset?.();
@@ -529,7 +557,7 @@ function MappingForm(props: {
           <ConfirmPanel
             isOpen={asked !== undefined}
             title={t("admin.settings.dublin_core_editor.confirm_this_change")}
-            confirmLabel="Save and update the public sites"
+            confirmLabel={t("admin.settings.dublin_core_editor.save_and_update_the_public_sites")}
             busy={save.isPending}
             onConfirm={() => {
               send(asked);
@@ -541,12 +569,10 @@ function MappingForm(props: {
           >
             {/* A status, so a new number on a second ask is announced too (S-039 review). */}
             <p role="status">
-              This change shows at once on {(asked?.publishedRecords ?? 0).toLocaleString()}{" "}
-              published{" "}
-              {asked?.publishedRecords === 1
-                ? t("admin.settings.dublin_core_editor.record")
-                : t("admin.settings.dublin_core_editor.records")}{" "}
-              using this template.
+              {t("admin.settings.dublin_core_editor.this_change_shows_at_once_on", {
+                publishedRecords: (asked?.publishedRecords ?? 0).toLocaleString(),
+                publishedRecords2: asked?.publishedRecords,
+              })}
             </p>
             {asked?.counted === true ? (
               <p>{t("admin.settings.dublin_core_editor.that_is_too_many_to")}</p>

@@ -14,6 +14,7 @@ import type { SiteChoice } from "../types";
 import type { FrameContext } from "./Frame";
 import { NO_PUBLIC_ADDRESS, publicHomeAddress } from "./ViewPublicSite";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 /** The address's first segment, lower-cased, if it could be a site's name. */
 export function firstSegment(pathname: string): string | undefined {
@@ -63,7 +64,8 @@ export function NotFound() {
       {like.length === 0 || segment === undefined ? null : (
         <Note tone="amber">
           <p>
-            /{segment}/ isn&apos;t any site&apos;s public address, so it reached the admin instead.
+            {"/"}
+            {t("admin.frame.not_found.segment_isn_t_any_site_s", { segment })}
           </p>
           <ul>
             {like.map((site) => {
@@ -72,15 +74,18 @@ export function NotFound() {
                 <li key={`${site.organizationId}/${site.siteId}`}>
                   {site.siteName}:{" "}
                   {address === undefined
-                    ? `${NO_PUBLIC_ADDRESS}.`
-                    : `its public pages are at ${address}`}
+                    ? `${NO_PUBLIC_ADDRESS()}.`
+                    : t("admin.frame.not_found.its_public_pages_are_at_address", { address })}
                 </li>
               );
             })}
           </ul>
           <p>
-            Give a site its public address under{" "}
-            <Link to="/settings/sites">{t("admin.frame.not_found.system_settings_sites")}</Link>.
+            {tx("admin.frame.not_found.give_a_site_its_public_address", {
+              link: (
+                <Link to="/settings/sites">{t("admin.frame.not_found.system_settings_sites")}</Link>
+              ),
+            })}
           </p>
         </Note>
       )}

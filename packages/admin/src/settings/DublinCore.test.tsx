@@ -354,7 +354,7 @@ describe("the Dublin Core screen", () => {
 
 describe("the mapping helpers", () => {
   it("offer exactly core's DCMI terms, in the same order", () => {
-    expect(DUBLIN_CORE_TERM_LABELS.map(([t]) => t)).toEqual([...DUBLIN_CORE_TERMS]);
+    expect(DUBLIN_CORE_TERM_LABELS().map(([t]) => t)).toEqual([...DUBLIN_CORE_TERMS]);
   });
 
   it("never suggest staff-only fields, and suggest rights for a rights field", () => {

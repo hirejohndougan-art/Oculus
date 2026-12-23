@@ -69,15 +69,60 @@ const EMPTY: MoveAnswers = Object.freeze({
 
 /** The reasons offered, in plain words; the temporary ones may give a return day. */
 export const MOVE_REASON_CHOICES: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "rehousing", label: "A new permanent home" },
-  { id: "placement", label: "Housed for the first time" },
-  { id: "return", label: "Back to its usual place" },
-  { id: "correction", label: "Found here: correcting where it is" },
-  { id: "exhibition", label: "To an exhibition (it comes back)" },
-  { id: "conservation", label: "To conservation (it comes back)" },
-  { id: "digitization", label: "To be scanned or photographed (it comes back)" },
-  { id: "research", label: "For research (it comes back)" },
-  { id: "other", label: "Something else (it comes back)" },
+  {
+    id: "rehousing",
+    get label() {
+      return t("admin.wizard.guided_move.a_new_permanent_home");
+    },
+  },
+  {
+    id: "placement",
+    get label() {
+      return t("admin.wizard.guided_move.housed_for_the_first_time");
+    },
+  },
+  {
+    id: "return",
+    get label() {
+      return t("admin.wizard.guided_move.back_to_its_usual_place");
+    },
+  },
+  {
+    id: "correction",
+    get label() {
+      return t("admin.wizard.guided_move.found_here_correcting_where_it_is");
+    },
+  },
+  {
+    id: "exhibition",
+    get label() {
+      return t("admin.wizard.guided_move.to_an_exhibition_it_comes_back");
+    },
+  },
+  {
+    id: "conservation",
+    get label() {
+      return t("admin.wizard.guided_move.to_conservation_it_comes_back");
+    },
+  },
+  {
+    id: "digitization",
+    get label() {
+      return t("admin.wizard.guided_move.to_be_scanned_or_photographed_it");
+    },
+  },
+  {
+    id: "research",
+    get label() {
+      return t("admin.wizard.guided_move.for_research_it_comes_back");
+    },
+  },
+  {
+    id: "other",
+    get label() {
+      return t("admin.wizard.guided_move.something_else_it_comes_back");
+    },
+  },
 ];
 
 /** Reasons the server takes a return day with (core's TEMPORARY_MOVE_REASONS). */
@@ -90,46 +135,76 @@ export function isTemporary(reason: string): boolean {
 export const MOVE_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "what",
-    question: "What is moving?",
-    why: "Scan the barcode of each box or the number of each item, or find them in the catalog. A box moves with everything in it.",
+    get question() {
+      return t("admin.wizard.guided_move.what_is_moving");
+    },
+    get why() {
+      return t("admin.wizard.guided_move.scan_the_barcode_of_each_box");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 location and movement control",
+    get standard() {
+      return t("admin.wizard.guided_move.spectrum_5_1_location_and_movement");
+    },
   },
   {
     key: "where",
-    question: "Where is it going?",
-    why: "Scan the barcode of the box, shelf or room it goes to, or pick it from your storage places.",
+    get question() {
+      return t("admin.wizard.guided_move.where_is_it_going");
+    },
+    get why() {
+      return t("admin.wizard.guided_move.scan_the_barcode_of_the_box");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 location and movement control",
+    get standard() {
+      return t("admin.wizard.guided_move.spectrum_5_1_location_and_movement");
+    },
   },
   {
     key: "why",
-    question: "Why is it moving?",
-    why: "A new home changes where it normally lives; a trip to an exhibition or conservation doesn't, and can say when it comes back.",
+    get question() {
+      return t("admin.wizard.guided_move.why_is_it_moving");
+    },
+    get why() {
+      return t("admin.wizard.guided_move.a_new_home_changes_where_it");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 location and movement control",
+    get standard() {
+      return t("admin.wizard.guided_move.spectrum_5_1_location_and_movement");
+    },
   },
   {
     key: "when",
-    question: "When does it move?",
-    why: "The day it moved starts its time in the new place. Leave it as today if it is moving now.",
+    get question() {
+      return t("admin.wizard.guided_move.when_does_it_move");
+    },
+    get why() {
+      return t("admin.wizard.guided_move.the_day_it_moved_starts_its");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "position",
-    question: "Where in the new place does it sit?",
-    why: "A folder, a drawer or a slot, so the next person finds it without searching. Not used for boxes: their contents keep their places.",
+    get question() {
+      return t("admin.wizard.guided_move.where_in_the_new_place_does");
+    },
+    get why() {
+      return t("admin.wizard.guided_move.a_folder_a_drawer_or_a");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "note",
-    question: "Anything to note about the move?",
-    why: "Who moved it, how it was packed, or why, kept with each item's move.",
+    get question() {
+      return t("admin.wizard.guided_move.anything_to_note_about_the_move");
+    },
+    get why() {
+      return t("admin.wizard.guided_move.who_moved_it_how_it_was");
+    },
     required: false,
     allowNotSure: true,
   },
@@ -237,7 +312,11 @@ export function moveAnswerText(step: WizardStep, a: MoveAnswers): string {
   switch (step.key) {
     case "what":
       return a.moving
-        .map((m) => (m.kind === "box" ? `${m.name} (a box, with everything in it)` : m.title))
+        .map((m) =>
+          m.kind === "box"
+            ? t("admin.wizard.guided_move.name_a_box_with_everything_in", { name: m.name })
+            : m.title,
+        )
         .join("; ");
     case "where":
       return a.toId === "" ? "" : a.toLabel || a.toId;
@@ -245,10 +324,10 @@ export function moveAnswerText(step: WizardStep, a: MoveAnswers): string {
       const label = MOVE_REASON_CHOICES.find((r) => r.id === a.reason)?.label ?? "";
       return label === ""
         ? ""
-        : `${label}${isTemporary(a.reason) && DAY.test(a.returnOn) ? `; back by ${a.returnOn}` : ""}`;
+        : `${label}${isTemporary(a.reason) && DAY.test(a.returnOn) ? `; ${t("admin.wizard.guided_move.back_by_return_on", { returnOn: a.returnOn })}` : ""}`;
     }
     case "when":
-      return DAY.test(a.movedOn) ? a.movedOn : "Today";
+      return DAY.test(a.movedOn) ? a.movedOn : t("admin.wizard.guided_move.today");
     case "position":
       return a.position.trim();
     case "note":
@@ -370,7 +449,7 @@ function WhatStep(props: {
       <CatalogPicker
         label={t("admin.wizard.move.find_item")}
         want="record"
-        verb="Add"
+        verb={t("admin.wizard.guided_move.add")}
         onChoose={(hit) => {
           add({ kind: "item", recordId: hit.recordId, title: hit.title });
         }}
@@ -608,7 +687,12 @@ export function GuidedMove(props: { readonly siteId: string; readonly draftId?: 
       decode={decodeMove}
       encode={(a) => ({ ...a, moving: a.moving.map((m) => ({ ...m })) })}
       label={(a) =>
-        a.toLabel === "" ? "A move" : `${String(a.moving.length)} to ${a.toLabel}`.slice(0, 200)
+        a.toLabel === ""
+          ? t("admin.wizard.guided_move.a_move")
+          : t("admin.wizard.guided_move.moving_number_to_to_label", {
+              moving: a.moving.length,
+              toLabel: a.toLabel,
+            }).slice(0, 200)
       }
       renderStep={(step, a, set) => {
         switch (step.key) {
@@ -688,13 +772,21 @@ export function GuidedMove(props: { readonly siteId: string; readonly draftId?: 
         }
         const n = outcome.moved.length;
         return {
-          title: `${String(n)} thing${n === 1 ? "" : "s"} to ${a.toLabel || a.toId}`,
-          madeWhat: `a move${outcome.refused.length === 0 ? "" : `, though ${String(outcome.refused.length)} couldn't be moved`}`,
+          title: t("admin.wizard.guided_move.n_things_to_to_label", {
+            n,
+            toLabel: a.toLabel || a.toId,
+          }),
+          madeWhat: t("admin.wizard.guided_move.a_move_what", {
+            what:
+              outcome.refused.length === 0
+                ? ""
+                : `, ${t("admin.wizard.guided_move.though_refused_number_couldn_t_be", { refused: outcome.refused.length })}`,
+          }),
           after: <Refused outcome={outcome} />,
         };
       }}
-      madeWhat="a move"
-      saveLabel="Move them"
+      madeWhat={t("admin.wizard.guided_move.a_move_2")}
+      saveLabel={t("admin.wizard.guided_move.move_them")}
     />
   );
 }

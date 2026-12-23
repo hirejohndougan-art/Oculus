@@ -26,6 +26,7 @@
  * that is the day it was digitized, as EXIF's date is a scan's (D-235).
  */
 import { edtfDate } from "./photoMetadata";
+import { t } from "../i18n";
 
 export const READ_BYTES = 1024 * 1024;
 export const MAX_INDEX_BYTES = 8 * 1024 * 1024;
@@ -503,7 +504,9 @@ async function readRiff(read: ByteReader, size: number, head: Uint8Array, found:
     if (id === "fmt " && start + 16 <= head.length) {
       const format = (head[start] ?? 0) | ((head[start + 1] ?? 0) << 8);
       found.audioCodec =
-        format === 1 || format === 3 || format === 0xfffe ? "PCM" : `format ${String(format)}`;
+        format === 1 || format === 3 || format === 0xfffe
+          ? "PCM"
+          : t("admin.records.media_details.format_format", { format });
       byteRate = u32le(head, start + 8);
     } else if (id === "data") {
       dataSize = Math.min(length, size - start);

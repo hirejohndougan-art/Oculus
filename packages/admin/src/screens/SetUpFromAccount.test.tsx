@@ -94,7 +94,7 @@ describe("setting up two-step sign-in from the account", () => {
     expect(screen.getByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeTruthy();
     await userEvent.type(screen.getByLabelText(/^6-digit code from the app/), "000000");
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(WRONG_CODE);
+    expect((await screen.findByRole("alert")).textContent).toBe(WRONG_CODE());
     await userEvent.clear(screen.getByLabelText(/^6-digit code from the app/));
     await userEvent.type(screen.getByLabelText(/^6-digit code from the app/), "123456");
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));

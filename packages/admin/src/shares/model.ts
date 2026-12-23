@@ -7,19 +7,34 @@
  */
 
 /** The most shares one list page holds (the server's `MAX_SHARE_PAGE`). */
+import { t } from "../i18n";
 export const SHARE_PAGE = 50;
 
 export type ShareState =
   "offered" | "accepted" | "declined" | "withdrawn" | "removed" | "deleted" | "moved";
 
 export const SHARE_STATE_LABELS: Readonly<Record<ShareState, string>> = {
-  offered: "Offered, waiting for an answer",
-  accepted: "Shared",
-  declined: "Declined",
-  withdrawn: "Withdrawn",
-  removed: "Removed by the other site",
-  deleted: "Ended: the item was deleted",
-  moved: "Ended: the item moved to that site",
+  get offered() {
+    return t("admin.shares.model.offered_waiting_for_an_answer");
+  },
+  get accepted() {
+    return t("admin.shares.model.shared");
+  },
+  get declined() {
+    return t("admin.shares.model.declined");
+  },
+  get withdrawn() {
+    return t("admin.shares.model.withdrawn");
+  },
+  get removed() {
+    return t("admin.shares.model.removed_by_the_other_site");
+  },
+  get deleted() {
+    return t("admin.shares.model.ended_the_item_was_deleted");
+  },
+  get moved() {
+    return t("admin.shares.model.ended_the_item_moved_to_that");
+  },
 };
 
 export interface ShareSummary {
@@ -50,7 +65,7 @@ export interface IncomingShare extends ShareSummary {
 
 /** A shared item's title, or words for one the public can't see right now. */
 export function itemTitle(share: IncomingShare): string {
-  return share.item?.title ?? "An item not shown to the public right now";
+  return share.item?.title ?? t("admin.shares.model.an_item_not_shown_to_the");
 }
 
 /** A field's name: its home template's label, else made readable from its key. */

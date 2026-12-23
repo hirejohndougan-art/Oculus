@@ -131,77 +131,243 @@ interface PageRow {
 }
 
 export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
-  { id: "heading", label: "Heading" },
-  { id: "text", label: "Text" },
-  { id: "image", label: "A record's image" },
-  { id: "media", label: "An image from the site's media" },
-  { id: "links", label: "List of links" },
-  { id: "form", label: "A form" },
+  {
+    id: "heading",
+    get label() {
+      return t("admin.sitedesign.pages_tab.heading");
+    },
+  },
+  {
+    id: "text",
+    get label() {
+      return t("admin.sitedesign.pages_tab.text");
+    },
+  },
+  {
+    id: "image",
+    get label() {
+      return t("admin.sitedesign.pages_tab.a_record_s_image");
+    },
+  },
+  {
+    id: "media",
+    get label() {
+      return t("admin.sitedesign.pages_tab.an_image_from_the_site_s");
+    },
+  },
+  {
+    id: "links",
+    get label() {
+      return t("admin.sitedesign.pages_tab.list_of_links");
+    },
+  },
+  {
+    id: "form",
+    get label() {
+      return t("admin.sitedesign.pages_tab.a_form");
+    },
+  },
 ];
 
 /** The collection blocks (T-085): pages only, never headers and footers. */
 export const COLLECTION_CHOICES: readonly { id: BlockType; label: string }[] = [
-  { id: "search", label: "Search box" },
-  { id: "facets", label: "Browse facets" },
-  { id: "items", label: "Item grid" },
-  { id: "tree", label: "Finding-aid tree" },
-  { id: "featured", label: "Featured item" },
-  { id: "recent", label: "Recent additions" },
-  { id: "collections", label: "Collections" },
-  { id: "random", label: t("pages.block.random") },
-  { id: "institution", label: t("pages.block.institution") },
-  { id: "personnel", label: t("pages.block.personnel") },
+  {
+    id: "search",
+    get label() {
+      return t("admin.sitedesign.pages_tab.search_box");
+    },
+  },
+  {
+    id: "facets",
+    get label() {
+      return t("admin.sitedesign.pages_tab.browse_facets");
+    },
+  },
+  {
+    id: "items",
+    get label() {
+      return t("admin.sitedesign.pages_tab.item_grid");
+    },
+  },
+  {
+    id: "tree",
+    get label() {
+      return t("admin.sitedesign.pages_tab.finding_aid_tree");
+    },
+  },
+  {
+    id: "featured",
+    get label() {
+      return t("admin.sitedesign.pages_tab.featured_item");
+    },
+  },
+  {
+    id: "recent",
+    get label() {
+      return t("admin.sitedesign.pages_tab.recent_additions");
+    },
+  },
+  {
+    id: "collections",
+    get label() {
+      return t("admin.sitedesign.pages_tab.collections");
+    },
+  },
+  {
+    id: "random",
+    get label() {
+      return t("pages.block.random");
+    },
+  },
+  {
+    id: "institution",
+    get label() {
+      return t("pages.block.institution");
+    },
+  },
+  {
+    id: "personnel",
+    get label() {
+      return t("pages.block.personnel");
+    },
+  },
 ];
 
 /** The theme blocks (T-086): pages only, never headers and footers. */
 export const THEME_CHOICES: readonly { id: BlockType; label: string }[] = [
-  { id: "decades", label: "Decade bar" },
-  { id: "filmstrip", label: "Film strip" },
-  { id: "departures", label: "Departure board" },
-  { id: "postcard", label: "Postcard" },
-  { id: "map", label: "Map" },
-  { id: "recordmap", label: t("pages.block.recordmap") },
+  {
+    id: "decades",
+    get label() {
+      return t("admin.sitedesign.pages_tab.decade_bar");
+    },
+  },
+  {
+    id: "filmstrip",
+    get label() {
+      return t("admin.sitedesign.pages_tab.film_strip");
+    },
+  },
+  {
+    id: "departures",
+    get label() {
+      return t("admin.sitedesign.pages_tab.departure_board");
+    },
+  },
+  {
+    id: "postcard",
+    get label() {
+      return t("admin.sitedesign.pages_tab.postcard");
+    },
+  },
+  {
+    id: "map",
+    get label() {
+      return t("admin.sitedesign.pages_tab.map");
+    },
+  },
+  {
+    id: "recordmap",
+    get label() {
+      return t("pages.block.recordmap");
+    },
+  },
 ];
 
 /** The forms, as the Pages tab names them. */
 export const FORM_NAMES: Readonly<Record<FormKind, string>> = {
-  contact: "Contact form",
-  research_request: "Research request",
-  donation_offer: "Donation offer",
+  get contact() {
+    return t("admin.sitedesign.pages_tab.contact_form");
+  },
+  get research_request() {
+    return t("admin.sitedesign.pages_tab.research_request");
+  },
+  get donation_offer() {
+    return t("admin.sitedesign.pages_tab.donation_offer");
+  },
 };
 
 const FORM_HELP: Readonly<Record<FormKind, string>> = {
-  contact: "Asks for a name, an email address, an optional phone number and a message.",
-  research_request:
-    "Asks for a name, an email address, what they are researching, what they would like to see, and records they already know of.",
-  donation_offer:
-    "Asks for a name, an email address, what they would like to offer, and how they came to have it.",
+  get contact() {
+    return t("admin.sitedesign.pages_tab.asks_for_a_name_an_email");
+  },
+  get research_request() {
+    return t("admin.sitedesign.pages_tab.asks_for_a_name_an_email_2");
+  },
+  get donation_offer() {
+    return t("admin.sitedesign.pages_tab.asks_for_a_name_an_email_3");
+  },
 };
 
 export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
-  heading: "Heading",
-  text: "Text",
-  image: "Image",
-  media: "Site image",
-  links: "Links",
-  search: "Search box",
-  facets: "Browse facets",
-  items: "Item grid",
-  tree: "Finding-aid tree",
-  featured: "Featured item",
-  recent: "Recent additions",
-  collections: "Collections",
-  random: t("pages.block.random"),
-  decades: "Decade bar",
-  filmstrip: "Film strip",
-  departures: "Departure board",
-  postcard: "Postcard",
-  map: "Map",
-  recordmap: t("pages.block.recordmap"),
-  institution: t("pages.block.institution"),
-  personnel: t("pages.block.personnel"),
-  global: "Global block",
-  form: "Form",
+  get heading() {
+    return t("admin.sitedesign.pages_tab.heading");
+  },
+  get text() {
+    return t("admin.sitedesign.pages_tab.text");
+  },
+  get image() {
+    return t("admin.sitedesign.pages_tab.image");
+  },
+  get media() {
+    return t("admin.sitedesign.pages_tab.site_image");
+  },
+  get links() {
+    return t("admin.sitedesign.pages_tab.links");
+  },
+  get search() {
+    return t("admin.sitedesign.pages_tab.search_box");
+  },
+  get facets() {
+    return t("admin.sitedesign.pages_tab.browse_facets");
+  },
+  get items() {
+    return t("admin.sitedesign.pages_tab.item_grid");
+  },
+  get tree() {
+    return t("admin.sitedesign.pages_tab.finding_aid_tree");
+  },
+  get featured() {
+    return t("admin.sitedesign.pages_tab.featured_item");
+  },
+  get recent() {
+    return t("admin.sitedesign.pages_tab.recent_additions");
+  },
+  get collections() {
+    return t("admin.sitedesign.pages_tab.collections");
+  },
+  get random() {
+    return t("pages.block.random");
+  },
+  get decades() {
+    return t("admin.sitedesign.pages_tab.decade_bar");
+  },
+  get filmstrip() {
+    return t("admin.sitedesign.pages_tab.film_strip");
+  },
+  get departures() {
+    return t("admin.sitedesign.pages_tab.departure_board");
+  },
+  get postcard() {
+    return t("admin.sitedesign.pages_tab.postcard");
+  },
+  get map() {
+    return t("admin.sitedesign.pages_tab.map");
+  },
+  get recordmap() {
+    return t("pages.block.recordmap");
+  },
+  get institution() {
+    return t("pages.block.institution");
+  },
+  get personnel() {
+    return t("pages.block.personnel");
+  },
+  get global() {
+    return t("admin.sitedesign.pages_tab.global_block");
+  },
+  get form() {
+    return t("admin.sitedesign.pages_tab.form");
+  },
 };
 
 export function sitePagesKey(siteId: string) {
@@ -552,7 +718,10 @@ function BlockList(props: {
               key={block.key}
               className={styles.menuRow}
               role="group"
-              aria-label={`Block ${String(b + 1)}: ${BLOCK_NAMES[block.type]}`}
+              aria-label={t("admin.sitedesign.pages_tab.block_value_type", {
+                value: b + 1,
+                type: BLOCK_NAMES[block.type],
+              })}
             >
               <BlockFields
                 block={block}
@@ -767,13 +936,13 @@ function PagesForm(props: {
   // What a link may point at: the pages as they are being edited.
   const choices: SitePage[] = pages.map((p) => ({
     id: p.id,
-    title: p.title.trim() === "" ? "A new page" : p.title,
+    title: p.title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : p.title,
     address: p.address,
     blocks: [],
   }));
   const globalChoices: GlobalChoice[] = globals.map((x) => ({
     id: x.id,
-    name: x.name.trim() === "" ? "A new global block" : x.name,
+    name: x.name.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_global_block") : x.name,
   }));
   /** The pages (by title) that place global block `id`, or show it as their popup. */
   const placedOn = (id: string): string[] =>
@@ -783,7 +952,7 @@ function PagesForm(props: {
           p.popupGlobalId === id ||
           blocksOfRow(p).some((b) => b.type === "global" && b.globalId === id),
       )
-      .map((p) => (p.title.trim() === "" ? "A new page" : p.title));
+      .map((p) => (p.title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : p.title));
   const detected: Readonly<Record<LegalFeature, boolean>> = {
     password: access.data?.access === "password",
     popups: pages.some((p) => p.popupGlobalId !== ""),
@@ -877,10 +1046,15 @@ function PagesForm(props: {
       )}
       <ul className={styles.menuList}>
         {pages.map((p, i) => {
-          const name = p.title.trim() === "" ? "A new page" : p.title;
+          const name = p.title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : p.title;
           const problems = reasonsAt(save.error, ["pages", "pages", i]);
           return (
-            <li key={p.id} className={styles.pageRow} role="group" aria-label={`Page: ${name}`}>
+            <li
+              key={p.id}
+              className={styles.pageRow}
+              role="group"
+              aria-label={t("admin.sitedesign.pages_tab.page_name", { name })}
+            >
               <span>
                 <strong>{name}</strong> <span className={records.meta}>{p.address}</span>
                 {saved || props.start.pages.some((x) => x.id === p.id) ? (
@@ -989,7 +1163,9 @@ function PagesForm(props: {
           <p className={records.meta}>
             {picked.length === 0
               ? t("admin.sitedesign.pages_tab.nothing_was_ticked_from_the")
-              : `Ticked from the site's settings and pages: ${picked.map((f) => f.label).join("; ")}. Check the rest yourself, such as the online deed of gift form.`}
+              : t("admin.sitedesign.pages_tab.ticked_from_the_site_s_settings", {
+                  picked: picked.map((f) => f.label).join("; "),
+                })}
           </p>
         </fieldset>
         <ul className={styles.menuList}>
@@ -1010,7 +1186,9 @@ function PagesForm(props: {
                         addLegal(legal, true);
                       }}
                     >
-                      {`Add the ${legal.title.toLowerCase()} from the starter wording`}
+                      {t("admin.sitedesign.pages_tab.add_the_title_from_the_starter", {
+                        title: legal.title.toLowerCase(),
+                      })}
                     </Button>
                     <Button
                       variant="secondary"
@@ -1019,12 +1197,19 @@ function PagesForm(props: {
                         addLegal(legal, false);
                       }}
                     >
-                      {`Add the ${legal.title.toLowerCase()}`}
+                      {t("admin.sitedesign.pages_tab.add_the_title", {
+                        title: legal.title.toLowerCase(),
+                      })}
                     </Button>
                   </div>
                 ) : (
                   <span className={records.meta}>
-                    {`The page "${there.title.trim() === "" ? "A new page" : there.title}"`}
+                    {t("admin.sitedesign.pages_tab.the_page_what", {
+                      what:
+                        there.title.trim() === ""
+                          ? t("admin.sitedesign.pages_tab.a_new_page")
+                          : there.title,
+                    })}
                   </span>
                 )}
               </li>
@@ -1094,7 +1279,8 @@ function PagesForm(props: {
       ) : null}
       <ul className={styles.menuList} aria-labelledby="globals-title">
         {globals.map((x, i) => {
-          const name = x.name.trim() === "" ? "A new global block" : x.name;
+          const name =
+            x.name.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_global_block") : x.name;
           const where = placedOn(x.id);
           const problems = reasonsAt(save.error, ["pages", "globals", i]);
           return (
@@ -1102,14 +1288,14 @@ function PagesForm(props: {
               key={x.id}
               className={styles.pageRow}
               role="group"
-              aria-label={`Global block: ${name}`}
+              aria-label={t("admin.sitedesign.pages_tab.global_block_name", { name })}
             >
               <span>
                 <strong>{name}</strong>{" "}
                 <span className={records.meta}>
                   {where.length === 0
                     ? t("admin.sitedesign.pages_tab.not_on_any_page")
-                    : `On ${where.join(", ")}`}
+                    : t("admin.sitedesign.pages_tab.on_where", { where: where.join(", ") })}
                 </span>
               </span>
               <div className={settings.row}>
@@ -1120,7 +1306,7 @@ function PagesForm(props: {
                     setEditing(x.id);
                   }}
                 >
-                  {`Edit ${name}`}
+                  {t("admin.sitedesign.pages_tab.edit_name", { name })}
                 </Button>
                 <Button
                   variant="secondary"
@@ -1131,16 +1317,14 @@ function PagesForm(props: {
                     if (editing === x.id) setEditing(undefined);
                   }}
                 >
-                  {`Remove ${name}`}
+                  {t("admin.sitedesign.pages_tab.remove_name", { name })}
                 </Button>
               </div>
               {where.length > 0 ? (
                 <p className={records.meta}>
-                  To remove it, take it off{" "}
-                  {where.length === 1
-                    ? t("admin.sitedesign.pages_tab.that_page")
-                    : t("admin.sitedesign.pages_tab.those_pages")}{" "}
-                  first.
+                  {t("admin.sitedesign.pages_tab.to_remove_it_take_it_off", {
+                    count: where.length,
+                  })}
                 </p>
               ) : null}
               {problems.length > 0 && editing !== x.id ? (
@@ -1190,7 +1374,7 @@ function PagesForm(props: {
             pages={choices}
             globals={globalChoices}
             reasons={(b) => atGlobal(g, "blocks", b)}
-            empty="A global block holds at least one block."
+            empty={t("admin.sitedesign.pages_tab.a_global_block_holds_at_least")}
             onChange={(blocks) => {
               changeGlobal(global.id, (x) => ({ ...x, blocks }));
             }}
@@ -1246,7 +1430,7 @@ function BracketsLeft(props: {
   if (left.length === 0) return null;
   return (
     <Note tone="amber">
-      {`Still in square brackets on this page (${String(left.length)}), to fill in or remove before publishing: `}
+      {`${t("admin.sitedesign.pages_tab.still_in_square_brackets_on_this", { left: left.length })}: `}
       {left.map((b, i) => (
         <span key={b}>
           {i === 0 ? "" : "; "}
@@ -1318,7 +1502,7 @@ function RecordChoice(props: {
               >
                 {r.recordId === props.value
                   ? t("admin.sitedesign.pages_tab.chosen")
-                  : `Use ${r.title}`}
+                  : t("admin.sitedesign.pages_tab.use_title", { title: r.title })}
               </Button>
             </li>
           ))}
@@ -1341,9 +1525,16 @@ function PopupFields(props: {
   const { row } = props;
   const known = row.popupGlobalId === "" || props.globals.some((x) => x.id === row.popupGlobalId);
   const options = [
-    { id: "", label: "No popup" },
+    { id: "", label: t("admin.sitedesign.pages_tab.no_popup") },
     ...props.globals.map((x) => ({ id: x.id, label: x.name })),
-    ...(known ? [] : [{ id: row.popupGlobalId, label: "A global block that is gone" }]),
+    ...(known
+      ? []
+      : [
+          {
+            id: row.popupGlobalId,
+            label: t("admin.sitedesign.pages_tab.a_global_block_that_is_gone"),
+          },
+        ]),
   ];
   return (
     <fieldset className={styles.menu}>
@@ -1395,8 +1586,8 @@ export function BlockFields(props: {
             label={t("admin.sitedesign.pages_tab.size")}
             value={block.level}
             options={[
-              { id: "2", label: "Section heading" },
-              { id: "3", label: "Smaller heading" },
+              { id: "2", label: t("admin.sitedesign.pages_tab.section_heading") },
+              { id: "3", label: t("admin.sitedesign.pages_tab.smaller_heading") },
             ]}
             onChange={(value) => {
               onChange({ ...block, level: value === "3" ? "3" : "2" });
@@ -1479,7 +1670,9 @@ export function BlockFields(props: {
             }}
           />
           <p className={records.meta}>
-            {FORM_HELP[block.kind]} What visitors send arrives in Public submissions.
+            {t("admin.sitedesign.pages_tab.kind_what_visitors_send_arrives_in", {
+              kind: FORM_HELP[block.kind],
+            })}
           </p>
           <TextInput
             label={t("admin.sitedesign.pages_tab.introduction_optional")}
@@ -1501,7 +1694,7 @@ export function BlockFields(props: {
               key={row.key}
               className={settings.row}
               role="group"
-              aria-label={`Link ${String(i + 1)}`}
+              aria-label={t("admin.sitedesign.pages_tab.link_value", { value: i + 1 })}
             >
               <LinkFields
                 row={row}
@@ -1617,7 +1810,9 @@ export function BlockFields(props: {
           {block.type === "recent" ? (
             <TextInput
               label={t("admin.sitedesign.pages_tab.how_many_records")}
-              help={`1 to ${String(MAX_RECENT_ITEMS)}: the site's most recently added or changed public records.`}
+              help={t("admin.sitedesign.pages_tab.1_to_max_recent_items_number", {
+                MAX_RECENT_ITEMS,
+              })}
               value={block.count}
               isRequired
               onChange={(count) => {
@@ -1655,7 +1850,7 @@ export function BlockFields(props: {
           {block.type === "items" ? (
             <TextInput
               label={t("admin.sitedesign.pages_tab.how_many_items")}
-              help={`1 to ${String(MAX_GRID_ITEMS)}.`}
+              help={t("admin.sitedesign.pages_tab.1_to_max_grid_items_number", { MAX_GRID_ITEMS })}
               value={block.count}
               isRequired
               onChange={(count) => {
@@ -1762,7 +1957,9 @@ export function BlockFields(props: {
           {block.type === "departures" ? (
             <TextInput
               label={t("admin.sitedesign.pages_tab.how_many_records")}
-              help={`1 to ${String(MAX_RECENT_ITEMS)}: the newest public records, as a departure board.`}
+              help={t("admin.sitedesign.pages_tab.1_to_max_recent_items_number_2", {
+                MAX_RECENT_ITEMS,
+              })}
               value={block.count}
               isRequired
               onChange={(count) => {
@@ -1806,7 +2003,9 @@ export function BlockFields(props: {
     case "filmstrip":
     case "map": {
       const isMap = block.type === "map";
-      const item = isMap ? "Place" : "Frame";
+      const item = isMap
+        ? t("admin.sitedesign.pages_tab.place")
+        : t("admin.sitedesign.pages_tab.frame");
       const max = isMap ? MAX_MAP_PLACES : MAX_FILMSTRIP_ITEMS;
       return (
         <>
@@ -1831,7 +2030,7 @@ export function BlockFields(props: {
               aria-label={`${item} ${String(i + 1)}`}
             >
               <RecordChoice
-                label={`${item} ${String(i + 1)}: record ID`}
+                label={t("admin.sitedesign.pages_tab.item_value_record_id", { item, value: i + 1 })}
                 help={
                   isMap
                     ? t("admin.sitedesign.pages_tab.a_place_record_with_its")
@@ -1850,7 +2049,10 @@ export function BlockFields(props: {
                   onChange({ ...block, frames: block.frames.filter((_, n) => n !== i) });
                 }}
               >
-                {`Remove ${item.toLowerCase()} ${String(i + 1)}`}
+                {t("admin.sitedesign.pages_tab.remove_item_value", {
+                  item: item.toLowerCase(),
+                  value: i + 1,
+                })}
               </Button>
             </div>
           ))}
@@ -1906,7 +2108,13 @@ export function BlockFields(props: {
       // its ID, so the server's reason can be seen and the choice changed.
       const options = globals.some((x) => x.id === block.globalId)
         ? globals
-        : [...globals, { id: block.globalId, name: "A global block that is gone" }];
+        : [
+            ...globals,
+            {
+              id: block.globalId,
+              name: t("admin.sitedesign.pages_tab.a_global_block_that_is_gone"),
+            },
+          ];
       return (
         <>
           <Choice

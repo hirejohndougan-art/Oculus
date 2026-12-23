@@ -79,10 +79,10 @@ export function AuthorityLookup(props: {
       setResults(undefined);
       setProblem(
         error instanceof ApiError && error.status === 422
-          ? "Type up to 200 characters of plain text."
+          ? t("admin.records.authority_lookup.type_up_to_200_characters_of")
           : error instanceof ApiError && error.status === 429
-            ? "Too many look-ups in a minute. Wait a moment and try again."
-            : "The look-up didn't answer. Try again later, or paste the URI.",
+            ? t("admin.records.authority_lookup.too_many_look_ups_in_a")
+            : t("admin.records.authority_lookup.the_look_up_didn_t_answer"),
       );
     } finally {
       setBusy(false);
@@ -99,13 +99,21 @@ export function AuthorityLookup(props: {
             setOpen(true);
           }}
         >
-          Look up {props.fieldLabel}
+          {t("admin.records.authority_lookup.look_up_field_label", {
+            fieldLabel: props.fieldLabel,
+          })}
         </Button>
       </div>
     );
   }
   return (
-    <div className={styles.parts} role="group" aria-label={`Look up ${props.fieldLabel}`}>
+    <div
+      className={styles.parts}
+      role="group"
+      aria-label={t("admin.records.authority_lookup.look_up_field_label", {
+        fieldLabel: props.fieldLabel,
+      })}
+    >
       <Choice
         label={t("admin.records.authority_lookup.look_up_in")}
         value={source}
@@ -163,7 +171,7 @@ export function AuthorityLookup(props: {
                   setResults(undefined);
                 }}
               >
-                Use {r.label}
+                {t("admin.records.authority_lookup.use_label", { label: r.label })}
               </Button>
               {r.description === undefined ? null : (
                 <span className={styles.meta}> — {r.description}</span>

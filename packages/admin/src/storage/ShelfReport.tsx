@@ -31,7 +31,7 @@ export function ShelfReportScreen() {
       {storage.error === null ? null : (
         <Note tone="amber" alert>
           {storage.error instanceof ApiError && storage.error.status === 403
-            ? STORAGE_NOT_PERMITTED
+            ? STORAGE_NOT_PERMITTED()
             : problemText(storage.error)}
         </Note>
       )}

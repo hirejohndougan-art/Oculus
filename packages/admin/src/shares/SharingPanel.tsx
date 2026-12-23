@@ -24,14 +24,21 @@ import { useMorePages } from "./paging";
 import { ShowMore } from "./ShowMore";
 
 const OFFER_PROBLEMS: Readonly<Record<string, string>> = {
-  unknown_site:
-    "There is no such site under that organization, or it is this record's own site. Check both IDs with the other site's manager.",
-  already_shared: "This record is already offered or shared to that site.",
-  not_published: "Only a published record can be offered. Publish it first.",
-  too_many_offers:
-    "That site already has 100 offers from your organization waiting for an answer. Ask its manager to answer some, or withdraw some from their records.",
-  declined_recently:
-    "That site declined this record in the last 30 days. You can offer it again after that.",
+  get unknown_site() {
+    return t("admin.shares.sharing_panel.there_is_no_such_site_under");
+  },
+  get already_shared() {
+    return t("admin.shares.sharing_panel.this_record_is_already_offered_or");
+  },
+  get not_published() {
+    return t("admin.shares.sharing_panel.only_a_published_record_can_be");
+  },
+  get too_many_offers() {
+    return t("admin.shares.sharing_panel.that_site_already_has_100_offers");
+  },
+  get declined_recently() {
+    return t("admin.shares.sharing_panel.that_site_declined_this_record_in");
+  },
 };
 
 export function SharingPanel(props: {
@@ -63,8 +70,13 @@ export function SharingPanel(props: {
     );
     if (ours !== undefined) return `${ours.siteName} (${ours.organizationName})`;
     return share.targetOrganizationId === me?.organizationId
-      ? `A site of this organization (site ID ${share.targetSiteId})`
-      : `A site of another organization (site ID ${share.targetSiteId}, organization ID ${share.targetOrganizationId})`;
+      ? t("admin.shares.sharing_panel.a_site_of_this_organization_site", {
+          targetSiteId: share.targetSiteId,
+        })
+      : t("admin.shares.sharing_panel.a_site_of_another_organization_site", {
+          targetSiteId: share.targetSiteId,
+          targetOrganizationId: share.targetOrganizationId,
+        });
   };
 
   async function offer() {
@@ -72,8 +84,8 @@ export function SharingPanel(props: {
     const site = cleanId(siteId);
     const found: { organization?: string; site?: string } = {};
     if (!isId(org))
-      found.organization = "Paste the organization ID the other site's manager gave you.";
-    if (!isId(site)) found.site = "Paste the site ID the other site's manager gave you.";
+      found.organization = t("admin.shares.sharing_panel.paste_the_organization_id_the_other");
+    if (!isId(site)) found.site = t("admin.shares.sharing_panel.paste_the_site_id_the_other");
     setErrors(found);
     if (found.organization !== undefined || found.site !== undefined) return;
     if (sending.current) return;
@@ -96,7 +108,7 @@ export function SharingPanel(props: {
       setShownWhileLocked(false);
       result = {
         tone: "green",
-        text: "Offered. The other site's manager can now accept or decline it.",
+        text: t("admin.shares.sharing_panel.offered_the_other_site_s_manager"),
       };
       await refreshShares(queries, site, props.recordId);
     } catch (error) {
@@ -128,13 +140,16 @@ export function SharingPanel(props: {
     let result: { tone: "green" | "amber"; text: string };
     try {
       await moveShare(props.siteId, share.id, "withdraw");
-      result = { tone: "green", text: "Withdrawn. That site no longer shows this record." };
+      result = {
+        tone: "green",
+        text: t("admin.shares.sharing_panel.withdrawn_that_site_no_longer_shows"),
+      };
     } catch (error) {
       result = {
         tone: "amber",
         text:
           error instanceof ApiError && error.status === 422
-            ? "That share had already ended."
+            ? t("admin.shares.sharing_panel.that_share_had_already_ended")
             : problemText(error),
       };
     }
@@ -168,7 +183,7 @@ export function SharingPanel(props: {
         key={withdrawing?.id ?? "closed"}
         isOpen={withdrawing !== undefined}
         title={t("admin.shares.sharing_panel.stop_sharing_with_that_site")}
-        confirmLabel="Withdraw"
+        confirmLabel={t("admin.shares.sharing_panel.withdraw")}
         danger
         busy={busy}
         onCancel={() => {
@@ -179,15 +194,18 @@ export function SharingPanel(props: {
         }}
       >
         <p>
-          {withdrawing === undefined ? "" : where(withdrawing)} stops showing this record at once.
-          To share it again, offer it again.
+          {t("admin.shares.sharing_panel.what_stops_showing_this_record_at", {
+            what: withdrawing === undefined ? "" : where(withdrawing),
+          })}
         </p>
       </ConfirmPanel>
       {shares.isPending ? (
         <p role="status">{t("admin.shares.sharing_panel.loading_the_sites_it_is")}</p>
       ) : shares.isError ? (
         <Note tone="amber" alert>
-          The sharing list couldn't be loaded. {problemText(shares.error)}
+          {t("admin.shares.sharing_panel.the_sharing_list_couldn_t_be", {
+            problem: problemText(shares.error),
+          })}
         </Note>
       ) : live.length === 0 ? (
         <p>
@@ -204,7 +222,10 @@ export function SharingPanel(props: {
             <li key={share.id} className={styles.version}>
               <span className={styles.versionTitle}>{where(share)}</span>
               <span>
-                {SHARE_STATE_LABELS[share.state]} · offered {whenText(share.offeredAt)}
+                {t("admin.shares.sharing_panel.state_offered_offered_at", {
+                  state: SHARE_STATE_LABELS[share.state],
+                  offeredAt: whenText(share.offeredAt),
+                })}
               </span>
               <span className={styles.actions}>
                 <Button
@@ -214,7 +235,7 @@ export function SharingPanel(props: {
                     setWithdrawing(share);
                   }}
                 >
-                  Withdraw from {where(share)}
+                  {t("admin.shares.sharing_panel.withdraw_from_share", { share: where(share) })}
                 </Button>
               </span>
             </li>
@@ -224,8 +245,10 @@ export function SharingPanel(props: {
       {ended.length === 0 ? null : (
         <details className={styles.details}>
           <summary>
-            Earlier shares ({String(ended.length)}
-            {pages.next === null ? "" : t("admin.shares.sharing_panel.shown_so_far")})
+            {t("admin.shares.sharing_panel.earlier_shares_ended_number_what", {
+              ended: ended.length,
+              what: pages.next === null ? "" : t("admin.shares.sharing_panel.shown_so_far"),
+            })}
           </summary>
           <ul>
             {ended.map((share) => (

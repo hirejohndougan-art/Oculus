@@ -13,6 +13,7 @@ import { api } from "../api";
 import { type RightsChoice, rightsChoice } from "./rightsChoices";
 import styles from "./RightsGuide.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 export interface RightsChoicesState {
   readonly hidden: readonly string[];
@@ -39,8 +40,14 @@ export function useRightsChoices(siteId: string | undefined) {
 export function OfficialLink(props: { readonly choice: RightsChoice }) {
   return (
     <a href={props.choice.page} target="_blank" rel="noreferrer noopener">
-      Full definition<span className="visually-hidden"> of {props.choice.label}</span> (opens in a
-      new tab)
+      {tx("admin.records.rights_guide.full_definition_span_opens_in_a", {
+        span: (
+          <span className="visually-hidden">
+            {" "}
+            {t("admin.records.rights_guide.of_choice", { choice: props.choice.label })}
+          </span>
+        ),
+      })}
     </a>
   );
 }
@@ -58,7 +65,10 @@ export function ChosenRights(props: { readonly uri: string }) {
 
 /** "What do these mean?": every offered choice, grouped, with its meaning. */
 export function RightsGuide(props: { readonly choices: readonly RightsChoice[] }) {
-  const groups = ["RightsStatements.org", "Creative Commons"] as const;
+  const groups = [
+    "RightsStatements.org",
+    t("admin.records.rights_guide.creative_commons"),
+  ] as const;
   return (
     <details className={styles.guide}>
       <summary>{t("admin.records.rights_guide.what_do_these_mean")}</summary>

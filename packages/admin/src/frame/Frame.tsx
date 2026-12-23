@@ -439,7 +439,9 @@ export function Frame() {
       if (!(error instanceof ApiError && error.status === 401)) {
         setStatus({
           tone: "amber",
-          text: `You are still signed in: ${problemText(error)}`,
+          text: t("admin.frame.frame.you_are_still_signed_in_problem", {
+            problem: problemText(error),
+          }),
           retry: () => void signOut(),
         });
         return;
@@ -453,7 +455,7 @@ export function Frame() {
     endSession(queries);
     await navigate("/sign-in", {
       replace: true,
-      state: { notice: "You are signed out." },
+      state: { notice: t("admin.frame.frame.you_are_signed_out") },
     });
   }
 
@@ -464,8 +466,8 @@ export function Frame() {
         tone: "green",
         text:
           reply.ended === 0
-            ? "You weren't signed in anywhere else."
-            : `Signed out of ${String(reply.ended)} other ${reply.ended === 1 ? "session" : "sessions"}. This one stays signed in.`,
+            ? t("admin.frame.frame.you_weren_t_signed_in_anywhere")
+            : t("admin.frame.frame.signed_out_of_n_other_sessions", { ended: reply.ended }),
       });
     } catch (error) {
       setStatus({ tone: "amber", text: problemText(error) });
@@ -567,7 +569,7 @@ export function Frame() {
         <div className={styles.brand}>
           <span className={styles.wordmark}>
             <span className={styles.icon} aria-hidden="true" />
-            Oculus
+            {t("admin.frame.frame.oculus")}
           </span>
           <span className={styles.organization}>{person.organizationName}</span>
         </div>
@@ -612,7 +614,7 @@ export function Frame() {
           </button>
           <span className={styles.topbarBrand} aria-hidden="true">
             <span className={styles.icon} />
-            Oculus
+            {t("admin.frame.frame.oculus")}
           </span>
           {/* Claude, for people who have it (T-107c, D-210). */}
           <ClaudeLauncher />
@@ -639,7 +641,12 @@ export function Frame() {
             </Link>
           ) : null}
           <MenuTrigger>
-            <AriaButton className={styles.account} aria-label={`Account: ${person.displayName}`}>
+            <AriaButton
+              className={styles.account}
+              aria-label={t("admin.frame.frame.account_display_name", {
+                displayName: person.displayName,
+              })}
+            >
               <span className={styles.initials} aria-hidden="true">
                 {initials(person.displayName)}
               </span>

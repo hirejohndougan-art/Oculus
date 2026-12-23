@@ -148,13 +148,17 @@ export function ItemFiles(props: Props) {
       const entry = batch[i];
       if (entry === undefined) continue;
       if (file.size === 0) {
-        update(entry.key, { status: "failed", message: "The file is empty." });
+        update(entry.key, {
+          status: "failed",
+          message: t("admin.records.item_files.the_file_is_empty"),
+        });
         continue;
       }
       update(entry.key, { status: "sending" });
       let created: { record: { id: string }; version: number };
       try {
-        const title = file.name.trim().slice(0, MAX_SCAN_TITLE) || "Untitled file";
+        const title =
+          file.name.trim().slice(0, MAX_SCAN_TITLE) || t("admin.records.item_files.untitled_file");
         created = await api<{ record: { id: string }; version: number }>("/api/records", {
           body: {
             record: {
@@ -173,8 +177,10 @@ export function ItemFiles(props: Props) {
           status: "failed",
           message:
             error instanceof ApiError && error.code === "not_permitted"
-              ? "You may not add records here."
-              : `Its record couldn't be made: ${problemText(error)}`,
+              ? t("admin.records.item_files.you_may_not_add_records_here")
+              : t("admin.records.item_files.its_record_couldn_t_be_made", {
+                  problem: problemText(error),
+                }),
         });
         continue;
       }
@@ -186,11 +192,17 @@ export function ItemFiles(props: Props) {
             update(entry.key, { sent });
           },
         });
-        update(entry.key, { status: "done", sent: file.size, message: "Added." });
+        update(entry.key, {
+          status: "done",
+          sent: file.size,
+          message: t("admin.records.item_files.added"),
+        });
       } catch (error) {
         update(entry.key, {
           status: "failed",
-          message: `${failureText(error)} Its record was made: open it below to try again.`,
+          message: t("admin.records.item_files.error_its_record_was_made_open", {
+            error: failureText(error),
+          }),
         });
       }
       await queries.invalidateQueries({ queryKey: scansKey(recordId) });
@@ -286,13 +298,16 @@ export function ItemFiles(props: Props) {
                 className={styles.progress}
                 max={Math.max(a.size, 1)}
                 value={a.status === "done" ? Math.max(a.size, 1) : a.sent}
-                aria-label={`Adding ${a.name}`}
+                aria-label={t("admin.records.item_files.adding_name", { name: a.name })}
               />
               <span className={styles.meta}>
                 {a.status === "waiting"
                   ? t("admin.records.item_files.waiting")
                   : a.status === "sending"
-                    ? `${sizeText(a.sent)} of ${sizeText(a.size)}`
+                    ? t("admin.records.item_files.sent_of_size_text", {
+                        sent: sizeText(a.sent),
+                        sizeText: sizeText(a.size),
+                      })
                     : a.message}
               </span>
             </li>
@@ -340,7 +355,7 @@ function ScanRow(props: { readonly siteId: string; readonly scan: ScanEntry }) {
         {scan.state === "published"
           ? t("admin.records.item_files.published")
           : t("admin.records.item_files.draft")}
-        {count === undefined ? "" : ` · ${String(count)} ${count === 1 ? "file" : "files"}`}
+        {count === undefined ? "" : ` · ${t("admin.records.item_files.n_files", { count })}`}
       </span>
     </li>
   );

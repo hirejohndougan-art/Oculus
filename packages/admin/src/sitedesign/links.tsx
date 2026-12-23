@@ -20,17 +20,48 @@ export interface LinkRow {
 }
 
 export const LINK_CHOICES: readonly { id: LinkType; label: string }[] = [
-  { id: "home", label: "The site's home page" },
-  { id: "page", label: "One of the site's pages" },
-  { id: "record", label: "A record" },
-  { id: "search", label: "A search" },
-  { id: "url", label: "A web address" },
+  {
+    id: "home",
+    get label() {
+      return t("admin.sitedesign.links.the_site_s_home_page");
+    },
+  },
+  {
+    id: "page",
+    get label() {
+      return t("admin.sitedesign.links.one_of_the_site_s_pages");
+    },
+  },
+  {
+    id: "record",
+    get label() {
+      return t("admin.sitedesign.links.a_record");
+    },
+  },
+  {
+    id: "search",
+    get label() {
+      return t("admin.sitedesign.links.a_search");
+    },
+  },
+  {
+    id: "url",
+    get label() {
+      return t("admin.sitedesign.links.a_web_address");
+    },
+  },
 ];
 
 const VALUE_LABELS: Readonly<Record<"record" | "search" | "url", string>> = {
-  record: "The record's ID",
-  search: "Search for",
-  url: "Web address (https://…)",
+  get record() {
+    return t("admin.sitedesign.links.the_record_s_id");
+  },
+  get search() {
+    return t("admin.sitedesign.links.search_for");
+  },
+  get url() {
+    return t("admin.sitedesign.links.web_address_https");
+  },
 };
 
 let nextKey = 0;

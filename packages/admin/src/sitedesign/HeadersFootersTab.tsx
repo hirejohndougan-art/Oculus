@@ -56,10 +56,21 @@ function isBuilt(part: BuiltPart): boolean {
 const PARTS = ["header", "footer"] as const;
 type Part = (typeof PARTS)[number];
 
-const PART_TITLES: Readonly<Record<Part, string>> = { header: "Header", footer: "Footer" };
+const PART_TITLES: Readonly<Record<Part, string>> = {
+  get header() {
+    return t("admin.sitedesign.headers_footers_tab.header");
+  },
+  get footer() {
+    return t("admin.sitedesign.headers_footers_tab.footer");
+  },
+};
 const PART_HELP: Readonly<Record<Part, string>> = {
-  header: "Shown on every public page, under the site's name and logo.",
-  footer: "Shown at the foot of every public page, with the footer menu.",
+  get header() {
+    return t("admin.sitedesign.headers_footers_tab.shown_on_every_public_page_under");
+  },
+  get footer() {
+    return t("admin.sitedesign.headers_footers_tab.shown_at_the_foot_of_every");
+  },
 };
 
 /** Headers and footers hold no images (a record's or the site's): the logo is the header's picture. */
@@ -111,7 +122,7 @@ function timeZoneName(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
   } catch {
-    return "this computer's time zone";
+    return t("admin.sitedesign.headers_footers_tab.this_computer_s_time_zone");
   }
 }
 
@@ -232,8 +243,9 @@ function Form(props: {
           {t("admin.sitedesign.headers_footers_tab.notice")}
         </legend>
         <p className={records.meta}>
-          A short notice shown above the header on every public page from its start until its end,
-          such as a closure. Times are in {timeZoneName()}. Leave all three empty for no notice.
+          {t("admin.sitedesign.headers_footers_tab.a_short_notice_shown_above_the", {
+            timeZoneName: timeZoneName(),
+          })}
         </p>
         <Field
           label={t("admin.sitedesign.headers_footers_tab.notice_text")}
@@ -276,9 +288,9 @@ function Form(props: {
           {t("admin.sitedesign.headers_footers_tab.item_page_tabs")}
         </legend>
         <p className={records.meta}>
-          The names of the two tabs on each item's page. Leave a box empty for the usual name. In
-          the first, {t("admin.sitedesign.headers_footers_tab.type")} stands for the item's type,
-          such as photograph or letter.
+          {t("admin.sitedesign.headers_footers_tab.the_names_of_the_two_tabs", {
+            what: t("admin.sitedesign.headers_footers_tab.type"),
+          })}
         </p>
         <div className={settings.row}>
           <Field
@@ -342,7 +354,11 @@ function Form(props: {
                       key={block.key}
                       className={styles.menuRow}
                       role="group"
-                      aria-label={`${PART_TITLES[part]} block ${String(b + 1)}: ${BLOCK_NAMES[block.type]}`}
+                      aria-label={t("admin.sitedesign.headers_footers_tab.part_block_value_type", {
+                        part: PART_TITLES[part],
+                        value: b + 1,
+                        type: BLOCK_NAMES[block.type],
+                      })}
                     >
                       <BlockFields
                         block={block}
@@ -388,7 +404,7 @@ function Form(props: {
               </ol>
               <div className={settings.row}>
                 <Choice
-                  label={`A new ${part} block`}
+                  label={t("admin.sitedesign.headers_footers_tab.a_new_part_block", { part })}
                   value={adding[part]}
                   options={CHOICES}
                   onChange={(value) => {

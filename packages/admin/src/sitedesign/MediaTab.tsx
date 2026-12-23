@@ -27,9 +27,12 @@ export function siteMediaKey(siteId: string) {
 
 /** "14 KB", "3.1 MB": a file's size for people. */
 function sizeText(bytes: number): string {
-  if (bytes < 1024) return `${String(bytes)} bytes`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024) return t("admin.sitedesign.media_tab.bytes_bytes", { bytes });
+  if (bytes < 1024 * 1024)
+    return t("admin.sitedesign.media_tab.to_fixed_kb", { toFixed: (bytes / 1024).toFixed(0) });
+  return t("admin.sitedesign.media_tab.to_fixed_mb", {
+    toFixed: (bytes / (1024 * 1024)).toFixed(1),
+  });
 }
 
 const KIND: Readonly<Record<string, string>> = {
@@ -59,7 +62,7 @@ export function MediaTab(props: { readonly siteId: string }) {
         { site: siteId },
       ),
     onSuccess: async () => {
-      setDone("Image added.");
+      setDone(t("admin.sitedesign.media_tab.image_added"));
       setFile(undefined);
       setDescription("");
       setInputKey((k) => k + 1);
@@ -171,7 +174,7 @@ function MediaItem(props: {
       }),
     onSuccess: async () => {
       setNewDescription(undefined);
-      setDone("Description saved.");
+      setDone(t("admin.sitedesign.media_tab.description_saved"));
       await refresh();
     },
   });
@@ -199,8 +202,12 @@ function MediaItem(props: {
       )}
       <div className={styles.mediaDetails}>
         <p className={records.meta}>
-          {KIND[item.mediaType] ?? t("admin.sitedesign.media_tab.image")}, {item.width} ×{" "}
-          {item.height} pixels, {sizeText(item.size)}
+          {t("admin.sitedesign.media_tab.media_type_width_height_pixels_item", {
+            mediaType: KIND[item.mediaType] ?? t("admin.sitedesign.media_tab.image"),
+            width: item.width,
+            height: item.height,
+            item: sizeText(item.size),
+          })}
         </p>
         {newDescription === undefined ? (
           <>

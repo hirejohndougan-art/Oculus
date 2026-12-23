@@ -62,12 +62,24 @@ const OBJECT_PARTS = [
   "note",
 ] as const;
 const OBJECT_LABELS: Readonly<Record<(typeof OBJECT_PARTS)[number], string>> = {
-  section: "Section",
-  case: "Case or wall",
-  position: "Position",
-  onDisplayFrom: "On display from (YYYY-MM-DD)",
-  onDisplayUntil: "On display until (YYYY-MM-DD)",
-  note: "Note",
+  get section() {
+    return t("admin.exhibitions.exhibition_screen.section");
+  },
+  get case() {
+    return t("admin.exhibitions.exhibition_screen.case_or_wall");
+  },
+  get position() {
+    return t("admin.exhibitions.exhibition_screen.position");
+  },
+  get onDisplayFrom() {
+    return t("admin.exhibitions.exhibition_screen.on_display_from_yyyy_mm_dd");
+  },
+  get onDisplayUntil() {
+    return t("admin.exhibitions.exhibition_screen.on_display_until_yyyy_mm_dd");
+  },
+  get note() {
+    return t("admin.exhibitions.exhibition_screen.note");
+  },
 };
 
 function textOf(e: Exhibition | undefined): Text {
@@ -172,12 +184,18 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
       const leftOut = done.left.map((l) => nameOf(l.recordId));
       setStatus({
         tone: "green",
-        text: `${action === "install" ? "Installed" : "Closed"}: ${String(done.moved.length)} ${
-          done.moved.length === 1 ? "object moved" : "objects moved"
-        }${leftOut.length === 0 ? "" : `; left where they were: ${leftOut.join(", ")}`}.`,
+        text: `${action === "install" ? t("admin.exhibitions.exhibition_screen.installed") : t("admin.exhibitions.exhibition_screen.closed")}: ${String(done.moved.length)} ${t(
+          "admin.exhibitions.exhibition_screen.objects_moved",
+          { count: done.moved.length },
+        )}${leftOut.length === 0 ? "" : `; ${t("admin.exhibitions.exhibition_screen.left_where_they_were_left_out", { leftOut: leftOut.join(", ") })}`}.`,
       });
     } catch (error) {
-      setStatus({ tone: "amber", text: `Nothing moved. ${problemText(error)}` });
+      setStatus({
+        tone: "amber",
+        text: t("admin.exhibitions.exhibition_screen.nothing_moved_problem", {
+          problem: problemText(error),
+        }),
+      });
     } finally {
       setBusy(false);
     }
@@ -198,7 +216,7 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
         await navigate(`/exhibitions/${saved.exhibition.id}`, { replace: true });
         return;
       }
-      setStatus({ tone: "green", text: "Saved." });
+      setStatus({ tone: "green", text: t("admin.exhibitions.exhibition_screen.saved") });
     } catch (error) {
       const issues =
         error instanceof ApiError && Array.isArray(error.body.issues)
@@ -211,8 +229,10 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
         tone: "amber",
         text:
           error instanceof ApiError && error.status === 412
-            ? "Someone else saved this exhibition since you opened it. Reload it to see their changes."
-            : `Not saved. ${problemText(error)}`,
+            ? t("admin.exhibitions.exhibition_screen.someone_else_saved_this_exhibition_since")
+            : t("admin.exhibitions.exhibition_screen.not_saved_problem", {
+                problem: problemText(error),
+              }),
         issues,
       });
     } finally {
@@ -232,7 +252,10 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
           <p className={styles.lead}>
             {view === undefined
               ? t("admin.exhibitions.exhibition_screen.an_exhibition_in_the_building")
-              : `${view.exhibition.number} · version ${String(view.version)}`}
+              : t("admin.exhibitions.exhibition_screen.number_version_version", {
+                  number: view.exhibition.number,
+                  version: view.version,
+                })}
           </p>
         </div>
         <div className={styles.actions}>
@@ -245,7 +268,15 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
       {view !== undefined && view.overlaps.length > 0 ? (
         <Note tone="amber">
           {t("admin.exhibitions.exhibition_screen.also_shown_at_the_same")}{" "}
-          {view.overlaps.map((o) => `${nameOf(o.recordId)} in ${o.title} (${o.number})`).join("; ")}
+          {view.overlaps
+            .map((o) =>
+              t("admin.exhibitions.exhibition_screen.record_id_in_title_number", {
+                recordId: nameOf(o.recordId),
+                title: o.title,
+                number: o.number,
+              }),
+            )
+            .join("; ")}
           .
         </Note>
       ) : null}
@@ -314,7 +345,7 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
             value={text.locationId}
             onChange={set("locationId")}
             options={[
-              { id: "", label: "Not chosen yet" },
+              { id: "", label: t("admin.exhibitions.exhibition_screen.not_chosen_yet") },
               ...places.map((l) => ({ id: l.id, label: l.name })),
             ]}
           />
@@ -336,7 +367,7 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
                   setCurators(curators.filter((c) => c !== id));
                 }}
               >
-                Remove {nameOf(id)}
+                {t("admin.exhibitions.exhibition_screen.remove_id", { id: nameOf(id) })}
               </Button>
             </li>
           ))}
@@ -344,7 +375,7 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
         <CatalogPicker
           label={t("admin.exhibitions.exhibition_screen.find_a_curator_in_the")}
           want="agent"
-          verb="Add"
+          verb={t("admin.exhibitions.exhibition_screen.add")}
           onChoose={(hit) => {
             if (!isRecordId(hit.recordId) || curators.includes(hit.recordId)) return;
             setNames({ ...names, [hit.recordId]: hit.title });
@@ -377,14 +408,16 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
                 setObjects(objects.filter((_, j) => j !== i));
               }}
             >
-              Take {nameOf(o.recordId)} off the exhibition
+              {t("admin.exhibitions.exhibition_screen.take_record_id_off_the_exhibition", {
+                recordId: nameOf(o.recordId),
+              })}
             </Button>
           </fieldset>
         ))}
         <CatalogPicker
           label={t("admin.exhibitions.exhibition_screen.find_an_object_in_the")}
           want="record"
-          verb="Add"
+          verb={t("admin.exhibitions.exhibition_screen.add")}
           onChoose={(hit) => {
             if (!isRecordId(hit.recordId) || objects.some((o) => o.recordId === hit.recordId))
               return;

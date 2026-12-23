@@ -54,11 +54,9 @@ export function Deeds() {
         <>
           {waiting.length === 0 ? null : (
             <Note tone="amber">
-              {waiting.length === 1
-                ? t("admin.accessions.deeds.1_accession_is_missing_a")
-                : `${String(waiting.length)} accessions are missing a signed deed.`}{" "}
-              Until one is on file, their items can be cataloged but are held back from the public
-              site.
+              {t("admin.accessions.deeds.n_accessions_are_missing_a_signed", {
+                count: waiting.length,
+              })}
             </Note>
           )}
           {sorted.length === 0 ? (
@@ -137,7 +135,10 @@ export function DeedScreen() {
     const refused = reply.error instanceof ApiError && reply.error.status === 403;
     return (
       <>
-        <TextLink href="/deeds">← Deeds of gift</TextLink>
+        <TextLink href="/deeds">
+          {"← "}
+          {t("admin.accessions.deeds.deeds_of_gift")}
+        </TextLink>
         <h1 className={frame.pageTitle}>
           {missing
             ? t("admin.accessions.deeds.no_such_accession")
@@ -147,7 +148,7 @@ export function DeedScreen() {
           {missing
             ? t("admin.accessions.deeds.there_is_no_such_accession")
             : refused
-              ? DONOR_ONLY
+              ? DONOR_ONLY()
               : problemText(reply.error)}
         </Note>
       </>
@@ -161,13 +162,20 @@ export function DeedScreen() {
     <>
       <div className={styles.header}>
         <div>
-          <TextLink href="/deeds">← Deeds of gift</TextLink>
-          <h1 className={frame.pageTitle}>Deed of gift for {accession.number.value}</h1>
+          <TextLink href="/deeds">
+            {"← "}
+            {t("admin.accessions.deeds.deeds_of_gift")}
+          </TextLink>
+          <h1 className={frame.pageTitle}>
+            {t("admin.accessions.deeds.deed_of_gift_for_number", {
+              number: accession.number.value,
+            })}
+          </h1>
           <p className={styles.meta}>
             {accession.sourceAgent.label} · <DeedPill status={accession.deedStatus} />
             {accession.deedSignedOn === undefined
               ? ""
-              : ` · Signed on ${dayText(accession.deedSignedOn)}`}
+              : ` · ${t("admin.accessions.deeds.signed_on_deed_signed_on", { deedSignedOn: dayText(accession.deedSignedOn) })}`}
           </p>
         </div>
         <TextLink href={`/accessions/${accession.id}`}>
@@ -193,7 +201,9 @@ export function DeedScreen() {
           <p role="status">{t("admin.accessions.deeds.loading_the_history")}</p>
         ) : history.isError ? (
           <Note tone="amber">
-            The history couldn&apos;t be loaded. {problemText(history.error)}
+            {t("admin.accessions.deeds.the_history_couldn_t_be_loaded", {
+              problem: problemText(history.error),
+            })}
           </Note>
         ) : events.length === 0 ? (
           <>
@@ -204,11 +214,20 @@ export function DeedScreen() {
           <ol>
             {events.map((e) => (
               <li key={e.accessionVersion}>
-                {e.fromStatus === null
-                  ? `Logged as ${DEED_LABELS[e.toStatus] ?? e.toStatus}`
-                  : `${DEED_LABELS[e.fromStatus] ?? e.fromStatus} → ${DEED_LABELS[e.toStatus] ?? e.toStatus}`}
-                {e.signedOn === null ? "" : ` (signed on ${dayText(e.signedOn)})`}, by{" "}
-                {e.recordedByName}, {whenText(e.recordedAt)}
+                {t("admin.accessions.deeds.what_what2_by_recorded_by_name", {
+                  what:
+                    e.fromStatus === null
+                      ? t("admin.accessions.deeds.logged_as_to_status", {
+                          toStatus: DEED_LABELS[e.toStatus] ?? e.toStatus,
+                        })
+                      : `${DEED_LABELS[e.fromStatus] ?? e.fromStatus} → ${DEED_LABELS[e.toStatus] ?? e.toStatus}`,
+                  what2:
+                    e.signedOn === null
+                      ? ""
+                      : ` ${t("admin.accessions.deeds.signed_on_signed_on", { signedOn: dayText(e.signedOn) })}`,
+                  recordedByName: e.recordedByName,
+                  recordedAt: whenText(e.recordedAt),
+                })}
               </li>
             ))}
           </ol>

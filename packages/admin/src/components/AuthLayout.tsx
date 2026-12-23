@@ -28,7 +28,7 @@ export function AuthLayout(props: {
           <div className={styles.brand}>
             <span className={styles.wordmark}>
               <span className={styles.icon} aria-hidden="true" />
-              Oculus
+              {t("admin.components.auth_layout.oculus")}
             </span>
             <span className={styles.tagline}>{t("auth.tagline")}</span>
           </div>

@@ -23,19 +23,69 @@ import { useRecordTypes, useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
 
 const OPS = [
-  { id: "is", label: "is" },
-  { id: "is_not", label: "is not" },
-  { id: "contains", label: "contains" },
-  { id: "empty", label: "is empty" },
-  { id: "not_empty", label: "is not empty" },
-  { id: "from", label: "from (date)" },
-  { id: "to", label: "to (date)" },
+  {
+    id: "is",
+    get label() {
+      return t("admin.reports.reports.is");
+    },
+  },
+  {
+    id: "is_not",
+    get label() {
+      return t("admin.reports.reports.is_not");
+    },
+  },
+  {
+    id: "contains",
+    get label() {
+      return t("admin.reports.reports.contains");
+    },
+  },
+  {
+    id: "empty",
+    get label() {
+      return t("admin.reports.reports.is_empty");
+    },
+  },
+  {
+    id: "not_empty",
+    get label() {
+      return t("admin.reports.reports.is_not_empty");
+    },
+  },
+  {
+    id: "from",
+    get label() {
+      return t("admin.reports.reports.from_date");
+    },
+  },
+  {
+    id: "to",
+    get label() {
+      return t("admin.reports.reports.to_date");
+    },
+  },
 ] as const;
 const NO_VALUE = new Set(["empty", "not_empty"]);
 const BUILT_IN = [
-  { key: "title", label: "Title" },
-  { key: "state", label: "Status" },
-  { key: "updated", label: "Last changed" },
+  {
+    key: "title",
+    get label() {
+      return t("admin.reports.reports.title");
+    },
+  },
+  {
+    key: "state",
+    get label() {
+      return t("admin.reports.reports.status");
+    },
+  },
+  {
+    key: "updated",
+    get label() {
+      return t("admin.reports.reports.last_changed");
+    },
+  },
 ];
 
 interface Filter {
@@ -46,10 +96,30 @@ interface Filter {
 
 /** An events report's own columns (T-159b3): one row per collection management event. */
 const EVENT_COLUMNS = [
-  { key: "event_type", label: "Event" },
-  { key: "event_on", label: "Event day" },
-  { key: "event_by", label: "Event by" },
-  { key: "event_outcome", label: "Outcome" },
+  {
+    key: "event_type",
+    get label() {
+      return t("admin.reports.reports.event");
+    },
+  },
+  {
+    key: "event_on",
+    get label() {
+      return t("admin.reports.reports.event_day");
+    },
+  },
+  {
+    key: "event_by",
+    get label() {
+      return t("admin.reports.reports.event_by");
+    },
+  },
+  {
+    key: "event_outcome",
+    get label() {
+      return t("admin.reports.reports.outcome");
+    },
+  },
 ];
 
 /**
@@ -59,66 +129,316 @@ const EVENT_COLUMNS = [
  */
 const OTHER_SOURCES = {
   accessions: [
-    { key: "number", label: "Accession number" },
-    { key: "received_on", label: "Received" },
-    { key: "method", label: "Method" },
-    { key: "source_agent", label: "Source" },
-    { key: "materials", label: "Materials" },
-    { key: "deed_status", label: "Deed of gift" },
-    { key: "deed_signed_on", label: "Deed signed" },
-    { key: "records", label: "Records" },
-    { key: "restrictions", label: "Restrictions" },
-    { key: "note", label: "Note" },
+    {
+      key: "number",
+      get label() {
+        return t("admin.reports.reports.accession_number");
+      },
+    },
+    {
+      key: "received_on",
+      get label() {
+        return t("admin.reports.reports.received");
+      },
+    },
+    {
+      key: "method",
+      get label() {
+        return t("admin.reports.reports.method");
+      },
+    },
+    {
+      key: "source_agent",
+      get label() {
+        return t("admin.reports.reports.source");
+      },
+    },
+    {
+      key: "materials",
+      get label() {
+        return t("admin.reports.reports.materials");
+      },
+    },
+    {
+      key: "deed_status",
+      get label() {
+        return t("admin.reports.reports.deed_of_gift");
+      },
+    },
+    {
+      key: "deed_signed_on",
+      get label() {
+        return t("admin.reports.reports.deed_signed");
+      },
+    },
+    {
+      key: "records",
+      get label() {
+        return t("admin.reports.reports.records");
+      },
+    },
+    {
+      key: "restrictions",
+      get label() {
+        return t("admin.reports.reports.restrictions");
+      },
+    },
+    {
+      key: "note",
+      get label() {
+        return t("admin.reports.reports.note");
+      },
+    },
   ],
   donors: [
-    { key: "name", label: "Donor" },
-    { key: "accessions", label: "Accessions" },
-    { key: "last_received_on", label: "Last received" },
-    { key: "has_contact", label: "Contact details saved" },
+    {
+      key: "name",
+      get label() {
+        return t("admin.reports.reports.donor");
+      },
+    },
+    {
+      key: "accessions",
+      get label() {
+        return t("admin.reports.reports.accessions");
+      },
+    },
+    {
+      key: "last_received_on",
+      get label() {
+        return t("admin.reports.reports.last_received");
+      },
+    },
+    {
+      key: "has_contact",
+      get label() {
+        return t("admin.reports.reports.contact_details_saved");
+      },
+    },
   ],
   loans: [
-    { key: "number", label: "Loan number" },
-    { key: "direction", label: "Direction" },
-    { key: "agent", label: "Lender or borrower" },
-    { key: "begin_on", label: "Begins" },
-    { key: "end_on", label: "Due back" },
-    { key: "status", label: "Agreement" },
-    { key: "phase", label: "Where it stands" },
-    { key: "purpose", label: "Purpose" },
-    { key: "items", label: "Items" },
-    { key: "valuation", label: "Valuation" },
-    { key: "insurance", label: "Insurance" },
+    {
+      key: "number",
+      get label() {
+        return t("admin.reports.reports.loan_number");
+      },
+    },
+    {
+      key: "direction",
+      get label() {
+        return t("admin.reports.reports.direction");
+      },
+    },
+    {
+      key: "agent",
+      get label() {
+        return t("admin.reports.reports.lender_or_borrower");
+      },
+    },
+    {
+      key: "begin_on",
+      get label() {
+        return t("admin.reports.reports.begins");
+      },
+    },
+    {
+      key: "end_on",
+      get label() {
+        return t("admin.reports.reports.due_back");
+      },
+    },
+    {
+      key: "status",
+      get label() {
+        return t("admin.reports.reports.agreement");
+      },
+    },
+    {
+      key: "phase",
+      get label() {
+        return t("admin.reports.reports.where_it_stands");
+      },
+    },
+    {
+      key: "purpose",
+      get label() {
+        return t("admin.reports.reports.purpose");
+      },
+    },
+    {
+      key: "items",
+      get label() {
+        return t("admin.reports.reports.items");
+      },
+    },
+    {
+      key: "valuation",
+      get label() {
+        return t("admin.reports.reports.valuation");
+      },
+    },
+    {
+      key: "insurance",
+      get label() {
+        return t("admin.reports.reports.insurance");
+      },
+    },
   ],
   containers: [
-    { key: "name", label: "Container" },
-    { key: "container_type", label: "Kind" },
-    { key: "indicator", label: "Number" },
-    { key: "barcode", label: "Barcode" },
-    { key: "place", label: "Where" },
-    { key: "profile", label: "Profile" },
-    { key: "note", label: "Note" },
+    {
+      key: "name",
+      get label() {
+        return t("admin.reports.reports.container");
+      },
+    },
+    {
+      key: "container_type",
+      get label() {
+        return t("admin.reports.reports.kind");
+      },
+    },
+    {
+      key: "indicator",
+      get label() {
+        return t("admin.reports.reports.number");
+      },
+    },
+    {
+      key: "barcode",
+      get label() {
+        return t("admin.reports.reports.barcode");
+      },
+    },
+    {
+      key: "place",
+      get label() {
+        return t("admin.reports.reports.where");
+      },
+    },
+    {
+      key: "profile",
+      get label() {
+        return t("admin.reports.reports.profile");
+      },
+    },
+    {
+      key: "note",
+      get label() {
+        return t("admin.reports.reports.note");
+      },
+    },
   ],
   assessments: [
-    { key: "record", label: "Assessed" },
-    { key: "assessed_on", label: "Assessed on" },
-    { key: "assessed_by", label: "Assessed by" },
-    { key: "condition", label: "Condition" },
-    { key: "priority", label: "Priority" },
-    { key: "processing", label: "Processing" },
-    { key: "research_value", label: "Research value" },
-    { key: "linear_feet", label: "Linear feet" },
-    { key: "items", label: "Items" },
-    { key: "valuation", label: "Valuation" },
-    { key: "note", label: "Note" },
+    {
+      key: "record",
+      get label() {
+        return t("admin.reports.reports.assessed");
+      },
+    },
+    {
+      key: "assessed_on",
+      get label() {
+        return t("admin.reports.reports.assessed_on");
+      },
+    },
+    {
+      key: "assessed_by",
+      get label() {
+        return t("admin.reports.reports.assessed_by");
+      },
+    },
+    {
+      key: "condition",
+      get label() {
+        return t("admin.reports.reports.condition");
+      },
+    },
+    {
+      key: "priority",
+      get label() {
+        return t("admin.reports.reports.priority");
+      },
+    },
+    {
+      key: "processing",
+      get label() {
+        return t("admin.reports.reports.processing");
+      },
+    },
+    {
+      key: "research_value",
+      get label() {
+        return t("admin.reports.reports.research_value");
+      },
+    },
+    {
+      key: "linear_feet",
+      get label() {
+        return t("admin.reports.reports.linear_feet");
+      },
+    },
+    {
+      key: "items",
+      get label() {
+        return t("admin.reports.reports.items");
+      },
+    },
+    {
+      key: "valuation",
+      get label() {
+        return t("admin.reports.reports.valuation");
+      },
+    },
+    {
+      key: "note",
+      get label() {
+        return t("admin.reports.reports.note");
+      },
+    },
   ],
   members: [
-    { key: "name", label: "Member" },
-    { key: "level", label: "Level" },
-    { key: "dues", label: "Dues" },
-    { key: "status", label: "Status" },
-    { key: "joined_on", label: "Joined" },
-    { key: "renewed_on", label: "Renewed" },
-    { key: "expires_on", label: "Ends" },
+    {
+      key: "name",
+      get label() {
+        return t("admin.reports.reports.member");
+      },
+    },
+    {
+      key: "level",
+      get label() {
+        return t("admin.reports.reports.level");
+      },
+    },
+    {
+      key: "dues",
+      get label() {
+        return t("admin.reports.reports.dues");
+      },
+    },
+    {
+      key: "status",
+      get label() {
+        return t("admin.reports.reports.status");
+      },
+    },
+    {
+      key: "joined_on",
+      get label() {
+        return t("admin.reports.reports.joined");
+      },
+    },
+    {
+      key: "renewed_on",
+      get label() {
+        return t("admin.reports.reports.renewed");
+      },
+    },
+    {
+      key: "expires_on",
+      get label() {
+        return t("admin.reports.reports.ends");
+      },
+    },
   ],
 } as const;
 export const REPORT_OTHER_SOURCE_COLUMNS: Readonly<
@@ -319,8 +639,10 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
         organization
           ? t("admin.reports.reports.saved_for_organization")
           : shared
-            ? `Saved, and shared with ${props.siteName}'s staff.`
-            : "Saved for you only.",
+            ? t("admin.reports.reports.saved_and_shared_with_site_name", {
+                siteName: props.siteName,
+              })
+            : t("admin.reports.reports.saved_for_you_only"),
       );
       await queries.invalidateQueries({ queryKey: ["saved-reports", siteId] });
     });
@@ -342,8 +664,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
         <div>
           <h1 className={styles.pageTitle}>{t("admin.reports.reports.reports")}</h1>
           <p className={styles.lead}>
-            Lists of {props.siteName}'s records with the columns you choose, to read, download or
-            keep.
+            {t("admin.reports.reports.lists_of_site_name_s_records", { siteName: props.siteName })}
           </p>
         </div>
       </div>
@@ -370,7 +691,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                     load(r);
                   }}
                 >
-                  Open {r.name}
+                  {t("admin.reports.reports.open_name", { name: r.name })}
                 </Button>
                 <span className={styles.meta}>
                   {r.organization === true
@@ -391,7 +712,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                         void remove(r);
                       }}
                     >
-                      Delete {r.name}
+                      {t("admin.reports.reports.delete_name", { name: r.name })}
                     </Button>
                   </>
                 ) : null}
@@ -405,7 +726,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
         <h2 id="build-title" className={styles.sectionTitle}>
           {opened === undefined
             ? t("admin.reports.reports.build_a_report")
-            : `Report: ${opened.name}`}
+            : t("admin.reports.reports.report_opened", { opened: opened.name })}
         </h2>
         <Choice
           label={t("reports.source.label")}
@@ -484,7 +805,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                   key={i}
                   className={styles.parts}
                   role="group"
-                  aria-label={`Filter ${String(i + 1)}`}
+                  aria-label={t("admin.reports.reports.filter_value", { value: i + 1 })}
                 >
                   <Choice
                     label={t("admin.reports.reports.column")}
@@ -518,7 +839,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                       setFilters(filters.filter((_, j) => j !== i));
                     }}
                   >
-                    Remove filter {String(i + 1)}
+                    {t("admin.reports.reports.remove_filter_value", { value: i + 1 })}
                   </Button>
                 </div>
               ))}
@@ -537,15 +858,18 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
               <Choice
                 label={t("admin.reports.reports.sort_by")}
                 value={sortColumn}
-                options={[{ id: "", label: "No sorting" }, ...fieldOptions]}
+                options={[
+                  { id: "", label: t("admin.reports.reports.no_sorting") },
+                  ...fieldOptions,
+                ]}
                 onChange={setSortColumn}
               />
               <Choice
                 label={t("admin.reports.reports.order")}
                 value={direction}
                 options={[
-                  { id: "asc", label: "A to Z, oldest first" },
-                  { id: "desc", label: "Z to A, newest first" },
+                  { id: "asc", label: t("admin.reports.reports.a_to_z_oldest_first") },
+                  { id: "desc", label: t("admin.reports.reports.z_to_a_newest_first") },
                 ]}
                 onChange={(v) => {
                   setDirection(v === "desc" ? "desc" : "asc");
@@ -554,7 +878,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
               <Choice
                 label={t("admin.reports.reports.count_by")}
                 value={groupBy}
-                options={[{ id: "", label: "No counts" }, ...fieldOptions]}
+                options={[{ id: "", label: t("admin.reports.reports.no_counts") }, ...fieldOptions]}
                 onChange={setGroupBy}
               />
             </div>
@@ -594,7 +918,9 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                 />
                 {organization ? null : (
                   <Check
-                    label={`Share with ${props.siteName}'s staff`}
+                    label={t("admin.reports.reports.share_with_site_name_s_staff", {
+                      siteName: props.siteName,
+                    })}
                     isSelected={shared}
                     onChange={setShared}
                   />
@@ -646,9 +972,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
           <h2 id="result-title" className={styles.sectionTitle}>
             {other
               ? t("reports.rows", { count: result.total })
-              : result.total === 1
-                ? t("admin.reports.reports.1_record")
-                : `${String(result.total)} records`}
+              : t("admin.reports.reports.n_records", { total: result.total })}
           </h2>
           {other && (result.rowsCut || result.truncated) ? (
             <Note tone="amber">{t("reports.rows_cut")}</Note>

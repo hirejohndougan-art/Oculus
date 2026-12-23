@@ -22,16 +22,33 @@ import { Choice, TextInput } from "../records/controls";
 import { errorText } from "../storage/Storage";
 import { useRecordHeads } from "../storage/queries";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 export const EVENT_TYPE_LABELS: Readonly<Record<string, string>> = {
-  processed: "Processed",
-  rehoused: "Rehoused",
-  digitized: "Digitized",
-  conserved: "Conserved",
-  appraised: "Appraised",
-  restrictions_reviewed: "Restrictions reviewed",
-  cataloged: "Cataloged",
-  other: "Other (name it)",
+  get processed() {
+    return t("admin.events.record_events.processed");
+  },
+  get rehoused() {
+    return t("admin.events.record_events.rehoused");
+  },
+  get digitized() {
+    return t("admin.events.record_events.digitized");
+  },
+  get conserved() {
+    return t("admin.events.record_events.conserved");
+  },
+  get appraised() {
+    return t("admin.events.record_events.appraised");
+  },
+  get restrictions_reviewed() {
+    return t("admin.events.record_events.restrictions_reviewed");
+  },
+  get cataloged() {
+    return t("admin.events.record_events.cataloged");
+  },
+  get other() {
+    return t("admin.events.record_events.other_name_it");
+  },
 };
 
 /** The longest one-line value (core's MAX_EVENT_LINE). */
@@ -62,7 +79,7 @@ export const eventsKey = (recordId: string) => ["record-events", recordId] as co
 
 /** An event's name in words: the organization's own for "other". */
 export function eventName(event: Pick<CollectionEvent, "type" | "label">): string {
-  if (event.type === "other") return event.label ?? "Other";
+  if (event.type === "other") return event.label ?? t("admin.events.record_events.other");
   return EVENT_TYPE_LABELS[event.type] ?? event.type;
 }
 
@@ -197,7 +214,7 @@ function AddEvent(props: {
           <CatalogPicker
             label={t("admin.events.record_events.find_who_did_it_in")}
             want="agent"
-            verb="Choose"
+            verb={t("admin.events.record_events.choose")}
             onChoose={(hit) => {
               setAgentTitle(hit.title);
               set({ agentId: hit.recordId, by: "" });
@@ -206,7 +223,9 @@ function AddEvent(props: {
         </>
       ) : (
         <p>
-          Who did it: <strong>{agentTitle}</strong>{" "}
+          {tx("admin.events.record_events.who_did_it_name", {
+            name: <strong>{agentTitle}</strong>,
+          })}{" "}
           <Button
             variant="secondary"
             onPress={() => {
@@ -241,7 +260,7 @@ function AddEvent(props: {
           label={t("admin.events.record_events.puts_right_an_earlier_event")}
           value={form.corrects}
           options={[
-            { id: "", label: "No, a new event" },
+            { id: "", label: t("admin.events.record_events.no_a_new_event") },
             ...props.events.map((v) => ({
               id: v.event.id,
               label: `${eventName(v.event)}, ${v.event.on}`,
@@ -281,12 +300,19 @@ function Who(props: { readonly event: CollectionEvent }) {
   const id = props.event.agentId;
   if (id !== undefined) {
     const head = heads.get(id);
-    const title = head?.title ?? "A person or organization";
+    const title = head?.title ?? t("admin.events.record_events.a_person_or_organization");
     const siteId = head?.siteId ?? null;
     const href = siteId === null ? undefined : recordPath(siteId, id);
-    return <>by {href === undefined ? title : <TextLink href={href}>{title}</TextLink>}</>;
+    return (
+      <>
+        {t("admin.events.record_events.by")}{" "}
+        {href === undefined ? title : <TextLink href={href}>{title}</TextLink>}
+      </>
+    );
   }
-  return props.event.by === undefined ? null : <>by {props.event.by}</>;
+  return props.event.by === undefined ? null : (
+    <>{t("admin.events.record_events.by_by", { by: props.event.by })}</>
+  );
 }
 
 export function RecordEvents(props: {
@@ -333,20 +359,28 @@ export function RecordEvents(props: {
                 {corrected.has(e.id) ? (
                   <>
                     {" "}
-                    <span className={styles.meta}>(put right by a later event)</span>
+                    <span className={styles.meta}>
+                      {t("admin.events.record_events.put_right_by_a_later_event")}
+                    </span>
                   </>
                 ) : null}
                 {target === undefined ? null : (
                   <div className={styles.meta}>
-                    Puts right: {eventName(target)}, {target.on}
+                    {t("admin.events.record_events.puts_right_target_on", {
+                      target: eventName(target),
+                      on: target.on,
+                    })}
                   </div>
                 )}
                 {e.note === undefined ? null : <div>{e.note}</div>}
                 <div className={styles.meta}>
-                  Written down {v.recordedAt.slice(0, 10)}
-                  {props.userId !== undefined && v.recordedBy === props.userId
-                    ? t("admin.events.record_events.by_you")
-                    : ""}
+                  {t("admin.events.record_events.written_down_recorded_at_what", {
+                    recordedAt: v.recordedAt.slice(0, 10),
+                    what:
+                      props.userId !== undefined && v.recordedBy === props.userId
+                        ? t("admin.events.record_events.by_you")
+                        : "",
+                  })}
                 </div>
               </li>
             );

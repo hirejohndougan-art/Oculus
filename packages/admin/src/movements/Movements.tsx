@@ -78,38 +78,52 @@ const CONFIG = {
     route: "/intakes",
     list: "intakes",
     one: "intake",
-    title: "Intake",
-    lead: "Things that arrive before they are accessioned, or may never be: a deposit, an enquiry, a possible gift. Each gets an entry number and a receipt for the owner.",
-    statuses: [
-      ["open", "Open"],
-      ["returned", "Returned to the owner"],
-      ["kept", "Kept"],
-      ["closed", "Closed"],
-    ],
-    reasons: [
-      ["enquiry", "Enquiry"],
-      ["identification", "For identification"],
-      ["offered_as_gift", "Offered as a gift"],
-      ["offered_for_sale", "Offered for sale"],
-      ["deposit", "Deposit"],
-      ["loan_in", "Loan in"],
-      ["commission", "Commission"],
-      ["found_in_collection", "Found in the collection"],
-      ["unsolicited", "Unsolicited"],
-      ["other", "Other"],
-    ],
-    methods: [
-      ["in_person", "In person"],
-      ["post", "By post"],
-      ["courier", "By courier"],
-      ["collected", "Collected by staff"],
-      ["found", "Found"],
-      ["other", "Other"],
-    ],
+    get title() {
+      return t("admin.movements.movements.intake");
+    },
+    get lead() {
+      return t("admin.movements.movements.things_that_arrive_before_they_are");
+    },
+    get statuses(): readonly (readonly [string, string])[] {
+      return [
+        ["open", t("admin.movements.movements.open")],
+        ["returned", t("admin.movements.movements.returned_to_the_owner")],
+        ["kept", t("admin.movements.movements.kept")],
+        ["closed", t("admin.movements.movements.closed")],
+      ];
+    },
+    get reasons(): readonly (readonly [string, string])[] {
+      return [
+        ["enquiry", t("admin.movements.movements.enquiry")],
+        ["identification", t("admin.movements.movements.for_identification")],
+        ["offered_as_gift", t("admin.movements.movements.offered_as_a_gift")],
+        ["offered_for_sale", t("admin.movements.movements.offered_for_sale")],
+        ["deposit", t("admin.movements.movements.deposit")],
+        ["loan_in", t("admin.movements.movements.loan_in")],
+        ["commission", t("admin.movements.movements.commission")],
+        ["found_in_collection", t("admin.movements.movements.found_in_the_collection")],
+        ["unsolicited", t("admin.movements.movements.unsolicited")],
+        ["other", t("admin.movements.movements.other")],
+      ];
+    },
+    get methods(): readonly (readonly [string, string])[] {
+      return [
+        ["in_person", t("admin.movements.movements.in_person")],
+        ["post", t("admin.movements.movements.by_post")],
+        ["courier", t("admin.movements.movements.by_courier")],
+        ["collected", t("admin.movements.movements.collected_by_staff")],
+        ["found", t("admin.movements.movements.found")],
+        ["other", t("admin.movements.movements.other")],
+      ];
+    },
     first: "owner",
-    firstLabel: "Owner",
+    get firstLabel() {
+      return t("admin.movements.movements.owner");
+    },
     second: "depositor",
-    secondLabel: "Depositor, if not the owner",
+    get secondLabel() {
+      return t("admin.movements.movements.depositor_if_not_the_owner");
+    },
     newStatus: "open",
   },
   exit: {
@@ -117,37 +131,51 @@ const CONFIG = {
     route: "/exits",
     list: "exits",
     one: "exit",
-    title: "Object exit",
-    lead: "Anything that leaves for any reason: a deposit going back, a loan out, a transfer, a disposal, conservation off site. Each gets an exit number and a receipt for the recipient.",
-    statuses: [
-      ["planned", "Planned"],
-      ["done", "Done: it has left"],
-      ["returned", "Returned"],
-      ["cancelled", "Cancelled"],
-    ],
-    reasons: [
-      ["return_to_owner", "Return to the owner"],
-      ["transfer", "Transfer"],
-      ["disposal", "Disposal"],
-      ["sale", "Sale"],
-      // Made only by a NAGPRA repatriation request (T-171e).
-      ["repatriation", "Repatriation (NAGPRA)"],
-      ["conservation", "Conservation off site"],
-      ["photography", "Photography"],
-      ["research", "Research"],
-      ["other", "Other"],
-    ],
-    methods: [
-      ["in_person", "In person"],
-      ["post", "By post"],
-      ["courier", "By courier"],
-      ["collected", "Collected"],
-      ["other", "Other"],
-    ],
+    get title() {
+      return t("admin.movements.movements.object_exit");
+    },
+    get lead() {
+      return t("admin.movements.movements.anything_that_leaves_for_any_reason");
+    },
+    get statuses(): readonly (readonly [string, string])[] {
+      return [
+        ["planned", t("admin.movements.movements.planned")],
+        ["done", t("admin.movements.movements.done_it_has_left")],
+        ["returned", t("admin.movements.movements.returned")],
+        ["cancelled", t("admin.movements.movements.cancelled")],
+      ];
+    },
+    get reasons(): readonly (readonly [string, string])[] {
+      return [
+        ["return_to_owner", t("admin.movements.movements.return_to_the_owner")],
+        ["transfer", t("admin.movements.movements.transfer")],
+        ["disposal", t("admin.movements.movements.disposal")],
+        ["sale", t("admin.movements.movements.sale")],
+        // Made only by a NAGPRA repatriation request (T-171e).
+        ["repatriation", t("admin.movements.movements.repatriation_nagpra")],
+        ["conservation", t("admin.movements.movements.conservation_off_site")],
+        ["photography", t("admin.movements.movements.photography")],
+        ["research", t("admin.movements.movements.research")],
+        ["other", t("admin.movements.movements.other")],
+      ];
+    },
+    get methods(): readonly (readonly [string, string])[] {
+      return [
+        ["in_person", t("admin.movements.movements.in_person")],
+        ["post", t("admin.movements.movements.by_post")],
+        ["courier", t("admin.movements.movements.by_courier")],
+        ["collected", t("admin.movements.movements.collected")],
+        ["other", t("admin.movements.movements.other")],
+      ];
+    },
     first: "recipient",
-    firstLabel: "Recipient",
+    get firstLabel() {
+      return t("admin.movements.movements.recipient");
+    },
     second: "authorisedBy",
-    secondLabel: "Authorised by",
+    get secondLabel() {
+      return t("admin.movements.movements.authorised_by");
+    },
     newStatus: "planned",
   },
 } as const;
@@ -204,13 +232,15 @@ export function MovementList(props: { readonly kind: MovementKind }) {
       {list.error === null ? null : failure(list.error)}
       <div className={styles.actions}>
         <AriaLink className={`${ui.button} ${ui.primary}`} href={`${c.route}/new`}>
-          {`New ${c.title.toLowerCase()}`}
+          {t("admin.movements.movements.new_title", { title: c.title.toLowerCase() })}
         </AriaLink>
       </div>
       {/* What is due back (S-631), with its reminder. */}
       <ReturnsDueLazy kind={kind} />
       {list.data === undefined ? null : list.data.length === 0 ? (
-        <p className={styles.meta}>{`No ${c.list} yet.`}</p>
+        <p className={styles.meta}>
+          {t("admin.movements.movements.no_list_yet", { list: c.list })}
+        </p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={`${styles.table} ${styles.cardTable}`}>
@@ -282,7 +312,7 @@ function draftOf(kind: MovementKind, m: Movement | undefined, site: string): Dra
     status: m?.status ?? c.newStatus,
     day: (kind === "intake" ? m?.enteredOn : m?.plannedOn) ?? "",
     exitedOn: m?.exitedOn ?? "",
-    reason: m?.reason ?? c.reasons[0][0],
+    reason: m?.reason ?? c.reasons[0]?.[0] ?? "",
     method: m?.method ?? "",
     first: party(c.first),
     second: party(c.second),
@@ -582,14 +612,14 @@ function MovementForm(props: {
     />
   );
   const accessioned = stored?.movement.status === "accessioned";
-  const day = "A day such as 2026-12-08.";
+  const day = t("admin.movements.movements.a_day_such_as_2026_12");
   return (
     <>
       <Heading
         kind={kind}
         title={
           stored === undefined
-            ? `New ${c.title.toLowerCase()}`
+            ? t("admin.movements.movements.new_title", { title: c.title.toLowerCase() })
             : `${c.title} ${stored.movement.number}`
         }
       />
@@ -613,7 +643,12 @@ function MovementForm(props: {
             isRequired
           />
         ) : null}
-        {text("number", kind === "intake" ? "Entry number" : "Exit number")}
+        {text(
+          "number",
+          kind === "intake"
+            ? t("admin.movements.movements.entry_number")
+            : t("admin.movements.movements.exit_number"),
+        )}
         {accessioned ? (
           <p className={styles.meta}>{t("admin.movements.movements.accessioned_it_stays_so")}</p>
         ) : (
@@ -626,8 +661,14 @@ function MovementForm(props: {
             }}
           />
         )}
-        {text("day", kind === "intake" ? "Day it arrived" : "Day planned", day)}
-        {kind === "exit" ? text("exitedOn", "Day it left", day) : null}
+        {text(
+          "day",
+          kind === "intake"
+            ? t("admin.movements.movements.day_it_arrived")
+            : t("admin.movements.movements.day_planned"),
+          day,
+        )}
+        {kind === "exit" ? text("exitedOn", t("admin.movements.movements.day_it_left"), day) : null}
         <Choice
           label={t("admin.movements.movements.reason")}
           value={draft.reason}
@@ -645,7 +686,7 @@ function MovementForm(props: {
           label={t("admin.movements.movements.how")}
           value={draft.method}
           options={[
-            { id: "", label: "Not recorded" },
+            { id: "", label: t("admin.movements.movements.not_recorded") },
             ...c.methods.map(([k, v]) => ({ id: k, label: v })),
           ]}
           onChange={(method) => {
@@ -680,7 +721,9 @@ function MovementForm(props: {
             }}
           />
         ) : null}
-        {kind === "exit" ? text("authorisedOn", "Day it was authorised", day) : null}
+        {kind === "exit"
+          ? text("authorisedOn", t("admin.movements.movements.day_it_was_authorised"), day)
+          : null}
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>
             {kind === "intake"
@@ -690,7 +733,7 @@ function MovementForm(props: {
           {draft.objects.map((o, i) => (
             <div key={i} className={styles.actions}>
               <TextInput
-                label={`Object ${String(i + 1)}`}
+                label={t("admin.movements.movements.object_value", { value: i + 1 })}
                 value={o.description}
                 maxLength={200}
                 onChange={(v) => {
@@ -700,7 +743,7 @@ function MovementForm(props: {
                 }}
               />
               <TextInput
-                label={`Condition of object ${String(i + 1)}`}
+                label={t("admin.movements.movements.condition_of_object_value", { value: i + 1 })}
                 value={o.condition ?? ""}
                 maxLength={200}
                 onChange={(v) => {
@@ -738,7 +781,7 @@ function MovementForm(props: {
               <Button
                 variant="secondary"
                 isDisabled={draft.objects.length === 1}
-                aria-label={`Remove object ${String(i + 1)}`}
+                aria-label={t("admin.movements.movements.remove_object_value", { value: i + 1 })}
                 onPress={() => {
                   set({ objects: draft.objects.filter((_, j) => j !== i) });
                 }}
@@ -756,12 +799,28 @@ function MovementForm(props: {
             {t("admin.movements.movements.add_an_object")}
           </Button>
         </fieldset>
-        {text("returnBy", kind === "intake" ? "Agreed return day" : "Expected back by", day)}
+        {text(
+          "returnBy",
+          kind === "intake"
+            ? t("admin.movements.movements.agreed_return_day")
+            : t("admin.movements.movements.expected_back_by"),
+          day,
+        )}
         {kind === "intake"
-          ? text("receiptAcceptedOn", "Day the owner accepted the receipt", day)
+          ? text(
+              "receiptAcceptedOn",
+              t("admin.movements.movements.day_the_owner_accepted_the_receipt"),
+              day,
+            )
           : null}
-        {draft.status === "returned" ? text("returnedOn", "Day it came back", day) : null}
-        {text("notes", "Notes", "Required to close an intake or cancel an exit.")}
+        {draft.status === "returned"
+          ? text("returnedOn", t("admin.movements.movements.day_it_came_back"), day)
+          : null}
+        {text(
+          "notes",
+          t("admin.movements.movements.notes"),
+          t("admin.movements.movements.required_to_close_an_intake_or"),
+        )}
         <div className={styles.actions}>
           <Button
             type="submit"
@@ -769,7 +828,7 @@ function MovementForm(props: {
             isDisabled={save.isPending || draft.number.trim() === ""}
           >
             {stored === undefined
-              ? `Enter ${c.title.toLowerCase()}`
+              ? t("admin.movements.movements.enter_title", { title: c.title.toLowerCase() })
               : t("admin.movements.movements.save")}
           </Button>
           {stored === undefined ? null : (
@@ -877,20 +936,20 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
   const rows: [string, string][] =
     kind === "intake"
       ? [
-          ["Entry number", m.number],
-          ["Day received", dayText(m.enteredOn)],
-          ["Reason", label(c.reasons, m.reason)],
-          ["Owner", person("owner")],
-          ["Depositor", person("depositor")],
-          ["Agreed return day", dayText(m.returnBy)],
+          [t("admin.movements.movements.entry_number"), m.number],
+          [t("admin.movements.movements.day_received"), dayText(m.enteredOn)],
+          [t("admin.movements.movements.reason"), label(c.reasons, m.reason)],
+          [t("admin.movements.movements.owner"), person("owner")],
+          [t("admin.movements.movements.depositor"), person("depositor")],
+          [t("admin.movements.movements.agreed_return_day"), dayText(m.returnBy)],
         ]
       : [
-          ["Exit number", m.number],
-          ["Day it leaves", dayText(m.exitedOn ?? m.plannedOn)],
-          ["Reason", label(c.reasons, m.reason)],
-          ["Recipient", person("recipient")],
-          ["Authorised by", person("authorisedBy")],
-          ["Expected back by", dayText(m.returnBy)],
+          [t("admin.movements.movements.exit_number"), m.number],
+          [t("admin.movements.movements.day_it_leaves"), dayText(m.exitedOn ?? m.plannedOn)],
+          [t("admin.movements.movements.reason"), label(c.reasons, m.reason)],
+          [t("admin.movements.movements.recipient"), person("recipient")],
+          [t("admin.movements.movements.authorised_by"), person("authorisedBy")],
+          [t("admin.movements.movements.expected_back_by"), dayText(m.returnBy)],
         ];
   return (
     <>
@@ -952,7 +1011,9 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
             : t("admin.movements.movements.signed_by_the_recipient_date")}
         </p>
         <p className={print.signature}>
-          {`Signed for ${me.organizationName}: ______________________   Date: ____________`}
+          {t("admin.movements.movements.signed_for_organization_name_date", {
+            organizationName: me.organizationName,
+          })}
         </p>
       </div>
     </>

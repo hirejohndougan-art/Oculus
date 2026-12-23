@@ -29,11 +29,12 @@ import { t } from "../i18n";
 function decisionProblem(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "not_permitted") {
-      return "You don't have permission to approve or reject files here.";
+      return t("admin.records.file_hold_queue.you_don_t_have_permission_to");
     }
-    if (error.code === "not_pending") return "Someone has already decided this.";
+    if (error.code === "not_pending")
+      return t("admin.records.file_hold_queue.someone_has_already_decided_this");
     if (error.code === "not_found") {
-      return "This is no longer waiting: it was decided, or its file or record is gone.";
+      return t("admin.records.file_hold_queue.this_is_no_longer_waiting_it");
     }
   }
   return problemText(error);
@@ -48,14 +49,34 @@ function words(hold: WaitingFile): {
   const name = hold.file.name;
   return hold.change === "attach"
     ? {
-        what: `Add ${name} (${sizeText(hold.file.size)}, ${hold.file.mediaType})`,
-        approved: `Approved: ${name} on ${hold.recordTitle}. The public site shows it once it has been scanned.`,
-        rejected: `Rejected: ${name} was taken off ${hold.recordTitle}.`,
+        what: t("admin.records.file_hold_queue.add_name_file_media_type", {
+          name,
+          file: sizeText(hold.file.size),
+          mediaType: hold.file.mediaType,
+        }),
+        approved: t("admin.records.file_hold_queue.approved_name_on_record_title_the", {
+          name,
+          recordTitle: hold.recordTitle,
+        }),
+        rejected: t("admin.records.file_hold_queue.rejected_name_was_taken_off_record", {
+          name,
+          recordTitle: hold.recordTitle,
+        }),
       }
     : {
-        what: `Remove ${name} (${sizeText(hold.file.size)}, ${hold.file.mediaType})`,
-        approved: `Approved: ${name} was removed from ${hold.recordTitle}.`,
-        rejected: `Rejected: ${name} stays on ${hold.recordTitle}.`,
+        what: t("admin.records.file_hold_queue.remove_name_file_media_type", {
+          name,
+          file: sizeText(hold.file.size),
+          mediaType: hold.file.mediaType,
+        }),
+        approved: t("admin.records.file_hold_queue.approved_name_was_removed_from_record", {
+          name,
+          recordTitle: hold.recordTitle,
+        }),
+        rejected: t("admin.records.file_hold_queue.rejected_name_stays_on_record_title", {
+          name,
+          recordTitle: hold.recordTitle,
+        }),
       };
 }
 
@@ -103,7 +124,10 @@ function HoldRow(props: {
         )}
       </h3>
       <p className={styles.lead}>
-        {said.what}. Asked {whenText(hold.proposedAt)}. Open the record to look at the file.
+        {t("admin.records.file_hold_queue.what_asked_proposed_at_open_the", {
+          what: said.what,
+          proposedAt: whenText(hold.proposedAt),
+        })}
       </p>
       {hold.mayDecide ? (
         <div className={styles.actions}>
@@ -115,8 +139,8 @@ function HoldRow(props: {
             }}
           >
             {hold.change === "attach"
-              ? `Approve ${hold.file.name}`
-              : `Approve removing ${hold.file.name}`}
+              ? t("admin.records.file_hold_queue.approve_file", { file: hold.file.name })
+              : t("admin.records.file_hold_queue.approve_removing_file", { file: hold.file.name })}
           </Button>
           <Button
             variant="secondary"
@@ -126,7 +150,9 @@ function HoldRow(props: {
               else void decide("reject");
             }}
           >
-            {hold.change === "attach" ? `Reject ${hold.file.name}` : `Keep ${hold.file.name}`}
+            {hold.change === "attach"
+              ? t("admin.records.file_hold_queue.reject_file", { file: hold.file.name })
+              : t("admin.records.file_hold_queue.keep_file", { file: hold.file.name })}
           </Button>
         </div>
       ) : (
@@ -136,8 +162,8 @@ function HoldRow(props: {
       )}
       <ConfirmPanel
         isOpen={confirming}
-        title={`Reject ${hold.file.name}?`}
-        confirmLabel="Reject the file"
+        title={t("admin.records.file_hold_queue.reject_file_2", { file: hold.file.name })}
+        confirmLabel={t("admin.records.file_hold_queue.reject_the_file")}
         danger
         busy={busy}
         onCancel={() => {

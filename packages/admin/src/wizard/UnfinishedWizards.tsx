@@ -32,21 +32,25 @@ export function UnfinishedWizards(props: { readonly siteId: string; readonly sit
     <div>
       <div className={styles.header}>
         <div>
-          <TextLink href={`/sites/${siteId}`}>← Item records</TextLink>
+          <TextLink href={`/sites/${siteId}`}>
+            {"← "}
+            {t("admin.wizard.unfinished_wizards.item_records")}
+          </TextLink>
           <h1 className={styles.pageTitle}>{t("admin.wizard.unfinished_wizards.wizards")}</h1>
           <p className={styles.lead}>
-            Guided, one question at a time, for {props.siteName}. Every answer is saved as you go,
-            so you can stop and pick it up here later. Only you see your unfinished wizards.
+            {t("admin.wizard.unfinished_wizards.guided_one_question_at_a_time", {
+              siteName: props.siteName,
+            })}
           </p>
         </div>
       </div>
-      {WIZARDS.length === 0 ? null : (
+      {WIZARDS().length === 0 ? null : (
         <section className={styles.panel} aria-labelledby="wizards-start">
           <h2 id="wizards-start" className={styles.sectionTitle}>
             {t("admin.wizard.unfinished_wizards.start_one")}
           </h2>
           <ul>
-            {WIZARDS.map((w) => (
+            {WIZARDS().map((w) => (
               <li key={w.key}>
                 <TextLink href={w.path(siteId)}>{w.label}</TextLink>
               </li>
@@ -73,17 +77,28 @@ export function UnfinishedWizards(props: { readonly siteId: string; readonly sit
               return (
                 <li key={d.id}>
                   {w === undefined ? (
-                    <>{d.label} (a wizard no longer offered)</>
+                    <>
+                      {t("admin.wizard.unfinished_wizards.label_a_wizard_no_longer_offered", {
+                        label: d.label,
+                      })}
+                    </>
                   ) : (
                     <TextLink href={w.path(siteId, d.id)}>
                       {w.label}: {d.label}
                     </TextLink>
                   )}{" "}
-                  <span className={styles.meta}>saved {when(d.updatedAt)}</span>{" "}
+                  <span className={styles.meta}>
+                    {t("admin.wizard.unfinished_wizards.saved_updated_at", {
+                      updatedAt: when(d.updatedAt),
+                    })}
+                  </span>{" "}
                   <Button
                     variant="link"
                     isDisabled={busy}
-                    aria-label={`Delete the unfinished wizard ${d.label}`}
+                    aria-label={t(
+                      "admin.wizard.unfinished_wizards.delete_the_unfinished_wizard_label",
+                      { label: d.label },
+                    )}
                     onPress={() => {
                       setBusy(true);
                       setProblem(undefined);

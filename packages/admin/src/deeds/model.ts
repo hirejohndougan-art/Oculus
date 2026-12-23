@@ -6,6 +6,7 @@
  * offer the choices.
  */
 
+import { t } from "../i18n";
 export type BlockType =
   | "heading"
   | "text"
@@ -99,23 +100,57 @@ export interface StarterSummary {
 }
 
 export const BLOCK_LABELS: Readonly<Record<BlockType, string>> = {
-  heading: "Heading",
-  text: "Text",
-  shortAnswer: "Short answer",
-  longAnswer: "Long answer",
-  name: "Name",
-  email: "Email",
-  phone: "Phone",
-  address: "Address",
-  date: "Date",
-  singleChoice: "Choose one",
-  multipleChoice: "Choose any",
-  agreement: "Agreement checkbox",
-  itemList: "Item list",
-  file: "File or photo",
-  initials: "Initials",
-  signature: "Signature",
-  pageBreak: "Page break",
+  get heading() {
+    return t("admin.deeds.model.heading");
+  },
+  get text() {
+    return t("admin.deeds.model.text");
+  },
+  get shortAnswer() {
+    return t("admin.deeds.model.short_answer");
+  },
+  get longAnswer() {
+    return t("admin.deeds.model.long_answer");
+  },
+  get name() {
+    return t("admin.deeds.model.name");
+  },
+  get email() {
+    return t("admin.deeds.model.email");
+  },
+  get phone() {
+    return t("admin.deeds.model.phone");
+  },
+  get address() {
+    return t("admin.deeds.model.address");
+  },
+  get date() {
+    return t("admin.deeds.model.date");
+  },
+  get singleChoice() {
+    return t("admin.deeds.model.choose_one");
+  },
+  get multipleChoice() {
+    return t("admin.deeds.model.choose_any");
+  },
+  get agreement() {
+    return t("admin.deeds.model.agreement_checkbox");
+  },
+  get itemList() {
+    return t("admin.deeds.model.item_list");
+  },
+  get file() {
+    return t("admin.deeds.model.file_or_photo");
+  },
+  get initials() {
+    return t("admin.deeds.model.initials");
+  },
+  get signature() {
+    return t("admin.deeds.model.signature");
+  },
+  get pageBreak() {
+    return t("admin.deeds.model.page_break");
+  },
 };
 
 export const BLOCK_TYPES = Object.keys(BLOCK_LABELS) as BlockType[];
@@ -142,39 +177,174 @@ export const ANSWER_TYPES: ReadonlySet<BlockType> = new Set([
 ]);
 
 export const MERGE_FIELDS: readonly { readonly key: string; readonly label: string }[] = [
-  { key: "organization.name", label: "Organization's name" },
-  { key: "organization.address", label: "Organization's address" },
-  { key: "organization.email", label: "Organization's email" },
-  { key: "organization.phone", label: "Organization's phone" },
-  { key: "site.name", label: "Site's name" },
-  { key: "donor.name", label: "Donor's name" },
-  { key: "donor.address", label: "Donor's address" },
-  { key: "donor.email", label: "Donor's email" },
-  { key: "donor.phone", label: "Donor's phone" },
-  { key: "gift.date", label: "Date of the gift" },
-  { key: "gift.description", label: "Description of the gift" },
-  { key: "accession.number", label: "Accession number (staff-only sections)" },
-  { key: "representative.name", label: "Representative's name" },
-  { key: "representative.title", label: "Representative's title" },
-  { key: "today", label: "Today's date" },
+  {
+    key: "organization.name",
+    get label() {
+      return t("admin.deeds.model.organization_s_name");
+    },
+  },
+  {
+    key: "organization.address",
+    get label() {
+      return t("admin.deeds.model.organization_s_address");
+    },
+  },
+  {
+    key: "organization.email",
+    get label() {
+      return t("admin.deeds.model.organization_s_email");
+    },
+  },
+  {
+    key: "organization.phone",
+    get label() {
+      return t("admin.deeds.model.organization_s_phone");
+    },
+  },
+  {
+    key: "site.name",
+    get label() {
+      return t("admin.deeds.model.site_s_name");
+    },
+  },
+  {
+    key: "donor.name",
+    get label() {
+      return t("admin.deeds.model.donor_s_name");
+    },
+  },
+  {
+    key: "donor.address",
+    get label() {
+      return t("admin.deeds.model.donor_s_address");
+    },
+  },
+  {
+    key: "donor.email",
+    get label() {
+      return t("admin.deeds.model.donor_s_email");
+    },
+  },
+  {
+    key: "donor.phone",
+    get label() {
+      return t("admin.deeds.model.donor_s_phone");
+    },
+  },
+  {
+    key: "gift.date",
+    get label() {
+      return t("admin.deeds.model.date_of_the_gift");
+    },
+  },
+  {
+    key: "gift.description",
+    get label() {
+      return t("admin.deeds.model.description_of_the_gift");
+    },
+  },
+  {
+    key: "accession.number",
+    get label() {
+      return t("admin.deeds.model.accession_number_staff_only_sections");
+    },
+  },
+  {
+    key: "representative.name",
+    get label() {
+      return t("admin.deeds.model.representative_s_name");
+    },
+  },
+  {
+    key: "representative.title",
+    get label() {
+      return t("admin.deeds.model.representative_s_title");
+    },
+  },
+  {
+    key: "today",
+    get label() {
+      return t("admin.deeds.model.today_s_date");
+    },
+  },
 ];
 
 export const SIGNERS: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "donor", label: "Donor" },
-  { id: "secondDonor", label: "Second donor" },
-  { id: "executor", label: "Executor or administrator" },
-  { id: "officer", label: "Authorized officer" },
-  { id: "interviewer", label: "Interviewer" },
-  { id: "representative", label: "For the organization" },
+  {
+    id: "donor",
+    get label() {
+      return t("admin.deeds.model.donor");
+    },
+  },
+  {
+    id: "secondDonor",
+    get label() {
+      return t("admin.deeds.model.second_donor");
+    },
+  },
+  {
+    id: "executor",
+    get label() {
+      return t("admin.deeds.model.executor_or_administrator");
+    },
+  },
+  {
+    id: "officer",
+    get label() {
+      return t("admin.deeds.model.authorized_officer");
+    },
+  },
+  {
+    id: "interviewer",
+    get label() {
+      return t("admin.deeds.model.interviewer");
+    },
+  },
+  {
+    id: "representative",
+    get label() {
+      return t("admin.deeds.model.for_the_organization");
+    },
+  },
 ];
 
 export const ITEM_COLUMNS: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "description", label: "Description" },
-  { id: "format", label: "Format" },
-  { id: "quantity", label: "Quantity" },
-  { id: "date", label: "Date" },
-  { id: "condition", label: "Condition" },
-  { id: "notes", label: "Notes" },
+  {
+    id: "description",
+    get label() {
+      return t("admin.deeds.model.description");
+    },
+  },
+  {
+    id: "format",
+    get label() {
+      return t("admin.deeds.model.format");
+    },
+  },
+  {
+    id: "quantity",
+    get label() {
+      return t("admin.deeds.model.quantity");
+    },
+  },
+  {
+    id: "date",
+    get label() {
+      return t("admin.deeds.model.date");
+    },
+  },
+  {
+    id: "condition",
+    get label() {
+      return t("admin.deeds.model.condition");
+    },
+  },
+  {
+    id: "notes",
+    get label() {
+      return t("admin.deeds.model.notes");
+    },
+  },
 ];
 
 /** The accession fields an answer can fill, and the block types that may fill each. */
@@ -183,21 +353,81 @@ export const LINK_TARGETS: readonly {
   readonly label: string;
   readonly types: readonly BlockType[];
 }[] = [
-  { id: "donor.name", label: "Donor's name", types: ["name"] },
-  { id: "donor.address", label: "Donor's address", types: ["address"] },
-  { id: "donor.email", label: "Donor's email", types: ["email"] },
-  { id: "donor.phone", label: "Donor's phone", types: ["phone"] },
-  { id: "accession.materials", label: "What was given", types: ["itemList", "longAnswer"] },
-  { id: "accession.restriction", label: "Access restriction", types: ["singleChoice"] },
-  { id: "accession.closedUntil", label: "Closed until", types: ["date"] },
-  { id: "accession.rights", label: "Rights", types: ["singleChoice"] },
-  { id: "accession.disposal", label: "Items not kept", types: ["singleChoice", "longAnswer"] },
+  {
+    id: "donor.name",
+    get label() {
+      return t("admin.deeds.model.donor_s_name");
+    },
+    types: ["name"],
+  },
+  {
+    id: "donor.address",
+    get label() {
+      return t("admin.deeds.model.donor_s_address");
+    },
+    types: ["address"],
+  },
+  {
+    id: "donor.email",
+    get label() {
+      return t("admin.deeds.model.donor_s_email");
+    },
+    types: ["email"],
+  },
+  {
+    id: "donor.phone",
+    get label() {
+      return t("admin.deeds.model.donor_s_phone");
+    },
+    types: ["phone"],
+  },
+  {
+    id: "accession.materials",
+    get label() {
+      return t("admin.deeds.model.what_was_given");
+    },
+    types: ["itemList", "longAnswer"],
+  },
+  {
+    id: "accession.restriction",
+    get label() {
+      return t("admin.deeds.model.access_restriction");
+    },
+    types: ["singleChoice"],
+  },
+  {
+    id: "accession.closedUntil",
+    get label() {
+      return t("admin.deeds.model.closed_until");
+    },
+    types: ["date"],
+  },
+  {
+    id: "accession.rights",
+    get label() {
+      return t("admin.deeds.model.rights");
+    },
+    types: ["singleChoice"],
+  },
+  {
+    id: "accession.disposal",
+    get label() {
+      return t("admin.deeds.model.items_not_kept");
+    },
+    types: ["singleChoice", "longAnswer"],
+  },
 ];
 
 export const STATUS_LABELS: Readonly<Record<string, string>> = {
-  draft: "Draft",
-  approved: "Approved",
-  retired: "Retired",
+  get draft() {
+    return t("admin.deeds.model.draft");
+  },
+  get approved() {
+    return t("admin.deeds.model.approved");
+  },
+  get retired() {
+    return t("admin.deeds.model.retired");
+  },
 };
 
 /** A new ID like `block-3`, unused in `taken`. */
@@ -222,15 +452,22 @@ export function idsOf(template: DeedTemplate): Set<string> {
 export function newBlock(type: BlockType, id: string): DeedBlock {
   if (type === "pageBreak") return { id, type };
   if (TEXT_TYPES.has(type)) {
-    return { id, type, text: type === "heading" ? "New heading" : "New wording." };
+    return {
+      id,
+      type,
+      text:
+        type === "heading"
+          ? t("admin.deeds.model.new_heading")
+          : t("admin.deeds.model.new_wording"),
+    };
   }
   const base: DeedBlock = { id, type, label: BLOCK_LABELS[type] };
   if (CHOICE_TYPES.has(type)) {
     return {
       ...base,
       options: [
-        { id: "option-1", label: "First choice" },
-        { id: "option-2", label: "Second choice" },
+        { id: "option-1", label: t("admin.deeds.model.first_choice") },
+        { id: "option-2", label: t("admin.deeds.model.second_choice") },
       ],
     };
   }
@@ -261,8 +498,10 @@ export function problemPlace(path: readonly (string | number)[]): string {
   for (let i = 0; i < path.length; i += 1) {
     const step = path[i];
     const next = path[i + 1];
-    if (step === "sections" && typeof next === "number") parts.push(`Section ${String(next + 1)}`);
-    if (step === "blocks" && typeof next === "number") parts.push(`block ${String(next + 1)}`);
+    if (step === "sections" && typeof next === "number")
+      parts.push(t("admin.deeds.model.section_next", { next: next + 1 }));
+    if (step === "blocks" && typeof next === "number")
+      parts.push(t("admin.deeds.model.block_next", { next: next + 1 }));
   }
   return parts.join(", ");
 }

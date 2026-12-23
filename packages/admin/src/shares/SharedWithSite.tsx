@@ -34,17 +34,33 @@ function kindText(kind: string): string {
 }
 
 const ENDED: Readonly<Record<ShareMove, string>> = {
-  accept: "That offer isn't open any more: its home site may have withdrawn it.",
-  decline: "That offer isn't open any more: its home site may have withdrawn it.",
-  remove: "That item isn't shared with this site any more: its home site may have withdrawn it.",
-  withdraw: "That share had already ended.",
+  get accept() {
+    return t("admin.shares.shared_with_site.that_offer_isn_t_open_any");
+  },
+  get decline() {
+    return t("admin.shares.shared_with_site.that_offer_isn_t_open_any");
+  },
+  get remove() {
+    return t("admin.shares.shared_with_site.that_item_isn_t_shared_with");
+  },
+  get withdraw() {
+    return t("admin.shares.shared_with_site.that_share_had_already_ended");
+  },
 };
 
 const DONE: Readonly<Record<ShareMove, string>> = {
-  accept: "Accepted. The item is now listed under Shared with this site.",
-  decline: "Declined. The other site sees that you said no.",
-  remove: "Removed. This site no longer shows the item.",
-  withdraw: "Withdrawn.",
+  get accept() {
+    return t("admin.shares.shared_with_site.accepted_the_item_is_now_listed");
+  },
+  get decline() {
+    return t("admin.shares.shared_with_site.declined_the_other_site_sees_that");
+  },
+  get remove() {
+    return t("admin.shares.shared_with_site.removed_this_site_no_longer_shows");
+  },
+  get withdraw() {
+    return t("admin.shares.shared_with_site.withdrawn");
+  },
 };
 
 function itemPath(siteId: string, shareId: string): string | undefined {
@@ -174,7 +190,9 @@ export function SharedWithSite(props: {
   const loadFailed = (error: unknown, retry: () => void) => (
     <div className={styles.actions}>
       <Note tone="amber" alert>
-        The list couldn't be loaded. {problemText(error)}
+        {t("admin.shares.shared_with_site.the_list_couldn_t_be_loaded", {
+          problem: problemText(error),
+        })}
       </Note>
       <Button variant="secondary" onPress={retry}>
         {t("admin.shares.shared_with_site.load_the_list_again")}
@@ -191,8 +209,10 @@ export function SharedWithSite(props: {
     body = (
       <>
         <Note tone="blue">
-          To be offered items, give the other site this site's ID, {props.siteId}, and this
-          organization's ID, {props.organizationId}.
+          {t("admin.shares.shared_with_site.to_be_offered_items_give_the", {
+            siteId: props.siteId,
+            organizationId: props.organizationId,
+          })}
         </Note>
         <section className={styles.panel} aria-labelledby="offers-title">
           <h2 id="offers-title" className={styles.sectionTitle}>
@@ -207,7 +227,7 @@ export function SharedWithSite(props: {
               </p>
               <SharedTable
                 siteId={props.siteId}
-                caption="Offers waiting for an answer"
+                caption={t("admin.shares.shared_with_site.offers_waiting_for_an_answer")}
                 shares={waiting}
                 actions={(share) => (
                   <>
@@ -216,14 +236,16 @@ export function SharedWithSite(props: {
                       isDisabled={busy}
                       onPress={() => void move(share, "accept")}
                     >
-                      Accept {itemTitle(share)}
+                      {t("admin.shares.shared_with_site.accept_share", { share: itemTitle(share) })}
                     </Button>
                     <Button
                       variant="link"
                       isDisabled={busy}
                       onPress={() => void move(share, "decline")}
                     >
-                      Decline {itemTitle(share)}
+                      {t("admin.shares.shared_with_site.decline_share", {
+                        share: itemTitle(share),
+                      })}
                     </Button>
                   </>
                 )}
@@ -241,7 +263,7 @@ export function SharedWithSite(props: {
           ) : (
             <SharedTable
               siteId={props.siteId}
-              caption="Items shared with this site"
+              caption={t("admin.shares.shared_with_site.items_shared_with_this_site")}
               shares={accepted}
               actions={(share) => (
                 <Button
@@ -252,13 +274,16 @@ export function SharedWithSite(props: {
                   }}
                 >
                   {share.item === null
-                    ? `Remove the hidden item offered ${whenText(share.offeredAt)} (share ${share.id.slice(0, 8)})`
-                    : `Remove ${share.item.title}`}
+                    ? t("admin.shares.shared_with_site.remove_the_hidden_item_offered_offered", {
+                        offeredAt: whenText(share.offeredAt),
+                        id: share.id.slice(0, 8),
+                      })
+                    : t("admin.shares.shared_with_site.remove_title", { title: share.item.title })}
                 </Button>
               )}
             />
           )}
-          <ShowMore pages={acceptedPages} what="shared items" />
+          <ShowMore pages={acceptedPages} what={t("admin.shares.shared_with_site.shared_items")} />
         </section>
       </>
     );
@@ -281,10 +306,10 @@ export function SharedWithSite(props: {
         <>
           <SharedTable
             siteId={props.siteId}
-            caption="Items shared with this site"
+            caption={t("admin.shares.shared_with_site.items_shared_with_this_site")}
             shares={itemPages.rows}
           />
-          <ShowMore pages={itemPages} what="shared items" />
+          <ShowMore pages={itemPages} what={t("admin.shares.shared_with_site.shared_items")} />
         </>
       );
   }
@@ -296,8 +321,9 @@ export function SharedWithSite(props: {
           {t("admin.shares.shared_with_site.shared_with_this_site")}
         </h1>
         <p className={styles.lead}>
-          Items other sites have shared with {props.siteName}. They stay their home site's: you see
-          what its public pages show, read-only.
+          {t("admin.shares.shared_with_site.items_other_sites_have_shared_with", {
+            siteName: props.siteName,
+          })}
         </p>
       </div>
       <div ref={statusRef} tabIndex={-1} aria-live="polite" aria-atomic="true">
@@ -307,7 +333,7 @@ export function SharedWithSite(props: {
         key={removing?.id ?? "closed"}
         isOpen={removing !== undefined}
         title={t("admin.shares.shared_with_site.remove_this_item_from_the")}
-        confirmLabel="Remove"
+        confirmLabel={t("admin.shares.shared_with_site.remove")}
         danger
         busy={busy}
         onCancel={() => {
@@ -318,8 +344,9 @@ export function SharedWithSite(props: {
         }}
       >
         <p>
-          {removing === undefined ? "" : itemTitle(removing)} stops showing here. Its home site
-          keeps it; to show it again, they would offer it again.
+          {t("admin.shares.shared_with_site.what_stops_showing_here_its_home", {
+            what: removing === undefined ? "" : itemTitle(removing),
+          })}
         </p>
       </ConfirmPanel>
       <div aria-busy={offers.isFetching || items.isFetching}>{body}</div>
@@ -347,7 +374,9 @@ export function SharedItemScreen(props: { readonly siteId: string; readonly shar
           <Note tone="amber">{t("admin.shares.shared_with_site.there_is_no_such_shared")}</Note>
         ) : (
           <Note tone="amber" alert>
-            The item couldn't be loaded. {problemText(share.error)}
+            {t("admin.shares.shared_with_site.the_item_couldn_t_be_loaded", {
+              problem: problemText(share.error),
+            })}
           </Note>
         )}
         {back}
@@ -384,7 +413,10 @@ export function SharedItemScreen(props: { readonly siteId: string; readonly shar
       <div>
         <h1 className={styles.pageTitle}>{item.title}</h1>
         <p className={styles.lead}>
-          {kindText(item.kind)} shared by {homeText(item)}.
+          {t("admin.shares.shared_with_site.kind_shared_by_item", {
+            kind: kindText(item.kind),
+            item: homeText(item),
+          })}
         </p>
       </div>
       <Note tone="blue">{t("admin.shares.shared_with_site.read_only_this_is_what")}</Note>

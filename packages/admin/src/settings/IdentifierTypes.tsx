@@ -51,6 +51,7 @@ import {
 import { issuesOf } from "./templateForm";
 import styles from "./Settings.module.css";
 import { t as tr } from "../i18n";
+import { tx } from "../tx";
 
 interface TaggedType {
   readonly type: unknown;
@@ -86,13 +87,18 @@ export function IdentifierTypeList() {
       <div className={records.header}>
         <div>
           <h2 id="types-list" className={records.sectionTitle}>
-            ID number types of {me.organizationName}
+            {tr("admin.settings.identifier_types.id_number_types_of_organization_name", {
+              organizationName: me.organizationName,
+            })}
           </h2>
           <p className={records.meta}>
             {tr("admin.settings.identifier_types.the_kinds_of_number_records")}
           </p>
         </div>
-        <TextLink href="/settings/new-identifier-type">+ New ID number type</TextLink>
+        <TextLink href="/settings/new-identifier-type">
+          {"+ "}
+          {tr("admin.settings.identifier_types.new_id_number_type")}
+        </TextLink>
       </div>
       {list.data === undefined ? (
         list.error === null ? (
@@ -204,10 +210,14 @@ export function IdentifierTypeScreen(props: { readonly isNew?: boolean }) {
   if (!known || (list.data !== undefined && stored === undefined)) {
     return (
       <Note tone="amber">
-        There is no ID number type with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/identifier-types">
-          {tr("admin.settings.identifier_types.back_to_the_id_number")}
-        </TextLink>
+        {tx("admin.settings.identifier_types.there_is_no_id_number_type", {
+          organizationName: me.organizationName,
+          link: (
+            <TextLink href="/settings/identifier-types">
+              {tr("admin.settings.identifier_types.back_to_the_id_number")}
+            </TextLink>
+          ),
+        })}
       </Note>
     );
   }
@@ -390,7 +400,7 @@ function TypeForm(props: {
   const confirming = error instanceof ApiError && error.code === "confirmation_required";
   const keyProblem =
     stored === undefined && newKey !== "" && !isNewTypeKey(newKey.trim())
-      ? "Use 1 to 64 lower case letters, digits and underscores, starting with a letter."
+      ? tr("admin.settings.identifier_types.use_1_to_64_lower_case")
       : undefined;
   const keyOk = stored !== undefined ? TYPE_KEY.test(key) : isNewTypeKey(key);
 
@@ -435,7 +445,9 @@ function TypeForm(props: {
               ? tr("admin.settings.identifier_types.new_id_number_type")
               : draft.label || key}
           </h2>
-          {stored === undefined ? null : <p className={records.meta}>Key {key}</p>}
+          {stored === undefined ? null : (
+            <p className={records.meta}>{tr("admin.settings.identifier_types.key_key", { key })}</p>
+          )}
         </div>
         <div className={records.grid}>
           {stored === undefined ? (
@@ -593,7 +605,7 @@ function TypeForm(props: {
             <Note tone="green">
               {tr("admin.settings.identifier_types.saved")}
               {dropped.length > 0
-                ? ` ${String(dropped.length)} published ${dropped.length === 1 ? "record shows" : "records show"} as not available on public sites until ${dropped.length === 1 ? "its number is" : "their numbers are"} fixed.`
+                ? ` ${tr("admin.settings.identifier_types.n_published_records_show_as_not", { dropped: dropped.length, count: dropped.length })}`
                 : ""}
             </Note>
             <RecordLinks
@@ -605,8 +617,8 @@ function TypeForm(props: {
         <ConfirmPanel
           isOpen={blocker.state === "blocked"}
           title={tr("admin.settings.identifier_types.leave_without_saving")}
-          confirmLabel="Leave and discard my changes"
-          cancelLabel="Stay on this ID number type"
+          confirmLabel={tr("admin.settings.identifier_types.leave_and_discard_my_changes")}
+          cancelLabel={tr("admin.settings.identifier_types.stay_on_this_id_number_type")}
           danger
           onCancel={() => {
             blocker.reset?.();
@@ -621,7 +633,7 @@ function TypeForm(props: {
           key={asks}
           isOpen={asked !== undefined}
           title={tr("admin.settings.identifier_types.confirm_these_changes")}
-          confirmLabel="Save with these changes"
+          confirmLabel={tr("admin.settings.identifier_types.save_with_these_changes")}
           busy={save.isPending}
           danger={asked !== undefined && asked.dropped.length > 0}
           onConfirm={() => {
@@ -638,19 +650,13 @@ function TypeForm(props: {
             ))}
             {asked !== undefined && asked.publishedRecords > 0 ? (
               <li>
-                {/* Asked for any change to a public type, a new name included (its label shows too). */}
-                This change shows at once on {asked.publishedRecords} published{" "}
-                {asked.publishedRecords === 1
-                  ? tr("admin.settings.identifier_types.record")
-                  : tr("admin.settings.identifier_types.records")}{" "}
-                that{" "}
-                {asked.publishedRecords === 1
-                  ? tr("admin.settings.identifier_types.carries_a_number")
-                  : tr("admin.settings.identifier_types.carry_numbers")}{" "}
-                of this type.
-                {asked.counted === true
-                  ? tr("admin.settings.identifier_types.that_is_too_many_to")
-                  : null}
+                {tr("admin.settings.identifier_types.this_change_shows_at_once_on", {
+                  publishedRecords: asked.publishedRecords,
+                  what:
+                    (asked.counted === true
+                      ? tr("admin.settings.identifier_types.that_is_too_many_to")
+                      : null) ?? "",
+                })}
                 <RecordLinks
                   ids={asked.publishedIds ?? []}
                   label={tr("admin.settings.identifier_types.show_these_records")}
@@ -662,9 +668,9 @@ function TypeForm(props: {
                 {asked.listChanged === true
                   ? tr("admin.settings.identifier_types.the_list_of_published_records")
                   : ""}
-                {asked.dropped.length === 1
-                  ? tr("admin.settings.identifier_types.now_1_published_record_would")
-                  : `Now: ${String(asked.dropped.length)} published records would show as not available on public sites until their numbers are fixed.`}
+                {tr("admin.settings.identifier_types.now_n_published_records_would_show", {
+                  count: asked.dropped.length,
+                })}
                 <RecordLinks
                   ids={asked.dropped}
                   label={tr("admin.settings.identifier_types.show_the_records_this_takes")}

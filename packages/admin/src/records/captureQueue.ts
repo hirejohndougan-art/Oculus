@@ -22,6 +22,7 @@
  * half-way never makes the same record twice.
  */
 import { ApiError, api, problemText, uploadFile } from "../api";
+import { t } from "../i18n";
 
 /** How far in the future an entry may be dated (a clock set back) before it counts as wrong. */
 const FUTURE_SLACK_MS = 24 * 60 * 60 * 1000;
@@ -112,7 +113,7 @@ export class QueueFullError extends Error {
 /** The browser's storage doesn't work here (a private mode, site data blocked): send straight away. */
 export class StorageUnavailableError extends QueueFullError {
   constructor() {
-    super("This browser couldn't keep it.");
+    super(t("admin.records.capture_queue.this_browser_couldn_t_keep_it"));
     this.name = "StorageUnavailableError";
   }
 }
@@ -517,11 +518,12 @@ function refusalText(entry: QueueEntry, error: unknown): string {
       ? problemText(error)
       : error instanceof Error && error.message !== ""
         ? error.message
-        : "this browser couldn't send it.";
-  if (entry.kind === "draft") return `The server didn't take this draft: ${why}`;
+        : t("admin.records.capture_queue.this_browser_couldn_t_send_it");
+  if (entry.kind === "draft")
+    return t("admin.records.capture_queue.the_server_didn_t_take_this", { why });
   return entry.scan === undefined
-    ? `Its record couldn't be made: ${why}`
-    : `Its record was made, but the photo wasn't taken: ${why}`;
+    ? t("admin.records.capture_queue.its_record_couldn_t_be_made", { why })
+    : t("admin.records.capture_queue.its_record_was_made_but_the", { why });
 }
 
 /** Writes a change to an entry still kept, then stops the run if it was deleted or the session ended. */
@@ -573,7 +575,7 @@ async function sendPhoto(
     const key = photo.target.draftKey;
     const draft = (await store.all()).find((e) => e.key === key);
     if (draft?.kind !== "draft") {
-      throw new Refused("its new draft was deleted before it was sent.");
+      throw new Refused(t("admin.records.capture_queue.its_new_draft_was_deleted_before"));
     }
     if (draft.state !== "sent" || draft.recordId === undefined) {
       // Its draft is still queued (refused, or not yet sent): it waits with it.

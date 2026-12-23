@@ -224,7 +224,7 @@ describe("Backups", () => {
     await user.click(screen.getByRole("button", { name: "Work out its size now" }));
     expect(
       await screen.findByText(
-        /about 5\.0 GB \(1200 stored files\).*not enough, so it would be refused/,
+        /about 5\.0 GB \(1,200 stored files\).*not enough, so it would be refused/,
       ),
     ).toBeTruthy();
   });

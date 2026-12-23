@@ -64,8 +64,18 @@ interface ImportableEvent {
 }
 
 const STATES = [
-  { id: "draft", label: "Draft: not shown on the public site" },
-  { id: "published", label: "Published" },
+  {
+    id: "draft",
+    get label() {
+      return t("admin.sitedesign.news_events_tabs.draft_not_shown_on_the_public");
+    },
+  },
+  {
+    id: "published",
+    get label() {
+      return t("admin.sitedesign.news_events_tabs.published");
+    },
+  },
 ];
 
 /** Paragraphs separated by blank lines; a single line break joins (as the Pages tab's text). */
@@ -91,7 +101,7 @@ function DeleteButton(props: { readonly name: string; readonly onConfirm: () => 
   return asking ? (
     <>
       <Button variant="secondary" onPress={props.onConfirm}>
-        {`Delete ${props.name} for good`}
+        {t("admin.sitedesign.news_events_tabs.delete_props_for_good", { props: props.name })}
       </Button>
       <Button
         variant="secondary"
@@ -211,15 +221,19 @@ export function NewsTab(props: { readonly siteId: string }) {
             key={p.id}
             className={styles.pageRow}
             role="group"
-            aria-label={`Post: ${p.post.title}`}
+            aria-label={t("admin.sitedesign.news_events_tabs.post_title", { title: p.post.title })}
           >
             <span>
               <strong>{p.post.title}</strong>{" "}
               <span className={records.meta}>
-                {p.post.date} · /news/{p.post.slug} ·{" "}
-                {p.state === "published"
-                  ? t("admin.sitedesign.news_events_tabs.published")
-                  : t("admin.sitedesign.news_events_tabs.draft")}
+                {t("admin.sitedesign.news_events_tabs.date_news_slug_what", {
+                  date: p.post.date,
+                  slug: p.post.slug,
+                  what:
+                    p.state === "published"
+                      ? t("admin.sitedesign.news_events_tabs.published")
+                      : t("admin.sitedesign.news_events_tabs.draft"),
+                })}
               </span>
             </span>
             <div className={settings.row}>
@@ -411,7 +425,7 @@ export function EventsTab(props: { readonly siteId: string }) {
           });
     },
     onSuccess: async () => {
-      setSaved("Event saved.");
+      setSaved(t("admin.sitedesign.news_events_tabs.event_saved"));
       setEditing(undefined);
       await queries.invalidateQueries({ queryKey: key });
     },
@@ -431,7 +445,11 @@ export function EventsTab(props: { readonly siteId: string }) {
         body: { sourceSiteId: event.sourceSiteId, eventId: event.eventId },
       }),
     onSuccess: async (_reply, event) => {
-      setSaved(`${event.event.title} imported as a draft of this site's own.`);
+      setSaved(
+        t("admin.sitedesign.news_events_tabs.title_imported_as_a_draft_of", {
+          title: event.event.title,
+        }),
+      );
       await queries.invalidateQueries({ queryKey: key });
     },
   });
@@ -458,9 +476,9 @@ export function EventsTab(props: { readonly siteId: string }) {
         {t("admin.sitedesign.news_events_tabs.events")}
       </h2>
       <p className={records.meta}>
-        Events shown at this site&apos;s /events while they haven&apos;t ended, soonest first. Times
-        are in {Intl.DateTimeFormat().resolvedOptions().timeZone} here; the public site shows them
-        in your organization&apos;s time zone.
+        {t("admin.sitedesign.news_events_tabs.events_shown_at_this_site_s", {
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        })}
       </p>
       {list.data.events.length === 0 ? (
         <p className={records.meta}>{t("admin.sitedesign.news_events_tabs.no_events_yet")}</p>
@@ -471,7 +489,9 @@ export function EventsTab(props: { readonly siteId: string }) {
             key={e.id}
             className={styles.pageRow}
             role="group"
-            aria-label={`Event: ${e.event.title}`}
+            aria-label={t("admin.sitedesign.news_events_tabs.event_title", {
+              title: e.event.title,
+            })}
           >
             <span>
               <strong>{e.event.title}</strong>{" "}
@@ -482,7 +502,7 @@ export function EventsTab(props: { readonly siteId: string }) {
                   : t("admin.sitedesign.news_events_tabs.draft")}
                 {e.importedFrom === null
                   ? ""
-                  : ` · imported from ${e.importedFrom.site ?? "another site"}`}
+                  : ` · ${t("admin.sitedesign.news_events_tabs.imported_from_site", { site: e.importedFrom.site ?? t("admin.sitedesign.news_events_tabs.another_site") })}`}
               </span>
             </span>
             <div className={settings.row}>
@@ -667,7 +687,7 @@ export function EventsTab(props: { readonly siteId: string }) {
                   bring.mutate(e);
                 }}
               >
-                {`Import ${e.event.title}`}
+                {t("admin.sitedesign.news_events_tabs.import_title", { title: e.event.title })}
               </Button>
             </li>
           ))}

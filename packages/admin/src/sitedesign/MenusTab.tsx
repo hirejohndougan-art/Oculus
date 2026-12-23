@@ -63,13 +63,21 @@ import {
 } from "./menu-tree";
 
 const MENU_TITLES: Readonly<Record<MenuName, string>> = {
-  main: "Main menu",
-  footer: "Footer menu",
+  get main() {
+    return t("admin.sitedesign.menus_tab.main_menu");
+  },
+  get footer() {
+    return t("admin.sitedesign.menus_tab.footer_menu");
+  },
 };
 
 const MENU_HELP: Readonly<Record<MenuName, string>> = {
-  main: "Shown in the header of every public page, in this order.",
-  footer: "Shown in the footer of every public page, in this order.",
+  get main() {
+    return t("admin.sitedesign.menus_tab.shown_in_the_header_of_every");
+  },
+  get footer() {
+    return t("admin.sitedesign.menus_tab.shown_in_the_footer_of_every");
+  },
 };
 
 export function siteMenusKey(siteId: string) {
@@ -197,7 +205,10 @@ function MenusForm(props: {
           ) : null}
           <ol className={styles.menuList}>
             {rows[menu].map((row, index) => {
-              const name = row.label.trim() === "" ? `link ${String(index + 1)}` : row.label;
+              const name =
+                row.label.trim() === ""
+                  ? t("admin.sitedesign.menus_tab.link_index", { index: index + 1 })
+                  : row.label;
               const reasons = reasonsAt(save.error, ["menus", menu, index]);
               return (
                 <li
@@ -319,7 +330,9 @@ function MenusForm(props: {
               : t("admin.sitedesign.menus_tab.add_a_link_to_the_2")}
           </Button>
           {rows[menu].length >= MAX_MENU_ITEMS ? (
-            <p className={records.meta}>A menu holds at most {String(MAX_MENU_ITEMS)} links.</p>
+            <p className={records.meta}>
+              {t("admin.sitedesign.menus_tab.a_menu_holds_at_most_max", { MAX_MENU_ITEMS })}
+            </p>
           ) : null}
         </fieldset>
       ))}

@@ -6,20 +6,35 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
+import { t } from "../i18n";
 
 export const EXHIBITION_TYPES = ["permanent", "temporary", "travelling"] as const;
 export const EXHIBITION_STATUSES = ["planned", "installed", "closed", "cancelled"] as const;
 
 export const TYPE_LABELS: Readonly<Record<string, string>> = {
-  permanent: "Permanent",
-  temporary: "Temporary",
-  travelling: "Travelling",
+  get permanent() {
+    return t("admin.exhibitions.queries.permanent");
+  },
+  get temporary() {
+    return t("admin.exhibitions.queries.temporary");
+  },
+  get travelling() {
+    return t("admin.exhibitions.queries.travelling");
+  },
 };
 export const STATUS_LABELS: Readonly<Record<string, string>> = {
-  planned: "Planned",
-  installed: "Installed",
-  closed: "Closed",
-  cancelled: "Cancelled",
+  get planned() {
+    return t("admin.exhibitions.queries.planned");
+  },
+  get installed() {
+    return t("admin.exhibitions.queries.installed");
+  },
+  get closed() {
+    return t("admin.exhibitions.queries.closed");
+  },
+  get cancelled() {
+    return t("admin.exhibitions.queries.cancelled");
+  },
 };
 
 export interface ExhibitedObject {

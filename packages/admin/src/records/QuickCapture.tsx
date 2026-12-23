@@ -24,6 +24,7 @@ import type { FieldDefinition, FieldTemplate } from "./model";
 import { useRecord, useRecordTypes, useSiteAbilities, useTemplates } from "./queries";
 import styles from "./Records.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 /** The kinds a quick field may be: one line or a few of plain text. */
 const QUICK_KINDS = new Set(["text", "long_text", "date"]);
@@ -201,7 +202,9 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
             target,
             targetTitle,
             templateKey,
-            name: file.name.trim().slice(0, MAX_SCAN_TITLE) || "Untitled file",
+            name:
+              file.name.trim().slice(0, MAX_SCAN_TITLE) ||
+              t("admin.records.quick_capture.untitled_file"),
             mediaType: scanMediaType(file),
             file,
           });
@@ -217,9 +220,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
         kept++;
       }
       if (empty > 0) {
-        setProblem(
-          `${String(empty)} ${empty === 1 ? "file was" : "files were"} empty and not kept.`,
-        );
+        setProblem(t("admin.records.quick_capture.n_files_were_empty_and_not", { empty }));
       }
     } catch (error) {
       setProblem(
@@ -229,9 +230,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
       setBusy(false);
     }
     if (kept > 0) {
-      setNote(
-        `${String(kept)} ${kept === 1 ? "photo is" : "photos are"} kept on this phone until sent.`,
-      );
+      setNote(t("admin.records.quick_capture.n_photos_are_kept_on_this", { kept }));
       void queue.send();
     }
     return unkept;
@@ -269,9 +268,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
         setFound(undefined);
         setTitle("");
         setValues({});
-        setNote(
-          "The server can't be reached, so this draft is kept on this phone and sent when the signal is back. You can take its photos now.",
-        );
+        setNote(t("admin.records.quick_capture.the_server_can_t_be_reached"));
         return;
       }
       setQueuedDraft(undefined);
@@ -279,7 +276,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
       setFound(undefined);
       setTitle("");
       setValues({});
-      setNote("Saved as a draft. Take its photos below.");
+      setNote(t("admin.records.quick_capture.saved_as_a_draft_take_its"));
     });
 
   return (
@@ -288,8 +285,9 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
         <div>
           <h1 className={styles.pageTitle}>{t("admin.records.quick_capture.quick_capture")}</h1>
           <p className={styles.lead}>
-            Photos and a few details from the stacks, for {props.siteName}. Everything you add here
-            starts as a draft.
+            {t("admin.records.quick_capture.photos_and_a_few_details_from", {
+              siteName: props.siteName,
+            })}
           </p>
         </div>
       </div>
@@ -329,7 +327,9 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
                     setChosen(r.recordId);
                   }}
                 >
-                  {r.recordId === chosen ? `${r.title} (chosen)` : r.title}
+                  {r.recordId === chosen
+                    ? t("admin.records.quick_capture.title_chosen", { title: r.title })
+                    : r.title}
                 </Button>
               </li>
             ))}
@@ -346,7 +346,9 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
         {queuedDraft === undefined || chosen !== undefined ? null : (
           <div>
             <p>
-              <strong>{queuedDraft.title}</strong> (a new draft, kept on this phone until sent)
+              {tx("admin.records.quick_capture.name_a_new_draft_kept_on", {
+                name: <strong>{queuedDraft.title}</strong>,
+              })}
             </p>
             {queuedDraft.templateKey === undefined ? (
               <Note tone="amber">

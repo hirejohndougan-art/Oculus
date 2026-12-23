@@ -75,50 +75,78 @@ export function copyrightRoute(source: string): "transfer" | "keep" | undefined 
 export const DEED_FORM_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "start",
-    question: "Which form do you want to start from?",
-    why: "A starter has wording the attorney approved; a copy of one of your own keeps what you already settled. Either way it starts as a draft.",
+    get question() {
+      return t("admin.wizard.add_deed_form.which_form_do_you_want_to");
+    },
+    get why() {
+      return t("admin.wizard.add_deed_form.a_starter_has_wording_the_attorney");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "copyright",
-    question: "Who keeps the copyright?",
-    why: "The donor can give you the copyright with the gift, or keep it and give you a license to copy, publish and share. The two starters have attorney-approved wording for each.",
+    get question() {
+      return t("admin.wizard.add_deed_form.who_keeps_the_copyright");
+    },
+    get why() {
+      return t("admin.wizard.add_deed_form.the_donor_can_give_you_the");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "name",
-    question: "What should the form be called?",
-    why: "Staff see this name when they choose a form for a gift.",
+    get question() {
+      return t("admin.wizard.add_deed_form.what_should_the_form_be_called");
+    },
+    get why() {
+      return t("admin.wizard.add_deed_form.staff_see_this_name_when_they");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "organization",
-    question: "Whose name goes on it?",
-    why: "The form says who the donor is giving to. The name comes from your organization's settings, so change it there, not in the form.",
+    get question() {
+      return t("admin.wizard.add_deed_form.whose_name_goes_on_it");
+    },
+    get why() {
+      return t("admin.wizard.add_deed_form.the_form_says_who_the_donor");
+    },
     required: false,
     allowNotSure: false,
   },
   {
     key: "restrictions",
-    question: "Can the donor ask for restrictions?",
-    why: "Some donors want papers closed for a time. Leave the question out if your organization accepts only open gifts.",
+    get question() {
+      return t("admin.wizard.add_deed_form.can_the_donor_ask_for_restrictions");
+    },
+    get why() {
+      return t("admin.wizard.add_deed_form.some_donors_want_papers_closed_for");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "disposal",
-    question: "Does the donor say what happens to items you don't keep?",
-    why: "Return them, offer them elsewhere, or dispose of them. It saves a conversation later.",
+    get question() {
+      return t("admin.wizard.add_deed_form.does_the_donor_say_what_happens");
+    },
+    get why() {
+      return t("admin.wizard.add_deed_form.return_them_offer_them_elsewhere_or");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "preview",
-    question: "Does it look right?",
-    why: "This is the form as it will be saved, on a donor's phone and as the printed page. It is saved as a draft, and the person allowed to approve deed wording approves it on its page.",
+    get question() {
+      return t("admin.wizard.add_deed_form.does_it_look_right");
+    },
+    get why() {
+      return t("admin.wizard.add_deed_form.this_is_the_form_as_it");
+    },
     required: false,
     allowNotSure: false,
   },
@@ -233,13 +261,33 @@ function Preview(props: { readonly answers: DeedFormAnswers; readonly organizati
 }
 
 const COPYRIGHT_CHOICES = [
-  { id: "transfer", label: "The donor gives us the copyright with the gift" },
-  { id: "keep", label: "The donor keeps it and gives us a license" },
+  {
+    id: "transfer",
+    get label() {
+      return t("admin.wizard.add_deed_form.the_donor_gives_us_the_copyright");
+    },
+  },
+  {
+    id: "keep",
+    get label() {
+      return t("admin.wizard.add_deed_form.the_donor_keeps_it_and_gives");
+    },
+  },
 ];
 
 const CHOICES = [
-  { id: "keep", label: "Yes, include it" },
-  { id: "leave out", label: "No, leave it out" },
+  {
+    id: "keep",
+    get label() {
+      return t("admin.wizard.add_deed_form.yes_include_it");
+    },
+  },
+  {
+    id: "leave out",
+    get label() {
+      return t("admin.wizard.add_deed_form.no_leave_it_out");
+    },
+  },
 ];
 
 export function AddDeedForm(props: { readonly siteId: string; readonly draftId?: string | null }) {
@@ -271,7 +319,10 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
     ...(starters.data ?? []).map((s) => ({ id: `starter:${s.key}`, label: s.title })),
     ...(own.data ?? [])
       .filter((x) => x.status !== "retired")
-      .map((x) => ({ id: `template:${x.id}`, label: `Your copy: ${x.title}` })),
+      .map((x) => ({
+        id: `template:${x.id}`,
+        label: t("admin.wizard.add_deed_form.your_copy_title", { title: x.title }),
+      })),
   ];
   const purposeOf = (source: string) =>
     starters.data?.find((s) => `starter:${s.key}` === source)?.purpose;
@@ -288,7 +339,9 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
       draftId={props.draftId ?? undefined}
       decode={decodeDeedForm}
       encode={(a) => ({ ...a })}
-      label={(a) => a.title.trim() || a.sourceLabel || "A new deed form"}
+      label={(a) =>
+        a.title.trim() || a.sourceLabel || t("admin.wizard.add_deed_form.a_new_deed_form")
+      }
       renderStep={(step, a, set) => {
         switch (step.key) {
           case "start":
@@ -376,11 +429,15 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
           case "organization":
             return organization;
           case "restrictions":
-            return a.restrictions === "leave out" ? "Left out" : "Included";
+            return a.restrictions === "leave out"
+              ? t("admin.wizard.add_deed_form.left_out")
+              : t("admin.wizard.add_deed_form.included");
           case "disposal":
-            return a.disposal === "leave out" ? "Left out" : "Included";
+            return a.disposal === "leave out"
+              ? t("admin.wizard.add_deed_form.left_out")
+              : t("admin.wizard.add_deed_form.included");
           default:
-            return "Saved as a draft; approved by the person who approves deed wording";
+            return t("admin.wizard.add_deed_form.saved_as_a_draft_approved_by");
         }
       }}
       fullForm={() => {
@@ -402,13 +459,15 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
           return {
             title: made.template.title,
             href,
-            madeWhat: `a draft copy. Your changes weren't saved (${problemText(error)}): make them on its page`,
+            madeWhat: t("admin.wizard.add_deed_form.a_draft_copy_your_changes_weren", {
+              problem: problemText(error),
+            }),
           };
         }
         return { title: shaped.title, href };
       }}
-      madeWhat="a draft deed of gift form, waiting for approval"
-      saveLabel="Save the form for approval"
+      madeWhat={t("admin.wizard.add_deed_form.a_draft_deed_of_gift_form")}
+      saveLabel={t("admin.wizard.add_deed_form.save_the_form_for_approval")}
     />
   );
 }

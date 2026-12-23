@@ -65,12 +65,48 @@ export const JOBS: readonly {
   readonly label: string;
   readonly role: string;
 }[] = Object.freeze([
-  { id: "catalog", label: "Catalog: describe items and people", role: "cataloger" },
-  { id: "scan", label: "Scan: attach photographs and scans", role: "scanner" },
-  { id: "review", label: "Review: check others' work and publish it", role: "reviewer" },
-  { id: "donors", label: "Work with donors: gifts, deeds and thank-yous", role: "donor_relations" },
-  { id: "manage", label: "Manage the site: its settings and its people", role: "site_manager" },
-  { id: "look", label: "Only look: see records, change nothing", role: "read_only" },
+  {
+    id: "catalog",
+    get label() {
+      return t("admin.wizard.add_team_member.catalog_describe_items_and_people");
+    },
+    role: "cataloger",
+  },
+  {
+    id: "scan",
+    get label() {
+      return t("admin.wizard.add_team_member.scan_attach_photographs_and_scans");
+    },
+    role: "scanner",
+  },
+  {
+    id: "review",
+    get label() {
+      return t("admin.wizard.add_team_member.review_check_others_work_and_publish");
+    },
+    role: "reviewer",
+  },
+  {
+    id: "donors",
+    get label() {
+      return t("admin.wizard.add_team_member.work_with_donors_gifts_deeds_and");
+    },
+    role: "donor_relations",
+  },
+  {
+    id: "manage",
+    get label() {
+      return t("admin.wizard.add_team_member.manage_the_site_its_settings_and");
+    },
+    role: "site_manager",
+  },
+  {
+    id: "look",
+    get label() {
+      return t("admin.wizard.add_team_member.only_look_see_records_change_nothing");
+    },
+    role: "read_only",
+  },
 ]);
 
 /** What a role doesn't allow, in the words that matter most, from the role's own permissions. */
@@ -95,29 +131,45 @@ export function roleSummary(role: RoleEntry): { can: string[]; cannot: string[] 
 export const MEMBER_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "who",
-    question: "Who is joining the team?",
-    why: "An invitation goes only to the address you type; its link is never shown here.",
+    get question() {
+      return t("admin.wizard.add_team_member.who_is_joining_the_team");
+    },
+    get why() {
+      return t("admin.wizard.add_team_member.an_invitation_goes_only_to_the");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "job",
-    question: "What will they do?",
-    why: "Each job is a role, and the role decides what they can see and change.",
+    get question() {
+      return t("admin.wizard.add_team_member.what_will_they_do");
+    },
+    get why() {
+      return t("admin.wizard.add_team_member.each_job_is_a_role_and");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "site",
-    question: "On which site?",
-    why: "A role works on one site, or on every site.",
+    get question() {
+      return t("admin.wizard.add_team_member.on_which_site");
+    },
+    get why() {
+      return t("admin.wizard.add_team_member.a_role_works_on_one_site");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "part",
-    question: "The whole catalog, or one part of it?",
-    why: "A role can be limited to one fonds, series or collection and everything filed in it. Skip this to give the whole catalog.",
+    get question() {
+      return t("admin.wizard.add_team_member.the_whole_catalog_or_one_part");
+    },
+    get why() {
+      return t("admin.wizard.add_team_member.a_role_can_be_limited_to");
+    },
     required: false,
     allowNotSure: true,
   },
@@ -150,17 +202,24 @@ export function memberAnswerText(
   sites: ReadonlyMap<string, string>,
 ): string {
   if (step.key === "who") {
-    if (a.mode === "email") return EMAIL.test(a.email.trim()) ? `Invite ${a.email.trim()}` : "";
+    if (a.mode === "email")
+      return EMAIL.test(a.email.trim())
+        ? t("admin.wizard.add_team_member.invite_email", { email: a.email.trim() })
+        : "";
     return a.userId === "" ? "" : a.userLabel || a.userId;
   }
   if (step.key === "job") return JOBS.find((j) => j.id === a.job)?.label ?? "";
   if (step.key === "part") {
     return a.reach === "part" && a.scopeId !== ""
-      ? `Only ${a.scopeLabel || a.scopeId}`
-      : "The whole catalog";
+      ? t("admin.wizard.add_team_member.only_scope_label", {
+          scopeLabel: a.scopeLabel || a.scopeId,
+        })
+      : t("admin.wizard.add_team_member.the_whole_catalog");
   }
   if (a.siteId === "") return "";
-  return a.siteId === "*" ? "Every site" : (sites.get(a.siteId) ?? "");
+  return a.siteId === "*"
+    ? t("admin.wizard.add_team_member.every_site")
+    : (sites.get(a.siteId) ?? "");
 }
 
 export function AddTeamMember(props: {
@@ -192,9 +251,11 @@ export function AddTeamMember(props: {
   const siteChoices: { id: string; label: string }[] = [
     ...(rights.manageAccounts ? [...names.keys()] : rights.manageSites).map((id) => ({
       id,
-      label: names.get(id) ?? "A site you manage",
+      label: names.get(id) ?? t("admin.wizard.add_team_member.a_site_you_manage"),
     })),
-    ...(rights.manageAccounts ? [{ id: "*", label: "Every site" }] : []),
+    ...(rights.manageAccounts
+      ? [{ id: "*", label: t("admin.wizard.add_team_member.every_site") }]
+      : []),
   ];
   const jobChoices = JOBS.filter((j) => {
     const role = roles.data?.find((r) => r.role === j.role);
@@ -221,13 +282,14 @@ export function AddTeamMember(props: {
           },
         });
         return {
-          title: `the invitation to ${sent.email}. They get the ${
-            ROLE_NAMES[job.role] ?? job.role
-          } role${
-            memberScope(a, notSure) === null
-              ? ""
-              : ` (limited to ${a.scopeLabel || "the part you chose"})`
-          } when they join`,
+          title: t("admin.wizard.add_team_member.the_invitation_to_email_they_get", {
+            email: sent.email,
+            role: ROLE_NAMES[job.role] ?? job.role,
+            what:
+              memberScope(a, notSure) === null
+                ? ""
+                : ` ${t("admin.wizard.add_team_member.limited_to_scope_label", { scopeLabel: a.scopeLabel || t("admin.wizard.add_team_member.the_part_you_chose") })}`,
+          }),
           href: "/people",
         };
       }
@@ -239,7 +301,10 @@ export function AddTeamMember(props: {
         },
       });
       return {
-        title: `${a.userLabel || "the person"} as ${ROLE_NAMES[job.role] ?? job.role}`,
+        title: t("admin.wizard.add_team_member.user_label_as_role", {
+          userLabel: a.userLabel || t("admin.wizard.add_team_member.the_person"),
+          role: ROLE_NAMES[job.role] ?? job.role,
+        }),
         href: `/people/${encodeURIComponent(a.userId)}`,
       };
     } catch (error) {
@@ -260,7 +325,7 @@ export function AddTeamMember(props: {
     <>
       {asking ? (
         <Reauth
-          what="Adding someone to the team"
+          what={t("admin.wizard.add_team_member.adding_someone_to_the_team")}
           onDone={() => {
             setAsking(false);
             setConfirmed(true);
@@ -286,7 +351,10 @@ export function AddTeamMember(props: {
         draftId={props.draftId ?? undefined}
         decode={decodeMember}
         encode={(a) => ({ ...a })}
-        label={(a) => (a.mode === "email" ? a.email.trim() : a.userLabel) || "A new team member"}
+        label={(a) =>
+          (a.mode === "email" ? a.email.trim() : a.userLabel) ||
+          t("admin.wizard.add_team_member.a_new_team_member")
+        }
         renderStep={(step, a, set) => {
           if (step.key === "who") {
             return (
@@ -299,9 +367,19 @@ export function AddTeamMember(props: {
                   }}
                   options={[
                     ...(rights.manageAccounts
-                      ? [{ id: "email", label: "Someone new: invite them by email" }]
+                      ? [
+                          {
+                            id: "email",
+                            label: t(
+                              "admin.wizard.add_team_member.someone_new_invite_them_by_email",
+                            ),
+                          },
+                        ]
                       : []),
-                    { id: "existing", label: "Someone already in the organization" },
+                    {
+                      id: "existing",
+                      label: t("admin.wizard.add_team_member.someone_already_in_the_organization"),
+                    },
                   ]}
                 />
                 {a.mode === "email" ? (
@@ -371,8 +449,11 @@ export function AddTeamMember(props: {
                     set({ ...a, reach: v === "part" ? "part" : "whole" });
                   }}
                   options={[
-                    { id: "whole", label: "The whole catalog" },
-                    { id: "part", label: "One part: a fonds, series or collection" },
+                    { id: "whole", label: t("admin.wizard.add_team_member.the_whole_catalog") },
+                    {
+                      id: "part",
+                      label: t("admin.wizard.add_team_member.one_part_a_fonds_series_or"),
+                    },
                   ]}
                 />
                 {a.reach === "part" ? (
@@ -385,7 +466,7 @@ export function AddTeamMember(props: {
                     <CatalogPicker
                       label={t("wizard.team.find_part")}
                       want="record"
-                      verb="Choose"
+                      verb={t("admin.wizard.add_team_member.choose")}
                       onChoose={(hit) => {
                         set({ ...a, scopeId: hit.recordId, scopeLabel: hit.title });
                       }}
@@ -412,7 +493,7 @@ export function AddTeamMember(props: {
         }}
         save={save}
         madeWhat=""
-        saveLabel="Send the invitation or give the role"
+        saveLabel={t("admin.wizard.add_team_member.send_the_invitation_or_give_the")}
       />
       <p>
         <TextLink href="/people">{t("wizard.team.back_to_people")}</TextLink>

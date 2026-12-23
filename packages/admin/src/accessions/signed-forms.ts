@@ -4,12 +4,19 @@
  * words under its question. Everything a donor typed is shown as text only.
  */
 
+import { t } from "../i18n";
 export type SubmissionState = "waiting_review" | "reviewed" | "rejected";
 
 export const STATE_LABELS: Readonly<Record<SubmissionState, string>> = {
-  waiting_review: "Waiting for review",
-  reviewed: "Reviewed",
-  rejected: "Rejected",
+  get waiting_review() {
+    return t("admin.accessions.signed_forms.waiting_for_review");
+  },
+  get reviewed() {
+    return t("admin.accessions.signed_forms.reviewed");
+  },
+  get rejected() {
+    return t("admin.accessions.signed_forms.rejected");
+  },
 };
 
 export interface SubmissionSummary {
@@ -100,7 +107,9 @@ export function answerText(block: FormBlock, value: unknown): string {
   if (value === undefined || value === null) return "";
   switch (block.type) {
     case "agreement":
-      return value === true ? "Agreed" : "Not agreed";
+      return value === true
+        ? t("admin.accessions.signed_forms.agreed")
+        : t("admin.accessions.signed_forms.not_agreed");
     case "singleChoice":
       return optionLabel(block, value);
     case "multipleChoice":
@@ -121,9 +130,7 @@ export function answerText(block: FormBlock, value: unknown): string {
     }
     case "file":
       return Array.isArray(value)
-        ? value.length === 1
-          ? "1 file"
-          : `${String(value.length)} files`
+        ? t("admin.accessions.signed_forms.n_files", { count: value.length })
         : "";
     case "signature":
     case "initials": {
@@ -131,7 +138,7 @@ export function answerText(block: FormBlock, value: unknown): string {
       if (typeof value !== "object") return "";
       const v = value as { kind?: unknown; name?: unknown };
       if (v.kind === "typed") return `/s/ ${textOf(v.name)} (typed)`;
-      if (v.kind === "drawn") return "Drawn signature (in the PDF)";
+      if (v.kind === "drawn") return t("admin.accessions.signed_forms.drawn_signature_in_the_pdf");
       return "";
     }
     default:
@@ -162,19 +169,19 @@ export function answeredSections(
 export function filingProblem(code: string): string {
   switch (code) {
     case "files_unavailable":
-      return "This server doesn't keep files, so the signed PDF wasn't filed on the accession. Download it and keep it with the accession's papers.";
+      return t("admin.accessions.signed_forms.this_server_doesn_t_keep_files");
     case "quota_exceeded":
-      return "The organization's file space is full, so the signed PDF wasn't filed. Free some space and file it again.";
+      return t("admin.accessions.signed_forms.the_organization_s_file_space_is");
     case "disk_full":
-      return "The server's disk is too full to keep the signed PDF. Ask whoever runs the server, then file it again.";
+      return t("admin.accessions.signed_forms.the_server_s_disk_is_too");
     case "too_large_to_scan":
     case "file_too_large":
-      return "The signed PDF is larger than the server takes, so it wasn't filed. Download it and keep it with the accession's papers.";
+      return t("admin.accessions.signed_forms.the_signed_pdf_is_larger_than");
     case "too_many_files":
-      return "The accession already has as many files as it can keep, so the signed PDF wasn't filed.";
+      return t("admin.accessions.signed_forms.the_accession_already_has_as_many");
     case "digest_mismatch":
-      return "This form no longer matches what was signed, so no copy of it was filed.";
+      return t("admin.accessions.signed_forms.this_form_no_longer_matches_what");
     default:
-      return "The signed PDF wasn't filed on the accession. Try filing it again.";
+      return t("admin.accessions.signed_forms.the_signed_pdf_wasn_t_filed");
   }
 }

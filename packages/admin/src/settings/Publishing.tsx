@@ -59,7 +59,7 @@ export function PublishingSettings() {
       queries.setQueryData(APPROVAL_STEP_KEY, reply);
     },
   });
-  const reauth = useReauthenticated("To change the review step");
+  const reauth = useReauthenticated(t("admin.settings.publishing.to_change_the_review_step"));
   if (read.data === undefined) {
     return read.error === null ? (
       <p role="status">{t("admin.settings.publishing.loading")}</p>
@@ -74,13 +74,21 @@ export function PublishingSettings() {
       <h2 id="review-step" className={records.sectionTitle}>
         {t("admin.settings.publishing.review_before_publishing")}
       </h2>
-      <p className={records.meta}>For {me.organizationName} only.</p>
+      <p className={records.meta}>
+        {t("admin.settings.publishing.for_organization_name_only", {
+          organizationName: me.organizationName,
+        })}
+      </p>
       {required ? (
         <Note tone="green">{t("admin.settings.publishing.the_review_step_is_on")}</Note>
       ) : (
         <Note tone="blue">{t("admin.settings.publishing.the_review_step_is_off")}</Note>
       )}
-      {day === undefined ? null : <p className={records.meta}>Last changed on {day}.</p>}
+      {day === undefined ? null : (
+        <p className={records.meta}>
+          {t("admin.settings.publishing.last_changed_on_day", { day })}
+        </p>
+      )}
       <div aria-live="polite">
         {changedTo === undefined ? null : (
           <Note tone="green">
@@ -112,7 +120,11 @@ export function PublishingSettings() {
             ? t("admin.settings.publishing.turn_the_review_step_on_2")
             : t("admin.settings.publishing.turn_the_review_step_off_2")
         }
-        confirmLabel={target === true ? "Turn it on" : "Turn it off"}
+        confirmLabel={
+          target === true
+            ? t("admin.settings.publishing.turn_it_on")
+            : t("admin.settings.publishing.turn_it_off")
+        }
         busy={change.isPending}
         onCancel={() => {
           setTarget(undefined);

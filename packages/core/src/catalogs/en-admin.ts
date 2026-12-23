@@ -68,6 +68,40 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.accession_form.leave_without_saving": "Leave without saving?",
   "admin.accessions.accession_form.you_have_changes_to_this":
     "You have changes to this accession that are not saved.",
+  "admin.accessions.accession_form.a_day_written_yyyy_mm_dd":
+    "A day written YYYY-MM-DD, such as 2026-11-30.",
+  "admin.accessions.accession_form.not_saved_your_role_doesn_t":
+    "Not saved: your role doesn't include changing accessions (Donor relations does).",
+  "admin.accessions.accession_form.not_saved_this_accession_can_t":
+    "Not saved: this accession can't be found any more.",
+  "admin.accessions.accession_form.not_saved_something_it_names_was":
+    "Not saved: something it names was changed or removed meanwhile. Check the donor and records and try again.",
+  "admin.accessions.accession_form.not_saved_problem": "Not saved. {problem}",
+  "admin.accessions.accession_form.accessions": "Accessions",
+  "admin.accessions.accession_form.the_accession_is_logged": "The accession is logged.",
+  "admin.accessions.accession_form.saved": "Saved.",
+  "admin.accessions.accession_form.it_couldn_t_be_reloaded_problem":
+    "It couldn't be reloaded. {problem}",
+  "admin.accessions.accession_form.showing_the_latest_saved_version_your":
+    "Showing the latest saved version. Your changes were discarded.",
+  "admin.accessions.accession_form.log_an_accession": "Log an accession",
+  "admin.accessions.accession_form.accession_number": "Accession {number}",
+  "admin.accessions.accession_form.source_agent_version_version":
+    "{sourceAgent} · Version {version}",
+  "admin.accessions.accession_form.choose_one_or_fill_in_below": "Choose one, or fill in below",
+  "admin.accessions.accession_form.choose": "Choose",
+  "admin.accessions.accession_form.none": "None",
+  "admin.accessions.accession_form.closed_until_a_date": "Closed until a date",
+  "admin.accessions.accession_form.staff_and_researchers_only": "Staff and researchers only",
+  "admin.accessions.accession_form.nothing_from_this_accession_will_be":
+    "Nothing from this accession will be published before then. {DAY_HELP}",
+  "admin.accessions.accession_form.if_known_day_help": "If known. {DAY_HELP}",
+  "admin.accessions.accession_form.record_n_id": "Record {n} ID",
+  "admin.accessions.accession_form.record_n_name": "Record {n} name",
+  "admin.accessions.accession_form.remove_record_n": "Remove record {n}",
+  "admin.accessions.accession_form.add": "Add",
+  "admin.accessions.accession_form.leave_and_discard_my_changes": "Leave and discard my changes",
+  "admin.accessions.accession_form.stay_on_this_accession": "Stay on this accession",
   "admin.accessions.accession_list.show_more_accessions": "Show more accessions",
   "admin.accessions.accession_list.accessions": "Accessions",
   "admin.accessions.accession_list.log_new_arrivals_here_first":
@@ -90,13 +124,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.accession_list.donor_or_source": "Donor or source",
   "admin.accessions.accession_list.received": "Received",
   "admin.accessions.accession_list.materials": "Materials",
+  "admin.accessions.accession_list.only_people_with_the_donor_relations":
+    "Only people with the Donor relations role can see accessions and donors.",
+  "admin.accessions.accession_list.any": "Any",
+  "admin.accessions.accession_list.rows_number_of_the_loaded_number":
+    "{rows, number} of the {loaded, number} accessions loaded match.",
   "admin.accessions.catalog_picker.search": "Search",
   "admin.accessions.deeds.deeds_of_gift": "Deeds of gift",
   "admin.accessions.deeds.the_legal_record_that_a":
     "The legal record that a donor gave the materials. Attach the signed copy to the accession when it comes back.",
   "admin.accessions.deeds.log_an_accession": "Log an accession",
   "admin.accessions.deeds.loading": "Loading…",
-  "admin.accessions.deeds.1_accession_is_missing_a": "1 accession is missing a signed deed.",
   "admin.accessions.deeds.no_accessions_yet": "No accessions yet.",
   "admin.accessions.deeds.deeds_those_still_waiting_first": "Deeds, those still waiting first",
   "admin.accessions.deeds.accession": "Accession",
@@ -114,6 +152,16 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.deeds.history_of_the_deed": "History of the deed",
   "admin.accessions.deeds.loading_the_history": "Loading the history…",
   "admin.accessions.deeds.no_changes_recorded": "No changes recorded.",
+  "admin.accessions.deeds.n_accessions_are_missing_a_signed":
+    "{count, plural, one {# accession is missing a signed deed.} other {# accessions are missing a signed deed.}} Until one is on file, their items can be cataloged but are held back from the public site.",
+  "admin.accessions.deeds.deed_of_gift_for_number": "Deed of gift for {number}",
+  "admin.accessions.deeds.signed_on_deed_signed_on": "Signed on {deedSignedOn}",
+  "admin.accessions.deeds.the_history_couldn_t_be_loaded":
+    "The history couldn't be loaded. {problem}",
+  "admin.accessions.deeds.logged_as_to_status": "Logged as {toStatus}",
+  "admin.accessions.deeds.signed_on_signed_on": "(signed on {signedOn})",
+  "admin.accessions.deeds.what_what2_by_recorded_by_name":
+    "{what}{what2}, by {recordedByName}, {recordedAt}",
   "admin.accessions.deed_scans.name": "Name",
   "admin.accessions.deed_scans.size": "Size",
   "admin.accessions.deed_scans.type": "Type",
@@ -139,6 +187,48 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.deed_scans.staff_only_never_shown_on":
     "Staff only: never shown on the public sites.",
   "admin.accessions.deed_scans.no_scan_of_the_deed": "No scan of the deed is kept.",
+  "admin.accessions.deed_scans.quarantined_can_t_be_downloaded": "Quarantined: can't be downloaded",
+  "admin.accessions.deed_scans.download_once_a_scan_succeeds": "Download once a scan succeeds",
+  "admin.accessions.deed_scans.download_once_the_scan_is_done": "Download once the scan is done",
+  "admin.accessions.deed_scans.it_couldn_t_be_uploaded_try": "It couldn't be uploaded. Try again.",
+  "admin.accessions.deed_scans.it_is_larger_than_this_server":
+    "It is larger than this server takes.",
+  "admin.accessions.deed_scans.it_is_larger_than_the_virus":
+    "It is larger than the virus scanner accepts.",
+  "admin.accessions.deed_scans.your_organization_has_used_all_its":
+    "Your organization has used all its space for files.",
+  "admin.accessions.deed_scans.the_server_is_running_out_of":
+    "The server is running out of disk space. Ask whoever runs Oculus.",
+  "admin.accessions.deed_scans.the_file_is_empty": "The file is empty.",
+  "admin.accessions.deed_scans.its_name_can_t_be_kept":
+    "Its name can't be kept: rename it and try again.",
+  "admin.accessions.deed_scans.this_accession_already_has_as_many":
+    "This accession already has as many files as it can keep.",
+  "admin.accessions.deed_scans.your_role_doesn_t_include_adding":
+    "Your role doesn't include adding files to accessions.",
+  "admin.accessions.deed_scans.this_server_isn_t_set_up": "This server isn't set up to keep files.",
+  "admin.accessions.deed_scans.download_name": "Download {name}",
+  "admin.accessions.deed_scans.view_name_opens_in_a_new": "View {name} (opens in a new tab)",
+  "admin.accessions.deed_scans.remove_name": "Remove {name}",
+  "admin.accessions.deed_scans.file_it_is_larger_than_this":
+    "{file}: it is larger than this server takes ({max}).",
+  "admin.accessions.deed_scans.file_the_file_is_empty": "{file}: the file is empty.",
+  "admin.accessions.deed_scans.uploading_file": "Uploading {file}…",
+  "admin.accessions.deed_scans.file_cancelled": "{file}: cancelled.",
+  "admin.accessions.deed_scans.added_added": "{added} added.",
+  "admin.accessions.deed_scans.not_added_problem": "Not added: {problem}",
+  "admin.accessions.deed_scans.removed_file": "Removed {file}.",
+  "admin.accessions.deed_scans.your_role_doesn_t_include_removing":
+    "Your role doesn't include removing files from accessions.",
+  "admin.accessions.deed_scans.file_wasn_t_removed_what": "{file} wasn't removed. {what}",
+  "admin.accessions.deed_scans.this_file": "this file",
+  "admin.accessions.deed_scans.remove_removing": "Remove {removing}?",
+  "admin.accessions.deed_scans.remove_the_file": "Remove the file",
+  "admin.accessions.deed_scans.the_files_couldn_t_be_loaded":
+    "The files couldn't be loaded. {problem}",
+  "admin.accessions.deed_scans.files_on_this_accession": "Files on this accession",
+  "admin.accessions.deed_scans.signed_on_signed_on": "Signed on {signedOn}.",
+  "admin.accessions.deed_scans.files_kept_with_the_accession": "Files kept with the accession",
   "admin.accessions.donor_links.donor_links": "Donor links",
   "admin.accessions.donor_links.send_one_donor_a_link":
     "Send one donor a link to fill in and sign a deed of gift online, or open it on a tablet for a donor who is here in person. Each link works once and expires.",
@@ -167,7 +257,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.donor_links.tablet_mode_after_the_donor":
     "Tablet mode: after the donor sends the form, the tablet shows a page asking for it back, with nothing of what they wrote.",
   "admin.accessions.donor_links.no_links_yet": "No links yet.",
-  "admin.accessions.donor_links.1_link": "1 link",
   "admin.accessions.donor_links.made": "Made",
   "admin.accessions.donor_links.form": "Form",
   "admin.accessions.donor_links.note": "Note",
@@ -177,6 +266,20 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.donor_links.its_accession": "Open its accession",
   "admin.accessions.donor_links.opened_on": "Opened {day}",
   "admin.accessions.donor_links.withdraw": "Withdraw",
+  "admin.accessions.donor_links.signed": "Signed",
+  "admin.accessions.donor_links.withdrawn": "Withdrawn",
+  "admin.accessions.donor_links.expired": "Expired",
+  "admin.accessions.donor_links.open": "Open",
+  "admin.accessions.donor_links.email_isn_t_set_up_for":
+    "Email isn't set up for Oculus, so the link can't be emailed. Copy it instead and send it yourself.",
+  "admin.accessions.donor_links.this_site_has_no_public_address":
+    "This site has no public address here yet, so the link can't be emailed. Copy it instead.",
+  "admin.accessions.donor_links.the_email_couldn_t_be_handed":
+    "The email couldn't be handed to the mail server, so the link was withdrawn. Try again in a moment.",
+  "admin.accessions.donor_links.this_link_was_already_signed_or":
+    "This link was already signed or withdrawn.",
+  "admin.accessions.donor_links.deed_of_gift_form_2": "deed of gift form]",
+  "admin.accessions.donor_links.n_links": "{count, plural, one {# link} other {# links}}",
   "admin.accessions.donor_nav.donor_relations": "Donor relations",
   "admin.accessions.donor_nav.accessions": "Accessions",
   "admin.accessions.donor_nav.intake": "Intake",
@@ -213,7 +316,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.donors.remove_these_contact_details": "Remove these contact details?",
   "admin.accessions.donors.oculus_forgets_them_the_donor":
     "Oculus forgets them. The donor and their accessions stay.",
-  "admin.accessions.generate_deed.1_character": "1 character",
+  "admin.accessions.donors.contact_details_are_visible_to_staff":
+    "Contact details are visible to staff with the Donor relations role only.",
+  "admin.accessions.donors.someone_else_changed_these_contact_details":
+    "Someone else changed these contact details since you opened them. Nothing was overwritten. Reload the page to see theirs.",
+  "admin.accessions.donors.not_what_your_role_doesn_t":
+    "Not {what}: your role doesn't include changing donors.",
+  "admin.accessions.donors.not_what_found": "Not {what}: {found}",
+  "admin.accessions.donors.not_what_problem": "Not {what}. {problem}",
+  "admin.accessions.donors.the_contact_details_are_saved": "The contact details are saved.",
+  "admin.accessions.donors.the_contact_details_are_removed": "The contact details are removed.",
+  "admin.accessions.donors.remove_the_contact_details": "Remove the contact details",
+  "admin.accessions.donors.thank_you_letter_for_number": "Thank-you letter for {number}",
   "admin.accessions.generate_deed.generate_a_deed": "Generate a deed",
   "admin.accessions.generate_deed.loading_the_deed_templates": "Loading the deed templates…",
   "admin.accessions.generate_deed.there_is_no_approved_deed":
@@ -246,6 +360,26 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The day the donor signed. Leave it empty if you don't know.",
   "admin.accessions.generate_deed.mark_as_signed": "Mark as signed",
   "admin.accessions.generate_deed.the_signing_day_can_t": "The signing day can't be after today.",
+  "admin.accessions.generate_deed.the_first_20_found": "(the first 20 found)",
+  "admin.accessions.generate_deed.this_paper_form_isn_t_faithful":
+    "This paper form isn't faithful: its font ({fontName}) can't print {replaced, plural, one {# character} other {# characters}}, which show as “?”: {listed}{more}. Write them in by hand before it is signed, or send a donor link instead.",
+  "admin.accessions.generate_deed.this_template_is_no_longer_approved":
+    "This template is no longer approved, so its paper form can't be printed. Reload the page and choose another.",
+  "admin.accessions.generate_deed.this_template_or_accession_isn_t":
+    "This template or accession isn't here any more. Reload the page and try again.",
+  "admin.accessions.generate_deed.you_no_longer_have_donor_access":
+    "You no longer have donor access, so the paper form can't be downloaded. Ask your administrator.",
+  "admin.accessions.generate_deed.the_paper_form_couldn_t_be":
+    "The paper form couldn't be downloaded. {problem}",
+  "admin.accessions.generate_deed.the_deed_templates_couldn_t_be":
+    "The deed templates couldn't be loaded. {problem}",
+  "admin.accessions.generate_deed.send_source_agent_a_link_to":
+    "Send {sourceAgent} a link to sign online, open it on a tablet here, or print the paper form. The donor's name, the day the materials arrived and what arrived are filled in from this accession; contact details never are.",
+  "admin.accessions.generate_deed.leave_empty_to_copy_the_link":
+    "Leave empty to copy the link or use it on a tablet. Its note for staff is {number}.",
+  "admin.accessions.generate_deed.on_signed_on": "on {signedOn}",
+  "admin.accessions.generate_deed.marked_as_signed_what": "Marked as signed{what}.",
+  "admin.accessions.generate_deed.marked_as_sent": "Marked as sent.",
   "admin.accessions.gift_letter.gift_letter": "Gift letter",
   "admin.accessions.gift_letter.this_donor_doesn_t_exist":
     "This donor doesn't exist, or you can't see them.",
@@ -269,6 +403,25 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.gift_letter.print_the_letter": "Print the letter",
   "admin.accessions.gift_letter.start_again": "Start again",
   "admin.accessions.gift_letter.the_letter_as_it_prints": "The letter as it prints",
+  "admin.accessions.gift_letter.in_cash": "in cash",
+  "admin.accessions.gift_letter.by_cheque": "by cheque",
+  "admin.accessions.gift_letter.by_card": "by card",
+  "admin.accessions.gift_letter.by_bank_transfer": "by bank transfer",
+  "admin.accessions.gift_letter.in_kind": "in kind",
+  "admin.accessions.gift_letter.of_amount": "of {amount}",
+  "admin.accessions.gift_letter.cheque_cheque_number": "(cheque {chequeNumber})",
+  "admin.accessions.gift_letter.dear_donor": "Dear {donor},",
+  "admin.accessions.gift_letter.on_behalf_of_organization_name_thank":
+    "On behalf of {organizationName}, thank you for your generous gift{amount}",
+  "admin.accessions.gift_letter.received_on_received_on_what_cheque":
+    "received on {receivedOn}{what}{cheque}.",
+  "admin.accessions.gift_letter.your_support_keeps_our_community_s":
+    "Your support keeps our community's history safe for the people who come after us.",
+  "admin.accessions.gift_letter.please_keep_this_letter_as_your":
+    "Please keep this letter as your receipt. No goods or services were provided in exchange for this gift.",
+  "admin.accessions.gift_letter.with_thanks": "With thanks,",
+  "admin.accessions.gift_letter.friend": "Friend",
+  "admin.accessions.gift_letter.donor": "Donor",
   "admin.accessions.giving.memberships": "Memberships",
   "admin.accessions.giving.this_couldn_t_be_loaded": "This couldn't be loaded. Try again later.",
   "admin.accessions.giving.loading": "Loading…",
@@ -285,7 +438,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.giving.pledges": "Pledges",
   "admin.accessions.giving.pledges_aren_t_yours_to": "Pledges aren't yours to see here.",
   "admin.accessions.giving.no_pledges": "No pledges.",
-  "admin.accessions.giving.at_once": "at once",
   "admin.accessions.giving.volunteering": "Volunteering",
   "admin.accessions.giving.volunteering_isn_t_yours_to": "Volunteering isn't yours to see here.",
   "admin.accessions.giving.not_recorded_as_a_volunteer": "Not recorded as a volunteer.",
@@ -310,6 +462,38 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.giving.hours": "Hours",
   "admin.accessions.giving.task": "Task",
   "admin.accessions.giving.log_hours": "Log hours",
+  "admin.accessions.giving.cash": "Cash",
+  "admin.accessions.giving.cheque": "Cheque",
+  "admin.accessions.giving.card": "Card",
+  "admin.accessions.giving.bank_transfer": "Bank transfer",
+  "admin.accessions.giving.online": "Online",
+  "admin.accessions.giving.in_kind": "In kind",
+  "admin.accessions.giving.other": "Other",
+  "admin.accessions.giving.not_saved_your_role_doesn_t":
+    "Not saved: your role doesn't include this (Donor relations, and Finances for amounts).",
+  "admin.accessions.giving.not_saved_messages": "Not saved: {messages}",
+  "admin.accessions.giving.not_saved_problem": "Not saved. {problem}",
+  "admin.accessions.giving.expires_expires_on": "expires {expiresOn}",
+  "admin.accessions.giving.level_key_joined_joined_on_what":
+    "{levelKey} · joined {joinedOn}{what} · {status}",
+  "admin.accessions.giving.thanked_acknowledged_on": "thanked {acknowledgedOn}",
+  "admin.accessions.giving.letter_for_the_gift_of_received": "Letter for the gift of {receivedOn}",
+  "admin.accessions.giving.n_payments_schedule":
+    "{installments, plural, one {at once} other {# payments, {schedule}}}",
+  "admin.accessions.giving.overdue_overdue": "{overdue} overdue",
+  "admin.accessions.giving.next_next_due_on": "next {nextDueOn}",
+  "admin.accessions.giving.paid_paid_remaining_to_go_what":
+    "paid {paid}, {remaining} to go{what}{what2}",
+  "admin.accessions.giving.active": "Active",
+  "admin.accessions.giving.inactive": "Inactive",
+  "admin.accessions.giving.what_volunteer_what2": "{what} volunteer{what2}.",
+  "admin.accessions.giving.total_hours_number_hours_in_all": "{totalHours, number} hours in all.",
+  "admin.accessions.giving.worked_on_hours_h_task_what": "{workedOn} · {hours} h · {task}{what}",
+  "admin.accessions.giving.the_membership_is_saved": "The membership is saved.",
+  "admin.accessions.giving.choose": "Choose…",
+  "admin.accessions.giving.the_gift_is_recorded": "The gift is recorded.",
+  "admin.accessions.giving.none": "None",
+  "admin.accessions.giving.the_hours_are_logged": "The hours are logged.",
   "admin.accessions.giving_setup.this_couldn_t_be_loaded": "This couldn't be loaded.",
   "admin.accessions.giving_setup.loading": "Loading…",
   "admin.accessions.giving_setup.these_aren_t_yours_to": "These aren't yours to see.",
@@ -351,15 +535,53 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.giving_setup.membership_levels": "Membership levels",
   "admin.accessions.giving_setup.funds": "Funds",
   "admin.accessions.giving_setup.campaigns": "Campaigns",
-  "admin.accessions.held_back.1_published_record_is_held": "1 published record is held back now",
-  "admin.accessions.held_back.this_record": "this record",
-  "admin.accessions.held_back.these_records": "these records",
-  "admin.accessions.held_back.it": "it",
-  "admin.accessions.held_back.them": "them",
-  "admin.accessions.held_back.it_is": "it is",
-  "admin.accessions.held_back.they_are": "they are",
+  "admin.accessions.giving_setup.not_saved_your_role_doesn_t":
+    "Not saved: your role doesn't include this (levels are system managers'; funds and campaigns need Finances).",
+  "admin.accessions.giving_setup.not_saved_messages": "Not saved: {messages}",
+  "admin.accessions.giving_setup.not_saved_problem": "Not saved. {problem}",
+  "admin.accessions.giving_setup.dues_dues": "dues {dues}",
+  "admin.accessions.giving_setup.goal_goal": "goal {goal}",
+  "admin.accessions.giving_setup.nothing_yet": "nothing yet",
+  "admin.accessions.giving_setup.given_what": "given {what}",
+  "admin.accessions.giving_setup.definition_is_retired": "{definition} is retired.",
+  "admin.accessions.giving_setup.retire_definition": "Retire {definition}",
+  "admin.accessions.giving_setup.add_to_title": "Add to {title}",
+  "admin.accessions.giving_setup.added": "Added.",
+  "admin.accessions.giving_setup.ends_expires_on": "ends {expiresOn}",
+  "admin.accessions.giving_setup.reminded_last_reminded_at": "reminded {lastRemindedAt}",
+  "admin.accessions.giving_setup.skipped_number_not_sent": "{skipped, number} not sent",
+  "admin.accessions.giving_setup.sent_sent_what": "{sent} sent{what}.",
+  "admin.accessions.giving_setup.not_sent_oculus_has_no_email":
+    "Not sent: Oculus has no email set up.",
+  "admin.accessions.giving_setup.send_reminders_to_with_email_number":
+    "Send reminders to {withEmail, number} with an email",
+  "admin.accessions.giving_setup.level": "Level",
+  "admin.accessions.giving_setup.email": "Email",
+  "admin.accessions.giving_setup.phone": "Phone",
+  "admin.accessions.giving_setup.address": "Address",
+  "admin.accessions.giving_setup.people_number_people_in_the_list":
+    "{people, number} people in the list.",
+  "admin.accessions.giving_setup.donors": "Donors",
+  "admin.accessions.giving_setup.not_downloaded_role":
+    "Not downloaded: your role doesn't include this (levels are system managers'; funds and campaigns need Finances).",
+  "admin.accessions.giving_setup.not_downloaded": "Not downloaded. {messages}",
   "admin.accessions.held_back.records_held_back": "Records held back",
   "admin.accessions.held_back.withdrawing": "Withdrawing…",
+  "admin.accessions.held_back.you_may_not_unpublish_records_ask":
+    "You may not unpublish records. Ask someone who may publish to withdraw it.",
+  "admin.accessions.held_back.it_can_t_be_found_or": "It can't be found, or you can't see it.",
+  "admin.accessions.held_back.it_changed_just_now_try_again": "It changed just now. Try again.",
+  "admin.accessions.held_back.record_id": "Record {id}",
+  "admin.accessions.held_back.withdrawn_it_is_unpublished_now": "Withdrawn: it is unpublished now.",
+  "admin.accessions.held_back.it_isn_t_published_any_more":
+    "It isn't published any more: nothing to withdraw.",
+  "admin.accessions.held_back.n_published_records_are_held_back":
+    "{count, plural, one {# published record is held back now} other {# published records are held back now}}",
+  "admin.accessions.held_back.this_accession_now_holds_these_records":
+    "This accession now holds {count, plural, one {this record} other {these records}} back from the public: the public sites stop showing {count, plural, one {it} other {them}}, but {count, plural, one {it is} other {they are}} still marked published. You can withdraw {count, plural, one {it} other {them}} to mark {count, plural, one {it} other {them}} unpublished too, or leave {count, plural, one {it} other {them}} as {count, plural, one {it is} other {they are}}.",
+  "admin.accessions.held_back.withdraw_id": "Withdraw {id}",
+  "admin.accessions.held_back.id_wasn_t_withdrawn_outcome": "{id} wasn't withdrawn. {outcome}",
+  "admin.accessions.held_back.withdraw_all_left_number": "Withdraw all {left, number}",
   "admin.accessions.printouts.accession_register": "Accession register",
   "admin.accessions.printouts.every_accession_in_the_order":
     "Every accession in the order it arrived, with its deed of gift: the record of what came in, from whom and when. Print it for the files or download it as a spreadsheet.",
@@ -372,7 +594,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "A day such as 2026-12-31. Leave empty to go to the latest.",
   "admin.accessions.printouts.print_the_register": "Print the register",
   "admin.accessions.printouts.download_as_csv": "Download as CSV",
-  "admin.accessions.printouts.1_accession": "1 accession",
   "admin.accessions.printouts.no_accessions_received_in_these":
     "No accessions received in these days.",
   "admin.accessions.printouts.accessions_in_the_order_received": "Accessions in the order received",
@@ -400,6 +621,22 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.printouts.print_the_letter": "Print the letter",
   "admin.accessions.printouts.start_again": "Start again",
   "admin.accessions.printouts.the_letter_as_it_prints": "The letter as it prints",
+  "admin.accessions.printouts.all_accessions": "All accessions",
+  "admin.accessions.printouts.from_from": "from {from}",
+  "admin.accessions.printouts.to_to": "to {to}",
+  "admin.accessions.printouts.received_what_what2": "Received {what}{what2}",
+  "admin.accessions.printouts.accessions": "Accessions",
+  "admin.accessions.printouts.this_register_stops_at_the_first":
+    "This register stops at the first {accessions, number} accessions Oculus could gather at once; the oldest may be missing.",
+  "admin.accessions.printouts.organization_name_accession_register":
+    "{organizationName}: accession register",
+  "admin.accessions.printouts.range_n_accessions_printed_today_by":
+    "{range} · {count, plural, one {# accession} other {# accessions}} · Printed {today} by {displayName}",
+  "admin.accessions.printouts.accession": "Accession",
+  "admin.accessions.printouts.a_letter_thanking_source_agent_for":
+    "A letter thanking {sourceAgent} for accession {number}. Change any of it, then print it on your letterhead or save it as a PDF from the print window. Oculus doesn't keep the letter.",
+  "admin.accessions.printouts.the_donor_s_saved_address_couldn":
+    "The donor's saved address couldn't be read, so the letter starts without it. {problem}",
   "admin.accessions.refusal.loading": "Loading…",
   "admin.accessions.signed_forms.signed_forms": "Signed forms",
   "admin.accessions.signed_forms.donor": "Donor",
@@ -410,7 +647,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Deeds of gift donors signed online. Review each one with the accession it belongs to; its signed PDF is then kept with that accession.",
   "admin.accessions.signed_forms.no_signed_forms_are_waiting":
     "No signed forms are waiting for review.",
-  "admin.accessions.signed_forms.1_signed_form_is_waiting": "1 signed form is waiting for review.",
   "admin.accessions.signed_forms.the_signed_pdf_is_now":
     "The signed PDF is now kept with the accession.",
   "admin.accessions.signed_forms.the_signed_pdf_was_already":
@@ -444,6 +680,42 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.signed_forms.matches_the_record": "Matches the record.",
   "admin.accessions.signed_forms.doesn_t_match_the_record": "Doesn't match the record.",
   "admin.accessions.signed_forms.form_version": "Form version",
+  "admin.accessions.signed_forms.waiting_for_review": "Waiting for review",
+  "admin.accessions.signed_forms.reviewed": "Reviewed",
+  "admin.accessions.signed_forms.rejected": "Rejected",
+  "admin.accessions.signed_forms.agreed": "Agreed",
+  "admin.accessions.signed_forms.not_agreed": "Not agreed",
+  "admin.accessions.signed_forms.n_files": "{count, plural, one {# file} other {# files}}",
+  "admin.accessions.signed_forms.drawn_signature_in_the_pdf": "Drawn signature (in the PDF)",
+  "admin.accessions.signed_forms.this_server_doesn_t_keep_files":
+    "This server doesn't keep files, so the signed PDF wasn't filed on the accession. Download it and keep it with the accession's papers.",
+  "admin.accessions.signed_forms.the_organization_s_file_space_is":
+    "The organization's file space is full, so the signed PDF wasn't filed. Free some space and file it again.",
+  "admin.accessions.signed_forms.the_server_s_disk_is_too":
+    "The server's disk is too full to keep the signed PDF. Ask whoever runs the server, then file it again.",
+  "admin.accessions.signed_forms.the_signed_pdf_is_larger_than":
+    "The signed PDF is larger than the server takes, so it wasn't filed. Download it and keep it with the accession's papers.",
+  "admin.accessions.signed_forms.the_accession_already_has_as_many":
+    "The accession already has as many files as it can keep, so the signed PDF wasn't filed.",
+  "admin.accessions.signed_forms.this_form_no_longer_matches_what":
+    "This form no longer matches what was signed, so no copy of it was filed.",
+  "admin.accessions.signed_forms.the_signed_pdf_wasn_t_filed":
+    "The signed PDF wasn't filed on the accession. Try filing it again.",
+  "admin.accessions.signed_forms.n_signed_forms_are_waiting_for":
+    "{count, plural, one {# signed form is waiting for review.} other {# signed forms are waiting for review.}}",
+  "admin.accessions.signed_forms.reviewed_or_rejected": "Reviewed or rejected",
+  "admin.accessions.signed_forms.someone_has_reviewed_this_form_already":
+    "Someone has reviewed this form already. Reload it to see what they decided.",
+  "admin.accessions.signed_forms.reviewing_signed_forms_is_for_people":
+    "Reviewing signed forms is for people with the Donor relations role, and for managers.",
+  "admin.accessions.signed_forms.this_form_no_longer_exists_or":
+    "This form no longer exists, or you can't see it.",
+  "admin.accessions.signed_forms.choose_one_of_the_organization_s":
+    "Choose one of the organization's accessions.",
+  "admin.accessions.signed_forms.only_a_form_reviewed_with_an":
+    "Only a form reviewed with an accession is filed on it.",
+  "admin.accessions.signed_forms.signed_form_donor_name": "Signed form: {donorName}",
+  "admin.accessions.signed_forms.signed_signed_at": "signed {signedAt}.",
   "admin.assistant.claude_panel.claude": "Claude",
   "admin.assistant.claude_panel.conversation": "Conversation",
   "admin.assistant.claude_panel.close": "Close",
@@ -460,6 +732,28 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.assistant.claude_panel.claude_is_working": "Claude is working…",
   "admin.assistant.claude_panel.message_to_claude": "Message to Claude",
   "admin.assistant.claude_panel.send": "Send",
+  "admin.assistant.claude_panel.file_attachment": "file {attachment}",
+  "admin.assistant.claude_panel.record_record_id": "record {recordId}…",
+  "admin.assistant.claude_panel.as_state": "as {state}",
+  "admin.assistant.claude_panel.claude_is_off_for_you_right":
+    "Claude is off for you right now. A system manager can turn it on in System settings › Claude.",
+  "admin.assistant.claude_panel.claude_couldn_t_be_reached_check":
+    "Claude couldn't be reached. Check the internet connection and try again.",
+  "admin.assistant.claude_panel.anthropic_refused_the_organization_s_api":
+    "Anthropic refused the organization's API key. A system manager needs to replace it.",
+  "admin.assistant.claude_panel.claude_is_busy_just_now_try":
+    "Claude is busy just now. Try again in a minute.",
+  "admin.assistant.claude_panel.claude_declined_to_help_with_that":
+    "Claude declined to help with that.",
+  "admin.assistant.claude_panel.something_went_wrong_talking_to_claude":
+    "Something went wrong talking to Claude. Try again.",
+  "admin.assistant.claude_panel.claude_stopped_after_many_steps_say":
+    "Claude stopped after many steps. Say “go on” to let it continue.",
+  "admin.assistant.claude_panel.new_conversation": "New conversation",
+  "admin.assistant.claude_panel.to_confirm_claude_s_changes": "To confirm Claude's changes",
+  "admin.assistant.claude_panel.files_added": "Files: {added}",
+  "admin.assistant.claude_panel.add_files": "Add files",
+  "admin.assistant.claude_panel.used_replace_all": "Used: {replaceAll}",
   "admin.assistant.connections.connect_claude": "Connect Claude",
   "admin.assistant.connections.there_is_no_connection_request":
     "There is no connection request here.",
@@ -489,6 +783,32 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.assistant.connections.claude_apps_you_connected_to":
     'Claude apps you connected to Oculus with "Sign in with Oculus". Disconnect one and it stops working at once; connect again from Claude to use it again.',
   "admin.assistant.connections.your_connections": "Your connections",
+  "admin.assistant.connections.read_only": "Read only",
+  "admin.assistant.connections.search_and_read_records_sites_files":
+    "Search and read records, sites, files and Problems. No changes.",
+  "admin.assistant.connections.read_and_make_changes": "Read and make changes",
+  "admin.assistant.connections.also_create_and_edit_records_and":
+    "Also create and edit records and drafts. Nothing is published or deleted.",
+  "admin.assistant.connections.everything_my_claude_level_allows":
+    "Everything my Claude level allows",
+  "admin.assistant.connections.also_publish_withdraw_delete_and_change":
+    "Also publish, withdraw, delete and change site settings. Claude asks you before each of these.",
+  "admin.assistant.connections.oculus_doesn_t_know_the_app":
+    "Oculus doesn't know the app that sent you here. Remove the Oculus connector in Claude and add it again.",
+  "admin.assistant.connections.the_app_asked_to_send_you":
+    "The app asked to send you back somewhere it didn't register. Nothing was connected.",
+  "admin.assistant.connections.the_app_s_request_was_incomplete":
+    "The app's request was incomplete or used a sign-in method Oculus doesn't allow. Nothing was connected.",
+  "admin.assistant.connections.everything_you_may_do_yourself": "everything you may do yourself",
+  "admin.assistant.connections.n_chosen_sites_with_the_abilities":
+    "{sites, plural, one {# chosen site} other {# chosen sites}}, with the abilities your system manager ticked",
+  "admin.assistant.connections.to_connect_claude_to_your_account":
+    "To connect Claude to your account",
+  "admin.assistant.connections.name_wants_to_work_in_oculus":
+    "{name} wants to work in Oculus as you. When you allow it, you go back to {name2}.",
+  "admin.assistant.connections.what_level_sites_with_a_site":
+    "{what} {level}. Sites with a site password stay locked to it. Everything it does is in the Claude action log.",
+  "admin.assistant.connections.ended_to_locale_date_string": "Ended {toLocaleDateString}",
   "admin.authorities.authorities.nothing": "Nothing",
   "admin.authorities.authorities.authorities": "Authorities",
   "admin.authorities.authorities.add_a_person_guided": "Add a person, guided",
@@ -509,16 +829,25 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.authorities.name": "Name",
   "admin.authorities.authorities.used_by": "Used by",
   "admin.authorities.authorities.status": "Status",
-  "admin.authorities.authorities.1_record": "1 record",
   "admin.authorities.authorities.pages": "Pages",
   "admin.authorities.authorities.previous_page": "Previous page",
   "admin.authorities.authorities.next_page": "Next page",
+  "admin.authorities.authorities.the_people_families_organizations_places_and":
+    "The people, families, organizations, places and events of {siteName} that records link to as creators, donors, subjects and places. Find the ones that need attention, and see every record that uses each.",
+  "admin.authorities.authorities.new_person_family_or_organization":
+    "New person, family or organization",
+  "admin.authorities.authorities.show_all": "Show all",
+  "admin.authorities.authorities.the_authorities_couldn_t_be_loaded":
+    "The authorities couldn't be loaded. {problem}",
+  "admin.authorities.authorities.this_site_has_no_kind_yet": "This site has no {kind} yet.",
+  "admin.authorities.authorities.kind_page_pages_number": "{kind}, page {pages, number}",
+  "admin.authorities.authorities.n_records":
+    "{linkedRecords, plural, one {# record} other {# records}}",
   "admin.authorities.authority_screen.back_to_authorities": "Back to authorities",
   "admin.authorities.authority_screen.loading": "Loading…",
   "admin.authorities.authority_screen.authority_not_found": "Authority not found",
   "admin.authorities.authority_screen.there_is_no_such_authority":
     "There is no such authority on this site, or it couldn't be loaded.",
-  "admin.authorities.authority_screen.1_record": "1 record",
   "admin.authorities.authority_screen.open_the_record": "Open the record",
   "admin.authorities.authority_screen.needs_attention": "Needs attention",
   "admin.authorities.authority_screen.related_people_families_and_organizations":
@@ -538,6 +867,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.authority_screen.pages": "Pages",
   "admin.authorities.authority_screen.previous_page": "Previous page",
   "admin.authorities.authority_screen.next_page": "Next page",
+  "admin.authorities.authority_screen.used_by_n_records_on_this":
+    "Used by {linked, plural, one {# record} other {# records}} on this site",
+  "admin.authorities.authority_screen.n_links":
+    "({staleLabels, plural, one {# link} other {# links}})",
+  "admin.authorities.authority_screen.recorded_on_their_record": "(recorded on their record)",
+  "admin.authorities.authority_screen.records_linking_to_title_page_pages":
+    "Records linking to {title}, page {pages, number}",
   "admin.authorities.data_cleaning.data_cleaning": "Data cleaning",
   "admin.authorities.data_cleaning.back_to_authorities": "Back to authorities",
   "admin.authorities.data_cleaning.show": "Show",
@@ -551,8 +887,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.data_cleaning.vocabulary": "Vocabulary",
   "admin.authorities.data_cleaning.used": "Used",
   "admin.authorities.data_cleaning.for_example": "For example",
-  "admin.authorities.data_cleaning.once": "once",
-  "admin.authorities.data_cleaning.1_record": "1 record",
   "admin.authorities.data_cleaning.record": "Record",
   "admin.authorities.data_cleaning.field": "Field",
   "admin.authorities.data_cleaning.label_on_the_link": "Label on the link",
@@ -560,6 +894,23 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.data_cleaning.pages": "Pages",
   "admin.authorities.data_cleaning.previous_page": "Previous page",
   "admin.authorities.data_cleaning.next_page": "Next page",
+  "admin.authorities.data_cleaning.lc_subject_headings": "LC Subject Headings",
+  "admin.authorities.data_cleaning.lc_name_authority_file": "LC Name Authority File",
+  "admin.authorities.data_cleaning.lc_genre_form_terms": "LC Genre/Form Terms",
+  "admin.authorities.data_cleaning.headings_and_links_on_site_name":
+    "Headings and links on {siteName} worth a second look. Nothing here changes a record: open one to fix it.",
+  "admin.authorities.data_cleaning.library_of_congress_terms_with_no":
+    "Library of Congress terms with no address",
+  "admin.authorities.data_cleaning.link_labels_that_differ_from_the":
+    "Link labels that differ from the name",
+  "admin.authorities.data_cleaning.the_report_couldn_t_be_loaded":
+    "The report couldn't be loaded. {problem}",
+  "admin.authorities.data_cleaning.total_number_headings_with_no_address":
+    "{total, number} headings with no address, page {pages, number}",
+  "admin.authorities.data_cleaning.n_times_on_n_records":
+    "{uses, plural, one {once} other {# times}} on {records, plural, one {# record} other {# records}}",
+  "admin.authorities.data_cleaning.total_number_links_page_pages_number":
+    "{total, number} links, page {pages, number}",
   "admin.authorities.eac_cpf_import.import_an_eac_cpf_file": "Import an EAC-CPF file",
   "admin.authorities.eac_cpf_import.an_authority_record_from_another":
     "An authority record from another archive's system (EAC-CPF 2.0 or 1.x) becomes a new draft here. Check it first: nothing is saved until you import it.",
@@ -580,7 +931,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.eac_cpf_import.functions_left":
     "The draft was made. Some functions need a look:",
   "admin.authorities.eac_cpf_import.open_the_draft": "Open the draft",
-  "admin.authorities.link_names.1_record": "1 record",
+  "admin.authorities.eac_cpf_import.file": "File",
+  "admin.authorities.eac_cpf_import.it_becomes_a_draft_agent_type":
+    "It becomes a draft {agentType}: {name}",
+  "admin.authorities.eac_cpf_import.import_it_only_if_it_is":
+    "Import it only if it is someone else.",
   "admin.authorities.link_names.link_them_to": "Link them to",
   "admin.authorities.link_names.the_record_s_id": "The record's ID",
   "admin.authorities.link_names.open_the_authority_and_copy":
@@ -597,8 +952,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.link_names.similar_found":
     "There may already be a record for this name. Pick it above to link to it, or add the new one anyway.",
   "admin.authorities.link_names.add_anyway": "Add “{name}” anyway and link",
-  "admin.authorities.link_names.1_record_with_a_name":
-    "1 record with a name to link is left out: a change of it is waiting for review.",
   "admin.authorities.link_names.link_typed_names": "Link typed names",
   "admin.authorities.link_names.back_to_authorities": "Back to authorities",
   "admin.authorities.link_names.template": "Template",
@@ -617,8 +970,42 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.link_names.previous_page": "Previous page",
   "admin.authorities.link_names.look_again": "Look again",
   "admin.authorities.link_names.next_page": "Next page",
+  "admin.authorities.link_names.a_person_family_or_organization":
+    "a person, family or organization",
+  "admin.authorities.link_names.a_place": "a place",
+  "admin.authorities.link_names.an_event": "an event",
+  "admin.authorities.link_names.an_object": "an object",
+  "admin.authorities.link_names.an_archival_description": "an archival description",
+  "admin.authorities.link_names.a_digital_file_record": "a digital file record",
+  "admin.authorities.link_names.a_record_of_kind_kind": "a record of kind “{kind}”",
+  "admin.authorities.link_names.you_may_not_edit_this_record": "You may not edit this record.",
+  "admin.authorities.link_names.saved_saved": "{saved} saved",
+  "admin.authorities.link_names.proposed_sent_for_review": "{proposed} sent for review",
+  "admin.authorities.link_names.skipped_left_as_they_were_they":
+    "{skipped} left as they were (they already link to another record)",
+  "admin.authorities.link_names.changed_since_left_as_they_were":
+    "{changedSince} left as they were (their name was changed since the list was read)",
+  "admin.authorities.link_names.failed_number_not_saved": "{failed, number} not saved",
+  "admin.authorities.link_names.nothing_needed_changing": "Nothing needed changing.",
+  "admin.authorities.link_names.the_first_records_number_are_linked":
+    "the first {records, number} are linked at a time",
+  "admin.authorities.link_names.typed_as_names_on_n_records":
+    "Typed as {names} on {recordCount, plural, one {# record} other {# records}}{what}.",
+  "admin.authorities.link_names.and_records_number_more": "and {records, number} more",
+  "admin.authorities.link_names.another_record_paste_its_id": "Another record (paste its ID)",
+  "admin.authorities.link_names.choose": "Choose…",
+  "admin.authorities.link_names.title_is_kind_this_field_links":
+    "“{title}” is {kind}; this field links to {linkKinds}. Nothing was changed.",
+  "admin.authorities.link_names.the_record_to_link_to": "The record to link to",
+  "admin.authorities.link_names.link_these_n_records":
+    "Link {count, plural, one {this record} other {these # records}}",
+  "admin.authorities.link_names.n_records_with_a_name_to":
+    "{count, plural, one {# record with a name to link is left out: a change of it is waiting for review.} other {# records with a name to link are left out: a change of each is waiting for review.}} Approve, reject or withdraw those changes, then look again.",
+  "admin.authorities.link_names.names_typed_as_plain_text_on":
+    "Names typed as plain text on {siteName}'s records, grouped when they are likely one person, family, organization, place or event. Link each group to its authority: every record is saved as an ordinary edit, with its history, and sent for review where your organization asks for it. The link shows the authority's own name; the typed text stays as it is.",
+  "admin.authorities.link_names.the_names_couldn_t_be_loaded":
+    "The names couldn't be loaded. {problem}",
   "admin.authorities.merge_panel.merged": "Merged",
-  "admin.authorities.merge_panel.1_record_s_link_moved": ": 1 record's link moved.",
   "admin.authorities.merge_panel.undo_the_merge": "Undo the merge",
   "admin.authorities.merge_panel.merge_a_duplicate_into_this": "Merge a duplicate into this one",
   "admin.authorities.merge_panel.every_record_that_links_to":
@@ -631,6 +1018,27 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.merge_panel.confirm_the_merge": "Confirm the merge",
   "admin.authorities.merge_panel.merge": "Merge",
   "admin.authorities.merge_panel.cancel": "Cancel",
+  "admin.authorities.merge_panel.title_was_merged_into_this_one":
+    "{title} was merged into this one{moved, plural, one {: 1 record's link moved.} other {: # records' links moved.}} It stays as an unused record; delete it when you are sure.",
+  "admin.authorities.merge_panel.merge_title_into_this_one": "Merge {title} into this one",
+  "admin.authorities.merge_panel.used_by_linked_records_number": "used by {linkedRecords, number}",
+  "admin.authorities.merge_panel.merge_name_into_name2": "Merge {name} into {name2}?",
+  "admin.authorities.queries.people_families_and_organizations":
+    "People, families and organizations",
+  "admin.authorities.queries.places": "Places",
+  "admin.authorities.queries.events": "Events",
+  "admin.authorities.queries.no_identifier_uri": "No identifier URI",
+  "admin.authorities.queries.link_labels_differ": "Link labels differ",
+  "admin.authorities.queries.likely_duplicate": "Likely duplicate",
+  "admin.authorities.queries.not_used": "Not used",
+  "admin.authorities.queries.not_tied_to_an_authority_file":
+    "Not tied to an authority file (Library of Congress, VIAF, Wikidata, GNIS and others): add its address in a link field.",
+  "admin.authorities.queries.some_records_still_show_an_older":
+    "Some records still show an older name for it on their links. Open them to update the label, or keep it if the difference is meant.",
+  "admin.authorities.queries.another_record_here_has_the_same":
+    "Another record here has the same name in another order or form. Check whether they are the same, and keep one.",
+  "admin.authorities.queries.no_record_on_this_site_links":
+    "No record on this site links to it yet.",
   "admin.collections.collections.collections": "Collections",
   "admin.collections.collections.new_collection": "New collection",
   "admin.collections.collections.search_by_title": "Search by title",
@@ -670,6 +1078,23 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.collections.collections.add_a_part_to_start": " Add a part to start its arrangement.",
   "admin.collections.collections.up_and_down_move_between":
     "Up and Down move between parts. Right opens a part, and then moves to its buttons; Left closes it. Enter opens it in the editor.",
+  "admin.collections.collections.filed_in_a_unit_you_can": "filed in a unit you can't see here",
+  "admin.collections.collections.the_fonds_and_collections_of_site":
+    "The fonds and collections of {siteName}, with what is filed in each. Open one to see its series, files and items, add parts, or move them.",
+  "admin.collections.collections.the_collections_couldn_t_be_loaded":
+    "The collections couldn't be loaded. {problem}",
+  "admin.collections.collections.collections_page_pages_number":
+    "Collections, page {pages, number}",
+  "admin.collections.collections.this_collection_couldn_t_be_loaded":
+    "This collection couldn't be loaded. {problem}",
+  "admin.collections.collections.couldn_t_load": "Couldn't load",
+  "admin.collections.collections.loading_2": "Loading",
+  "admin.collections.collections.close": "Close",
+  "admin.collections.collections.open": "Open",
+  "admin.collections.collections.add_a_part_to_title": "Add a part to {title}",
+  "admin.collections.collections.move_title": "Move {title}",
+  "admin.collections.collections.unit_unit2_below_it": "{unit} · {unit2} below it",
+  "admin.collections.collections.parts_of_title": "Parts of {title}",
   "admin.collections.unit_panels.loading": "Loading…",
   "admin.collections.unit_panels.there_is_no_template_for":
     "There is no template for archival descriptions yet. A system manager adds templates.",
@@ -697,8 +1122,50 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.collections.unit_panels.more_units_match_type_more":
     "More units match: type more of the title.",
   "admin.collections.unit_panels.move_it": "Move it",
+  "admin.collections.unit_panels.someone_else_changed_this_unit_a":
+    "Someone else changed this unit a moment ago. Try again: it will move as it is now.",
+  "admin.collections.unit_panels.new_collection": "New collection",
+  "admin.collections.unit_panels.add_a_part_to_title": "Add a part to {title}",
+  "admin.collections.unit_panels.give_it_a_title": "Give it a title.",
+  "admin.collections.unit_panels.saved_as_a_draft_describe_it":
+    "Saved as a draft. Describe it here.",
+  "admin.collections.unit_panels.the_templates_couldn_t_be_loaded":
+    "The templates couldn't be loaded. {problem}",
+  "admin.collections.unit_panels.what_this_part_is_inside_level":
+    'What this part is inside {level} "{title}".',
+  "admin.collections.unit_panels.not_saved_problem": "Not saved. {problem}",
+  "admin.collections.unit_panels.choose_where_it_goes": "Choose where it goes.",
+  "admin.collections.unit_panels.your_role_here_doesn_t_include":
+    "Your role here doesn't include changing this unit.",
+  "admin.collections.unit_panels.the_top_level": "the top level",
+  "admin.collections.unit_panels.the_unit_chosen": "the unit chosen",
+  "admin.collections.unit_panels.the_move_of_title_to_where":
+    'The move of "{title}" to {where} waits for review: it is made when someone who may publish approves it.',
+  "admin.collections.unit_panels.moved_title_to_the_top_level": 'Moved "{title}" to the top level.',
+  "admin.collections.unit_panels.moved_title_into_where": 'Moved "{title}" into {where}.',
+  "admin.collections.unit_panels.move_title": "Move {title}",
+  "admin.collections.unit_panels.the_units_couldn_t_be_loaded":
+    "The units couldn't be loaded. {problem}",
+  "admin.collections.unit_panels.choices_number_units_to_choose_from":
+    "{choices, number} units to choose from.",
+  "admin.collections.unit_panels.choices_number_units_match": "{choices, number} units match.",
+  "admin.collections.unit_panels.the_top_level_filed_in_nothing":
+    "The top level (filed in nothing)",
+  "admin.collections.unit_panels.not_moved_problem": "Not moved. {problem}",
+  "admin.collections.queries.fonds": "Fonds",
+  "admin.collections.queries.series": "Series",
+  "admin.collections.queries.collection": "Collection",
+  "admin.collections.queries.file": "File",
+  "admin.collections.queries.item": "Item",
+  "admin.collections.queries.more_than_2_000_parts": "more than 2,000 parts",
+  "admin.collections.queries.n_parts": "{parts, plural, one {# part} other {# parts}}",
+  "admin.collections.queries.more_than_2_000_units_and": "More than 2,000 units and items",
+  "admin.collections.queries.nothing_yet": "Nothing yet",
+  "admin.collections.queries.n_units": "{units, plural, one {# unit} other {# units}}",
+  "admin.collections.queries.n_items": "{items, plural, one {# item} other {# items}}",
   "admin.components.organization_picker.which_organization_do_you_want":
     "Which organization do you want to work in?",
+  "admin.components.auth_layout.oculus": "Oculus",
   "admin.deaccessions.deaccessions.deaccessions": "Deaccessions",
   "admin.deaccessions.deaccessions.deaccessions_completed_in_a_year":
     "Deaccessions completed in a year",
@@ -715,7 +1182,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.deaccessions.deaccessions.reason": "Reason",
   "admin.deaccessions.deaccessions.proposed": "Proposed",
   "admin.deaccessions.deaccessions.records": "Records",
-  "admin.deaccessions.deaccessions.1_record": "1 record",
+  "admin.deaccessions.deaccessions.download_the_year_report_as_a":
+    "Download the {year} report as a spreadsheet (CSV)",
+  "admin.deaccessions.deaccessions.propose_a_deaccession": "Propose a deaccession",
+  "admin.deaccessions.deaccessions.the_deaccessions_couldn_t_be_loaded":
+    "The deaccessions couldn't be loaded. {problem}",
+  "admin.deaccessions.deaccessions.n_records": "{count, plural, one {# record} other {# records}}",
   "admin.deaccessions.deaccession_screen.propose_a_deaccession": "Propose a deaccession",
   "admin.deaccessions.deaccession_screen.records_that_should_leave_the":
     "Records that should leave the collection, and why. Someone else decides.",
@@ -769,6 +1241,61 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.deaccessions.deaccession_screen.there_is_no_such_deaccession":
     "There is no such deaccession, or it names a record you can't open.",
   "admin.deaccessions.deaccession_screen.loading": "Loading…",
+  "admin.deaccessions.deaccession_screen.waiting_for_review": "waiting for review",
+  "admin.deaccessions.deaccession_screen.saved": "Saved.",
+  "admin.deaccessions.deaccession_screen.someone_else_saved_this_deaccession_since":
+    "Someone else saved this deaccession since you opened it. Reload it to see their changes.",
+  "admin.deaccessions.deaccession_screen.not_saved_problem": "Not saved. {problem}",
+  "admin.deaccessions.deaccession_screen.deaccession_number_2": "Deaccession {number}",
+  "admin.deaccessions.deaccession_screen.state_version_version": "{state} · version {version}",
+  "admin.deaccessions.deaccession_screen.remove_id": "Remove {id}",
+  "admin.deaccessions.deaccession_screen.add": "Add",
+  "admin.deaccessions.deaccession_screen.title_what_of_under_id_workflow":
+    "{title} ({what} of {underId}, {workflowState})",
+  "admin.deaccessions.deaccession_screen.and_parts_not_shown_more_that":
+    "And {partsNotShown} more that you can't see or that don't fit here.",
+  "admin.deaccessions.deaccession_screen.me_as_the_second_person": "Me, as the second person",
+  "admin.deaccessions.deaccession_screen.the_board_i_record_its_decision":
+    "The board (I record its decision)",
+  "admin.deaccessions.deaccession_screen.not_yet": "Not yet",
+  "admin.deaccessions.deaccession_screen.yes_they_allow_this": "Yes, they allow this",
+  "admin.deaccessions.deaccession_screen.not_decided_yet": "Not decided yet",
+  "admin.deaccessions.deaccession_screen.saving": "Saving…",
+  "admin.deaccessions.deaccession_screen.propose": "Propose",
+  "admin.deaccessions.deaccession_screen.save": "Save",
+  "admin.deaccessions.deaccession_screen.approve": "Approve",
+  "admin.deaccessions.deaccession_screen.reject": "Reject",
+  "admin.deaccessions.deaccession_screen.complete_it_has_left_the_collection":
+    "Complete: it has left the collection",
+  "admin.deaccessions.deaccession_screen.cancel_the_deaccession": "Cancel the deaccession",
+  "admin.deaccessions.queries.outside_the_collecting_scope": "Outside the collecting scope",
+  "admin.deaccessions.queries.a_duplicate": "A duplicate",
+  "admin.deaccessions.queries.poor_condition_beyond_repair": "Poor condition beyond repair",
+  "admin.deaccessions.queries.hazardous": "Hazardous",
+  "admin.deaccessions.queries.lacks_provenance": "Lacks provenance",
+  "admin.deaccessions.queries.repatriation": "Repatriation",
+  "admin.deaccessions.queries.returned_to_its_owner": "Returned to its owner",
+  "admin.deaccessions.queries.lost_or_stolen": "Lost or stolen",
+  "admin.deaccessions.queries.better_cared_for_elsewhere": "Better cared for elsewhere",
+  "admin.deaccessions.queries.a_legal_requirement": "A legal requirement",
+  "admin.deaccessions.queries.other": "Other",
+  "admin.deaccessions.queries.transfer_to_another_institution": "Transfer to another institution",
+  "admin.deaccessions.queries.return_to_the_donor": "Return to the donor",
+  "admin.deaccessions.queries.return_to_the_owner": "Return to the owner",
+  "admin.deaccessions.queries.exchange": "Exchange",
+  "admin.deaccessions.queries.sale": "Sale",
+  "admin.deaccessions.queries.destruction": "Destruction",
+  "admin.deaccessions.queries.recycling": "Recycling",
+  "admin.deaccessions.queries.lost": "Lost",
+  "admin.deaccessions.queries.stolen": "Stolen",
+  "admin.deaccessions.queries.proposed": "Proposed",
+  "admin.deaccessions.queries.approved": "Approved",
+  "admin.deaccessions.queries.rejected": "Rejected",
+  "admin.deaccessions.queries.cancelled": "Cancelled",
+  "admin.deaccessions.queries.completed": "Completed",
+  "admin.deaccessions.queries.the_donor_needn_t_be_told": "The donor needn't be told",
+  "admin.deaccessions.queries.the_donor_is_to_be_told": "The donor is to be told",
+  "admin.deaccessions.queries.the_donor_was_told": "The donor was told",
   "admin.deeds.deed_templates.deed_of_gift_templates": "Deed of gift templates",
   "admin.deeds.deed_templates.only_system_managers_and_donor":
     "Only system managers and Donor relations can work on deed of gift templates.",
@@ -830,6 +1357,88 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Show only if an earlier choice is answered (optional)",
   "admin.deeds.deed_templates.show_when_the_answer_is":
     "Show when the answer is NOT one of the ticked choices",
+  "admin.deeds.deed_templates.new_deed_of_gift": "New deed of gift",
+  "admin.deeds.deed_templates.about_you": "About you",
+  "admin.deeds.deed_templates.to_approve_or_retire_a_template": "To approve or retire a template",
+  "admin.deeds.deed_templates.someone_else_saved_this_template_since":
+    "Someone else saved this template since you opened it. Reload it, then make your changes again.",
+  "admin.deeds.deed_templates.the_template_can_t_be_saved":
+    "The template can't be saved as it is: see what's wrong below.",
+  "admin.deeds.deed_templates.donors_are_sent_version_approved_version":
+    "donors are sent version {approvedVersion}",
+  "admin.deeds.deed_templates.status_version_version_what": "{status} · version {version}{what}",
+  "admin.deeds.deed_templates.new_section": "New section",
+  "admin.deeds.deed_templates.add_a_section": "Add a section",
+  "admin.deeds.deed_templates.section_index": "Section {index}",
+  "admin.deeds.deed_templates.blocks_of_name_in_order_drag":
+    "Blocks of {name}, in order (drag to reorder)",
+  "admin.deeds.deed_templates.drag_item": "Drag {item}",
+  "admin.deeds.deed_templates.add_block": "Add block",
+  "admin.deeds.deed_templates.type_block_settings": "{type} block settings",
+  "admin.deeds.deed_templates.choice_value": "Choice {value}",
+  "admin.deeds.deed_templates.remove_choice_value": "Remove choice {value}",
+  "admin.deeds.deed_templates.new_choice": "New choice",
+  "admin.deeds.deed_templates.add_a_choice": "Add a choice",
+  "admin.deeds.deed_templates.none": "None",
+  "admin.deeds.deed_templates.always_show": "Always show",
+  "admin.deeds.model.heading": "Heading",
+  "admin.deeds.model.text": "Text",
+  "admin.deeds.model.short_answer": "Short answer",
+  "admin.deeds.model.long_answer": "Long answer",
+  "admin.deeds.model.name": "Name",
+  "admin.deeds.model.email": "Email",
+  "admin.deeds.model.phone": "Phone",
+  "admin.deeds.model.address": "Address",
+  "admin.deeds.model.date": "Date",
+  "admin.deeds.model.choose_one": "Choose one",
+  "admin.deeds.model.choose_any": "Choose any",
+  "admin.deeds.model.agreement_checkbox": "Agreement checkbox",
+  "admin.deeds.model.item_list": "Item list",
+  "admin.deeds.model.file_or_photo": "File or photo",
+  "admin.deeds.model.initials": "Initials",
+  "admin.deeds.model.signature": "Signature",
+  "admin.deeds.model.page_break": "Page break",
+  "admin.deeds.model.organization_s_name": "Organization's name",
+  "admin.deeds.model.organization_s_address": "Organization's address",
+  "admin.deeds.model.organization_s_email": "Organization's email",
+  "admin.deeds.model.organization_s_phone": "Organization's phone",
+  "admin.deeds.model.site_s_name": "Site's name",
+  "admin.deeds.model.donor_s_name": "Donor's name",
+  "admin.deeds.model.donor_s_address": "Donor's address",
+  "admin.deeds.model.donor_s_email": "Donor's email",
+  "admin.deeds.model.donor_s_phone": "Donor's phone",
+  "admin.deeds.model.date_of_the_gift": "Date of the gift",
+  "admin.deeds.model.description_of_the_gift": "Description of the gift",
+  "admin.deeds.model.accession_number_staff_only_sections":
+    "Accession number (staff-only sections)",
+  "admin.deeds.model.representative_s_name": "Representative's name",
+  "admin.deeds.model.representative_s_title": "Representative's title",
+  "admin.deeds.model.today_s_date": "Today's date",
+  "admin.deeds.model.donor": "Donor",
+  "admin.deeds.model.second_donor": "Second donor",
+  "admin.deeds.model.executor_or_administrator": "Executor or administrator",
+  "admin.deeds.model.authorized_officer": "Authorized officer",
+  "admin.deeds.model.interviewer": "Interviewer",
+  "admin.deeds.model.for_the_organization": "For the organization",
+  "admin.deeds.model.description": "Description",
+  "admin.deeds.model.format": "Format",
+  "admin.deeds.model.quantity": "Quantity",
+  "admin.deeds.model.condition": "Condition",
+  "admin.deeds.model.notes": "Notes",
+  "admin.deeds.model.what_was_given": "What was given",
+  "admin.deeds.model.access_restriction": "Access restriction",
+  "admin.deeds.model.closed_until": "Closed until",
+  "admin.deeds.model.rights": "Rights",
+  "admin.deeds.model.items_not_kept": "Items not kept",
+  "admin.deeds.model.draft": "Draft",
+  "admin.deeds.model.approved": "Approved",
+  "admin.deeds.model.retired": "Retired",
+  "admin.deeds.model.new_heading": "New heading",
+  "admin.deeds.model.new_wording": "New wording.",
+  "admin.deeds.model.first_choice": "First choice",
+  "admin.deeds.model.second_choice": "Second choice",
+  "admin.deeds.model.section_next": "Section {next}",
+  "admin.deeds.model.block_next": "block {next}",
   "admin.events.record_events.add_an_event": "Add an event",
   "admin.events.record_events.what_happened": "What happened",
   "admin.events.record_events.name_for_it": "Name for it",
@@ -856,8 +1465,25 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.events.record_events.no_events_recorded_yet": "No events recorded yet.",
   "admin.events.record_events.by_you": " by you",
   "admin.events.record_events.event_added": "Event added.",
+  "admin.events.record_events.processed": "Processed",
+  "admin.events.record_events.rehoused": "Rehoused",
+  "admin.events.record_events.digitized": "Digitized",
+  "admin.events.record_events.conserved": "Conserved",
+  "admin.events.record_events.appraised": "Appraised",
+  "admin.events.record_events.restrictions_reviewed": "Restrictions reviewed",
+  "admin.events.record_events.cataloged": "Cataloged",
+  "admin.events.record_events.other_name_it": "Other (name it)",
+  "admin.events.record_events.other": "Other",
+  "admin.events.record_events.choose": "Choose",
+  "admin.events.record_events.who_did_it_name": "Who did it: {name}",
+  "admin.events.record_events.no_a_new_event": "No, a new event",
+  "admin.events.record_events.a_person_or_organization": "A person or organization",
+  "admin.events.record_events.by": "by",
+  "admin.events.record_events.by_by": "by {by}",
+  "admin.events.record_events.put_right_by_a_later_event": "(put right by a later event)",
+  "admin.events.record_events.puts_right_target_on": "Puts right: {target}, {on}",
+  "admin.events.record_events.written_down_recorded_at_what": "Written down {recordedAt}{what}",
   "admin.exhibitions.exhibitions.exhibitions": "Exhibitions",
-  "admin.exhibitions.exhibitions.1_object": "1 object",
   "admin.exhibitions.exhibitions.also_shown_elsewhere": "Also shown elsewhere",
   "admin.exhibitions.exhibitions.exhibitions_in_the_building_and":
     "Exhibitions in the building and at other venues, with the objects shown, where each stood and when. Each object's record lists the exhibitions it was in.",
@@ -870,6 +1496,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.exhibitions.exhibitions.dates": "Dates",
   "admin.exhibitions.exhibitions.objects": "Objects",
   "admin.exhibitions.exhibitions.exhibition_history": "Exhibition history",
+  "admin.exhibitions.exhibitions.no_dates_yet": "No dates yet",
+  "admin.exhibitions.exhibitions.opens_on_to_closes_on": "{opensOn} to {closesOn}",
+  "admin.exhibitions.exhibitions.n_objects": "{count, plural, one {# object} other {# objects}}",
+  "admin.exhibitions.exhibitions.new_exhibition": "New exhibition",
+  "admin.exhibitions.exhibitions.the_exhibitions_couldn_t_be_loaded":
+    "The exhibitions couldn't be loaded. {problem}",
   "admin.exhibitions.exhibition_screen.new_exhibition": "New exhibition",
   "admin.exhibitions.exhibition_screen.an_exhibition_in_the_building":
     "An exhibition in the building or at another venue, and the objects it shows.",
@@ -907,7 +1539,46 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.exhibitions.exhibition_screen.there_is_no_such_exhibition":
     "There is no such exhibition, or it names a record you can't open.",
   "admin.exhibitions.exhibition_screen.loading": "Loading…",
+  "admin.exhibitions.exhibition_screen.section": "Section",
+  "admin.exhibitions.exhibition_screen.case_or_wall": "Case or wall",
+  "admin.exhibitions.exhibition_screen.position": "Position",
+  "admin.exhibitions.exhibition_screen.on_display_from_yyyy_mm_dd": "On display from (YYYY-MM-DD)",
+  "admin.exhibitions.exhibition_screen.on_display_until_yyyy_mm_dd":
+    "On display until (YYYY-MM-DD)",
+  "admin.exhibitions.exhibition_screen.note": "Note",
+  "admin.exhibitions.exhibition_screen.installed": "Installed",
+  "admin.exhibitions.exhibition_screen.closed": "Closed",
+  "admin.exhibitions.exhibition_screen.objects_moved":
+    "{count, plural, one {object moved} other {objects moved}}",
+  "admin.exhibitions.exhibition_screen.left_where_they_were_left_out":
+    "left where they were: {leftOut}",
+  "admin.exhibitions.exhibition_screen.nothing_moved_problem": "Nothing moved. {problem}",
+  "admin.exhibitions.exhibition_screen.saved": "Saved.",
+  "admin.exhibitions.exhibition_screen.someone_else_saved_this_exhibition_since":
+    "Someone else saved this exhibition since you opened it. Reload it to see their changes.",
+  "admin.exhibitions.exhibition_screen.not_saved_problem": "Not saved. {problem}",
+  "admin.exhibitions.exhibition_screen.number_version_version": "{number} · version {version}",
+  "admin.exhibitions.exhibition_screen.record_id_in_title_number":
+    "{recordId} in {title} ({number})",
+  "admin.exhibitions.exhibition_screen.not_chosen_yet": "Not chosen yet",
+  "admin.exhibitions.exhibition_screen.remove_id": "Remove {id}",
+  "admin.exhibitions.exhibition_screen.add": "Add",
+  "admin.exhibitions.exhibition_screen.take_record_id_off_the_exhibition":
+    "Take {recordId} off the exhibition",
+  "admin.exhibitions.queries.permanent": "Permanent",
+  "admin.exhibitions.queries.temporary": "Temporary",
+  "admin.exhibitions.queries.travelling": "Travelling",
+  "admin.exhibitions.queries.planned": "Planned",
+  "admin.exhibitions.queries.installed": "Installed",
+  "admin.exhibitions.queries.closed": "Closed",
+  "admin.exhibitions.queries.cancelled": "Cancelled",
   "admin.frame.frame.oculus": "Oculus",
+  "admin.frame.frame.you_are_still_signed_in_problem": "You are still signed in: {problem}",
+  "admin.frame.frame.you_are_signed_out": "You are signed out.",
+  "admin.frame.frame.you_weren_t_signed_in_anywhere": "You weren't signed in anywhere else.",
+  "admin.frame.frame.signed_out_of_n_other_sessions":
+    "Signed out of {ended, plural, one {# other session} other {# other sessions}}. This one stays signed in.",
+  "admin.frame.frame.account_display_name": "Account: {displayName}",
   "admin.frame.home.choose_a_site": "Choose a site",
   "admin.frame.home.each_site_keeps_its_own":
     "Each site keeps its own items. Choose the one to work in; you can change it at any time from the menu under “Oculus”.",
@@ -918,6 +1589,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.frame.not_found.check_the_address_or_choose":
     "Check the address, or choose a page from the menu.",
   "admin.frame.not_found.system_settings_sites": "System settings › Sites",
+  "admin.frame.not_found.segment_isn_t_any_site_s":
+    "{segment}/ isn't any site's public address, so it reached the admin instead.",
+  "admin.frame.not_found.its_public_pages_are_at_address": "its public pages are at {address}",
+  "admin.frame.not_found.give_a_site_its_public_address":
+    "Give a site its public address under {link}.",
   "admin.frame.site_home.site_not_available": "Site not available",
   "admin.frame.site_home.that_site_isn_t_one":
     "That site isn't one you can open. Choose one of yours from the menu.",
@@ -938,12 +1614,24 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.frame.site_home.there_is_no_such_shared":
     "There is no such shared item, or it isn't shared with this site any more.",
   "admin.frame.site_home.back_to_shared_items": "Back to shared items",
+  "admin.frame.site_home.this_site_belongs_to_organization_name":
+    "This site belongs to {organizationName}. Oculus keeps each organization's records apart, so you work in one at a time.",
+  "admin.frame.site_home.work_in_organization_name": "Work in {organizationName}",
   "admin.frame.site_lock.enter_the_site_s_password":
     "Enter the site's password to work in it. Your system manager can tell you what it is. You stay unlocked until you sign out or the password changes.",
   "admin.frame.site_lock.the_password_was_set_or":
     "The password was set or changed while you were working here. What you had open is kept, with anything you typed, and comes back when you enter the password.",
   "admin.frame.site_lock.site_password": "Site password",
   "admin.frame.site_lock.open_site": "Open site",
+  "admin.frame.site_lock.that_isn_t_this_site_s": "That isn't this site's password.",
+  "admin.frame.site_lock.this_site_isn_t_there_for": "This site isn't there for you any more.",
+  "admin.frame.site_lock.this_site_has_no_password_any":
+    "This site has no password any more. Opening it…",
+  "admin.frame.site_lock.the_site_s_password_changed_just":
+    "The site's password changed just now. Ask for the new one and try again.",
+  "admin.frame.site_lock.this_site_s_password_has_to":
+    "This site's password has to be set again before anyone can enter it. Ask your system manager to set it in Settings.",
+  "admin.frame.site_lock.site_name_has_a_password": "{siteName} has a password",
   "admin.frame.site_selector.choose_a_site": "Choose a site",
   "admin.frame.site_selector.site": "Site",
   "admin.frame.update_notice.close_this_notice": "Close this notice",
@@ -956,20 +1644,73 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.frame.update_notice.it_doesn_t_change_the_2":
     "It doesn't change the database, so it can be installed from the Updates tab.",
   "admin.frame.update_notice.hide_this_notice": "Hide this notice",
+  "admin.frame.update_notice.getting_the_new_version_ready": "getting the new version ready",
+  "admin.frame.update_notice.backing_up_the_database": "backing up the database",
+  "admin.frame.update_notice.applying_the_database_changes": "applying the database changes",
+  "admin.frame.update_notice.giving_the_site_s_database_user":
+    "giving the site's database user its rights",
+  "admin.frame.update_notice.copying_the_admin_s_files_into":
+    "copying the admin's files into place",
+  "admin.frame.update_notice.switching_to_the_new_version": "switching to the new version",
+  "admin.frame.update_notice.commit_commit": "commit {commit}",
+  "admin.frame.update_notice.version_version": "version {version}",
+  "admin.frame.update_notice.oculus_was_updated_to_what": "Oculus was updated to {what}.",
+  "admin.frame.update_notice.the_update_to_what_didn_t": "The update to {what} didn't finish.",
+  "admin.frame.update_notice.it_finished_at": "It finished {at}.",
+  "admin.frame.update_notice.updating": "updating",
+  "admin.frame.update_notice.the_database_was_backed_up_first":
+    "The database was backed up first, in {backup}.",
+  "admin.frame.update_notice.it_stopped_at_while_step_so":
+    "It stopped {at} while {step}, so the site stays on its version.{what}",
+  "admin.frame.update_notice.what_only_system_managers_see_this":
+    "{what} Only system managers see this.",
+  "admin.frame.update_notice.oculus_version_is_available": "Oculus {version} is available.",
+  "admin.frame.update_notice.published_published_at": "published {publishedAt}",
+  "admin.frame.update_notice.built_built_at_what_only_system":
+    "Built {builtAt}{what}. Only system managers see this.",
+  "admin.frame.update_notice.an_automatic_update_to_this_version":
+    "An automatic update to this version failed{what}",
   "admin.frame.view_public_site.ask_a_system_manager_to":
     "Ask a system manager to give it one under System settings › Sites.",
   "admin.frame.view_public_site.system_settings_sites": "System settings › Sites",
   "admin.frame.view_public_site.view_public_site": "View public site",
+  "admin.frame.view_public_site.this_site_has_no_public_address":
+    "This site has no public address yet",
+  "admin.frame.view_public_site.a_system_manager_gives_it_one":
+    "A system manager gives it one under System settings › Sites, or in the server's settings.",
+  "admin.frame.view_public_site.name_visitors_can_t_see_its":
+    "{name} Visitors can't see its pages until it has one.",
+  "admin.frame.view_public_site.give_it_one_under_link": "Give it one under {link}.",
+  "admin.frame.view_public_site.view_public_site_of_site_name": "View public site of {siteName}",
+  "admin.frame.view_public_site.label_opens_in_a_new_tab": "{label} (opens in a new tab)",
+  "admin.frame.view_public_site.opens_in_a_new_tab": "(opens in a new tab)",
   "admin.icons.icon_picker.no_icon_chosen_the_name": "No icon chosen: the name decides.",
   "admin.icons.icon_picker.use_the_default": "Use the default",
   "admin.icons.icon_picker.search_icons": "Search icons",
   "admin.icons.icon_picker.category": "Category",
   "admin.icons.icon_picker.no_icon_matches": "No icon matches.",
   "admin.icons.icon_picker.icons": "Icons",
+  "admin.icons.icon_picker.icon_props": "Icon: {props}",
+  "admin.icons.icon_picker.all_categories": "All categories",
+  "admin.icons.icon_picker.showing_shown_of_shown_number_search":
+    "Showing {SHOWN} of {shown, number}: search or choose a category to narrow it.",
   "admin.idle.idle_guard.are_you_still_there": "Are you still there?",
   "admin.idle.idle_guard.you_have_changes_that_aren":
     "You have changes that aren't saved. They will be lost when you are signed out.",
   "admin.idle.idle_guard.stay_signed_in": "Stay signed in",
+  "admin.idle.idle_guard.n_seconds": "{n, plural, one {# second} other {# seconds}}",
+  "admin.idle.idle_guard.n_minutes": "{minutes, plural, one {a minute} other {# minutes}}",
+  "admin.idle.idle_guard.changes_that_weren_t_saved_were": "Changes that weren't saved were lost.",
+  "admin.idle.idle_guard.you_were_signed_out_because_oculus":
+    "You were signed out because Oculus wasn't used for {span}.{lost}",
+  "admin.idle.idle_guard.oculus_wasn_t_used_for_span":
+    "Oculus wasn't used for {span}, so this screen was cleared. Sign in to go on.{lost}",
+  "admin.idle.idle_guard.you_signed_out_in_another_tab": "You signed out in another tab.{lost}",
+  "admin.idle.idle_guard.your_sign_in_has_ended_sign":
+    "Your sign-in has ended. Sign in again.{lost}",
+  "admin.idle.idle_guard.you_ll_be_signed_out_in": "You'll be signed out in {n}.",
+  "admin.idle.idle_guard.you_ll_be_signed_out_in_2":
+    "You'll be signed out in {left}, because Oculus hasn't been used for a while.",
   "admin.loans.loan_nav.loans": "Loans",
   "admin.loans.loan_nav.loan_book": "Loan book",
   "admin.loans.loan_nav.overdue": "Overdue",
@@ -1012,6 +1753,25 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.loans.record": "Record",
   "admin.loans.loans.what_happened": "What happened",
   "admin.loans.loans.on": "On",
+  "admin.loans.loans.you_can_t_see_loans_you":
+    "You can't see loans: you need to view records on a site.",
+  "admin.loans.loans.any": "Any",
+  "admin.loans.loans.begin_on_to_end_on": "{beginOn} to {endOn}",
+  "admin.loans.loans.n_items": "{items, plural, one {# item} other {# items}}",
+  "admin.loans.loans.unsettled_number_not_settled": "{unsettled, number} not settled",
+  "admin.loans.loans.was_due_end_on": "was due {endOn}",
+  "admin.loans.loans.n_problems_with_its_links_open":
+    "{problems, plural, one {# problem} other {# problems}} with its links: open it to see",
+  "admin.loans.loans.n_moves_see_unexplained_moves":
+    "{count, plural, one {# move} other {# moves}}: see Unexplained moves.",
+  "admin.loans.loans.borrowed_records_that_left": "Borrowed records that left",
+  "admin.loans.loans.sent_back_to_a_lender_with":
+    "Sent back to a lender with no loan in naming the move.",
+  "admin.loans.loans.records_sent_out_with_no_loan": "Records sent out with no loan",
+  "admin.loans.loans.a_loan_out_move_that_no": "A loan out move that no loan out names.",
+  "admin.loans.loans.borrowed_records_that_arrived": "Borrowed records that arrived",
+  "admin.loans.loans.brought_into_our_care_in_a":
+    "Brought into our care in a move no loan in names.",
   "admin.loans.loan_screen.loading": "Loading…",
   "admin.loans.loan_screen.loan": "Loan",
   "admin.loans.loan_screen.there_is_no_such_loan":
@@ -1036,6 +1796,41 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.loan_screen.history": "History",
   "admin.loans.loan_screen.show_history": "Show history",
   "admin.loans.loan_screen.saved_versions_oldest_first": "Saved versions, oldest first",
+  "admin.loans.loan_screen.a_record_you_can_t_open": "A record you can't open",
+  "admin.loans.loan_screen.period": "Period",
+  "admin.loans.loan_screen.begin_on_to_end_on": "{beginOn} to {endOn}",
+  "admin.loans.loan_screen.agreement": "Agreement",
+  "admin.loans.loan_screen.status_since_status_on": "{status}, since {statusOn}",
+  "admin.loans.loan_screen.purpose": "Purpose",
+  "admin.loans.loan_screen.lender": "Lender",
+  "admin.loans.loan_screen.borrower": "Borrower",
+  "admin.loans.loan_screen.valued_at": "Valued at",
+  "admin.loans.loan_screen.insurance": "Insurance",
+  "admin.loans.loan_screen.terms": "Terms",
+  "admin.loans.loan_screen.authorised_by": "Authorised by",
+  "admin.loans.loan_screen.note": "Note",
+  "admin.loans.loan_screen.due_back_due_back": "due back {dueBack}",
+  "admin.loans.loan_screen.out_with_the_borrower_what": "Out with the borrower{what}",
+  "admin.loans.loan_screen.here_borrowed": "Here, borrowed",
+  "admin.loans.loan_screen.not_sent_yet": "Not sent yet",
+  "admin.loans.loan_screen.not_arrived_yet": "Not arrived yet",
+  "admin.loans.loan_screen.someone_saved_this_loan_since_you":
+    "Someone saved this loan since you opened it. Reload it and try again.",
+  "admin.loans.loan_screen.loan_number": "Loan {number}",
+  "admin.loans.loan_screen.this_loan_no_longer_fits_the":
+    "This loan no longer fits the move log ({problems, plural, one {# problem} other {# problems}}): {problem}",
+  "admin.loans.loan_screen.its_last_condition_check_says_it":
+    "its last condition check says it can't travel",
+  "admin.loans.loan_screen.its_last_condition_check_is_out":
+    "its last condition check is out of date",
+  "admin.loans.loan_screen.it_has_no_condition_check": "it has no condition check",
+  "admin.loans.loan_screen.never_sent": "never sent",
+  "admin.loans.loan_screen.never_received": "never received",
+  "admin.loans.loan_screen.then_moved_on": "then {movedOn}",
+  "admin.loans.loan_screen.yes_mark_name_as_never": "Yes, mark {name} as {never}",
+  "admin.loans.loan_screen.mark_name_as_never": "Mark {name} as {never}",
+  "admin.loans.loan_screen.version_version_status_saved_saved_at":
+    "Version {version}: {status}, saved {savedAt}",
   "admin.loans.due.title": "Due back soon",
   "admin.loans.due.lead":
     "Agreed loans with something still owed that end in the days you choose, or have already ended.",
@@ -1169,6 +1964,41 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.papers.may_not_change":
     "You can read the wording. Changing it takes a role that may publish records.",
   "admin.loans.papers.blanks": "Blanks you can use",
+  "admin.loans.model.requested": "Requested",
+  "admin.loans.model.agreed_nothing_moved_yet": "Agreed, nothing moved yet",
+  "admin.loans.model.on_loan": "On loan",
+  "admin.loans.model.partly_returned_something_is_still_owed":
+    "Partly returned: something is still owed",
+  "admin.loans.model.returned": "Returned",
+  "admin.loans.model.kept_for_good": "Kept for good",
+  "admin.loans.model.renewed": "Renewed",
+  "admin.loans.model.declined": "Declined",
+  "admin.loans.model.cancelled": "Cancelled",
+  "admin.loans.model.closed": "Closed",
+  "admin.loans.model.needs_checking": "Needs checking",
+  "admin.loans.model.back_home": "Back home",
+  "admin.loans.model.gone_back_to_the_lender": "Gone back to the lender",
+  "admin.loans.model.marked_as_never_sent": "Marked as never sent",
+  "admin.loans.model.marked_as_never_received": "Marked as never received",
+  "admin.loans.model.kept_by_an_accession": "Kept by an accession",
+  "admin.loans.model.continued_by_a_later_loan": "Continued by a later loan",
+  "admin.loans.model.sent_out_on_loan": "Sent out on loan",
+  "admin.loans.model.arrived": "Arrived",
+  "admin.loans.model.sent_back_to_the_lender": "Sent back to the lender",
+  "admin.loans.model.loan_in_borrowed": "Loan in (borrowed)",
+  "admin.loans.model.loan_out_lent": "Loan out (lent)",
+  "admin.loans.model.who_lent_or_borrowed_the_valuation":
+    "Who lent or borrowed, the valuation, the insurance, the terms and the notes are only shown to people who may edit every record on this loan.",
+  "admin.loans.due_loans.a_year": "A year",
+  "admin.loans.due_loans.you_can_t_change_it": "you can't change it",
+  "admin.loans.due_loans.nothing_is_owed_on_it_any": "nothing is owed on it any more",
+  "admin.loans.due_loans.a_reminder_went_out_in_the": "a reminder went out in the last 7 days",
+  "admin.loans.due_loans.no_one_with_an_email_address":
+    "no one with an email address may change it",
+  "admin.loans.due_loans.the_email_couldn_t_be_queued":
+    "the email couldn't be queued; try again later",
+  "admin.loans.due_loans.remind_staff_about_number": "Remind staff about {number}",
+  "admin.loans.due_loans.n_items": "{owed, plural, one {# item} other {# items}}",
   "admin.movements.movements.you_may_not_see_this":
     "You may not see this: it needs Donor relations on the site.",
   "admin.movements.movements.number": "Number",
@@ -1203,6 +2033,75 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Signed for the owner: ______________________   Date: ____________",
   "admin.movements.movements.signed_by_the_recipient_date":
     "Signed by the recipient: ______________________   Date: ____________",
+  "admin.movements.movements.intake": "Intake",
+  "admin.movements.movements.things_that_arrive_before_they_are":
+    "Things that arrive before they are accessioned, or may never be: a deposit, an enquiry, a possible gift. Each gets an entry number and a receipt for the owner.",
+  "admin.movements.movements.open": "Open",
+  "admin.movements.movements.returned_to_the_owner": "Returned to the owner",
+  "admin.movements.movements.kept": "Kept",
+  "admin.movements.movements.closed": "Closed",
+  "admin.movements.movements.enquiry": "Enquiry",
+  "admin.movements.movements.for_identification": "For identification",
+  "admin.movements.movements.offered_as_a_gift": "Offered as a gift",
+  "admin.movements.movements.offered_for_sale": "Offered for sale",
+  "admin.movements.movements.deposit": "Deposit",
+  "admin.movements.movements.loan_in": "Loan in",
+  "admin.movements.movements.commission": "Commission",
+  "admin.movements.movements.found_in_the_collection": "Found in the collection",
+  "admin.movements.movements.unsolicited": "Unsolicited",
+  "admin.movements.movements.other": "Other",
+  "admin.movements.movements.in_person": "In person",
+  "admin.movements.movements.by_post": "By post",
+  "admin.movements.movements.by_courier": "By courier",
+  "admin.movements.movements.collected_by_staff": "Collected by staff",
+  "admin.movements.movements.found": "Found",
+  "admin.movements.movements.owner": "Owner",
+  "admin.movements.movements.depositor_if_not_the_owner": "Depositor, if not the owner",
+  "admin.movements.movements.object_exit": "Object exit",
+  "admin.movements.movements.anything_that_leaves_for_any_reason":
+    "Anything that leaves for any reason: a deposit going back, a loan out, a transfer, a disposal, conservation off site. Each gets an exit number and a receipt for the recipient.",
+  "admin.movements.movements.planned": "Planned",
+  "admin.movements.movements.done_it_has_left": "Done: it has left",
+  "admin.movements.movements.returned": "Returned",
+  "admin.movements.movements.cancelled": "Cancelled",
+  "admin.movements.movements.return_to_the_owner": "Return to the owner",
+  "admin.movements.movements.transfer": "Transfer",
+  "admin.movements.movements.disposal": "Disposal",
+  "admin.movements.movements.sale": "Sale",
+  "admin.movements.movements.repatriation_nagpra": "Repatriation (NAGPRA)",
+  "admin.movements.movements.conservation_off_site": "Conservation off site",
+  "admin.movements.movements.photography": "Photography",
+  "admin.movements.movements.research": "Research",
+  "admin.movements.movements.collected": "Collected",
+  "admin.movements.movements.recipient": "Recipient",
+  "admin.movements.movements.authorised_by": "Authorised by",
+  "admin.movements.movements.new_title": "New {title}",
+  "admin.movements.movements.no_list_yet": "No {list} yet.",
+  "admin.movements.movements.a_day_such_as_2026_12": "A day such as 2026-12-08.",
+  "admin.movements.movements.entry_number": "Entry number",
+  "admin.movements.movements.exit_number": "Exit number",
+  "admin.movements.movements.day_it_arrived": "Day it arrived",
+  "admin.movements.movements.day_planned": "Day planned",
+  "admin.movements.movements.day_it_left": "Day it left",
+  "admin.movements.movements.not_recorded": "Not recorded",
+  "admin.movements.movements.day_it_was_authorised": "Day it was authorised",
+  "admin.movements.movements.object_value": "Object {value}",
+  "admin.movements.movements.condition_of_object_value": "Condition of object {value}",
+  "admin.movements.movements.remove_object_value": "Remove object {value}",
+  "admin.movements.movements.agreed_return_day": "Agreed return day",
+  "admin.movements.movements.expected_back_by": "Expected back by",
+  "admin.movements.movements.day_the_owner_accepted_the_receipt":
+    "Day the owner accepted the receipt",
+  "admin.movements.movements.day_it_came_back": "Day it came back",
+  "admin.movements.movements.notes": "Notes",
+  "admin.movements.movements.required_to_close_an_intake_or":
+    "Required to close an intake or cancel an exit.",
+  "admin.movements.movements.enter_title": "Enter {title}",
+  "admin.movements.movements.day_received": "Day received",
+  "admin.movements.movements.depositor": "Depositor",
+  "admin.movements.movements.day_it_leaves": "Day it leaves",
+  "admin.movements.movements.signed_for_organization_name_date":
+    "Signed for {organizationName}: ______________________   Date: ____________",
   "admin.pastperfect.alike":
     "These rows of the contacts file look like the same person. Each comes in as a person of their own; merge them afterwards in Authorities.",
   "admin.pastperfect.alike_email": "Rows {rows}: the same email",
@@ -1358,11 +2257,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.invite.invitation": "Invitation",
   "admin.people.invite.their_email_address": "Their email address",
   "admin.people.invite.the_link_works_for": "The link works for",
-  "admin.people.invite.1_day": "1 day",
   "admin.people.invite.send_the_invitation": "Send the invitation",
   "admin.people.invite.no_role_from_here":
     "Someone invited from here joins with no role: give them one from their page. Add a team member, under Guided wizards, sends the role with the invitation.",
   "admin.people.invite.back_to_people": "Back to people",
+  "admin.people.invite.an_invitation_is_on_its_way":
+    "An invitation is on its way to {email}. It works until {expiresAt}.",
+  "admin.people.invite.n_days": "{value, plural, one {# day} other {# days}}",
   "admin.people.people_list.people": "People",
   "admin.people.people_list.only_system_managers_and_site":
     "Only system managers and site managers can see people.",
@@ -1372,7 +2273,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "People who work on the sites you manage, and people with no role yet.",
   "admin.people.people_list.invite_someone": "Invite someone",
   "admin.people.people_list.only_the_first_2_000": "Only the first 2,000 people are listed.",
-  "admin.people.people_list.1_person": "1 person",
   "admin.people.people_list.name": "Name",
   "admin.people.people_list.email": "Email",
   "admin.people.people_list.roles": "Roles",
@@ -1381,6 +2281,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.people_list.system_manager": "System manager",
   "admin.people.people_list.not_shown": "Not shown",
   "admin.people.people_list.no_role": "No role",
+  "admin.people.people_list.n_people": "{count, plural, one {# person} other {# people}}",
   "admin.people.person.no_such_person": "No such person",
   "admin.people.person.person": "Person",
   "admin.people.person.there_is_no_such_person": "There is no such person you can see here.",
@@ -1404,11 +2305,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Not in use: never set up, or reset and not set up again yet.",
   "admin.people.person.this_system_manager_signs_in":
     "This system manager signs in with emailed codes, which are less secure than an authenticator app: anyone who can read their email could sign in as them. While they use emailed codes they can't reset other people's authenticator apps. An authenticator app is recommended, not required.",
-  "admin.people.person.time": "time",
-  "admin.people.person.times": "times",
   "admin.people.person.recent_wrong_code_alerts": "Recent wrong-code alerts",
-  "admin.people.person.code": "code",
-  "admin.people.person.codes": "codes",
   "admin.people.person.emailed_to_them_and_the": "emailed to them and the system managers",
   "admin.people.person.covered_by_an_earlier_email": "covered by an earlier email",
   "admin.people.person.email_not_sent_yet": "email not sent yet",
@@ -1471,6 +2368,84 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "They can't sign in to any organization, and every session ends now. Their roles stay.",
   "admin.people.person.they_can_sign_in_again":
     "They can sign in again with their password and two-step sign-in.",
+  "admin.people.person.a_site_you_manage": "A site you manage",
+  "admin.people.person.disabled": "Disabled",
+  "admin.people.person.member_since_added_at_last_signed":
+    "Member since {addedAt}. Last signed in {lastSignInAt}.",
+  "admin.people.person.remove_grant_text": "Remove {grantText}?",
+  "admin.people.person.remove_the_role": "Remove the role",
+  "admin.people.person.the_role_was_removed": "The role was removed.",
+  "admin.people.person.the_role_was_given": "The role was given.",
+  "admin.people.person.with_codes_sent_by_email": "with codes sent by email",
+  "admin.people.person.with_an_authenticator_app": "with an authenticator app",
+  "admin.people.person.set_up_enrolled_at_what": "Set up {enrolledAt}{what}.",
+  "admin.people.person.someone_typed_wrong_codes_for_this":
+    "Someone typed wrong codes for this account {recentAlerts, plural, one {# time} other {# times}} in the last 30 days (last {lastAlertAt}). If it wasn't them, their password may be known to someone else.",
+  "admin.people.person.at_n_wrong_codes_what":
+    "{at}: {failures, plural, one {# wrong code} other {# wrong codes}}, {what}",
+  "admin.people.person.reset_two_step_sign_in_2": "Reset two-step sign-in",
+  "admin.people.person.two_step_sign_in_was_reset":
+    "Two-step sign-in was reset. They are signed out everywhere, and a set-up code is on its way to their email.",
+  "admin.people.person.two_step_sign_in_was_reset_2":
+    "Two-step sign-in was reset and they are signed out, but the email didn't go. Reset again to send a new one.",
+  "admin.people.person.their_authenticator_and_recovery_codes_stop":
+    "Their authenticator and recovery codes stop working and they are signed out everywhere. They set it up again with a one-time code sent to their email{what}.",
+  "admin.people.person.send_the_link": "Send the link",
+  "admin.people.person.a_reset_link_is_on_its":
+    "A reset link is on its way to their email. It works for 30 minutes.",
+  "admin.people.person.signed_in_signed_in_at_last":
+    "Signed in {signedInAt}, last used {lastSeenAt}",
+  "admin.people.person.sign_them_out": "Sign them out",
+  "admin.people.person.signed_out_of_n_sessions":
+    "Signed out of {ended, plural, one {# session} other {# sessions}}.",
+  "admin.people.person.requested_by_name_asked_requested_at":
+    "{requestedByName} asked {requestedAt} to {what}. It waits for another system manager to confirm it, until {expiresAt}.",
+  "admin.people.person.confirm_2": "Confirm",
+  "admin.people.person.done_they_are_no_longer_a":
+    "Done: they are no longer a system manager, and they are signed out.",
+  "admin.people.person.done_their_account_is_disabled_and":
+    "Done: their account is disabled and signed out everywhere.",
+  "admin.people.person.cancel_the_request_2": "Cancel the request",
+  "admin.people.person.the_request_is_cancelled_nothing_changed":
+    "The request is cancelled. Nothing changed.",
+  "admin.people.person.make_a_system_manager_2": "Make a system manager",
+  "admin.people.person.they_are_a_system_manager_now":
+    "They are a system manager now. They are signed out, and sign in again as one.",
+  "admin.people.person.ask": "Ask",
+  "admin.people.person.asked_another_system_manager_confirms_it":
+    "Asked. Another system manager confirms it from this page within seven days.",
+  "admin.people.person.they_stop_being_a_system_manager":
+    "They stop being a system manager (their account and roles stay)",
+  "admin.people.person.their_account_is_disabled_and_they":
+    "Their account is disabled (and they stop being a system manager)",
+  "admin.people.person.disable_the_account_2": "Disable the account",
+  "admin.people.person.enable_the_account_2": "Enable the account",
+  "admin.people.person.the_account_is_disabled_and_signed":
+    "The account is disabled and signed out everywhere.",
+  "admin.people.person.the_account_is_enabled_they_sign":
+    "The account is enabled. They sign in again.",
+  "admin.people.person.you_can_t_make_that_change": "You can't make that change.",
+  "admin.people.person.that_person_or_role_isn_t":
+    "That person or role isn't there any more. Reload the page.",
+  "admin.people.person.this_is_the_last_active_system":
+    "This is the last active system manager, so the account stays enabled.",
+  "admin.people.person.that_has_been_asked_for_already":
+    "That has been asked for already: it waits for another system manager.",
+  "admin.people.person.that_request_was_confirmed_cancelled_or":
+    "That request was confirmed, cancelled or is more than a week old. Reload the page.",
+  "admin.people.person.another_system_manager_must_confirm_disabling":
+    "Another system manager must confirm disabling a system manager.",
+  "admin.people.person.the_first_account_is_always_a":
+    "The first account is always a system manager.",
+  "admin.people.person.they_already_have_that_role_there": "They already have that role there.",
+  "admin.people.person.that_code_isn_t_right_use":
+    "That code isn't right. Use a new code from your app, or a recovery code.",
+  "admin.people.person.the_email_couldn_t_be_sent": "The email couldn't be sent. Try again.",
+  "admin.people.person.oculus_can_t_send_email_yet":
+    "Oculus can't send email yet, so this can't be done.",
+  "admin.people.person.the_account_is_disabled_enable_it":
+    "The account is disabled. Enable it first.",
+  "admin.people.person.check_the_form_and_try_again": "Check the form and try again.",
   "admin.people.reauth.confirm_it_s_you": "Confirm it's you",
   "admin.people.reauth.for_changes_to_people": "For changes to people",
   "admin.people.reauth.and_a_code": " and a code",
@@ -1502,6 +2477,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Your browser blocked the new tab. Allow it for this site, or use your password.",
   "admin.people.reauth.provider_not_confirmed":
     "Oculus hasn't seen a new sign-in with {label} in the last 5 minutes. Try it again, or use your password.",
+  "admin.people.reauth.we_sent_a_code_to_sent":
+    "We sent a code to {sentTo}. It works for 10 minutes.",
+  "admin.people.reauth.your_account_uses_an_authenticator_app":
+    "Your account uses an authenticator app: type the code it shows.",
+  "admin.people.reauth.oculus_can_t_send_email_here":
+    "Oculus can't send email here: use your authenticator app or a recovery code.",
+  "admin.people.reauth.that_password_or_code_isn_t": "That password or code isn't right.",
+  "admin.people.reauth.enter_a_code_too_from_your":
+    "Enter a code too: from your app or email, or a recovery code.",
+  "admin.people.reauth.what_enter_your_password_what2_again":
+    "{what}, enter your password{what2} again.",
   "admin.people.roles.roles": "Roles",
   "admin.people.roles.only_system_managers_and_site":
     "Only system managers and site managers can see roles.",
@@ -1515,6 +2501,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.roles.yes": "Yes",
   "admin.people.roles.no": "No",
   "admin.people.shared.cancel": "Cancel",
+  "admin.people.shared.every_site": "every site",
+  "admin.people.shared.a_site_you_can_t_open": "a site you can't open",
+  "admin.people.shared.one_collection": "one collection",
+  "admin.people.shared.role_on_site_scope": "{role} on {site}{scope}",
   "admin.readingroom.reading_room.reading_room_screens": "Reading room screens",
   "admin.readingroom.reading_room.researchers": "Researchers",
   "admin.readingroom.reading_room.checkouts": "Checkouts",
@@ -1559,6 +2549,32 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.readingroom.reading_room.what_researchers_asked_for_and":
     "What researchers asked for and what is out in the reading room. At closing time, “Out now” is what hasn't come back.",
   "admin.readingroom.reading_room.show": "Show",
+  "admin.readingroom.reading_room.you_may_not_see_researchers_here":
+    "You may not see researchers here: it needs the researcher permission.",
+  "admin.readingroom.reading_room.email": "Email",
+  "admin.readingroom.reading_room.phone": "Phone",
+  "admin.readingroom.reading_room.topic_of_research": "Topic of research",
+  "admin.readingroom.reading_room.reading_room_rules_agreed_on": "Reading room rules agreed on",
+  "admin.readingroom.reading_room.a_day_such_as_2026_12": "A day, such as 2026-12-08.",
+  "admin.readingroom.reading_room.not_recorded": "Not recorded",
+  "admin.readingroom.reading_room.signed": "Signed",
+  "admin.readingroom.reading_room.ticked_on_a_form": "Ticked on a form",
+  "admin.readingroom.reading_room.photo_id_was_checked_never_write":
+    "Photo ID was checked (never write its number down here)",
+  "admin.readingroom.reading_room.delete": "Delete",
+  "admin.readingroom.reading_room.requested": "Requested",
+  "admin.readingroom.reading_room.out": "Out",
+  "admin.readingroom.reading_room.returned": "Returned",
+  "admin.readingroom.reading_room.cancelled": "Cancelled",
+  "admin.readingroom.reading_room.this_request": "this request",
+  "admin.readingroom.reading_room.asked_requested_on": "Asked {requestedOn}",
+  "admin.readingroom.reading_room.out_out_at": "Out {outAt}",
+  "admin.readingroom.reading_room.check_out": "Check out",
+  "admin.readingroom.reading_room.check_in": "Check in",
+  "admin.readingroom.reading_room.cancel": "Cancel",
+  "admin.readingroom.reading_room.out_now_closing_time_list": "Out now (closing-time list)",
+  "admin.readingroom.reading_room.requested_not_yet_out": "Requested, not yet out",
+  "admin.readingroom.reading_room.everything": "Everything",
   "admin.records.authority_lookup.look_up_in": "Look up in",
   "admin.records.authority_lookup.words_to_look_up": "Words to look up",
   "admin.records.authority_lookup.looking_up": "Looking up…",
@@ -1568,6 +2584,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Only the words above are sent, nothing else about the record.",
   "admin.records.authority_lookup.nothing_found": "Nothing found.",
   "admin.records.authority_lookup.look_up_results": "Look-up results",
+  "admin.records.authority_lookup.type_up_to_200_characters_of":
+    "Type up to 200 characters of plain text.",
+  "admin.records.authority_lookup.too_many_look_ups_in_a":
+    "Too many look-ups in a minute. Wait a moment and try again.",
+  "admin.records.authority_lookup.the_look_up_didn_t_answer":
+    "The look-up didn't answer. Try again later, or paste the URI.",
+  "admin.records.authority_lookup.look_up_field_label": "Look up {fieldLabel}",
+  "admin.records.authority_lookup.use_label": "Use {label}",
   "admin.records.batch_upload.back_to_item_records": "Back to item records",
   "admin.records.batch_upload.add_many_files": "Add many files",
   "admin.records.batch_upload.choose_photos_scans_or_recordings":
@@ -1605,6 +2629,60 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Done. New drafts and their files wait on this site's item records; publish each one when it is ready.",
   "admin.records.batch_upload.done_but_some_files_failed":
     "Done, but some files failed: each says why. Open its record to try again.",
+  "admin.records.batch_upload.the_file_is_empty": "The file is empty.",
+  "admin.records.batch_upload.its_name_holds_value": "Its name holds {value}.",
+  "admin.records.batch_upload.value_is_a_kind_record_which":
+    "{value} is a {kind} record, which doesn't take an item's files. Open it to add the file there, or make a new draft.",
+  "admin.records.batch_upload.ambiguous_is_held_by_records_number":
+    "{ambiguous} is held by {records, number} records here. Add it from the right record's page, or make a new draft.",
+  "admin.records.batch_upload.its_number_wasn_t_looked_up":
+    "Its number wasn't looked up: this batch holds too many different numbers. Add fewer files at a time to check it.",
+  "admin.records.batch_upload.no_record_here_has_first_yet": "No record here has {first} yet.",
+  "admin.records.batch_upload.no_id_number_in_its_name": "No ID number in its name.",
+  "admin.records.batch_upload.that_is_files_number_files_add":
+    "That is {files, number} files. Add at most {MAX_BATCH_FILES, number} at a time.",
+  "admin.records.batch_upload.the_files_names_couldn_t_be":
+    "The files' names couldn't be checked: {problem}",
+  "admin.records.batch_upload.you_may_not_make_records_here": "You may not make records here.",
+  "admin.records.batch_upload.its_draft_couldn_t_be_made": "Its draft couldn't be made: {problem}",
+  "admin.records.batch_upload.no_template_allows_scans_and_recordings":
+    "No template allows scans and recordings, so the file can't be kept.",
+  "admin.records.batch_upload.message_its_scan_record_was_made":
+    "{message} Its scan record was made: open the record to try again.",
+  "admin.records.batch_upload.made_a_new_draft_numbered_value": "Made a new draft numbered {value}",
+  "admin.records.batch_upload.made_a_new_draft": "Made a new draft",
+  "admin.records.batch_upload.with_the_file_s_own_details": "with the file's own details",
+  "admin.records.batch_upload.the_file_s_own_details_didn":
+    "The file's own details didn't fit the template's fields, so they were left out.",
+  "admin.records.batch_upload.what_what2_and_added_the_file":
+    "{what}{what2} and added the file.{what3}",
+  "admin.records.batch_upload.the_record": "the record",
+  "admin.records.batch_upload.added_to_title": "Added to {title}.",
+  "admin.records.batch_upload.files_added_by_a_batch_upload": "Files added by a batch upload",
+  "admin.records.batch_upload.at_most_max_batch_files_number":
+    "At most {MAX_BATCH_FILES, number} files at a time. Only their names are read before you start. Name a file with its record's number to add it there, for example {name} or {name2}.",
+  "admin.records.batch_upload.attach_number_to_add_to_records":
+    "{attach, number} to add to records here, {new, number} new drafts, {skip, number} skipped.",
+  "admin.records.batch_upload.done_number_added_failed_number_failed":
+    "{done, number} added, {failed, number} failed, of {rows, number} files.",
+  "admin.records.batch_upload.no_type": "No type",
+  "admin.records.batch_upload.give_the_new_draft_that_number": "Give the new draft that number",
+  "admin.records.batch_upload.leave_the_new_draft_without_a":
+    "Leave the new draft without a number",
+  "admin.records.batch_upload.fill_new_drafts_from_them": "Fill new drafts from them",
+  "admin.records.batch_upload.leave_them_out": "Leave them out",
+  "admin.records.batch_upload.add_to_title": "Add to {title}",
+  "admin.records.batch_upload.new_draft_title_of": "New draft: {titleOf}",
+  "admin.records.batch_upload.skip_it": "Skip it",
+  "admin.records.batch_upload.what_happens_to_file": "What happens to {file}",
+  "admin.records.batch_upload.add_attach_number_files": "Add {attach, number} files",
+  "admin.records.batch_upload.the_digitized_event_couldn_t_be":
+    "The \"Digitized\" event couldn't be added to {eventsMissed, plural, one {# record} other {# records}}; add it on the record's page if you need it.",
+  "admin.records.batch_upload.planned": "Planned",
+  "admin.records.batch_upload.adding": "Adding…",
+  "admin.records.batch_upload.added": "Added",
+  "admin.records.batch_upload.failed": "Failed",
+  "admin.records.batch_upload.skipped": "Skipped",
   "admin.records.capture_queue_panel.waiting_on_this_phone": "Waiting on this phone",
   "admin.records.capture_queue_panel.nothing_waits_to_be_sent": "Nothing waits to be sent.",
   "admin.records.capture_queue_panel.the_server_can_t_be":
@@ -1615,6 +2693,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.capture_queue_panel.another_site": " (another site)",
   "admin.records.capture_queue_panel.try_again": "Try again",
   "admin.records.capture_queue_panel.send_now": "Send now",
+  "admin.records.capture_queue_panel.new_draft_title": "New draft: {title}",
+  "admin.records.capture_queue_panel.photo_entry_for_target_title":
+    "Photo {entry}, for {targetTitle}",
+  "admin.records.capture_queue_panel.the_server_didn_t_take_it": "The server didn't take it.",
+  "admin.records.capture_queue_panel.waits_for_its_draft_which_the":
+    "Waits for its draft, which the server didn't take.",
+  "admin.records.capture_queue_panel.sending": "Sending…",
+  "admin.records.capture_queue_panel.n_things_wait_to_be_sent":
+    "{waiting, plural, one {# thing waits} other {# things wait}} to be sent.",
+  "admin.records.capture_queue_panel.this_draft": "this draft",
+  "admin.records.capture_queue_panel.this_photo": "this photo",
+  "admin.records.capture_queue_panel.delete_what": "Delete {what}",
   "admin.records.controls.choose_one": "Choose one",
   "admin.records.controls.marked_staff_only_read_before":
     "Marked staff-only: read before publishing",
@@ -1663,6 +2753,40 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.ead_import.importing": "Importing…",
   "admin.records.ead_import.nothing_is_published_or_changed":
     "Nothing is published or changed by an import; existing records are never overwritten.",
+  "admin.records.ead_import.show_all_items_number_title": "Show all {items, number}: {title}",
+  "admin.records.ead_import.and_n_more_the_server_counted":
+    "And {uncounted, plural, one {# more} other {# more}} the server counted but didn't list.",
+  "admin.records.ead_import.this_file_was_imported_before_choose":
+    "This file was imported before. Choose “Import it again as a new copy” to make its units again.",
+  "admin.records.ead_import.the_virus_scanner_found_a_virus":
+    "The virus scanner found a virus in this file, so nothing was imported and the file wasn't kept.",
+  "admin.records.ead_import.this_file_is_larger_than_the":
+    "This file is larger than the virus scanner takes, so it can't be imported.",
+  "admin.records.ead_import.the_file_couldn_t_be_scanned":
+    "The file couldn't be scanned for viruses just now, so nothing was imported. Try again in a minute.",
+  "admin.records.ead_import.the_file_is_too_large_to":
+    "The file is too large to import (at most 50 MB).",
+  "admin.records.ead_import.you_can_t_add_archival_units":
+    "You can't add archival units on this site.",
+  "admin.records.ead_import.too_many_files_checked_in_the":
+    "Too many files checked in the last minute. Wait a minute and try again.",
+  "admin.records.ead_import.another_finding_aid_is_still_being":
+    "Another finding aid is still being checked or imported. Wait for it to finish and try again.",
+  "admin.records.ead_import.chosen_file": "Chosen: {file}",
+  "admin.records.ead_import.don_t_import_unit_ids": "Don't import unit IDs",
+  "admin.records.ead_import.the_file_marks_n_of_them":
+    "The file marks {staffOnly, plural, one {# of them} other {# of them}} staff-only: read each before publishing it.",
+  "admin.records.ead_import.imported_n_units_as_drafts_what":
+    "Imported {created, plural, one {# unit} other {# units}} as drafts. {what}{link}",
+  "admin.records.ead_import.n_archival_units_from_an_what":
+    "{unitCount, plural, one {# archival unit} other {# archival units}} from an {what} file{what2}: {LEVELS}.",
+  "admin.records.ead_import.n_units_are_missing_values_the":
+    "{blocked, plural, one {# unit is} other {# units are}} missing values the template requires, so nothing can be imported yet. Fill required text and dates, or choose a template that doesn't require them.",
+  "admin.records.ead_import.the_file_marks_n_units_as":
+    "The file marks {staffOnlyUnits, plural, one {# unit} other {# units}} as staff-only. Their notes go only into staff-only fields, but their titles, identifiers, names and links are imported like any other unit's: read each one before publishing it.",
+  "admin.records.ead_import.n_units": "{units, plural, one {# unit} other {# units}}",
+  "admin.records.ead_import.import_n_units_as_drafts":
+    "Import {unitCount, plural, one {# unit} other {# units}} as drafts",
   "admin.records.ead_import.job.needed":
     "This file has more units than one step imports, so it is imported in the background: you can leave this page and come back. Until it ends ({minutes, plural, one {about a minute} other {about # minutes}}), nobody else in your organization can add or move archival units, so choose a quiet time. Stay signed in until it is done.",
   "admin.records.ead_import.job.start": "Import {count, number} units in the background",
@@ -1702,6 +2826,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.ead_panel.download_a_printable_pdf": "Download a printable PDF",
   "admin.records.ead_panel.download_marcxml": "Download MARCXML",
   "admin.records.ead_panel.download_marc_mrc": "Download MARC (.mrc)",
+  "admin.records.ead_panel.or_download_this_unit_alone_as":
+    "Or download this unit alone as a MARC record for library catalogues such as WorldCat. Staff-only fields are included as local notes (590) marked “Staff only”.",
   "admin.records.existing_scans.choose_files_already_in_oculus": "Choose files already in Oculus",
   "admin.records.existing_scans.search_this_site_s_scans":
     "Search this site's scans and recordings",
@@ -1717,6 +2843,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.existing_scans.image": "Image",
   "admin.records.existing_scans.published": "Published",
   "admin.records.existing_scans.draft": "Draft",
+  "admin.records.existing_scans.linked": "Linked.",
+  "admin.records.existing_scans.you_may_not_change_this_scan": "You may not change this scan.",
+  "admin.records.existing_scans.n_of_these_already_show_other":
+    '{count, plural, one {"{titleOf}" already shows another item.} other {# of these already show other items.}} Linking moves them to this item.',
+  "admin.records.existing_scans.link_n_files_to_this_item":
+    "Link {picked, plural, one {# file} other {# files}} to this item",
   "admin.records.field_input.staff_only": "Staff only",
   "admin.records.field_input.rights_statement_or_license": "Rights statement or license",
   "admin.records.field_input.open_the_linked_record": "Open the linked record",
@@ -1724,6 +2856,40 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.field_input.relationship": "Relationship",
   "admin.records.field_input.how_this_record_relates_to":
     "How this record relates to the one it links to.",
+  "admin.records.field_input.an_edtf_date_1909_1909_04":
+    "An EDTF date: 1909, 1909-04-25, 1909~ for about 1909, 195X for the 1950s.",
+  "admin.records.field_input.a_number_such_as_12_or": "A number, such as 12 or 3.5.",
+  "admin.records.field_input.one_to_three_sizes_in_one":
+    "One to three sizes in one unit, such as 8 and 10 inches.",
+  "admin.records.field_input.an_amount_with_at_most_two":
+    "An amount with at most two decimals, and its currency.",
+  "admin.records.field_input.hours_minutes_and_seconds_leave_out":
+    "Hours, minutes and seconds; leave out any you don't need.",
+  "admin.records.field_input.in_decimal_degrees_such_as_29":
+    "In decimal degrees, such as 29.46 and -95.05.",
+  "admin.records.field_input.an_email_address": "An email address.",
+  "admin.records.field_input.a_phone_number_with_its_country":
+    "A phone number, with its country code if it isn't local.",
+  "admin.records.field_input.from_min_to_max": "From {min} to {max}.",
+  "admin.records.field_input.at_least_min": "At least {min}.",
+  "admin.records.field_input.at_most_max": "At most {max}.",
+  "admin.records.field_input.required": "(required)",
+  "admin.records.field_input.never_shown_on_public_sites": "Never shown on public sites.",
+  "admin.records.field_input.not_said": "Not said",
+  "admin.records.field_input.yes": "Yes",
+  "admin.records.field_input.no": "No",
+  "admin.records.field_input.none": "None",
+  "admin.records.field_input.sub_required": "{sub} (required)",
+  "admin.records.field_input.a_date_such_as_1921_or": "A date such as 1921 or 1921-05-03.",
+  "admin.records.field_input.choose_a_unit": "Choose a unit",
+  "admin.records.field_input.local_term": "Local term",
+  "admin.records.field_input.inherited_from": "Inherited from",
+  "admin.records.field_input.the_unit_above": "the unit above",
+  "admin.records.field_input.inherited_a_value_here_replaces_it":
+    "{inherited}. A value here replaces it for this record.",
+  "admin.records.field_input.field_index_of_list_number": "{field} {index} of {list, number}",
+  "admin.records.field_input.remove_field_index": "Remove {field} {index}",
+  "admin.records.field_input.add_another_field": "Add another {field}",
   "admin.records.file_hold_queue.someone_who_may_publish_this":
     "Someone who may publish this record approves or rejects it.",
   "admin.records.file_hold_queue.it_is_taken_off_its":
@@ -1734,6 +2900,31 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.file_hold_queue.more_files_are_waiting_than":
     "More files are waiting than this list shows. Decide these, and the rest appear here.",
   "admin.records.file_hold_queue.no_files_are_waiting_for": "No files are waiting for approval.",
+  "admin.records.file_hold_queue.you_don_t_have_permission_to":
+    "You don't have permission to approve or reject files here.",
+  "admin.records.file_hold_queue.someone_has_already_decided_this":
+    "Someone has already decided this.",
+  "admin.records.file_hold_queue.this_is_no_longer_waiting_it":
+    "This is no longer waiting: it was decided, or its file or record is gone.",
+  "admin.records.file_hold_queue.add_name_file_media_type": "Add {name} ({file}, {mediaType})",
+  "admin.records.file_hold_queue.approved_name_on_record_title_the":
+    "Approved: {name} on {recordTitle}. The public site shows it once it has been scanned.",
+  "admin.records.file_hold_queue.rejected_name_was_taken_off_record":
+    "Rejected: {name} was taken off {recordTitle}.",
+  "admin.records.file_hold_queue.remove_name_file_media_type":
+    "Remove {name} ({file}, {mediaType})",
+  "admin.records.file_hold_queue.approved_name_was_removed_from_record":
+    "Approved: {name} was removed from {recordTitle}.",
+  "admin.records.file_hold_queue.rejected_name_stays_on_record_title":
+    "Rejected: {name} stays on {recordTitle}.",
+  "admin.records.file_hold_queue.what_asked_proposed_at_open_the":
+    "{what}. Asked {proposedAt}. Open the record to look at the file.",
+  "admin.records.file_hold_queue.approve_file": "Approve {file}",
+  "admin.records.file_hold_queue.approve_removing_file": "Approve removing {file}",
+  "admin.records.file_hold_queue.reject_file": "Reject {file}",
+  "admin.records.file_hold_queue.keep_file": "Keep {file}",
+  "admin.records.file_hold_queue.reject_file_2": "Reject {file}?",
+  "admin.records.file_hold_queue.reject_the_file": "Reject the file",
   "admin.records.files_panel.none": "None",
   "admin.records.files_panel.waiting_for_approval": "Waiting for approval",
   "admin.records.files_panel.removal_waiting_for_approval": "Removal waiting for approval",
@@ -1742,8 +2933,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Files marked Not yet scanned were added before virus scanning was turned on. They can still be opened while they wait for their first scan. If the same file is uploaded again, every copy of it waits for that scan before it can be opened.",
   "admin.records.files_panel.files_marked_too_large_to":
     "Files marked Too large to scan are larger than the virus scanner accepts, so they have not been scanned for viruses. They were added before scanning was turned on or before its limit was lowered, and can still be opened: open them only if you trust where they came from.",
-  "admin.records.files_panel.a_virus_was_found_in":
-    "A virus was found in one file. It is quarantined: no one can download or open it.",
   "admin.records.files_panel.files": "Files",
   "admin.records.files_panel.photos_scans_and_other_files":
     "Photos, scans and other files kept with this record. Oculus reads each file to find what it really is, whatever its name says.",
@@ -1774,9 +2963,109 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.files_panel.actions": "Actions",
   "admin.records.files_panel.view": "View",
   "admin.records.files_panel.play": "Play",
+  "admin.records.files_panel.approve_name": "Approve {name}",
+  "admin.records.files_panel.approved_name_the_public_site_shows":
+    "Approved {name}. The public site shows it once it has been scanned.",
+  "admin.records.files_panel.reject_name": "Reject {name}",
+  "admin.records.files_panel.rejected_name_it_was_taken_off":
+    "Rejected {name}. It was taken off this record.",
+  "admin.records.files_panel.take_back_name": "Take back {name}",
+  "admin.records.files_panel.took_back_name_it_is_off": "Took back {name}. It is off this record.",
+  "admin.records.files_panel.approve_removing_name": "Approve removing {name}",
+  "admin.records.files_panel.removed_name": "Removed {name}.",
+  "admin.records.files_panel.keep_name": "Keep {name}",
+  "admin.records.files_panel.kept_name_it_stays_on_this": "Kept {name}. It stays on this record.",
+  "admin.records.files_panel.cancel_removing_name": "Cancel removing {name}",
+  "admin.records.files_panel.name_stays_on_this_record_its":
+    "{name} stays on this record: its removal was cancelled.",
+  "admin.records.files_panel.scanning": "Scanning…",
+  "admin.records.files_panel.clean": "Clean",
+  "admin.records.files_panel.infected_quarantined": "Infected (quarantined)",
+  "admin.records.files_panel.scan_failed": "Scan failed",
+  "admin.records.files_panel.not_scanned": "Not scanned",
+  "admin.records.files_panel.not_yet_scanned": "Not yet scanned",
+  "admin.records.files_panel.too_large_to_scan": "Too large to scan",
+  "admin.records.files_panel.waiting_for_a_scanner": "Waiting for a scanner",
+  "admin.records.files_panel.download_once_the_scan_is_done": "Download once the scan is done",
+  "admin.records.files_panel.download_once_a_scan_succeeds": "Download once a scan succeeds",
+  "admin.records.files_panel.quarantined_can_t_be_downloaded": "Quarantined: can't be downloaded",
+  "admin.records.files_panel.released_from_quarantine_download_once_a":
+    "Released from quarantine: download once a virus scanner is set up and finds it clean",
+  "admin.records.files_panel.n_bytes": "{bytes, plural, one {# byte} other {# bytes}}",
+  "admin.records.files_panel.it_couldn_t_be_uploaded_try": "It couldn't be uploaded. Try again.",
+  "admin.records.files_panel.it_is_larger_than_this_server": "It is larger than this server takes.",
+  "admin.records.files_panel.it_is_larger_than_the_virus":
+    "It is larger than the virus scanner accepts.",
+  "admin.records.files_panel.your_organization_has_used_all_its":
+    "Your organization has used all its space for files.",
+  "admin.records.files_panel.the_server_is_running_out_of":
+    "The server is running out of disk space. Ask whoever runs Oculus.",
+  "admin.records.files_panel.the_file_is_empty": "The file is empty.",
+  "admin.records.files_panel.its_name_can_t_be_kept":
+    "Its name can't be kept: rename it and try again.",
+  "admin.records.files_panel.someone_else_changed_this_record_reload":
+    "Someone else changed this record. Reload it, then upload again.",
+  "admin.records.files_panel.you_may_not_add_files_to": "You may not add files to this record.",
+  "admin.records.files_panel.this_server_isn_t_set_up": "This server isn't set up to keep files.",
+  "admin.records.files_panel.not_sent": "Not sent.",
+  "admin.records.files_panel.it_is_larger_than_this_server_2":
+    "It is larger than this server takes ({max}).",
+  "admin.records.files_panel.added_it_waits_for_approval_before":
+    "Added. It waits for approval before the public site shows it.",
+  "admin.records.files_panel.added_2": "Added.",
+  "admin.records.files_panel.cancelled": "Cancelled.",
+  "admin.records.files_panel.removing_file_waits_for_approval_it":
+    "Removing {file} waits for approval. It stays on the public site until someone who may publish this record approves it, here or under Waiting for review.",
+  "admin.records.files_panel.removed_file": "Removed {file}.",
+  "admin.records.files_panel.you_may_remove_only_the_files":
+    "You may remove only the files you added yourself.",
+  "admin.records.files_panel.its_removal_is_already_waiting_for":
+    "Its removal is already waiting for approval.",
+  "admin.records.files_panel.file_wasn_t_removed_why": "{file} wasn't removed. {why}",
+  "admin.records.files_panel.someone_else_already_decided_it": "Someone else already decided it.",
+  "admin.records.files_panel.you_may_not_decide_this": "You may not decide this.",
+  "admin.records.files_panel.it_is_no_longer_waiting": "It is no longer waiting.",
+  "admin.records.files_panel.nothing_changed_for_file_why": "Nothing changed for {file}. {why}",
+  "admin.records.files_panel.viruses_were_found_in_n_files":
+    "{infected, plural, one {A virus was found in one file. It is quarantined: no one can download or open it.} other {Viruses were found in # files. They are quarantined: no one can download or open them.}}",
+  "admin.records.files_panel.files_up_to_max_file_bytes": "Files up to {maxFileBytes} each",
+  "admin.records.files_panel.upload_of_name": "Upload of {name}",
+  "admin.records.files_panel.sent_of_size_text": "{sent} of {sizeText}",
+  "admin.records.files_panel.cancel_name": "Cancel {name}",
+  "admin.records.files_panel.this_file": "this file",
+  "admin.records.files_panel.remove_removing": "Remove {removing}?",
+  "admin.records.files_panel.remove_the_file": "Remove the file",
+  "admin.records.files_panel.reject_file": "Reject {file}?",
+  "admin.records.files_panel.take_back_file": "Take back {file}?",
+  "admin.records.files_panel.reject_the_file": "Reject the file",
+  "admin.records.files_panel.take_the_file_back": "Take the file back",
+  "admin.records.files_panel.done_added": "{done} added.",
+  "admin.records.files_panel.the_files_couldn_t_be_loaded":
+    "The files couldn't be loaded. {problem}",
+  "admin.records.files_panel.preview_name": "Preview {name}",
+  "admin.records.files_panel.play_name": "Play {name}",
+  "admin.records.files_panel.download_name": "Download {name}",
+  "admin.records.files_panel.remove_name": "Remove {name}",
   "admin.records.file_viewer.previous_image": "Previous image",
   "admin.records.file_viewer.next_image": "Next image",
   "admin.records.file_viewer.close_preview": "Close preview",
+  "admin.records.file_viewer.this_image_can_t_be_shown":
+    "This image can't be shown here: it is too large or not a plain image. Download it to see it.",
+  "admin.records.file_viewer.this_file_is_no_longer_on":
+    "This file is no longer on the record. Reload the page.",
+  "admin.records.file_viewer.this_image_hasn_t_passed_its":
+    "This image hasn't passed its virus scan yet, so it can't be shown. Try again in a moment.",
+  "admin.records.file_viewer.a_virus_was_found_in_this":
+    "A virus was found in this file. It is quarantined and can't be shown.",
+  "admin.records.file_viewer.you_have_been_signed_out_sign":
+    "You have been signed out. Sign in again to see this image.",
+  "admin.records.file_viewer.too_many_files_are_open_at":
+    "Too many files are open at once. Close some, then try again.",
+  "admin.records.file_viewer.the_image_couldn_t_be_loaded":
+    "The image couldn't be loaded. Try again in a moment, or download it.",
+  "admin.records.file_viewer.preview_of_current": "Preview of {current}",
+  "admin.records.file_viewer.image_at_of_count_number": "Image {at} of {count, number}",
+  "admin.records.file_viewer.download_current": "Download {current}",
   "admin.records.history_panel.history": "History",
   "admin.records.history_panel.every_save_and_status_change":
     "Every save and status change is kept. Restoring an old version saves it as a new one, so nothing is lost.",
@@ -1798,6 +3087,29 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.history_panel.before": "Before",
   "admin.records.history_panel.after": "After",
   "admin.records.history_panel.none": "(none)",
+  "admin.records.history_panel.you": "You",
+  "admin.records.history_panel.someone_else": "Someone else",
+  "admin.records.history_panel.version_version_can_t_be_restored":
+    "Version {version} can't be restored: {issues}",
+  "admin.records.history_panel.version_version": "Version {version}",
+  "admin.records.history_panel.restore_version_version": "Restore version {version}?",
+  "admin.records.history_panel.restore_and_confirm_these_values":
+    "Restore and confirm these values",
+  "admin.records.history_panel.restore_this_version": "Restore this version",
+  "admin.records.history_panel.the_record_goes_back_to_how":
+    "The record goes back to how it was in version {version}, saved as a new version. Its ID numbers and status stay as they are.",
+  "admin.records.history_panel.the_history_couldn_t_be_loaded":
+    "The history couldn't be loaded. {problem}",
+  "admin.records.history_panel.version_version_what_action": "Version {version}{what}: {action}",
+  "admin.records.history_panel.changed_changed_fields": "Changed: {changedFields}",
+  "admin.records.history_panel.reason_reason": "Reason: {reason}",
+  "admin.records.history_panel.view_version_version": "View version {version}",
+  "admin.records.history_panel.restore_version_version_2": "Restore version {version}",
+  "admin.records.history_panel.close_version_version": "Close version {version}",
+  "admin.records.history_panel.versions_from_and_to_are_the":
+    "Versions {from} and {to} are the same.",
+  "admin.records.history_panel.from_version_from_to_version_to":
+    "From version {from} to version {to}",
   "admin.records.item_files.files": "Files",
   "admin.records.item_files.photos_scans_and_recordings_of":
     "Photos, scans and recordings of this item. Each file is kept as its own scan record, linked to this item, where you can view, download or remove it.",
@@ -1817,6 +3129,16 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.item_files.image": "Image",
   "admin.records.item_files.published": "Published",
   "admin.records.item_files.draft": "Draft",
+  "admin.records.item_files.the_file_is_empty": "The file is empty.",
+  "admin.records.item_files.untitled_file": "Untitled file",
+  "admin.records.item_files.you_may_not_add_records_here": "You may not add records here.",
+  "admin.records.item_files.its_record_couldn_t_be_made": "Its record couldn't be made: {problem}",
+  "admin.records.item_files.added": "Added.",
+  "admin.records.item_files.error_its_record_was_made_open":
+    "{error} Its record was made: open it below to try again.",
+  "admin.records.item_files.adding_name": "Adding {name}",
+  "admin.records.item_files.sent_of_size_text": "{sent} of {sizeText}",
+  "admin.records.item_files.n_files": "{count, plural, one {# file} other {# files}}",
   "admin.records.item_list.item_records_every_photo_letter":
     "Item records: every photo, letter, map, recording and object on this site. Search them, or narrow the list by status and type.",
   "admin.records.item_list.add_many_files": "Add many files",
@@ -1847,6 +3169,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.item_list.pages": "Pages",
   "admin.records.item_list.previous_page": "Previous page",
   "admin.records.item_list.next_page": "Next page",
+  "admin.records.item_list.catalog_an_item": "Catalog an item",
+  "admin.records.item_list.any_status": "Any status",
+  "admin.records.item_list.any_type": "Any type",
+  "admin.records.item_list.best_match": "Best match",
+  "admin.records.item_list.last_changed_first": "Last changed first",
+  "admin.records.item_list.title_a_to_z": "Title, A to Z",
+  "admin.records.item_list.the_records_couldn_t_be_loaded":
+    "The records couldn't be loaded. {problem}",
+  "admin.records.item_list.what_page_pages_number": "{what}, page {pages, number}",
   "admin.records.name_composer.build_the_name_from_its": "Build the name from its parts",
   "admin.records.name_composer.the_authorized_form_of_the": "The authorized form of the name",
   "admin.records.name_composer.in_the_order_the_library":
@@ -1868,6 +3199,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.name_composer.type_the_name_to_see": "Type the name to see the heading.",
   "admin.records.name_composer.use_as_the_title": "Use as the title",
   "admin.records.name_composer.close": "Close",
+  "admin.records.name_composer.reads_name": "Reads: {name}",
   "admin.records.proposal_queue.loading_the_change": "Loading the change…",
   "admin.records.proposal_queue.the_change_or_its_record":
     "The change or its record can't be read any more: it was decided, or the record was moved or deleted.",
@@ -1903,6 +3235,51 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.proposal_queue.more_changes_are_waiting_than":
     "More changes are waiting than are shown here.",
   "admin.records.proposal_queue.show_more_changes": "Show more changes",
+  "admin.records.proposal_queue.you_don_t_have_permission_to":
+    "You don't have permission to approve or reject changes here.",
+  "admin.records.proposal_queue.the_record_has_changed_since_this":
+    "The record has changed since this was proposed, so it can't be applied and has been closed. Ask for it to be proposed again.",
+  "admin.records.proposal_queue.someone_has_already_decided_this_change":
+    "Someone has already decided this change.",
+  "admin.records.proposal_queue.the_person_who_proposed_this_change":
+    "The person who proposed this change may no longer edit this record, so it can't be approved. Reject it; if the change is right, propose it again yourself.",
+  "admin.records.proposal_queue.this_change_is_no_longer_here":
+    "This change is no longer here: it was decided, or its record was moved or deleted.",
+  "admin.records.proposal_queue.the_change_can_t_be_applied":
+    "The change can't be applied as it was proposed: the record or its rules have changed since. Reject it, and ask for it to be proposed again.",
+  "admin.records.proposal_queue.current": "Current",
+  "admin.records.proposal_queue.former": "Former",
+  "admin.records.proposal_queue.the_change_couldn_t_be_loaded":
+    "The change couldn't be loaded. {problem}",
+  "admin.records.proposal_queue.the_record_has_been_saved_since":
+    "The record has been saved since this was proposed (it is at version {version}; the change started from version {baseVersion}), so the change can't be applied. Below is what it would change in the record as it is now. Reject it, and ask for it to be proposed again.",
+  "admin.records.proposal_queue.what_the_change_of_title_would":
+    "What the change of {title} would change",
+  "admin.records.proposal_queue.what_the_change_of_title_does": "What the change of {title} does",
+  "admin.records.proposal_queue.only_the_person_who_proposed_a":
+    "Only the person who proposed a change can withdraw it.",
+  "admin.records.proposal_queue.this_change_has_already_been_decided":
+    "This change has already been decided or withdrawn.",
+  "admin.records.proposal_queue.a_deleted_record": "A deleted record",
+  "admin.records.proposal_queue.approved_and_published_the_change_of":
+    "Approved and published: the change of {title}.",
+  "admin.records.proposal_queue.rejected_the_change_of_title_the":
+    "Rejected: the change of {title}. The record stays as it was.",
+  "admin.records.proposal_queue.withdrawn_your_change_of_title_the":
+    "Withdrawn: your change of {title}. The record stays as it was.",
+  "admin.records.proposal_queue.proposed_proposed_at_from_version_base":
+    "Proposed {proposedAt}, from version {baseVersion}.",
+  "admin.records.proposal_queue.reason_given_reason": "Reason given: {reason}",
+  "admin.records.proposal_queue.decide_the_change_of_title": "Decide the change of {title}",
+  "admin.records.proposal_queue.your_change_of_title": "Your change of {title}",
+  "admin.records.proposal_queue.the_next_changes_couldn_t_be":
+    "The next changes couldn't be loaded. {problem}",
+  "admin.records.proposal_queue.none_of_the_next_changes_are":
+    "None of the next changes are of this site's records.",
+  "admin.records.proposal_queue.n_more_changes_shown":
+    "{added, plural, one {# more change} other {# more changes}} shown.",
+  "admin.records.proposal_queue.the_changes_couldn_t_be_loaded":
+    "The changes couldn't be loaded. {problem}",
   "admin.records.quick_capture.loading": "Loading…",
   "admin.records.quick_capture.open_the_full_record": "Open the full record",
   "admin.records.quick_capture.photos_are_added_here_to":
@@ -1924,6 +3301,20 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.quick_capture.choose_a_record_type": "Choose a record type",
   "admin.records.quick_capture.title": "Title",
   "admin.records.quick_capture.save_the_draft": "Save the draft",
+  "admin.records.quick_capture.untitled_file": "Untitled file",
+  "admin.records.quick_capture.n_files_were_empty_and_not":
+    "{empty, plural, one {# file was} other {# files were}} empty and not kept.",
+  "admin.records.quick_capture.n_photos_are_kept_on_this":
+    "{kept, plural, one {# photo is} other {# photos are}} kept on this phone until sent.",
+  "admin.records.quick_capture.the_server_can_t_be_reached":
+    "The server can't be reached, so this draft is kept on this phone and sent when the signal is back. You can take its photos now.",
+  "admin.records.quick_capture.saved_as_a_draft_take_its":
+    "Saved as a draft. Take its photos below.",
+  "admin.records.quick_capture.photos_and_a_few_details_from":
+    "Photos and a few details from the stacks, for {siteName}. Everything you add here starts as a draft.",
+  "admin.records.quick_capture.title_chosen": "{title} (chosen)",
+  "admin.records.quick_capture.name_a_new_draft_kept_on":
+    "{name} (a new draft, kept on this phone until sent)",
   "admin.records.rapid_entry.loading": "Loading…",
   "admin.records.rapid_entry.rapid_entry_adds_records_below":
     "Rapid entry adds records below an archival unit.",
@@ -1942,6 +3333,22 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.rapid_entry.check": "Check",
   "admin.records.rapid_entry.save_the_rows_as_drafts": "Save the rows as drafts",
   "admin.records.rapid_entry.working": "Working…",
+  "admin.records.rapid_entry.file": "File",
+  "admin.records.rapid_entry.item": "Item",
+  "admin.records.rapid_entry.subseries": "Subseries",
+  "admin.records.rapid_entry.series": "Series",
+  "admin.records.rapid_entry.box": "Box",
+  "admin.records.rapid_entry.folder": "Folder",
+  "admin.records.rapid_entry.title": "Title",
+  "admin.records.rapid_entry.saved_n_drafts":
+    "Saved {saved, plural, one {# draft} other {# drafts}}.",
+  "admin.records.rapid_entry.n_rows_still_need_work":
+    "{left, plural, one {# row} other {# rows}} still {left, plural, one {needs} other {need}} work.",
+  "admin.records.rapid_entry.back_to_title": "Back to {title}",
+  "admin.records.rapid_entry.add_records_below_title": "Add records below {title}",
+  "admin.records.rapid_entry.fill_down": "Fill down",
+  "admin.records.rapid_entry.level_row_value": "Level, row {value}",
+  "admin.records.rapid_entry.label_row_value": "{label}, row {value}",
   "admin.records.record_editor.loading_the_record": "Loading the record…",
   "admin.records.record_editor.record_not_found": "Record not found",
   "admin.records.record_editor.record_not_loaded": "Record not loaded",
@@ -2034,6 +3441,76 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.record_editor.it_disappears_from_the_catalog":
     "It disappears from the catalog. Its history is kept, but only a system manager can see it.",
   "admin.records.record_editor.add_many_records_below_this": "Add many records below this one",
+  "admin.records.record_editor.the_finding_aid_this_unit_was":
+    "The finding aid this unit was imported from marked it staff-only. Its title, dates, names, identifiers and links are in ordinary fields, which the public site shows once it is published: read it through before publishing.",
+  "admin.records.record_editor.a_unit_above_this_one_was":
+    "A unit above this one was marked staff-only in the finding aid it was imported from, and nobody has confirmed reading it yet. This unit can't be published until that one has been published once, with the confirmation.",
+  "admin.records.record_editor.published_but_no_public_site_shows":
+    "Published, but no public site shows it yet: its template has no Dublin Core mapping that fits it.",
+  "admin.records.record_editor.sent_for_review": "Sent for review.",
+  "admin.records.record_editor.returned_to_draft": "Returned to draft.",
+  "admin.records.record_editor.published_it_is_on_the_public":
+    "Published. It is on the public site now.",
+  "admin.records.record_editor.unpublished_it_is_off_the_public":
+    "Unpublished. It is off the public sites now.",
+  "admin.records.record_editor.the_record_couldn_t_be_loaded":
+    "The record couldn't be loaded. {problem}",
+  "admin.records.record_editor.this_record_lives_on_what": "This record lives on {what}.",
+  "admin.records.record_editor.this_screen_couldn_t_be_loaded":
+    "This screen couldn't be loaded. {problem}",
+  "admin.records.record_editor.item_records": "Item records",
+  "admin.records.record_editor.no_type": "No type",
+  "admin.records.record_editor.the_fields_couldn_t_be_checked":
+    "The fields couldn't be checked. {problem}",
+  "admin.records.record_editor.not_saved_yet_fix_the_problems":
+    "Not saved yet: fix the problems marked beside the fields.",
+  "admin.records.record_editor.saved_as_a_draft": "Saved as a draft.",
+  "admin.records.record_editor.saved_the_public_site_shows_the":
+    "Saved. The public site shows the change now.",
+  "admin.records.record_editor.saved": "Saved.",
+  "admin.records.record_editor.id_numbers_n": "ID numbers ({n})",
+  "admin.records.record_editor.not_saved_changes_to_this_published":
+    "Not saved: changes to this published record are reviewed before they are published.",
+  "admin.records.record_editor.not_saved_fix_the_problems_marked":
+    "Not saved: fix the problems marked beside the fields.",
+  "admin.records.record_editor.not_saved_problem": "Not saved. {problem}",
+  "admin.records.record_editor.proposed_for_review_the_published_record":
+    "Proposed for review. The published record stays as it is until someone who may publish approves your change. You can withdraw it on the Review page.",
+  "admin.records.record_editor.a_change_of_this_record_is":
+    "A change of this record is already waiting for review. Withdraw it on the Review page, or wait until it is decided, then propose this one.",
+  "admin.records.record_editor.showing_the_latest_saved_version_your":
+    "Showing the latest saved version. Your changes were discarded.",
+  "admin.records.record_editor.can_t_publish_yet": "Can't publish yet:",
+  "admin.records.record_editor.which_didn_t_work": "{which} didn't work:",
+  "admin.records.record_editor.this_is_a_new_draft_copied":
+    "This is a new draft copied from the saved record, without its identifiers or files.",
+  "admin.records.record_editor.the_record_was_deleted": "The record was deleted.",
+  "admin.records.record_editor.not_deleted_found": "Not deleted: {found}",
+  "admin.records.record_editor.not_deleted_problem": "Not deleted. {problem}",
+  "admin.records.record_editor.new_record": "New record",
+  "admin.records.record_editor.version_version": "Version {version}",
+  "admin.records.record_editor.staff_only_unit_you_will_be":
+    "{STAFF_ONLY_UNIT} You will be asked to confirm that you have read it when you publish it.",
+  "admin.records.record_editor.staff_only_unit_someone_who_may":
+    "{STAFF_ONLY_UNIT} Someone who may publish has to confirm that they have read it first.",
+  "admin.records.record_editor.i_have_read_it_publish": "I have read it. Publish",
+  "admin.records.record_editor.don_t_publish": "Don't publish",
+  "admin.records.record_editor.what_someone_who_may_change_templates":
+    "{what} Someone who may change templates can fix this under Settings, Templates.",
+  "admin.records.record_editor.leave_and_discard_my_changes": "Leave and discard my changes",
+  "admin.records.record_editor.stay_on_this_record": "Stay on this record",
+  "admin.records.record_editor.propose_this_change": "Propose this change",
+  "admin.records.record_editor.not_now": "Not now",
+  "admin.records.record_editor.someone_else_changed_this_record_since":
+    "Someone else changed this record since you opened it{what}. Nothing was overwritten, and your changes here are not saved.",
+  "admin.records.record_editor.showing_every_field_the_screen_form":
+    "Showing every field. The {screen} form shows {fields, number} of them.",
+  "admin.records.record_editor.showing_the_screen_form_other_fields":
+    "Showing the {screen} form. Other fields keep their values.",
+  "admin.records.record_editor.show_the_screen_form": "Show the {screen} form",
+  "admin.records.record_editor.delete_the_record": "Delete the record",
+  "admin.records.record_editor.restored_the_record_is_now_at":
+    "Restored. The record is now at version {version}.",
   // Caption changes of a public recording waiting for approval (S-523).
   "admin.records.track_holds.title": "Caption changes waiting for approval",
   "admin.records.track_holds.lead":
@@ -2085,6 +3562,215 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Took back the change of {track} of a recording on {record}",
   "admin.people.audit.track_closed":
     "Closed the waiting change of {track}: the recording was taken off {record}",
+  "admin.people.audit.saved": "Saved",
+  "admin.people.audit.deleted": "Deleted",
+  "admin.people.audit.sent_for_review": "Sent for review",
+  "admin.people.audit.returned_to_draft": "Returned to draft",
+  "admin.people.audit.published": "Published",
+  "admin.people.audit.unpublished": "Unpublished",
+  "admin.people.audit.invited": "Invited",
+  "admin.people.audit.disabled_the_account_of": "Disabled the account of",
+  "admin.people.audit.enabled_the_account_of": "Enabled the account of",
+  "admin.people.audit.gave_a_role_to": "Gave a role to",
+  "admin.people.audit.removed_a_role_from": "Removed a role from",
+  "admin.people.audit.reset_two_step_sign_in_of": "Reset two-step sign-in of",
+  "admin.people.audit.sent_a_password_reset_link_to": "Sent a password reset link to",
+  "admin.people.audit.signed_out_everywhere": "Signed out everywhere:",
+  "admin.people.audit.made_a_system_manager": "Made a system manager:",
+  "admin.people.audit.installed_oculus": "Installed Oculus",
+  "admin.people.audit.went_back_to_oculus": "Went back to Oculus",
+  "admin.people.audit.moved_removed_files_to_the_trash": "Moved removed files to the trash:",
+  "admin.people.audit.deleted_removed_files_from_the_trash":
+    "Deleted removed files from the trash:",
+  "admin.people.audit.put_files_back_from_the_trash": "Put files back from the trash:",
+  "admin.people.audit.the_identifier_type": "the identifier type",
+  "admin.people.audit.the_term": "the term",
+  "admin.people.audit.the_site": "the site",
+  "admin.people.audit.the_storage_levels": "the storage levels",
+  "admin.people.audit.the_storage_location": "the storage location",
+  "admin.people.audit.the_dublin_core_mapping_of_template": "the Dublin Core mapping of template",
+  "admin.people.audit.the_system_settings": "the System settings",
+  "admin.people.audit.the_theme": "the theme",
+  "admin.people.audit.the_theme_settings_of_the_site": "the theme settings of the site",
+  "admin.people.audit.the_container_profile": "the container profile",
+  "admin.people.audit.the_relationship_type": "the relationship type",
+  "admin.people.audit.the_pack": "the pack",
+  "admin.people.audit.offered_to_share": "Offered to share",
+  "admin.people.audit.accepted_the_share_of": "Accepted the share of",
+  "admin.people.audit.declined_the_share_of": "Declined the share of",
+  "admin.people.audit.withdrew_the_share_of": "Withdrew the share of",
+  "admin.people.audit.removed_the_share_of": "Removed the share of",
+  "admin.people.audit.ended_the_share_record_deleted_of": "Ended the share (record deleted) of",
+  "admin.people.audit.ended_the_share_record_moved_of": "Ended the share (record moved) of",
+  "admin.people.audit.opened_to_the_public": "Opened to the public:",
+  "admin.people.audit.asked_visitors_for_the_password_on": "Asked visitors for the password on",
+  "admin.people.audit.closed_to_the_public": "Closed to the public:",
+  "admin.people.audit.set_the_password_of": "Set the password of",
+  "admin.people.audit.removed_the_password_of": "Removed the password of",
+  "admin.people.audit.typed_a_wrong_password_for": "Typed a wrong password for",
+  "admin.people.audit.entered_the_password_of": "Entered the password of",
+  "admin.people.audit.a_deleted_record": "a deleted record",
+  "admin.people.audit.a_file": "a file",
+  "admin.people.audit.added_file_to_record_held_for": "Added {file} to {record}, held for approval",
+  "admin.people.audit.asked_to_remove_file_from_record":
+    "Asked to remove {file} from {record}, held for approval",
+  "admin.people.audit.approved_adding_file_to_record": "Approved adding {file} to {record}",
+  "admin.people.audit.approved_removing_file_from_record": "Approved removing {file} from {record}",
+  "admin.people.audit.rejected_adding_file_to_record": "Rejected adding {file} to {record}",
+  "admin.people.audit.rejected_removing_file_from_record_it":
+    "Rejected removing {file} from {record}: it stays",
+  "admin.people.audit.took_back_adding_file_to_record": "Took back adding {file} to {record}",
+  "admin.people.audit.took_back_removing_file_from_record":
+    "Took back removing {file} from {record}",
+  "admin.people.audit.addition": "addition",
+  "admin.people.audit.removal": "removal",
+  "admin.people.audit.closed_the_waiting_what_of_file":
+    "Closed the waiting {what} of {file}: the record was deleted",
+  "admin.people.audit.changed_the_held_file_file_on": "Changed the held file {file} on {record}",
+  "admin.people.audit.the_kind_entry_what": "the {kind} “{entry}”{what}",
+  "admin.people.audit.added": "Added",
+  "admin.people.audit.changed": "Changed",
+  "admin.people.audit.removed": "Removed",
+  "admin.people.audit.with_its_file": "with its file,",
+  "admin.people.audit.to_2": "to",
+  "admin.people.audit.of": "of",
+  "admin.people.audit.verb_which_tail_what_a_recording":
+    "{verb} {which}{tail} {what} a recording on {title}",
+  "admin.people.audit.installed": "Installed",
+  "admin.people.audit.installed_a_new_version_of": "Installed a new version of",
+  "admin.people.audit.set": "Set",
+  "admin.people.audit.asked_for_every_file_to_be":
+    "Asked for every file to be scanned for viruses again ({n} {n2, plural, one {file} other {files}})",
+  "admin.people.audit.s": "s",
+  "admin.people.audit.and_files_number_other_what_with":
+    "and {files, number} other{what} with the same contents",
+  "admin.people.audit.file_name_on_title_others": "“{fileName}” on {title}{others}",
+  "admin.people.audit.a_deed_file": "a deed file",
+  "admin.people.audit.a_site_logo": "a site logo",
+  "admin.people.audit.a_file_since_removed": "a file since removed",
+  "admin.people.audit.released_file_from_quarantine_to_be":
+    "Released {file} from quarantine, to be scanned again",
+  "admin.people.audit.something": "something",
+  "admin.people.audit.quarantined_file_the_virus_scanner_found":
+    "Quarantined {file}: the virus scanner found {signature}",
+  "admin.people.audit.the_role_entry": "the role “{entry}”",
+  "admin.people.audit.deleted_role_which_nobody_held": "Deleted {role}, which nobody held",
+  "admin.people.audit.n_grants_of_it": "{grants, plural, one {# grant} other {# grants}} of it",
+  "admin.people.audit.another_role": "another role",
+  "admin.people.audit.the_role_moved_to": "the role {movedTo}",
+  "admin.people.audit.deleted_role_moved_moved_to_what": "Deleted {role}; moved {moved} to {what}",
+  "admin.people.audit.nobody_held_it": "nobody held it",
+  "admin.people.audit.held_through_n_grants":
+    "held through {grants, plural, one {# grant} other {# grants}}",
+  "admin.people.audit.made": "Made",
+  "admin.people.audit.sent_to_the_donor": "sent to the donor",
+  "admin.people.audit.not_needed": "not needed",
+  "admin.people.audit.an_accession": "an accession",
+  "admin.people.audit.accession_number": "accession {number}",
+  "admin.people.audit.signed_on_signed_on": "signed on {signedOn}",
+  "admin.people.audit.no_day_now": "no day now",
+  "admin.people.audit.changed_the_signing_day_of_the":
+    "Changed the signing day of the deed of gift for {number} ({day})",
+  "admin.people.audit.it_was_from": "it was {from}",
+  "admin.people.audit.marked_the_deed_of_gift_for":
+    "Marked the deed of gift for {number} {to}{what}",
+  "admin.people.audit.a_site": "a site",
+  "admin.people.audit.none": "none",
+  "admin.people.audit.changed_the_rights_choices_of_site":
+    "Changed the rights choices of {site}: {what} hidden",
+  "admin.people.audit.showed": "Showed",
+  "admin.people.audit.hid": "Hid",
+  "admin.people.audit.what_powered_by_oculus_in_the":
+    "{what} “Powered by Oculus” in the footer of {site}",
+  "admin.people.audit.on": "on",
+  "admin.people.audit.off": "off",
+  "admin.people.audit.turned_advanced_design_what_for_site":
+    "Turned Advanced design {what} for {site}",
+  "admin.people.audit.set_the_public_access_of": "Set the public access of",
+  "admin.people.audit.removed_a_file_from": "Removed a file from",
+  "admin.people.audit.attached_a_file_to": "Attached a file to",
+  "admin.people.audit.what_title_kb_kb": "{what} {title} ({kb} KB)",
+  "admin.people.audit.ending_hint": "(ending {hint})",
+  "admin.people.audit.a_location": "a location",
+  "admin.people.audit.moved_title_to_what": "Moved {title} to {what}",
+  "admin.people.audit.saved_number_version_version":
+    "{version, plural, one {Added} other {Saved}} {number} (version {version})",
+  "admin.people.audit.removed_a_deed_scan_from": "Removed a deed scan from",
+  "admin.people.audit.attached_a_deed_scan_to": "Attached a deed scan to",
+  "admin.people.audit.what_number_kb_kb": "{what} {number} ({kb} KB)",
+  "admin.people.audit.another_site": "another site",
+  "admin.people.audit.with_target_site_id": "with {targetSiteId}",
+  "admin.people.audit.a_shared_item": "a shared item",
+  "admin.people.audit.kind_n_files_mb_mb":
+    "{kind} {n, plural, one {# file} other {# files}} ({mb} MB)",
+  "admin.people.audit.reset_two_step_sign_in_for":
+    "Reset two-step sign-in for everyone after the secret key was lost: {n, plural, one {# set-up} other {# set-ups}} revoked",
+  "admin.people.audit.turned_automatic_updates_on": "Turned automatic updates on",
+  "admin.people.audit.turned_automatic_updates_off": "Turned automatic updates off",
+  "admin.people.audit.sent_a_test_message_from_check": "Sent a test message from Check my setup",
+  "admin.people.audit.changed_backups_the_schedule_or_a":
+    "Changed backups (the schedule, or a backup asked for)",
+  "admin.people.audit.made_a_download_link_for_a": "Made a download link for a backup ({mb} MB)",
+  "admin.people.audit.downloaded_a_backup_mb_mb": "Downloaded a backup ({mb} MB)",
+  "admin.people.audit.downloaded_and_checked_oculus_version_which":
+    "Downloaded and checked Oculus {version}, which changes the database: it waits for the command on the server",
+  "admin.people.audit.an_automatic_update_to_oculus_version":
+    "An automatic update to Oculus {version} failed",
+  "admin.people.audit.a_development_build": "a development build",
+  "admin.people.audit.label_version_from_before": "{label} {version} (from {before})",
+  "admin.people.audit.a_record": "a record",
+  "admin.people.audit.version_version": "version {version}",
+  "admin.people.audit.since_deleted": "since deleted",
+  "admin.people.audit.changed_changed_fields": "Changed: {changedFields}",
+  "admin.people.audit.reason_reason": "Reason: {reason}",
+  "admin.people.audit.changed_changes": "Changed: {changes}",
+  "admin.people.audit.it_allowed": "It allowed",
+  "admin.people.audit.it_allows": "It allows",
+  "admin.people.types.site_manager": "Site manager",
+  "admin.people.types.cataloger": "Cataloger",
+  "admin.people.types.reviewer": "Reviewer",
+  "admin.people.types.scanner": "Scanner",
+  "admin.people.types.donor_relations": "Donor relations",
+  "admin.people.types.see_records": "See records",
+  "admin.people.types.add_records": "Add records",
+  "admin.people.types.edit_records": "Edit records",
+  "admin.people.types.delete_records": "Delete records",
+  "admin.people.types.see_old_versions": "See old versions",
+  "admin.people.types.publish": "Publish",
+  "admin.people.types.attach_scans": "Attach scans",
+  "admin.people.types.see_donor_details": "See donor details",
+  "admin.people.types.edit_donor_details": "Edit donor details",
+  "admin.people.types.see_amounts_of_money_dues_gifts":
+    "See amounts of money (dues, gifts, pledges)",
+  "admin.people.types.record_amounts_of_money": "Record amounts of money",
+  "admin.people.types.see_reading_room_researchers": "See reading-room researchers",
+  "admin.people.types.register_researchers_and_their_visits":
+    "Register researchers and their visits",
+  "admin.people.types.see_the_nagpra_mark_and_marked": "See the NAGPRA mark and marked records",
+  "admin.people.types.mark_records_as_possibly_nagpra_related":
+    "Mark records as possibly NAGPRA-related",
+  "admin.people.types.site_settings": "Site settings",
+  "admin.people.types.manage_the_site_s_people": "Manage the site's people",
+  "admin.people.invite_problem.that_person_is_already_in_this":
+    "That person is already in this organization.",
+  "admin.people.invite_problem.that_isn_t_an_email_address":
+    "That isn't an email address Oculus accepts.",
+  "admin.people.invite_problem.only_system_managers_can_invite_people":
+    "Only system managers can invite people.",
+  "admin.people.invite_problem.the_email_couldn_t_be_sent":
+    "The email couldn't be sent, so the invitation was withdrawn. Try again.",
+  "admin.people.invite_problem.oculus_can_t_send_email_yet":
+    "Oculus can't send email yet, so nobody can be invited.",
+  "admin.people.invite_problem.a_newer_invitation_to_that_address":
+    "A newer invitation to that address was sent meanwhile; that one works.",
+  "admin.people.audit.key.sync_key_made": "Made a sync key",
+  "admin.people.audit.key.sync_key_revoked": "Revoked a sync key",
+  "admin.people.audit.key.api_key_made": "Made a API key",
+  "admin.people.audit.key.api_key_revoked": "Revoked a API key",
+  "admin.people.audit.named_key.sync_key_made": "Made the sync key “{name}”",
+  "admin.people.audit.named_key.sync_key_revoked": "Revoked the sync key “{name}”",
+  "admin.people.audit.named_key.api_key_made": "Made the API key “{name}”",
+  "admin.people.audit.named_key.api_key_revoked": "Revoked the API key “{name}”",
   "admin.records.recording_player.link_to_this_moment": "Link to this moment",
   "admin.records.recording_player.close_the_player": "Close the player",
   "admin.records.recording_player.chapters": "Chapters",
@@ -2105,6 +3791,25 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.recording_player.webvtt_a_webvtt_line_then":
     "WebVTT: a WEBVTT line, then each line's times (00:01.000 --> 00:04.000) and its words.",
   "admin.records.recording_player.add": "Add",
+  "admin.records.recording_player.captions": "Captions",
+  "admin.records.recording_player.subtitles": "Subtitles",
+  "admin.records.recording_player.audio_descriptions": "Audio descriptions",
+  "admin.records.recording_player.copied_a_link_to_clock_link": "Copied a link to {clock}: {link}",
+  "admin.records.recording_player.a_link_to_clock_link": "A link to {clock}: {link}",
+  "admin.records.recording_player.playing_file": "Playing {file}",
+  "admin.records.recording_player.the_captions_couldn_t_be_loaded":
+    "The captions couldn't be loaded. {problem}",
+  "admin.records.recording_player.shown_number_of_lines_number_lines":
+    "{shown, number} of {lines, number} lines.",
+  "admin.records.recording_player.that_file_is_larger_than_captions":
+    "That file is larger than captions may be (512 KB).",
+  "admin.records.recording_player.added_label": "Added {label}.",
+  "admin.records.recording_player.nothing_was_added_problem": "Nothing was added. {problem}",
+  "admin.records.recording_player.removed_track": "Removed {track}.",
+  "admin.records.recording_player.track_wasn_t_removed_problem":
+    "{track} wasn't removed. {problem}",
+  "admin.records.recording_player.remove_label": "Remove {label}",
+  "admin.records.recording_player.a_web_vtt_vtt_or_sub": "A WebVTT (.vtt) or SubRip (.srt) file",
   "admin.records.review_queue.waiting_for_review": "Waiting for review",
   "admin.records.review_queue.records_someone_has_sent_for":
     "Records someone has sent for review. Open one, check it, then publish it or return it to draft.",
@@ -2121,7 +3826,186 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.review_queue.pages": "Pages",
   "admin.records.review_queue.previous_page": "Previous page",
   "admin.records.review_queue.next_page": "Next page",
+  "admin.records.review_queue.n2_files_were_added_after_it":
+    "{n, plural, one {# file was added after it was sent for review: check it before publishing.} other {{n2} files were added after it was sent for review: check them before publishing.}}",
+  "admin.records.review_queue.no_site": "No site",
+  "admin.records.review_queue.another_site": "Another site",
+  "admin.records.review_queue.the_list_couldn_t_be_loaded":
+    "The list couldn't be loaded. {problem}",
+  "admin.records.review_queue.records_waiting_for_review_page_pages":
+    "Records waiting for review, page {pages, number}",
   "admin.records.rights_guide.what_do_these_mean": "What do these mean?",
+  "admin.records.rights_guide.of_choice": "of {choice}",
+  "admin.records.rights_guide.full_definition_span_opens_in_a":
+    "Full definition{span} (opens in a new tab)",
+  "admin.records.rights_guide.creative_commons": "Creative Commons",
+  "admin.records.model.millimetres_mm": "millimetres (mm)",
+  "admin.records.model.centimetres_cm": "centimetres (cm)",
+  "admin.records.model.metres_m": "metres (m)",
+  "admin.records.model.inches_in": "inches (in.)",
+  "admin.records.model.feet_ft": "feet (ft)",
+  "admin.records.model.grams_g": "grams (g)",
+  "admin.records.model.kilograms_kg": "kilograms (kg)",
+  "admin.records.model.ounces_oz": "ounces (oz)",
+  "admin.records.model.pounds_lb": "pounds (lb)",
+  "admin.records.model.millilitres_ml": "millilitres (ml)",
+  "admin.records.model.litres_l": "litres (l)",
+  "admin.records.model.object": "Object",
+  "admin.records.model.archival_unit_fonds_series_file": "Archival unit (fonds, series, file …)",
+  "admin.records.model.scan_or_recording": "Scan or recording",
+  "admin.records.model.person_family_or_organization": "Person, family or organization",
+  "admin.records.model.place": "Place",
+  "admin.records.model.event": "Event",
+  "admin.records.model.draft": "Draft",
+  "admin.records.model.ready_for_review": "Ready for review",
+  "admin.records.model.published": "Published",
+  "admin.records.model.withdrawn": "Withdrawn",
+  "admin.records.model.title": "Title",
+  "admin.records.model.site": "Site",
+  "admin.records.model.template": "Template",
+  "admin.records.model.record_type": "Record type",
+  "admin.records.model.status": "Status",
+  "admin.records.model.level": "Level",
+  "admin.records.model.filed_under": "Filed under",
+  "admin.records.model.file_type": "File type",
+  "admin.records.model.scan_of": "Scan of",
+  "admin.records.model.map_position": "Map position",
+  "admin.records.model.id_numbers_name": "ID numbers ({name})",
+  "admin.records.model.name": "Name",
+  "admin.records.model.link_uri": "Link (URI)",
+  "admin.records.model.vocabulary": "Vocabulary",
+  "admin.records.model.web_address": "Web address",
+  "admin.records.model.note": "Note",
+  "admin.records.model.record_id": "Record ID",
+  "admin.records.model.relationship_type_its_key": "Relationship type (its key)",
+  "admin.records.model.role_for_example_photographer": "Role (for example photographer)",
+  "admin.records.model.date_of_the_link": "Date of the link",
+  "admin.records.model.size": "Size",
+  "admin.records.model.second_size_optional": "Second size (optional)",
+  "admin.records.model.third_size_optional": "Third size (optional)",
+  "admin.records.model.unit": "Unit",
+  "admin.records.model.amount": "Amount",
+  "admin.records.model.currency_three_letters_such_as_usd": "Currency (three letters, such as USD)",
+  "admin.records.model.hours": "Hours",
+  "admin.records.model.minutes": "Minutes",
+  "admin.records.model.seconds": "Seconds",
+  "admin.records.model.latitude_90_to_90": "Latitude (-90 to 90)",
+  "admin.records.model.longitude_180_to_180": "Longitude (-180 to 180)",
+  "admin.records.model.send_for_review": "Send for review",
+  "admin.records.model.return_to_draft": "Return to draft",
+  "admin.records.model.publish": "Publish",
+  "admin.records.model.unpublish": "Unpublish",
+  "admin.records.model.this_organization_reviews_records_before_they":
+    "This organization reviews records before they are published: send it for review first.",
+  "admin.records.model.saved": "Saved",
+  "admin.records.model.deleted": "Deleted",
+  "admin.records.model.restored_after_deletion": "Restored after deletion",
+  "admin.records.model.sent_for_review": "Sent for review",
+  "admin.records.model.returned_to_draft": "Returned to draft",
+  "admin.records.model.unpublished": "Unpublished",
+  "admin.records.capture_queue.this_browser_couldn_t_keep_it": "This browser couldn't keep it.",
+  "admin.records.capture_queue.this_browser_couldn_t_send_it": "this browser couldn't send it.",
+  "admin.records.capture_queue.the_server_didn_t_take_this":
+    "The server didn't take this draft: {why}",
+  "admin.records.capture_queue.its_record_couldn_t_be_made": "Its record couldn't be made: {why}",
+  "admin.records.capture_queue.its_record_was_made_but_the":
+    "Its record was made, but the photo wasn't taken: {why}",
+  "admin.records.capture_queue.its_new_draft_was_deleted_before":
+    "its new draft was deleted before it was sent.",
+  "admin.records.rights_choices.cc_code_4_0_name": "CC {code} 4.0: {name}",
+  "admin.records.rights_choices.only_for_work_the_organization_owns":
+    "Only for work the organization owns the rights to.",
+  "admin.records.rights_choices.in_copyright": "In Copyright",
+  "admin.records.rights_choices.still_under_copyright_the_public_needs":
+    "Still under copyright. The public needs permission from the rights-holder to reuse it beyond what the law allows.",
+  "admin.records.rights_choices.in_copyright_eu_orphan_work": "In Copyright - EU Orphan Work",
+  "admin.records.rights_choices.a_european_union_legal_status_for":
+    "A European Union legal status for in-copyright works whose rights-holders can't be found. Rarely used outside the EU.",
+  "admin.records.rights_choices.in_copyright_educational_use_permitted":
+    "In Copyright - Educational Use Permitted",
+  "admin.records.rights_choices.under_copyright_but_the_rights_holder":
+    "Under copyright, but the rights-holder allows educational use without asking. Other uses need permission.",
+  "admin.records.rights_choices.in_copyright_non_commercial_use_permitted":
+    "In Copyright - Non-Commercial Use Permitted",
+  "admin.records.rights_choices.under_copyright_but_the_rights_holder_2":
+    "Under copyright, but the rights-holder allows non-commercial use without asking. Commercial use needs permission.",
+  "admin.records.rights_choices.in_copyright_rights_holder_s_unlocatable":
+    "In Copyright - Rights-holder(s) Unlocatable or Unidentifiable",
+  "admin.records.rights_choices.under_copyright_but_after_a_real":
+    "Under copyright, but after a real search the rights-holder couldn't be found or identified.",
+  "admin.records.rights_choices.no_copyright_contractual_restrictions":
+    "No Copyright - Contractual Restrictions",
+  "admin.records.rights_choices.not_under_copyright_but_an_agreement":
+    "Not under copyright, but an agreement (for example with the donor) limits how it may be used.",
+  "admin.records.rights_choices.no_copyright_non_commercial_use_only":
+    "No Copyright - Non-Commercial Use Only",
+  "admin.records.rights_choices.not_under_copyright_but_because_of":
+    "Not under copyright, but because of an agreement it was digitized under, only non-commercial use is allowed.",
+  "admin.records.rights_choices.no_copyright_other_known_legal_restrictions":
+    "No Copyright - Other Known Legal Restrictions",
+  "admin.records.rights_choices.not_under_copyright_but_another_law":
+    "Not under copyright, but another law limits its use (for example privacy or cultural heritage protection).",
+  "admin.records.rights_choices.no_copyright_united_states": "No Copyright - United States",
+  "admin.records.rights_choices.in_the_public_domain_in_the":
+    "In the public domain in the United States (for example published before 1930, or a federal government work). Anyone may reuse it in the US.",
+  "admin.records.rights_choices.copyright_not_evaluated": "Copyright Not Evaluated",
+  "admin.records.rights_choices.nobody_has_checked_the_copyright_yet":
+    "Nobody has checked the copyright yet. A safe choice while cataloging; change it once it has been looked into.",
+  "admin.records.rights_choices.copyright_undetermined": "Copyright Undetermined",
+  "admin.records.rights_choices.it_was_looked_into_but_the":
+    "It was looked into, but the copyright status couldn't be worked out (for example a missing date or creator).",
+  "admin.records.rights_choices.no_known_copyright": "No Known Copyright",
+  "admin.records.rights_choices.probably_free_of_copyright_but_that":
+    "Probably free of copyright, but that couldn't be proved for certain.",
+  "admin.records.rights_choices.attribution": "Attribution",
+  "admin.records.rights_choices.anyone_may_reuse_adapt_and_share":
+    "Anyone may reuse, adapt and share it, even commercially, as long as they credit the creator.",
+  "admin.records.rights_choices.like_cc_by_and_anything_made":
+    "Like CC BY, and anything made from it must be shared under the same license.",
+  "admin.records.rights_choices.anyone_may_share_it_unchanged_even":
+    "Anyone may share it unchanged, even commercially, with credit; no adapted versions.",
+  "admin.records.rights_choices.anyone_may_reuse_and_adapt_it":
+    "Anyone may reuse and adapt it for non-commercial purposes, with credit.",
+  "admin.records.rights_choices.non_commercial_reuse_and_adaptation_with":
+    "Non-commercial reuse and adaptation with credit, and adapted versions under the same license.",
+  "admin.records.rights_choices.the_most_restrictive_cc_license_share":
+    "The most restrictive CC license: share it unchanged, with credit, for non-commercial purposes only.",
+  "admin.records.rights_choices.cc0_1_0_public_domain_dedication":
+    "CC0 1.0: Public Domain Dedication",
+  "admin.records.rights_choices.the_rights_holder_gives_up_all":
+    "The rights-holder gives up all rights: anyone may use it for anything, no credit needed.",
+  "admin.records.rights_choices.public_domain_mark_1_0": "Public Domain Mark 1.0",
+  "admin.records.rights_choices.marks_a_work_as_free_of":
+    "Marks a work as free of known copyright everywhere in the world, such as very old works.",
+  "admin.records.rights_choices.choose_what_the_public_may_do":
+    "Choose what the public may do with this record's content. Not sure yet? Choose Copyright Not Evaluated (CNE).",
+  "admin.records.rights_choices.none_chosen": "None chosen",
+  "admin.records.rights_choices.other_current": "Other: {current}",
+  "admin.records.rights_choices.known_hidden_on_this_site": "{known} (hidden on this site)",
+  "admin.records.add_file.untitled_file": "Untitled file",
+  "admin.records.add_file.the_file_s_scan_record_couldn":
+    "The file's scan record couldn't be made: {problem}",
+  "admin.records.media_details.format_format": "format {format}",
+  "admin.records.photo_metadata.photoshop_3_0": "Photoshop 3.0\u0000",
+  "admin.records.photo_metadata.title_title": "title “{title}”",
+  "admin.records.photo_metadata.date_date": "date {date}",
+  "admin.records.photo_metadata.caption_what": "caption “{what}”",
+  "admin.records.photo_metadata.keywords_keywords_what": "keywords {keywords}{what}",
+  "admin.records.photo_metadata.creator_creators": "creator {creators}",
+  "admin.records.photo_metadata.from_the_file_parts": "From the file: {parts}.",
+  "admin.records.photo_metadata.value_h": "{value} h",
+  "admin.records.photo_metadata.value_min": "{value} min",
+  "admin.records.photo_metadata.to_fixed_mbit_s": "{toFixed} Mbit/s",
+  "admin.records.photo_metadata.bit_rate_kbit_s": "{bitRate} kbit/s",
+  "admin.records.photo_metadata.a_browser_can_t_play_this":
+    "A browser can't play this file as it is: convert it first (to MP4 with H.264 video and AAC sound, or to MP3 for sound only). It is still stored as it is.",
+  "admin.records.ead_import.level.fonds": "{count, plural, one {# fonds} other {# fonds}}",
+  "admin.records.ead_import.level.series": "{count, plural, one {# series} other {# series}}",
+  "admin.records.ead_import.level.collection":
+    "{count, plural, one {# collection} other {# collections}}",
+  "admin.records.ead_import.level.file": "{count, plural, one {# file} other {# files}}",
+  "admin.records.ead_import.level.item": "{count, plural, one {# item} other {# items}}",
+  "admin.records.ead_import.level.none": "none",
   "admin.reports.reports.reports": "Reports",
   "admin.reports.reports.saved_reports": "Saved reports",
   "admin.reports.reports.loading": "Loading…",
@@ -2159,11 +4043,85 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.reports.reports.save_changes": "Save changes",
   "admin.reports.reports.save_the_report": "Save the report",
   "admin.reports.reports.save_as_a_new_report": "Save as a new report",
-  "admin.reports.reports.1_record": "1 record",
   "admin.reports.reports.not_every_record_is_shown":
     "Not every record is shown: the report reads at most 10,000 records and shows at most 5,000 rows. Narrow it with a filter.",
   "admin.reports.reports.counts": "Counts",
   "admin.reports.reports.empty": "(empty)",
+  "admin.reports.reports.is": "is",
+  "admin.reports.reports.is_not": "is not",
+  "admin.reports.reports.contains": "contains",
+  "admin.reports.reports.is_empty": "is empty",
+  "admin.reports.reports.is_not_empty": "is not empty",
+  "admin.reports.reports.from_date": "from (date)",
+  "admin.reports.reports.to_date": "to (date)",
+  "admin.reports.reports.title": "Title",
+  "admin.reports.reports.status": "Status",
+  "admin.reports.reports.last_changed": "Last changed",
+  "admin.reports.reports.event": "Event",
+  "admin.reports.reports.event_day": "Event day",
+  "admin.reports.reports.event_by": "Event by",
+  "admin.reports.reports.outcome": "Outcome",
+  "admin.reports.reports.accession_number": "Accession number",
+  "admin.reports.reports.received": "Received",
+  "admin.reports.reports.method": "Method",
+  "admin.reports.reports.source": "Source",
+  "admin.reports.reports.materials": "Materials",
+  "admin.reports.reports.deed_of_gift": "Deed of gift",
+  "admin.reports.reports.deed_signed": "Deed signed",
+  "admin.reports.reports.records": "Records",
+  "admin.reports.reports.restrictions": "Restrictions",
+  "admin.reports.reports.note": "Note",
+  "admin.reports.reports.donor": "Donor",
+  "admin.reports.reports.accessions": "Accessions",
+  "admin.reports.reports.last_received": "Last received",
+  "admin.reports.reports.contact_details_saved": "Contact details saved",
+  "admin.reports.reports.loan_number": "Loan number",
+  "admin.reports.reports.direction": "Direction",
+  "admin.reports.reports.lender_or_borrower": "Lender or borrower",
+  "admin.reports.reports.begins": "Begins",
+  "admin.reports.reports.due_back": "Due back",
+  "admin.reports.reports.agreement": "Agreement",
+  "admin.reports.reports.where_it_stands": "Where it stands",
+  "admin.reports.reports.purpose": "Purpose",
+  "admin.reports.reports.items": "Items",
+  "admin.reports.reports.valuation": "Valuation",
+  "admin.reports.reports.insurance": "Insurance",
+  "admin.reports.reports.container": "Container",
+  "admin.reports.reports.kind": "Kind",
+  "admin.reports.reports.number": "Number",
+  "admin.reports.reports.barcode": "Barcode",
+  "admin.reports.reports.where": "Where",
+  "admin.reports.reports.profile": "Profile",
+  "admin.reports.reports.assessed": "Assessed",
+  "admin.reports.reports.assessed_on": "Assessed on",
+  "admin.reports.reports.assessed_by": "Assessed by",
+  "admin.reports.reports.condition": "Condition",
+  "admin.reports.reports.priority": "Priority",
+  "admin.reports.reports.processing": "Processing",
+  "admin.reports.reports.research_value": "Research value",
+  "admin.reports.reports.linear_feet": "Linear feet",
+  "admin.reports.reports.member": "Member",
+  "admin.reports.reports.level": "Level",
+  "admin.reports.reports.dues": "Dues",
+  "admin.reports.reports.joined": "Joined",
+  "admin.reports.reports.renewed": "Renewed",
+  "admin.reports.reports.ends": "Ends",
+  "admin.reports.reports.saved_and_shared_with_site_name":
+    "Saved, and shared with {siteName}'s staff.",
+  "admin.reports.reports.saved_for_you_only": "Saved for you only.",
+  "admin.reports.reports.lists_of_site_name_s_records":
+    "Lists of {siteName}'s records with the columns you choose, to read, download or keep.",
+  "admin.reports.reports.open_name": "Open {name}",
+  "admin.reports.reports.delete_name": "Delete {name}",
+  "admin.reports.reports.report_opened": "Report: {opened}",
+  "admin.reports.reports.filter_value": "Filter {value}",
+  "admin.reports.reports.remove_filter_value": "Remove filter {value}",
+  "admin.reports.reports.no_sorting": "No sorting",
+  "admin.reports.reports.a_to_z_oldest_first": "A to Z, oldest first",
+  "admin.reports.reports.z_to_a_newest_first": "Z to A, newest first",
+  "admin.reports.reports.no_counts": "No counts",
+  "admin.reports.reports.share_with_site_name_s_staff": "Share with {siteName}'s staff",
+  "admin.reports.reports.n_records": "{total, plural, one {# record} other {# records}}",
   "admin.screens.accept_invitation.this_link_can_t_be": "This link can't be used",
   "admin.screens.accept_invitation.go_to_sign_in": "Go to sign in",
   "admin.screens.accept_invitation.your_account_is_ready": "Your account is ready",
@@ -2190,6 +4148,38 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.screens.accept_invitation.making_your_account": "Making your account…",
   "admin.screens.accept_invitation.make_my_account": "Make my account",
   "admin.screens.accept_invitation.i_already_have_an_oculus": "I already have an Oculus account",
+  "admin.screens.accept_invitation.this_invitation_link_can_t_be":
+    "This invitation link can't be used. Ask for a new one.",
+  "admin.screens.accept_invitation.this_invitation_can_t_be_used":
+    "This invitation can't be used with that email address. Check that you typed the address the invitation was sent to. If it's right, the link has been used or has expired: ask for a new one.",
+  "admin.screens.accept_invitation.if_it_happens_again_your_account":
+    "If it happens again, your account may already be made: try signing in with the password you chose.",
+  "admin.screens.accept_invitation.sign_in_to_your_oculus_account":
+    "Sign in to your Oculus account in this browser first, then open the invitation link from your email again.",
+  "admin.screens.accept_invitation.type_your_email_address_your_name":
+    "Type your email address, your name and a password.",
+  "admin.screens.accept_invitation.the_two_passwords_aren_t_the":
+    "The two passwords aren't the same. Type them again.",
+  "admin.screens.accept_invitation.you_re_already_in_this_organization":
+    "You're already in this organization. Sign in as usual.",
+  "admin.screens.accept_invitation.dead_invitation_if_you_are_signed":
+    "{DEAD_INVITATION} If you are signed in, check it is the account the invitation was sent to.",
+  "admin.screens.accept_invitation.invitation_links_work_once_until_they":
+    "Invitation links work once, until they expire, and only for the address they were sent to.",
+  "admin.screens.accept_invitation.sign_in_to_finish_setting_it":
+    "Sign in to finish setting it up.",
+  "admin.screens.accept_invitation.your_account_now_works_in_one":
+    "Your account now works in one more organization.",
+  "admin.screens.accept_invitation.you_ve_joined_organization_name":
+    "You've joined {organizationName}.",
+  "admin.screens.accept_invitation.what_choose_it_from_the_organization":
+    "{what} Choose it from the organization menu, or when you next sign in.",
+  "admin.screens.accept_invitation.this_invitation_can_be_added_to":
+    "This invitation can be added to the Oculus account you already have.",
+  "admin.screens.accept_invitation.you_already_have_an_oculus_account":
+    "You already have an Oculus account with that email address. If you're signed in to it in this browser, join with it now. If not, {charAt}{SIGN_IN_FIRST}",
+  "admin.screens.accept_invitation.you_ve_been_invited_to_catalog":
+    "You've been invited to catalog, arrange and publish the collection. Make your account: then you'll set up two-step sign-in.",
   "admin.screens.move_to_authenticator.change_the_sign_in_rules": "Change the sign-in rules",
   "admin.screens.move_to_authenticator.sign_out": "Sign out",
   "admin.screens.move_to_authenticator.save_your_new_recovery_codes":
@@ -2216,6 +4206,37 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.screens.move_to_authenticator.two_step_sign_in": "Two-step sign-in",
   "admin.screens.move_to_authenticator.there_is_nothing_to_change":
     "There is nothing to change here: your two-step sign-in already uses an authenticator app, or your organization uses emailed codes only. To change it, ask a system manager to reset it.",
+  "admin.screens.move_to_authenticator.your_organization_now_asks_everyone_to":
+    "Your organization now asks everyone to sign in with a code from an authenticator app on their phone instead of an emailed code. Set it up now to go on; it takes a minute. Until you finish, your emailed codes keep working.",
+  "admin.screens.move_to_authenticator.an_authenticator_app_on_your_phone":
+    "An authenticator app on your phone is safer than emailed codes: someone who gets into your email can't use it to sign in as you. Once the app is set up, emailed codes stop working for your account, and you can't go back to them without a system manager's reset.",
+  "admin.screens.move_to_authenticator.that_set_up_has_ended_start":
+    "That set-up has ended. Start again to get a new QR code.",
+  "admin.screens.move_to_authenticator.your_organization_doesn_t_use_authenticator":
+    "Your organization doesn't use authenticator apps for two-step sign-in.",
+  "admin.screens.move_to_authenticator.too_many_wrong_codes_sign_in":
+    "Too many wrong codes. Sign in again.",
+  "admin.screens.move_to_authenticator.your_session_has_ended_sign_in":
+    "Your session has ended. Sign in again.",
+  "admin.screens.move_to_authenticator.we_sent_a_code_to_sent":
+    "We sent a code to {sentTo}. It works for 10 minutes. Nobody from your organization will ever ask you for it.",
+  "admin.screens.move_to_authenticator.oculus_can_t_send_email_here":
+    "Oculus can't send email here: type one of your recovery codes instead.",
+  "admin.screens.move_to_authenticator.type_the_code_from_your_email":
+    "Type the code from your email, or one of your recovery codes.",
+  "admin.screens.move_to_authenticator.type_the_6_digit_code_your":
+    "Type the 6-digit code your app shows now.",
+  "admin.screens.move_to_authenticator.you_are_still_signed_in_problem":
+    "You are still signed in: {problem}",
+  "admin.screens.move_to_authenticator.you_are_signed_out": "You are signed out.",
+  "admin.screens.move_to_authenticator.your_authenticator_app_is_set_up":
+    "Your authenticator app is set up, and emailed codes no longer work for your account. Your old recovery codes stopped working too: if you lose your phone, each of these codes lets you sign in once instead. They are shown only now.",
+  "admin.screens.move_to_authenticator.i_have_saved_these_codes_somewhere":
+    "I have saved these codes somewhere safe",
+  "admin.screens.move_to_authenticator.open_an_authenticator_app_on_your":
+    "Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 2FAS), add an account, and scan this code. Then type the code we emailed you and the 6-digit code the app shows.",
+  "admin.screens.move_to_authenticator.to_set_up_an_authenticator_app":
+    "To set up an authenticator app",
   "admin.screens.set_up_from_account.save_your_recovery_codes": "Save your recovery codes",
   "admin.screens.set_up_from_account.write_these_down_or_print":
     "Write these down or print them, and keep them somewhere safe, away from your password. Oculus can't show them again.",
@@ -2240,6 +4261,32 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.screens.set_up_from_account.a_code_emailed_to_me": "A code emailed to me each time",
   "admin.screens.set_up_from_account.starting": "Starting…",
   "admin.screens.set_up_from_account.start_setting_up": "Start setting up",
+  "admin.screens.set_up_from_account.your_organization_lets_you_sign_in":
+    "Your organization lets you sign in with your password alone. A second step keeps your account safe even if someone learns your password: once it is set up, you sign in with your password and a code.",
+  "admin.screens.set_up_from_account.that_set_up_has_ended_start":
+    "That set-up has ended. Start again.",
+  "admin.screens.set_up_from_account.your_organization_doesn_t_allow_that":
+    "Your organization doesn't allow that way of signing in just now.",
+  "admin.screens.set_up_from_account.too_many_wrong_codes_sign_in":
+    "Too many wrong codes. Sign in again.",
+  "admin.screens.set_up_from_account.your_session_has_ended_sign_in":
+    "Your session has ended. Sign in again.",
+  "admin.screens.set_up_from_account.type_the_6_digit_code_from":
+    "Type the 6-digit code from your email.",
+  "admin.screens.set_up_from_account.type_the_6_digit_code_your":
+    "Type the 6-digit code your app shows now.",
+  "admin.screens.set_up_from_account.two_step_sign_in_is_set":
+    "Two-step sign-in is set up, and you were signed out everywhere else. If you lose your phone or can't get your email, each of these codes lets you sign in once instead. They are shown only now.",
+  "admin.screens.set_up_from_account.i_have_saved_these_codes_somewhere":
+    "I have saved these codes somewhere safe",
+  "admin.screens.set_up_from_account.open_an_authenticator_app_on_your":
+    "Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 2FAS), add an account, and scan this code. Then type the 6-digit code the app shows.",
+  "admin.screens.set_up_from_account.we_sent_a_code_to_sent":
+    "We sent a code to {sentTo}. It works for 10 minutes. Nobody from your organization will ever ask you for it.",
+  "admin.screens.set_up_from_account.to_set_up_two_step_sign": "To set up two-step sign-in",
+  "admin.screens.pending.sign_in_first_a_sign_in":
+    "Sign in first. A sign-in waits 10 minutes for its code.",
+  "admin.screens.pending.oculus_couldn_t_be_reached_try": "Oculus couldn't be reached. Try again.",
   "admin.sets.batch_panels.what_happened": "What happened",
   "admin.sets.batch_panels.change_a_field_across_the": "Change a field across the set",
   "admin.sets.batch_panels.each_record_is_saved_on":
@@ -2278,6 +4325,41 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sets.batch_panels.not_published": "Not published.",
   "admin.sets.batch_panels.you_may_not_publish_or": "You may not publish or withdraw this record.",
   "admin.sets.batch_panels.not_now": "Not now",
+  "admin.sets.batch_panels.set_it_to": "Set it to",
+  "admin.sets.batch_panels.add_a_value_to_it_a": "Add a value to it (a list)",
+  "admin.sets.batch_panels.replace_text_in_it": "Replace text in it",
+  "admin.sets.batch_panels.clear_it": "Clear it",
+  "admin.sets.batch_panels.saved": "Saved",
+  "admin.sets.batch_panels.waiting_for_review": "Waiting for review",
+  "admin.sets.batch_panels.already_so": "Already so",
+  "admin.sets.batch_panels.published": "Published",
+  "admin.sets.batch_panels.withdrawn": "Withdrawn",
+  "admin.sets.batch_panels.put_back": "Put back",
+  "admin.sets.batch_panels.not_saved": "Not saved",
+  "admin.sets.batch_panels.choose_a_field": "Choose a field.",
+  "admin.sets.batch_panels.the_value_isn_t_json_untick":
+    "The value isn't JSON. Untick JSON to send it as text.",
+  "admin.sets.batch_panels.preview_rows_number_of_the_total":
+    "Preview: {rows, number} of the {total, number} records you may see, page {pages, number}",
+  "admin.sets.batch_panels.save_title": "Save {title}",
+  "admin.sets.batch_panels.save_the_n_ticked_records":
+    "Save the {ticked, plural, one {# ticked record} other {# ticked records}}",
+  "admin.sets.batch_panels.undo_this_batch_n_records":
+    "Undo this batch ({undo, plural, one {# record} other {# records}})",
+  "admin.sets.batch_panels.publish": "Publish",
+  "admin.sets.batch_panels.withdraw": "Withdraw",
+  "admin.sets.batch_panels.publish_them_on_the_public_sites": "Publish them on the public sites",
+  "admin.sets.batch_panels.withdraw_them_from_the_public_sites":
+    "Withdraw them from the public sites",
+  "admin.sets.batch_panels.rows_number_of_the_total_number":
+    "{rows, number} of the {total, number} records you may see, page {pages, number}",
+  "admin.sets.batch_panels.this_puts_n_records_on_the":
+    "This puts {ticked, plural, one {# record} other {# records}} on the public sites.",
+  "admin.sets.batch_panels.this_takes_n_records_off_the":
+    "This takes {ticked, plural, one {# record} other {# records}} off the public sites.",
+  "admin.sets.batch_panels.yes_verb_them": "Yes, {verb} them",
+  "admin.sets.batch_panels.verb_the_n_ticked_records":
+    "{verb} the {ticked, plural, one {# ticked record} other {# ticked records}}",
   "admin.sets.sets.sets": "Sets",
   "admin.sets.sets.your_sets_and_those_shared": "Your sets and those shared with you",
   "admin.sets.sets.loading": "Loading…",
@@ -2311,6 +4393,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sets.sets.delete_the_set": "Delete the set",
   "admin.sets.sets.deleting_a_set_leaves_its":
     "Deleting a set leaves its records as they are; only the list goes.",
+  "admin.sets.sets.named_lists_of_site_name_s":
+    "Named lists of {siteName}'s records, picked by hand or kept from a search, to work on together: edit a field across them, or publish or withdraw them.",
+  "admin.sets.sets.name_copy": "{name} (copy)",
+  "admin.sets.sets.n_records": "{set, plural, one {# record} other {# records}}",
+  "admin.sets.sets.yours_shared_with_site_name_s": "yours, shared with {siteName}'s staff",
+  "admin.sets.sets.kept_from_the_search_query": "kept from the search “{query}”",
+  "admin.sets.sets.this_set_also_holds_n_records":
+    "This set also holds {hidden, plural, one {# record} other {# records}} you can't see here (on another site, out of your reach, or deleted).",
+  "admin.sets.sets.share_with_site_name_s_staff": "Share with {siteName}'s staff",
+  "admin.sets.sets.take_title_out": "Take {title} out",
+  "admin.sets.sets.add": "Add",
   "admin.sheets.boxes.day": "Day the records went in",
   "admin.sheets.boxes.intro":
     "Boxes and folders already in that place are used; others are made there. Write a box as its number (12), or its kind and number (Oversize box 3).",
@@ -2388,6 +4481,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sheets.update.summary":
     "{total, plural, one {# row} other {# rows}}: {update} would change a record, {same} would change nothing, {refused} can't be used.",
   "admin.sheets.update.troubled": "Records to look at",
+  "admin.sheets.sheet_files.files_added_from_a_spreadsheet": "Files added from a spreadsheet",
   "admin.settings.api_keys.api_keys": "API keys",
   "admin.settings.api_keys.loading_keys": "Loading keys…",
   "admin.settings.api_keys.no_keys_yet": "No keys yet.",
@@ -2397,12 +4491,24 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.api_keys.limits": "Limits",
   "admin.settings.api_keys.made": "Made",
   "admin.settings.api_keys.state": "State",
-  "admin.settings.api_keys.as_an_address": "As an address",
   "admin.settings.api_keys.make_a_key": "Make a key",
   "admin.settings.api_keys.who_it_is_for": "Who it is for",
   "admin.settings.api_keys.its_limits": "Its limits",
   "admin.settings.api_keys.making": "Making…",
   "admin.settings.api_keys.make_the_key": "Make the key",
+  "admin.settings.api_keys.to_make_or_revoke_api_keys": "To make or revoke API keys",
+  "admin.settings.api_keys.x_oculus_api_key": "X-Oculus-Api-Key",
+  "admin.settings.api_keys.a_key_lets_another_project_read":
+    "A key lets another project read your public sites at its own limits instead of its address's. It reads nothing a visitor can't. Send it as the{name} header. On shared hosting in one-request mode keys are ignored.",
+  "admin.settings.api_keys.the_keys_couldn_t_be_loaded": "The keys couldn't be loaded. {problem}",
+  "admin.settings.api_keys.n_times_an_address":
+    "{rateScale, plural, one {As an address} other {# times an address}}",
+  "admin.settings.api_keys.revoke_the_key_for_name": "Revoke the key for {name}",
+  "admin.settings.api_keys.revoked_revoked_at": "Revoked {revokedAt}",
+  "admin.settings.api_keys.n_times_one_address":
+    "{n, plural, one {As one address} other {# times one address}}",
+  "admin.settings.api_keys.the_new_key_shown_this_once":
+    "The new key, shown this once: {name}. Copy it now and give it only to the project it is for.",
   "admin.settings.backups.backups": "Backups",
   "admin.settings.backups.only_system_managers_can_set": "Only system managers can set up backups.",
   "admin.settings.backups.loading": "Loading…",
@@ -2422,9 +4528,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.backups.a_full_backup_also_holds":
     "A full backup also holds every original, deed scan, thumbnail and zoom image, so it can be many gigabytes. It is refused when the disk would run short.",
   "admin.settings.backups.work_out_its_size_now": "Work out its size now",
-  "admin.settings.backups.at_least": "at least",
-  "admin.settings.backups.about": "about",
-  "admin.settings.backups.s": "s",
   "admin.settings.backups.backups_to_keep_the_oldest": "Backups to keep (the oldest are deleted)",
   "admin.settings.backups.backups_are_off": "Backups are off.",
   "admin.settings.backups.save_the_schedule": "Save the schedule",
@@ -2439,13 +4542,112 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.backups.download": "Download",
   "admin.settings.backups.asked_for": "Asked for",
   "admin.settings.backups.on_the_schedule": "On the schedule",
-  "admin.settings.backups.download_the_backup": "Download the backup:",
   "admin.settings.backups.stop": "Stop",
   "admin.settings.backups.this_page_fetches_the_parts":
     "This page fetches the parts one after another, in this browser (the link works only here). Where the browser allows it, you choose a folder once and every part is saved into it; otherwise each part is saved as a download, and the browser may ask once to allow several downloads. Keep this page open until it says all are saved.",
-  "admin.settings.backups.the_download": "The download",
   "admin.settings.backups.a_backup_holds_every_private":
     "A backup holds every private record, donor detail and person's account. Keep it somewhere private, away from this server.",
+  "admin.settings.backups.sunday": "Sunday",
+  "admin.settings.backups.monday": "Monday",
+  "admin.settings.backups.tuesday": "Tuesday",
+  "admin.settings.backups.wednesday": "Wednesday",
+  "admin.settings.backups.thursday": "Thursday",
+  "admin.settings.backups.friday": "Friday",
+  "admin.settings.backups.saturday": "Saturday",
+  "admin.settings.backups.this_backup_is_too_large_to":
+    "This backup is too large to download in parts this small on this server. Ask whoever runs the server to raise PHP's memory_limit, or copy the backup off the server directly.",
+  "admin.settings.backups.no_connection_for_backups_is_set":
+    "No connection for backups is set. Ask whoever runs the server to set OCULUS_BACKUP_DATABASE_URL to the database owner's connection (the one updates use).",
+  "admin.settings.backups.this_server_has_no_postgre_sql":
+    "This server has no PostgreSQL backup tools (pg_dump) as new as the database. Until it does, keep your host's own backups (on SiteGround: Site Tools › Security › Backups).",
+  "admin.settings.backups.this_server_s_postgre_sql_backup":
+    "This server's PostgreSQL backup tools are older than the database. Until newer ones are found, keep your host's own backups (on SiteGround: Site Tools › Security › Backups).",
+  "admin.settings.backups.the_database_server_is_too_old":
+    "The database server is too old to back up.",
+  "admin.settings.backups.the_database_backup_tool_stopped_with":
+    "The database backup tool stopped with an error.",
+  "admin.settings.backups.the_backup_couldn_t_be_written":
+    "The backup couldn't be written to the backup folder (is the disk full?).",
+  "admin.settings.backups.a_backup_with_the_same_name":
+    "A backup with the same name already existed.",
+  "admin.settings.backups.the_backup_was_stopped_before_it":
+    "The backup was stopped before it finished (the server stopped or restarted).",
+  "admin.settings.backups.the_backup_was_stopped_because_it":
+    "The backup was stopped because it lost touch with the database for several minutes, so a second backup could not start beside it.",
+  "admin.settings.backups.the_backup_folder_must_be_a":
+    "The backup folder must be a full path (OCULUS_BACKUP_DIR).",
+  "admin.settings.backups.the_backup_folder_is_inside_a":
+    "The backup folder is inside a folder the web server serves. Choose one outside public_html.",
+  "admin.settings.backups.the_backup_folder_is_inside_the":
+    "The backup folder is inside the stored files' folder. Choose another.",
+  "admin.settings.backups.the_backup_folder_is_inside_oculus":
+    "The backup folder is inside Oculus's own folder. Choose another.",
+  "admin.settings.backups.the_backup_folder_is_a_link":
+    "The backup folder is a link to another folder. Name the folder itself.",
+  "admin.settings.backups.something_other_than_a_folder_is":
+    "Something other than a folder is where the backup folder should be.",
+  "admin.settings.backups.the_backup_folder_belongs_to_another":
+    "The backup folder belongs to another account on the server.",
+  "admin.settings.backups.others_on_the_server_can_read":
+    "Others on the server can read or change the backup folder. Make it private (chmod 700).",
+  "admin.settings.backups.another_oculus_install_on_this_account":
+    "Another Oculus install on this account already uses this backup folder, and two installs sharing one would delete each other's backups. Give each install its own folder with OCULUS_BACKUP_DIR (a staging copy needs its own).",
+  "admin.settings.backups.the_backup_folder_can_t_be": "The backup folder can't be made or read.",
+  "admin.settings.backups.there_wasn_t_enough_free_space":
+    "There wasn't enough free space on the disk for the backup.",
+  "admin.settings.backups.the_backup_failed": "The backup failed.",
+  "admin.settings.backups.stopped": "Stopped.",
+  "admin.settings.backups.the_download_link_has_run_out":
+    "The download link has run out. Make a new one to carry on.",
+  "admin.settings.backups.this_part_has_been_started_three":
+    "This part has been started three times already. Make a new link to carry on.",
+  "admin.settings.backups.this_backup_has_been_deleted": "This backup has been deleted.",
+  "admin.settings.backups.the_download_link_no_longer_works":
+    "The download link no longer works in this browser. Make a new one to carry on.",
+  "admin.settings.backups.the_backup_changed_on_the_server":
+    "The backup changed on the server. Make a new link.",
+  "admin.settings.backups.this_part_is_already_being_downloaded":
+    "This part is already being downloaded in another tab.",
+  "admin.settings.backups.value_kb": "{value} KB",
+  "admin.settings.backups.to_fixed_mb": "{toFixed} MB",
+  "admin.settings.backups.to_fixed_gb": "{toFixed} GB",
+  "admin.settings.backups.running": "Running…",
+  "admin.settings.backups.made_bytes": "Made, {bytes}",
+  "admin.settings.backups.made_deleted_as_an_older_one": "Made; deleted as an older one",
+  "admin.settings.backups.stopped_why": "Stopped. {why}",
+  "admin.settings.backups.failed_why": "Failed. {why}",
+  "admin.settings.backups.to_change_backups": "To change backups",
+  "admin.settings.backups.someone_else_changed_the_schedule_meanwhile":
+    "Someone else changed the schedule meanwhile. The page shows theirs now; make your change again.",
+  "admin.settings.backups.saved_backups_run_on_this_schedule":
+    "Saved. Backups run on this schedule.",
+  "admin.settings.backups.saved_backups_are_off": "Saved. Backups are off.",
+  "admin.settings.backups.asked_for_the_background_job_makes":
+    "Asked for. The background job makes the backup within a few minutes; it appears below.",
+  "admin.settings.backups.all_parts_number_parts_are_saved": "All {parts, number} parts are saved.",
+  "admin.settings.backups.a_part_couldn_t_be_downloaded": "A part couldn't be downloaded.",
+  "admin.settings.backups.code_parts_before_part_part_are":
+    '{code} Parts before part {part} are saved; to carry on, choose "Carry on from part {part}".',
+  "admin.settings.backups.download_link_made_start_it_within":
+    "Download link made. Start it within 15 minutes; it then works for 6 hours, in this browser only. A part that stops halfway can be downloaded again (each part up to three times).",
+  "admin.settings.backups.make_backups_on_a_schedule": "Make backups on a schedule",
+  "admin.settings.backups.at_time_zone": "At ({timeZone})",
+  "admin.settings.backups.not_enough_so_it_would_be": "not enough, so it would be refused.",
+  "admin.settings.backups.the_backup_folder_s_disk_has":
+    "The backup folder's disk has {freeBytes} free{what}",
+  "admin.settings.backups.a_full_backup_now_would_be":
+    "A full backup now would be {partial, plural, one {at least} other {about}} {bytes} ({files, plural, one {# stored file} other {# stored files}}).{what}",
+  "admin.settings.backups.the_next_backup_is_due_next": "The next backup is due {next}.",
+  "admin.settings.backups.what_backups_go_to_dir": "{what} Backups go to {dir}.",
+  "admin.settings.backups.in_bytes_number_parts": "in {bytes, number} parts",
+  "admin.settings.backups.this_backup_is_in_n_parts":
+    "{count, plural, one {Download the backup:} other {This backup is in # parts. Keep them all together in one folder; npm run restore puts them back together}} (start before {expiresAt}; the link then works for 6 hours)",
+  "admin.settings.backups.download_all_parts_number_parts": "Download all {parts, number} parts",
+  "admin.settings.backups.carry_on_from_part_resume": "Carry on from part {resume}",
+  "admin.settings.backups.downloading_done_of_parts_number_parts":
+    "Downloading: {done} of {parts, number} parts saved.",
+  "admin.settings.backups.or_one_part_at_a_time":
+    "{count, plural, one {The download} other {Or one part at a time (# links)}}",
   "admin.settings.claude_settings.loading": "Loading…",
   "admin.settings.claude_settings.claude": "Claude",
   "admin.settings.claude_settings.claude_anthropic_s_ai_can":
@@ -2492,6 +4694,37 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.claude_settings.not_needed": "not needed",
   "admin.settings.claude_settings.yes": "yes",
   "admin.settings.claude_settings.no": "no",
+  "admin.settings.claude_settings.claude_opus_5_5_most_capable": "Claude Opus 5.5 (most capable)",
+  "admin.settings.claude_settings.claude_sonnet_5_5_faster": "Claude Sonnet 5.5 (faster)",
+  "admin.settings.claude_settings.claude_haiku_5_5_fastest": "Claude Haiku 5.5 (fastest)",
+  "admin.settings.claude_settings.before_every_change_safest": "Before every change (safest)",
+  "admin.settings.claude_settings.only_before_risky_changes": "Only before risky changes",
+  "admin.settings.claude_settings.make_and_change_records": "Make and change records",
+  "admin.settings.claude_settings.upload_and_attach_files": "Upload and attach files",
+  "admin.settings.claude_settings.publish_and_withdraw": "Publish and withdraw",
+  "admin.settings.claude_settings.delete_records": "Delete records",
+  "admin.settings.claude_settings.donors_accessions_and_deeds": "Donors, accessions and deeds",
+  "admin.settings.claude_settings.site_settings_design_and_public_pages":
+    "Site settings, design and public pages",
+  "admin.settings.claude_settings.people_s_roles_on_the_site": "People's roles on the site",
+  "admin.settings.claude_settings.to_change_the_claude_settings": "To change the Claude settings",
+  "admin.settings.claude_settings.add_an_api_key_before_turning":
+    "Add an API key before turning Claude on.",
+  "admin.settings.claude_settings.a_key_ending_in_hint_is":
+    "A key ending in {hint} is stored (since {toLocaleDateString}). Leave this empty to keep it.",
+  "admin.settings.claude_settings.in_claude_open_settings_connectors_add":
+    "In Claude, open Settings › Connectors › Add custom connector and enter {name}. Leave the advanced settings empty. What Claude reads to help someone is sent to Anthropic under that person's own Claude account.",
+  "admin.settings.claude_settings.to_change_display_name_s_claude":
+    "To change {displayName}'s Claude level",
+  "admin.settings.claude_settings.claude_level_for_display_name": "Claude level for {displayName}",
+  "admin.settings.claude_settings.no_claude": "No Claude",
+  "admin.settings.claude_settings.chosen_sites": "Chosen sites",
+  "admin.settings.claude_settings.whole_system": "Whole system",
+  "admin.settings.claude_settings.save_level_for_display_name": "Save level for {displayName}",
+  "admin.settings.claude_settings.cancelled_by_the_person": "cancelled by the person",
+  "admin.settings.claude_settings.refused_not_allowed": "refused: not allowed",
+  "admin.settings.claude_settings.refused_no_such_tool": "refused: no such tool",
+  "admin.settings.claude_settings.upload_failed": "upload failed",
   "admin.settings.custom_roles.besides_the_built_in_roles":
     "Besides the built-in roles, an organization can have its own: a name and the permissions it gives on a site. Site managers grant them like any other role.",
   "admin.settings.custom_roles.loading": "Loading…",
@@ -2503,7 +4736,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.custom_roles.nobody": "Nobody",
   "admin.settings.custom_roles.back_to_the_custom_roles": "Back to the custom roles",
   "admin.settings.custom_roles.this_gives_people_more_than": "This gives people more than before:",
-  "admin.settings.custom_roles.1_grant": "1 grant",
   "admin.settings.custom_roles.new_role": "New role",
   "admin.settings.custom_roles.nobody_holds_it": "nobody holds it",
   "admin.settings.custom_roles.key": "Key",
@@ -2534,6 +4766,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.custom_roles.delete_the_role": "Delete the role",
   "admin.settings.custom_roles.the_role_is_deleted_this":
     "The role is deleted. This can't be undone.",
+  "admin.settings.custom_roles.custom_roles_of_organization_name":
+    "Custom roles of {organizationName}",
+  "admin.settings.custom_roles.new_custom_role": "New custom role",
+  "admin.settings.custom_roles.there_is_no_role_with_that":
+    "There is no role with that key in {organizationName}. {link}",
+  "admin.settings.custom_roles.n_grants_of_this_role_verb":
+    "{grants, plural, one {# grant} other {# grants}} of this role {verb}:",
+  "admin.settings.custom_roles.to_save_this_role": "To save this role",
+  "admin.settings.custom_roles.use_1_to_40_lower_case":
+    "Use 1 to 40 lower case letters and underscores, starting with a letter.",
+  "admin.settings.custom_roles.that_is_a_built_in_role": "That is a built-in role's name.",
+  "admin.settings.custom_roles.n_grants": "{grants, plural, one {# grant} other {# grants}}",
+  "admin.settings.custom_roles.key_key_what": "Key {key} · {what}",
+  "admin.settings.custom_roles.asks_to_confirm": "(asks to confirm)",
+  "admin.settings.custom_roles.your_changes_here_are_dropped": "(your changes here are dropped).",
+  "admin.settings.custom_roles.save_it": "Save it",
+  "admin.settings.custom_roles.change_what_their_holders_may_do":
+    "change what their holders may do",
+  "admin.settings.custom_roles.to_delete_this_role": "To delete this role",
+  "admin.settings.custom_roles.delete_role": "Delete “{role}”?",
+  "admin.settings.custom_roles.delete_it": "Delete it",
+  "admin.settings.custom_roles.move_to_find": "move to {find}",
+  "admin.settings.custom_roles.its_holders_move_to_find_then":
+    "Its holders move to {find}, then the role is deleted. This can't be undone.",
   "admin.settings.dublin_core_editor.back_to_the_templates": "Back to the templates",
   "admin.settings.dublin_core_editor.loading": "Loading…",
   "admin.settings.dublin_core_editor.dublin_core_mapping": "Dublin Core mapping",
@@ -2562,12 +4818,66 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.dublin_core_editor.you_have_changes_to_this":
     "You have changes to this mapping that are not saved.",
   "admin.settings.dublin_core_editor.confirm_this_change": "Confirm this change",
-  "admin.settings.dublin_core_editor.record": "record",
-  "admin.settings.dublin_core_editor.records": "records",
   "admin.settings.dublin_core_editor.that_is_too_many_to":
     "That is too many to list one by one, so check the mapping itself before you save. If records are published or unpublished meanwhile, you will be asked again with the new number.",
   "admin.settings.dublin_core_editor.save_mapping": "Save mapping",
   "admin.settings.dublin_core_editor.back_to_the_template": "Back to the template",
+  "admin.settings.dublin_core_editor.title": "Title",
+  "admin.settings.dublin_core_editor.alternative_title": "Alternative title",
+  "admin.settings.dublin_core_editor.creator": "Creator",
+  "admin.settings.dublin_core_editor.contributor": "Contributor",
+  "admin.settings.dublin_core_editor.publisher": "Publisher",
+  "admin.settings.dublin_core_editor.date": "Date",
+  "admin.settings.dublin_core_editor.date_created": "Date created",
+  "admin.settings.dublin_core_editor.description": "Description",
+  "admin.settings.dublin_core_editor.abstract": "Abstract",
+  "admin.settings.dublin_core_editor.type": "Type",
+  "admin.settings.dublin_core_editor.format": "Format",
+  "admin.settings.dublin_core_editor.extent": "Extent",
+  "admin.settings.dublin_core_editor.medium": "Medium",
+  "admin.settings.dublin_core_editor.identifier": "Identifier",
+  "admin.settings.dublin_core_editor.bibliographic_citation": "Bibliographic citation",
+  "admin.settings.dublin_core_editor.source": "Source",
+  "admin.settings.dublin_core_editor.language": "Language",
+  "admin.settings.dublin_core_editor.relation": "Relation",
+  "admin.settings.dublin_core_editor.is_part_of": "Is part of",
+  "admin.settings.dublin_core_editor.has_part": "Has part",
+  "admin.settings.dublin_core_editor.is_format_of": "Is format of",
+  "admin.settings.dublin_core_editor.has_format": "Has format",
+  "admin.settings.dublin_core_editor.replaces": "Replaces",
+  "admin.settings.dublin_core_editor.is_replaced_by": "Is replaced by",
+  "admin.settings.dublin_core_editor.coverage": "Coverage",
+  "admin.settings.dublin_core_editor.spatial_coverage_places": "Spatial coverage (places)",
+  "admin.settings.dublin_core_editor.temporal_coverage_periods": "Temporal coverage (periods)",
+  "admin.settings.dublin_core_editor.subject": "Subject",
+  "admin.settings.dublin_core_editor.rights": "Rights",
+  "admin.settings.dublin_core_editor.access_rights": "Access rights",
+  "admin.settings.dublin_core_editor.license": "License",
+  "admin.settings.dublin_core_editor.rights_holder": "Rights holder",
+  "admin.settings.dublin_core_editor.provenance": "Provenance",
+  "admin.settings.dublin_core_editor.row_index_what_message": "Row {index}{what}: {message}",
+  "admin.settings.dublin_core_editor.there_is_no_template_with_that":
+    "There is no template with that key in {organizationName}. {link}",
+  "admin.settings.dublin_core_editor.for_changes_to_what_the_public":
+    "For changes to what the public sites show",
+  "admin.settings.dublin_core_editor.not_in_this_template": "not in this template",
+  "admin.settings.dublin_core_editor.staff_only_can_t_be_published":
+    "staff only, can't be published",
+  "admin.settings.dublin_core_editor.dublin_core_for_template_name":
+    "Dublin Core for {templateName}",
+  "admin.settings.dublin_core_editor.version_version": "Version {version}",
+  "admin.settings.dublin_core_editor.row_index_field": "Row {index}: field",
+  "admin.settings.dublin_core_editor.row_index_goes_out_as": "Row {index}: goes out as",
+  "admin.settings.dublin_core_editor.remove_row_index": "Remove row {index}",
+  "admin.settings.dublin_core_editor.map_a_field": "Map a field",
+  "admin.settings.dublin_core_editor.the_public_sites_show_it_now":
+    "The public sites show it now on {shownOn, plural, one {# published record} other {# published records}}.",
+  "admin.settings.dublin_core_editor.leave_and_discard_my_changes": "Leave and discard my changes",
+  "admin.settings.dublin_core_editor.stay_on_this_mapping": "Stay on this mapping",
+  "admin.settings.dublin_core_editor.save_and_update_the_public_sites":
+    "Save and update the public sites",
+  "admin.settings.dublin_core_editor.this_change_shows_at_once_on":
+    "This change shows at once on {publishedRecords} published {publishedRecords2, plural, one {record} other {records}} using this template.",
   "admin.settings.ead_settings.loading": "Loading…",
   "admin.settings.ead_settings.finding_aids_ead": "Finding aids (EAD)",
   "admin.settings.ead_settings.every_finding_aid_downloaded_as":
@@ -2600,6 +4910,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.ead_settings.saved_finding_aids_downloaded_from":
     "Saved. Finding aids downloaded from now on use these.",
   "admin.settings.ead_settings.save_finding_aid_settings": "Save finding aid settings",
+  "admin.settings.ead_settings.to_change_the_finding_aid_settings":
+    "To change the finding aid settings",
+  "admin.settings.ead_settings.for_organization_name_only": "For {organizationName} only.",
+  "admin.settings.ead_settings.last_changed_on_day": "Last changed on {day}.",
   "admin.settings.file_cleanup.clean_up_removed_files": "Clean up removed files",
   "admin.settings.file_cleanup.only_system_managers_can_clean":
     "Only system managers can clean up removed files.",
@@ -2618,6 +4932,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.file_cleanup.to_put_back_from_the": "To put back from the trash (in use again)",
   "admin.settings.file_cleanup.run_a_clean_up_step": "Run a clean-up step",
   "admin.settings.file_cleanup.nothing_can_be_cleaned_up": "Nothing can be cleaned up right now.",
+  "admin.settings.file_cleanup.no_files_folder_is_set_up":
+    "No files folder is set up on this server.",
+  "admin.settings.file_cleanup.the_files_folder_hasn_t_been":
+    "The files folder hasn't been set up for this database yet. Restart Oculus.",
+  "admin.settings.file_cleanup.the_files_folder_belongs_to_another":
+    "The files folder belongs to another Oculus install, so nothing is cleaned up.",
+  "admin.settings.file_cleanup.another_database_is_using_the_files":
+    "Another database is using the files folder, or this database was restored or copied. Nothing is cleaned up until someone on the server runs npm run files:adopt.",
+  "admin.settings.file_cleanup.the_files_folder_names_another_database":
+    "The files folder names another database. If this database server was upgraded (pg_upgrade) or moved, someone on the server stops every other Oculus using the folder and runs npm run files:adopt (it waits for three quiet hours); files removed before then are kept. If it is a copy of the database that uses the folder, leave it.",
+  "admin.settings.file_cleanup.oculus_can_t_read_this_database":
+    "Oculus can't read this database server's identity, so a copy restored elsewhere couldn't be told apart, and nothing is cleaned up. Ask whoever runs the database to let Oculus's role read it (EXECUTE on pg_control_system()).",
+  "admin.settings.file_cleanup.something_else_is_working_on_the":
+    "Something else is working on the files folder right now. Try again in a minute.",
+  "admin.settings.file_cleanup.the_disk_the_files_folder_is":
+    "The disk the files folder is on doesn't keep file times exactly enough to tell whether a file was used again, so nothing is cleaned up on it.",
+  "admin.settings.file_cleanup.value_kb": "{value} KB",
+  "admin.settings.file_cleanup.to_fixed_mb": "{toFixed} MB",
+  "admin.settings.file_cleanup.to_fixed_gb": "{toFixed} GB",
+  "admin.settings.file_cleanup.n_files_bytes":
+    "{n, plural, one {# file} other {# files}} ({bytes})",
+  "admin.settings.file_cleanup.to_clean_up_removed_files": "To clean up removed files",
+  "admin.settings.file_cleanup.done_moved_to_the_trash_trashed":
+    "Done. Moved to the trash: {trashed}. Deleted: {deleted}. Put back: {restored}.{what}",
   "admin.settings.file_scans.loading": "Loading…",
   "admin.settings.file_scans.virus_scanning": "Virus scanning",
   "admin.settings.file_scans.scanning_is_on_every_uploaded":
@@ -2649,6 +4987,47 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.file_scans.why_is_this_a_false": "Why is this a false positive?",
   "admin.settings.file_scans.for_example_the_scanner_s":
     "For example: the scanner's vendor confirmed it, or the file was checked another way.",
+  "admin.settings.file_scans.name_a_deed_scan": "{name} (a deed scan)",
+  "admin.settings.file_scans.name_deed_scan_accession_accession_number":
+    "{name} (deed scan, accession {accessionNumber})",
+  "admin.settings.file_scans.to_scan_every_file_again": "To scan every file again",
+  "admin.settings.file_scans.n_files_are_clean":
+    "{clean, plural, one {# file is clean} other {# files are clean}}",
+  "admin.settings.file_scans.n_clean_files_are_waiting_to":
+    "{rescanning, plural, one {# clean file is waiting to be scanned again (it can still be opened)} other {# clean files are waiting to be scanned again (they can still be opened)}}",
+  "admin.settings.file_scans.n_new_files_are_waiting_for":
+    "{pending, plural, one {# new file is waiting for its scan} other {# new files are waiting for their scan}}",
+  "admin.settings.file_scans.n_files_from_before_scanning_was":
+    "{unscanned, plural, one {# file from before scanning was turned on isn't scanned yet (it can still be opened)} other {# files from before scanning was turned on aren't scanned yet (they can still be opened)}}",
+  "admin.settings.file_scans.n_files_couldn_t_be_scanned":
+    "{failed, plural, one {# file couldn't be scanned yet (tried again later)} other {# files couldn't be scanned yet (tried again later)}}",
+  "admin.settings.file_scans.n_files_are_too_large_to":
+    "{tooLargeToScan, plural, one {# file is too large to scan: it can still be opened, but it hasn't been scanned for viruses (added before scanning was turned on or before the scanner's limit was lowered)} other {# files are too large to scan: they can still be opened, but they haven't been scanned for viruses (added before scanning was turned on or before the scanner's limit was lowered)}}",
+  "admin.settings.file_scans.n_new_files_were_too_large":
+    "{failedTooLarge, plural, one {# new file was too large for the scanner and can't be opened (not tried again until the scanner's limit is raised and every file is scanned again)} other {# new files were too large for the scanner and can't be opened (not tried again until the scanner's limit is raised and every file is scanned again)}}",
+  "admin.settings.file_scans.n_files_hold_a_virus_and":
+    "{infected, plural, one {# file holds a virus and is quarantined} other {# files hold a virus and are quarantined}}",
+  "admin.settings.file_scans.n_files_will_be_scanned_again":
+    "{queued, plural, one {# file} other {# files}} will be scanned again.",
+  "admin.settings.file_scans.scan_them_again": "Scan them again",
+  "admin.settings.file_scans.n_files_found_infected_earlier_stay":
+    "{infected, plural, one {# file found infected earlier stays} other {# files found infected earlier stay}} quarantined.",
+  "admin.settings.file_scans.the_file": "The file",
+  "admin.settings.file_scans.to_release_a_quarantined_file": "To release a quarantined file",
+  "admin.settings.file_scans.released_was_released_and_will_be":
+    "{released} was released and will be scanned again. It can be opened once the scan finds it clean.",
+  "admin.settings.file_scans.and_n_other_files":
+    "and {item, plural, one {# other file} other {# other files}}",
+  "admin.settings.file_scans.the_scanner_found_signature_quarantined_at":
+    "the scanner found {signature}, {quarantinedAt}.",
+  "admin.settings.file_scans.this_file": "this file",
+  "admin.settings.file_scans.release_value": "Release {value}…",
+  "admin.settings.file_scans.release_and_scan_again": "Release and scan again",
+  "admin.settings.file_scans.say_why_this_is_a_false": "Say why this is a false positive.",
+  "admin.settings.file_scans.use_one_line_of_at_most":
+    "Use one line of at most {REASON_MAX} characters.",
+  "admin.settings.file_scans.what_will_be_scanned_again_until":
+    "{what} will be scanned again. Until that scan finds it clean, no one can open it; if the scanner still finds {signature}, it is quarantined again. Your name and reason are recorded with the file’s scan results.",
   "admin.settings.identifier_types.the_kinds_of_number_records":
     "The kinds of number records carry (accession numbers, object numbers, box labels), their format, and whether they may be shown on public sites. Each organization has its own; to change another organization's, work in one of its sites first.",
   "admin.settings.identifier_types.loading": "Loading…",
@@ -2701,20 +5080,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.identifier_types.you_have_changes_to_this":
     "You have changes to this ID number type that are not saved.",
   "admin.settings.identifier_types.confirm_these_changes": "Confirm these changes",
-  "admin.settings.identifier_types.record": "record",
-  "admin.settings.identifier_types.records": "records",
-  "admin.settings.identifier_types.carries_a_number": "carries a number",
-  "admin.settings.identifier_types.carry_numbers": "carry numbers",
   "admin.settings.identifier_types.that_is_too_many_to":
     " That is too many to list one by one: saving confirms that number, and asks again if it has changed meanwhile.",
   "admin.settings.identifier_types.show_these_records": "Show these records",
   "admin.settings.identifier_types.the_list_of_published_records":
     "The list of published records this takes off has changed since you last looked (a record was published or changed meanwhile). ",
-  "admin.settings.identifier_types.now_1_published_record_would":
-    "Now: 1 published record would show as not available on public sites until its number is fixed.",
   "admin.settings.identifier_types.show_the_records_this_takes": "Show the records this takes off",
   "admin.settings.identifier_types.create_id_number_type": "Create ID number type",
   "admin.settings.identifier_types.save_id_number_type": "Save ID number type",
+  "admin.settings.identifier_types.id_number_types_of_organization_name":
+    "ID number types of {organizationName}",
+  "admin.settings.identifier_types.there_is_no_id_number_type":
+    "There is no ID number type with that key in {organizationName}. {link}",
+  "admin.settings.identifier_types.use_1_to_64_lower_case":
+    "Use 1 to 64 lower case letters, digits and underscores, starting with a letter.",
+  "admin.settings.identifier_types.key_key": "Key {key}",
+  "admin.settings.identifier_types.n_published_records_show_as_not":
+    "{dropped, plural, one {# published record shows} other {# published records show}} as not available on public sites until {count, plural, one {its number is} other {their numbers are}} fixed.",
+  "admin.settings.identifier_types.leave_and_discard_my_changes": "Leave and discard my changes",
+  "admin.settings.identifier_types.stay_on_this_id_number_type": "Stay on this ID number type",
+  "admin.settings.identifier_types.save_with_these_changes": "Save with these changes",
+  "admin.settings.identifier_types.this_change_shows_at_once_on":
+    "This change shows at once on {publishedRecords, plural, one {# published record} other {# published records}} that {publishedRecords, plural, one {carries a number} other {carry numbers}} of this type.{what}",
+  "admin.settings.identifier_types.now_n_published_records_would_show":
+    "{count, plural, one {Now: 1 published record would show as not available on public sites until its number is fixed.} other {Now: # published records would show as not available on public sites until their numbers are fixed.}}",
   "admin.settings.map_settings.loading": "Loading…",
   "admin.settings.map_settings.maps": "Maps",
   "admin.settings.map_settings.a_page_s_map_block":
@@ -2736,6 +5125,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.map_settings.load_their_version": "Load their version",
   "admin.settings.map_settings.saved": "Saved.",
   "admin.settings.map_settings.save_map_settings": "Save map settings",
+  "admin.settings.map_settings.for_changes_to_the_map_settings": "For changes to the map settings",
+  "admin.settings.map_settings.open_street_map_the_default": "OpenStreetMap (the default)",
+  "admin.settings.map_settings.another_provider": "Another provider",
+  "admin.settings.map_settings.no_maps": "No maps",
+  "admin.settings.map_settings.open_street_map_s_own_tile":
+    "OpenStreetMap's own tile servers, credited as “{attribution}”. Their policy allows maps like these, viewed by people; they are run by volunteers and may refuse heavy use. For a busy site, choose another provider.",
   "admin.settings.omeka_details.back_to_the_template": "Back to the template",
   "admin.settings.omeka_details.back_to_the_templates": "Back to the templates",
   "admin.settings.omeka_details.loading": "Loading…",
@@ -2778,6 +5173,67 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.omeka_details.its_notes_repeat_values_its":
     "Its notes repeat values its public fields already hold: those lines leave the notes, and nothing new is shown.",
   "admin.settings.omeka_details.done": "Done.",
+  "admin.settings.omeka_details.identifier": "Identifier",
+  "admin.settings.omeka_details.type": "Type",
+  "admin.settings.omeka_details.publisher": "Publisher",
+  "admin.settings.omeka_details.place_covered": "Place covered",
+  "admin.settings.omeka_details.time_period": "Time period",
+  "admin.settings.omeka_details.rights_holder": "Rights holder",
+  "admin.settings.omeka_details.subject_heading_lcsh": "Subject heading (LCSH)",
+  "admin.settings.omeka_details.the_template_has_no_field_for": "the template has no field for it",
+  "admin.settings.omeka_details.that_field_is_staff_only_in":
+    "that field is staff-only in this template",
+  "admin.settings.omeka_details.that_field_is_of_another_kind":
+    "that field is of another kind in this template",
+  "admin.settings.omeka_details.a_value_doesn_t_fit_the":
+    "a value doesn't fit the field, or the line holds a remark or another label as well",
+  "admin.settings.omeka_details.the_field_takes_one_value_and":
+    "the field takes one value and the line has several",
+  "admin.settings.omeka_details.the_field_takes_one_value_and_2":
+    "the field takes one value and already holds a different one",
+  "admin.settings.omeka_details.moved": "Moved.",
+  "admin.settings.omeka_details.proposed_waits_for_a_reviewer_before":
+    "Proposed: waits for a reviewer before the public sites show it.",
+  "admin.settings.omeka_details.nothing_left_to_move": "Nothing left to move.",
+  "admin.settings.omeka_details.not_moved_it_was_changed_after":
+    "Not moved: it was changed after the plan was made. Plan again.",
+  "admin.settings.omeka_details.not_moved_a_change_of_it":
+    "Not moved: a change of it already waits for review.",
+  "admin.settings.omeka_details.there_is_no_template_with_that":
+    "There is no template with that key in {organizationName}. {link}",
+  "admin.settings.omeka_details.only_system_managers_can_move_the":
+    "Only system managers can move the Omeka details. {back}",
+  "admin.settings.omeka_details.this_template_has_no_staff_only":
+    "This template has no staff-only notes field called staff_notes, so there are no Omeka details to move from it. {back}",
+  "admin.settings.omeka_details.to_move_the_omeka_details_to":
+    "To move the Omeka details to public fields",
+  "admin.settings.omeka_details.omeka_details_for_key": "Omeka details for {key}",
+  "admin.settings.omeka_details.template_version_template_version_notes_field":
+    "Template version {templateVersion} · notes field {notesField}",
+  "admin.settings.omeka_details.records_records_number": "Records ({records, number})",
+  "admin.settings.omeka_details.tick_the_records_to_move_up":
+    "Tick the records to move, up to {OMEKA_MOVE_LIMIT} at a time. Records whose notes don't mention Omeka are not ticked: their labels may mean something else, so read their values first. {selected, number} of {movableCount, number} ticked.",
+  "admin.settings.omeka_details.move_the_details_of_n_records":
+    "Move the details of {records, plural, one {# record} other {# records}}",
+  "admin.settings.omeka_details.move_them": "Move them",
+  "admin.settings.omeka_details.the_template_gains_n_public_fields":
+    "The template gains {fieldsToAdd, plural, one {# public field} other {# public fields}}: {fieldsToAdd2}.",
+  "admin.settings.omeka_details.n_records_move_the_values_listed":
+    "{records, plural, one {# record moves} other {# records move}} the values listed, as the plan shows them now; anything changed since is left alone.",
+  "admin.settings.omeka_details.field_as_term": "{field} as {term}",
+  "admin.settings.omeka_details.dublin_core_gains_mapping_to_add":
+    "Dublin Core gains {mappingToAdd}.",
+  "admin.settings.omeka_details.title_record_id_version_version":
+    "{title} ({recordId}, version {version})",
+  "admin.settings.omeka_details.line_line_field_stays_in_the":
+    "Line {line} ({field}) stays in the staff notes: {reason}.",
+  "admin.settings.omeka_details.fields_added_fields_added": "Fields added: {fieldsAdded}.",
+  "admin.settings.omeka_details.moved_count_number_waiting_for_a":
+    "Moved: {count, number}. Waiting for a reviewer: {count2, number}.",
+  "admin.settings.omeka_details.nothing_left_to_move_count_number":
+    "Nothing left to move: {count, number}.",
+  "admin.settings.omeka_details.not_moved": "Not moved:",
+  "admin.settings.omeka_details.not_moved_outcome": "Not moved ({outcome}).",
   "admin.settings.publishing.loading": "Loading…",
   "admin.settings.publishing.review_before_publishing": "Review before publishing",
   "admin.settings.publishing.the_review_step_is_on":
@@ -2794,11 +5250,19 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Records can then be published straight from a draft again. Records and changes already waiting for review stay as they are until someone publishes or approves them.",
   "admin.settings.publishing.from_then_on_a_record":
     "From then on a record must be marked ready for review before it is published, and changes to published records wait for approval. Records that are already published stay published.",
+  "admin.settings.publishing.to_change_the_review_step": "To change the review step",
+  "admin.settings.publishing.for_organization_name_only": "For {organizationName} only.",
+  "admin.settings.publishing.last_changed_on_day": "Last changed on {day}.",
+  "admin.settings.publishing.turn_it_on": "Turn it on",
+  "admin.settings.publishing.turn_it_off": "Turn it off",
   "admin.settings.record_links.a_record_that_can_t":
     "A record that can't be opened now (it may have been deleted or moved).",
   "admin.settings.record_links.loading": "Loading…",
-  "admin.settings.record_links.record": "record",
-  "admin.settings.record_links.records": "records",
+  "admin.settings.record_links.untitled_record": "Untitled record",
+  "admin.settings.record_links.hide_replace": "Hide {replace}",
+  "admin.settings.record_links.title_it_belongs_to_no_site": "{title} (it belongs to no site)",
+  "admin.settings.record_links.and_n_more_records":
+    "and {ids, plural, one {# more record} other {# more records}}.",
   "admin.settings.record_types.the_names_catalogers_choose_from":
     "The names catalogers choose from when they make a record, such as Oral history or Lantern slide. Each is one of the six kinds of record and starts new records from one template. Each organization has its own; to change another organization's, work in one of its sites first.",
   "admin.settings.record_types.loading": "Loading…",
@@ -2844,6 +5308,22 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.record_types.confirm_this_change": "Confirm this change",
   "admin.settings.record_types.create_record_type": "Create record type",
   "admin.settings.record_types.save_record_type": "Save record type",
+  "admin.settings.record_types.record_types_of_organization_name":
+    "Record types of {organizationName}",
+  "admin.settings.record_types.there_is_no_record_type_with":
+    "There is no record type with that key in {organizationName}. {link}",
+  "admin.settings.record_types.use_1_to_64_lower_case":
+    "Use 1 to 64 lower case letters, digits, hyphens and underscores, starting with a letter.",
+  "admin.settings.record_types.key_key": "Key {key}",
+  "admin.settings.record_types.no_icon_chosen_the_type_s":
+    "No icon chosen: the type's name decides, as before.",
+  "admin.settings.record_types.no_template_applies_to_kind_records":
+    "No template applies to {kind} records yet. {link} first.",
+  "admin.settings.record_types.the_record_type_wasn_t_saved":
+    "The record type wasn't saved. These need fixing:",
+  "admin.settings.record_types.leave_and_discard_my_changes": "Leave and discard my changes",
+  "admin.settings.record_types.stay_on_this_record_type": "Stay on this record type",
+  "admin.settings.record_types.save_with_this_change": "Save with this change",
   "admin.settings.relationship_types.none_ticked_any_kind_of": "None ticked: any kind of record.",
   "admin.settings.relationship_types.a_new_relationship_type": "A new relationship type",
   "admin.settings.relationship_types.key": "Key",
@@ -2866,6 +5346,26 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.relationship_types.to": "To",
   "admin.settings.relationship_types.change": "Change",
   "admin.settings.relationship_types.add_a_relationship_type": "Add a relationship type",
+  "admin.settings.relationship_types.objects": "Objects",
+  "admin.settings.relationship_types.archival_units": "Archival units",
+  "admin.settings.relationship_types.files": "Files",
+  "admin.settings.relationship_types.people_and_organizations": "People and organizations",
+  "admin.settings.relationship_types.places": "Places",
+  "admin.settings.relationship_types.events": "Events",
+  "admin.settings.relationship_types.only_system_managers_change_relationship_types":
+    "Only system managers change relationship types.",
+  "admin.settings.relationship_types.someone_else_saved_this_since_you":
+    "Someone else saved this since you opened it. Reload it.",
+  "admin.settings.relationship_types.any_record": "any record",
+  "admin.settings.relationship_types.change_label": "Change {label}",
+  "admin.settings.relationship_types.records_that_may_hold_such_a":
+    "Records that may hold such a link",
+  "admin.settings.relationship_types.records_such_a_link_may_point":
+    "Records such a link may point to",
+  "admin.settings.relationship_types.photographed": "photographed",
+  "admin.settings.relationship_types.photographed_by": "photographed by",
+  "admin.settings.relationship_types.kinds_of_link_between_records_read":
+    "Kinds of link between records, read both ways: a photographer {name} a print, and the print was {name2} the photographer. A record link can name one by its key.",
   "admin.settings.settings.system_settings": "System settings",
   "admin.settings.settings.only_system_managers_can_see":
     "Only system managers can see or change System settings. Ask one if something here needs changing.",
@@ -2929,6 +5429,33 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.settings.load_their_version": "Load their version",
   "admin.settings.settings.saved": "Saved.",
   "admin.settings.settings.save_sign_in_rules": "Save sign-in rules",
+  "admin.settings.settings.only_system_managers_can_change_this":
+    "Only system managers can change this.",
+  "admin.settings.settings.that_isn_t_there_any_more":
+    "That isn't there any more. Reload the page.",
+  "admin.settings.settings.these_need_fixing": "These need fixing:",
+  "admin.settings.settings.for_changes_to_sites": "For changes to sites",
+  "admin.settings.settings.new_name_for_site_name": "New name for {siteName}",
+  "admin.settings.settings.renamed": "Renamed.",
+  "admin.settings.settings.switch_to_organization_name_to_manage":
+    "Switch to {organizationName} to manage it",
+  "admin.settings.settings.for_site_name": "for {siteName}",
+  "admin.settings.settings.site_settings": "Site settings",
+  "admin.settings.settings.rename_site_name": "Rename {siteName}",
+  "admin.settings.settings.the_site_s_public_pages_will":
+    "The site's public pages will be at {pathBase}{what}/. Lower-case letters, digits and single hyphens. Leave it empty to have one made from the site's name. You can change it later.",
+  "admin.settings.settings.it_will_belong_to_organization_name":
+    "It will belong to {organizationName}.",
+  "admin.settings.settings.its_public_pages_are_at_path":
+    "Its public pages are at {pathBase}{publicPath}/.",
+  "admin.settings.settings.added_the_site_made_what_it":
+    "Added the site “{made}”. {what}It starts with draft pages (About, Our Collections, Research, Contact and more), menus and a footer: fill in the wording in brackets in Site Design, then publish. Give people a role on it next.",
+  "admin.settings.settings.for_changes_to_the_sign_in": "For changes to the sign-in rules",
+  "admin.settings.settings.password_only_no_code_for_people":
+    "Password only (no code for people who haven't set one up, or whose method is unticked)",
+  "admin.settings.settings.password_and_an_emailed_code": "Password and an emailed code",
+  "admin.settings.settings.password_and_a_code_from_an":
+    "Password and a code from an authenticator app",
   "admin.settings.site_password.couldn_t_check": "Couldn't check",
   "admin.settings.site_password.checking": "Checking…",
   "admin.settings.site_password.has_a_password": "Has a password",
@@ -2941,11 +5468,49 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.site_password.change_password": "Change password",
   "admin.settings.site_password.set_password": "Set password",
   "admin.settings.site_password.remove": "Remove",
+  "admin.settings.site_password.the_password_of_site_name_can":
+    "The password of {siteName} can't be checked any more, so nobody with a role there can open the site. Set it again.",
+  "admin.settings.site_password.the_password_of_site_name_is":
+    "The password of {siteName} is stored with older protection. Set it again (the same password is fine; staff enter it once more) so it keeps working after a later update.",
+  "admin.settings.site_password.for_changes_to_a_site_s": "For changes to a site's password",
+  "admin.settings.site_password.password_saved_staff_enter_it_the":
+    "Password saved. Staff enter it the next time they open the site.",
+  "admin.settings.site_password.password_removed_anyone_with_a_role":
+    "Password removed. Anyone with a role on the site can open it.",
+  "admin.settings.site_password.this_site_had_no_password_any":
+    "This site had no password any more.",
+  "admin.settings.site_password.the_two_passwords_aren_t_the": "The two passwords aren't the same.",
+  "admin.settings.site_password.new_password_for_site_name": "New password for {siteName}",
+  "admin.settings.site_password.at_least_min_length_number_characters":
+    "At least {MIN_LENGTH, number} characters. Staff who work on this site share it, so use a phrase that isn't the site's name.",
+  "admin.settings.site_password.remove_the_password_of_site_name":
+    "Remove the password of {siteName}",
+  "admin.settings.site_password.remove_the_password_anyone_with_a":
+    "Remove the password? Anyone with a role on {siteName} will open it without one.",
+  "admin.settings.site_password.what_of_site_name": "{what} of {siteName}",
   "admin.settings.site_public_path.save_address": "Save address",
   "admin.settings.site_public_path.cancel": "Cancel",
   "admin.settings.site_public_path.this_site_has_no_public": "This site has no public address yet.",
   "admin.settings.site_public_path.give_it_an_address": "Give it an address",
   "admin.settings.site_public_path.change_address": "Change address",
+  "admin.settings.site_public_path.for_changes_to_a_site_s":
+    "For changes to a site's public address",
+  "admin.settings.site_public_path.address_taken_away_the_site_has":
+    "Address taken away. The site has no public address now.",
+  "admin.settings.site_public_path.saved_the_site_is_at_base":
+    "Saved. The site is at {base}{publicPath}/ now.",
+  "admin.settings.site_public_path.saved_the_site_is_at_base_2":
+    "Saved. The site is at {base}{publicPath}/ now; links to /{now}/ are sent there.",
+  "admin.settings.site_public_path.base_now_set_in_the_server":
+    "{base}{now}/ (set in the server's settings file, OCULUS_PATH_SITES)",
+  "admin.settings.site_public_path.public_address_name_for_site_name":
+    "Public address name for {siteName}",
+  "admin.settings.site_public_path.the_site_will_be_at_base":
+    "The site will be at {base}{what}/. Lower-case letters, digits and single hyphens. Leave it empty to take the address away.",
+  "admin.settings.site_public_path.give_site_name_a_public_address":
+    "Give {siteName} a public address",
+  "admin.settings.site_public_path.change_the_public_address_of_site":
+    "Change the public address of {siteName}",
   "admin.settings.starter_links.back_to_the_template": "Back to the template",
   "admin.settings.starter_links.back_to_the_templates": "Back to the templates",
   "admin.settings.starter_links.loading": "Loading…",
@@ -2978,6 +5543,29 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.starter_links.add_the_starter_link_fields_2": "Add the starter link fields?",
   "admin.settings.starter_links.the_template_has_every_field":
     "The template has every field already.",
+  "admin.settings.starter_links.creator_linked_record": "Creator (linked record)",
+  "admin.settings.starter_links.place_linked_record": "Place (linked record)",
+  "admin.settings.starter_links.related_items": "Related items",
+  "admin.settings.starter_links.there_is_no_template_with_that":
+    "There is no template with that key in {organizationName}. {link}",
+  "admin.settings.starter_links.only_system_managers_can_add_the":
+    "Only system managers can add the starter link fields. {back}",
+  "admin.settings.starter_links.the_starter_link_fields_are_for":
+    "The starter link fields are for templates of objects, archival units or digital assets, and this template is for something else. {back}",
+  "admin.settings.starter_links.to_add_the_starter_link_fields":
+    "To add the starter link fields to this template",
+  "admin.settings.starter_links.starter_link_fields_for_key": "Starter link fields for {key}",
+  "admin.settings.starter_links.template_version_template_version":
+    "Template version {templateVersion}",
+  "admin.settings.starter_links.fields_added_fields_added": "Fields added: {fieldsAdded}.",
+  "admin.settings.starter_links.field_as_term": "{field} as {term}",
+  "admin.settings.starter_links.dublin_core_gained_mapping_added":
+    "Dublin Core gained {mappingAdded}.",
+  "admin.settings.starter_links.add_them": "Add them",
+  "admin.settings.starter_links.the_template_gains_n_public_fields":
+    "The template gains {fieldsToAdd, plural, one {# public field} other {# public fields}}: {fieldsToAdd2}.",
+  "admin.settings.starter_links.dublin_core_gains_mapping_to_add":
+    "Dublin Core gains {mappingToAdd}.",
   "admin.settings.system_health.health": "Health",
   "admin.settings.system_health.what_this_server_lets_oculus":
     "What this server lets Oculus do. Oculus tries each thing for real and says which way it works here, what is missing and how to fix it. Nothing is changed, and no setting's value is shown.",
@@ -2989,6 +5577,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.system_health.changed": "Changed",
   "admin.settings.system_health.to_do_better": "To do better: ",
   "admin.settings.system_health.how_to_fix": "How to fix: ",
+  "admin.settings.system_health.works": "Works",
+  "admin.settings.system_health.works_another_way": "Works another way",
+  "admin.settings.system_health.something_is_missing": "Something is missing",
+  "admin.settings.system_health.can_t_work_here": "Can't work here",
+  "admin.settings.system_health.n_things_stop_oculus_from_working":
+    "{stops, plural, one {# thing stops} other {# things stop}} Oculus from working fully here. Fix {stops, plural, one {it} other {them}} first.",
+  "admin.settings.system_health.oculus_works_here_n_things_are":
+    "Oculus works here; {warnings, plural, one {# thing is} other {# things are}} missing.",
+  "admin.settings.system_health.everything_oculus_needs_works_here":
+    "Everything Oculus needs works here.",
+  "admin.settings.system_health.last_checked_value_oculus_version":
+    "Last checked {value}, Oculus {version}",
+  "admin.settings.system_health.in_use_using": "In use: {using}.",
+  "admin.settings.system_health.name_to_locale_date_string_it":
+    "{name} {toLocaleDateString}: it was “{word}”, using {using}.",
   "admin.settings.system_problems.problems": "Problems",
   "admin.settings.system_problems.errors_and_failed_checks_oculus":
     "Errors and failed checks Oculus noticed in itself. They hold only where something went wrong and in which part of the code, never records, people or what anyone typed.",
@@ -2997,7 +5600,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.system_problems.check_results": "Check results",
   "admin.settings.system_problems.loading": "Loading…",
   "admin.settings.system_problems.no_problems_recorded": "No problems recorded.",
-  "admin.settings.system_problems.s": "s",
   "admin.settings.system_problems.hide_details": "Hide details",
   "admin.settings.system_problems.details": "Details",
   "admin.settings.system_problems.code_locations": "Code locations",
@@ -3007,6 +5609,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.system_problems.ask_claude_to_diagnose": "Ask Claude to diagnose",
   "admin.settings.system_problems.report_to_oculus_developers_opens":
     "Report to Oculus developers (opens GitHub; you review it before sending)",
+  "admin.settings.system_problems.server": "Server",
+  "admin.settings.system_problems.a_request": "A request",
+  "admin.settings.system_problems.the_admin_in_a_browser": "The admin in a browser",
+  "admin.settings.system_problems.a_background_job": "A background job",
+  "admin.settings.system_problems.a_check": "A check",
+  "admin.settings.system_problems.open": "Open",
+  "admin.settings.system_problems.diagnosed": "Diagnosed",
+  "admin.settings.system_problems.fixed": "Fixed",
+  "admin.settings.system_problems.ignored": "Ignored",
+  "admin.settings.system_problems.all_but_ignored": "All but ignored",
+  "admin.settings.system_problems.everything": "Everything",
+  "admin.settings.system_problems.source_n_times_last_problem_state":
+    "{source} · {occurrences, plural, one {# time} other {# times}} · last {problem} · {state}",
+  "admin.settings.system_problems.code_error_code": "Code {errorCode}.",
+  "admin.settings.system_problems.first_seen_problem_what": "First seen {problem}.{what}",
   "admin.settings.template_editor.a_template_says_which_fields":
     "A template says which fields a kind of record has. Each organization has its own; to change another organization's, work in one of its sites first.",
   "admin.settings.template_editor.loading": "Loading…",
@@ -3052,8 +5669,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.template_editor.you_have_changes_to_this":
     "You have changes to this template that are not saved.",
   "admin.settings.template_editor.confirm_these_changes": "Confirm these changes",
-  "admin.settings.template_editor.record": "record",
-  "admin.settings.template_editor.records": "records",
   "admin.settings.template_editor.show_these_records": "Show these records",
   "admin.settings.template_editor.create_template": "Create template",
   "admin.settings.template_editor.save_template": "Save template",
@@ -3101,6 +5716,48 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.template_editor.a_simpler_record_form_for":
     "A simpler record form for some roles, such as volunteers or scanners: they see only the fields listed here, and can still show every field. It is not a permission: every save is checked in full, and fields they don’t see keep their values. A role has at most one screen per template, and someone holding a role no screen lists sees the full form.",
   "admin.settings.template_editor.no_screens": "No screens.",
+  "admin.settings.template_editor.templates_of_organization_name":
+    "Templates of {organizationName}",
+  "admin.settings.template_editor.for_changes_to_templates": "For changes to templates",
+  "admin.settings.template_editor.use_1_to_64_lower_case":
+    "Use 1 to 64 lower case letters, digits, hyphens and underscores, starting with a letter.",
+  "admin.settings.template_editor.description_fields_fields": "{description} {fields} fields.",
+  "admin.settings.template_editor.there_is_no_template_with_that":
+    "There is no template with that key in {organizationName}. {link}",
+  "admin.settings.template_editor.key_key_version_version": "Key {key} · version {version}",
+  "admin.settings.template_editor.add_a_field": "Add a field",
+  "admin.settings.template_editor.leave_and_discard_my_changes": "Leave and discard my changes",
+  "admin.settings.template_editor.stay_on_this_template": "Stay on this template",
+  "admin.settings.template_editor.save_with_these_changes": "Save with these changes",
+  "admin.settings.template_editor.this_change_shows_values_at_once":
+    "This change shows values at once on {publishedRecords, plural, one {# published record} other {# published records}}.",
+  "admin.settings.template_editor.field_index": "Field {index}",
+  "admin.settings.template_editor.use_1_to_64_lower_case_2":
+    "Use 1 to 64 lower case letters, digits and underscores, starting with a letter.",
+  "admin.settings.template_editor.move_up_name": "Move up {name}",
+  "admin.settings.template_editor.move_down_name": "Move down {name}",
+  "admin.settings.template_editor.remove_name": "Remove {name}",
+  "admin.settings.template_editor.staff_only": "Staff only",
+  "admin.settings.template_editor.public_once_published": "Public, once published",
+  "admin.settings.template_editor.choice_index_stored_as": "Choice {index}: stored as",
+  "admin.settings.template_editor.choice_index_shown_as": "Choice {index}: shown as",
+  "admin.settings.template_editor.remove_choice_index": "Remove choice {index}",
+  "admin.settings.template_editor.add_a_choice": "Add a choice",
+  "admin.settings.template_editor.part_n_key": "Part {n}: key",
+  "admin.settings.template_editor.part_n_name": "Part {n}: name",
+  "admin.settings.template_editor.part_n_kind": "Part {n}: kind",
+  "admin.settings.template_editor.part_n_required": "Part {n}: required",
+  "admin.settings.template_editor.optional_2": "Optional",
+  "admin.settings.template_editor.remove_part_n": "Remove part {n}",
+  "admin.settings.template_editor.part_n_choices": "Part {n}: choices",
+  "admin.settings.template_editor.add_a_part": "Add a part",
+  "admin.settings.template_editor.screen_n": "Screen {n}",
+  "admin.settings.template_editor.screen_n_name": "Screen {n}: name",
+  "admin.settings.template_editor.remove_screen_n": "Remove screen {n}",
+  "admin.settings.template_editor.roles_using_name": "Roles using {name}",
+  "admin.settings.template_editor.fields_on_name": "Fields on {name}",
+  "admin.settings.template_editor.field_value": "Field {value}",
+  "admin.settings.template_editor.add_a_screen": "Add a screen",
   "admin.settings.time_zone.loading": "Loading…",
   "admin.settings.time_zone.time_zone": "Time zone",
   "admin.settings.time_zone.an_access_restriction_that_ends":
@@ -3109,6 +5766,22 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.time_zone.new_time_zone": "New time zone",
   "admin.settings.time_zone.an_area_and_a_place":
     "An area and a place, such as America/Chicago, America/New_York or Europe/London, or UTC.",
+  "admin.settings.time_zone.to_change_the_time_zone": "To change the time zone",
+  "admin.settings.time_zone.type_a_time_zone_as_an":
+    "Type a time zone as an area and a place, such as America/Chicago or Europe/London, or UTC.",
+  "admin.settings.time_zone.the_time_zone_is_already_time": "The time zone is already {timeZone}.",
+  "admin.settings.time_zone.for_organization_name_only": "For {organizationName} only.",
+  "admin.settings.time_zone.the_time_zone_is_time_zone":
+    "The time zone is {timeZone}, but the database no longer knows that name, so Oculus can’t tell what day it is there. Until a current name is chosen below, records can’t be published or shown on the public sites.",
+  "admin.settings.time_zone.the_time_zone_is_time_zone_2":
+    "The time zone is {timeZone}. Today is {day} there.",
+  "admin.settings.time_zone.the_time_zone_is_now_changed": "The time zone is now {changedTo}.",
+  "admin.settings.time_zone.use_this_computer_s_time_zone":
+    "Use this computer’s time zone ({here})",
+  "admin.settings.time_zone.change_the_time_zone_to_target": "Change the time zone to {target}?",
+  "admin.settings.time_zone.change_it": "Change it",
+  "admin.settings.time_zone.from_then_on_organization_name_s":
+    "From then on, {organizationName}’s day begins and ends in {target}. A record held back until a date becomes public when that day begins there, which can be some hours earlier or later than it is now. Records already public or held back are brought into line at the next daily check of access restrictions.",
   "admin.settings.updates.updates": "Updates",
   "admin.settings.updates.the_update_job_hasn_t":
     "The update job hasn't run yet. Add it to the host's scheduled jobs (cron), as deploy/siteground/README.md says, and this shows its first check within half an hour.",
@@ -3159,7 +5832,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates.went_back_to": "Went back to",
   "admin.settings.updates.automatically": ", automatically",
   "admin.settings.updates.updates_from_github": "Updates from GitHub",
-  "admin.settings.updates.hour": "hour",
   "admin.settings.updates.it_hasn_t_looked_yet": "It hasn't looked yet.",
   "admin.settings.updates.no_newer_release_is_available": "No newer release is available.",
   "admin.settings.updates.it_changes_the_database_so":
@@ -3179,6 +5851,117 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates.save": "Save",
   "admin.settings.updates.saving_asks_for_your_password":
     "Saving asks for your password and a code again.",
+  "admin.settings.updates.this_server_is_running_running": "This server is running {running}",
+  "admin.settings.updates.commit_name": "(commit {name})",
+  "admin.settings.updates.it_updates_itself_from_git_hub":
+    "It updates itself from GitHub about every 30 minutes",
+  "admin.settings.updates.following_name": "following {name}",
+  "admin.settings.updates.last_checked_checked_at": "Last checked: {checkedAt}.",
+  "admin.settings.updates.the_last_update_commit_name_failed":
+    "The last update (commit {name}) failed, so the site stays on its version. The details are in ~/oculus-update.log on the server.",
+  "admin.settings.updates.database_version_database": "database version {database}",
+  "admin.settings.updates.website_version_version_what": "website version {version}{what}",
+  "admin.settings.updates.no_database_changes": "no database changes",
+  "admin.settings.updates.n_database_changes":
+    "{databaseChanges, plural, one {# database change} other {# database changes}}",
+  "admin.settings.updates.running_commit_name": "{running} (commit {name})",
+  "admin.settings.updates.latest_commit_name_with_changes":
+    "{latest} (commit {name}), with {changes}",
+  "admin.settings.updates.what_you_asked_at_requested_at":
+    "{what}: you asked at {requestedAt}. The server's update job starts within 5 minutes and installs a newer version unless it changes the database (building it on this server if GitHub hasn't published its build yet). You can leave this page: the progress shows here, and you'll see a notice when it finishes the next time you sign in.",
+  "admin.settings.updates.starting": "Starting…",
+  "admin.settings.updates.downloading_the_new_version_from_git":
+    "Downloading the new version from GitHub…",
+  "admin.settings.updates.checking_the_package_s_signature_and":
+    "Checking the package's signature and files…",
+  "admin.settings.updates.unpacking_the_new_version_beside_the":
+    "Unpacking the new version beside the running one…",
+  "admin.settings.updates.backing_up_the_database": "Backing up the database…",
+  "admin.settings.updates.applying_the_new_version_s_database":
+    "Applying the new version's database changes…",
+  "admin.settings.updates.switching_to_the_new_version": "Switching to the new version…",
+  "admin.settings.updates.value_kb": "{value} KB",
+  "admin.settings.updates.to_fixed_mb": "{toFixed} MB",
+  "admin.settings.updates.a_development_build": "a development build",
+  "admin.settings.updates.oculus_running_version": "Oculus {runningVersion}",
+  "admin.settings.updates.this_server_is_running_running_2": "This server is running {running}.",
+  "admin.settings.updates.oculus_version_is_available_installing_it":
+    "Oculus {version} is available. Installing it needs the updates folder set up below; on the desktop version, close Oculus and update its folder as docs/DESKTOP.md says.",
+  "admin.settings.updates.updates_aren_t_set_up_on":
+    "Updates aren't set up on this server yet. Set {variables} in the server's settings (the updates folder and your public signing keys at least), then restart Oculus. The deployment guide explains each one.",
+  "admin.settings.updates.that_file_is_larger_than_oculus":
+    "That file is larger than Oculus accepts for an update package.",
+  "admin.settings.updates.oculus_restarts_by_itself_to_start":
+    "Oculus restarts by itself to start the new version.",
+  "admin.settings.updates.then_restart_oculus_from_your_host":
+    "Then restart Oculus from your host's control panel to start the new version.",
+  "admin.settings.updates.this_server_is_running_running_install":
+    "This server is running {running}. Install a newer version from a signed update package.",
+  "admin.settings.updates.oculus_isn_t_running_from_its":
+    "Oculus isn't running from its updates folder, so an update couldn't start after a restart. Set the host's start command to: {name}",
+  "admin.settings.updates.ready_to_install_oculus_version": "Ready to install: Oculus {version}",
+  "admin.settings.updates.checked_and_signed_by_key_name":
+    "Checked and signed by key {name}. Built {builtAt}; {files, number} files, {bytes}.",
+  "admin.settings.updates.it_changes_the_database_n_changes":
+    "It changes the database ({newMigrations, plural, one {# change} other {# changes}}). The database is backed up first; afterwards, going back means restoring that backup.",
+  "admin.settings.updates.it_changes_the_database_n_changes_2":
+    "It changes the database ({newMigrations, plural, one {# change} other {# changes}}), and backups before updates are turned off on this server.",
+  "admin.settings.updates.npm_run_release_install": "npm run release -- install",
+  "admin.settings.updates.this_server_isn_t_set_up":
+    "This server isn't set up to change its database from here, so installing will be refused. Install this package on the server with {name}, or set OCULUS_UPDATE_MIGRATE_DATABASE_URL and OCULUS_UPDATE_WRITER_ROLE.",
+  "admin.settings.updates.install_oculus_version_now": "Install Oculus {version} now?",
+  "admin.settings.updates.staff_may_be_signed_out_while":
+    "Staff may be signed out while it restarts. {restartText}",
+  "admin.settings.updates.install_oculus_version": "Install Oculus {version}",
+  "admin.settings.updates.zip": "zip",
+  "admin.settings.updates.npm_run_release_pack": "npm run release -- pack",
+  "admin.settings.updates.a_name_made_with_name2_and":
+    "A {name} made with {name2} and signed with your signing key. Oculus refuses anything else.",
+  "admin.settings.updates.go_back_to_oculus_version": "Go back to Oculus {version}",
+  "admin.settings.updates.go_back_to_oculus_version_now": "Go back to Oculus {version} now?",
+  "admin.settings.updates.go_back_to_version": "Go back to {version}",
+  "admin.settings.updates.from_from": "(from {from})",
+  "admin.settings.updates.updates_aren_t_set_up_on_2": "Updates aren't set up on this server.",
+  "admin.settings.updates.this_is_a_development_build_which":
+    "This is a development build, which has no version to compare with.",
+  "admin.settings.updates.git_hub_couldn_t_be_reached": "GitHub couldn't be reached.",
+  "admin.settings.updates.git_hub_didn_t_answer_as": "GitHub didn't answer as expected.",
+  "admin.settings.updates.git_hub_asked_oculus_to_wait":
+    "GitHub asked Oculus to wait. It tries again later.",
+  "admin.settings.updates.git_hub_has_no_such_repository": "GitHub has no such repository.",
+  "admin.settings.updates.git_hub_didn_t_answer_in": "GitHub didn't answer in time.",
+  "admin.settings.updates.the_newest_release_doesn_t_carry":
+    "The newest release doesn't carry a signed package.",
+  "admin.settings.updates.the_newest_release_isn_t_signed":
+    "The newest release isn't signed by a key this server trusts.",
+  "admin.settings.updates.the_newest_release_s_signature_isn":
+    "The newest release's signature isn't valid.",
+  "admin.settings.updates.the_newest_release_s_signed_manifest":
+    "The newest release's signed manifest is for another version.",
+  "admin.settings.updates.the_newest_release_is_larger_than":
+    "The newest release is larger than Oculus accepts.",
+  "admin.settings.updates.git_hub_pointed_oculus_outside_git":
+    "GitHub pointed Oculus outside GitHub, so it stopped.",
+  "admin.settings.updates.git_hub_s_name_led_to":
+    "GitHub's name led to an address that isn't public, so Oculus stopped.",
+  "admin.settings.updates.it_last_looked_last_checked_at": "It last looked {lastCheckedAt}.",
+  "admin.settings.updates.oculus_what_looks_for_newer_releases":
+    "Oculus {what}looks for newer releases of {name} about every {intervalHours, plural, one {hour} other {# hours}}, and offers one only when it is signed by a key this server trusts. {what2}",
+  "admin.settings.updates.the_last_check_failed_last_error": "The last check failed ({lastError}).",
+  "admin.settings.updates.oculus_version": "Oculus {version}",
+  "admin.settings.updates.name_is_available_built_built_at":
+    "{name} is available, built {builtAt}. {what}",
+  "admin.settings.updates.download_and_check_version": "Download and check {version}",
+  "admin.settings.updates.automatic_updates_are_name_when_on":
+    "Automatic updates are {name}. When on, a new release that doesn't change the database is downloaded, checked and installed in the hours you choose. {what} A release that changes the database is never installed automatically: it is downloaded and checked, and waits for {name2} on the server.",
+  "admin.settings.updates.installed_oculus_version": "installed Oculus {version}.",
+  "admin.settings.updates.downloaded_and_checked_oculus_version_which":
+    "downloaded and checked Oculus {version}, which waits for the command on the server.",
+  "admin.settings.updates.an_update_to_oculus_version_failed":
+    "an update to Oculus {version} failed{what}",
+  "admin.settings.updates.last_automatic_step_at_what": "Last automatic step, {at}: {what}",
+  "admin.settings.updates.install_updates_automatically": "Install updates automatically",
+  "admin.settings.updates.from_time_zone": "From ({timeZone})",
   "admin.settings.updates_card.a_new_version_is_ready": "A new version is ready",
   "admin.settings.updates_card.installing": "Installing…",
   "admin.settings.updates_card.install_update": "Install update",
@@ -3202,6 +5985,22 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "I made a backup with my host just now (SiteGround: Site Tools › Security › Backups › Create).",
   "admin.settings.updates_card.cancel": "Cancel",
   "admin.settings.updates_card.continue": "Continue",
+  "admin.settings.updates_card.n_improvements_and_fixes":
+    "{count, plural, one {# improvement or fix} other {# improvements and fixes}}",
+  "admin.settings.updates_card.no_database_changes_2": "no database changes",
+  "admin.settings.updates_card.includes_n_database_changes":
+    "includes {migrations, plural, one {# database change} other {# database changes}}",
+  "admin.settings.updates_card.checked_checked_at": "checked {checkedAt}",
+  "admin.settings.updates_card.commit_name": "Commit {name}",
+  "admin.settings.updates_card.version_version_commit_name": "Version {version} (commit {name})",
+  "admin.settings.updates_card.n_database_changes":
+    "{databaseChanges, plural, one {# database change} other {# database changes}}",
+  "admin.settings.updates_card.version_version_commit_name_n_improvements":
+    "Version {version} (commit {name}) · {count, plural, one {# improvement or fix} other {# improvements and fixes}}{what}",
+  "admin.settings.updates_card.and_more_more_too_many_to":
+    "And {more} more, too many to list here.",
+  "admin.settings.updates_card.name_recommended_oculus_saves_a_copy":
+    "{name} (recommended). Oculus saves a copy of the database in the server's backups folder before anything changes; if the backup can't be made, nothing changes.",
   "admin.settings.updates_database.the_update_job_has_started":
     "The update job has started and is ready for the owner's password. This page updates by itself.",
   "admin.settings.updates_database.update_progress": "Update progress",
@@ -3287,6 +6086,93 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Too many wrong owner passwords: saving waits an hour. Check the owner's password in your host's database settings.",
   "admin.settings.updates_database.asked_again":
     "You will be asked for your own password and code again.",
+  "admin.settings.updates_database.building_the_new_version": "building the new version",
+  "admin.settings.updates_database.backing_up_the_database": "backing up the database",
+  "admin.settings.updates_database.applying_the_database_changes": "applying the database changes",
+  "admin.settings.updates_database.giving_the_site_s_database_user":
+    "giving the site's database user its rights on the new tables",
+  "admin.settings.updates_database.copying_the_admin_s_files_into":
+    "copying the admin's files into the web folder",
+  "admin.settings.updates_database.switching_to_the_new_version": "switching to the new version",
+  "admin.settings.updates_database.the_update_job_is_ready_for":
+    "The update job is ready for the owner's password.",
+  "admin.settings.updates_database.building_the_new_version_2": "Building the new version…",
+  "admin.settings.updates_database.backing_up_the_database_2": "Backing up the database…",
+  "admin.settings.updates_database.applying_the_database_changes_2":
+    "Applying the database changes…",
+  "admin.settings.updates_database.switching_to_the_new_version_2": "Switching to the new version…",
+  "admin.settings.updates_database.value_h_value2_min": "{value} h {value2} min",
+  "admin.settings.updates_database.value_min_sec_s": "{value} min {sec} s",
+  "admin.settings.updates_database.getting_the_new_version_ready": "Getting the new version ready",
+  "admin.settings.updates_database.backing_up_the_database_3": "Backing up the database",
+  "admin.settings.updates_database.applying_the_database_changes_3":
+    "Applying the database changes",
+  "admin.settings.updates_database.giving_the_site_s_database_user_2":
+    "Giving the site's database user its rights",
+  "admin.settings.updates_database.copying_the_admin_s_files_into_2":
+    "Copying the admin's files into place",
+  "admin.settings.updates_database.switching_to_the_new_version_3": "Switching to the new version",
+  "admin.settings.updates_database.commit_name": "commit {name}",
+  "admin.settings.updates_database.version_version_commit_name":
+    "version {version} (commit {name})",
+  "admin.settings.updates_database.installing_target": "Installing {target}",
+  "admin.settings.updates_database.started_started_now_ago": "Started {started}, {now} ago",
+  "admin.settings.updates_database.done_what": "Done{what}",
+  "admin.settings.updates_database.working_what": "Working… {what}",
+  "admin.settings.updates_database.no_sign_of_life_from_the":
+    "No sign of life from the update job for {now}: it may have stopped. If nothing changes within a few minutes, look at ~/oculus-update.log on the server.",
+  "admin.settings.updates_database.it_took_at": "(it took {at})",
+  "admin.settings.updates_database.the_update": "The update",
+  "admin.settings.updates_database.the_database_update": "The database update",
+  "admin.settings.updates_database.to_version_version": "to version {version}",
+  "admin.settings.updates_database.what_what2_commit_commit_was_installed":
+    "{what}{what2} (commit {commit}) was installed at {at}{took}.",
+  "admin.settings.updates_database.the_backup_made_first_is_name":
+    "The backup made first is {name}.",
+  "admin.settings.updates_database.what_commit_commit_stopped_at_at":
+    "{what} (commit {commit}) stopped at {at} while {step}, so the site stays on its version.",
+  "admin.settings.updates_database.the_database_was_backed_up_first":
+    "The database was backed up first, in {name}.",
+  "admin.settings.updates_database.what_the_details_are_in_oculus":
+    "{what}The details are in ~/oculus-update.log on the server.",
+  "admin.settings.updates_database.nobody_sent_the_owner_s_password":
+    "Nobody sent the owner's password in time, so the install asked for at {at} was withdrawn. Nothing changed.",
+  "admin.settings.updates_database.the_install_was_withdrawn_at_at":
+    "The install was withdrawn at {at} after too many wrong passwords (or because the server's settings name no database user). Nothing changed.",
+  "admin.settings.updates_database.the_install_was_withdrawn_at_at_2":
+    "The install was withdrawn at {at}. Nothing changed.",
+  "admin.settings.updates_database.the_database_was_backed_up_first_2":
+    "the database was backed up first, in {backup}",
+  "admin.settings.updates_database.the_install_of_commit_commit_stopped":
+    "The install of commit {commit} stopped without finishing (last heard from at {at}{what}). The details are in ~/oculus-update.log on the server.",
+  "admin.settings.updates_database.the_server_stopped_holding_the_owner":
+    "The server stopped holding the owner's password (at {at}) before the update job took it, so nothing changed. Ask again.",
+  "admin.settings.updates_database.that_database_user_doesn_t_own":
+    "That database user doesn't own Oculus's tables. Give the owner's user name (the one that ran setup), and its password.",
+  "admin.settings.updates_database.too_many_wrong_passwords_the_install":
+    "Too many wrong passwords: the install was withdrawn. Ask again when you have the owner's password.",
+  "admin.settings.updates_database.the_install_request_is_no_longer":
+    "The install request is no longer waiting (it lapsed after 30 minutes, or someone withdrew or replaced it). Ask again.",
+  "admin.settings.updates_database.that_update_isn_t_the_one":
+    "That update isn't the one waiting any more. Reload the page and look again.",
+  "admin.settings.updates_database.for_installing_a_database_update":
+    "For installing a database update",
+  "admin.settings.updates_database.n_changes":
+    "{migrations, plural, one {# change} other {# changes}}",
+  "admin.settings.updates_database.this_update_changes_the_database_changes":
+    "This update changes the database ({changes}), so it needs the database owner's password. You can also install it over SSH with {name}.",
+  "admin.settings.updates_database.version_version": "version {version}",
+  "admin.settings.updates_database.a_newer_version_what_commit_name":
+    "A newer version ({what}commit {name}) changes the database ({changes}), so it waits for you. Update it here with the database owner's password, or over SSH with {name2}.",
+  "admin.settings.updates_database.another_system_manager_asked_for_this":
+    "Another system manager asked for this install at {at}; it waits for their password until {expiresAt}.",
+  "admin.settings.updates_database.what_if_anything_fails_the_site":
+    "{what} If anything fails, the site stays on its version. {what2} {what3}",
+  "admin.settings.updates_database.i_made_a_backup_with_my":
+    "I made a backup with my host just now (SiteGround: Site Tools > Security > Backups > Create). Only needed when Oculus can't back up the database itself; without it, the update then stops before changing anything.",
+  "admin.settings.updates_database.for_saving_the_database_owner_s":
+    "For saving the database owner's sign-in",
+  "admin.settings.updates_database.seconds": "{sec} s",
   "admin.shares.shared_with_site.title": "Title",
   "admin.shares.shared_with_site.kind": "Kind",
   "admin.shares.shared_with_site.from": "From",
@@ -3317,6 +6203,38 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Read-only: this is what its home site's public pages show. Only its home site can change it.",
   "admin.shares.shared_with_site.its_public_pages_show_no":
     "Its public pages show no other fields.",
+  "admin.shares.shared_with_site.that_offer_isn_t_open_any":
+    "That offer isn't open any more: its home site may have withdrawn it.",
+  "admin.shares.shared_with_site.that_item_isn_t_shared_with":
+    "That item isn't shared with this site any more: its home site may have withdrawn it.",
+  "admin.shares.shared_with_site.that_share_had_already_ended": "That share had already ended.",
+  "admin.shares.shared_with_site.accepted_the_item_is_now_listed":
+    "Accepted. The item is now listed under Shared with this site.",
+  "admin.shares.shared_with_site.declined_the_other_site_sees_that":
+    "Declined. The other site sees that you said no.",
+  "admin.shares.shared_with_site.removed_this_site_no_longer_shows":
+    "Removed. This site no longer shows the item.",
+  "admin.shares.shared_with_site.withdrawn": "Withdrawn.",
+  "admin.shares.shared_with_site.the_list_couldn_t_be_loaded":
+    "The list couldn't be loaded. {problem}",
+  "admin.shares.shared_with_site.to_be_offered_items_give_the":
+    "To be offered items, give the other site this site's ID, {siteId}, and this organization's ID, {organizationId}.",
+  "admin.shares.shared_with_site.offers_waiting_for_an_answer": "Offers waiting for an answer",
+  "admin.shares.shared_with_site.accept_share": "Accept {share}",
+  "admin.shares.shared_with_site.decline_share": "Decline {share}",
+  "admin.shares.shared_with_site.items_shared_with_this_site": "Items shared with this site",
+  "admin.shares.shared_with_site.remove_the_hidden_item_offered_offered":
+    "Remove the hidden item offered {offeredAt} (share {id})",
+  "admin.shares.shared_with_site.remove_title": "Remove {title}",
+  "admin.shares.shared_with_site.shared_items": "shared items",
+  "admin.shares.shared_with_site.items_other_sites_have_shared_with":
+    "Items other sites have shared with {siteName}. They stay their home site's: you see what its public pages show, read-only.",
+  "admin.shares.shared_with_site.remove": "Remove",
+  "admin.shares.shared_with_site.what_stops_showing_here_its_home":
+    "{what} stops showing here. Its home site keeps it; to show it again, they would offer it again.",
+  "admin.shares.shared_with_site.the_item_couldn_t_be_loaded":
+    "The item couldn't be loaded. {problem}",
+  "admin.shares.shared_with_site.kind_shared_by_item": "{kind} shared by {item}.",
   "admin.shares.sharing_panel.sharing_with_other_sites": "Sharing with other sites",
   "admin.shares.sharing_panel.another_site_of_this_organization":
     "Another site, of this organization or another one, can show this record read-only once its manager accepts. It sees only what the public site shows: never staff-only fields, notes or history.",
@@ -3335,6 +6253,38 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.shares.sharing_panel.offer_this_record": "Offer this record",
   "admin.shares.sharing_panel.only_a_published_record_can":
     "Only a published record can be offered to another site.",
+  "admin.shares.sharing_panel.there_is_no_such_site_under":
+    "There is no such site under that organization, or it is this record's own site. Check both IDs with the other site's manager.",
+  "admin.shares.sharing_panel.this_record_is_already_offered_or":
+    "This record is already offered or shared to that site.",
+  "admin.shares.sharing_panel.only_a_published_record_can_be":
+    "Only a published record can be offered. Publish it first.",
+  "admin.shares.sharing_panel.that_site_already_has_100_offers":
+    "That site already has 100 offers from your organization waiting for an answer. Ask its manager to answer some, or withdraw some from their records.",
+  "admin.shares.sharing_panel.that_site_declined_this_record_in":
+    "That site declined this record in the last 30 days. You can offer it again after that.",
+  "admin.shares.sharing_panel.a_site_of_this_organization_site":
+    "A site of this organization (site ID {targetSiteId})",
+  "admin.shares.sharing_panel.a_site_of_another_organization_site":
+    "A site of another organization (site ID {targetSiteId}, organization ID {targetOrganizationId})",
+  "admin.shares.sharing_panel.paste_the_organization_id_the_other":
+    "Paste the organization ID the other site's manager gave you.",
+  "admin.shares.sharing_panel.paste_the_site_id_the_other":
+    "Paste the site ID the other site's manager gave you.",
+  "admin.shares.sharing_panel.offered_the_other_site_s_manager":
+    "Offered. The other site's manager can now accept or decline it.",
+  "admin.shares.sharing_panel.withdrawn_that_site_no_longer_shows":
+    "Withdrawn. That site no longer shows this record.",
+  "admin.shares.sharing_panel.that_share_had_already_ended": "That share had already ended.",
+  "admin.shares.sharing_panel.withdraw": "Withdraw",
+  "admin.shares.sharing_panel.what_stops_showing_this_record_at":
+    "{what} stops showing this record at once. To share it again, offer it again.",
+  "admin.shares.sharing_panel.the_sharing_list_couldn_t_be":
+    "The sharing list couldn't be loaded. {problem}",
+  "admin.shares.sharing_panel.state_offered_offered_at": "{state} · offered {offeredAt}",
+  "admin.shares.sharing_panel.withdraw_from_share": "Withdraw from {share}",
+  "admin.shares.sharing_panel.earlier_shares_ended_number_what":
+    "Earlier shares ({ended, number}{what})",
   "admin.shares.site_showings_panel.show_on_these_sites": "Show on these sites",
   "admin.shares.site_showings_panel.a_published_record_always_shows":
     "A published record always shows on its home site. Tick other sites of this organization to show it there too, as the public sees it here: never staff-only fields. Unpublishing it takes it off every site.",
@@ -3343,6 +6293,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Only a published record is shown on other sites. Publish it first.",
   "admin.shares.site_showings_panel.sites_this_record_shows_on": "Sites this record shows on",
   "admin.shares.site_showings_panel.home_site_always_shown": " (home site, always shown)",
+  "admin.shares.site_showings_panel.a_published_record_always_shows_on":
+    "A published record always shows on its home site.",
+  "admin.shares.site_showings_panel.shown_on_site_its_visitors_see":
+    "Shown on {site}. Its visitors see it as this site's visitors do.",
+  "admin.shares.site_showings_panel.no_longer_shown_on_site": "No longer shown on {site}.",
+  "admin.shares.site_showings_panel.the_list_of_sites_couldn_t":
+    "The list of sites couldn't be loaded. {problem}",
+  "admin.shares.site_showings_panel.shown_since_shown_at": "Shown since {shownAt}",
+  "admin.shares.model.offered_waiting_for_an_answer": "Offered, waiting for an answer",
+  "admin.shares.model.shared": "Shared",
+  "admin.shares.model.declined": "Declined",
+  "admin.shares.model.withdrawn": "Withdrawn",
+  "admin.shares.model.removed_by_the_other_site": "Removed by the other site",
+  "admin.shares.model.ended_the_item_was_deleted": "Ended: the item was deleted",
+  "admin.shares.model.ended_the_item_moved_to_that": "Ended: the item moved to that site",
+  "admin.shares.model.an_item_not_shown_to_the": "An item not shown to the public right now",
+  "admin.shares.paging.that_s_all_of_them": "That's all of them.",
+  "admin.shares.paging.showing_added_more_what_what2": "Showing {added} more {what}.{what2}",
+  "admin.shares.paging.none_of_the_next_what_can":
+    "None of the next {what} can be shown here. Show more looks further.",
+  "admin.shares.paging.no_more_what_to_show": "No more {what} to show.",
+  "admin.shares.show_more.more_what_couldn_t_be_loaded":
+    "More {what} couldn't be loaded. {problem}",
+  "admin.shares.show_more.show_more_what": "Show more {what}",
   "admin.sitedesign.exhibits_tab.loading": "Loading…",
   "admin.sitedesign.exhibits_tab.exhibits": "Exhibits",
   "admin.sitedesign.exhibits_tab.an_exhibit_tells_a_story":
@@ -3382,6 +6356,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.exhibits_tab.exhibits_saved_in_the_draft":
     "Exhibits saved in the draft. Publish to show them.",
   "admin.sitedesign.exhibits_tab.save_exhibits": "Save exhibits",
+  "admin.sitedesign.exhibits_tab.a_page_that_is_gone": "A page that is gone",
+  "admin.sitedesign.exhibits_tab.a_new_exhibit": "A new exhibit",
+  "admin.sitedesign.exhibits_tab.what_to_what2": "{what} to {what2}",
+  "admin.sitedesign.exhibits_tab.edit_name": "Edit {name}",
+  "admin.sitedesign.exhibits_tab.remove_name": "Remove {name}",
+  "admin.sitedesign.exhibits_tab.exhibit_page_n_page_id": "Exhibit page {n}: {pageId}",
+  "admin.sitedesign.exhibits_tab.choose_a_page": "Choose a page",
   "admin.sitedesign.field_display.loading": "Loading…",
   "admin.sitedesign.field_display.fields_shown": "Fields shown",
   "admin.sitedesign.field_display.turn_a_field_off_to":
@@ -3390,6 +6371,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.field_display.fields_saved_in_the_draft":
     "Fields saved in the draft. Publish to show the change.",
   "admin.sitedesign.field_display.save_fields_shown": "Save fields shown",
+  "admin.sitedesign.field_display.field_always_shown": "{field} (always shown)",
   "admin.sitedesign.headers_footers_tab.loading": "Loading…",
   "admin.sitedesign.headers_footers_tab.headers_and_footers": "Headers and Footers",
   "admin.sitedesign.headers_footers_tab.this_site_has_one_header":
@@ -3413,11 +6395,32 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.headers_footers_tab.header_and_footer_saved_in":
     "Header and footer saved in the draft. Publish to show them.",
   "admin.sitedesign.headers_footers_tab.save_header_and_footer": "Save header and footer",
+  "admin.sitedesign.headers_footers_tab.header": "Header",
+  "admin.sitedesign.headers_footers_tab.footer": "Footer",
+  "admin.sitedesign.headers_footers_tab.shown_on_every_public_page_under":
+    "Shown on every public page, under the site's name and logo.",
+  "admin.sitedesign.headers_footers_tab.shown_at_the_foot_of_every":
+    "Shown at the foot of every public page, with the footer menu.",
+  "admin.sitedesign.headers_footers_tab.this_computer_s_time_zone": "this computer's time zone",
+  "admin.sitedesign.headers_footers_tab.a_short_notice_shown_above_the":
+    "A short notice shown above the header on every public page from its start until its end, such as a closure. Times are in {timeZoneName}. Leave all three empty for no notice.",
+  "admin.sitedesign.headers_footers_tab.the_names_of_the_two_tabs":
+    "The names of the two tabs on each item's page. Leave a box empty for the usual name. In the first, {what} stands for the item's type, such as photograph or letter.",
+  "admin.sitedesign.headers_footers_tab.part_block_value_type": "{part} block {value}: {type}",
+  "admin.sitedesign.headers_footers_tab.a_new_part_block": "A new {part} block",
   "admin.sitedesign.links.label": "Label",
   "admin.sitedesign.links.goes_to": "Goes to",
   "admin.sitedesign.links.the_page": "The page",
   "admin.sitedesign.links.this_site_has_no_pages": "This site has no pages yet",
   "admin.sitedesign.links.choose_a_page": "Choose a page",
+  "admin.sitedesign.links.the_site_s_home_page": "The site's home page",
+  "admin.sitedesign.links.one_of_the_site_s_pages": "One of the site's pages",
+  "admin.sitedesign.links.a_record": "A record",
+  "admin.sitedesign.links.a_search": "A search",
+  "admin.sitedesign.links.a_web_address": "A web address",
+  "admin.sitedesign.links.the_record_s_id": "The record's ID",
+  "admin.sitedesign.links.search_for": "Search for",
+  "admin.sitedesign.links.web_address_https": "Web address (https://…)",
   "admin.sitedesign.media_tab.add_an_image": "Add an image",
   "admin.sitedesign.media_tab.images_for_this_site_s":
     "Images for this site's own pages, such as banners: PNG, JPEG or WebP, up to 5 MB. Describe each in words for people who can't see it. Images are added and removed at once; they aren't part of the draft.",
@@ -3442,6 +6445,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.media_tab.the_image_s_description": "The image's description",
   "admin.sitedesign.media_tab.save_description": "Save description",
   "admin.sitedesign.media_tab.cancel": "Cancel",
+  "admin.sitedesign.media_tab.bytes_bytes": "{bytes} bytes",
+  "admin.sitedesign.media_tab.to_fixed_kb": "{toFixed} KB",
+  "admin.sitedesign.media_tab.to_fixed_mb": "{toFixed} MB",
+  "admin.sitedesign.media_tab.image_added": "Image added.",
+  "admin.sitedesign.media_tab.description_saved": "Description saved.",
+  "admin.sitedesign.media_tab.media_type_width_height_pixels_item":
+    "{mediaType}, {width} × {height} pixels, {item}",
   "admin.sitedesign.menus_tab.loading": "Loading…",
   "admin.sitedesign.menus_tab.menus": "Menus",
   "admin.sitedesign.menus_tab.each_link_has_a_label":
@@ -3455,6 +6465,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.menus_tab.menus_saved_in_the_draft":
     "Menus saved in the draft. Publish to show them.",
   "admin.sitedesign.menus_tab.save_menus": "Save menus",
+  "admin.sitedesign.menus_tab.main_menu": "Main menu",
+  "admin.sitedesign.menus_tab.footer_menu": "Footer menu",
+  "admin.sitedesign.menus_tab.shown_in_the_header_of_every":
+    "Shown in the header of every public page, in this order.",
+  "admin.sitedesign.menus_tab.shown_in_the_footer_of_every":
+    "Shown in the footer of every public page, in this order.",
+  "admin.sitedesign.menus_tab.link_index": "link {index}",
+  "admin.sitedesign.menus_tab.a_menu_holds_at_most_max":
+    "A menu holds at most {MAX_MENU_ITEMS, number} links.",
   "admin.sitedesign.news_events_tabs.keep_it": "Keep it",
   "admin.sitedesign.news_events_tabs.delete": "Delete",
   "admin.sitedesign.news_events_tabs.loading": "Loading…",
@@ -3496,7 +6515,26 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The published, coming events of every other site on this server. Importing one makes a copy this site owns and can change; nothing stays linked.",
   "admin.sitedesign.news_events_tabs.show_other_sites_events": "Show other sites' events",
   "admin.sitedesign.news_events_tabs.no_other_site_has_coming": "No other site has coming events.",
+  "admin.sitedesign.news_events_tabs.draft_not_shown_on_the_public":
+    "Draft: not shown on the public site",
+  "admin.sitedesign.news_events_tabs.delete_props_for_good": "Delete {props} for good",
+  "admin.sitedesign.news_events_tabs.post_title": "Post: {title}",
+  "admin.sitedesign.news_events_tabs.date_news_slug_what": "{date} · /news/{slug} · {what}",
+  "admin.sitedesign.news_events_tabs.event_saved": "Event saved.",
+  "admin.sitedesign.news_events_tabs.title_imported_as_a_draft_of":
+    "{title} imported as a draft of this site's own.",
+  "admin.sitedesign.news_events_tabs.events_shown_at_this_site_s":
+    "Events shown at this site's /events while they haven't ended, soonest first. Times are in {timeZone} here; the public site shows them in your organization's time zone.",
+  "admin.sitedesign.news_events_tabs.event_title": "Event: {title}",
+  "admin.sitedesign.news_events_tabs.another_site": "another site",
+  "admin.sitedesign.news_events_tabs.imported_from_site": "imported from {site}",
+  "admin.sitedesign.news_events_tabs.import_title": "Import {title}",
   "admin.sitedesign.open_site.view_the_site_with_the": "View the site with the edit bar",
+  "admin.sitedesign.open_site.this_site_has_no_public_address":
+    "This site has no public address yet, so it can't be opened. A system manager gives it one under System settings › Sites.",
+  "admin.sitedesign.open_site.something_went_wrong_try_again": "Something went wrong. Try again.",
+  "admin.sitedesign.open_site.your_browser_didn_t_open_a":
+    "Your browser didn't open a new tab. Allow pop-ups for Oculus and try again.",
   "admin.sitedesign.page_editor.powered_by_oculus": "Powered by Oculus",
   "admin.sitedesign.page_editor.headers_and_footers": "Headers and Footers",
   "admin.sitedesign.page_editor.back_to_pages": "Back to Pages",
@@ -3553,8 +6591,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "A global block is edited once and shown on every page you place it on, such as your opening hours. Change it here and every page that shows it changes too.",
   "admin.sitedesign.pages_tab.this_site_has_no_global": "This site has no global blocks yet.",
   "admin.sitedesign.pages_tab.not_on_any_page": "Not on any page",
-  "admin.sitedesign.pages_tab.that_page": "that page",
-  "admin.sitedesign.pages_tab.those_pages": "those pages",
   "admin.sitedesign.pages_tab.this_global_block_needs_fixing":
     "This global block needs fixing: choose Edit.",
   "admin.sitedesign.pages_tab.add_a_global_block": "Add a global block",
@@ -3633,6 +6669,70 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.pages_tab.global_block": "Global block",
   "admin.sitedesign.pages_tab.shared_with_other_pages_edit":
     "Shared with other pages: edit it under Global blocks.",
+  "admin.sitedesign.pages_tab.a_record_s_image": "A record's image",
+  "admin.sitedesign.pages_tab.an_image_from_the_site_s": "An image from the site's media",
+  "admin.sitedesign.pages_tab.list_of_links": "List of links",
+  "admin.sitedesign.pages_tab.a_form": "A form",
+  "admin.sitedesign.pages_tab.search_box": "Search box",
+  "admin.sitedesign.pages_tab.browse_facets": "Browse facets",
+  "admin.sitedesign.pages_tab.item_grid": "Item grid",
+  "admin.sitedesign.pages_tab.finding_aid_tree": "Finding-aid tree",
+  "admin.sitedesign.pages_tab.featured_item": "Featured item",
+  "admin.sitedesign.pages_tab.recent_additions": "Recent additions",
+  "admin.sitedesign.pages_tab.collections": "Collections",
+  "admin.sitedesign.pages_tab.decade_bar": "Decade bar",
+  "admin.sitedesign.pages_tab.film_strip": "Film strip",
+  "admin.sitedesign.pages_tab.departure_board": "Departure board",
+  "admin.sitedesign.pages_tab.postcard": "Postcard",
+  "admin.sitedesign.pages_tab.map": "Map",
+  "admin.sitedesign.pages_tab.contact_form": "Contact form",
+  "admin.sitedesign.pages_tab.research_request": "Research request",
+  "admin.sitedesign.pages_tab.donation_offer": "Donation offer",
+  "admin.sitedesign.pages_tab.asks_for_a_name_an_email":
+    "Asks for a name, an email address, an optional phone number and a message.",
+  "admin.sitedesign.pages_tab.asks_for_a_name_an_email_2":
+    "Asks for a name, an email address, what they are researching, what they would like to see, and records they already know of.",
+  "admin.sitedesign.pages_tab.asks_for_a_name_an_email_3":
+    "Asks for a name, an email address, what they would like to offer, and how they came to have it.",
+  "admin.sitedesign.pages_tab.image": "Image",
+  "admin.sitedesign.pages_tab.site_image": "Site image",
+  "admin.sitedesign.pages_tab.links": "Links",
+  "admin.sitedesign.pages_tab.form": "Form",
+  "admin.sitedesign.pages_tab.block_value_type": "Block {value}: {type}",
+  "admin.sitedesign.pages_tab.page_name": "Page: {name}",
+  "admin.sitedesign.pages_tab.ticked_from_the_site_s_settings":
+    "Ticked from the site's settings and pages: {picked}. Check the rest yourself, such as the online deed of gift form.",
+  "admin.sitedesign.pages_tab.add_the_title_from_the_starter":
+    "Add the {title} from the starter wording",
+  "admin.sitedesign.pages_tab.add_the_title": "Add the {title}",
+  "admin.sitedesign.pages_tab.the_page_what": 'The page "{what}"',
+  "admin.sitedesign.pages_tab.global_block_name": "Global block: {name}",
+  "admin.sitedesign.pages_tab.on_where": "On {where}",
+  "admin.sitedesign.pages_tab.edit_name": "Edit {name}",
+  "admin.sitedesign.pages_tab.remove_name": "Remove {name}",
+  "admin.sitedesign.pages_tab.to_remove_it_take_it_off":
+    "To remove it, take it off {count, plural, one {that page} other {those pages}} first.",
+  "admin.sitedesign.pages_tab.a_global_block_holds_at_least":
+    "A global block holds at least one block.",
+  "admin.sitedesign.pages_tab.still_in_square_brackets_on_this":
+    "Still in square brackets on this page ({left, number}), to fill in or remove before publishing",
+  "admin.sitedesign.pages_tab.use_title": "Use {title}",
+  "admin.sitedesign.pages_tab.no_popup": "No popup",
+  "admin.sitedesign.pages_tab.a_global_block_that_is_gone": "A global block that is gone",
+  "admin.sitedesign.pages_tab.section_heading": "Section heading",
+  "admin.sitedesign.pages_tab.smaller_heading": "Smaller heading",
+  "admin.sitedesign.pages_tab.kind_what_visitors_send_arrives_in":
+    "{kind} What visitors send arrives in Public submissions.",
+  "admin.sitedesign.pages_tab.link_value": "Link {value}",
+  "admin.sitedesign.pages_tab.1_to_max_recent_items_number":
+    "1 to {MAX_RECENT_ITEMS, number}: the site's most recently added or changed public records.",
+  "admin.sitedesign.pages_tab.1_to_max_grid_items_number": "1 to {MAX_GRID_ITEMS, number}.",
+  "admin.sitedesign.pages_tab.1_to_max_recent_items_number_2":
+    "1 to {MAX_RECENT_ITEMS, number}: the newest public records, as a departure board.",
+  "admin.sitedesign.pages_tab.place": "Place",
+  "admin.sitedesign.pages_tab.frame": "Frame",
+  "admin.sitedesign.pages_tab.item_value_record_id": "{item} {value}: record ID",
+  "admin.sitedesign.pages_tab.remove_item_value": "Remove {item} {value}",
   "admin.sitedesign.redirects_tab.redirects_from_old_links": "Redirects from old links",
   "admin.sitedesign.redirects_tab.when_someone_follows_an_old":
     "When someone follows an old link to this site, such as one from your old Omeka S archive, and there is no page there any more, send them to the new address instead. A redirect works as soon as you save it: it isn't part of the design draft.",
@@ -3650,11 +6750,22 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     'Old links to it will show "Page not found" again.',
   "admin.sitedesign.redirects_tab.loading": "Loading…",
   "admin.sitedesign.redirects_tab.no_redirects_yet": "No redirects yet.",
-  "admin.sitedesign.redirects_tab.1_redirect": "1 redirect",
   "admin.sitedesign.redirects_tab.goes_to": "Goes to",
   "admin.sitedesign.redirects_tab.changed": "Changed",
   "admin.sitedesign.redirects_tab.actions": "Actions",
   "admin.sitedesign.redirects_tab.show_more_redirects": "Show more redirects",
+  "admin.sitedesign.redirects_tab.saved_from_now_goes_to_to": "Saved: {from} now goes to {to}.",
+  "admin.sitedesign.redirects_tab.changed_from_now_goes_to_to": "Changed: {from} now goes to {to}.",
+  "admin.sitedesign.redirects_tab.removed_the_redirect_from_old":
+    "Removed the redirect from {old}.",
+  "admin.sitedesign.redirects_tab.change_where_changing_goes": "Change where {changing} goes",
+  "admin.sitedesign.redirects_tab.remove_the_redirect_from_removing":
+    "Remove the redirect from {removing}?",
+  "admin.sitedesign.redirects_tab.remove_redirect": "Remove redirect",
+  "admin.sitedesign.redirects_tab.total2_redirects_by_old_link":
+    "{total, plural, one {# redirect} other {{total2} redirects}}, by old link",
+  "admin.sitedesign.redirects_tab.change_from": "Change {from}",
+  "admin.sitedesign.redirects_tab.remove_from": "Remove {from}",
   "admin.sitedesign.search_tab.loading": "Loading…",
   "admin.sitedesign.search_tab.search_and_sharing": "Search and sharing",
   "admin.sitedesign.search_tab.these_take_effect_as_soon":
@@ -3668,6 +6779,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.search_tab.saved_the_public_site_uses":
     "Saved. The public site uses these now.",
   "admin.sitedesign.search_tab.save_search_and_sharing": "Save search and sharing",
+  "admin.sitedesign.search_tab.let_search_engines_list_this_site":
+    "Let search engines list this site",
+  "admin.sitedesign.search_tab.ask_search_engines_not_to_list":
+    "Ask search engines not to list this site",
   "admin.sitedesign.site_design.how_this_site_s_public":
     "How this site's public pages look: its menus, own pages, header and footer, theme, colours, fonts and logo. Your changes are kept as a draft: the public site shows them once you publish them.",
   "admin.sitedesign.site_design.only_this_site_s_managers":
@@ -3747,9 +6862,134 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.site_design.a_new_logo_image": "A new logo image",
   "admin.sitedesign.site_design.what_the_logo_shows_in": "What the logo shows, in words",
   "admin.sitedesign.site_design.save_logo": "Save logo",
+  "admin.sitedesign.site_design.menus": "Menus",
+  "admin.sitedesign.site_design.pages": "Pages",
+  "admin.sitedesign.site_design.exhibits": "Exhibits",
+  "admin.sitedesign.site_design.theme_settings": "Theme settings",
+  "admin.sitedesign.site_design.headers_and_footers": "Headers and Footers",
+  "admin.sitedesign.site_design.redirects": "Redirects",
+  "admin.sitedesign.site_design.search_and_sharing": "Search and sharing",
+  "admin.sitedesign.site_design.media": "Media",
+  "admin.sitedesign.site_design.news": "News",
+  "admin.sitedesign.site_design.events": "Events",
+  "admin.sitedesign.site_design.design_what": "Design{what}",
+  "admin.sitedesign.site_design.the_theme_colours_and_fonts": "the theme, colours and fonts",
+  "admin.sitedesign.site_design.the_menus": "the menus",
+  "admin.sitedesign.site_design.the_pages": "the pages",
+  "admin.sitedesign.site_design.the_header_and_footer": "the header and footer",
+  "admin.sitedesign.site_design.the_fields_shown": "the fields shown",
+  "admin.sitedesign.site_design.published_the_public_site_shows_your":
+    "Published. The public site shows your changes now.",
+  "admin.sitedesign.site_design.your_changes_were_thrown_away_the":
+    "Your changes were thrown away. The site looks as it did.",
+  "admin.sitedesign.site_design.not_published_yet_parts_visitors_still":
+    "Not published yet: {parts}. Visitors still see the site as it was.",
+  "admin.sitedesign.site_design.their_version_is_loaded_make_your":
+    "Their version is loaded. Make your change again.",
+  "admin.sitedesign.site_design.the_theme_this_site_uses_unreadable":
+    "The theme this site uses (“{unreadableTheme}”) is missing or can't be read now, so the public site can't be drawn with it. Apply another theme below; your other changes are kept.",
+  "admin.sitedesign.site_design.version_version_what": "Version {version}{what}",
+  "admin.sitedesign.site_design.apply_theme": "Apply {theme}",
+  "admin.sitedesign.site_design.this_theme": "this theme",
+  "admin.sitedesign.site_design.the_accessibility_check_found_things_that":
+    "The accessibility check found things that may make the site harder to use with {chosen}:",
+  "admin.sitedesign.site_design.the_public_site_now_uses_chosen":
+    "The public site now uses {chosen}.",
+  "admin.sitedesign.site_design.foreground_on_background_to_fixed_to":
+    "{foreground} on {background}: {toFixed} to 1 (at least {minimum} to 1 needed)",
+  "admin.sitedesign.site_design.too_little_contrast_on_label_of":
+    "Too little contrast on {labelOf}: {value} to 1 (at least {value2} to 1 needed).",
+  "admin.sitedesign.site_design.theme_role": "Theme: {role}",
+  "admin.sitedesign.site_design.write_it_as_n_and_six":
+    "Write it as # and six digits or letters a to f.",
+  "admin.sitedesign.site_design.the_theme_s": "The theme's",
+  "admin.sitedesign.site_design.the_theme_s_use": "The theme's ({use})",
+  "admin.sitedesign.site_design.its_own": "its own",
+  "admin.sitedesign.site_design.the_theme_s_themes": "The theme's ({themes})",
+  "admin.sitedesign.site_design.the_image_is_larger_than_2":
+    "The image is larger than 2 MB, the most a logo may be. Save a smaller copy and try again.",
+  "admin.sitedesign.site_design.your_organization_has_used_all_its":
+    "Your organization has used all its space for files.",
+  "admin.sitedesign.site_design.the_server_is_running_out_of":
+    "The server is running out of disk space. Ask whoever runs Oculus.",
+  "admin.sitedesign.site_design.the_file_is_empty": "The file is empty.",
+  "admin.sitedesign.site_design.this_server_isn_t_set_up":
+    "This server isn't set up to keep files.",
+  "admin.sitedesign.site_design.logo_saved": "Logo saved.",
+  "admin.sitedesign.site_design.description_saved": "Description saved.",
+  "admin.sitedesign.site_design.logo_taken_off_the_site_s":
+    "Logo taken off. The site's name shows in its place.",
+  "admin.sitedesign.site_design.take_the_logo_off_the_public":
+    "Take the logo off the public site? The site's name will show in its place.",
+  "admin.sitedesign.site_design.yes_take_it_off": "Yes, take it off",
+  "admin.sitedesign.site_design.keep_the_logo": "Keep the logo",
+  "admin.sitedesign.site_design.description_description": "Description: {description}",
   "admin.sitedesign.starter_themes.more_themes": "More themes",
   "admin.sitedesign.starter_themes.themes_that_come_with_oculus":
     "Themes that come with Oculus and aren't installed yet. Installing one lets every site choose it; nothing changes on a site until its managers choose it.",
+  "admin.sitedesign.starter_themes.to_install_a_theme": "To install a theme",
+  "admin.sitedesign.starter_themes.n_themes_are_installed_sites_can":
+    "{n, plural, one {# theme is} other {# themes are}} installed. Sites can choose them now.",
+  "admin.sitedesign.starter_themes.install_all_count_number_themes":
+    "Install all {count, number} themes",
+  "admin.sitedesign.starter_themes.starter_is_installed_sites_can_choose":
+    "{starter} is installed. Sites can choose it now.",
+  "admin.sitedesign.starter_themes.install_starter": "Install {starter}",
+  "admin.sitedesign.types.page_background": "Page background",
+  "admin.sitedesign.types.card_and_panel_background": "Card and panel background",
+  "admin.sitedesign.types.body_text": "Body text",
+  "admin.sitedesign.types.headings": "Headings",
+  "admin.sitedesign.types.quiet_text_captions_dates": "Quiet text (captions, dates)",
+  "admin.sitedesign.types.accent_buttons_current_page": "Accent (buttons, current page)",
+  "admin.sitedesign.types.text_on_the_accent": "Text on the accent",
+  "admin.sitedesign.types.highlight": "Highlight",
+  "admin.sitedesign.types.links": "Links",
+  "admin.sitedesign.types.borders": "Borders",
+  "admin.sitedesign.types.search_box_and_field_borders": "Search box and field borders",
+  "admin.sitedesign.types.search_box_and_field_background": "Search box and field background",
+  "admin.sitedesign.types.header_background": "Header background",
+  "admin.sitedesign.types.header_text_and_menu": "Header text and menu",
+  "admin.sitedesign.types.site_name_in_the_header": "Site name in the header",
+  "admin.sitedesign.types.footer_background": "Footer background",
+  "admin.sitedesign.types.footer_text": "Footer text",
+  "admin.sitedesign.types.image_placeholder_background": "Image placeholder background",
+  "admin.sitedesign.types.image_placeholder_text": "Image placeholder text",
+  "admin.sitedesign.types.the_reader_s_own_plain_font": "The reader's own plain font",
+  "admin.sitedesign.types.the_reader_s_own_serif_font": "The reader's own serif font",
+  "admin.sitedesign.types.the_reader_s_own_fixed_width": "The reader's own fixed-width font",
+  "admin.sitedesign.types.headings_font": "Headings font",
+  "admin.sitedesign.types.body_text_font": "Body text font",
+  "admin.sitedesign.types.fixed_width_font_identifiers_codes":
+    "Fixed-width font (identifiers, codes)",
+  "admin.sitedesign.types.an_item_s_page": "An item's page",
+  "admin.sitedesign.types.a_collection_s_page": "A collection's page",
+  "admin.sitedesign.types.a_finding_aid": "A finding aid",
+  "admin.sitedesign.types.search_and_browse_results": "Search and browse results",
+  "admin.sitedesign.types.a_person_s_group_s_or": "A person's, group's or place's page",
+  "admin.sitedesign.types.page_not_found": "Page not found",
+  "admin.sitedesign.types.restricted_site": "Restricted site",
+  "admin.sitedesign.types.site_password": "Site password",
+  "admin.sitedesign.types.pictures_beside_the_details": "Pictures beside the details",
+  "admin.sitedesign.types.pictures_above_the_details": "Pictures above the details",
+  "admin.sitedesign.types.a_list": "A list",
+  "admin.sitedesign.types.a_grid_of_pictures": "A grid of pictures",
+  "admin.sitedesign.types.a_tree_you_can_open_and": "A tree you can open and close",
+  "admin.sitedesign.types.a_plain_outline": "A plain outline",
+  "admin.sitedesign.types.research_view_first_a_table_with":
+    "Research view first (a table with filters)",
+  "admin.sitedesign.types.standard": "Standard",
+  "admin.sitedesign.types.privacy": "Privacy",
+  "admin.sitedesign.types.privacy_notice": "Privacy notice",
+  "admin.sitedesign.types.terms_of_use": "Terms of use",
+  "admin.sitedesign.types.accessibility": "Accessibility",
+  "admin.sitedesign.types.accessibility_statement": "Accessibility statement",
+  "admin.sitedesign.legal_starters.feature_password":
+    "A visitor password (the site's public access is Password)",
+  "admin.sitedesign.legal_starters.feature_popups": "Popups that visitors close",
+  "admin.sitedesign.legal_starters.feature_maps": "Maps",
+  "admin.sitedesign.legal_starters.feature_deedform": "The online deed of gift form",
+  "admin.sitedesign.legal_starters.feature_forms":
+    "A contact, research request or donation offer form, or messages about an item (“Do you know more about this item?”, on every public item page)",
   "admin.sitesettings.rights_choices_section.rights_choices": "Rights choices",
   "admin.sitesettings.rights_choices_section.the_rights_statements_and_licenses":
     "The rights statements and licenses this site's editors can choose for a record. Untick the ones this site doesn't use. Records that already have one you hide keep it.",
@@ -3758,6 +6998,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitesettings.rights_choices_section.saved_editors_see_the_new":
     "Saved. Editors see the new list at once.",
   "admin.sitesettings.rights_choices_section.save_rights_choices": "Save rights choices",
+  "admin.sitesettings.rights_choices_section.creative_commons": "Creative Commons",
   "admin.sitesettings.languages.title": "Languages",
   "admin.sitesettings.languages.help":
     "The languages the public site offers its visitors. Visitors see the one they choose with the site's language links, else their browser's, else the default. Records are shown as they were catalogued, never machine-translated.",
@@ -3782,6 +7023,22 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitesettings.site_settings.this_site_has_no_password":
     "This site has no password yet, so visitors will find it closed. A system manager sets the password in System settings, Sites.",
   "admin.sitesettings.site_settings.save": "Save",
+  "admin.sitesettings.site_settings.open": "Open",
+  "admin.sitesettings.site_settings.anyone_can_see_the_site_s":
+    "Anyone can see the site's public pages.",
+  "admin.sitesettings.site_settings.password": "Password",
+  "admin.sitesettings.site_settings.visitors_enter_the_site_s_password":
+    "Visitors enter the site's password first. Give it only to the people who should see the site.",
+  "admin.sitesettings.site_settings.restricted": "Restricted",
+  "admin.sitesettings.site_settings.closed_to_the_public_every_page":
+    "Closed to the public. Every page says the site is restricted and nothing else.",
+  "admin.sitesettings.site_settings.site_settings_what": "Site settings{what}",
+  "admin.sitesettings.site_settings.a_small_line_at_the_end":
+    "A small line at the end of every public page's footer, linking to the Oculus project on GitHub. Visitors' browsers fetch nothing from GitHub unless they follow the link.",
+  "admin.sitesettings.site_settings.show_powered_by_oculus_in_the":
+    "Show ‘Powered by Oculus’ in the footer",
+  "admin.sitesettings.site_settings.for_changes_to_who_may_see":
+    "For changes to who may see this site",
   "admin.storage.boxes.back_to_storage": "Back to storage",
   "admin.storage.boxes.all_containers": "All containers",
   "admin.storage.boxes.change_many_boxes_at_once":
@@ -3796,7 +7053,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.boxes.indicator": "Indicator",
   "admin.storage.boxes.barcode": "Barcode",
   "admin.storage.boxes.profile": "Profile",
-  "admin.storage.boxes.s": "s",
   "admin.storage.boxes.what_to_change": "What to change",
   "admin.storage.boxes.container_profile": "Container profile",
   "admin.storage.boxes.move_them_to": "Move them to",
@@ -3812,6 +7068,24 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.boxes.yyyy_mm_dd_its_records":
     "YYYY-MM-DD. Its records keep their folders; the emptied box stays, so their history stays complete.",
   "admin.storage.boxes.merge": "Merge",
+  "admin.storage.boxes.pick_the_containers_to_change_first": "Pick the containers to change first.",
+  "admin.storage.boxes.choose_where_they_go": "Choose where they go.",
+  "admin.storage.boxes.changed_n_containers":
+    "Changed {changes, plural, one {# container} other {# containers}}.",
+  "admin.storage.boxes.choose_both_containers_and_the_day":
+    "Choose both containers and the day of the merge (YYYY-MM-DD).",
+  "admin.storage.boxes.moved_n_records_and_n_folders":
+    "Moved {moved, plural, one {# record} other {# records}} and {rehoused, plural, one {# folder} other {# folders}}.",
+  "admin.storage.boxes.pick_path": "Pick {path}",
+  "admin.storage.boxes.change_the_n_picked_containers":
+    "Change the {picked, plural, one {# picked container} other {# picked containers}}",
+  "admin.storage.boxes.their_container_profile": "Their container profile",
+  "admin.storage.boxes.where_they_are": "Where they are",
+  "admin.storage.boxes.their_container_type": "Their container type",
+  "admin.storage.boxes.none": "None",
+  "admin.storage.boxes.print_labels_for_the_n_picked":
+    "Print labels for the {picked, plural, one {# picked container} other {# picked containers}}",
+  "admin.storage.boxes.container_labels": "container labels",
   "admin.storage.container.find_a_container": "Find a container",
   "admin.storage.container.find_a_container_by_barcode": "Find a container by barcode",
   "admin.storage.container.scan_the_label_or_type":
@@ -3834,9 +7108,32 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Print labels for the records listed above",
   "admin.storage.container.each_record_s_id_number":
     "Each record's ID number (also as a barcode), its title and where it belongs.",
+  "admin.storage.container.no_container_has_the_barcode_code":
+    "No container has the barcode {code}.",
+  "admin.storage.container.container_type": "Container type",
+  "admin.storage.container.indicator": "Indicator",
+  "admin.storage.container.barcode": "Barcode",
+  "admin.storage.container.container_profile": "Container profile",
+  "admin.storage.container.staff_note": "Staff note",
+  "admin.storage.container.only_what_sits_directly_in_it": "Only what sits directly in it",
+  "admin.storage.container.also_what_is_in_the_places": "Also what is in the places inside it",
+  "admin.storage.container.records_in_location": "Records in {location}",
+  "admin.storage.container.a_record": "A record",
+  "admin.storage.container.label_location": "label {location}",
+  "admin.storage.container.labels_location": "labels {location}",
   "admin.storage.labels.label_stock": "Label stock",
   "admin.storage.labels.start_at_label": "Start at label",
-  "admin.storage.labels.download_the_label_pdf": "Download the label (PDF)",
+  "admin.storage.labels.avery_5160_30_a_sheet_1": 'Avery 5160: 30 a sheet, 1" x 2⅝"',
+  "admin.storage.labels.avery_5163_10_a_sheet_2": 'Avery 5163: 10 a sheet, 2" x 4"',
+  "admin.storage.labels.avery_5164_6_a_sheet_3": 'Avery 5164: 6 a sheet, 3⅓" x 4"',
+  "admin.storage.labels.start_at_a_label_from_1": "Start at a label from 1 to {perSheet}.",
+  "admin.storage.labels.choose_something_to_label_first": "Choose something to label first.",
+  "admin.storage.labels.at_most_max_labels_labels_at":
+    "At most {MAX_LABELS} labels at once. Choose fewer.",
+  "admin.storage.labels.1_is_the_top_left_counting":
+    "1 is the top left, counting across then down (1 to {perSheet}), so a part-used sheet can be finished.",
+  "admin.storage.labels.download_n_labels_pdf":
+    "{count, plural, one {Download the label (PDF)} other {Download # labels (PDF)}}",
   "admin.storage.shelf_report.back_to_storage": "Back to storage",
   "admin.storage.shelf_report.shelf_report": "Shelf report",
   "admin.storage.shelf_report.the_boxes_and_other_containers":
@@ -3882,6 +7179,27 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.storage.inside_height": "Inside height",
   "admin.storage.storage.inside_depth": "Inside depth",
   "admin.storage.storage.measured_in": "Measured in",
+  "admin.storage.storage.you_may_not_change_storage": "You may not change storage.",
+  "admin.storage.storage.someone_else_saved_this_since_you":
+    "Someone else saved this since you opened it. Reload and try again.",
+  "admin.storage.storage.on_display": "On display",
+  "admin.storage.storage.outside_the_organization": "Outside the organization",
+  "admin.storage.storage.barcode_barcode": "barcode {barcode}",
+  "admin.storage.storage.add_inside": "Add inside",
+  "admin.storage.storage.change_existing": "Change {existing}",
+  "admin.storage.storage.a_new_room_or_outside_place": "A new room or outside place",
+  "admin.storage.storage.a_new_place_inside_parent": "A new place inside {parent}",
+  "admin.storage.storage.no_it_stays_put": "No, it stays put",
+  "admin.storage.storage.yes_it_is_a_container": "Yes, it is a container",
+  "admin.storage.storage.for_example_container_types": "For example {CONTAINER_TYPES}.",
+  "admin.storage.storage.none": "None",
+  "admin.storage.storage.sizes_of_box_you_use_measured":
+    "Sizes of box you use, measured inside. The shelf report and “calculate extent” use them.",
+  "admin.storage.storage.give_the_width_height_and_depth":
+    "Give the width, height and depth as numbers.",
+  "admin.storage.storage.change_name": "Change {name}",
+  "admin.storage.storage.inches": "Inches",
+  "admin.storage.storage.centimetres": "Centimetres",
   "admin.storage.storage_nav.storage": "Storage",
   "admin.storage.storage_nav.rooms_shelves_and_boxes": "Rooms, shelves and boxes",
   "admin.storage.storage_nav.shelf_report": "Shelf report",
@@ -3897,7 +7215,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.storage_panel.it_would": "It would ",
   "admin.storage.storage_panel.made": "made",
   "admin.storage.storage_panel.make": "make",
-  "admin.storage.storage_panel.s": "s",
   "admin.storage.storage_panel.placed": "placed",
   "admin.storage.storage_panel.place": "place",
   "admin.storage.storage_panel.new_containers": "New containers",
@@ -3910,6 +7227,37 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.storage_panel.calculate_extent": "Calculate extent",
   "admin.storage.storage_panel.none_of_this_or_what":
     "None of this or what is filed under it is in a container yet.",
+  "admin.storage.storage_panel.the_text_isn_t_a_list":
+    'the text isn\'t a list like "Box 1; Folder 2"',
+  "admin.storage.storage_panel.two_containers_there_match": "two containers there match",
+  "admin.storage.storage_panel.it_already_has_a_location": "it already has a location",
+  "admin.storage.storage_panel.there_are_no_more_storage_levels":
+    "there are no more storage levels below",
+  "admin.storage.storage_panel.a_place_there_already_has_that":
+    "a place there already has that name",
+  "admin.storage.storage_panel.too_many_new_containers_at_once": "too many new containers at once",
+  "admin.storage.storage_panel.for_this_record_and_everything_filed":
+    "For this record and everything filed under it: text like “Box 1; Folder 2” in the storage location becomes containers on the place you choose. Records that already have a location are left alone.",
+  "admin.storage.storage_panel.what_what2_n_containers_and_what3":
+    "{what}{what2} {made, plural, one {# container} other {# containers}} and {what3} {placed, number} {count2, plural, one {record} other {records}}.",
+  "admin.storage.storage_panel.link_what_since_since_what2": "{link}{what} since {since}{what2}",
+  "admin.storage.storage_panel.not_in_containers_of_the_records":
+    "{notInContainers} of the records aren't in a container.",
+  "admin.storage.storage_panel.draft_extent_name_copy_it_into":
+    "Draft extent: {name}. Copy it into the extent field if it is right.{what}",
+  "admin.storage.queries.you_can_t_see_storage_you":
+    "You can't see storage: you need to view records on a site.",
+  "admin.storage.queries.box": "Box",
+  "admin.storage.queries.folder": "Folder",
+  "admin.storage.queries.oversize_folder": "Oversize folder",
+  "admin.storage.queries.map_drawer": "Map drawer",
+  "admin.storage.queries.shelf": "Shelf",
+  "admin.storage.box_list.container": "Container",
+  "admin.storage.box_list.where": "Where",
+  "admin.storage.box_list.type": "Type",
+  "admin.storage.box_list.indicator": "Indicator",
+  "admin.storage.box_list.barcode": "Barcode",
+  "admin.storage.box_list.profile": "Profile",
   "admin.submissions.submissions.what_visitors_sent_through_the":
     "What visitors sent through the forms on this site's pages. Their names, addresses and messages are personal: they are shown only here, to the site's managers.",
   "admin.submissions.submissions.only_this_site_s_managers":
@@ -3927,6 +7275,29 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.submissions.submissions.mark_as_read": "Mark as read",
   "admin.submissions.submissions.archive": "Archive",
   "admin.submissions.submissions.mark_as_new": "Mark as new",
+  "admin.submissions.submissions.contact_form": "Contact form",
+  "admin.submissions.submissions.research_request": "Research request",
+  "admin.submissions.submissions.donation_offer": "Donation offer",
+  "admin.submissions.submissions.message": "Message",
+  "admin.submissions.submissions.what_they_are_researching": "What they are researching",
+  "admin.submissions.submissions.what_they_would_like_to_know":
+    "What they would like to know or see",
+  "admin.submissions.submissions.records_or_collections_they_already_know":
+    "Records or collections they already know of",
+  "admin.submissions.submissions.what_they_would_like_to_offer": "What they would like to offer",
+  "admin.submissions.submissions.how_they_came_to_have_them": "How they came to have them",
+  "admin.submissions.submissions.new": "New",
+  "admin.submissions.submissions.read": "Read",
+  "admin.submissions.submissions.archived": "Archived",
+  "admin.submissions.submissions.all": "All",
+  "admin.submissions.submissions.public_submissions_what": "Public submissions{what}",
+  "admin.submissions.submissions.marked_as_new": "Marked as new.",
+  "admin.submissions.submissions.marked_as_read": "Marked as read.",
+  "admin.submissions.submissions.archived_2": "Archived.",
+  "admin.submissions.submissions.form": "Form",
+  "admin.submissions.submissions.a_visitor": "a visitor",
+  "admin.submissions.submissions.kind_from_answers_status": "{kind} from {answers}: {status}",
+  "admin.submissions.submissions.received_received_at": "Received {receivedAt}",
   "admin.wizard.add_person.surname_or_the_one_name": "Surname, or the one name they went by",
   "admin.wizard.add_person.name": "Name",
   "admin.wizard.add_person.forenames": "Forenames",
@@ -3946,6 +7317,23 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.add_person.a_person_family_or_organization":
     "A person, family or organization that records can name: as a creator, a donor, a sitter in a photograph. One question at a time; you can stop and pick it up later.",
   "admin.wizard.add_person.who_is_it": "Who is it?",
+  "admin.wizard.add_person.a_person": "A person",
+  "admin.wizard.add_person.a_family": "A family",
+  "admin.wizard.add_person.an_organization_a_business_a_church":
+    "An organization (a business, a church, a club, a school)",
+  "admin.wizard.add_person.is_this_a_person_a_family":
+    "Is this a person, a family or an organization?",
+  "admin.wizard.add_person.it_decides_how_the_name_is":
+    "It decides how the name is written and which details are asked for.",
+  "admin.wizard.add_person.what_is_the_name": "What is the name?",
+  "admin.wizard.add_person.the_name_is_written_in_the":
+    "The name is written in the order the Library of Congress uses, so it sorts and matches with other collections. It is public once the record is published.",
+  "admin.wizard.add_person.reads_name": "Reads: {name}",
+  "admin.wizard.add_person.there_is_no_template_for_people":
+    "There is no template for people, families and organizations yet. A system manager can add one from the standard “Person, family or organization” preset under Settings, Templates.",
+  "admin.wizard.add_person.wizards": "Wizards",
+  "admin.wizard.add_person.a_new_person": "A new person",
+  "admin.wizard.add_person.save_and_add_another": "Save and add another",
   "admin.wizard.unfinished_wizards.wizards": "Wizards",
   "admin.wizard.unfinished_wizards.start_one": "Start one",
   "admin.wizard.unfinished_wizards.unfinished_wizards": "Unfinished wizards",
@@ -3953,6 +7341,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.unfinished_wizards.none_wizards_you_stop_before":
     "None. Wizards you stop before saving are kept here.",
   "admin.wizard.unfinished_wizards.delete": "Delete",
+  "admin.wizard.unfinished_wizards.item_records": "Item records",
+  "admin.wizard.unfinished_wizards.guided_one_question_at_a_time":
+    "Guided, one question at a time, for {siteName}. Every answer is saved as you go, so you can stop and pick it up here later. Only you see your unfinished wizards.",
+  "admin.wizard.unfinished_wizards.label_a_wizard_no_longer_offered":
+    "{label} (a wizard no longer offered)",
+  "admin.wizard.unfinished_wizards.saved_updated_at": "saved {updatedAt}",
+  "admin.wizard.unfinished_wizards.delete_the_unfinished_wizard_label":
+    "Delete the unfinished wizard {label}",
   "admin.wizard.wizard.unfinished_wizards": "Unfinished wizards",
   "admin.wizard.wizard.loading": "Loading…",
   "admin.wizard.wizard.open_it": "Open it",
@@ -3968,13 +7364,32 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Nothing is saved as a record until you choose Save. Edit any answer first.",
   "admin.wizard.wizard.not_answered": "Not answered",
   "admin.wizard.wizard.edit": "Edit",
-  "admin.wizard.wizard.it": "it",
-  "admin.wizard.wizard.them": "them",
   "admin.wizard.wizard.checking_for_possible_duplicates": "Checking for possible duplicates…",
   "admin.wizard.wizard.a_record_with_a_similar": "A record with a similar name is already here:",
   "admin.wizard.wizard.records_with_similar_names_are":
     "Records with similar names are already here:",
   "admin.wizard.wizard.save_as_a_draft_record": "Save as a draft record",
+  "admin.wizard.wizard.that_unfinished_wizard_belongs_to_another":
+    "That unfinished wizard belongs to another wizard.",
+  "admin.wizard.wizard.this_unfinished_wizard_couldn_t_be":
+    "This unfinished wizard couldn't be opened. {loadProblem}",
+  "admin.wizard.wizard.a_draft_record": "a draft record",
+  "admin.wizard.wizard.as_made_what": "as {madeWhat}",
+  "admin.wizard.wizard.saved_title_what": "Saved {title}{what}.",
+  "admin.wizard.wizard.title_done": "{title}: done",
+  "admin.wizard.wizard.step_number_of_total_number": "Step {number} of {total, number}",
+  "admin.wizard.wizard.standard_asks_for_this": "{standard} asks for this.",
+  "admin.wizard.wizard.you_answered_not_sure_type_an":
+    "You answered “not sure”. Type an answer and choose Next to change that.",
+  "admin.wizard.wizard.full_form_button_your_answers_are":
+    "{fullFormButton} · Your answers are saved after every step, so you can stop and pick this up later from {link}.",
+  "admin.wizard.wizard.your_answers_couldn_t_be_saved":
+    "Your answers couldn't be saved for later just now: they are still here. {keepProblem}",
+  "admin.wizard.wizard.edit_name_of": "Edit: {nameOf}",
+  "admin.wizard.wizard.still_needed_before_saving_needed_answer":
+    "Still needed before saving: {needed}. Answer {count, plural, one {it} other {them}} with Edit, or keep this wizard for later.",
+  "admin.wizard.wizard.i_checked_this_is_not_the":
+    "I checked: this is not the same as any of these",
   // Words added on main while T-139a2's catalog move waited (merged by train-M3-9).
   // A file's preservation history (T-144b3, D-545): the file's panel.
   "preservation.history.open": "History of {name}",
@@ -5825,6 +9240,23 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.reconcile.skip": "Not sure, skip",
   "admin.wizard.reconcile.not_a_duplicate": "Not a duplicate, go to the next",
   "admin.wizard.reconcile.full_form": "Open the full form",
+  "admin.wizard.reconcile.records_with_no_date": "Records with no date",
+  "admin.wizard.reconcile.records_with_no_rights_statement": "Records with no rights statement",
+  "admin.wizard.reconcile.records_with_no_place": "Records with no place",
+  "admin.wizard.reconcile.drafts_nobody_has_sent_for_review": "Drafts nobody has sent for review",
+  "admin.wizard.reconcile.records_that_may_be_duplicates": "Records that may be duplicates",
+  "admin.wizard.reconcile.names_typed_as_plain_text_a":
+    "Names typed as plain text (a creator, say)",
+  "admin.wizard.reconcile.every_record_of_this_site": "Every record of this site",
+  "admin.wizard.reconcile.one_of_my_saved_sets": "One of my saved sets",
+  "admin.wizard.reconcile.one_collection_and_everything_filed_in":
+    "One collection and everything filed in it",
+  "admin.wizard.reconcile.what_is_the_field": "What is the {field}?",
+  "admin.wizard.reconcile.what_can_people_do_with_this": "What can people do with this? (rights)",
+  "admin.wizard.reconcile.answer_the_question_first_or_choose":
+    "Answer the question first, or choose Not sure, skip.",
+  "admin.wizard.reconcile.someone_changed_this_record_since_you":
+    "Someone changed this record since you opened it. Skip it, or open the full form.",
   "admin.wizard.movement.no_rights": "Your role on this site doesn't include recording this.",
   "admin.wizard.movement.chosen": "Chosen:",
   "admin.wizard.movement.new_person": "Not in the catalog yet: add them first",
@@ -5965,6 +9397,58 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "These weren't moved. Nothing else needs doing for the ones that were: move these on their own once the problem is fixed.",
   "admin.wizard.move.refused_list": "Not moved",
   "admin.accessions.catalog_picker.open": "Open {title} in a new tab",
+  "admin.accessions.catalog_picker.type_a_name_or_title_to": "Type a name or title to search for.",
+  "admin.accessions.catalog_picker.searching": "Searching…",
+  "admin.accessions.catalog_picker.nothing_found_for_value": "Nothing found for “{value}”.",
+  "admin.accessions.catalog_picker.shown_number_found_for_value":
+    "{shown, number} found for “{value}”.",
+  "admin.accessions.catalog_picker.the_search_didn_t_work_problem":
+    "The search didn't work. {problem}",
+  "admin.accessions.catalog_picker.results_props": "Results: {props}",
+  "admin.accessions.catalog_picker.chose_title": "Chose “{title}”.",
+  "admin.accessions.model.gift": "Gift",
+  "admin.accessions.model.purchase": "Purchase",
+  "admin.accessions.model.bequest": "Bequest",
+  "admin.accessions.model.transfer": "Transfer",
+  "admin.accessions.model.field_collection": "Field collection",
+  "admin.accessions.model.found_in_the_collection": "Found in the collection",
+  "admin.accessions.model.other": "Other",
+  "admin.accessions.model.deed_missing": "Deed missing",
+  "admin.accessions.model.sent_for_signature": "Sent for signature",
+  "admin.accessions.model.signed": "Signed",
+  "admin.accessions.model.not_needed": "Not needed",
+  "admin.accessions.mark_deed.someone_else_saved_this_accession_since":
+    "Someone else saved this accession since the list was read. Reload the list and try again.",
+  "admin.accessions.mark_deed.this_accession_no_longer_exists_or":
+    "This accession no longer exists, or you can't see it.",
+  "admin.accessions.mark_deed.you_can_t_change_this_accession":
+    "You can't change this accession: it needs the Donor relations role on its sites.",
+  "admin.accessions.mark_deed.not_saved_problem": "Not saved. {problem}",
+  "admin.accessions.mark_deed.mark_number_as_sent": "Mark {number} as sent",
+  "admin.accessions.mark_deed.mark_number_as_signed": "Mark {number} as signed",
+  "admin.accessions.printout_data.accession": "Accession",
+  "admin.accessions.printout_data.received": "Received",
+  "admin.accessions.printout_data.donor_or_source": "Donor or source",
+  "admin.accessions.printout_data.method": "Method",
+  "admin.accessions.printout_data.materials": "Materials",
+  "admin.accessions.printout_data.deed_of_gift": "Deed of gift",
+  "admin.accessions.printout_data.records": "Records",
+  "admin.accessions.printout_data.the_materials": "the materials",
+  "admin.accessions.printout_data.on_behalf_of_organization_name_thank":
+    "On behalf of {organizationName}, thank you for your generous gift of {what}",
+  "admin.accessions.printout_data.on_behalf_of_organization_name_thank_2":
+    "On behalf of {organizationName}, thank you for your part in the bequest of {what}",
+  "admin.accessions.printout_data.on_behalf_of_organization_name_thank_3":
+    "On behalf of {organizationName}, thank you for entrusting us with {what}",
+  "admin.accessions.printout_data.received_on_received_text": "received on {receivedText}",
+  "admin.accessions.printout_data.dear_source_agent": "Dear {sourceAgent},",
+  "admin.accessions.printout_data.it_is_now_part_of_our":
+    "It is now part of our collection as accession {number}.",
+  "admin.accessions.printout_data.gifts_like_yours_keep_this_history":
+    "Gifts like yours keep this history safe for the people who come after us.",
+  "admin.accessions.printout_data.we_are_grateful_for_your_trust":
+    "We are grateful for your trust and your generosity.",
+  "admin.accessions.printout_data.with_thanks": "With thanks,",
   // Import a spreadsheet, step by step (T-186).
   "admin.sheet_wizard.offer": "Go step by step instead",
   "admin.sheet_wizard.handed_over":
@@ -6146,6 +9630,588 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.deaccession.done_approved": "The board's approval is recorded.",
   "admin.wizard.deaccession.done_disposal": "The disposal is recorded.",
   "admin.wizard.deaccession.done_completed": "It is completed.",
+  "admin.wizard.model.dates_let_people_find_it_by":
+    "Dates let people find it by period, and an approximate date in words is better than none.",
+  "admin.wizard.model.a_few_sentences_here_are_what":
+    "A few sentences here are what most people read first.",
+  "admin.wizard.model.linking_to_the_record_of_a":
+    "Linking to the record of a person, place or thing keeps every mention of it together.",
+  "admin.wizard.model.a_term_from_a_shared_list":
+    "A term from a shared list lets people find everything on the same subject.",
+  "admin.wizard.model.it_helps_others_find_and_understand":
+    "It helps others find and understand the record.",
+  "admin.wizard.drafts.untitled": "Untitled",
+  "admin.wizard.registry.import_a_spreadsheet": "Import a spreadsheet",
+  "admin.wizard.registry.add_a_person": "Add a person",
+  "admin.wizard.registry.catalog_an_item": "Catalog an item",
+  "admin.wizard.registry.lend_an_item": "Lend an item",
+  "admin.wizard.registry.send_out_a_loan": "Send out a loan",
+  "admin.wizard.registry.return_a_loan": "Return a loan",
+  "admin.wizard.registry.borrow_an_item": "Borrow an item",
+  "admin.wizard.registry.receive_borrowed_items": "Receive borrowed items",
+  "admin.wizard.registry.file_records_that_need_sorting": "File records that need sorting",
+  "admin.wizard.registry.object_entry": "Object entry",
+  "admin.wizard.registry.object_exit": "Object exit",
+  "admin.wizard.registry.move_objects": "Move objects",
+  "admin.wizard.registry.deaccession_an_item": "Deaccession an item",
+  "admin.wizard.registry.log_a_donation": "Log a donation",
+  "admin.wizard.registry.get_a_deed_of_gift_signed": "Get a deed of gift signed",
+  "admin.wizard.registry.make_a_deed_of_gift_form": "Make a deed of gift form",
+  "admin.wizard.registry.add_a_team_member": "Add a team member",
+  "admin.wizard.item_files.untitled_file": "Untitled file",
+  "admin.wizard.add_item.what_the_item_shows_and_when":
+    'What the item shows and when helps people find it. Words like "about 1920" are fine.',
+  "admin.wizard.add_item.linking_to_the_person_or_organization":
+    "Linking to the person or organization keeps every mention of them together.",
+  "admin.wizard.add_item.where_it_came_from_is_the":
+    "Where it came from is the start of its history, and what a donor was promised.",
+  "admin.wizard.add_item.a_box_and_shelf_are_how":
+    "A box and shelf are how the next person finds it again.",
+  "admin.wizard.add_item.rights_decide_who_may_see_it":
+    "Rights decide who may see it and use it, and whether it can be published.",
+  "admin.wizard.add_item.what_is_it": "What is it?",
+  "admin.wizard.add_item.it_decides_which_questions_are_asked":
+    "It decides which questions are asked and how the item is listed.",
+  "admin.wizard.add_item.what_is_it_called": "What is it called?",
+  "admin.wizard.add_item.a_short_title_in_your_own":
+    "A short title in your own words; you can improve it later. It is public once the record is published.",
+  "admin.wizard.add_item.a_new_item": "A new item",
+  "admin.wizard.add_item.save_and_catalog_another": "Save and catalog another",
+  "admin.wizard.add_loan.good": "Good",
+  "admin.wizard.add_loan.fair": "Fair",
+  "admin.wizard.add_loan.needs_conservation_not_fit_to_travel":
+    "Needs conservation (not fit to travel)",
+  "admin.wizard.add_loan.who_is_borrowing_it": "Who is borrowing it?",
+  "admin.wizard.add_loan.the_borrower_is_a_person_or":
+    "The borrower is a person or organization already in the catalog; add them with Add a person first if they aren't.",
+  "admin.wizard.add_loan.why_is_it_being_borrowed": "Why is it being borrowed?",
+  "admin.wizard.add_loan.an_exhibit_research_or_a_photograph":
+    "An exhibit, research or a photograph: it is on the loan agreement and the record's history.",
+  "admin.wizard.add_loan.from_when_until_when": "From when until when?",
+  "admin.wizard.add_loan.the_loan_is_overdue_when_the":
+    "The loan is overdue when the end date passes and an item hasn't come back.",
+  "admin.wizard.add_loan.which_items_are_going": "Which items are going?",
+  "admin.wizard.add_loan.each_item_gets_its_own_return":
+    "Each item gets its own return and condition check on the loan.",
+  "admin.wizard.add_loan.what_condition_is_it_in_before":
+    "What condition is it in before it leaves?",
+  "admin.wizard.add_loan.a_condition_check_made_now_is":
+    "A condition check made now is what the return is compared with. It is recorded on every item going out.",
+  "admin.wizard.add_loan.what_is_it_worth_and_who": "What is it worth, and who insures it?",
+  "admin.wizard.add_loan.the_value_is_for_the_insurance":
+    "The value is for the insurance and the loan agreement. It is never shown publicly.",
+  "admin.wizard.add_loan.are_there_conditions_of_the_loan": "Are there conditions of the loan?",
+  "admin.wizard.add_loan.handling_display_lighting_or_credit_lines":
+    "Handling, display, lighting or credit lines the borrower must follow.",
+  "admin.wizard.add_loan.what_is_the_loan_s_number": "What is the loan's number?",
+  "admin.wizard.add_loan.your_own_reference_like_2026_l":
+    "Your own reference, like 2026-L-014; no two loans out share one.",
+  "admin.wizard.add_loan.begin_on_to_end_on": "{beginOn} to {endOn}",
+  "admin.wizard.add_loan.find_checked_by_checked_by": "{find}, checked by {checkedBy}",
+  "admin.wizard.add_loan.a_new_loan": "A new loan",
+  "admin.wizard.add_loan.choose": "Choose",
+  "admin.wizard.add_loan.take_title_off_the_loan": "Take {title} off the loan",
+  "admin.wizard.add_loan.add": "Add",
+  "admin.wizard.add_loan.loan_number": "Loan {number}",
+  "admin.wizard.add_loan.loan_number_2": "loan {number}",
+  "admin.wizard.add_loan.a_loan_request_n_condition_checks":
+    "a loan request. {failed, plural, one {# condition check wasn't} other {# condition checks weren't}} saved: record {failed, plural, one {it} other {them}} on the item",
+  "admin.wizard.add_loan.a_loan_request": "a loan request",
+  "admin.wizard.add_loan.save_the_loan_request": "Save the loan request",
+  "admin.wizard.object_movement.an_enquiry": "An enquiry",
+  "admin.wizard.object_movement.to_be_identified": "To be identified",
+  "admin.wizard.object_movement.offered_as_a_gift": "Offered as a gift",
+  "admin.wizard.object_movement.offered_for_sale": "Offered for sale",
+  "admin.wizard.object_movement.a_deposit_for_a_while": "A deposit for a while",
+  "admin.wizard.object_movement.a_loan_in": "A loan in",
+  "admin.wizard.object_movement.a_commission": "A commission",
+  "admin.wizard.object_movement.found_in_the_collection": "Found in the collection",
+  "admin.wizard.object_movement.something_else": "Something else",
+  "admin.wizard.object_movement.brought_in_person": "Brought in person",
+  "admin.wizard.object_movement.by_post": "By post",
+  "admin.wizard.object_movement.by_courier": "By courier",
+  "admin.wizard.object_movement.collected_by_staff": "Collected by staff",
+  "admin.wizard.object_movement.found": "Found",
+  "admin.wizard.object_movement.going_back_to_its_owner": "Going back to its owner",
+  "admin.wizard.object_movement.transferred_to_another_place_for_good":
+    "Transferred to another place for good",
+  "admin.wizard.object_movement.disposal": "Disposal",
+  "admin.wizard.object_movement.sold": "Sold",
+  "admin.wizard.object_movement.to_conservation_off_site_it_comes":
+    "To conservation, off site (it comes back)",
+  "admin.wizard.object_movement.for_photography_it_comes_back": "For photography (it comes back)",
+  "admin.wizard.object_movement.for_research_it_comes_back": "For research (it comes back)",
+  "admin.wizard.object_movement.something_else_it_comes_back": "Something else (it comes back)",
+  "admin.wizard.object_movement.add": "Add",
+  "admin.wizard.object_movement.found_checked_by_checked_by_n":
+    "{found}, checked by {checkedBy} ({n, plural, one {# catalogued item} other {# catalogued items}})",
+  "admin.wizard.object_movement.n_condition_checks_weren_t_saved":
+    "{failed, plural, one {# condition check wasn't} other {# condition checks weren't}} saved: record {failed, plural, one {it} other {them}} on the item",
+  "admin.wizard.object_movement.choose": "Choose",
+  "admin.wizard.object_movement.whose_is_it": "Whose is it?",
+  "admin.wizard.object_movement.the_owner_gets_the_receipt_and":
+    "The owner gets the receipt and is who it goes back to. They are a person or organization in the catalog.",
+  "admin.wizard.object_movement.spectrum_5_1_object_entry": "Spectrum 5.1 object entry",
+  "admin.wizard.object_movement.why_has_it_come_in": "Why has it come in?",
+  "admin.wizard.object_movement.an_enquiry_a_possible_gift_a":
+    "An enquiry, a possible gift, a deposit or a loan each leads somewhere different, and the reason is on the receipt.",
+  "admin.wizard.object_movement.when_and_how_did_it_arrive": "When and how did it arrive?",
+  "admin.wizard.object_movement.the_day_it_came_starts_its":
+    "The day it came starts its history here. If it is going back, the day it is due back is what the reminders use.",
+  "admin.wizard.object_movement.what_came_in": "What came in?",
+  "admin.wizard.object_movement.a_line_for_each_thing_or":
+    "A line for each thing or group, with how it looked on arrival: it is what the owner agrees to on the receipt. Something already catalogued can be found and added.",
+  "admin.wizard.object_movement.was_its_condition_checked_as_it":
+    "Was its condition checked as it came in?",
+  "admin.wizard.object_movement.a_condition_check_now_is_what":
+    "A condition check now is what later checks are compared with. It is recorded on each catalogued item; the lines that aren't catalogued keep the condition written on them.",
+  "admin.wizard.object_movement.has_the_owner_accepted_the_receipt":
+    "Has the owner accepted the receipt?",
+  "admin.wizard.object_movement.the_day_they_accepted_it_when":
+    "The day they accepted it, when they have. Leave it and give them the receipt from the intake's page.",
+  "admin.wizard.object_movement.anything_the_owner_said_about_it":
+    "Anything the owner said about it?",
+  "admin.wizard.object_movement.what_they_told_you_about_where":
+    "What they told you about where it came from or what it is, kept with the entry.",
+  "admin.wizard.object_movement.what_is_the_entry_number": "What is the entry number?",
+  "admin.wizard.object_movement.your_own_number_like_2026_e":
+    "Your own number, like 2026-E-3; no two entries share one.",
+  "admin.wizard.object_movement.due_back_return_by": "due back {returnBy}",
+  "admin.wizard.object_movement.accepted_receipt_on": "Accepted {receiptOn}",
+  "admin.wizard.object_movement.a_new_entry": "A new entry",
+  "admin.wizard.object_movement.intake_number": "Intake {number}",
+  "admin.wizard.object_movement.object_entry_number": "Object entry {number}",
+  "admin.wizard.object_movement.entry_number": "entry {number}",
+  "admin.wizard.object_movement.an_intake_its_receipt_is_on":
+    "an intake. Its receipt is on its page, for the owner to accept{failed}",
+  "admin.wizard.object_movement.an_intake": "an intake",
+  "admin.wizard.object_movement.save_the_entry": "Save the entry",
+  "admin.wizard.object_movement.why_is_it_leaving": "Why is it leaving?",
+  "admin.wizard.object_movement.for_good_back_to_its_owner":
+    "For good (back to its owner, transferred, disposed of, sold) or for a while (conservation, photography, research). The reason decides what has to be checked.",
+  "admin.wizard.object_movement.spectrum_5_1_object_exit": "Spectrum 5.1 object exit",
+  "admin.wizard.object_movement.who_is_taking_it": "Who is taking it?",
+  "admin.wizard.object_movement.the_person_or_organization_that_receives":
+    "The person or organization that receives it and signs the receipt. Not needed for a disposal.",
+  "admin.wizard.object_movement.what_is_leaving": "What is leaving?",
+  "admin.wizard.object_movement.pick_each_item_from_the_catalog":
+    "Pick each item from the catalog so its location moves with it, or describe what isn't catalogued, with its condition as it leaves.",
+  "admin.wizard.object_movement.was_its_condition_checked_before_it":
+    "Was its condition checked before it leaves?",
+  "admin.wizard.object_movement.a_condition_check_made_now_is":
+    "A condition check made now is what it is compared with if it comes back, or the record of how it left. It is recorded on each catalogued item.",
+  "admin.wizard.object_movement.when_does_it_leave_and_when":
+    "When does it leave, and when is it due back?",
+  "admin.wizard.object_movement.the_day_it_is_planned_to":
+    "The day it is planned to leave. For something that comes back, the day it is due back is what the reminders use.",
+  "admin.wizard.object_movement.who_has_authorised_it": "Who has authorised it?",
+  "admin.wizard.object_movement.someone_with_the_authority_to_let":
+    "Someone with the authority to let it go: the name, and the day they said yes. It must be filled in before the exit is marked as done.",
+  "admin.wizard.object_movement.anything_to_note": "Anything to note?",
+  "admin.wizard.object_movement.how_it_is_being_packed_or":
+    "How it is being packed or carried, or anything the recipient should know.",
+  "admin.wizard.object_movement.what_is_the_exit_number": "What is the exit number?",
+  "admin.wizard.object_movement.your_own_number_like_2026_x":
+    "Your own number, like 2026-X-3; no two exits share one.",
+  "admin.wizard.object_movement.on_authorised_on": "on {authorisedOn}",
+  "admin.wizard.object_movement.a_new_exit": "A new exit",
+  "admin.wizard.object_movement.exit_number": "Exit {number}",
+  "admin.wizard.object_movement.object_exit_number": "Object exit {number}",
+  "admin.wizard.object_movement.exit_number_2": "exit {number}",
+  "admin.wizard.object_movement.a_planned_exit_mark_it_done":
+    "a planned exit. Mark it done on its page when the items have left{failed}",
+  "admin.wizard.object_movement.a_planned_exit": "a planned exit",
+  "admin.wizard.object_movement.save_the_exit": "Save the exit",
+  "admin.wizard.guided_move.a_new_permanent_home": "A new permanent home",
+  "admin.wizard.guided_move.housed_for_the_first_time": "Housed for the first time",
+  "admin.wizard.guided_move.back_to_its_usual_place": "Back to its usual place",
+  "admin.wizard.guided_move.found_here_correcting_where_it_is":
+    "Found here: correcting where it is",
+  "admin.wizard.guided_move.to_an_exhibition_it_comes_back": "To an exhibition (it comes back)",
+  "admin.wizard.guided_move.to_conservation_it_comes_back": "To conservation (it comes back)",
+  "admin.wizard.guided_move.to_be_scanned_or_photographed_it":
+    "To be scanned or photographed (it comes back)",
+  "admin.wizard.guided_move.for_research_it_comes_back": "For research (it comes back)",
+  "admin.wizard.guided_move.something_else_it_comes_back": "Something else (it comes back)",
+  "admin.wizard.guided_move.what_is_moving": "What is moving?",
+  "admin.wizard.guided_move.scan_the_barcode_of_each_box":
+    "Scan the barcode of each box or the number of each item, or find them in the catalog. A box moves with everything in it.",
+  "admin.wizard.guided_move.spectrum_5_1_location_and_movement":
+    "Spectrum 5.1 location and movement control",
+  "admin.wizard.guided_move.where_is_it_going": "Where is it going?",
+  "admin.wizard.guided_move.scan_the_barcode_of_the_box":
+    "Scan the barcode of the box, shelf or room it goes to, or pick it from your storage places.",
+  "admin.wizard.guided_move.why_is_it_moving": "Why is it moving?",
+  "admin.wizard.guided_move.a_new_home_changes_where_it":
+    "A new home changes where it normally lives; a trip to an exhibition or conservation doesn't, and can say when it comes back.",
+  "admin.wizard.guided_move.when_does_it_move": "When does it move?",
+  "admin.wizard.guided_move.the_day_it_moved_starts_its":
+    "The day it moved starts its time in the new place. Leave it as today if it is moving now.",
+  "admin.wizard.guided_move.where_in_the_new_place_does": "Where in the new place does it sit?",
+  "admin.wizard.guided_move.a_folder_a_drawer_or_a":
+    "A folder, a drawer or a slot, so the next person finds it without searching. Not used for boxes: their contents keep their places.",
+  "admin.wizard.guided_move.anything_to_note_about_the_move": "Anything to note about the move?",
+  "admin.wizard.guided_move.who_moved_it_how_it_was":
+    "Who moved it, how it was packed, or why, kept with each item's move.",
+  "admin.wizard.guided_move.name_a_box_with_everything_in": "{name} (a box, with everything in it)",
+  "admin.wizard.guided_move.back_by_return_on": "back by {returnOn}",
+  "admin.wizard.guided_move.today": "Today",
+  "admin.wizard.guided_move.add": "Add",
+  "admin.wizard.guided_move.a_move": "A move",
+  "admin.wizard.guided_move.moving_number_to_to_label": "{moving, number} to {toLabel}",
+  "admin.wizard.guided_move.n_things_to_to_label":
+    "{n, plural, one {# thing} other {# things}} to {toLabel}",
+  "admin.wizard.guided_move.though_refused_number_couldn_t_be":
+    "though {refused, number} couldn't be moved",
+  "admin.wizard.guided_move.a_move_what": "a move{what}",
+  "admin.wizard.guided_move.a_move_2": "a move",
+  "admin.wizard.guided_move.move_them": "Move them",
+  "admin.wizard.guided_deaccession.no_there_is_no_donor_to":
+    "No: there is no donor to tell, or they needn't be",
+  "admin.wizard.guided_deaccession.yes_but_they_haven_t_been":
+    "Yes, but they haven't been told yet",
+  "admin.wizard.guided_deaccession.yes_and_they_have_been_told": "Yes, and they have been told",
+  "admin.wizard.guided_deaccession.not_yet_someone_else_approves_it":
+    "Not yet: someone else approves it on its page",
+  "admin.wizard.guided_deaccession.the_board_or_governing_body_has":
+    "The board (or governing body) has decided",
+  "admin.wizard.guided_deaccession.what_is_leaving_the_collection":
+    "What is leaving the collection?",
+  "admin.wizard.guided_deaccession.find_each_catalogued_item_nothing_is":
+    "Find each catalogued item. Nothing is deleted: each record stays, marked as deaccessioned, with the whole file kept.",
+  "admin.wizard.guided_deaccession.spectrum_5_1_deaccessioning_and_disposal":
+    "Spectrum 5.1 deaccessioning and disposal",
+  "admin.wizard.guided_deaccession.why_is_it_leaving": "Why is it leaving?",
+  "admin.wizard.guided_deaccession.the_reason_and_a_few_sentences":
+    "The reason, and a few sentences making the case, are what the person or board approving it reads.",
+  "admin.wizard.guided_deaccession.should_the_donor_be_told": "Should the donor be told?",
+  "admin.wizard.guided_deaccession.many_deeds_and_donors_expect_to":
+    "Many deeds and donors expect to hear before a gift leaves. It must be done, or not needed, before the deaccession is completed.",
+  "admin.wizard.guided_deaccession.has_it_been_approved": "Has it been approved?",
+  "admin.wizard.guided_deaccession.someone_other_than_you_approves_it":
+    "Someone other than you approves it on its page; or, if the board has already decided, record its decision here with the meeting's day and minute.",
+  "admin.wizard.guided_deaccession.how_will_it_leave": "How will it leave?",
+  "admin.wizard.guided_deaccession.transfer_return_sale_or_destruction_who":
+    "Transfer, return, sale or destruction, who receives it and the day it left. It is recorded once the deaccession is approved.",
+  "admin.wizard.guided_deaccession.is_it_finished": "Is it finished?",
+  "admin.wizard.guided_deaccession.completing_it_says_the_items_have":
+    "Completing it says the items have gone. Only when it is approved, the disposal is recorded and the donor told (or needn't be); published records must be withdrawn first.",
+  "admin.wizard.guided_deaccession.what_is_the_deaccession_number":
+    "What is the deaccession number?",
+  "admin.wizard.guided_deaccession.your_own_reference_like_2026_d":
+    "Your own reference, like 2026-D-1; no two deaccessions share one.",
+  "admin.wizard.guided_deaccession.the_deed_s_restrictions_were_read":
+    "the deed's restrictions were read",
+  "admin.wizard.guided_deaccession.the_board_decided_on_decided_on":
+    "The board decided on {decidedOn} ({minute}){what}",
+  "admin.wizard.guided_deaccession.someone_else_approves_it_on_its":
+    "Someone else approves it on its page",
+  "admin.wizard.guided_deaccession.to_recipient": "to {recipient}",
+  "admin.wizard.guided_deaccession.on_disposed_on": "on {disposedOn}",
+  "admin.wizard.guided_deaccession.yes_complete_it_now": "Yes, complete it now",
+  "admin.wizard.guided_deaccession.not_yet": "Not yet",
+  "admin.wizard.guided_deaccession.a_deaccession": "A deaccession",
+  "admin.wizard.guided_deaccession.add": "Add",
+  "admin.wizard.guided_deaccession.yes_the_items_have_gone_complete":
+    "Yes, the items have gone: complete it",
+  "admin.wizard.guided_deaccession.deaccession_number": "Deaccession {number}",
+  "admin.wizard.guided_deaccession.a_proposed_deaccession_for_someone_else":
+    "a proposed deaccession, for someone else to approve on its page",
+  "admin.wizard.guided_deaccession.an_approved_deaccession": "an approved deaccession",
+  "admin.wizard.guided_deaccession.a_completed_deaccession": "a completed deaccession",
+  "admin.wizard.guided_deaccession.deaccession_number_2": "deaccession {number}",
+  "admin.wizard.guided_deaccession.a_proposed_deaccession": "a proposed deaccession",
+  "admin.wizard.guided_deaccession.save_the_deaccession": "Save the deaccession",
+  "admin.wizard.add_donation.a_gift_to_the_collection": "A gift to the collection",
+  "admin.wizard.add_donation.a_loan_for_study_it_goes": "A loan for study (it goes back)",
+  "admin.wizard.add_donation.not_decided_yet": "Not decided yet",
+  "admin.wizard.add_donation.who_brought_it": "Who brought it?",
+  "admin.wizard.add_donation.the_donor_is_a_person_or":
+    "The donor is a person or organization already in the catalog; add them with Add a person first if they aren't.",
+  "admin.wizard.add_donation.what_did_they_bring": "What did they bring?",
+  "admin.wizard.add_donation.a_line_for_each_thing_or":
+    "A line for each thing or group, such as 2 tin lanterns or a box of letters. Photos of a gift come a step later.",
+  "admin.wizard.add_donation.is_it_a_gift_a_loan":
+    "Is it a gift, a loan for study, or not decided?",
+  "admin.wizard.add_donation.a_gift_becomes_an_accession_a":
+    "A gift becomes an accession. A loan for study and an offer you haven't decided on start an intake with a receipt, so the owner has paper either way.",
+  "admin.wizard.add_donation.spectrum_5_1_object_entry_and":
+    "Spectrum 5.1 object entry and acquisition",
+  "admin.wizard.add_donation.any_photos_of_it": "Any photos of it?",
+  "admin.wizard.add_donation.take_them_on_this_phone_or":
+    "Take them on this phone or choose them. They are attached to the accession, where only staff see them, so what came is on record before it is catalogued.",
+  "admin.wizard.add_donation.when_did_it_arrive": "When did it arrive?",
+  "admin.wizard.add_donation.the_day_it_came_is_the":
+    "The day it came is the start of its history. For something to go back or still undecided, the day it must go back or be decided by is what the reminders use.",
+  "admin.wizard.add_donation.did_the_donor_ask_for_any": "Did the donor ask for any restrictions?",
+  "admin.wizard.add_donation.closed_for_a_time_no_photography":
+    "Closed for a time, no photography, family only: written down now it can be kept to later.",
+  "admin.wizard.add_donation.what_is_its_number": "What is its number?",
+  "admin.wizard.add_donation.your_own_number_like_2026_014":
+    "Your own number, like 2026.014 for an accession or 2026-E-3 for an intake; no two share one.",
+  "admin.wizard.add_donation.does_a_deed_of_gift_still": "Does a deed of gift still need signing?",
+  "admin.wizard.add_donation.a_gift_without_a_signed_deed":
+    "A gift without a signed deed holds its records back from the public until one is signed or you say none is needed.",
+  "admin.wizard.add_donation.a_loan_for_study": "A loan for study.",
+  "admin.wizard.add_donation.offered_not_yet_decided": "Offered; not yet decided.",
+  "admin.wizard.add_donation.asked_by_the_donor_restrictions": "Asked by the donor: {restrictions}",
+  "admin.wizard.add_donation.decide_by_by_on": "Decide by {byOn}.",
+  "admin.wizard.add_donation.goes_back": "goes back",
+  "admin.wizard.add_donation.decide": "decide",
+  "admin.wizard.add_donation.received_on_what_by_by_on": "{receivedOn}; {what} by {byOn}",
+  "admin.wizard.add_donation.none_needed": "None needed",
+  "admin.wizard.add_donation.to_be_signed": "To be signed",
+  "admin.wizard.add_donation.n_photos": "{n, plural, one {# photo} other {# photos}}",
+  "admin.wizard.add_donation.a_new_donation": "A new donation",
+  "admin.wizard.add_donation.choose": "Choose",
+  "admin.wizard.add_donation.yes_a_deed_is_to_be": "Yes, a deed is to be signed",
+  "admin.wizard.add_donation.no_deed_is_needed": "No deed is needed",
+  "admin.wizard.add_donation.accession_number": "Accession {number}",
+  "admin.wizard.add_donation.intake_number": "Intake {number}",
+  "admin.wizard.add_donation.accession_number_2": "accession {number}",
+  "admin.wizard.add_donation.an_accession_its_deed_of_gift":
+    "an accession. Its deed of gift is still to be signed",
+  "admin.wizard.add_donation.an_accession": "an accession",
+  "admin.wizard.add_donation.intake_number_2": "intake {number}",
+  "admin.wizard.add_donation.an_intake_with_a_receipt_to":
+    "an intake with a receipt to give the owner",
+  "admin.wizard.add_donation.log_the_donation": "Log the donation",
+  "admin.wizard.deed_of_gift.scan_a_qr_code_the_donor":
+    "Scan a QR code: the donor signs on their own phone",
+  "admin.wizard.deed_of_gift.email_the_donor_a_link": "Email the donor a link",
+  "admin.wizard.deed_of_gift.sign_here_on_this_tablet": "Sign here on this tablet",
+  "admin.wizard.deed_of_gift.print_it_sign_with_a_pen":
+    "Print it: sign with a pen, then scan it back",
+  "admin.wizard.deed_of_gift.which_accession_is_the_deed_for": "Which accession is the deed for?",
+  "admin.wizard.deed_of_gift.the_deed_is_made_from_an":
+    "The deed is made from an accession: the donor, the day it came and what came. If the gift isn't an accession yet, log the donation first.",
+  "admin.wizard.deed_of_gift.which_deed_of_gift_form": "Which deed of gift form?",
+  "admin.wizard.deed_of_gift.only_forms_your_organization_has_approved":
+    "Only forms your organization has approved are offered, so the donor sees wording that has been checked.",
+  "admin.wizard.deed_of_gift.does_the_deed_cover_the_right":
+    "Does the deed cover the right things?",
+  "admin.wizard.deed_of_gift.the_deed_lists_what_the_accession":
+    "The deed lists what the accession says arrived. If something is wrong or missing, change it here: it is saved on the accession.",
+  "admin.wizard.deed_of_gift.how_will_the_donor_sign": "How will the donor sign?",
+  "admin.wizard.deed_of_gift.a_qr_code_an_emailed_link":
+    "A QR code, an emailed link and the tablet all open the same one-time form that expires; a printed form is signed with a pen and scanned back.",
+  "admin.wizard.deed_of_gift.as_the_accession_lists_them": "As the accession lists them",
+  "admin.wizard.deed_of_gift.a_deed_of_gift": "A deed of gift",
+  "admin.wizard.deed_of_gift.deed_for_accession_label": "Deed for {accessionLabel}",
+  "admin.wizard.deed_of_gift.the_deed_for_accession_number": "the deed for accession {number}",
+  "admin.wizard.deed_of_gift.a_printed_form_waiting_for_its": "a printed form waiting for its scan",
+  "admin.wizard.deed_of_gift.a_link_emailed_to_the_donor": "a link, emailed to the donor",
+  "admin.wizard.deed_of_gift.a_one_time_link": "a one-time link",
+  "admin.wizard.deed_of_gift.send_the_deed": "Send the deed",
+  "admin.wizard.add_deed_form.which_form_do_you_want_to": "Which form do you want to start from?",
+  "admin.wizard.add_deed_form.a_starter_has_wording_the_attorney":
+    "A starter has wording the attorney approved; a copy of one of your own keeps what you already settled. Either way it starts as a draft.",
+  "admin.wizard.add_deed_form.who_keeps_the_copyright": "Who keeps the copyright?",
+  "admin.wizard.add_deed_form.the_donor_can_give_you_the":
+    "The donor can give you the copyright with the gift, or keep it and give you a license to copy, publish and share. The two starters have attorney-approved wording for each.",
+  "admin.wizard.add_deed_form.what_should_the_form_be_called": "What should the form be called?",
+  "admin.wizard.add_deed_form.staff_see_this_name_when_they":
+    "Staff see this name when they choose a form for a gift.",
+  "admin.wizard.add_deed_form.whose_name_goes_on_it": "Whose name goes on it?",
+  "admin.wizard.add_deed_form.the_form_says_who_the_donor":
+    "The form says who the donor is giving to. The name comes from your organization's settings, so change it there, not in the form.",
+  "admin.wizard.add_deed_form.can_the_donor_ask_for_restrictions":
+    "Can the donor ask for restrictions?",
+  "admin.wizard.add_deed_form.some_donors_want_papers_closed_for":
+    "Some donors want papers closed for a time. Leave the question out if your organization accepts only open gifts.",
+  "admin.wizard.add_deed_form.does_the_donor_say_what_happens":
+    "Does the donor say what happens to items you don't keep?",
+  "admin.wizard.add_deed_form.return_them_offer_them_elsewhere_or":
+    "Return them, offer them elsewhere, or dispose of them. It saves a conversation later.",
+  "admin.wizard.add_deed_form.does_it_look_right": "Does it look right?",
+  "admin.wizard.add_deed_form.this_is_the_form_as_it":
+    "This is the form as it will be saved, on a donor's phone and as the printed page. It is saved as a draft, and the person allowed to approve deed wording approves it on its page.",
+  "admin.wizard.add_deed_form.the_donor_gives_us_the_copyright":
+    "The donor gives us the copyright with the gift",
+  "admin.wizard.add_deed_form.the_donor_keeps_it_and_gives":
+    "The donor keeps it and gives us a license",
+  "admin.wizard.add_deed_form.yes_include_it": "Yes, include it",
+  "admin.wizard.add_deed_form.no_leave_it_out": "No, leave it out",
+  "admin.wizard.add_deed_form.your_copy_title": "Your copy: {title}",
+  "admin.wizard.add_deed_form.a_new_deed_form": "A new deed form",
+  "admin.wizard.add_deed_form.left_out": "Left out",
+  "admin.wizard.add_deed_form.included": "Included",
+  "admin.wizard.add_deed_form.saved_as_a_draft_approved_by":
+    "Saved as a draft; approved by the person who approves deed wording",
+  "admin.wizard.add_deed_form.a_draft_copy_your_changes_weren":
+    "a draft copy. Your changes weren't saved ({problem}): make them on its page",
+  "admin.wizard.add_deed_form.a_draft_deed_of_gift_form":
+    "a draft deed of gift form, waiting for approval",
+  "admin.wizard.add_deed_form.save_the_form_for_approval": "Save the form for approval",
+  "admin.wizard.loan_cover.insurer_policy_number_to_ends_on":
+    "{insurer}, {policyNumber}, to {endsOn}",
+  "admin.wizard.loan_cover.policy_policy_number": "policy {policyNumber}",
+  "admin.wizard.loan_cover.the_lender": "The lender",
+  "admin.wizard.loan_cover.value_given_for_loan_in_loan": "Value given for loan in {loanNumber}",
+  "admin.wizard.loan_cover.a_policy_not_in_oculus_yet": "A policy not in Oculus yet",
+  "admin.wizard.add_borrow.who_is_lending_it": "Who is lending it?",
+  "admin.wizard.add_borrow.the_lender_is_a_person_or":
+    "The lender is a person or organization already in the catalog; add them with Add a person first if they aren't.",
+  "admin.wizard.add_borrow.why_is_it_being_borrowed": "Why is it being borrowed?",
+  "admin.wizard.add_borrow.an_exhibit_research_or_a_photograph":
+    "An exhibit, research or a photograph: it is on the loan agreement and the record's history.",
+  "admin.wizard.add_borrow.from_when_until_when": "From when until when?",
+  "admin.wizard.add_borrow.the_loan_is_overdue_when_the":
+    "The loan is overdue when the end date passes and an item hasn't gone back.",
+  "admin.wizard.add_borrow.which_items_are_coming_and_what":
+    "Which items are coming, and what are the lender's numbers?",
+  "admin.wizard.add_borrow.each_item_is_a_record_here":
+    "Each item is a record here with the lender's own number beside it, so it goes back to the right owner.",
+  "admin.wizard.add_borrow.if_it_is_here_already_what":
+    "If it is here already, what condition is it in?",
+  "admin.wizard.add_borrow.a_condition_check_at_arrival_is":
+    "A condition check at arrival is what the return is compared with. If it hasn't come yet, choose Not sure: Receive borrowed items asks when it does.",
+  "admin.wizard.add_borrow.who_insures_it_and_for_how": "Who insures it, and for how much?",
+  "admin.wizard.add_borrow.borrowed_things_are_usually_insured_by":
+    "Borrowed things are usually insured by the lender or by you. The value is never shown publicly.",
+  "admin.wizard.add_borrow.where_will_it_be_kept_and": "Where will it be kept and shown?",
+  "admin.wizard.add_borrow.the_lender_usually_asks_and_the":
+    "The lender usually asks, and the next person needs to know where it is.",
+  "admin.wizard.add_borrow.what_is_the_loan_s_number": "What is the loan's number?",
+  "admin.wizard.add_borrow.your_own_reference_like_2026_b":
+    "Your own reference, like 2026-B-007; no two loans in share one.",
+  "admin.wizard.add_borrow.kept_and_shown_kept_at": "Kept and shown: {keptAt}.",
+  "admin.wizard.add_borrow.insured_by_the_lender": "Insured by the lender.",
+  "admin.wizard.add_borrow.insured_by_us_while_it_is": "Insured by us while it is here{what}.",
+  "admin.wizard.add_borrow.begin_on_to_end_on": "{beginOn} to {endOn}",
+  "admin.wizard.add_borrow.find_checked_by_checked_by": "{find}, checked by {checkedBy}",
+  "admin.wizard.add_borrow.insured_by_the_lender_2": "Insured by the lender",
+  "admin.wizard.add_borrow.insured_by_us": "Insured by us",
+  "admin.wizard.add_borrow.a_new_loan_in": "A new loan in",
+  "admin.wizard.add_borrow.choose": "Choose",
+  "admin.wizard.add_borrow.lender_s_number_for_title": "Lender's number for {title}",
+  "admin.wizard.add_borrow.take_title_off_the_loan": "Take {title} off the loan",
+  "admin.wizard.add_borrow.add": "Add",
+  "admin.wizard.add_borrow.the_lender_insures_it": "The lender insures it",
+  "admin.wizard.add_borrow.we_insure_it_while_it_is": "We insure it while it is here",
+  "admin.wizard.add_borrow.loan_number": "Loan {number}",
+  "admin.wizard.add_borrow.loan_in_number": "loan in {number}",
+  "admin.wizard.add_borrow.a_loan_request_n_condition_checks":
+    "a loan request. {failed, plural, one {# condition check wasn't} other {# condition checks weren't}} saved: record {failed, plural, one {it} other {them}} on the item",
+  "admin.wizard.add_borrow.a_loan_request": "a loan request",
+  "admin.wizard.add_borrow.save_the_loan_request": "Save the loan request",
+  "admin.wizard.loan_move_rules.loan_loan_number_what": "Loan {loanNumber}{what}",
+  "admin.wizard.loan_move_rules.checked_checked_by_checked_by": "{checked}. Checked by {checkedBy}",
+  "admin.wizard.loan_move_rules.choose_at_least_one_item_to": "Choose at least one item to move.",
+  "admin.wizard.loan_move_rules.nothing_was_moved_problem": "Nothing was moved. {problem}",
+  "admin.wizard.loan_moves.spectrum_5_1_lending_objects": "Spectrum 5.1 lending objects",
+  "admin.wizard.loan_moves.which_loan_is_leaving": "Which loan is leaving?",
+  "admin.wizard.loan_moves.only_an_agreed_loan_can_leave":
+    "Only an agreed loan can leave: record the signed agreement on the loan's page first.",
+  "admin.wizard.loan_moves.which_items_are_going_now": "Which items are going now?",
+  "admin.wizard.loan_moves.a_loan_can_leave_in_more":
+    "A loan can leave in more than one trip. What stays behind is still owed to the borrower.",
+  "admin.wizard.loan_moves.what_condition_is_each_item_in":
+    "What condition is each item in as it leaves?",
+  "admin.wizard.loan_moves.this_is_what_its_return_is":
+    "This is what its return is compared with, and what you show if it comes back damaged.",
+  "admin.wizard.loan_moves.where_at_the_borrower_s_is": "Where at the borrower's is it going?",
+  "admin.wizard.loan_moves.the_move_log_then_says_where":
+    "The move log then says where every item is while it is away.",
+  "admin.wizard.loan_moves.what_day_does_it_leave": "What day does it leave?",
+  "admin.wizard.loan_moves.the_day_it_leaves_your_care":
+    "The day it leaves your care, inside the loan's dates.",
+  "admin.wizard.loan_moves.how_is_it_going": "How is it going?",
+  "admin.wizard.loan_moves.the_courier_the_crate_who_carried":
+    "The courier, the crate, who carried it: kept with the move.",
+  "admin.wizard.loan_moves.which_loan_has_arrived": "Which loan has arrived?",
+  "admin.wizard.loan_moves.only_an_agreed_loan_can_arrive":
+    "Only an agreed loan can arrive: record the signed agreement on the loan's page first.",
+  "admin.wizard.loan_moves.spectrum_5_1_borrowing_objects": "Spectrum 5.1 borrowing objects",
+  "admin.wizard.loan_moves.which_items_are_here": "Which items are here?",
+  "admin.wizard.loan_moves.check_each_against_the_lender_s":
+    "Check each against the lender's own number, shown in brackets. Untick any that haven't come.",
+  "admin.wizard.loan_moves.what_condition_is_each_item_in_2":
+    "What condition is each item in as it arrives?",
+  "admin.wizard.loan_moves.this_is_what_you_compare_with":
+    "This is what you compare with before it goes back. Tell the lender now about anything you find.",
+  "admin.wizard.loan_moves.where_are_you_putting_it": "Where are you putting it?",
+  "admin.wizard.loan_moves.the_room_shelf_or_case_it":
+    "The room, shelf or case it will be kept in, so anyone can find it.",
+  "admin.wizard.loan_moves.what_day_did_it_arrive": "What day did it arrive?",
+  "admin.wizard.loan_moves.the_day_it_came_into_your":
+    "The day it came into your care, inside the loan's dates.",
+  "admin.wizard.loan_moves.what_is_the_entry_number_and":
+    "What is the entry number, and how did it come?",
+  "admin.wizard.loan_moves.this_makes_an_intake_with_a":
+    "This makes an intake with a receipt for the lender, due back on the loan's end date. It takes Donor relations; choose Not sure to leave it out.",
+  "admin.wizard.loan_moves.spectrum_5_1_object_entry": "Spectrum 5.1 object entry",
+  "admin.wizard.loan_moves.anything_to_note_about_the_journey":
+    "Anything to note about the journey?",
+  "admin.wizard.loan_moves.which_loan_is_going_back": "Which loan is going back?",
+  "admin.wizard.loan_moves.your_items_coming_home_or_borrowed":
+    "Your items coming home, or borrowed items going back to their lender.",
+  "admin.wizard.loan_moves.which_items_are_going_back_now": "Which items are going back now?",
+  "admin.wizard.loan_moves.untick_any_that_aren_t_here":
+    "Untick any that aren't here yet: the loan stays open, and overdue once its end date passes, until each one is back.",
+  "admin.wizard.loan_moves.what_condition_is_each_item_in_3": "What condition is each item in now?",
+  "admin.wizard.loan_moves.compare_it_with_what_was_found":
+    "Compare it with what was found before, shown beside each one. Do this before anyone signs for it.",
+  "admin.wizard.loan_moves.where_is_it_going": "Where is it going?",
+  "admin.wizard.loan_moves.the_shelf_or_room_it_goes":
+    "The shelf or room it goes back to, or the lender's address for something borrowed.",
+  "admin.wizard.loan_moves.what_day_did_it_go_back": "What day did it go back?",
+  "admin.wizard.loan_moves.the_day_it_came_home_or":
+    "The day it came home, or the day it left you for its lender.",
+  "admin.wizard.loan_moves.how_did_it_travel": "How did it travel?",
+  "admin.wizard.loan_moves.sent_out": "sent out",
+  "admin.wizard.loan_moves.gone_back": "gone back",
+  "admin.wizard.loan_moves.a_loan": "A loan",
+  "admin.wizard.loan_moves.loan_loan_number": "Loan {loanNumber}",
+  "admin.wizard.loan_moves.loan_loan_number_2": "loan {loanNumber}",
+  "admin.wizard.loan_moves.done_n_items": "{done}: {n, plural, one {# item} other {# items}}",
+  "admin.wizard.add_team_member.catalog_describe_items_and_people":
+    "Catalog: describe items and people",
+  "admin.wizard.add_team_member.scan_attach_photographs_and_scans":
+    "Scan: attach photographs and scans",
+  "admin.wizard.add_team_member.review_check_others_work_and_publish":
+    "Review: check others' work and publish it",
+  "admin.wizard.add_team_member.work_with_donors_gifts_deeds_and":
+    "Work with donors: gifts, deeds and thank-yous",
+  "admin.wizard.add_team_member.manage_the_site_its_settings_and":
+    "Manage the site: its settings and its people",
+  "admin.wizard.add_team_member.only_look_see_records_change_nothing":
+    "Only look: see records, change nothing",
+  "admin.wizard.add_team_member.who_is_joining_the_team": "Who is joining the team?",
+  "admin.wizard.add_team_member.an_invitation_goes_only_to_the":
+    "An invitation goes only to the address you type; its link is never shown here.",
+  "admin.wizard.add_team_member.what_will_they_do": "What will they do?",
+  "admin.wizard.add_team_member.each_job_is_a_role_and":
+    "Each job is a role, and the role decides what they can see and change.",
+  "admin.wizard.add_team_member.on_which_site": "On which site?",
+  "admin.wizard.add_team_member.a_role_works_on_one_site":
+    "A role works on one site, or on every site.",
+  "admin.wizard.add_team_member.the_whole_catalog_or_one_part":
+    "The whole catalog, or one part of it?",
+  "admin.wizard.add_team_member.a_role_can_be_limited_to":
+    "A role can be limited to one fonds, series or collection and everything filed in it. Skip this to give the whole catalog.",
+  "admin.wizard.add_team_member.invite_email": "Invite {email}",
+  "admin.wizard.add_team_member.only_scope_label": "Only {scopeLabel}",
+  "admin.wizard.add_team_member.the_whole_catalog": "The whole catalog",
+  "admin.wizard.add_team_member.every_site": "Every site",
+  "admin.wizard.add_team_member.a_site_you_manage": "A site you manage",
+  "admin.wizard.add_team_member.the_part_you_chose": "the part you chose",
+  "admin.wizard.add_team_member.limited_to_scope_label": "(limited to {scopeLabel})",
+  "admin.wizard.add_team_member.the_invitation_to_email_they_get":
+    "the invitation to {email}. They get the {role} role{what} when they join",
+  "admin.wizard.add_team_member.the_person": "the person",
+  "admin.wizard.add_team_member.user_label_as_role": "{userLabel} as {role}",
+  "admin.wizard.add_team_member.adding_someone_to_the_team": "Adding someone to the team",
+  "admin.wizard.add_team_member.a_new_team_member": "A new team member",
+  "admin.wizard.add_team_member.someone_new_invite_them_by_email":
+    "Someone new: invite them by email",
+  "admin.wizard.add_team_member.someone_already_in_the_organization":
+    "Someone already in the organization",
+  "admin.wizard.add_team_member.one_part_a_fonds_series_or":
+    "One part: a fonds, series or collection",
+  "admin.wizard.add_team_member.choose": "Choose",
+  "admin.wizard.add_team_member.send_the_invitation_or_give_the":
+    "Send the invitation or give the role",
   "admin.settings.profiles.tab": "Collection profiles",
   "admin.settings.profiles.title": "Collection profiles",
   "admin.settings.profiles.intro":
@@ -6171,6 +10237,46 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.profiles.unreadable": "The profiles could not be read: {problem}",
   "admin.settings.profiles.done":
     "Added {templates, plural, one {# template} other {# templates}} and {types, plural, one {# record type} other {# record types}}. {kept, plural, =0 {Nothing you already had was changed.} one {# you already had was left as it is.} other {# you already had were left as they are.}}",
+  "admin.settings.template_form.short_text": "Short text",
+  "admin.settings.template_form.long_text": "Long text",
+  "admin.settings.template_form.date_edtf": "Date (EDTF)",
+  "admin.settings.template_form.pick_list": "Pick list",
+  "admin.settings.template_form.subject_or_term": "Subject or term",
+  "admin.settings.template_form.id_number": "ID number",
+  "admin.settings.template_form.web_link": "Web link",
+  "admin.settings.template_form.rights_statement": "Rights statement",
+  "admin.settings.template_form.place": "Place",
+  "admin.settings.template_form.link_to_another_record": "Link to another record",
+  "admin.settings.template_form.group_of_fields_filled_in_together":
+    "Group of fields (filled in together)",
+  "admin.settings.template_form.number": "Number",
+  "admin.settings.template_form.measurement": "Measurement",
+  "admin.settings.template_form.money_staff_only": "Money (staff only)",
+  "admin.settings.template_form.yes_or_no": "Yes or no",
+  "admin.settings.template_form.length_of_time": "Length of time",
+  "admin.settings.template_form.map_coordinates": "Map coordinates",
+  "admin.settings.template_form.email_address_staff_only": "Email address (staff only)",
+  "admin.settings.template_form.phone_number_staff_only": "Phone number (staff only)",
+  "admin.settings.template_form.screen_index": "Screen {index}",
+  "admin.settings.template_form.field_index": "Field {index}",
+  "admin.settings.bags.value_kb": "{value} KB",
+  "admin.settings.bags.to_fixed_mb": "{toFixed} MB",
+  "admin.settings.bags.to_fixed_gb": "{toFixed} GB",
+  "admin.settings.identifier_type_form.records_may_share_a_number": "Records may share a number",
+  "admin.settings.identifier_type_form.no_two_records_at_once": "No two records at once",
+  "admin.settings.identifier_type_form.never_reused_even_after_a_number":
+    "Never reused, even after a number is retired",
+  "admin.settings.identifier_type_form.typed_in_by_staff": "Typed in by staff",
+  "admin.settings.identifier_type_form.year_then_a_number_that_restarts":
+    "Year, then a number that restarts each year (2026.015)",
+  "admin.settings.identifier_type_form.a_fixed_start_then_a_running":
+    "A fixed start, then a running number (DHS-0001)",
+  "admin.settings.identifier_type_form.year_separator_repeat": "Year{separator}{repeat}",
+  "admin.settings.identifier_type_form.typed_in": "Typed in",
+  "admin.settings.download_parts.stopped_at_part_part_code": "Stopped at part {part}: {code}",
+  "admin.settings.preservation.value_kb": "{value} KB",
+  "admin.settings.preservation.to_fixed_mb": "{toFixed} MB",
+  "admin.settings.preservation.to_fixed_gb": "{toFixed} GB",
   // The Deleted list (S-556b, D-586).
   "deleted.nav": "Deleted records",
   "deleted.title": "Deleted records",
@@ -7845,4 +11951,22 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.kind.problems_open":
     "Oculus found {count, plural, one {# problem} other {# problems}} in itself",
   "notifications.kind.setup_unfinished": "Your system setup isn't finished yet: check my setup",
+  "admin.root.api.something_went_wrong_try_again": "Something went wrong. Try again.",
+  "admin.root.api.oculus_couldn_t_be_reached_check":
+    "Oculus couldn't be reached. Check the connection and try again.",
+  "admin.root.api.too_many_tries_from_here_in":
+    "Too many tries from here in a short time. Wait a minute and try again.",
+  "admin.root.api.too_many_tries_wait_seconds_and": "Too many tries. Wait {seconds} and try again.",
+  "admin.root.api.too_many_tries_wait_a_little": "Too many tries. Wait a little and try again.",
+  "admin.root.api.oculus_is_busy_just_now_try": "Oculus is busy just now. Try again in a moment.",
+  "admin.root.api.your_sign_in_has_ended_sign": "Your sign-in has ended. Sign in again.",
+  "admin.root.api.for_safety_this_needs_a_fresh":
+    "For safety, this needs a fresh sign-in. Sign out, sign in again, then try again straight away.",
+  "admin.root.api.enter_your_password_again_in_the":
+    "Enter your password again in the box above, then choose Save again.",
+  "admin.root.api.this_page_is_out_of_date": "This page is out of date. Reload it and try again.",
+  "admin.root.api.seconds_seconds": "{seconds} seconds",
+  "admin.root.api.about_n_minutes":
+    "{minutes, plural, one {about a minute} other {about # minutes}}",
+  "admin.nagpra.nagpra_requests.43_cfr_rule": "43 CFR {rule}",
 });

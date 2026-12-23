@@ -18,7 +18,7 @@ import { Button, Field, Note, TextLink } from "../components/ui";
 import type { PendingState, SignInNotice } from "../types";
 import { t } from "../i18n";
 
-export const WRONG_PASSWORD = t("auth.signin.wrong_password");
+export const WRONG_PASSWORD = () => t("auth.signin.wrong_password");
 
 export function SignIn() {
   const navigate = useNavigate();

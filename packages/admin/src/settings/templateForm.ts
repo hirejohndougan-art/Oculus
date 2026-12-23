@@ -16,27 +16,66 @@
  * confirmations); nothing here decides what is allowed.
  */
 import { FIELD_KINDS, RECORD_KINDS, STAFF_ONLY_KINDS, type FieldKind } from "../records/model";
+import { t } from "../i18n";
 
 export const KIND_NAMES: Readonly<Record<FieldKind, string>> = {
-  text: "Short text",
-  long_text: "Long text",
-  date: "Date (EDTF)",
-  list: "Pick list",
-  controlled_term: "Subject or term",
-  identifier: "ID number",
-  link: "Web link",
-  rights: "Rights statement",
-  place: "Place",
-  record_link: "Link to another record",
-  group: "Group of fields (filled in together)",
-  number: "Number",
-  measurement: "Measurement",
-  money: "Money (staff only)",
-  yes_no: "Yes or no",
-  duration: "Length of time",
-  coordinates: "Map coordinates",
-  email: "Email address (staff only)",
-  phone: "Phone number (staff only)",
+  get text() {
+    return t("admin.settings.template_form.short_text");
+  },
+  get long_text() {
+    return t("admin.settings.template_form.long_text");
+  },
+  get date() {
+    return t("admin.settings.template_form.date_edtf");
+  },
+  get list() {
+    return t("admin.settings.template_form.pick_list");
+  },
+  get controlled_term() {
+    return t("admin.settings.template_form.subject_or_term");
+  },
+  get identifier() {
+    return t("admin.settings.template_form.id_number");
+  },
+  get link() {
+    return t("admin.settings.template_form.web_link");
+  },
+  get rights() {
+    return t("admin.settings.template_form.rights_statement");
+  },
+  get place() {
+    return t("admin.settings.template_form.place");
+  },
+  get record_link() {
+    return t("admin.settings.template_form.link_to_another_record");
+  },
+  get group() {
+    return t("admin.settings.template_form.group_of_fields_filled_in_together");
+  },
+  get number() {
+    return t("admin.settings.template_form.number");
+  },
+  get measurement() {
+    return t("admin.settings.template_form.measurement");
+  },
+  get money() {
+    return t("admin.settings.template_form.money_staff_only");
+  },
+  get yes_no() {
+    return t("admin.settings.template_form.yes_or_no");
+  },
+  get duration() {
+    return t("admin.settings.template_form.length_of_time");
+  },
+  get coordinates() {
+    return t("admin.settings.template_form.map_coordinates");
+  },
+  get email() {
+    return t("admin.settings.template_form.email_address_staff_only");
+  },
+  get phone() {
+    return t("admin.settings.template_form.phone_number_staff_only");
+  },
 };
 
 /** The kinds a group's part may be (T-155d). */
@@ -520,13 +559,17 @@ export function issueLine(
   if (first === "screens" && typeof index === "number") {
     const sc = screens[index];
     const label = sc === undefined ? "" : sc.label.trim();
-    const name = label === "" ? `Screen ${String(index + 1)}` : label;
+    const name =
+      label === "" ? t("admin.settings.template_form.screen_index", { index: index + 1 }) : label;
     return `${name}: ${issue.message}`;
   }
   if (first === "fields" && typeof index === "number") {
     const field = fields[index];
-    const name = field === undefined ? `Field ${String(index + 1)}` : field.label || field.key;
-    return `${name || `Field ${String(index + 1)}`}: ${issue.message}`;
+    const name =
+      field === undefined
+        ? t("admin.settings.template_form.field_index", { index: index + 1 })
+        : field.label || field.key;
+    return `${name || t("admin.settings.template_form.field_index", { index: index + 1 })}: ${issue.message}`;
   }
   return issue.message;
 }

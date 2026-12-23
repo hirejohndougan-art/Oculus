@@ -20,6 +20,7 @@ import { Problems, type SettingsContext } from "./Settings";
 import { ConnectionsList } from "../assistant/Connections";
 import styles from "./Settings.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 type Model = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
 type Confirm = "every_change" | "risky_only";
@@ -65,23 +66,86 @@ const KEY = ["claude-settings"] as const;
 const LEVELS_KEY = ["claude-levels"] as const;
 const ACTIONS_KEY = ["claude-actions"] as const;
 
+/** The address a person gives Claude for the connector. */
+const CONNECTOR_ADDRESS = (): string => `${window.location.origin}/api/mcp`;
+
 const MODELS = [
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5 (most capable)" },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (faster)" },
-  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (fastest)" },
+  {
+    id: "claude-opus-5-5",
+    get label() {
+      return t("admin.settings.claude_settings.claude_opus_5_5_most_capable");
+    },
+  },
+  {
+    id: "claude-sonnet-5-5",
+    get label() {
+      return t("admin.settings.claude_settings.claude_sonnet_5_5_faster");
+    },
+  },
+  {
+    id: "claude-haiku-5-5",
+    get label() {
+      return t("admin.settings.claude_settings.claude_haiku_5_5_fastest");
+    },
+  },
 ];
 const CONFIRMS = [
-  { id: "every_change", label: "Before every change (safest)" },
-  { id: "risky_only", label: "Only before risky changes" },
+  {
+    id: "every_change",
+    get label() {
+      return t("admin.settings.claude_settings.before_every_change_safest");
+    },
+  },
+  {
+    id: "risky_only",
+    get label() {
+      return t("admin.settings.claude_settings.only_before_risky_changes");
+    },
+  },
 ];
 export const ABILITIES: readonly { id: string; label: string }[] = [
-  { id: "catalog", label: "Make and change records" },
-  { id: "files", label: "Upload and attach files" },
-  { id: "publish", label: "Publish and withdraw" },
-  { id: "delete", label: "Delete records" },
-  { id: "donors", label: "Donors, accessions and deeds" },
-  { id: "site_setup", label: "Site settings, design and public pages" },
-  { id: "people", label: "People's roles on the site" },
+  {
+    id: "catalog",
+    get label() {
+      return t("admin.settings.claude_settings.make_and_change_records");
+    },
+  },
+  {
+    id: "files",
+    get label() {
+      return t("admin.settings.claude_settings.upload_and_attach_files");
+    },
+  },
+  {
+    id: "publish",
+    get label() {
+      return t("admin.settings.claude_settings.publish_and_withdraw");
+    },
+  },
+  {
+    id: "delete",
+    get label() {
+      return t("admin.settings.claude_settings.delete_records");
+    },
+  },
+  {
+    id: "donors",
+    get label() {
+      return t("admin.settings.claude_settings.donors_accessions_and_deeds");
+    },
+  },
+  {
+    id: "site_setup",
+    get label() {
+      return t("admin.settings.claude_settings.site_settings_design_and_public_pages");
+    },
+  },
+  {
+    id: "people",
+    get label() {
+      return t("admin.settings.claude_settings.people_s_roles_on_the_site");
+    },
+  },
 ];
 
 function Check(props: {
@@ -150,7 +214,9 @@ function SwitchForm(props: { readonly stored: StoredClaude }) {
       void queries.invalidateQueries({ queryKey: ["claude-me"] });
     },
   });
-  const reauth = useReauthenticated("To change the Claude settings");
+  const reauth = useReauthenticated(
+    t("admin.settings.claude_settings.to_change_the_claude_settings"),
+  );
   function submit(event: SubmitEvent) {
     event.preventDefault();
     void reauth
@@ -209,11 +275,16 @@ function SwitchForm(props: { readonly stored: StoredClaude }) {
             value={apiKey}
             onChange={setApiKey}
             maxLength={500}
-            errors={needsKey ? ["Add an API key before turning Claude on."] : []}
+            errors={
+              needsKey ? [t("admin.settings.claude_settings.add_an_api_key_before_turning")] : []
+            }
             help={
               stored.key === null
                 ? t("admin.settings.claude_settings.from_console_anthropic_com_it")
-                : `A key ending in ${stored.key.hint} is stored (since ${new Date(stored.key.setAt).toLocaleDateString()}). Leave this empty to keep it.`
+                : t("admin.settings.claude_settings.a_key_ending_in_hint_is", {
+                    hint: stored.key.hint,
+                    toLocaleDateString: new Date(stored.key.setAt).toLocaleDateString(),
+                  })
             }
           />
         </div>
@@ -237,10 +308,9 @@ function SwitchForm(props: { readonly stored: StoredClaude }) {
         />
         {connector ? (
           <Note tone="blue">
-            In Claude, open Settings › Connectors › Add custom connector and enter{" "}
-            <strong>{`${window.location.origin}/api/mcp`}</strong>. Leave the advanced settings
-            empty. What Claude reads to help someone is sent to Anthropic under that person&apos;s
-            own Claude account.
+            {tx("admin.settings.claude_settings.in_claude_open_settings_connectors_add", {
+              name: <strong>{CONNECTOR_ADDRESS()}</strong>,
+            })}
           </Note>
         ) : null}
         {needsKey ? null : <Problems error={save.error} />}
@@ -328,7 +398,11 @@ function PersonRow(props: { readonly person: PersonLevel }) {
       void queries.invalidateQueries({ queryKey: LEVELS_KEY });
     },
   });
-  const reauth = useReauthenticated(`To change ${person.displayName}'s Claude level`);
+  const reauth = useReauthenticated(
+    t("admin.settings.claude_settings.to_change_display_name_s_claude", {
+      displayName: person.displayName,
+    }),
+  );
   const toggle = (list: readonly string[], id: string, on: boolean) =>
     on ? [...list.filter((x) => x !== id), id] : list.filter((x) => x !== id);
   return (
@@ -341,12 +415,14 @@ function PersonRow(props: { readonly person: PersonLevel }) {
         </span>
       </div>
       <Choice
-        label={`Claude level for ${person.displayName}`}
+        label={t("admin.settings.claude_settings.claude_level_for_display_name", {
+          displayName: person.displayName,
+        })}
         value={reach}
         options={[
-          { id: "none", label: "No Claude" },
-          { id: "sites", label: "Chosen sites" },
-          { id: "system", label: "Whole system" },
+          { id: "none", label: t("admin.settings.claude_settings.no_claude") },
+          { id: "sites", label: t("admin.settings.claude_settings.chosen_sites") },
+          { id: "system", label: t("admin.settings.claude_settings.whole_system") },
         ]}
         onChange={(v) => {
           setReach(v as Level["reach"]);
@@ -401,7 +477,9 @@ function PersonRow(props: { readonly person: PersonLevel }) {
               .catch(() => undefined);
           }}
         >
-          {`Save level for ${person.displayName}`}
+          {t("admin.settings.claude_settings.save_level_for_display_name", {
+            displayName: person.displayName,
+          })}
         </Button>
       </div>
       {reauth.form}
@@ -411,10 +489,18 @@ function PersonRow(props: { readonly person: PersonLevel }) {
 
 const OUTCOMES: Readonly<Record<string, string>> = {
   ok: "done",
-  cancelled: "cancelled by the person",
-  not_permitted: "refused: not allowed",
-  unknown_tool: "refused: no such tool",
-  not_uploaded: "upload failed",
+  get cancelled() {
+    return t("admin.settings.claude_settings.cancelled_by_the_person");
+  },
+  get not_permitted() {
+    return t("admin.settings.claude_settings.refused_not_allowed");
+  },
+  get unknown_tool() {
+    return t("admin.settings.claude_settings.refused_no_such_tool");
+  },
+  get not_uploaded() {
+    return t("admin.settings.claude_settings.upload_failed");
+  },
 };
 
 function Activity() {

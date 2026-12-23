@@ -34,7 +34,7 @@ export function passLink(url: unknown): string | undefined {
 /** What the problem means here. */
 function openProblem(error: unknown): string {
   if (error instanceof ApiError && error.code === "no_public_host") {
-    return "This site has no public address yet, so it can't be opened. A system manager gives it one under System settings › Sites.";
+    return t("admin.sitedesign.open_site.this_site_has_no_public_address");
   }
   return problemText(error);
 }
@@ -60,11 +60,11 @@ export function OpenSiteButton(props: { readonly siteId: string; readonly path?:
         const link = passLink(reply.url);
         if (link === undefined) {
           tab?.close();
-          setProblem("Something went wrong. Try again.");
+          setProblem(t("admin.sitedesign.open_site.something_went_wrong_try_again"));
           return;
         }
         if (tab === null) {
-          setProblem("Your browser didn't open a new tab. Allow pop-ups for Oculus and try again.");
+          setProblem(t("admin.sitedesign.open_site.your_browser_didn_t_open_a"));
           return;
         }
         tab.location.href = link;

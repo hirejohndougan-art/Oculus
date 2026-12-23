@@ -37,6 +37,7 @@
  * come back here as a photo's do, and their technical details as `media`.
  */
 import type { MediaDetails } from "./mediaDetails";
+import { t } from "../i18n";
 
 /** How much of a file is read: metadata sits at the start of JPEG and PNG files. */
 export const READ_BYTES = 1024 * 1024;
@@ -333,7 +334,10 @@ function readJpeg(bytes: Uint8Array, sources: Sources): void {
     if (marker === 0xe1) {
       if (startsWith(data, "Exif\u0000\u0000")) readTiff(data.subarray(6), sources);
       else if (startsWith(data, XMP_ID)) readXmp(utf8(data.subarray(XMP_ID.length)), sources.xmp);
-    } else if (marker === 0xed && startsWith(data, "Photoshop 3.0\u0000")) {
+    } else if (
+      marker === 0xed &&
+      startsWith(data, t("admin.records.photo_metadata.photoshop_3_0"))
+    ) {
       readPhotoshop(data.subarray(14), sources.iptc);
     }
     i = to;
@@ -456,19 +460,33 @@ export function hasDetails(d: PhotoDetails): boolean {
 /** One line for the plan: what the file says about itself. */
 export function detailsText(d: PhotoDetails): string {
   const parts: string[] = [];
-  if (d.title !== undefined) parts.push(`title “${d.title}”`);
-  if (d.date !== undefined) parts.push(`date ${d.date}`);
+  if (d.title !== undefined)
+    parts.push(t("admin.records.photo_metadata.title_title", { title: d.title }));
+  if (d.date !== undefined)
+    parts.push(t("admin.records.photo_metadata.date_date", { date: d.date }));
   if (d.description !== undefined) {
     const short = Array.from(d.description);
     parts.push(
-      `caption “${short.length > 80 ? `${short.slice(0, 80).join("")}…` : d.description}”`,
+      t("admin.records.photo_metadata.caption_what", {
+        what: short.length > 80 ? `${short.slice(0, 80).join("")}…` : d.description,
+      }),
     );
   }
   if (d.keywords.length > 0)
-    parts.push(`keywords ${d.keywords.slice(0, 6).join(", ")}${d.keywords.length > 6 ? "…" : ""}`);
-  if (d.creators.length > 0) parts.push(`creator ${d.creators.join(", ")}`);
+    parts.push(
+      t("admin.records.photo_metadata.keywords_keywords_what", {
+        keywords: d.keywords.slice(0, 6).join(", "),
+        what: d.keywords.length > 6 ? "…" : "",
+      }),
+    );
+  if (d.creators.length > 0)
+    parts.push(
+      t("admin.records.photo_metadata.creator_creators", { creators: d.creators.join(", ") }),
+    );
   if (d.media !== undefined) parts.push(technicalText(d.media));
-  return parts.length === 0 ? "" : `From the file: ${parts.join(" · ")}.`;
+  return parts.length === 0
+    ? ""
+    : t("admin.records.photo_metadata.from_the_file_parts", { parts: parts.join(" · ") });
 }
 
 /** "45 s", "12 min 34 s", "1 h 2 min 3 s" (T-141b). */
@@ -478,8 +496,8 @@ export function durationText(seconds: number): string {
   const m = Math.floor((whole % 3600) / 60);
   const s = whole % 60;
   const parts: string[] = [];
-  if (h > 0) parts.push(`${String(h)} h`);
-  if (m > 0) parts.push(`${String(m)} min`);
+  if (h > 0) parts.push(t("admin.records.photo_metadata.value_h", { value: h }));
+  if (m > 0) parts.push(t("admin.records.photo_metadata.value_min", { value: m }));
   if (s > 0 || parts.length === 0) parts.push(`${String(s)} s`);
   return parts.join(" ");
 }
@@ -496,16 +514,19 @@ export function technicalText(d: MediaDetails): string {
   if (d.bitRate !== undefined) {
     parts.push(
       d.bitRate >= 1_000_000
-        ? `${(d.bitRate / 1_000_000).toFixed(1)} Mbit/s`
-        : `${String(Math.round(d.bitRate / 1000))} kbit/s`,
+        ? t("admin.records.photo_metadata.to_fixed_mbit_s", {
+            toFixed: (d.bitRate / 1_000_000).toFixed(1),
+          })
+        : t("admin.records.photo_metadata.bit_rate_kbit_s", {
+            bitRate: Math.round(d.bitRate / 1000),
+          }),
     );
   }
   return `${d.container} ${d.kind}${parts.length === 0 ? "" : `: ${parts.join(", ")}`}`;
 }
 
 /** Said in the plan of a recording a browser can't play as it is (T-141b). */
-export const NEEDS_CONVERTING =
-  "A browser can't play this file as it is: convert it first (to MP4 with H.264 video and AAC sound, or to MP3 for sound only). It is still stored as it is.";
+export const NEEDS_CONVERTING = () => t("admin.records.photo_metadata.a_browser_can_t_play_this");
 
 // ---------------------------------------------------------------------------
 // Into a template's fields

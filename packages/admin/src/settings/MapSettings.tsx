@@ -128,7 +128,9 @@ function MapForm(props: {
     },
   });
   const conflict = save.error instanceof ApiError && save.error.status === 412;
-  const reauth = useReauthenticated("For changes to the map settings");
+  const reauth = useReauthenticated(
+    t("admin.settings.map_settings.for_changes_to_the_map_settings"),
+  );
   function submit(event: SubmitEvent) {
     event.preventDefault();
     void reauth
@@ -148,9 +150,9 @@ function MapForm(props: {
           label={t("admin.settings.map_settings.map_tiles")}
           value={choice}
           options={[
-            { id: "default", label: "OpenStreetMap (the default)" },
-            { id: "other", label: "Another provider" },
-            { id: "none", label: "No maps" },
+            { id: "default", label: t("admin.settings.map_settings.open_street_map_the_default") },
+            { id: "other", label: t("admin.settings.map_settings.another_provider") },
+            { id: "none", label: t("admin.settings.map_settings.no_maps") },
           ]}
           onChange={(value) => {
             setEdited(true);
@@ -159,9 +161,9 @@ function MapForm(props: {
         />
         {choice === "default" ? (
           <Note tone="blue">
-            OpenStreetMap&apos;s own tile servers, credited as “{OSM_TILES.attribution}”. Their
-            policy allows maps like these, viewed by people; they are run by volunteers and may
-            refuse heavy use. For a busy site, choose another provider.
+            {t("admin.settings.map_settings.open_street_map_s_own_tile", {
+              attribution: OSM_TILES.attribution,
+            })}
           </Note>
         ) : null}
         {choice === "other" ? (

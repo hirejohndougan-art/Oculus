@@ -50,33 +50,35 @@ const VIEWABLE = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"])
 
 /** What stands in for the links of a file the server won't send. */
 function withheldText(file: AccessionFileEntry): string {
-  if (file.scan === "infected") return "Quarantined: can't be downloaded";
-  if (file.scan === "failed") return "Download once a scan succeeds";
-  return "Download once the scan is done";
+  if (file.scan === "infected")
+    return t("admin.accessions.deed_scans.quarantined_can_t_be_downloaded");
+  if (file.scan === "failed") return t("admin.accessions.deed_scans.download_once_a_scan_succeeds");
+  return t("admin.accessions.deed_scans.download_once_the_scan_is_done");
 }
 
 function uploadFailure(error: unknown): string {
-  if (!(error instanceof ApiError)) return "It couldn't be uploaded. Try again.";
+  if (!(error instanceof ApiError))
+    return t("admin.accessions.deed_scans.it_couldn_t_be_uploaded_try");
   switch (error.code) {
     case "payload_too_large":
     case "file_too_large":
-      return "It is larger than this server takes.";
+      return t("admin.accessions.deed_scans.it_is_larger_than_this_server");
     case "too_large_to_scan":
-      return "It is larger than the virus scanner accepts.";
+      return t("admin.accessions.deed_scans.it_is_larger_than_the_virus");
     case "quota_exceeded":
-      return "Your organization has used all its space for files.";
+      return t("admin.accessions.deed_scans.your_organization_has_used_all_its");
     case "disk_full":
-      return "The server is running out of disk space. Ask whoever runs Oculus.";
+      return t("admin.accessions.deed_scans.the_server_is_running_out_of");
     case "empty_file":
-      return "The file is empty.";
+      return t("admin.accessions.deed_scans.the_file_is_empty");
     case "bad_file_name":
-      return "Its name can't be kept: rename it and try again.";
+      return t("admin.accessions.deed_scans.its_name_can_t_be_kept");
     case "too_many_files":
-      return "This accession already has as many files as it can keep.";
+      return t("admin.accessions.deed_scans.this_accession_already_has_as_many");
     case "not_permitted":
-      return "Your role doesn't include adding files to accessions.";
+      return t("admin.accessions.deed_scans.your_role_doesn_t_include_adding");
     case "files_unavailable":
-      return "This server isn't set up to keep files.";
+      return t("admin.accessions.deed_scans.this_server_isn_t_set_up");
     default:
       return problemText(error);
   }
@@ -124,7 +126,7 @@ function ScanTable(props: {
                         href={accessionFileUrl(props.accessionId, f.id, "content")}
                         download
                       >
-                        Download {f.name}
+                        {t("admin.accessions.deed_scans.download_name", { name: f.name })}
                       </a>
                       {VIEWABLE.has(f.mediaType) ? (
                         <a
@@ -133,7 +135,9 @@ function ScanTable(props: {
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          View {f.name} (opens in a new tab)
+                          {t("admin.accessions.deed_scans.view_name_opens_in_a_new", {
+                            name: f.name,
+                          })}
                         </a>
                       ) : null}
                     </>
@@ -148,7 +152,7 @@ function ScanTable(props: {
                         props.onRemove?.(f);
                       }}
                     >
-                      Remove {f.name}
+                      {t("admin.accessions.deed_scans.remove_name", { name: f.name })}
                     </Button>
                   )}
                 </div>
@@ -212,16 +216,21 @@ export function AccessionScans(props: { readonly accessionId: string }) {
     let added = 0;
     for (const file of selected) {
       if (max !== null && file.size > max) {
-        problems.push(`${file.name}: it is larger than this server takes (${sizeText(max)}).`);
+        problems.push(
+          t("admin.accessions.deed_scans.file_it_is_larger_than_this", {
+            file: file.name,
+            max: sizeText(max),
+          }),
+        );
         continue;
       }
       if (file.size === 0) {
-        problems.push(`${file.name}: the file is empty.`);
+        problems.push(t("admin.accessions.deed_scans.file_the_file_is_empty", { file: file.name }));
         continue;
       }
       const controller = new AbortController();
       cancel.current = controller;
-      setStatus(`Uploading ${file.name}…`);
+      setStatus(t("admin.accessions.deed_scans.uploading_file", { file: file.name }));
       try {
         // No If-Match and no site: the accession itself doesn't change, and
         // it belongs to the organization (D-130).
@@ -229,7 +238,7 @@ export function AccessionScans(props: { readonly accessionId: string }) {
         added++;
       } catch (error) {
         if (error instanceof ApiError && error.code === "cancelled") {
-          problems.push(`${file.name}: cancelled.`);
+          problems.push(t("admin.accessions.deed_scans.file_cancelled", { file: file.name }));
           break;
         }
         problems.push(`${file.name}: ${uploadFailure(error)}`);
@@ -238,9 +247,12 @@ export function AccessionScans(props: { readonly accessionId: string }) {
       }
     }
     await queries.invalidateQueries({ queryKey: accessionFilesKey(accessionId) });
-    setStatus(added > 0 ? `${String(added)} added.` : "");
+    setStatus(added > 0 ? t("admin.accessions.deed_scans.added_added", { added }) : "");
     if (problems.length > 0) {
-      setNotice({ tone: "amber", text: `Not added: ${problems.join(" ")}` });
+      setNotice({
+        tone: "amber",
+        text: t("admin.accessions.deed_scans.not_added_problem", { problem: problems.join(" ") }),
+      });
     }
     setBusy(false);
   }
@@ -250,16 +262,21 @@ export function AccessionScans(props: { readonly accessionId: string }) {
     try {
       await removeAccessionFile(accessionId, file.id);
       setStatus("");
-      setNotice({ tone: "green", text: `Removed ${file.name}.` });
+      setNotice({
+        tone: "green",
+        text: t("admin.accessions.deed_scans.removed_file", { file: file.name }),
+      });
       await queries.invalidateQueries({ queryKey: accessionFilesKey(accessionId) });
     } catch (error) {
       setNotice({
         tone: "amber",
-        text: `${file.name} wasn't removed. ${
-          error instanceof ApiError && error.status === 403
-            ? "Your role doesn't include removing files from accessions."
-            : problemText(error)
-        }`,
+        text: t("admin.accessions.deed_scans.file_wasn_t_removed_what", {
+          file: file.name,
+          what:
+            error instanceof ApiError && error.status === 403
+              ? t("admin.accessions.deed_scans.your_role_doesn_t_include_removing")
+              : problemText(error),
+        }),
       });
     } finally {
       setRemoveBusy(false);
@@ -309,8 +326,10 @@ export function AccessionScans(props: { readonly accessionId: string }) {
       </div>
       <ConfirmPanel
         isOpen={removing !== undefined}
-        title={`Remove ${removing?.name ?? "this file"}?`}
-        confirmLabel="Remove the file"
+        title={t("admin.accessions.deed_scans.remove_removing", {
+          removing: removing?.name ?? t("admin.accessions.deed_scans.this_file"),
+        })}
+        confirmLabel={t("admin.accessions.deed_scans.remove_the_file")}
         danger
         busy={removeBusy}
         onCancel={() => {
@@ -325,7 +344,11 @@ export function AccessionScans(props: { readonly accessionId: string }) {
       {list.isPending ? (
         <p role="status">{t("admin.accessions.deed_scans.loading_the_files")}</p>
       ) : list.isError ? (
-        <Note tone="amber">The files couldn&apos;t be loaded. {problemText(list.error)}</Note>
+        <Note tone="amber">
+          {t("admin.accessions.deed_scans.the_files_couldn_t_be_loaded", {
+            problem: problemText(list.error),
+          })}
+        </Note>
       ) : files.length === 0 ? (
         <p className={styles.empty}>{t("admin.accessions.deed_scans.no_files_yet")}</p>
       ) : (
@@ -336,7 +359,7 @@ export function AccessionScans(props: { readonly accessionId: string }) {
           <ScanTable
             accessionId={accessionId}
             files={files}
-            caption="Files on this accession"
+            caption={t("admin.accessions.deed_scans.files_on_this_accession")}
             busy={busy || removeBusy}
             onRemove={(f) => {
               setNotice(undefined);
@@ -383,7 +406,7 @@ export function DeedOfGiftPanel(props: { readonly recordId: string; readonly sit
               </>
             )}
             {typeof accession.signing?.signedOn === "string"
-              ? `Signed on ${dayText(accession.signing.signedOn)}. `
+              ? `${t("admin.accessions.deed_scans.signed_on_signed_on", { signedOn: dayText(accession.signing.signedOn) })} `
               : ""}
             <TextLink href={`/accessions/${accession.id}/deed`}>
               {t("admin.accessions.deed_scans.open_the_accession_s_deed")}
@@ -398,7 +421,7 @@ export function DeedOfGiftPanel(props: { readonly recordId: string; readonly sit
             <ScanTable
               accessionId={accession.id}
               files={accession.files}
-              caption="Files kept with the accession"
+              caption={t("admin.accessions.deed_scans.files_kept_with_the_accession")}
             />
           )}
         </>

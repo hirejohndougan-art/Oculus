@@ -10,6 +10,7 @@ import { TextInput } from "./controls";
 import { EMPTY_NAME_PARTS, composeName, type NameParts } from "./nameParts";
 import styles from "./Records.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 export function NameComposer(props: {
   readonly agentType: string;
@@ -114,9 +115,7 @@ export function NameComposer(props: {
         {name === "" ? (
           t("admin.records.name_composer.type_the_name_to_see")
         ) : (
-          <>
-            Reads: <strong>{name}</strong>
-          </>
+          <>{tx("admin.records.name_composer.reads_name", { name: <strong>{name}</strong> })}</>
         )}
       </p>
       <div>

@@ -49,7 +49,7 @@ describe("the Login screen", () => {
     await userEvent.type(await screen.findByLabelText(/^Email/), "ada@example.org");
     await userEvent.type(screen.getByLabelText(/^Password/), "wrong invented");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(WRONG_PASSWORD);
+    expect((await screen.findByRole("alert")).textContent).toBe(WRONG_PASSWORD());
   });
 
   it("says how long to wait when throttled", async () => {
@@ -396,7 +396,7 @@ describe("the code screen", () => {
       expect(screen.getByRole("button", { name: "Continue" }).hasAttribute("disabled")).toBe(false);
     });
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(WRONG_CODE);
+    expect((await screen.findByRole("alert")).textContent).toBe(WRONG_CODE());
     await userEvent.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
     await userEvent.type(screen.getByLabelText(/^Recovery code/), "AAAA-BBBB");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -479,7 +479,7 @@ describe("the code screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await userEvent.click(await screen.findByRole("radio", { name: "Invented Library" }));
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(CODE_AGAIN);
+    expect((await screen.findByRole("alert")).textContent).toBe(CODE_AGAIN());
     const field = screen.getByLabelText(/^6-digit code/);
     await userEvent.type(field, "654321");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -618,7 +618,7 @@ describe("setting up two-step sign-in", () => {
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await userEvent.click(await screen.findByRole("radio", { name: "Invented Library" }));
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(CODE_AGAIN);
+    expect((await screen.findByRole("alert")).textContent).toBe(CODE_AGAIN());
     await userEvent.type(screen.getByLabelText(/^6-digit code from the app/), "654321");
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByRole("list", { name: "Recovery codes" })).toBeTruthy();

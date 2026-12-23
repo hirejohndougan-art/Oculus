@@ -19,9 +19,27 @@ export const LABEL_STOCKS: readonly {
   readonly label: string;
   readonly perSheet: number;
 }[] = [
-  { id: "avery-5160", label: 'Avery 5160: 30 a sheet, 1" x 2⅝"', perSheet: 30 },
-  { id: "avery-5163", label: 'Avery 5163: 10 a sheet, 2" x 4"', perSheet: 10 },
-  { id: "avery-5164", label: 'Avery 5164: 6 a sheet, 3⅓" x 4"', perSheet: 6 },
+  {
+    id: "avery-5160",
+    get label() {
+      return t("admin.storage.labels.avery_5160_30_a_sheet_1");
+    },
+    perSheet: 30,
+  },
+  {
+    id: "avery-5163",
+    get label() {
+      return t("admin.storage.labels.avery_5163_10_a_sheet_2");
+    },
+    perSheet: 10,
+  },
+  {
+    id: "avery-5164",
+    get label() {
+      return t("admin.storage.labels.avery_5164_6_a_sheet_3");
+    },
+    perSheet: 6,
+  },
 ];
 
 /** The most labels one sheet request takes (label-pdf.ts's MAX_LABELS). */
@@ -59,15 +77,15 @@ export function LabelPrinter(props: {
     setProblem(null);
     const first = Number(start.trim());
     if (!Number.isInteger(first) || first < 1 || first > perSheet) {
-      setProblem(`Start at a label from 1 to ${String(perSheet)}.`);
+      setProblem(t("admin.storage.labels.start_at_a_label_from_1", { perSheet }));
       return;
     }
     if (count === 0 && !fromSet) {
-      setProblem("Choose something to label first.");
+      setProblem(t("admin.storage.labels.choose_something_to_label_first"));
       return;
     }
     if (count > MAX_LABELS) {
-      setProblem(`At most ${String(MAX_LABELS)} labels at once. Choose fewer.`);
+      setProblem(t("admin.storage.labels.at_most_max_labels_labels_at", { MAX_LABELS }));
       return;
     }
     setBusy(true);
@@ -128,7 +146,7 @@ export function LabelPrinter(props: {
         value={start}
         onChange={setStart}
         maxLength={2}
-        help={`1 is the top left, counting across then down (1 to ${String(perSheet)}), so a part-used sheet can be finished.`}
+        help={t("admin.storage.labels.1_is_the_top_left_counting", { perSheet })}
       />
       {props.books === true && withRecords ? (
         <Choice
@@ -196,9 +214,7 @@ export function LabelPrinter(props: {
         >
           {fromSet
             ? t("labels.set_download")
-            : count === 1
-              ? t("admin.storage.labels.download_the_label_pdf")
-              : `Download ${String(count)} labels (PDF)`}
+            : t("admin.storage.labels.download_n_labels_pdf", { count })}
         </Button>
       </div>
       {problem === null ? null : (

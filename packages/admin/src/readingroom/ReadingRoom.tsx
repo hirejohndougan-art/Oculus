@@ -26,8 +26,8 @@ import { RecordPicker, type Picked } from "../records/RecordPicker";
 import styles from "../records/Records.module.css";
 import { RESEARCHERS } from "./ReadingRoomNav";
 
-export const NOT_PERMITTED =
-  "You may not see researchers here: it needs the researcher permission.";
+export const NOT_PERMITTED = () =>
+  t("admin.readingroom.reading_room.you_may_not_see_researchers_here");
 
 interface Researcher {
   readonly id: string;
@@ -72,7 +72,7 @@ const checkoutsKey = (query: string) => ["checkouts", query] as const;
 export function failure(error: unknown) {
   return (
     <Note tone="amber" alert>
-      {error instanceof ApiError && error.status === 403 ? NOT_PERMITTED : problemText(error)}
+      {error instanceof ApiError && error.status === 403 ? NOT_PERMITTED() : problemText(error)}
     </Note>
   );
 }
@@ -207,19 +207,23 @@ function ResearcherForm(props: {
           isRequired
         />
       ) : null}
-      {text("name", "Name")}
-      {text("email", "Email")}
-      {text("phone", "Phone")}
-      {text("affiliation", "Affiliation")}
-      {text("topic", "Topic of research")}
-      {text("rulesAgreedOn", "Reading room rules agreed on", "A day, such as 2026-12-08.")}
+      {text("name", t("admin.readingroom.reading_room.name"))}
+      {text("email", t("admin.readingroom.reading_room.email"))}
+      {text("phone", t("admin.readingroom.reading_room.phone"))}
+      {text("affiliation", t("admin.readingroom.reading_room.affiliation"))}
+      {text("topic", t("admin.readingroom.reading_room.topic_of_research"))}
+      {text(
+        "rulesAgreedOn",
+        t("admin.readingroom.reading_room.reading_room_rules_agreed_on"),
+        t("admin.readingroom.reading_room.a_day_such_as_2026_12"),
+      )}
       <Choice
         label={t("admin.readingroom.reading_room.rules_agreed_by")}
         value={draft.rulesAgreedBy}
         options={[
-          { id: "", label: "Not recorded" },
-          { id: "signed", label: "Signed" },
-          { id: "ticked", label: "Ticked on a form" },
+          { id: "", label: t("admin.readingroom.reading_room.not_recorded") },
+          { id: "signed", label: t("admin.readingroom.reading_room.signed") },
+          { id: "ticked", label: t("admin.readingroom.reading_room.ticked_on_a_form") },
         ]}
         onChange={(rulesAgreedBy) => {
           set({ rulesAgreedBy });
@@ -233,9 +237,9 @@ function ResearcherForm(props: {
             set({ idChecked: event.target.checked });
           }}
         />{" "}
-        Photo ID was checked (never write its number down here)
+        {t("admin.readingroom.reading_room.photo_id_was_checked_never_write")}
       </label>
-      {text("note", "Note", undefined, 2000)}
+      {text("note", t("admin.readingroom.reading_room.note"), undefined, 2000)}
       <div className={styles.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending || draft.name === ""}>
           {props.stored === undefined
@@ -512,7 +516,7 @@ function DeleteResearcher(props: { readonly onConfirm: () => void; readonly busy
       <ConfirmPanel
         isOpen={open}
         title={t("admin.readingroom.reading_room.delete_this_researcher_2")}
-        confirmLabel="Delete"
+        confirmLabel={t("admin.readingroom.reading_room.delete")}
         danger
         busy={props.busy}
         onConfirm={props.onConfirm}
@@ -527,10 +531,18 @@ function DeleteResearcher(props: { readonly onConfirm: () => void; readonly busy
 }
 
 const STATUS_LABELS: Readonly<Record<string, string>> = {
-  requested: "Requested",
-  out: "Out",
-  returned: "Returned",
-  cancelled: "Cancelled",
+  get requested() {
+    return t("admin.readingroom.reading_room.requested");
+  },
+  get out() {
+    return t("admin.readingroom.reading_room.out");
+  },
+  get returned() {
+    return t("admin.readingroom.reading_room.returned");
+  },
+  get cancelled() {
+    return t("admin.readingroom.reading_room.cancelled");
+  },
 };
 
 function CheckoutTable(props: {
@@ -572,7 +584,7 @@ function CheckoutTable(props: {
                 <Button
                   variant="secondary"
                   isDisabled={step.isPending}
-                  aria-label={`${label}: ${title ?? "this request"}`}
+                  aria-label={`${label}: ${title ?? t("admin.readingroom.reading_room.this_request")}`}
                   onPress={() => {
                     step.mutate({ id: c.id, verb });
                   }}
@@ -595,19 +607,33 @@ function CheckoutTable(props: {
                     ) : (
                       <TextLink href={href}>{title ?? c.recordId ?? ""}</TextLink>
                     )}
-                    <div className={styles.meta}>{`Asked ${dayText(c.requestedOn)}`}</div>
+                    <div className={styles.meta}>
+                      {t("admin.readingroom.reading_room.asked_requested_on", {
+                        requestedOn: dayText(c.requestedOn),
+                      })}
+                    </div>
                   </td>
                   <td>
                     {STATUS_LABELS[row.status] ?? row.status}
                     {row.outAt === null ? null : (
-                      <div className={styles.meta}>{`Out ${dayText(row.outAt.slice(0, 10))}`}</div>
+                      <div className={styles.meta}>
+                        {t("admin.readingroom.reading_room.out_out_at", {
+                          outAt: dayText(row.outAt.slice(0, 10)),
+                        })}
+                      </div>
                     )}
                   </td>
                   <td>
                     <div className={styles.actions}>
-                      {row.status === "requested" ? act("out", "Check out") : null}
-                      {row.status === "out" ? act("in", "Check in") : null}
-                      {row.status === "requested" ? act("cancel", "Cancel") : null}
+                      {row.status === "requested"
+                        ? act("out", t("admin.readingroom.reading_room.check_out"))
+                        : null}
+                      {row.status === "out"
+                        ? act("in", t("admin.readingroom.reading_room.check_in"))
+                        : null}
+                      {row.status === "requested"
+                        ? act("cancel", t("admin.readingroom.reading_room.cancel"))
+                        : null}
                     </div>
                   </td>
                 </tr>
@@ -639,10 +665,10 @@ export function Checkouts() {
         label={t("admin.readingroom.reading_room.show")}
         value={status}
         options={[
-          { id: "out", label: "Out now (closing-time list)" },
-          { id: "requested", label: "Requested, not yet out" },
-          { id: "returned", label: "Returned" },
-          { id: "", label: "Everything" },
+          { id: "out", label: t("admin.readingroom.reading_room.out_now_closing_time_list") },
+          { id: "requested", label: t("admin.readingroom.reading_room.requested_not_yet_out") },
+          { id: "returned", label: t("admin.readingroom.reading_room.returned") },
+          { id: "", label: t("admin.readingroom.reading_room.everything") },
         ]}
         onChange={setStatus}
       />

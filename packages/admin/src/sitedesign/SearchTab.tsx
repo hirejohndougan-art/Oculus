@@ -99,8 +99,18 @@ export interface SiteSearchView {
 }
 
 const INDEXING_CHOICES: readonly { id: SiteIndexing; label: string }[] = [
-  { id: "allow", label: "Let search engines list this site" },
-  { id: "ask_not", label: "Ask search engines not to list this site" },
+  {
+    id: "allow",
+    get label() {
+      return t("admin.sitedesign.search_tab.let_search_engines_list_this_site");
+    },
+  },
+  {
+    id: "ask_not",
+    get label() {
+      return t("admin.sitedesign.search_tab.ask_search_engines_not_to_list");
+    },
+  },
 ];
 
 export function siteSearchKey(siteId: string) {

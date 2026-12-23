@@ -31,6 +31,7 @@ import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
 import card from "./UpdatesCard.module.css";
 import { when } from "../people/types";
+import { tx } from "../tx";
 
 export interface DbUpdateProgress {
   readonly at: string;
@@ -114,20 +115,42 @@ export const DB_UPDATE_BUSY: ReadonlySet<string> = new Set([
 ]);
 
 const STEP_TEXT: Readonly<Record<string, string>> = {
-  building: "building the new version",
-  backing_up: "backing up the database",
-  migrating: "applying the database changes",
-  granting: "giving the site's database user its rights on the new tables",
-  placing: "copying the admin's files into the web folder",
-  switching: "switching to the new version",
+  get building() {
+    return t("admin.settings.updates_database.building_the_new_version");
+  },
+  get backing_up() {
+    return t("admin.settings.updates_database.backing_up_the_database");
+  },
+  get migrating() {
+    return t("admin.settings.updates_database.applying_the_database_changes");
+  },
+  get granting() {
+    return t("admin.settings.updates_database.giving_the_site_s_database_user");
+  },
+  get placing() {
+    return t("admin.settings.updates_database.copying_the_admin_s_files_into");
+  },
+  get switching() {
+    return t("admin.settings.updates_database.switching_to_the_new_version");
+  },
 };
 
 const BUSY_TEXT: Readonly<Record<string, string>> = {
-  waiting_for_password: "The update job is ready for the owner's password.",
-  building: "Building the new version…",
-  backing_up: "Backing up the database…",
-  migrating: "Applying the database changes…",
-  switching: "Switching to the new version…",
+  get waiting_for_password() {
+    return t("admin.settings.updates_database.the_update_job_is_ready_for");
+  },
+  get building() {
+    return t("admin.settings.updates_database.building_the_new_version_2");
+  },
+  get backing_up() {
+    return t("admin.settings.updates_database.backing_up_the_database_2");
+  },
+  get migrating() {
+    return t("admin.settings.updates_database.applying_the_database_changes_2");
+  },
+  get switching() {
+    return t("admin.settings.updates_database.switching_to_the_new_version_2");
+  },
 };
 
 /** The time now, again every `ms` (for elapsed times). */
@@ -150,18 +173,31 @@ export function duration(ms: number): string {
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const sec = total % 60;
-  if (h > 0) return `${String(h)} h ${String(m)} min`;
-  if (m > 0) return `${String(m)} min ${String(sec)} s`;
-  return `${String(sec)} s`;
+  if (h > 0)
+    return t("admin.settings.updates_database.value_h_value2_min", { value: h, value2: m });
+  if (m > 0) return t("admin.settings.updates_database.value_min_sec_s", { value: m, sec });
+  return t("admin.settings.updates_database.seconds", { sec });
 }
 
 const STEP_LABEL: Readonly<Record<string, string>> = {
-  building: "Getting the new version ready",
-  backing_up: "Backing up the database",
-  migrating: "Applying the database changes",
-  granting: "Giving the site's database user its rights",
-  placing: "Copying the admin's files into place",
-  switching: "Switching to the new version",
+  get building() {
+    return t("admin.settings.updates_database.getting_the_new_version_ready");
+  },
+  get backing_up() {
+    return t("admin.settings.updates_database.backing_up_the_database_3");
+  },
+  get migrating() {
+    return t("admin.settings.updates_database.applying_the_database_changes_3");
+  },
+  get granting() {
+    return t("admin.settings.updates_database.giving_the_site_s_database_user_2");
+  },
+  get placing() {
+    return t("admin.settings.updates_database.copying_the_admin_s_files_into_2");
+  },
+  get switching() {
+    return t("admin.settings.updates_database.switching_to_the_new_version_3");
+  },
 };
 
 /**
@@ -184,11 +220,16 @@ export function LiveProgress(props: {
   const target =
     props.version === null || props.version === undefined ? (
       <>
-        commit <code>{p.commit.slice(0, 8)}</code>
+        {tx("admin.settings.updates_database.commit_name", {
+          name: <code>{p.commit.slice(0, 8)}</code>,
+        })}
       </>
     ) : (
       <>
-        version {props.version} (commit <code>{p.commit.slice(0, 8)}</code>)
+        {tx("admin.settings.updates_database.version_version_commit_name", {
+          version: props.version,
+          name: <code>{p.commit.slice(0, 8)}</code>,
+        })}
       </>
     );
   if (p.state === "waiting_for_password") {
@@ -218,11 +259,16 @@ export function LiveProgress(props: {
       aria-live="polite"
     >
       <div className={card.progressHead}>
-        <h3 className={card.dialogTitle}>Installing {target}</h3>
+        <h3 className={card.dialogTitle}>
+          {tx("admin.settings.updates_database.installing_target", { target })}
+        </h3>
         <span className={card.when}>
           {started === null
             ? null
-            : `Started ${when(started)}, ${duration(now - Date.parse(started))} ago`}
+            : t("admin.settings.updates_database.started_started_now_ago", {
+                started: when(started),
+                now: duration(now - Date.parse(started)),
+              })}
         </span>
       </div>
       <div
@@ -270,9 +316,16 @@ export function LiveProgress(props: {
               <span className={card.stepName}>{STEP_LABEL[step] ?? step}</span>
               <span className={card.when}>
                 {done
-                  ? `Done${began !== null && ended !== null ? ` · ${duration(Date.parse(ended) - Date.parse(began))}` : ""}`
+                  ? t("admin.settings.updates_database.done_what", {
+                      what:
+                        began !== null && ended !== null
+                          ? ` · ${duration(Date.parse(ended) - Date.parse(began))}`
+                          : "",
+                    })
                   : now_
-                    ? `Working… ${began === null ? "" : duration(now - Date.parse(began))}`
+                    ? t("admin.settings.updates_database.working_what", {
+                        what: began === null ? "" : duration(now - Date.parse(began)),
+                      })
                     : t("admin.settings.updates_database.next")}
               </span>
             </li>
@@ -283,7 +336,9 @@ export function LiveProgress(props: {
         {p.stopped === true
           ? t("updates.stopped")
           : p.quiet === true
-            ? `No sign of life from the update job for ${duration(now - lastSign)}: it may have stopped. If nothing changes within a few minutes, look at ~/oculus-update.log on the server.`
+            ? t("admin.settings.updates_database.no_sign_of_life_from_the", {
+                now: duration(now - lastSign),
+              })
             : t("admin.settings.updates_database.you_can_leave_this_page")}
       </p>
     </section>
@@ -310,21 +365,31 @@ export function ProgressNote(props: {
   const took =
     p.startedAt === null || p.startedAt === undefined
       ? ""
-      : ` (it took ${duration(Date.parse(p.at) - Date.parse(p.startedAt))})`;
-  const what = p.kind === "code" ? "The update" : "The database update";
+      : ` ${t("admin.settings.updates_database.it_took_at", { at: duration(Date.parse(p.at) - Date.parse(p.startedAt)) })}`;
+  const what =
+    p.kind === "code"
+      ? t("admin.settings.updates_database.the_update")
+      : t("admin.settings.updates_database.the_database_update");
   if (p.state === "updated") {
     return (
       <Note tone="green">
-        {what}
-        {props.version === null || props.version === undefined
-          ? null
-          : ` to version ${props.version}`}{" "}
-        (commit {commit}) was installed at {when(p.at)}
-        {took}.
+        {tx("admin.settings.updates_database.what_what2_commit_commit_was_installed", {
+          what,
+          what2:
+            (props.version === null || props.version === undefined
+              ? null
+              : ` ${t("admin.settings.updates_database.to_version_version", { version: props.version })}`) ??
+            "",
+          commit,
+          at: when(p.at),
+          took,
+        })}
         {p.backup === null ? null : (
           <>
             {" "}
-            The backup made first is <code>{p.backup}</code>.
+            {tx("admin.settings.updates_database.the_backup_made_first_is_name", {
+              name: <code>{p.backup}</code>,
+            })}
           </>
         )}
       </Note>
@@ -333,44 +398,53 @@ export function ProgressNote(props: {
   if (p.state === "failed") {
     return (
       <Note tone="amber" alert>
-        {what} (commit {commit}) stopped at {when(p.at)} while{" "}
-        {STEP_TEXT[p.step ?? ""] ?? t("admin.settings.updates_database.installing")}, so the site
-        stays on its version.{" "}
+        {tx("admin.settings.updates_database.what_commit_commit_stopped_at_at", {
+          what,
+          commit,
+          at: when(p.at),
+          step: STEP_TEXT[p.step ?? ""] ?? t("admin.settings.updates_database.installing"),
+        })}{" "}
         {p.backup === null ? (
           t("admin.settings.updates_database.no_backup_had_been_made")
         ) : (
           <>
-            The database was backed up first, in <code>{p.backup}</code>.
+            {tx("admin.settings.updates_database.the_database_was_backed_up_first", {
+              name: <code>{p.backup}</code>,
+            })}
           </>
         )}{" "}
-        {p.step === "migrating" ||
-        p.step === "granting" ||
-        p.step === "placing" ||
-        p.step === "switching"
-          ? t("admin.settings.updates_database.some_of_the_changes_may")
-          : ""}
-        The details are in ~/oculus-update.log on the server.
+        {t("admin.settings.updates_database.what_the_details_are_in_oculus", {
+          what:
+            p.step === "migrating" ||
+            p.step === "granting" ||
+            p.step === "placing" ||
+            p.step === "switching"
+              ? t("admin.settings.updates_database.some_of_the_changes_may")
+              : "",
+        })}
       </Note>
     );
   }
   if (p.state === "expired") {
     return (
       <Note tone="amber">
-        Nobody sent the owner&apos;s password in time, so the install asked for at {when(p.at)} was
-        withdrawn. Nothing changed.
+        {t("admin.settings.updates_database.nobody_sent_the_owner_s_password", { at: when(p.at) })}
       </Note>
     );
   }
   if (p.state === "refused") {
     return (
       <Note tone="amber">
-        The install was withdrawn at {when(p.at)} after too many wrong passwords (or because the
-        server&apos;s settings name no database user). Nothing changed.
+        {t("admin.settings.updates_database.the_install_was_withdrawn_at_at", { at: when(p.at) })}
       </Note>
     );
   }
   if (p.state === "cancelled") {
-    return <Note tone="blue">The install was withdrawn at {when(p.at)}. Nothing changed.</Note>;
+    return (
+      <Note tone="blue">
+        {t("admin.settings.updates_database.the_install_was_withdrawn_at_at_2", { at: when(p.at) })}
+      </Note>
+    );
   }
   if (p.state === "saved_refused") {
     // S-622: from the job's status only (its log on the server says which).
@@ -383,9 +457,14 @@ export function ProgressNote(props: {
   if (p.stale === true) {
     return (
       <Note tone="amber">
-        The install of commit {commit} stopped without finishing (last heard from at {when(p.at)}
-        {p.backup === null ? "" : `; the database was backed up first, in ${p.backup}`}). The
-        details are in ~/oculus-update.log on the server.
+        {tx("admin.settings.updates_database.the_install_of_commit_commit_stopped", {
+          commit,
+          at: when(p.at),
+          what:
+            p.backup === null
+              ? ""
+              : `; ${t("admin.settings.updates_database.the_database_was_backed_up_first_2", { backup: p.backup })}`,
+        })}
       </Note>
     );
   }
@@ -403,8 +482,9 @@ export function CourierNote(props: { readonly courier: DbUpdateCourier }) {
   if (c.state === "holding") {
     return (
       <Note tone="amber">
-        The server stopped holding the owner&apos;s password (at {when(c.at)}) before the update job
-        took it, so nothing changed. Ask again.
+        {t("admin.settings.updates_database.the_server_stopped_holding_the_owner", {
+          at: when(c.at),
+        })}
       </Note>
     );
   }
@@ -437,16 +517,16 @@ function handoffProblem(error: unknown, saving = false): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "owner_password_wrong":
-        return "The database refused that password. Type the owner's password again.";
+        return t("admin.settings.updates_database.the_database_refused_that_password");
       case "not_database_owner":
-        return "That database user doesn't own Oculus's tables. Give the owner's user name (the one that ran setup), and its password.";
+        return t("admin.settings.updates_database.that_database_user_doesn_t_own");
       case "too_many_tries":
-        return "Too many wrong passwords: the install was withdrawn. Ask again when you have the owner's password.";
+        return t("admin.settings.updates_database.too_many_wrong_passwords_the_install");
       case "update_ticket_invalid":
       case "no_database_update_request":
-        return "The install request is no longer waiting (it lapsed after 30 minutes, or someone withdrew or replaced it). Ask again.";
+        return t("admin.settings.updates_database.the_install_request_is_no_longer");
       case "no_database_update_waiting":
-        return "That update isn't the one waiting any more. Reload the page and look again.";
+        return t("admin.settings.updates_database.that_update_isn_t_the_one");
       case "owner_sign_in_not_saved":
         return t("admin.settings.updates_database.saved_sign_in_gone");
       case "database_unreachable":
@@ -479,7 +559,9 @@ export function DatabaseUpdateInstall(props: {
   readonly onCancel?: () => void;
 }) {
   const queries = useQueryClient();
-  const reauth = useReauthenticated("For installing a database update");
+  const reauth = useReauthenticated(
+    t("admin.settings.updates_database.for_installing_a_database_update"),
+  );
   const fromCard = props.begin !== undefined;
   const skipBackup = props.begin?.backup === false;
   const [phase, setPhase] = useState<Phase>("idle");
@@ -732,7 +814,7 @@ export function DatabaseUpdateInstall(props: {
     shownProgress !== null &&
     DB_UPDATE_BUSY.has(shownProgress.state) &&
     shownProgress.stale !== true;
-  const changes = props.migrations === 1 ? "1 change" : `${String(props.migrations)} changes`;
+  const changes = t("admin.settings.updates_database.n_changes", { migrations: props.migrations });
   // S-622: this person's request waits for the update job (the page may have
   // been reloaded since): a note with when it was asked and when it lapses,
   // Withdraw, and no Update button; the status is polled meanwhile.
@@ -775,18 +857,23 @@ export function DatabaseUpdateInstall(props: {
     <div>
       {fromCard ? (
         <p className={styles.muted}>
-          This update changes the database ({changes}), so it needs the database owner&apos;s
-          password. You can also install it over SSH with <code>{props.command}</code>.
+          {tx("admin.settings.updates_database.this_update_changes_the_database_changes", {
+            changes,
+            name: <code>{props.command}</code>,
+          })}
         </p>
       ) : (
         <Note tone="amber">
-          A newer version (
-          {props.version === null || props.version === undefined
-            ? null
-            : `version ${props.version}, `}
-          commit <code>{props.commit.slice(0, 8)}</code>) changes the database ({changes}), so it
-          waits for you. Update it here with the database owner&apos;s password, or over SSH with{" "}
-          <code>{props.command}</code>.
+          {tx("admin.settings.updates_database.a_newer_version_what_commit_name", {
+            what:
+              (props.version === null || props.version === undefined
+                ? null
+                : `${t("admin.settings.updates_database.version_version", { version: props.version })}, `) ??
+              "",
+            name: <code>{props.commit.slice(0, 8)}</code>,
+            changes,
+            name2: <code>{props.command}</code>,
+          })}
         </Note>
       )}
       {shownProgress === null ? null : (
@@ -821,8 +908,10 @@ export function DatabaseUpdateInstall(props: {
       !(fromCard && (request === null || request.mine)) ? (
         request !== null && !request.mine ? (
           <Note tone="blue">
-            Another system manager asked for this install at {when(request.at)}; it waits for their
-            password until {when(request.expiresAt)}.{" "}
+            {t("admin.settings.updates_database.another_system_manager_asked_for_this", {
+              at: when(request.at),
+              expiresAt: when(request.expiresAt),
+            })}{" "}
             <Button variant="secondary" isDisabled={busy} onPress={() => void withdraw()}>
               {t("admin.settings.updates_database.withdraw_their_request")}
             </Button>
@@ -845,16 +934,17 @@ export function DatabaseUpdateInstall(props: {
           aria-label={t("admin.settings.updates_database.update_with_the_database_changes")}
         >
           <p>
-            {skipBackup
-              ? t("admin.settings.updates_database.oculus_doesn_t_back_up")
-              : t("admin.settings.updates_database.oculus_backs_up_the_database")}{" "}
-            If anything fails, the site stays on its version.{" "}
-            {useSaved
-              ? t("admin.settings.updates_database.uses_saved_sign_in", {
-                  owner: saved.owner,
-                })
-              : t("admin.settings.updates_database.password_goes_to_job")}{" "}
-            {t("admin.settings.updates_database.asked_again")}
+            {t("admin.settings.updates_database.what_if_anything_fails_the_site", {
+              what: skipBackup
+                ? t("admin.settings.updates_database.oculus_doesn_t_back_up")
+                : t("admin.settings.updates_database.oculus_backs_up_the_database"),
+              what2: useSaved
+                ? t("admin.settings.updates_database.uses_saved_sign_in", {
+                    owner: saved.owner,
+                  })
+                : t("admin.settings.updates_database.password_goes_to_job"),
+              what3: t("admin.settings.updates_database.asked_again"),
+            })}
           </p>
           {useSaved ? null : (
             <>
@@ -907,9 +997,7 @@ export function DatabaseUpdateInstall(props: {
                     setHostBackup(event.target.checked);
                   }}
                 />{" "}
-                I made a backup with my host just now (SiteGround: Site Tools &gt; Security &gt;
-                Backups &gt; Create). Only needed when Oculus can&apos;t back up the database
-                itself; without it, the update then stops before changing anything.
+                {t("admin.settings.updates_database.i_made_a_backup_with_my")}
               </label>
             </div>
           )}
@@ -1051,7 +1139,9 @@ export function DatabaseUpdateInstall(props: {
  */
 export function SavedOwnerSignIn(props: { readonly dbUpdate: DbUpdate | null }) {
   const queries = useQueryClient();
-  const reauth = useReauthenticated("For saving the database owner's sign-in");
+  const reauth = useReauthenticated(
+    t("admin.settings.updates_database.for_saving_the_database_owner_s"),
+  );
   const saved = props.dbUpdate?.saved ?? null;
   const canSave = props.dbUpdate?.canSave === true;
   const [open, setOpen] = useState(false);

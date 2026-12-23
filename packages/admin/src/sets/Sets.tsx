@@ -82,8 +82,7 @@ export function SetList(props: { readonly siteId: string; readonly siteName: str
         <div>
           <h1 className={styles.pageTitle}>{t("admin.sets.sets.sets")}</h1>
           <p className={styles.lead}>
-            Named lists of {props.siteName}&apos;s records, picked by hand or kept from a search, to
-            work on together: edit a field across them, or publish or withdraw them.
+            {t("admin.sets.sets.named_lists_of_site_name_s", { siteName: props.siteName })}
           </p>
         </div>
       </div>
@@ -236,7 +235,7 @@ function SetEditor(props: {
     attempt(async () => {
       const made = await saveSet(siteId, crypto.randomUUID(), 0, {
         ...input(),
-        name: `${name.trim()} (copy)`.slice(0, 200),
+        name: t("admin.sets.sets.name_copy", { name: name.trim() }).slice(0, 200),
         shared: false,
       });
       await queries.invalidateQueries({ queryKey: setsKey(siteId) });
@@ -263,13 +262,15 @@ function SetEditor(props: {
         <div>
           <h1 className={styles.pageTitle}>{set.name}</h1>
           <p className={styles.lead}>
-            {`${String(set.size)} record${set.size === 1 ? "" : "s"} · `}
+            {`${t("admin.sets.sets.n_records", { set: set.size })} · `}
             {set.mine
               ? set.shared
-                ? `yours, shared with ${props.siteName}'s staff`
+                ? t("admin.sets.sets.yours_shared_with_site_name_s", { siteName: props.siteName })
                 : t("admin.sets.sets.yours_only_2")
               : t("admin.sets.sets.shared_with_you_2")}
-            {set.query === undefined ? null : ` · kept from the search “${set.query}”`}
+            {set.query === undefined
+              ? null
+              : ` · ${t("admin.sets.sets.kept_from_the_search_query", { query: set.query })}`}
           </p>
         </div>
         <div className={styles.actions}>
@@ -278,7 +279,7 @@ function SetEditor(props: {
       </div>
       {set.hidden > 0 ? (
         <Note tone="amber">
-          {`This set also holds ${String(set.hidden)} record${set.hidden === 1 ? "" : "s"} you can't see here (on another site, out of your reach, or deleted). `}
+          {`${t("admin.sets.sets.this_set_also_holds_n_records", { hidden: set.hidden })} `}
           {set.mine ? t("admin.sets.sets.to_change_it_open_it") : null}
         </Note>
       ) : null}
@@ -304,7 +305,7 @@ function SetEditor(props: {
             isReadOnly={!editable}
           />
           <Check
-            label={`Share with ${props.siteName}'s staff`}
+            label={t("admin.sets.sets.share_with_site_name_s_staff", { siteName: props.siteName })}
             isSelected={shared}
             onChange={setShared}
             isDisabled={!editable}
@@ -334,7 +335,7 @@ function SetEditor(props: {
                       setRecords(records.filter((x) => x.id !== r.id));
                     }}
                   >
-                    Take {r.title} out
+                    {t("admin.sets.sets.take_title_out", { title: r.title })}
                   </Button>
                 ) : null}
               </li>
@@ -345,7 +346,7 @@ function SetEditor(props: {
           <CatalogPicker
             label={t("admin.sets.sets.find_a_record_to_add")}
             want="record"
-            verb="Add"
+            verb={t("admin.sets.sets.add")}
             onChoose={(hit) => {
               if (records.some((r) => r.id === hit.recordId)) return;
               setRecords([...records, { id: hit.recordId, kind: hit.kind, title: hit.title }]);

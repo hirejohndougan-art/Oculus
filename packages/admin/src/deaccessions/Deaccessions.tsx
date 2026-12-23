@@ -35,7 +35,7 @@ function YearReport() {
       {valid ? (
         <p>
           <a href={href("csv")} download>
-            Download the {year} report as a spreadsheet (CSV)
+            {t("admin.deaccessions.deaccessions.download_the_year_report_as_a", { year })}
           </a>{" "}
           ·{" "}
           <a href={href("pdf")} download>
@@ -62,7 +62,8 @@ export function DeaccessionList() {
         </div>
         <div className={styles.actions}>
           <AriaLink className={`${ui.button} ${ui.primary}`} href="/deaccessions/new">
-            + Propose a deaccession
+            {"+ "}
+            {t("admin.deaccessions.deaccessions.propose_a_deaccession")}
           </AriaLink>
         </div>
       </div>
@@ -70,7 +71,9 @@ export function DeaccessionList() {
         <p role="status">{t("admin.deaccessions.deaccessions.loading_deaccessions")}</p>
       ) : list.isError ? (
         <Note tone="amber" alert>
-          The deaccessions couldn&apos;t be loaded. {problemText(list.error)}
+          {t("admin.deaccessions.deaccessions.the_deaccessions_couldn_t_be_loaded", {
+            problem: problemText(list.error),
+          })}
         </Note>
       ) : list.data.deaccessions.length === 0 ? (
         <p>{t("admin.deaccessions.deaccessions.no_deaccessions_yet")}</p>
@@ -99,9 +102,9 @@ export function DeaccessionList() {
                     <td>{REASON_LABELS[d.reason] ?? d.reason}</td>
                     <td>{d.proposedOn}</td>
                     <td>
-                      {d.recordIds.length === 1
-                        ? t("admin.deaccessions.deaccessions.1_record")
-                        : `${String(d.recordIds.length)} records`}
+                      {t("admin.deaccessions.deaccessions.n_records", {
+                        count: d.recordIds.length,
+                      })}
                     </td>
                   </tr>
                 );

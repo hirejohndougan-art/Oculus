@@ -30,10 +30,10 @@ interface Protection {
 /** What to tell a system manager about a stored password that needs setting again. */
 export function storedProblem(stored: Protection["stored"], siteName: string): string | undefined {
   if (stored === "unusable") {
-    return `The password of ${siteName} can't be checked any more, so nobody with a role there can open the site. Set it again.`;
+    return t("admin.settings.site_password.the_password_of_site_name_can", { siteName });
   }
   if (stored === "outdated") {
-    return `The password of ${siteName} is stored with older protection. Set it again (the same password is fine; staff enter it once more) so it keeps working after a later update.`;
+    return t("admin.settings.site_password.the_password_of_site_name_is", { siteName });
   }
   return undefined;
 }
@@ -62,7 +62,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
   const [second, setSecond] = useState("");
   const [mismatch, setMismatch] = useState<string>();
   const [done, setDone] = useState<string>();
-  const reauth = useReauthenticated("For changes to a site's password");
+  const reauth = useReauthenticated(t("admin.settings.site_password.for_changes_to_a_site_s"));
   const after = async (text: string) => {
     setEditing(false);
     setConfirmRemove(false);
@@ -77,17 +77,18 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
         method: "PUT",
         body: { password },
       }),
-    onSuccess: () => after("Password saved. Staff enter it the next time they open the site."),
+    onSuccess: () => after(t("admin.settings.site_password.password_saved_staff_enter_it_the")),
   });
   const remove = useMutation({
     mutationFn: () =>
       api<Protection>(`/api/sites/${encodeURIComponent(site.siteId)}/password`, {
         method: "DELETE",
       }),
-    onSuccess: () => after("Password removed. Anyone with a role on the site can open it."),
+    onSuccess: () => after(t("admin.settings.site_password.password_removed_anyone_with_a_role")),
     // Someone else removed it meanwhile (S-099): what was wanted is so; say that.
     onError: (error) => {
-      if (alreadyRemoved(error)) void after("This site had no password any more.");
+      if (alreadyRemoved(error))
+        void after(t("admin.settings.site_password.this_site_had_no_password_any"));
     },
   });
 
@@ -96,7 +97,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
     setDone(undefined);
     setMismatch(undefined);
     if (first !== second) {
-      setMismatch("The two passwords aren't the same.");
+      setMismatch(t("admin.settings.site_password.the_two_passwords_aren_t_the"));
       return;
     }
     const password = first;
@@ -134,14 +135,18 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
       {editing ? (
         <form onSubmit={submit} className={styles.passwordForm}>
           <Field
-            label={`New password for ${site.siteName}`}
+            label={t("admin.settings.site_password.new_password_for_site_name", {
+              siteName: site.siteName,
+            })}
             name={`site-password-${site.siteId}`}
             type="password"
             autoComplete="new-password"
             value={first}
             onChange={setFirst}
             autoFocus
-            help={`At least ${String(MIN_LENGTH)} characters. Staff who work on this site share it, so use a phrase that isn't the site's name.`}
+            help={t("admin.settings.site_password.at_least_min_length_number_characters", {
+              MIN_LENGTH,
+            })}
             isRequired
           />
           <Field
@@ -179,9 +184,16 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
           </div>
         </form>
       ) : confirmRemove ? (
-        <div role="group" aria-label={`Remove the password of ${site.siteName}`}>
+        <div
+          role="group"
+          aria-label={t("admin.settings.site_password.remove_the_password_of_site_name", {
+            siteName: site.siteName,
+          })}
+        >
           <p>
-            Remove the password? Anyone with a role on {site.siteName} will open it without one.
+            {t("admin.settings.site_password.remove_the_password_anyone_with_a", {
+              siteName: site.siteName,
+            })}
           </p>
           <div className={styles.row}>
             <Button variant="primary" isDisabled={remove.isPending} onPress={removeNow}>
@@ -203,7 +215,12 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
         <div className={styles.row}>
           <RowButton
             // The name starts with the words on the button (WCAG 2.5.3).
-            label={`${has ? "Change password" : "Set password"} of ${site.siteName}`}
+            label={t("admin.settings.site_password.what_of_site_name", {
+              what: has
+                ? t("admin.settings.site_password.change_password")
+                : t("admin.settings.site_password.set_password"),
+              siteName: site.siteName,
+            })}
             onPress={() => {
               setEditing(true);
               setDone(undefined);
@@ -215,7 +232,9 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
           </RowButton>
           {has ? (
             <RowButton
-              label={`Remove the password of ${site.siteName}`}
+              label={t("admin.settings.site_password.remove_the_password_of_site_name", {
+                siteName: site.siteName,
+              })}
               onPress={() => {
                 setConfirmRemove(true);
                 setDone(undefined);

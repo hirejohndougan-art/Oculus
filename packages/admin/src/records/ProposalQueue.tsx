@@ -42,20 +42,21 @@ function decisionProblem(error: unknown): string {
   if (error instanceof ApiError) {
     const code = typeof error.body.error === "string" ? error.body.error : "";
     if (code === "not_permitted") {
-      return "You don't have permission to approve or reject changes here.";
+      return t("admin.records.proposal_queue.you_don_t_have_permission_to");
     }
     if (code === "version_conflict") {
-      return "The record has changed since this was proposed, so it can't be applied and has been closed. Ask for it to be proposed again.";
+      return t("admin.records.proposal_queue.the_record_has_changed_since_this");
     }
-    if (code === "not_pending") return "Someone has already decided this change.";
+    if (code === "not_pending")
+      return t("admin.records.proposal_queue.someone_has_already_decided_this_change");
     if (code === "proposer_not_permitted") {
-      return "The person who proposed this change may no longer edit this record, so it can't be approved. Reject it; if the change is right, propose it again yourself.";
+      return t("admin.records.proposal_queue.the_person_who_proposed_this_change");
     }
     if (code === "not_found") {
-      return "This change is no longer here: it was decided, or its record was moved or deleted.";
+      return t("admin.records.proposal_queue.this_change_is_no_longer_here");
     }
     if (code === "invalid" || code === "confirmation_required" || code === "conflict") {
-      return "The change can't be applied as it was proposed: the record or its rules have changed since. Reject it, and ask for it to be proposed again.";
+      return t("admin.records.proposal_queue.the_change_can_t_be_applied");
     }
   }
   // A sign-in that ended, a page out of date, a busy server: the usual words.
@@ -68,8 +69,8 @@ function proposedNumbers(options: Readonly<Record<string, unknown>>): string[] |
   if (typeof set !== "object" || set === null || Array.isArray(set)) return undefined;
   const lines: string[] = [];
   for (const [part, word] of [
-    ["current", "Current"],
-    ["former", "Former"],
+    ["current", t("admin.records.proposal_queue.current")],
+    ["former", t("admin.records.proposal_queue.former")],
   ] as const) {
     const list = (set as Readonly<Record<string, unknown>>)[part];
     if (!Array.isArray(list)) continue;
@@ -98,7 +99,9 @@ function ProposalDifferences(props: {
     <Note tone="amber">
       {gone
         ? t("admin.records.proposal_queue.the_change_or_its_record")
-        : `The change couldn't be loaded. ${problemText(comparison.error)}`}
+        : t("admin.records.proposal_queue.the_change_couldn_t_be_loaded", {
+            problem: problemText(comparison.error),
+          })}
     </Note>
   ) : data === undefined || differences === undefined ? (
     <Note tone="amber">{t("admin.records.proposal_queue.this_change_can_t_be")}</Note>
@@ -106,10 +109,10 @@ function ProposalDifferences(props: {
     <>
       {data.now.version === data.change.baseVersion ? null : (
         <Note tone="amber">
-          The record has been saved since this was proposed (it is at version{" "}
-          {String(data.now.version)}; the change started from version{" "}
-          {String(data.change.baseVersion)}), so the change can't be applied. Below is what it would
-          change in the record as it is now. Reject it, and ask for it to be proposed again.
+          {t("admin.records.proposal_queue.the_record_has_been_saved_since", {
+            version: data.now.version,
+            baseVersion: data.change.baseVersion,
+          })}
         </Note>
       )}
       {differences.length === 0 ? (
@@ -117,7 +120,11 @@ function ProposalDifferences(props: {
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <caption>What the change of {props.title} would change</caption>
+            <caption>
+              {t("admin.records.proposal_queue.what_the_change_of_title_would", {
+                title: props.title,
+              })}
+            </caption>
             <thead>
               <tr>
                 <th scope="col">{t("admin.records.proposal_queue.field")}</th>
@@ -173,7 +180,12 @@ function ProposalChanges(props: {
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div role="group" aria-label={`What the change of ${props.title} does`}>
+    <div
+      role="group"
+      aria-label={t("admin.records.proposal_queue.what_the_change_of_title_does", {
+        title: props.title,
+      })}
+    >
       <Button
         variant="link"
         expanded={open}
@@ -199,10 +211,12 @@ function ProposalChanges(props: {
 function withdrawProblem(error: unknown): string {
   if (error instanceof ApiError) {
     const code = typeof error.body.error === "string" ? error.body.error : "";
-    if (code === "not_permitted") return "Only the person who proposed a change can withdraw it.";
-    if (code === "not_pending") return "This change has already been decided or withdrawn.";
+    if (code === "not_permitted")
+      return t("admin.records.proposal_queue.only_the_person_who_proposed_a");
+    if (code === "not_pending")
+      return t("admin.records.proposal_queue.this_change_has_already_been_decided");
     if (code === "not_found") {
-      return "This change is no longer here: it was decided, or its record was moved or deleted.";
+      return t("admin.records.proposal_queue.this_change_is_no_longer_here");
     }
   }
   return problemText(error);
@@ -223,7 +237,7 @@ function ProposalRow(props: {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(undefined);
-  const title = change.recordTitle ?? "A deleted record";
+  const title = change.recordTitle ?? t("admin.records.proposal_queue.a_deleted_record");
   const href = recordPath(props.siteId, change.recordId);
 
   const decide = async (decision: "approve" | "reject") => {
@@ -234,8 +248,8 @@ function ProposalRow(props: {
       await decideProposal(props.siteId, change.id, decision, reason);
       props.onDecided(
         decision === "approve"
-          ? `Approved and published: the change of ${title}.`
-          : `Rejected: the change of ${title}. The record stays as it was.`,
+          ? t("admin.records.proposal_queue.approved_and_published_the_change_of", { title })
+          : t("admin.records.proposal_queue.rejected_the_change_of_title_the", { title }),
       );
       await queries.invalidateQueries({ queryKey: proposalsKey });
       await queries.invalidateQueries({ queryKey: ["record", change.recordId] });
@@ -254,7 +268,9 @@ function ProposalRow(props: {
     props.onDeciding();
     try {
       await withdrawProposal(props.siteId, change.id);
-      props.onDecided(`Withdrawn: your change of ${title}. The record stays as it was.`);
+      props.onDecided(
+        t("admin.records.proposal_queue.withdrawn_your_change_of_title_the", { title }),
+      );
       await queries.invalidateQueries({ queryKey: proposalsKey });
     } catch (error) {
       setProblem(withdrawProblem(error));
@@ -270,15 +286,20 @@ function ProposalRow(props: {
         {href === undefined ? title : <TextLink href={href}>{title}</TextLink>}
       </h3>
       <p className={styles.lead}>
-        Proposed {whenText(change.proposedAt)}, from version {String(change.baseVersion)}.
-        {change.reason === null ? null : <> Reason given: {change.reason}</>}
+        {t("admin.records.proposal_queue.proposed_proposed_at_from_version_base", {
+          proposedAt: whenText(change.proposedAt),
+          baseVersion: change.baseVersion,
+        })}
+        {change.reason === null ? null : (
+          <> {t("admin.records.proposal_queue.reason_given_reason", { reason: change.reason })}</>
+        )}
       </p>
       <ProposalChanges siteId={props.siteId} change={change} title={title} />
       {props.mayDecide ? (
         <div
           className={styles.proposalDecision}
           role="group"
-          aria-label={`Decide the change of ${title}`}
+          aria-label={t("admin.records.proposal_queue.decide_the_change_of_title", { title })}
         >
           <Field
             name={`reason-${change.id}`}
@@ -314,7 +335,11 @@ function ProposalRow(props: {
         </p>
       )}
       {props.mine ? (
-        <div className={styles.actions} role="group" aria-label={`Your change of ${title}`}>
+        <div
+          className={styles.actions}
+          role="group"
+          aria-label={t("admin.records.proposal_queue.your_change_of_title", { title })}
+        >
           <p className={styles.lead}>
             {t("admin.records.proposal_queue.you_proposed_this_change")}
           </p>
@@ -369,7 +394,11 @@ export function ProposalQueue(props: { readonly siteId: string }) {
     const before = here.length;
     const result = await proposals.fetchNextPage();
     if (result.isError) {
-      setMoreProblem(`The next changes couldn't be loaded. ${problemText(result.error)}`);
+      setMoreProblem(
+        t("admin.records.proposal_queue.the_next_changes_couldn_t_be", {
+          problem: problemText(result.error),
+        }),
+      );
       return;
     }
     const now = (result.data?.pages ?? [])
@@ -378,8 +407,8 @@ export function ProposalQueue(props: { readonly siteId: string }) {
     const added = now - before;
     setNotice(
       added === 0
-        ? "None of the next changes are of this site's records."
-        : `${String(added)} more ${added === 1 ? "change" : "changes"} shown.`,
+        ? t("admin.records.proposal_queue.none_of_the_next_changes_are")
+        : t("admin.records.proposal_queue.n_more_changes_shown", { added }),
     );
   };
   return (
@@ -396,7 +425,9 @@ export function ProposalQueue(props: { readonly siteId: string }) {
       ) : proposals.isError ? (
         <div className={styles.actions}>
           <Note tone="amber" alert>
-            The changes couldn't be loaded. {problemText(proposals.error)}
+            {t("admin.records.proposal_queue.the_changes_couldn_t_be_loaded", {
+              problem: problemText(proposals.error),
+            })}
           </Note>
           <Button
             variant="secondary"

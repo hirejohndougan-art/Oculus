@@ -60,7 +60,9 @@ type Text = Record<Fields, string>;
 /** Today on this computer's calendar (not UTC: a US evening is still today). */
 const PART_STATE_LABELS: Readonly<Record<string, string>> = {
   draft: "draft",
-  ready_for_review: "waiting for review",
+  get ready_for_review() {
+    return t("admin.deaccessions.deaccession_screen.waiting_for_review");
+  },
   published: "published",
   withdrawn: "withdrawn",
 };
@@ -224,7 +226,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
         await navigate(`/deaccessions/${saved.deaccession.id}`, { replace: true });
         return;
       }
-      setStatus({ tone: "green", text: "Saved." });
+      setStatus({ tone: "green", text: t("admin.deaccessions.deaccession_screen.saved") });
     } catch (error) {
       const issues =
         error instanceof ApiError && Array.isArray(error.body.issues)
@@ -237,8 +239,10 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
         tone: "amber",
         text:
           error instanceof ApiError && error.status === 412
-            ? "Someone else saved this deaccession since you opened it. Reload it to see their changes."
-            : `Not saved. ${problemText(error)}`,
+            ? t("admin.deaccessions.deaccession_screen.someone_else_saved_this_deaccession_since")
+            : t("admin.deaccessions.deaccession_screen.not_saved_problem", {
+                problem: problemText(error),
+              }),
         issues,
       });
     } finally {
@@ -265,12 +269,17 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
           <h1 className={styles.pageTitle}>
             {view === undefined
               ? t("admin.deaccessions.deaccession_screen.propose_a_deaccession")
-              : `Deaccession ${stored?.number ?? ""}`}
+              : t("admin.deaccessions.deaccession_screen.deaccession_number_2", {
+                  number: stored?.number ?? "",
+                })}
           </h1>
           <p className={styles.lead}>
             {view === undefined
               ? t("admin.deaccessions.deaccession_screen.records_that_should_leave_the")
-              : `${STATUS_LABELS[state] ?? state} · version ${String(view.version)}`}
+              : t("admin.deaccessions.deaccession_screen.state_version_version", {
+                  state: STATUS_LABELS[state] ?? state,
+                  version: view.version,
+                })}
           </p>
         </div>
         <div className={styles.actions}>
@@ -357,7 +366,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
                     setRecordIds(recordIds.filter((r) => r !== id));
                   }}
                 >
-                  Remove {nameOf(id)}
+                  {t("admin.deaccessions.deaccession_screen.remove_id", { id: nameOf(id) })}
                 </Button>
               ) : null}
             </li>
@@ -367,7 +376,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
           <CatalogPicker
             label={t("admin.deaccessions.deaccession_screen.find_a_record_in_the")}
             want="record"
-            verb="Add"
+            verb={t("admin.deaccessions.deaccession_screen.add")}
             onChoose={(hit) => {
               if (!isRecordId(hit.recordId) || recordIds.includes(hit.recordId)) return;
               setNames({ ...names, [hit.recordId]: hit.title });
@@ -388,17 +397,23 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
           <ul>
             {(view.parts ?? []).map((p) => (
               <li key={p.recordId}>
-                {p.title || p.recordId} (
-                {p.via === "scan"
-                  ? t("admin.deaccessions.deaccession_screen.a_scan")
-                  : t("admin.deaccessions.deaccession_screen.a_part")}{" "}
-                of {nameOf(p.underId)}, {PART_STATE_LABELS[p.workflowState] ?? p.workflowState})
+                {t("admin.deaccessions.deaccession_screen.title_what_of_under_id_workflow", {
+                  title: p.title || p.recordId,
+                  what:
+                    p.via === "scan"
+                      ? t("admin.deaccessions.deaccession_screen.a_scan")
+                      : t("admin.deaccessions.deaccession_screen.a_part"),
+                  underId: nameOf(p.underId),
+                  workflowState: PART_STATE_LABELS[p.workflowState] ?? p.workflowState,
+                })}
               </li>
             ))}
           </ul>
           {(view.partsNotShown ?? 0) > 0 ? (
             <p>
-              {`And ${String(view.partsNotShown)} more that you can't see or that don't fit here.`}
+              {t("admin.deaccessions.deaccession_screen.and_parts_not_shown_more_that", {
+                partsNotShown: String(view.partsNotShown),
+              })}
             </p>
           ) : null}
         </section>
@@ -415,8 +430,14 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
               value={text.approvalKind}
               onChange={set("approvalKind")}
               options={[
-                { id: "person", label: "Me, as the second person" },
-                { id: "board", label: "The board (I record its decision)" },
+                {
+                  id: "person",
+                  label: t("admin.deaccessions.deaccession_screen.me_as_the_second_person"),
+                },
+                {
+                  id: "board",
+                  label: t("admin.deaccessions.deaccession_screen.the_board_i_record_its_decision"),
+                },
               ]}
             />
             {text.approvalKind === "board" ? (
@@ -444,8 +465,11 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
                 value={text.restrictionsReviewed}
                 onChange={set("restrictionsReviewed")}
                 options={[
-                  { id: "no", label: "Not yet" },
-                  { id: "yes", label: "Yes, they allow this" },
+                  { id: "no", label: t("admin.deaccessions.deaccession_screen.not_yet") },
+                  {
+                    id: "yes",
+                    label: t("admin.deaccessions.deaccession_screen.yes_they_allow_this"),
+                  },
                 ]}
               />
             ) : null}
@@ -469,7 +493,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
               onChange={set("method")}
               isDisabled={state !== "approved"}
               options={[
-                { id: "", label: "Not decided yet" },
+                { id: "", label: t("admin.deaccessions.deaccession_screen.not_decided_yet") },
                 ...Object.entries(METHOD_LABELS).map(([id, label]) => ({ id, label })),
               ]}
             />
@@ -515,11 +539,30 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
       ) : null}
       {open ? (
         <div className={styles.actions}>
-          {action("save", busy ? "Saving…" : view === undefined ? "Propose" : "Save", "primary")}
-          {view !== undefined && proposing ? action("approve", "Approve") : null}
-          {view !== undefined && proposing ? action("reject", "Reject") : null}
-          {state === "approved" ? action("complete", "Complete: it has left the collection") : null}
-          {view !== undefined ? action("cancel", "Cancel the deaccession") : null}
+          {action(
+            "save",
+            busy
+              ? t("admin.deaccessions.deaccession_screen.saving")
+              : view === undefined
+                ? t("admin.deaccessions.deaccession_screen.propose")
+                : t("admin.deaccessions.deaccession_screen.save"),
+            "primary",
+          )}
+          {view !== undefined && proposing
+            ? action("approve", t("admin.deaccessions.deaccession_screen.approve"))
+            : null}
+          {view !== undefined && proposing
+            ? action("reject", t("admin.deaccessions.deaccession_screen.reject"))
+            : null}
+          {state === "approved"
+            ? action(
+                "complete",
+                t("admin.deaccessions.deaccession_screen.complete_it_has_left_the_collection"),
+              )
+            : null}
+          {view !== undefined
+            ? action("cancel", t("admin.deaccessions.deaccession_screen.cancel_the_deaccession"))
+            : null}
         </div>
       ) : null}
       {/* Always there, so screen readers announce what appears in it. */}

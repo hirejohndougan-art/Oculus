@@ -82,8 +82,14 @@ export function RedirectsTab(props: { readonly siteId: string }) {
     onSuccess: async ({ redirect }) => {
       setDone(
         changing === undefined
-          ? `Saved: ${redirect.from} now goes to ${redirect.to}.`
-          : `Changed: ${redirect.from} now goes to ${redirect.to}.`,
+          ? t("admin.sitedesign.redirects_tab.saved_from_now_goes_to_to", {
+              from: redirect.from,
+              to: redirect.to,
+            })
+          : t("admin.sitedesign.redirects_tab.changed_from_now_goes_to_to", {
+              from: redirect.from,
+              to: redirect.to,
+            }),
       );
       setFrom("");
       setTo("");
@@ -97,7 +103,7 @@ export function RedirectsTab(props: { readonly siteId: string }) {
         method: "DELETE",
       }),
     onSuccess: async (_reply, old) => {
-      setDone(`Removed the redirect from ${old}.`);
+      setDone(t("admin.sitedesign.redirects_tab.removed_the_redirect_from_old", { old }));
       setRemoving(undefined);
       await refresh();
     },
@@ -126,7 +132,7 @@ export function RedirectsTab(props: { readonly siteId: string }) {
         <h3 id="redirect-form-title" className={records.sectionTitle}>
           {changing === undefined
             ? t("admin.sitedesign.redirects_tab.add_a_redirect")
-            : `Change where ${changing} goes`}
+            : t("admin.sitedesign.redirects_tab.change_where_changing_goes", { changing })}
         </h3>
         {changing === undefined ? (
           <TextInput
@@ -171,8 +177,10 @@ export function RedirectsTab(props: { readonly siteId: string }) {
 
       <ConfirmPanel
         isOpen={removing !== undefined}
-        title={`Remove the redirect from ${removing ?? ""}?`}
-        confirmLabel="Remove redirect"
+        title={t("admin.sitedesign.redirects_tab.remove_the_redirect_from_removing", {
+          removing: removing ?? "",
+        })}
+        confirmLabel={t("admin.sitedesign.redirects_tab.remove_redirect")}
         danger
         busy={remove.isPending}
         onCancel={() => {
@@ -201,10 +209,10 @@ export function RedirectsTab(props: { readonly siteId: string }) {
           <div className={records.tableWrap}>
             <table className={records.table}>
               <caption>
-                {total === 1
-                  ? t("admin.sitedesign.redirects_tab.1_redirect")
-                  : `${total.toLocaleString()} redirects`}
-                , by old link
+                {t("admin.sitedesign.redirects_tab.total2_redirects_by_old_link", {
+                  total,
+                  total2: total.toLocaleString(),
+                })}
               </caption>
               <thead>
                 <tr>
@@ -235,7 +243,7 @@ export function RedirectsTab(props: { readonly siteId: string }) {
                             save.reset();
                           }}
                         >
-                          {`Change ${r.from}`}
+                          {t("admin.sitedesign.redirects_tab.change_from", { from: r.from })}
                         </Button>
                         <Button
                           variant="link"
@@ -245,7 +253,7 @@ export function RedirectsTab(props: { readonly siteId: string }) {
                             remove.reset();
                           }}
                         >
-                          {`Remove ${r.from}`}
+                          {t("admin.sitedesign.redirects_tab.remove_from", { from: r.from })}
                         </Button>
                       </div>
                     </td>

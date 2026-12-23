@@ -27,19 +27,19 @@ export function fileUrl(
 export function viewErrorText(status: number): string {
   switch (status) {
     case 422:
-      return "This image can't be shown here: it is too large or not a plain image. Download it to see it.";
+      return t("admin.records.file_viewer.this_image_can_t_be_shown");
     case 404:
-      return "This file is no longer on the record. Reload the page.";
+      return t("admin.records.file_viewer.this_file_is_no_longer_on");
     case 409:
-      return "This image hasn't passed its virus scan yet, so it can't be shown. Try again in a moment.";
+      return t("admin.records.file_viewer.this_image_hasn_t_passed_its");
     case 423:
-      return "A virus was found in this file. It is quarantined and can't be shown.";
+      return t("admin.records.file_viewer.a_virus_was_found_in_this");
     case 401:
-      return "You have been signed out. Sign in again to see this image.";
+      return t("admin.records.file_viewer.you_have_been_signed_out_sign");
     case 429:
-      return "Too many files are open at once. Close some, then try again.";
+      return t("admin.records.file_viewer.too_many_files_are_open_at");
     default:
-      return "The image couldn't be loaded. Try again in a moment, or download it.";
+      return t("admin.records.file_viewer.the_image_couldn_t_be_loaded");
   }
 }
 
@@ -76,7 +76,7 @@ export function FileViewer(props: Props) {
     <section
       ref={region}
       className={styles.viewerDialog}
-      aria-label={`Preview of ${current.name}`}
+      aria-label={t("admin.records.file_viewer.preview_of_current", { current: current.name })}
       tabIndex={-1}
       onKeyDown={(event) => {
         if (event.key === "ArrowLeft") go(at - 1);
@@ -89,7 +89,7 @@ export function FileViewer(props: Props) {
       <div className={styles.viewerHeader}>
         <h3 className={styles.sectionTitle}>{current.name}</h3>
         <p className={styles.meta} aria-live="polite">
-          Image {String(at + 1)} of {String(count)}
+          {t("admin.records.file_viewer.image_at_of_count_number", { at: at + 1, count })}
         </p>
       </div>
       <div className={styles.viewerStage}>
@@ -137,7 +137,7 @@ export function FileViewer(props: Props) {
           {t("admin.records.file_viewer.next_image")}
         </Button>
         <a className={styles.downloadLink} href={fileUrl(recordId, current.id, "content")} download>
-          Download {current.name}
+          {t("admin.records.file_viewer.download_current", { current: current.name })}
         </a>
         <Button variant="dark" onPress={props.onClose}>
           {t("admin.records.file_viewer.close_preview")}

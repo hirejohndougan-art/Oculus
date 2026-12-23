@@ -40,17 +40,47 @@ interface Check {
 
 const KEY = ["system-problems"] as const;
 const SOURCES: Readonly<Record<string, string>> = {
-  server: "Server",
-  request: "A request",
-  admin: "The admin in a browser",
-  job: "A background job",
-  check: "A check",
+  get server() {
+    return t("admin.settings.system_problems.server");
+  },
+  get request() {
+    return t("admin.settings.system_problems.a_request");
+  },
+  get admin() {
+    return t("admin.settings.system_problems.the_admin_in_a_browser");
+  },
+  get job() {
+    return t("admin.settings.system_problems.a_background_job");
+  },
+  get check() {
+    return t("admin.settings.system_problems.a_check");
+  },
 };
 const STATES = [
-  { id: "open", label: "Open" },
-  { id: "diagnosed", label: "Diagnosed" },
-  { id: "fixed", label: "Fixed" },
-  { id: "ignored", label: "Ignored" },
+  {
+    id: "open",
+    get label() {
+      return t("admin.settings.system_problems.open");
+    },
+  },
+  {
+    id: "diagnosed",
+    get label() {
+      return t("admin.settings.system_problems.diagnosed");
+    },
+  },
+  {
+    id: "fixed",
+    get label() {
+      return t("admin.settings.system_problems.fixed");
+    },
+  },
+  {
+    id: "ignored",
+    get label() {
+      return t("admin.settings.system_problems.ignored");
+    },
+  },
 ];
 
 export function SystemProblems() {
@@ -92,9 +122,9 @@ export function SystemProblems() {
           label={t("admin.settings.system_problems.show")}
           value={filter}
           options={[
-            { id: "", label: "All but ignored" },
+            { id: "", label: t("admin.settings.system_problems.all_but_ignored") },
             ...STATES,
-            { id: "all", label: "Everything" },
+            { id: "all", label: t("admin.settings.system_problems.everything") },
           ]}
           onChange={setFilter}
         />
@@ -169,9 +199,12 @@ function ProblemCard(props: { readonly problem: Problem }) {
           {problem.place} — {what}
         </span>
         <span className={styles.muted}>
-          {SOURCES[problem.source] ?? problem.source} · {problem.occurrences} time
-          {problem.occurrences === 1 ? "" : t("admin.settings.system_problems.s")} · last{" "}
-          {new Date(problem.lastSeen).toLocaleString()} · {problem.state}
+          {t("admin.settings.system_problems.source_n_times_last_problem_state", {
+            source: SOURCES[problem.source] ?? problem.source,
+            occurrences: problem.occurrences,
+            problem: new Date(problem.lastSeen).toLocaleString(),
+            state: problem.state,
+          })}
         </span>
       </div>
       <Button
@@ -188,8 +221,13 @@ function ProblemCard(props: { readonly problem: Problem }) {
       {open ? (
         <div>
           <p className={records.meta}>
-            First seen {new Date(problem.firstSeen).toLocaleString()}.
-            {problem.errorCode === null ? "" : ` Code ${problem.errorCode}.`}
+            {t("admin.settings.system_problems.first_seen_problem_what", {
+              problem: new Date(problem.firstSeen).toLocaleString(),
+              what:
+                problem.errorCode === null
+                  ? ""
+                  : ` ${t("admin.settings.system_problems.code_error_code", { errorCode: problem.errorCode })}`,
+            })}
           </p>
           {problem.frames.length === 0 ? null : (
             <ul aria-label={t("admin.settings.system_problems.code_locations")}>

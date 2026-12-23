@@ -65,65 +65,112 @@ const EMPTY: LoanAnswers = Object.freeze({
 
 /** The conditions a check before a loan out can find, in plain words. */
 export const CONDITION_CHOICES: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "good", label: "Good" },
-  { id: "fair", label: "Fair" },
-  { id: "needs_conservation", label: "Needs conservation (not fit to travel)" },
+  {
+    id: "good",
+    get label() {
+      return t("admin.wizard.add_loan.good");
+    },
+  },
+  {
+    id: "fair",
+    get label() {
+      return t("admin.wizard.add_loan.fair");
+    },
+  },
+  {
+    id: "needs_conservation",
+    get label() {
+      return t("admin.wizard.add_loan.needs_conservation_not_fit_to_travel");
+    },
+  },
 ];
 
 export const LOAN_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "borrower",
-    question: "Who is borrowing it?",
-    why: "The borrower is a person or organization already in the catalog; add them with Add a person first if they aren't.",
+    get question() {
+      return t("admin.wizard.add_loan.who_is_borrowing_it");
+    },
+    get why() {
+      return t("admin.wizard.add_loan.the_borrower_is_a_person_or");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "purpose",
-    question: "Why is it being borrowed?",
-    why: "An exhibit, research or a photograph: it is on the loan agreement and the record's history.",
+    get question() {
+      return t("admin.wizard.add_loan.why_is_it_being_borrowed");
+    },
+    get why() {
+      return t("admin.wizard.add_loan.an_exhibit_research_or_a_photograph");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "dates",
-    question: "From when until when?",
-    why: "The loan is overdue when the end date passes and an item hasn't come back.",
+    get question() {
+      return t("admin.wizard.add_loan.from_when_until_when");
+    },
+    get why() {
+      return t("admin.wizard.add_loan.the_loan_is_overdue_when_the");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "items",
-    question: "Which items are going?",
-    why: "Each item gets its own return and condition check on the loan.",
+    get question() {
+      return t("admin.wizard.add_loan.which_items_are_going");
+    },
+    get why() {
+      return t("admin.wizard.add_loan.each_item_gets_its_own_return");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "condition",
-    question: "What condition is it in before it leaves?",
-    why: "A condition check made now is what the return is compared with. It is recorded on every item going out.",
+    get question() {
+      return t("admin.wizard.add_loan.what_condition_is_it_in_before");
+    },
+    get why() {
+      return t("admin.wizard.add_loan.a_condition_check_made_now_is");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "value",
-    question: "What is it worth, and who insures it?",
-    why: "The value is for the insurance and the loan agreement. It is never shown publicly.",
+    get question() {
+      return t("admin.wizard.add_loan.what_is_it_worth_and_who");
+    },
+    get why() {
+      return t("admin.wizard.add_loan.the_value_is_for_the_insurance");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "terms",
-    question: "Are there conditions of the loan?",
-    why: "Handling, display, lighting or credit lines the borrower must follow.",
+    get question() {
+      return t("admin.wizard.add_loan.are_there_conditions_of_the_loan");
+    },
+    get why() {
+      return t("admin.wizard.add_loan.handling_display_lighting_or_credit_lines");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "number",
-    question: "What is the loan's number?",
-    why: "Your own reference, like 2026-L-014; no two loans out share one.",
+    get question() {
+      return t("admin.wizard.add_loan.what_is_the_loan_s_number");
+    },
+    get why() {
+      return t("admin.wizard.add_loan.your_own_reference_like_2026_l");
+    },
     required: true,
     allowNotSure: false,
   },
@@ -228,7 +275,9 @@ export function loanAnswerText(step: WizardStep, a: LoanAnswers): string {
     case "purpose":
       return a.purpose.trim();
     case "dates":
-      return DAY.test(a.beginOn) && DAY.test(a.endOn) ? `${a.beginOn} to ${a.endOn}` : "";
+      return DAY.test(a.beginOn) && DAY.test(a.endOn)
+        ? t("admin.wizard.add_loan.begin_on_to_end_on", { beginOn: a.beginOn, endOn: a.endOn })
+        : "";
     case "items":
       return a.items.map((i) => i.title || i.recordId).join("; ");
     case "value":
@@ -241,7 +290,10 @@ export function loanAnswerText(step: WizardStep, a: LoanAnswers): string {
     case "condition":
       return a.condition === "" || a.checkedBy.trim() === ""
         ? ""
-        : `${CONDITION_CHOICES.find((c) => c.id === a.condition)?.label ?? a.condition}, checked by ${a.checkedBy.trim()}`;
+        : t("admin.wizard.add_loan.find_checked_by_checked_by", {
+            find: CONDITION_CHOICES.find((c) => c.id === a.condition)?.label ?? a.condition,
+            checkedBy: a.checkedBy.trim(),
+          });
     case "terms":
       return a.terms.trim();
     case "number":
@@ -301,7 +353,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
       draftId={props.draftId ?? undefined}
       decode={decodeLoan}
       encode={(a) => ({ ...a, items: a.items.map((i) => ({ ...i })) })}
-      label={(a) => a.number.trim() || a.agentLabel || "A new loan"}
+      label={(a) => a.number.trim() || a.agentLabel || t("admin.wizard.add_loan.a_new_loan")}
       renderStep={(step, a, set) => {
         switch (step.key) {
           case "borrower":
@@ -315,7 +367,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                 <CatalogPicker
                   label={t("wizard.add_loan.find_borrower")}
                   want="agent"
-                  verb="Choose"
+                  verb={t("admin.wizard.add_loan.choose")}
                   onChoose={(hit) => {
                     set({ ...a, agentId: hit.recordId, agentLabel: hit.title });
                   }}
@@ -362,7 +414,9 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                         {i.title || i.recordId}{" "}
                         <Button
                           variant="link"
-                          aria-label={`Take ${i.title || i.recordId} off the loan`}
+                          aria-label={t("admin.wizard.add_loan.take_title_off_the_loan", {
+                            title: i.title || i.recordId,
+                          })}
                           onPress={() => {
                             set({ ...a, items: a.items.filter((x) => x.recordId !== i.recordId) });
                           }}
@@ -376,7 +430,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                 <CatalogPicker
                   label={t("wizard.add_loan.find_item")}
                   want="record"
-                  verb="Add"
+                  verb={t("admin.wizard.add_loan.add")}
                   onChoose={(hit) => {
                     if (a.items.some((i) => i.recordId === hit.recordId)) return;
                     set({
@@ -504,7 +558,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
           )
           .map((v): PossibleDuplicate => ({
             id: v.loan.id,
-            title: `Loan ${v.loan.number}`,
+            title: t("admin.wizard.add_loan.loan_number", { number: v.loan.number }),
             href: `/loans/${v.loan.id}`,
           }));
       }}
@@ -530,7 +584,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
           }
         }
         return {
-          title: `loan ${saved.loan.number}`,
+          title: t("admin.wizard.add_loan.loan_number_2", { number: saved.loan.number }),
           href: `/loans/${saved.loan.id}`,
           after: (
             <p>
@@ -542,12 +596,12 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
           ...(failed === 0
             ? {}
             : {
-                madeWhat: `a loan request. ${String(failed)} condition check${failed === 1 ? " wasn't" : "s weren't"} saved: record ${failed === 1 ? "it" : "them"} on the item`,
+                madeWhat: t("admin.wizard.add_loan.a_loan_request_n_condition_checks", { failed }),
               }),
         };
       }}
-      madeWhat="a loan request"
-      saveLabel="Save the loan request"
+      madeWhat={t("admin.wizard.add_loan.a_loan_request")}
+      saveLabel={t("admin.wizard.add_loan.save_the_loan_request")}
     />
   );
 }

@@ -105,14 +105,16 @@ export function SignedForms() {
       ) : (
         <>
           <Note tone="amber">
-            {waiting.length === 1
-              ? t("admin.accessions.signed_forms.1_signed_form_is_waiting")
-              : `${String(waiting.length)} signed forms are waiting for review.`}
+            {t("admin.accessions.signed_forms.n_signed_forms_are_waiting_for", {
+              count: waiting.length,
+            })}
           </Note>
-          {table(waiting, "Waiting for review")}
+          {table(waiting, t("admin.accessions.signed_forms.waiting_for_review"))}
         </>
       )}
-      {done.length === 0 ? null : table(done, "Reviewed or rejected")}
+      {done.length === 0
+        ? null
+        : table(done, t("admin.accessions.signed_forms.reviewed_or_rejected"))}
     </>
   );
 }
@@ -122,15 +124,15 @@ function reviewProblem(error: unknown): string {
   if (!(error instanceof ApiError)) return problemText(error);
   switch (error.code) {
     case "already_reviewed":
-      return "Someone has reviewed this form already. Reload it to see what they decided.";
+      return t("admin.accessions.signed_forms.someone_has_reviewed_this_form_already");
     case "not_permitted":
-      return "Reviewing signed forms is for people with the Donor relations role, and for managers.";
+      return t("admin.accessions.signed_forms.reviewing_signed_forms_is_for_people");
     case "not_found":
-      return "This form no longer exists, or you can't see it.";
+      return t("admin.accessions.signed_forms.this_form_no_longer_exists_or");
     case "invalid":
-      return "Choose one of the organization's accessions.";
+      return t("admin.accessions.signed_forms.choose_one_of_the_organization_s");
     case "not_reviewed":
-      return "Only a form reviewed with an accession is filed on it.";
+      return t("admin.accessions.signed_forms.only_a_form_reviewed_with_an");
     default:
       return filingProblem(error.code);
   }
@@ -307,13 +309,15 @@ export function SignedForm() {
           <h1 className={frame.pageTitle}>
             {v.donorName === ""
               ? t("admin.accessions.signed_forms.signed_form")
-              : `Signed form: ${v.donorName}`}
+              : t("admin.accessions.signed_forms.signed_form_donor_name", {
+                  donorName: v.donorName,
+                })}
           </h1>
           <p className={frame.lead}>
             {v.template === null
               ? t("admin.accessions.signed_forms.a_deed_of_gift")
               : v.template.title}
-            {`, signed ${when(v.signedAt)}. `}
+            {`, ${t("admin.accessions.signed_forms.signed_signed_at", { signedAt: when(v.signedAt) })} `}
             <StatePill state={v.state} />
           </p>
         </div>

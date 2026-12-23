@@ -22,10 +22,10 @@ type Outcome =
 function failure(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 403) {
-      return "You may not unpublish records. Ask someone who may publish to withdraw it.";
+      return t("admin.accessions.held_back.you_may_not_unpublish_records_ask");
     }
-    if (error.status === 404) return "It can't be found, or you can't see it.";
-    if (error.status === 412) return "It changed just now. Try again.";
+    if (error.status === 404) return t("admin.accessions.held_back.it_can_t_be_found_or");
+    if (error.status === 412) return t("admin.accessions.held_back.it_changed_just_now_try_again");
   }
   return problemText(error);
 }
@@ -45,7 +45,7 @@ export function HeldBack(props: {
   }, []);
   const name = (id: string) => {
     const label = props.links.find((l) => l.recordId === id)?.label.trim() ?? "";
-    return label === "" ? `Record ${id}` : label;
+    return label === "" ? t("admin.accessions.held_back.record_id", { id }) : label;
   };
   const set = (id: string, outcome: Outcome) => {
     setOutcomes((now) => ({ ...now, [id]: outcome }));
@@ -58,8 +58,8 @@ export function HeldBack(props: {
       set(
         id,
         result === "withdrawn"
-          ? { state: "done", text: "Withdrawn: it is unpublished now." }
-          : { state: "done", text: "It isn't published any more: nothing to withdraw." },
+          ? { state: "done", text: t("admin.accessions.held_back.withdrawn_it_is_unpublished_now") }
+          : { state: "done", text: t("admin.accessions.held_back.it_isn_t_published_any_more") },
       );
       await queries.invalidateQueries({ queryKey: ["record", id] });
       await queries.invalidateQueries({ queryKey: ["items"] });
@@ -81,32 +81,9 @@ export function HeldBack(props: {
   return (
     <section ref={ref} tabIndex={-1} className={styles.confirm} aria-labelledby={titleId}>
       <h2 id={titleId} className={styles.sectionTitle}>
-        {count === 1
-          ? t("admin.accessions.held_back.1_published_record_is_held")
-          : `${String(count)} published records are held back now`}
+        {t("admin.accessions.held_back.n_published_records_are_held_back", { count })}
       </h2>
-      <p>
-        This accession now holds{" "}
-        {count === 1
-          ? t("admin.accessions.held_back.this_record")
-          : t("admin.accessions.held_back.these_records")}{" "}
-        back from the public: the public sites stop showing{" "}
-        {count === 1 ? t("admin.accessions.held_back.it") : t("admin.accessions.held_back.them")},
-        but{" "}
-        {count === 1
-          ? t("admin.accessions.held_back.it_is")
-          : t("admin.accessions.held_back.they_are")}{" "}
-        still marked published. You can withdraw{" "}
-        {count === 1 ? t("admin.accessions.held_back.it") : t("admin.accessions.held_back.them")} to
-        mark{" "}
-        {count === 1 ? t("admin.accessions.held_back.it") : t("admin.accessions.held_back.them")}{" "}
-        unpublished too, or leave{" "}
-        {count === 1 ? t("admin.accessions.held_back.it") : t("admin.accessions.held_back.them")} as{" "}
-        {count === 1
-          ? t("admin.accessions.held_back.it_is")
-          : t("admin.accessions.held_back.they_are")}
-        .
-      </p>
+      <p>{t("admin.accessions.held_back.this_accession_now_holds_these_records", { count })}</p>
       <ul aria-label={t("admin.accessions.held_back.records_held_back")}>
         {props.recordIds.map((id) => {
           const outcome = outcomes[id];
@@ -123,12 +100,15 @@ export function HeldBack(props: {
                     void withdraw(id);
                   }}
                 >
-                  Withdraw {name(id)}
+                  {t("admin.accessions.held_back.withdraw_id", { id: name(id) })}
                 </Button>
               )}
               {outcome?.state === "failed" ? (
                 <Note tone="amber" alert>
-                  {name(id)} wasn&apos;t withdrawn. {outcome.text}
+                  {t("admin.accessions.held_back.id_wasn_t_withdrawn_outcome", {
+                    id: name(id),
+                    outcome: outcome.text,
+                  })}
                 </Note>
               ) : null}
             </li>
@@ -138,7 +118,7 @@ export function HeldBack(props: {
       {count > 1 && left.length > 0 ? (
         <div className={styles.actions}>
           <Button variant="secondary" isDisabled={busy} onPress={() => void withdrawAll()}>
-            Withdraw all {String(left.length)}
+            {t("admin.accessions.held_back.withdraw_all_left_number", { left: left.length })}
           </Button>
         </div>
       ) : null}

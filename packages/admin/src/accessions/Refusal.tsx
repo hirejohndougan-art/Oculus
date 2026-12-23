@@ -16,7 +16,7 @@ export function Refused(props: { readonly title: string; readonly error: unknown
       <h1 className={frame.pageTitle}>{props.title}</h1>
       <Note tone="amber" alert>
         {props.error instanceof ApiError && props.error.status === 403
-          ? DONOR_ONLY
+          ? DONOR_ONLY()
           : problemText(props.error)}
       </Note>
     </>

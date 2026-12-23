@@ -93,7 +93,8 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
               className={`${ui.button} ${ui.primary}`}
               href={`/sites/${siteId}/records/new`}
             >
-              + Catalog an item
+              {"+ "}
+              {t("admin.records.item_list.catalog_an_item")}
             </AriaLink>
             {abilities.data?.createKinds.includes("object") === true ? (
               <AriaLink
@@ -153,7 +154,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
             filter({ state });
           }}
           options={[
-            { id: "", label: "Any status" },
+            { id: "", label: t("admin.records.item_list.any_status") },
             ...Object.entries(STATE_LABELS).map(([id, label]) => ({ id, label })),
           ]}
         />
@@ -164,7 +165,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
             filter({ type });
           }}
           options={[
-            { id: "", label: "Any type" },
+            { id: "", label: t("admin.records.item_list.any_type") },
             ...(types.data ?? []).map((t) => ({ id: t.key, label: t.label })),
           ]}
         />
@@ -178,10 +179,10 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           }}
           options={
             searching
-              ? [{ id: "best", label: "Best match" }]
+              ? [{ id: "best", label: t("admin.records.item_list.best_match") }]
               : [
-                  { id: "updated", label: "Last changed first" },
-                  { id: "title", label: "Title, A to Z" },
+                  { id: "updated", label: t("admin.records.item_list.last_changed_first") },
+                  { id: "title", label: t("admin.records.item_list.title_a_to_z") },
                 ]
           }
         />
@@ -193,7 +194,9 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
         ) : items.isError ? (
           <div className={styles.actions}>
             <Note tone="amber" alert>
-              The records couldn't be loaded. {problemText(items.error)}
+              {t("admin.records.item_list.the_records_couldn_t_be_loaded", {
+                problem: problemText(items.error),
+              })}
             </Note>
             <Button
               variant="secondary"
@@ -228,10 +231,12 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           <div className={styles.tableWrap}>
             <table className={`${styles.table} ${styles.cardTable}`}>
               <caption>
-                {searching
-                  ? t("admin.records.item_list.search_results")
-                  : t("admin.records.item_list.records")}
-                , page {String(pages.length)}
+                {t("admin.records.item_list.what_page_pages_number", {
+                  what: searching
+                    ? t("admin.records.item_list.search_results")
+                    : t("admin.records.item_list.records"),
+                  pages: pages.length,
+                })}
               </caption>
               <thead>
                 <tr>

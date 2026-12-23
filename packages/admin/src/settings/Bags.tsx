@@ -53,9 +53,13 @@ const STATE_KEYS: Readonly<Record<BagState, string>> = {
 };
 
 function size(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (bytes < 1024 * 1024)
+    return t("admin.settings.bags.value_kb", { value: Math.max(1, Math.round(bytes / 1024)) });
+  if (bytes < 1024 * 1024 * 1024)
+    return t("admin.settings.bags.to_fixed_mb", { toFixed: (bytes / (1024 * 1024)).toFixed(1) });
+  return t("admin.settings.bags.to_fixed_gb", {
+    toFixed: (bytes / (1024 * 1024 * 1024)).toFixed(1),
+  });
 }
 
 export function Bags() {

@@ -9,6 +9,7 @@
  * screens say so instead of showing blanks.
  */
 import type { Issue } from "../records/model";
+import { t } from "../i18n";
 
 export interface LoanMove {
   readonly id: string;
@@ -118,17 +119,39 @@ export type OnSaid = (loanId: string, text: string) => void;
 
 /** Where a loan stands, in words (core's `LoanPhase`). */
 export const PHASE_LABELS: Readonly<Record<string, string>> = {
-  requested: "Requested",
-  agreed: "Agreed, nothing moved yet",
-  on_loan: "On loan",
-  part_returned: "Partly returned: something is still owed",
-  returned: "Returned",
-  kept: "Kept for good",
-  renewed: "Renewed",
-  declined: "Declined",
-  cancelled: "Cancelled",
-  closed: "Closed",
-  unknown: "Needs checking",
+  get requested() {
+    return t("admin.loans.model.requested");
+  },
+  get agreed() {
+    return t("admin.loans.model.agreed_nothing_moved_yet");
+  },
+  get on_loan() {
+    return t("admin.loans.model.on_loan");
+  },
+  get part_returned() {
+    return t("admin.loans.model.partly_returned_something_is_still_owed");
+  },
+  get returned() {
+    return t("admin.loans.model.returned");
+  },
+  get kept() {
+    return t("admin.loans.model.kept_for_good");
+  },
+  get renewed() {
+    return t("admin.loans.model.renewed");
+  },
+  get declined() {
+    return t("admin.loans.model.declined");
+  },
+  get cancelled() {
+    return t("admin.loans.model.cancelled");
+  },
+  get closed() {
+    return t("admin.loans.model.closed");
+  },
+  get unknown() {
+    return t("admin.loans.model.needs_checking");
+  },
 };
 
 /** DESIGN.md's pill tones: amber waits on someone, green is done, red needs checking. */
@@ -148,23 +171,45 @@ export const PHASE_TONES: Readonly<Record<string, "amber" | "blue" | "green" | "
 
 /** How an item was settled (core's `LoanItemState.settledBy`), in words. */
 export const SETTLED_LABELS: Readonly<Record<string, string>> = {
-  returned: "Back home",
-  departed: "Gone back to the lender",
-  not_sent: "Marked as never sent",
-  not_received: "Marked as never received",
-  kept: "Kept by an accession",
-  renewed: "Continued by a later loan",
+  get returned() {
+    return t("admin.loans.model.back_home");
+  },
+  get departed() {
+    return t("admin.loans.model.gone_back_to_the_lender");
+  },
+  get not_sent() {
+    return t("admin.loans.model.marked_as_never_sent");
+  },
+  get not_received() {
+    return t("admin.loans.model.marked_as_never_received");
+  },
+  get kept() {
+    return t("admin.loans.model.kept_by_an_accession");
+  },
+  get renewed() {
+    return t("admin.loans.model.continued_by_a_later_loan");
+  },
 };
 
 export const REASON_LABELS: Readonly<Record<string, string>> = {
-  loan_out: "Sent out on loan",
-  return: "Returned",
-  placement: "Arrived",
-  departure: "Sent back to the lender",
+  get loan_out() {
+    return t("admin.loans.model.sent_out_on_loan");
+  },
+  get return() {
+    return t("admin.loans.model.returned");
+  },
+  get placement() {
+    return t("admin.loans.model.arrived");
+  },
+  get departure() {
+    return t("admin.loans.model.sent_back_to_the_lender");
+  },
 };
 
 export function directionText(direction: string): string {
-  return direction === "in" ? "Loan in (borrowed)" : "Loan out (lent)";
+  return direction === "in"
+    ? t("admin.loans.model.loan_in_borrowed")
+    : t("admin.loans.model.loan_out_lent");
 }
 
 /** The amount and currency as one line, e.g. "2500.00 USD". */
@@ -172,8 +217,7 @@ export function valuationText(value: { amount: string; currency: string } | unde
   return value === undefined ? "" : `${value.amount} ${value.currency}`;
 }
 
-export const RESTRICTED_NOTE =
-  "Who lent or borrowed, the valuation, the insurance, the terms and the notes are only shown to people who may edit every record on this loan.";
+export const RESTRICTED_NOTE = () => t("admin.loans.model.who_lent_or_borrowed_the_valuation");
 
 /** One loan's agreement, filled in (S-472): `GET /api/loans/:id/agreement`. */
 export interface FilledAgreement {

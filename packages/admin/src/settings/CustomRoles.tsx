@@ -38,6 +38,7 @@ import { Problems, type SettingsContext } from "./Settings";
 import { issuesOf, type Issue } from "./templateForm";
 import styles from "./Settings.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 /**
  * The permissions a custom role may hold, in core's order
@@ -151,13 +152,18 @@ export function CustomRoleList() {
       <div className={records.header}>
         <div>
           <h2 id="roles-list" className={records.sectionTitle}>
-            Custom roles of {me.organizationName}
+            {t("admin.settings.custom_roles.custom_roles_of_organization_name", {
+              organizationName: me.organizationName,
+            })}
           </h2>
           <p className={records.meta}>
             {t("admin.settings.custom_roles.besides_the_built_in_roles")}
           </p>
         </div>
-        <TextLink href="/settings/new-role">+ New custom role</TextLink>
+        <TextLink href="/settings/new-role">
+          {"+ "}
+          {t("admin.settings.custom_roles.new_custom_role")}
+        </TextLink>
       </div>
       {list.data === undefined ? (
         list.error === null ? (
@@ -218,10 +224,14 @@ export function CustomRoleScreen(props: { readonly isNew?: boolean }) {
   if (!known || (list.data !== undefined && stored === undefined)) {
     return (
       <Note tone="amber">
-        There is no role with that key in {me.organizationName}.{" "}
-        <TextLink href="/settings/roles">
-          {t("admin.settings.custom_roles.back_to_the_custom_roles")}
-        </TextLink>
+        {tx("admin.settings.custom_roles.there_is_no_role_with_that", {
+          organizationName: me.organizationName,
+          link: (
+            <TextLink href="/settings/roles">
+              {t("admin.settings.custom_roles.back_to_the_custom_roles")}
+            </TextLink>
+          ),
+        })}
       </Note>
     );
   }
@@ -292,10 +302,10 @@ function Asked(props: { readonly asked: RoleConfirmation; readonly verb: string 
       {asked.grants === 0 ? null : (
         <>
           <p>
-            {asked.grants === 1
-              ? t("admin.settings.custom_roles.1_grant")
-              : `${String(asked.grants)} grants`}{" "}
-            of this role {props.verb}:
+            {t("admin.settings.custom_roles.n_grants_of_this_role_verb", {
+              grants: asked.grants,
+              verb: props.verb,
+            })}
           </p>
           <ul>
             {asked.people.map((line, i) => (
@@ -324,7 +334,7 @@ function RoleForm(props: {
   const [permissions, setPermissions] = useState<readonly string[]>(stored?.permissions ?? []);
   const [asked, setAsked] = useState<RoleConfirmation>();
   const [edited, setEdited] = useState(false);
-  const reauth = useReauthenticated("To save this role");
+  const reauth = useReauthenticated(t("admin.settings.custom_roles.to_save_this_role"));
   const key = stored?.key ?? newKey.trim();
 
   const save = useMutation({
@@ -387,9 +397,9 @@ function RoleForm(props: {
   const confirming = asked !== undefined;
   const keyProblem =
     stored === undefined && newKey !== "" && !ROLE_KEY.test(newKey.trim())
-      ? "Use 1 to 40 lower case letters and underscores, starting with a letter."
+      ? t("admin.settings.custom_roles.use_1_to_40_lower_case")
       : stored === undefined && Object.hasOwn(ROLE_NAMES, newKey.trim())
-        ? "That is a built-in role's name."
+        ? t("admin.settings.custom_roles.that_is_a_built_in_role")
         : undefined;
   const missing = label.trim() === "" || permissions.length === 0 || !ROLE_KEY.test(key);
 
@@ -408,10 +418,13 @@ function RoleForm(props: {
           </h2>
           {stored === undefined ? null : (
             <p className={records.meta}>
-              Key {stored.key} ·{" "}
-              {stored.grants === 0
-                ? t("admin.settings.custom_roles.nobody_holds_it")
-                : `${String(stored.grants)} grant${stored.grants === 1 ? "" : "s"}`}
+              {t("admin.settings.custom_roles.key_key_what", {
+                key: stored.key,
+                what:
+                  stored.grants === 0
+                    ? t("admin.settings.custom_roles.nobody_holds_it")
+                    : t("admin.settings.custom_roles.n_grants", { grants: stored.grants }),
+              })}
             </p>
           )}
         </div>
@@ -466,7 +479,7 @@ function RoleForm(props: {
             {ROLE_PERMISSIONS.map((p) => (
               <Check
                 key={p}
-                label={`${PERMISSION_NAMES[p] ?? p}${SENSITIVE.has(p) ? " (asks to confirm)" : ""}`}
+                label={`${PERMISSION_NAMES[p] ?? p}${SENSITIVE.has(p) ? ` ${t("admin.settings.custom_roles.asks_to_confirm")}` : ""}`}
                 isSelected={permissions.includes(p)}
                 isDisabled={save.isPending}
                 onChange={(on) => {
@@ -498,7 +511,7 @@ function RoleForm(props: {
               >
                 {t("admin.settings.custom_roles.show_the_latest_version")}
               </Button>{" "}
-              (your changes here are dropped).
+              {t("admin.settings.custom_roles.your_changes_here_are_dropped")}
             </Note>
           </div>
         ) : confirming ? null : (
@@ -518,7 +531,7 @@ function RoleForm(props: {
       <ConfirmPanel
         isOpen={asked !== undefined}
         title={t("admin.settings.custom_roles.save_this_role")}
-        confirmLabel="Save it"
+        confirmLabel={t("admin.settings.custom_roles.save_it")}
         busy={save.isPending}
         onCancel={() => {
           setAsked(undefined);
@@ -534,7 +547,10 @@ function RoleForm(props: {
         }}
       >
         {asked === undefined ? null : (
-          <Asked asked={asked} verb="change what their holders may do" />
+          <Asked
+            asked={asked}
+            verb={t("admin.settings.custom_roles.change_what_their_holders_may_do")}
+          />
         )}
       </ConfirmPanel>
       {reauth.form}
@@ -553,7 +569,7 @@ function DeleteRole(props: {
   const [open, setOpen] = useState(false);
   const [moveTo, setMoveTo] = useState("");
   const [asked, setAsked] = useState<RoleConfirmation>();
-  const reauth = useReauthenticated("To delete this role");
+  const reauth = useReauthenticated(t("admin.settings.custom_roles.to_delete_this_role"));
   const holders = useQuery({
     queryKey: ["custom-role-holders", organizationId, role.key, role.version],
     queryFn: async () =>
@@ -635,8 +651,8 @@ function DeleteRole(props: {
       <ConfirmPanel
         isOpen={open}
         danger
-        title={`Delete “${role.label}”?`}
-        confirmLabel="Delete it"
+        title={t("admin.settings.custom_roles.delete_role", { role: role.label })}
+        confirmLabel={t("admin.settings.custom_roles.delete_it")}
         busy={remove.isPending}
         onCancel={() => {
           setOpen(false);
@@ -655,13 +671,16 @@ function DeleteRole(props: {
         {asked !== undefined ? (
           <Asked
             asked={asked}
-            verb={`move to ${targets.find((t) => t.id === moveTo)?.label ?? moveTo}`}
+            verb={t("admin.settings.custom_roles.move_to_find", {
+              find: targets.find((t) => t.id === moveTo)?.label ?? moveTo,
+            })}
           />
         ) : needsTarget ? (
           <>
             <p>
-              Its holders move to {targets.find((t) => t.id === moveTo)?.label ?? moveTo}, then the
-              role is deleted. This can't be undone.
+              {t("admin.settings.custom_roles.its_holders_move_to_find_then", {
+                find: targets.find((t) => t.id === moveTo)?.label ?? moveTo,
+              })}
             </p>
             {holders.data === undefined ? null : (
               <ul>

@@ -36,12 +36,22 @@ interface GiftRow {
 }
 
 const METHOD_WORDS: Readonly<Record<string, string>> = {
-  cash: "in cash",
-  cheque: "by cheque",
-  card: "by card",
-  bank_transfer: "by bank transfer",
+  get cash() {
+    return t("admin.accessions.gift_letter.in_cash");
+  },
+  get cheque() {
+    return t("admin.accessions.gift_letter.by_cheque");
+  },
+  get card() {
+    return t("admin.accessions.gift_letter.by_card");
+  },
+  get bank_transfer() {
+    return t("admin.accessions.gift_letter.by_bank_transfer");
+  },
   online: "online",
-  in_kind: "in kind",
+  get in_kind() {
+    return t("admin.accessions.gift_letter.in_kind");
+  },
   other: "",
 };
 
@@ -56,18 +66,28 @@ export function giftLetter(input: {
 }): LetterDraft {
   const { gift } = input;
   const how = METHOD_WORDS[gift.method] ?? "";
-  const amount = gift.amount === undefined ? "" : ` of ${moneyText(gift.amount)}`;
-  const cheque = gift.chequeNumber === undefined ? "" : ` (cheque ${gift.chequeNumber})`;
+  const amount =
+    gift.amount === undefined
+      ? ""
+      : ` ${t("admin.accessions.gift_letter.of_amount", { amount: moneyText(gift.amount) })}`;
+  const cheque =
+    gift.chequeNumber === undefined
+      ? ""
+      : ` ${t("admin.accessions.gift_letter.cheque_cheque_number", { chequeNumber: gift.chequeNumber })}`;
   return {
     date: input.dateText,
     address: [input.donor, input.address?.trim() ?? ""].filter((l) => l !== "").join("\n"),
-    salutation: `Dear ${input.donor},`,
+    salutation: t("admin.accessions.gift_letter.dear_donor", { donor: input.donor }),
     body:
-      `On behalf of ${input.organizationName}, thank you for your generous gift${amount}, ` +
-      `received on ${dayText(gift.receivedOn)}${how === "" ? "" : ` ${how}`}${cheque}.\n\n` +
-      "Your support keeps our community's history safe for the people who come after us.\n\n" +
-      "Please keep this letter as your receipt. No goods or services were provided in exchange for this gift.",
-    closing: "With thanks,",
+      `${t("admin.accessions.gift_letter.on_behalf_of_organization_name_thank", { organizationName: input.organizationName, amount })}, ` +
+      `${t("admin.accessions.gift_letter.received_on_received_on_what_cheque", { receivedOn: dayText(gift.receivedOn), what: how === "" ? "" : ` ${how}`, cheque })}
+
+` +
+      `${t("admin.accessions.gift_letter.your_support_keeps_our_community_s")}
+
+` +
+      t("admin.accessions.gift_letter.please_keep_this_letter_as_your"),
+    closing: t("admin.accessions.gift_letter.with_thanks"),
     signer: input.signer,
     signerTitle: "",
   };
@@ -94,9 +114,16 @@ export function GiftLetter() {
     },
     retry: false,
   });
-  const donor = useDonors().data?.donors.find((d) => d.agentId === agentId)?.label ?? "Friend";
+  const donor =
+    useDonors().data?.donors.find((d) => d.agentId === agentId)?.label ??
+    t("admin.accessions.gift_letter.friend");
   const [draft, setDraft] = useState<LetterDraft>();
-  const back = <TextLink href={`/donors/${agentId}`}>← Donor</TextLink>;
+  const back = (
+    <TextLink href={`/donors/${agentId}`}>
+      {"← "}
+      {t("admin.accessions.gift_letter.donor")}
+    </TextLink>
+  );
   if (gifts.error !== null) {
     return (
       <>

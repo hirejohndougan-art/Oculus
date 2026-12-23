@@ -23,6 +23,7 @@
  *   is never later than the moment the server counted it.
  */
 
+import { t } from "./i18n";
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -286,35 +287,35 @@ export async function apiFile(
 
 /** A plain sentence for an error code the screens don't handle themselves. */
 export function problemText(error: unknown): string {
-  if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
+  if (!(error instanceof ApiError)) return t("admin.root.api.something_went_wrong_try_again");
   switch (error.code) {
     case "network_error":
-      return "Oculus couldn't be reached. Check the connection and try again.";
+      return t("admin.root.api.oculus_couldn_t_be_reached_check");
     case "rate_limited":
-      return "Too many tries from here in a short time. Wait a minute and try again.";
+      return t("admin.root.api.too_many_tries_from_here_in");
     case "throttled": {
       const seconds = Number(error.body.retryAfterSeconds);
       return Number.isFinite(seconds) && seconds > 0
-        ? `Too many tries. Wait ${waitText(seconds)} and try again.`
-        : "Too many tries. Wait a little and try again.";
+        ? t("admin.root.api.too_many_tries_wait_seconds_and", { seconds: waitText(seconds) })
+        : t("admin.root.api.too_many_tries_wait_a_little");
     }
     case "unavailable":
     case "retry":
     case "timeout":
     case "busy":
-      return "Oculus is busy just now. Try again in a moment.";
+      return t("admin.root.api.oculus_is_busy_just_now_try");
     case "unauthenticated":
-      return "Your sign-in has ended. Sign in again.";
+      return t("admin.root.api.your_sign_in_has_ended_sign");
     case "reauthentication_required":
-      return "For safety, this needs a fresh sign-in. Sign out, sign in again, then try again straight away.";
+      return t("admin.root.api.for_safety_this_needs_a_fresh");
     case "reauthentication_asked":
       // A wizard that shows the re-entry form itself (T-187), then asks to save again.
-      return "Enter your password again in the box above, then choose Save again.";
+      return t("admin.root.api.enter_your_password_again_in_the");
     case "csrf_failed":
     case "cross_origin":
-      return "This page is out of date. Reload it and try again.";
+      return t("admin.root.api.this_page_is_out_of_date");
     default:
-      return "Something went wrong. Try again.";
+      return t("admin.root.api.something_went_wrong_try_again");
   }
 }
 
@@ -334,9 +335,9 @@ export function serverWords(error: unknown): string {
 
 /** "about 2 minutes", "15 seconds". */
 export function waitText(seconds: number): string {
-  if (seconds < 60) return `${String(Math.ceil(seconds))} seconds`;
+  if (seconds < 60) return t("admin.root.api.seconds_seconds", { seconds: Math.ceil(seconds) });
   const minutes = Math.ceil(seconds / 60);
-  return minutes === 1 ? "about a minute" : `about ${String(minutes)} minutes`;
+  return t("admin.root.api.about_n_minutes", { minutes });
 }
 
 export interface UploadOptions {

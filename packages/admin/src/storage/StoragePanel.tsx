@@ -14,6 +14,7 @@ import { containerPath } from "./Container";
 import { errorText } from "./Storage";
 import { STORAGE_KEY, boxPlaces, useRecordHeads, useStorage } from "./queries";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 interface RecordStorage {
   readonly whereabouts: {
@@ -37,12 +38,24 @@ interface LinkReply {
 }
 
 const REASONS: Readonly<Record<string, string>> = {
-  unreadable: 'the text isn\'t a list like "Box 1; Folder 2"',
-  ambiguous: "two containers there match",
-  already_placed: "it already has a location",
-  too_deep: "there are no more storage levels below",
-  name_taken: "a place there already has that name",
-  too_many: "too many new containers at once",
+  get unreadable() {
+    return t("admin.storage.storage_panel.the_text_isn_t_a_list");
+  },
+  get ambiguous() {
+    return t("admin.storage.storage_panel.two_containers_there_match");
+  },
+  get already_placed() {
+    return t("admin.storage.storage_panel.it_already_has_a_location");
+  },
+  get too_deep() {
+    return t("admin.storage.storage_panel.there_are_no_more_storage_levels");
+  },
+  get name_taken() {
+    return t("admin.storage.storage_panel.a_place_there_already_has_that");
+  },
+  get too_many() {
+    return t("admin.storage.storage_panel.too_many_new_containers_at_once");
+  },
 };
 
 /** "Box 1; Folder 2" text into containers (T-133e3): check first, then do it. */
@@ -100,9 +113,7 @@ function LinkText(props: { readonly recordId: string }) {
         {t("admin.storage.storage_panel.place_in_boxes_from_the")}
       </legend>
       <p className={styles.meta}>
-        For this record and everything filed under it: text like &ldquo;Box 1; Folder 2&rdquo; in
-        the storage location becomes containers on the place you choose. Records that already have a
-        location are left alone.
+        {t("admin.storage.storage_panel.for_this_record_and_everything_filed")}
       </p>
       <Choice
         label={t("admin.storage.storage_panel.on_which_shelf_or_place")}
@@ -134,19 +145,20 @@ function LinkText(props: { readonly recordId: string }) {
       {reply === null ? null : (
         <div role="status">
           <p>
-            {reply.applied
-              ? t("admin.storage.storage_panel.done")
-              : t("admin.storage.storage_panel.it_would")}
-            {reply.applied
-              ? t("admin.storage.storage_panel.made")
-              : t("admin.storage.storage_panel.make")}{" "}
-            {reply.made.length} container
-            {reply.made.length === 1 ? "" : t("admin.storage.storage_panel.s")} and{" "}
-            {reply.applied
-              ? t("admin.storage.storage_panel.placed")
-              : t("admin.storage.storage_panel.place")}{" "}
-            {reply.placed.length} record
-            {reply.placed.length === 1 ? "" : t("admin.storage.storage_panel.s")}.
+            {t("admin.storage.storage_panel.what_what2_n_containers_and_what3", {
+              what: reply.applied
+                ? t("admin.storage.storage_panel.done")
+                : t("admin.storage.storage_panel.it_would"),
+              what2: reply.applied
+                ? t("admin.storage.storage_panel.made")
+                : t("admin.storage.storage_panel.make"),
+              made: reply.made.length,
+              what3: reply.applied
+                ? t("admin.storage.storage_panel.placed")
+                : t("admin.storage.storage_panel.place"),
+              placed: reply.placed.length,
+              count2: reply.placed.length,
+            })}
           </p>
           {reply.made.length === 0 ? null : (
             <ul
@@ -224,9 +236,12 @@ export function StoragePanel(props: { readonly recordId: string }) {
         <p className={styles.meta}>{t("admin.storage.storage_panel.no_location_recorded_yet")}</p>
       ) : (
         <p>
-          <TextLink href={containerPath(w.current.id)}>{w.currentLabel}</TextLink>
-          {w.position === null ? "" : `, ${w.position}`} since {w.since}
-          {w.away ? t("admin.storage.storage_panel.away_from_its_usual_place") : ""}
+          {tx("admin.storage.storage_panel.link_what_since_since_what2", {
+            link: <TextLink href={containerPath(w.current.id)}>{w.currentLabel}</TextLink>,
+            what: w.position === null ? "" : `, ${w.position}`,
+            since: w.since,
+            what2: w.away ? t("admin.storage.storage_panel.away_from_its_usual_place") : "",
+          })}
         </p>
       )}
       <Button variant="secondary" onPress={() => void calculate()} isDisabled={busy}>
@@ -236,11 +251,13 @@ export function StoragePanel(props: { readonly recordId: string }) {
         <p role="status">{t("admin.storage.storage_panel.none_of_this_or_what")}</p>
       ) : (
         <p role="status">
-          Draft extent: <strong>{extent.draft}</strong>. Copy it into the extent field if it is
-          right.
-          {extent.notInContainers > 0
-            ? ` ${String(extent.notInContainers)} of the records aren't in a container.`
-            : ""}
+          {tx("admin.storage.storage_panel.draft_extent_name_copy_it_into", {
+            name: <strong>{extent.draft}</strong>,
+            what:
+              extent.notInContainers > 0
+                ? ` ${t("admin.storage.storage_panel.not_in_containers_of_the_records", { notInContainers: extent.notInContainers })}`
+                : "",
+          })}
         </p>
       )}
       {problem === null ? null : (

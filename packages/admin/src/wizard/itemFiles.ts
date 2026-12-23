@@ -6,6 +6,7 @@
  */
 import { api, uploadFile } from "../api";
 import { scanMediaType, scanTemplateFor } from "../records/ItemFiles";
+import { t } from "../i18n";
 
 export { scanTemplateFor };
 
@@ -23,7 +24,8 @@ export async function addFileToItem(
     body: {
       record: {
         kind: "digital_asset",
-        title: file.name.trim().slice(0, MAX_SCAN_TITLE) || "Untitled file",
+        title:
+          file.name.trim().slice(0, MAX_SCAN_TITLE) || t("admin.wizard.item_files.untitled_file"),
         templateKey: scanTemplate,
         fields: {},
         mediaType: scanMediaType(file),

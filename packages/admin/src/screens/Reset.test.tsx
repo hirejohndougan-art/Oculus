@@ -22,7 +22,7 @@ describe("asking for a reset link", () => {
     renderAt("/forgot");
     await userEvent.type(await screen.findByLabelText(/^Email/), "someone@example.org");
     await userEvent.click(screen.getByRole("button", { name: "Send the link" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(RESET_SENT);
+    expect((await screen.findByRole("alert")).textContent).toBe(RESET_SENT());
     expect(sent[0]?.body).toEqual({ email: "someone@example.org" });
   });
 });

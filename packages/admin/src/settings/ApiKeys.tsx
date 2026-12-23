@@ -13,6 +13,7 @@ import { useReauthenticated } from "../people/Reauth";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { t } from "../i18n";
+import { tx } from "../tx";
 
 interface ApiKey {
   readonly id: string;
@@ -31,7 +32,7 @@ export function ApiKeys() {
     queryKey: KEYS,
     queryFn: () => api<{ keys: ApiKey[] }>("/api/system/api-keys"),
   });
-  const reauth = useReauthenticated("To make or revoke API keys");
+  const reauth = useReauthenticated(t("admin.settings.api_keys.to_make_or_revoke_api_keys"));
   const [name, setName] = useState("");
   const [scale, setScale] = useState("1");
   const [secret, setSecret] = useState<string>();
@@ -85,16 +86,17 @@ export function ApiKeys() {
     <>
       <h2>{t("admin.settings.api_keys.api_keys")}</h2>
       <p>
-        A key lets another project read your public sites at its own limits instead of its
-        address&apos;s. It reads nothing a visitor can&apos;t. Send it as the
-        <code> X-Oculus-Api-Key </code> header. On shared hosting in one-request mode keys are
-        ignored.
+        {tx("admin.settings.api_keys.a_key_lets_another_project_read", {
+          name: <code> {t("admin.settings.api_keys.x_oculus_api_key")} </code>,
+        })}
       </p>
       {list.isPending ? (
         <p role="status">{t("admin.settings.api_keys.loading_keys")}</p>
       ) : list.isError ? (
         <Note tone="amber" alert>
-          The keys couldn&apos;t be loaded. {problemText(list.error)}
+          {t("admin.settings.api_keys.the_keys_couldn_t_be_loaded", {
+            problem: problemText(list.error),
+          })}
         </Note>
       ) : list.data.keys.length === 0 ? (
         <p>{t("admin.settings.api_keys.no_keys_yet")}</p>
@@ -117,9 +119,7 @@ export function ApiKeys() {
                   <td>{k.name}</td>
                   <td>…{k.hint}</td>
                   <td>
-                    {k.rateScale === 1
-                      ? t("admin.settings.api_keys.as_an_address")
-                      : `${String(k.rateScale)} times an address`}
+                    {t("admin.settings.api_keys.n_times_an_address", { rateScale: k.rateScale })}
                   </td>
                   <td>{k.createdAt.slice(0, 10)}</td>
                   <td>
@@ -131,10 +131,12 @@ export function ApiKeys() {
                           revoke(k);
                         }}
                       >
-                        Revoke the key for {k.name}
+                        {t("admin.settings.api_keys.revoke_the_key_for_name", { name: k.name })}
                       </Button>
                     ) : (
-                      `Revoked ${k.revokedAt.slice(0, 10)}`
+                      t("admin.settings.api_keys.revoked_revoked_at", {
+                        revokedAt: k.revokedAt.slice(0, 10),
+                      })
                     )}
                   </td>
                 </tr>
@@ -157,7 +159,7 @@ export function ApiKeys() {
           onChange={setScale}
           options={[1, 2, 5, 10].map((n) => ({
             id: String(n),
-            label: n === 1 ? "As one address" : `${String(n)} times one address`,
+            label: t("admin.settings.api_keys.n_times_one_address", { n }),
           }))}
         />
         <Button variant="primary" type="submit" isDisabled={busy || name.trim() === ""}>
@@ -167,8 +169,9 @@ export function ApiKeys() {
       <div role="status">
         {secret === undefined ? null : (
           <Note tone="green">
-            The new key, shown this once: <code>{secret}</code>. Copy it now and give it only to the
-            project it is for.
+            {tx("admin.settings.api_keys.the_new_key_shown_this_once", {
+              name: <code>{secret}</code>,
+            })}
           </Note>
         )}
       </div>

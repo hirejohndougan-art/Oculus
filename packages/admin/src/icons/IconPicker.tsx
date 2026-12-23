@@ -46,7 +46,7 @@ export function IconPicker(props: {
         {has ? <ArtifactIcon id={props.value} size={32} /> : null}
         <span>
           {has
-            ? `Icon: ${artifactIcon(props.value).name}`
+            ? t("admin.icons.icon_picker.icon_props", { props: artifactIcon(props.value).name })
             : (props.noneMeans ?? t("admin.icons.icon_picker.no_icon_chosen_the_name"))}
         </span>
         {has ? (
@@ -73,7 +73,7 @@ export function IconPicker(props: {
           label={t("admin.icons.icon_picker.category")}
           value={category}
           options={[
-            { id: "", label: "All categories" },
+            { id: "", label: t("admin.icons.icon_picker.all_categories") },
             ...categories.map((c) => ({ id: c, label: c })),
           ]}
           onChange={setCategory}
@@ -102,7 +102,12 @@ export function IconPicker(props: {
         </ul>
       )}
       {shown.length > SHOWN ? (
-        <p>{`Showing ${String(SHOWN)} of ${String(shown.length)}: search or choose a category to narrow it.`}</p>
+        <p>
+          {t("admin.icons.icon_picker.showing_shown_of_shown_number_search", {
+            SHOWN,
+            shown: shown.length,
+          })}
+        </p>
       ) : null}
     </div>
   );

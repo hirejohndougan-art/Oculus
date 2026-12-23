@@ -97,67 +97,128 @@ const options = (labels: Readonly<Record<string, string>>) =>
   Object.entries(labels).map(([id, label]) => ({ id, label }));
 
 export const NOTICE_CHOICES = [
-  { id: "not_needed", label: "No: there is no donor to tell, or they needn't be" },
-  { id: "to_notify", label: "Yes, but they haven't been told yet" },
-  { id: "notified", label: "Yes, and they have been told" },
+  {
+    id: "not_needed",
+    get label() {
+      return t("admin.wizard.guided_deaccession.no_there_is_no_donor_to");
+    },
+  },
+  {
+    id: "to_notify",
+    get label() {
+      return t("admin.wizard.guided_deaccession.yes_but_they_haven_t_been");
+    },
+  },
+  {
+    id: "notified",
+    get label() {
+      return t("admin.wizard.guided_deaccession.yes_and_they_have_been_told");
+    },
+  },
 ];
 
 export const APPROVAL_CHOICES = [
-  { id: "later", label: "Not yet: someone else approves it on its page" },
-  { id: "board", label: "The board (or governing body) has decided" },
+  {
+    id: "later",
+    get label() {
+      return t("admin.wizard.guided_deaccession.not_yet_someone_else_approves_it");
+    },
+  },
+  {
+    id: "board",
+    get label() {
+      return t("admin.wizard.guided_deaccession.the_board_or_governing_body_has");
+    },
+  },
 ];
 
 export const DEACCESSION_STEPS: readonly WizardStep[] = Object.freeze([
   {
     key: "records",
-    question: "What is leaving the collection?",
-    why: "Find each catalogued item. Nothing is deleted: each record stays, marked as deaccessioned, with the whole file kept.",
+    get question() {
+      return t("admin.wizard.guided_deaccession.what_is_leaving_the_collection");
+    },
+    get why() {
+      return t("admin.wizard.guided_deaccession.find_each_catalogued_item_nothing_is");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 deaccessioning and disposal",
+    get standard() {
+      return t("admin.wizard.guided_deaccession.spectrum_5_1_deaccessioning_and_disposal");
+    },
   },
   {
     key: "reason",
-    question: "Why is it leaving?",
-    why: "The reason, and a few sentences making the case, are what the person or board approving it reads.",
+    get question() {
+      return t("admin.wizard.guided_deaccession.why_is_it_leaving");
+    },
+    get why() {
+      return t("admin.wizard.guided_deaccession.the_reason_and_a_few_sentences");
+    },
     required: true,
     allowNotSure: false,
-    standard: "Spectrum 5.1 deaccessioning and disposal",
+    get standard() {
+      return t("admin.wizard.guided_deaccession.spectrum_5_1_deaccessioning_and_disposal");
+    },
   },
   {
     key: "donor",
-    question: "Should the donor be told?",
-    why: "Many deeds and donors expect to hear before a gift leaves. It must be done, or not needed, before the deaccession is completed.",
+    get question() {
+      return t("admin.wizard.guided_deaccession.should_the_donor_be_told");
+    },
+    get why() {
+      return t("admin.wizard.guided_deaccession.many_deeds_and_donors_expect_to");
+    },
     required: true,
     allowNotSure: false,
   },
   {
     key: "approval",
-    question: "Has it been approved?",
-    why: "Someone other than you approves it on its page; or, if the board has already decided, record its decision here with the meeting's day and minute.",
+    get question() {
+      return t("admin.wizard.guided_deaccession.has_it_been_approved");
+    },
+    get why() {
+      return t("admin.wizard.guided_deaccession.someone_other_than_you_approves_it");
+    },
     required: false,
     allowNotSure: true,
-    standard: "Spectrum 5.1 deaccessioning and disposal",
+    get standard() {
+      return t("admin.wizard.guided_deaccession.spectrum_5_1_deaccessioning_and_disposal");
+    },
   },
   {
     key: "disposal",
-    question: "How will it leave?",
-    why: "Transfer, return, sale or destruction, who receives it and the day it left. It is recorded once the deaccession is approved.",
+    get question() {
+      return t("admin.wizard.guided_deaccession.how_will_it_leave");
+    },
+    get why() {
+      return t("admin.wizard.guided_deaccession.transfer_return_sale_or_destruction_who");
+    },
     required: false,
     allowNotSure: true,
-    standard: "Spectrum 5.1 deaccessioning and disposal",
+    get standard() {
+      return t("admin.wizard.guided_deaccession.spectrum_5_1_deaccessioning_and_disposal");
+    },
   },
   {
     key: "complete",
-    question: "Is it finished?",
-    why: "Completing it says the items have gone. Only when it is approved, the disposal is recorded and the donor told (or needn't be); published records must be withdrawn first.",
+    get question() {
+      return t("admin.wizard.guided_deaccession.is_it_finished");
+    },
+    get why() {
+      return t("admin.wizard.guided_deaccession.completing_it_says_the_items_have");
+    },
     required: false,
     allowNotSure: true,
   },
   {
     key: "number",
-    question: "What is the deaccession number?",
-    why: "Your own reference, like 2026-D-1; no two deaccessions share one.",
+    get question() {
+      return t("admin.wizard.guided_deaccession.what_is_the_deaccession_number");
+    },
+    get why() {
+      return t("admin.wizard.guided_deaccession.your_own_reference_like_2026_d");
+    },
     required: true,
     allowNotSure: false,
   },
@@ -271,22 +332,37 @@ export function deaccessionAnswerText(step: WizardStep, a: DeaccessionAnswers): 
       );
     case "approval":
       return a.approval === "board" && DAY.test(a.decidedOn) && a.minute.trim() !== ""
-        ? `The board decided on ${a.decidedOn} (${a.minute.trim()})${a.reviewed === "yes" ? "; the deed's restrictions were read" : ""}`
+        ? t("admin.wizard.guided_deaccession.the_board_decided_on_decided_on", {
+            decidedOn: a.decidedOn,
+            minute: a.minute.trim(),
+            what:
+              a.reviewed === "yes"
+                ? `; ${t("admin.wizard.guided_deaccession.the_deed_s_restrictions_were_read")}`
+                : "",
+          })
         : a.approval === "later"
-          ? "Someone else approves it on its page"
+          ? t("admin.wizard.guided_deaccession.someone_else_approves_it_on_its")
           : "";
     case "disposal": {
       if (a.method === "") return "";
       return [
         METHOD_LABELS[a.method] ?? a.method,
-        a.recipient.trim() === "" ? "" : `to ${a.recipient.trim()}`,
-        DAY.test(a.disposedOn) ? `on ${a.disposedOn}` : "",
+        a.recipient.trim() === ""
+          ? ""
+          : t("admin.wizard.guided_deaccession.to_recipient", { recipient: a.recipient.trim() }),
+        DAY.test(a.disposedOn)
+          ? t("admin.wizard.guided_deaccession.on_disposed_on", { disposedOn: a.disposedOn })
+          : "",
       ]
         .filter((x) => x !== "")
         .join(" ");
     }
     case "complete":
-      return a.complete === "yes" ? "Yes, complete it now" : a.complete === "no" ? "Not yet" : "";
+      return a.complete === "yes"
+        ? t("admin.wizard.guided_deaccession.yes_complete_it_now")
+        : a.complete === "no"
+          ? t("admin.wizard.guided_deaccession.not_yet")
+          : "";
     case "number":
       return a.number.trim();
     default:
@@ -373,7 +449,10 @@ export function GuidedDeaccession(props: {
       draftId={props.draftId ?? undefined}
       decode={decodeDeaccession}
       encode={(a) => ({ ...a, records: a.records.map((r) => ({ ...r })) })}
-      label={(a) => a.number.trim() || (a.records[0]?.title ?? "A deaccession")}
+      label={(a) =>
+        a.number.trim() ||
+        (a.records[0]?.title ?? t("admin.wizard.guided_deaccession.a_deaccession"))
+      }
       renderStep={(step, a, set) => {
         switch (step.key) {
           case "records":
@@ -400,7 +479,7 @@ export function GuidedDeaccession(props: {
                 <CatalogPicker
                   label={t("admin.wizard.deaccession.find")}
                   want="record"
-                  verb="Add"
+                  verb={t("admin.wizard.guided_deaccession.add")}
                   onChoose={(hit) => {
                     if (a.records.some((r) => r.recordId === hit.recordId)) return;
                     set({
@@ -546,8 +625,11 @@ export function GuidedDeaccession(props: {
                 label={t("admin.wizard.deaccession.finished")}
                 value={a.complete}
                 options={[
-                  { id: "yes", label: "Yes, the items have gone: complete it" },
-                  { id: "no", label: "Not yet" },
+                  {
+                    id: "yes",
+                    label: t("admin.wizard.guided_deaccession.yes_the_items_have_gone_complete"),
+                  },
+                  { id: "no", label: t("admin.wizard.guided_deaccession.not_yet") },
                 ]}
                 onChange={(v) => {
                   set({ ...a, complete: v });
@@ -577,7 +659,9 @@ export function GuidedDeaccession(props: {
           .filter((v) => v.deaccession.number.trim().toLowerCase() === number)
           .map((v): PossibleDuplicate => ({
             id: v.deaccession.id,
-            title: `Deaccession ${v.deaccession.number}`,
+            title: t("admin.wizard.guided_deaccession.deaccession_number", {
+              number: v.deaccession.number,
+            }),
             href: `/deaccessions/${v.deaccession.id}`,
           }));
       }}
@@ -595,7 +679,7 @@ export function GuidedDeaccession(props: {
         const route = `/api/deaccessions/${encodeURIComponent(view.deaccession.id)}`;
         const done: string[] = [];
         let problem = "";
-        let made = "a proposed deaccession, for someone else to approve on its page";
+        let made = t("admin.wizard.guided_deaccession.a_proposed_deaccession_for_someone_else");
         // The later steps go one at a time; the first refused stops there.
         if (boardDecided(a, notSure)) {
           try {
@@ -606,7 +690,7 @@ export function GuidedDeaccession(props: {
               ifMatch: view.version,
             });
             done.push(t("admin.wizard.deaccession.done_approved"));
-            made = "an approved deaccession";
+            made = t("admin.wizard.guided_deaccession.an_approved_deaccession");
             const disposal = disposalOf(a, notSure);
             if (disposal !== undefined) {
               const completing = canComplete(a, notSure);
@@ -624,7 +708,7 @@ export function GuidedDeaccession(props: {
               done.push(t("admin.wizard.deaccession.done_disposal"));
               if (completing) {
                 done.push(t("admin.wizard.deaccession.done_completed"));
-                made = "a completed deaccession";
+                made = t("admin.wizard.guided_deaccession.a_completed_deaccession");
               }
             }
           } catch (error) {
@@ -632,14 +716,16 @@ export function GuidedDeaccession(props: {
           }
         }
         return {
-          title: `deaccession ${view.deaccession.number}`,
+          title: t("admin.wizard.guided_deaccession.deaccession_number_2", {
+            number: view.deaccession.number,
+          }),
           href,
           madeWhat: made,
           after: <After view={view} steps={done} problem={problem} />,
         };
       }}
-      madeWhat="a proposed deaccession"
-      saveLabel="Save the deaccession"
+      madeWhat={t("admin.wizard.guided_deaccession.a_proposed_deaccession")}
+      saveLabel={t("admin.wizard.guided_deaccession.save_the_deaccession")}
     />
   );
 }
