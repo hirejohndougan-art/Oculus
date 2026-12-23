@@ -66,6 +66,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       },
       { path: "sign-in", label: () => t("admin.settings.settings.sign_in_rules") },
       { path: "api-keys", label: () => t("admin.settings.settings.api_keys") },
+      // Keys for other installs, and the links to them (S-495); System has its seven pages.
+      { path: "sync-links", label: () => t("settings.tab.sync_links") },
       { path: "claude", label: () => t("admin.settings.settings.claude") },
       // Beside custom roles, which hold the NAGPRA permissions (T-171b3).
       { path: "nagpra", label: () => t("nagpra.settings.tab") },
