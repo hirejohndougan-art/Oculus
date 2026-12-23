@@ -514,6 +514,37 @@ describe("a unit made by an import", () => {
     expect((await service.importEad(me, input({ content: guide(1, 1, "after") }))).ok).toBe(true);
   });
 
+  it("is refused where its place would be refused: too deep, or under a level it can't go", async () => {
+    await ready();
+    const w = await world();
+    const nested = (depth: number, level: (n: number) => string) => {
+      let xml = "";
+      for (let n = 0; n < depth; n += 1) {
+        xml += `<c level="${level(n)}"><did><unittitle>Level ${String(n)}</unittitle></did>`;
+      }
+      return new TextEncoder().encode(
+        `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>nested</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle></did><dsc>${xml}${"</c>".repeat(depth)}</dsc></archdesc></ead>`,
+      );
+    };
+    const me = at(w, w.cataloger);
+    const deep = await service.importEad(me, input({ content: nested(70, () => "series") }));
+    expect(deep.ok).toBe(false);
+    expect(codes(deep).join()).toMatch(/too_deep/);
+    expect(await recordCount(w.org)).toBe(0);
+    // As deep as a tree may be, each unit under the one before it.
+    const done = ok(await service.importEad(me, input({ content: nested(20, () => "series") })));
+    expect(done.created).toBe(21);
+    const [row] = await s.owner.rows<{ n: number }>(sql`
+      WITH RECURSIVE down(id, depth) AS (
+        SELECT id, 1 FROM public.records
+        WHERE organization_id = ${w.org}::uuid AND parent_id IS NULL
+        UNION ALL
+        SELECT r.id, d.depth + 1 FROM down d JOIN public.records r
+          ON r.organization_id = ${w.org}::uuid AND r.parent_id = d.id)
+      SELECT max(depth)::int AS n FROM down`);
+    expect(row?.n).toBe(21);
+  });
+
   it("asks the database for the same few statements however many there are", async () => {
     await ready();
     const w = await world();
