@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 11:42 CT · Merge of 18 held tasks (chat with John)
+
+- On main: S-519 to S-521, T-076b3, S-129, S-122, S-525, S-442 to S-445, S-495 to S-497, S-599, S-540, S-550, T-127. Whole suite, lint (in groups, for memory), types, build, budgets, 22 browser tests, audit and licenses passed; baseline 13,033. Fixed in the merge: S-525's upload takes S-602's cross-server turn; `sync-links` reserved; packs put in the five Oculus widgets T-200d1 gave panels; the browser tests' system manager signs in with its authenticator once the ten recovery codes run out (why settings.spec.ts failed on full runs). No review yet.
+
 ## 2026-12-23 11:30 CT · Chat L9: five tasks built and held
 
 - S-495 (screens for sync keys and links), S-497 (a sync copy the other side reviews waits in its queue), T-127 (the stopped update job's email never went on shared hosting: fixed), S-599 (the saved owner's sign-in in the change log), S-540 (a transfer folder of each organization's own for Archivematica, and a question before a bag is sent again; the check against a real one needs John). Migrations 0760 to 0762, D-750 to D-752. Nothing merged.
