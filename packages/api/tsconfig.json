@@ -44,6 +44,7 @@
       "@oculus/core/photo-tags": ["../core/src/photo-tags.ts"],
       "@oculus/core/work-stages": ["../core/src/work-stages.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
+      "@oculus/core/notifications": ["../core/src/notifications.ts"],
       "@oculus/core/transcriptions": ["../core/src/transcriptions.ts"],
       "@oculus/core/item-messages": ["../core/src/item-messages.ts"],
       "@oculus/core/cultural-labels": ["../core/src/cultural-labels.ts"],

@@ -105,6 +105,7 @@ const ORGANIZATION_ROUTES = [
   "roles",
   "audit",
   "two-step",
+  "notifications",
   "language",
   "claude-connections",
   "deed-templates",

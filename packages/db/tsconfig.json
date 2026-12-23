@@ -13,6 +13,7 @@
       "@oculus/core/nomenclature": ["../core/src/nomenclature.ts"],
       "@oculus/core/packs": ["../core/src/packs.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
+      "@oculus/core/notifications": ["../core/src/notifications.ts"],
       "@oculus/core/site-accessibility": ["../core/src/site-accessibility.ts"],
       "@oculus/core/starter-site": ["../core/src/starter-site.ts"],
       "@oculus/core/blueprint-move": ["../core/src/blueprint/move.ts"],

@@ -108,6 +108,7 @@ import { MovementList, MovementReceipt, MovementScreen } from "./movements/Movem
 import { Checkouts, ResearcherScreen, Researchers } from "./readingroom/ReadingRoom";
 import { ReadingRoomLazy } from "./readingroom/lazy";
 import { DeletedRecordsLazy } from "./deleted/lazy";
+import { NotificationsLazy } from "./notifications/lazy";
 import { InsuranceLazy } from "./conservation/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
@@ -452,6 +453,7 @@ export const ROUTES: RouteObject[] = [
           // A person's own language in the admin (T-139a4, D-406).
           { path: "language", element: <LanguageScreen /> },
           { path: "my-profile", element: <MyProfileLazy /> },
+          { path: "notifications", element: <NotificationsLazy /> },
           // The Claude connector's "Sign in with Oculus" and the person's connections (T-128).
           { path: "connect-claude", element: <ConnectClaude /> },
           { path: "connect-claude/:requestId", element: <ConnectClaude /> },

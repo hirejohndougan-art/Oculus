@@ -609,8 +609,6 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "setup.again": "Check again",
   "setup.finish_button": "Finish setup",
   "setup.finished_on": "Setup was finished on {when}.",
-  "setup.offer": "Your system setup isn’t finished yet.",
-  "setup.offer_link": "Check my setup",
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",

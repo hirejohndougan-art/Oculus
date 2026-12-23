@@ -1198,3 +1198,30 @@ export {
   writePersonnelTypes,
 } from "./personnel.js";
 export type { PersonnelAction, StoredPersonnelProfile } from "./personnel.js";
+// Staff notifications (T-202a, D-820; migration 0830).
+export {
+  MAX_NOTIFICATION_EVENTS,
+  decidedChanges,
+  deleteOldNotifications,
+  dropNotificationMarks,
+  finishedBags,
+  insertNotificationEvent,
+  newItemMessagesBySite,
+  newSubmissionsBySite,
+  noteNotificationChange,
+  openProblems,
+  plainRecordTitles,
+  readNotificationMarks,
+  readNotificationPerson,
+  recentNotificationEvents,
+  saveNotificationCount,
+  saveNotificationMarks,
+  sitesWithWaitingWork,
+  tellSubmitter,
+  tellTextRead,
+  unreadTexts,
+  type NotificationEventInput,
+  type NotificationPerson,
+  type SiteWaiting,
+  type StoredNotificationEvent,
+} from "./notifications.js";

@@ -358,6 +358,11 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   record_sets: ["INSERT", "UPDATE", "DELETE"],
   // Unfinished wizards (T-179, D-385): made, changed and deleted by their owners.
   wizard_drafts: ["INSERT", "UPDATE", "DELETE"],
+  // Staff notifications (T-202a, 0830): events added and pruned; each
+  // person's own marks and choices.
+  notification_events: ["INSERT", "DELETE"],
+  notification_marks: ["INSERT", "UPDATE", "DELETE"],
+  notification_people: ["INSERT", "UPDATE"],
   // Custom working stages (T-193, D-470): sets made, changed and deleted by
   // system managers; a record's stage set, moved and cleared; moves only
   // ever added to the change log (0549's guard).

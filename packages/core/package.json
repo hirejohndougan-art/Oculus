@@ -120,6 +120,10 @@
       "types": "./dist/spreadsheet-import.d.ts",
       "import": "./dist/spreadsheet-import.js"
     },
+    "./notifications": {
+      "types": "./dist/notifications.d.ts",
+      "import": "./dist/notifications.js"
+    },
     "./wizard-drafts": {
       "types": "./dist/wizard-drafts.d.ts",
       "import": "./dist/wizard-drafts.js"

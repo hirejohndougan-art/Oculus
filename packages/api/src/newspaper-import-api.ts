@@ -112,7 +112,9 @@ export interface NewspaperImportsOptions {
   readonly folderProblem?: "in_files" | undefined;
   /** One import at a time across servers (S-602); left out (tests), only in this process. */
   readonly hold?: HoldImport | undefined;
-  readonly service: NewspaperImportService & Pick<RecordService, "myAccess">;
+  readonly service: NewspaperImportService &
+    Pick<RecordService, "myAccess"> &
+    Partial<Pick<RecordService, "noteImport">>;
   readonly files: Pick<FileStore, "receive" | "discard">;
   readonly now?: () => Date;
   /** Where a job's unexpected failure is noted (its class and code only). */
@@ -336,6 +338,12 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
         if (held?.lost.aborted === true && job.state === "stopped") job.code = "lock_lost";
         await held?.release();
         job.finishedAt = now().toISOString();
+        // Whoever started it hears how it ended, unless it was stopped (T-202d).
+        if (job.state !== "stopped") {
+          await service
+            .noteImport?.({ ...context, siteId }, { what: "newspaper", ok: job.state === "done" })
+            .catch(() => undefined);
+        }
       })();
       return { ok: true, value: await statusOf(context, dir.value) };
     },

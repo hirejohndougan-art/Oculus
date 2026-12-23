@@ -236,6 +236,7 @@ import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { InventoryOperations } from "./inventories.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
+import type { NotificationOperations } from "./notifications.js";
 import type { SpreadsheetImportOperations } from "./spreadsheet-imports.js";
 import type { PastPerfectOperations } from "./pastperfect-imports.js";
 import type { WorkStageOperations } from "./work-stages.js";
@@ -1114,6 +1115,7 @@ export interface RecordService
     RecordSetOperations,
     InventoryOperations,
     WizardDraftOperations,
+    NotificationOperations,
     SpreadsheetImportOperations,
     PastPerfectOperations,
     WorkStageOperations,
@@ -3043,6 +3045,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               };
             }
           }
+        }
+        if (action === "publish" || action === "return_to_draft") {
+          // Whoever sent it for review hears what became of it (T-202, D-820).
+          const { tellSubmitter } = await import("@oculus/db/on-demand");
+          const told = action === "publish" ? "records_published" : "record_sent_back";
+          await tellSubmitter(tx, org, recordId, told, who.actor);
         }
         const version = changed.value;
         return {
@@ -7912,6 +7920,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./wizard-drafts.js")).wizardDraftOperations(run),
       ["listWizardDrafts", "readWizardDraft", "saveWizardDraft", "deleteWizardDraft"],
     ),
+    // Staff notifications (T-202, D-820): read through the composed operations' own checks.
+    ...onDemand<NotificationOperations>(
+      async () =>
+        (await import("./notifications.js")).notificationOperations(run, () => composed, clock),
+      [
+        "notificationCount",
+        "listNotifications",
+        "changeNotifications",
+        "chooseNotifications",
+        "noteImport",
+      ],
+    ),
     // Spreadsheet import's saved columns and its updates (T-116, D-646).
     ...onDemand<SpreadsheetImportOperations>(
       async () => (await import("./spreadsheet-imports.js")).spreadsheetImportOperations(run),
@@ -8188,7 +8208,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return eadJobs.start(
         who.value,
         { siteId: who.value.siteId, fileName: checked.value.fileName },
-        (hooks) => importEadChecked(context, checked.value, hooks),
+        async (hooks) => {
+          const done = await importEadChecked(context, checked.value, hooks);
+          // Whoever started it hears how it ended, unless they stopped it (T-202d).
+          if (done.ok || !done.issues.some((i) => i.code === "cancelled")) {
+            await composed.noteImport(context, {
+              what: "ead",
+              ok: done.ok,
+              ...(done.ok ? { made: done.value.created } : {}),
+            });
+          }
+          return done;
+        },
       );
     },
 
