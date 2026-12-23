@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 14:37 CT · Merge of 12 held tasks (chat with John)
+
+- On main: S-551 to S-553, S-590 to S-593, S-538, S-537, S-594, T-200d3, T-200e. Lint (in groups, for memory), types, build, budgets (admin first load 265 KB, was 559), 22 browser tests, audit and licenses passed. The whole suite ran once: 13,200 passed and 5 failed, each since fixed or passing alone; baseline 13,205. Three of the five were one 30-second timeout under load in service.test.ts (54 of 54 alone). Fixed in the merge: a pack's video no longer goes in with a player's address and no video, and the panel says when a video or record is still to choose; the checks version. No review yet.
+
 ## 2026-12-23 2 PM CT · Chat L12 (storage and alerts): five tasks held
 
 - S-537, S-594, S-595, S-596 and S-597, stacked: `autopilot/S-597` holds all five, with S-590 to S-592 merged in. Types, lint, formatting, build, budgets, the tests for what changed (964 on the last branch) and 5 browser tests passed. The full gate wasn't run (left to the check run), nor were these tested with L10's lower budgets.
