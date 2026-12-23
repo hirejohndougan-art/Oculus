@@ -115,23 +115,46 @@ describe("a preset inserted", () => {
     expect(made("map")).toMatchObject({ records: 1 });
   });
 
-  it("takes apart what the editor has no panel for, keeping every word", () => {
+  it("keeps questions, tabs, galleries, icon lists and banners whole, every word kept (S-727)", () => {
     const questions = made("accordion");
-    expect(kinds(questions.elements)).toEqual(["heading", "text-editor", "heading", "text-editor"]);
+    expect(kinds(questions.elements)).toEqual(["accordion"]);
     const words = JSON.stringify(questions.elements);
     for (const word of ["Parking?", "Behind the hall.", "It is free.", "Cameras?", "Yes."]) {
       expect(words).toContain(word);
     }
-    expect(kinds(made("hero").elements)).toEqual([
-      "image",
-      "heading",
-      "text-editor",
-      "button-group",
+    expect(kinds(made("tabs").elements)).toEqual(["tabs"]);
+    // A gallery's heading beside it, in a Box of their own; its pictures left to choose.
+    const pictures = made("gallery");
+    expect(kinds(pictures.elements)).toEqual(["heading", "gallery"]);
+    expect(pageElements(pictures.elements).filter((e) => e.elType === "container")).toHaveLength(1);
+    expect(JSON.stringify(pictures.elements)).toContain("Pictures");
+    expect(kinds(made("gallery", { settings: { items: [PICTURE] } }).elements)).toEqual([
+      "gallery",
     ]);
-    expect(JSON.stringify(made("icons").elements)).toContain("Photographs");
-    // With a style of its own, or beside others, its pieces stay together.
-    const styled = made("tabs", { style: { desktop: { background: "surface" } } });
-    expect(pageElements(styled.elements).filter((e) => e.elType === "container")).toHaveLength(1);
+    // The nearest line icon, or a tick.
+    const icons = made("icons", {
+      settings: {
+        items: [
+          { icon: "photograph", text: "Photographs" },
+          { icon: "quilt", text: "Quilts" },
+        ],
+      },
+    });
+    expect(kinds(icons.elements)).toEqual(["icon-list"]);
+    const [list] = pageElements(icons.elements).filter((e) => e.elType === "widget");
+    expect(list?.settings.items).toMatchObject([
+      { text: "Photographs", icon: "camera" },
+      { text: "Quilts", icon: "check" },
+    ]);
+    const banner = made("hero");
+    expect(kinds(banner.elements)).toEqual(["call-to-action"]);
+    expect(JSON.stringify(banner.elements)).toContain("Come in.");
+    // A banner whose picture has a caption is taken apart, so the caption stays.
+    const captioned = made("hero", {
+      settings: { ...SETTINGS.hero, picture: { ...PICTURE, caption: "In 1910" } },
+    });
+    expect(kinds(captioned.elements)).toEqual(["image", "heading", "text-editor", "button-group"]);
+    expect(JSON.stringify(captioned.elements)).toContain("In 1910");
   });
 
   it("keeps a section's columns, boxes and styles, and gives every node a new ID", () => {
@@ -165,11 +188,11 @@ describe("a preset inserted", () => {
     for (const old of ["mysection", "mycolumn", "mybox", "own", "faq", "other"]) {
       expect(ids).not.toContain(old);
     }
-    // The row still holds two things: the heading, and the questions in a Box of their own.
+    // The row still holds two things: the heading, and the questions whole (S-727).
     const row = all.find((e) => e.elType === "container");
     expect(row?.elType === "container" ? row.elements.map((e) => e.elType) : []).toEqual([
       "widget",
-      "container",
+      "widget",
     ]);
   });
 

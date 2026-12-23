@@ -170,6 +170,83 @@ describe("moving a page to Blueprint's format (T-199d)", () => {
     }
   });
 
+  it("moves questions, tabs, galleries, icon lists and banners into the builder's own widgets (S-727)", () => {
+    const widgets = [
+      { widget: "accordion", settings: { items: [{ title: "Q", paragraphs: ["A", "B"] }] } },
+      {
+        widget: "tabs",
+        settings: {
+          items: [
+            { title: "One", paragraphs: ["1"] },
+            { title: "Two", paragraphs: ["2"] },
+          ],
+        },
+      },
+      {
+        widget: "gallery",
+        settings: {
+          heading: "Pictures",
+          items: [
+            { recordId: RECORD, description: "A pier", caption: "1910" },
+            { mediaId: MEDIA, description: "A map" },
+          ],
+        },
+        style: { desktop: { background: "surface" } },
+      },
+      { widget: "icons", settings: { items: [{ icon: "book", text: "Books" }] } },
+      {
+        widget: "hero",
+        settings: {
+          heading: "Welcome",
+          text: "Come in.",
+          picture: { recordId: RECORD, description: "The hall" },
+          button: { label: "Visit", link: { type: "page", pageId: PAGE } },
+        },
+      },
+    ];
+    const layout = {
+      sections: [
+        {
+          id: "sec001",
+          kind: "section",
+          children: [
+            {
+              id: "col001",
+              kind: "column",
+              span: { desktop: 12 },
+              children: widgets.map((w, i) => ({ id: `wid00${String(i)}`, kind: "widget", ...w })),
+            },
+          ],
+        },
+      ],
+    } as unknown as PageLayout;
+    expect(validatePageLayout(layout).ok).toBe(true);
+    const before = pagesOf({ layout });
+    const after = moved(before);
+    expect(after).toMatchObject({ switched: [PAGE], kept: [] });
+    for (const ids of [pageRecordIds, pageMediaIds, pageLinkIds])
+      expect([...ids(after.pages)].sort()).toEqual([...ids(before)].sort());
+    const elements = convertLayout(layout, theme).elements;
+    const column = elements[0]?.elType === "section" ? elements[0].elements[0] : undefined;
+    const kinds = (column?.elements ?? []).map((e) =>
+      e.elType === "widget"
+        ? e.widgetType
+        : e.elements.map((c) => c.elType === "widget" && c.widgetType),
+    );
+    expect(kinds).toEqual([
+      "accordion",
+      "tabs",
+      ["heading", "gallery"],
+      "icon-list",
+      "call-to-action",
+    ]);
+    const words = JSON.stringify(elements);
+    for (const word of ["Q", "Pictures", "1910", "A pier", "Books", "Welcome", "Come in.", "Visit"])
+      expect(words).toContain(`"${word}"`);
+    // The gallery's style is its Box's.
+    expect(words).toContain('"background":{"type":"classic","color":"globals/surface"}');
+  });
+
   it("keeps styles on every device", () => {
     const layout = {
       sections: [

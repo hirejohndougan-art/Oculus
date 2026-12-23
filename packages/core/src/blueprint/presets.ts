@@ -4,12 +4,14 @@
  * empty address slot left out, so the editor shows an empty picture to
  * choose rather than a broken one.
  *
- * A pack is written in T-131's widgets. One the editor has no panel for
- * would come in as an `oculus-block` nobody can change, so it is taken apart
- * into widgets that do have one: questions and answers as headings and text,
- * a gallery as pictures, a banner as a picture, a heading and a button. A
- * widget that can't be, because its record or video could never be chosen
- * here, leaves the whole preset out (`undefined`), never half of it.
+ * A pack is written in T-131's widgets. Questions, tabs, galleries, icon
+ * lists and banners come in as the builder's own widgets (S-727, through
+ * `convertLayout`). One the editor still has no panel for would come in as
+ * an `oculus-block` nobody can change, so it is taken apart into widgets
+ * that do have one (a banner whose picture has a caption: a picture, a
+ * heading and a button). A widget that can't be, because its record or
+ * video could never be chosen here, leaves the whole preset out
+ * (`undefined`), never half of it.
  *
  * Pure. IDs are made new here, and again by the editor for each copy.
  */
@@ -37,10 +39,6 @@ export interface PresetNode {
 }
 
 type Child = BoxNode | WidgetNode;
-interface Panel {
-  readonly title: string;
-  readonly paragraphs: readonly string[];
-}
 
 /** A widget as the pieces the editor can change; undefined when it has none. */
 function pieces(widget: WidgetNode, id: () => string): readonly WidgetNode[] | undefined {
@@ -66,28 +64,6 @@ function pieces(widget: WidgetNode, id: () => string): readonly WidgetNode[] | u
   const words = (paragraphs: unknown) =>
     Array.isArray(paragraphs) && paragraphs.length > 0 ? [piece("text", { paragraphs })] : [];
   switch (widget.widget) {
-    case "accordion":
-    case "tabs":
-      return (s.items as readonly Panel[]).flatMap((item) => [
-        ...heading(item.title, 3),
-        ...words(item.paragraphs),
-      ]);
-    case "gallery":
-      return [...heading(s.heading), ...(s.items as readonly Picture[]).map(picture)];
-    case "icons":
-      return [
-        piece("richtext", {
-          content: [
-            {
-              type: "list",
-              ordered: false,
-              items: (s.items as readonly { readonly text: string }[]).map((i) => [
-                { text: i.text },
-              ]),
-            },
-          ],
-        }),
-      ];
     case "hero": {
       const button = s.button as { readonly label: string; readonly link: unknown } | undefined;
       return [
@@ -147,7 +123,12 @@ export function presetElements(
     const [section] = convertLayout(alone([widget]), theme).elements;
     const column = section?.elType === "section" ? section.elements[0] : undefined;
     const [element] = column?.elements ?? [];
-    return element?.elType === "widget" && element.widgetType !== "oculus-block";
+    // A widget, or a Box of them (a gallery with its heading, S-727).
+    const own = (e: PageElement | undefined): boolean =>
+      e?.elType === "widget"
+        ? e.widgetType !== "oculus-block"
+        : e?.elType === "container" && e.elements.every(own);
+    return own(element);
   };
   const missing: WidgetNode[] = [];
   const taken = (child: Child, stacked: boolean): readonly Child[] => {
