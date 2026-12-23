@@ -126,6 +126,11 @@ export function blueprintHtml(
       cost: pt(look.language, "public.blueprint.cost"),
       hours: (count) => pt(look.language, "public.blueprint.hours", { count }),
       minutes: (count) => pt(look.language, "public.blueprint.minutes", { count }),
+      progress: pt(look.language, "public.blueprint.progress"),
+      ofMost: (most) => pt(look.language, "public.blueprint.of_most", { most }),
+      valueOf: (value, most, percent) =>
+        pt(look.language, "public.blueprint.value_of", { value, most, percent }),
+      item: (number) => pt(look.language, "public.blueprint.item", { number }),
       widget: () => "",
     },
   });

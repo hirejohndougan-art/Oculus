@@ -48,6 +48,23 @@ const OWN_RULES = [
   ".bpb-cmp__scroll,.bpb-cmp__table tbody th,.bpb-cmp__corner,.bpb-cmp__group th,.bpb-cmp__card{background:var(--bpb-c-page)}",
   ".bpb-cmp__badge{font-size:12px}.bpb-cmp__btn{color:var(--bpb-c-link)}.bpb-cmp__no{color:var(--bpb-c-muted)}.bpb-cmp__yes{color:var(--bpb-c-link);background:color-mix(in srgb,var(--bpb-c-link) 12%,transparent)}",
   ".bpb-iswap__caption:not(.bpb-iswap__caption--overlay){color:var(--bpb-c-text)}",
+  // T-200c. Pointed at, a question is underlined: its own colour is the one sure to be read.
+  ".bpb-accordion__item,.bpb-accordion__item:first-child{border-color:var(--bpb-c-border)}.bpb-accordion__summary:hover,.bpb-widget-toggle .bpb-accordion__summary:hover{color:inherit;text-decoration:underline}",
+  ".bpb-accordion__summary:focus-visible,.bpb-widget-toggle .bpb-accordion__summary:focus-visible{outline-color:currentColor}",
+  ".bpb-widget-toggle .bpb-accordion__item{background-color:var(--bpb-c-page);color:var(--bpb-c-text)}.bpb-widget-toggle .bpb-accordion__item,.bpb-widget-toggle .bpb-accordion__item[open]{border-color:var(--bpb-c-border)}",
+  ".bpb-widget-toggle .bpb-accordion__icon{background:var(--bpb-c-surface)}.bpb-widget-toggle .bpb-accordion__item[open]>.bpb-accordion__summary .bpb-accordion__icon{color:var(--bpb-c-onAccent)}",
+  // A message keeps its own light panel and dark words, headings too.
+  ".bpb .bpb-alert__title{color:var(--bpb-alert-accent)}",
+  ".bpb-progress{--bpb-progress:calc(var(--bpb-p)*1%);--bpb-progress-track:var(--bpb-c-border)}.bpb-progress__bar{color:var(--bpb-c-onAccent)}",
+  ".bpb-progress--info{--bpb-progress-color:#2563a8}.bpb-progress--success{--bpb-progress-color:#1f7a45}.bpb-progress--warning{--bpb-progress-color:#a15c00}.bpb-progress--danger{--bpb-progress-color:#b32d2e}",
+  ":is(.bpb-progress--info,.bpb-progress--success,.bpb-progress--warning,.bpb-progress--danger) .bpb-progress__bar{color:#fff}",
+  // A bar too short to hold its percentage has it just after its end, and nothing is filled at 0.
+  `:is(${Array.from({ length: 13 }, (_, i) => `.bpb-p--${String(i)}`).join(",")})>.bpb-progress__track>.bpb-progress__bar{padding:0;overflow:visible;position:relative}`,
+  `:is(${Array.from({ length: 13 }, (_, i) => `.bpb-p--${String(i)}`).join(",")})>.bpb-progress__track .bpb-progress__percent{position:absolute;left:calc(100% + 8px);color:var(--bpb-c-text)}`,
+  ".bpb-progress--striped .bpb-progress__bar{background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.12) 0 10px,transparent 10px 20px);background-size:auto}",
+  ".bpb-ring{--bpb-ring-pct:var(--bpb-p);--bpb-ring-track:var(--bpb-c-border)}.bpb-ring__value,.bpb-ring__sub,.bpb-ring__desc{color:inherit}.bpb-ring__of{opacity:1}",
+  ".bpb-counter__number-wrap{color:var(--bpb-c-link)}",
+  ".bpb-stats{--bpb-stats-div-c:var(--bpb-c-border)}.bpb-stats__item{--bpb-stat-accent:var(--bpb-c-link)}.bpb-stats__label,.bpb-stats__desc{color:inherit}",
   // A share of a whole, by hundredths, and a table's columns: the pages take no inline style.
   ...Array.from({ length: 101 }, (_, i) => `.bpb-p--${String(i)}{--bpb-p:${String(i)}}`),
   ".bpb-review__score{--bpb-review-p:var(--bpb-p)}.bpb-review__bar-fill,.bpb-review__stars-on{width:calc(var(--bpb-p)*1%)}",

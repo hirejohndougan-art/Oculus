@@ -414,6 +414,14 @@ class Sheet {
           "flex-direction: column; --bpb-cta-img-w: auto; --bpb-cta-img-h: var(--bpb-cta-img-height, 240px);",
         );
     }
+    if (element.elType === "widget" && element.widgetType === "stats-grid") {
+      // Two columns on tablets and phones unless another number was chosen.
+      const columns = isNum(s.columns) ? Math.max(1, Math.trunc(s.columns)) : 4;
+      const tablet = isNum(s.columns_tablet) ? s.columns_tablet : Math.min(columns, 2);
+      const two = "--bpb-stats-cols: 2;";
+      if (!isNum(s.columns_tablet) && columns > 2) this.add("tablet", `${wrapper} .bpb-stats`, two);
+      if (!isNum(s.columns_mobile) && tablet > 2) this.add("mobile", `${wrapper} .bpb-stats`, two);
+    }
     if (element.elType !== "container") return;
     const inner = `${wrapper} > .bpb-con__inner`;
     if (s.display === "grid") {

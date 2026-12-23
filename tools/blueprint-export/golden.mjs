@@ -136,6 +136,10 @@ function meets(known, condition, seen = new Set()) {
 }
 
 const entry = (fields) => ({ _id: "aa1", ...fields });
+const answer = entry({
+  title: "When?",
+  content: [{ type: "paragraph", runs: [{ text: "Now" }] }],
+});
 const base = {
   heading: { title: "Heading" },
   "text-editor": { editor: [{ type: "paragraph", runs: [{ text: "Hello" }] }] },
@@ -178,6 +182,11 @@ const base = {
   "image-swap": {
     image: { recordId: RECORD, alt: "A pier" },
     hover_image: { recordId: RECORD, alt: "Later" },
+  },
+  accordion: { items: [answer, { ...answer, _id: "bb2", title: "" }] },
+  toggle: { items: [answer, { ...answer, _id: "bb2", title: "Why?" }] },
+  "stats-grid": {
+    items: [entry({ icon: "users", number: 12500.5, suffix: "+", label: "Visits" })],
   },
   "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };

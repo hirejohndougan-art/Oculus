@@ -40,10 +40,24 @@ const FILES = [
   "widgets/how-to",
   "widgets/copyright",
   "widgets/image-swap",
+  "widgets/accordion",
+  "widgets/toggle",
+  "widgets/alert",
+  "widgets/progress-bar",
+  "widgets/progress-ring",
+  "widgets/counter",
+  "widgets/stats-grid",
 ];
 
 /** The classes the drawing files can write: whole, or the start of a family. */
-const drawn = ["draw.ts", "draw-parts.ts", "draw-content.ts", "draw-promotion.ts", "draw-tables.ts"]
+const drawn = [
+  "draw.ts",
+  "draw-parts.ts",
+  "draw-content.ts",
+  "draw-promotion.ts",
+  "draw-tables.ts",
+  "draw-still.ts",
+]
   .map((f) => readFileSync(join(target, f), "utf8"))
   .join("\n");
 const whole = new Set(drawn.match(/bpb-[a-zA-Z0-9_-]+/g));

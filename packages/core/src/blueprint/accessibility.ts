@@ -166,6 +166,8 @@ interface Words {
   readonly also?: string;
   /** What they stand on when pointed at. */
   readonly onHover?: string;
+  /** A list whose entries can each have a colour for them, and the entries' setting. */
+  readonly each?: readonly [list: string, setting: string];
 }
 
 /** A panel's own colours, whatever is round it: its back and its words. */
@@ -203,6 +205,42 @@ const RIBBON: Words = {
   on: ["ribbon_bg", "accent"],
   when: (s) => s.ribbon_show === "yes",
 };
+
+/** Each kind of message's own colours: its title (and a bar of that kind) and its panel. */
+const MESSAGES: Readonly<Record<string, readonly [accent: string, back: string]>> = {
+  info: ["#2563a8", "#eef5fc"],
+  success: ["#1f7a45", "#edf8f1"],
+  warning: ["#a15c00", "#fdf6e7"],
+  danger: ["#b32d2e", "#fcefef"],
+};
+/** Questions and answers that open. */
+const QUESTIONS: readonly Words[] = [
+  line("titles", "title", 1, {
+    said: "items",
+    hover: "title_color_hover",
+    tag: ["title_tag", "div"],
+    on: ["title_bg", ""],
+    onHover: "title_bg_hover",
+  }),
+  ...(["title_bg_open", "title_bg"] as const).map((back) =>
+    line("open item's title", "title", 1, {
+      said: "items",
+      color: "title_color_open",
+      also: "title_color",
+      tag: ["title_tag", "div"],
+      on: [back, ""],
+      when: (s) => Boolean(s.title_bg_open) === (back === "title_bg_open"),
+    }),
+  ),
+  line("text", "content", 1, { said: "items", on: ["content_bg", ""] }),
+  line("links", "content_link", 1, {
+    said: "items",
+    type: "content_typography",
+    always: "link",
+    on: ["content_bg", ""],
+    when: (s) => JSON.stringify(s.items ?? "").includes('"link"'),
+  }),
+];
 
 /** The widgets of words and pictures (T-200). `faces` are their backgrounds, the outermost first. */
 const WORDS: Readonly<
@@ -531,6 +569,95 @@ const WORDS: Readonly<
       }),
     ],
   },
+  accordion: { faces: ["item_bg"], words: QUESTIONS },
+  toggle: { faces: ["item_bg"], panel: () => ["page", "text"], words: QUESTIONS },
+  alert: {
+    faces: [],
+    words: Object.entries(MESSAGES).flatMap(([type, [accent, back]]) =>
+      (["bg_color", "box_bg"] as const).flatMap((own) => {
+        const when = (s: Settings) => s.type === type && Boolean(s.box_bg) === (own === "box_bg");
+        return [
+          line("title", "title", 1.05, {
+            bold: true,
+            also: "accent_color",
+            always: accent,
+            on: [own, back],
+            when,
+          }),
+          line("description", "desc", 1, {
+            said: "description",
+            always: "#1c2321",
+            on: [own, back],
+            when,
+          }),
+        ];
+      }),
+    ),
+  },
+  "progress-bar": {
+    faces: [],
+    words: [
+      line("title", "title", 16, { tag: ["title_tag", "span"] }),
+      line("percentage", "outside_percent", 1, {
+        said: "show_percent",
+        when: (s) => s.percent_position === "title",
+      }),
+      ...["", ...Object.keys(MESSAGES)].flatMap((type) =>
+        (["bar_color", "bar_bg"] as const).map((own) =>
+          line("words on the bar", "inner", 13, {
+            said: "title_tag",
+            always: type ? "#ffffff" : "onAccent",
+            on: [own, MESSAGES[type]?.[0] ?? "accent"],
+            when: (s) => text(s.type) === type && Boolean(s.bar_bg) === (own === "bar_bg"),
+          }),
+        ),
+      ),
+    ],
+  },
+  "progress-ring": {
+    faces: ["box_bg"],
+    words: [
+      line("words in the middle", "center", 36, {
+        said: "center",
+        bold: true,
+        hover: "center_color_hover",
+      }),
+      line("small text", "sub", 12.6, { said: "sublabel" }),
+      line("title", "title", 18, { tag: ["title_tag", "h3"], hover: "title_color_hover" }),
+      line("description", "desc", 15, { said: "description" }),
+    ],
+  },
+  counter: {
+    faces: ["box_bg"],
+    words: [
+      line("number", "number", 56, {
+        said: "title_position",
+        bold: true,
+        always: "link",
+        hover: "number_color_hover",
+      }),
+      line("title", "title", 18, { tag: ["title_tag", "div"] }),
+    ],
+  },
+  "stats-grid": {
+    faces: ["card_bg"],
+    pointed: "card_bg_hover",
+    words: [
+      line("numbers", "number", 28, {
+        said: "items",
+        bold: true,
+        always: "link",
+        hover: "number_color_hover",
+        each: ["items", "color"],
+      }),
+      line("labels", "label", 16, {
+        said: "items",
+        hover: "label_color_hover",
+        tag: ["label_tag", "div"],
+      }),
+      line("descriptions", "desc", 14.5, { said: "items" }),
+    ],
+  },
   "hover-card": { faces: [], panel: () => "picture", words: [] },
   "price-list": {
     faces: ["list_bg", "item_bg"],
@@ -636,7 +763,7 @@ export function checkElementsAccessibility(
     link: "link",
   };
   const out: ElementFinding[] = [];
-  const role = (name: string): Rgba => rgba(colors[name], {}) ?? [0, 0, 0, 1];
+  const role = (name: string): Rgba => rgba(colors[name] ?? name, {}) ?? [0, 0, 0, 1];
   const page = role(ground.background);
 
   const visit = (
@@ -768,6 +895,12 @@ export function checkElementsAccessibility(
         const chosen = text(s[w.color]) !== "" || (w.also !== undefined && text(s[w.also]) !== "");
         if (chosen || (at.changed && !themed))
           readable(w.what, w.color, words, at.behind, Math.min(...px), bold);
+        const list = w.each && !chosen ? s[w.each[0]] : undefined;
+        for (const e of Array.isArray(list) ? (list as readonly Settings[]) : []) {
+          const own = w.each && text(e[w.each[1]]);
+          if (own)
+            readable(w.what, w.each[0], color(usualRole, own), at.behind, Math.min(...px), bold);
+        }
         const hover = w.hover === undefined ? "" : text(s[w.hover]);
         const pointedBack = under(pointedAt);
         const pointedOn = w.onHover === undefined ? pointedBack : face(s[w.onHover], pointedBack);

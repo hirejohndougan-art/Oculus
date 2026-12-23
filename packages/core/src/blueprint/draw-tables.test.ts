@@ -44,6 +44,10 @@ const site: DrawSite = {
     cost: "Cost",
     hours: (count) => `${count} hr`,
     minutes: (count) => `${count} min`,
+    progress: "Progress",
+    ofMost: (most) => `of ${most}`,
+    valueOf: (value, most, percent) => `${value} of ${most} (${percent}%)`,
+    item: (number) => `Item ${number}`,
     widget: (name) => name,
   },
 };

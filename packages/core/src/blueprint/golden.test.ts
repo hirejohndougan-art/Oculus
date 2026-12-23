@@ -73,6 +73,10 @@ const site: DrawSite = {
     cost: "Cost",
     hours: (count) => `${count} hr`,
     minutes: (count) => `${count} min`,
+    progress: "Progress",
+    ofMost: (most) => `of ${most}`,
+    valueOf: (value, most, percent) => `${value} of ${most} (${percent}%)`,
+    item: (number) => `Item ${number}`,
     widget: (n) => n,
   },
 };
@@ -124,7 +128,7 @@ describe("drawing like Blueprint (T-199e)", () => {
   });
 
   it("covers every widget with many settings", () => {
-    expect(Object.keys(golden.plain)).toHaveLength(31);
+    expect(Object.keys(golden.plain)).toHaveLength(38);
     expect(golden.cases.length).toBeGreaterThan(1000);
   });
 });

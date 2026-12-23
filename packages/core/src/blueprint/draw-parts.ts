@@ -62,6 +62,14 @@ export interface DrawSite {
     readonly cost: string;
     readonly hours: (count: string) => string;
     readonly minutes: (count: string) => string;
+    /** A bar or ring with no title of its own. */
+    readonly progress: string;
+    /** Under a ring's number: "of 5,000". */
+    readonly ofMost: (most: string) => string;
+    /** A ring in words: "3,600 of 5,000 (72%)". */
+    readonly valueOf: (value: string, most: string, percent: string) => string;
+    /** The third item of a list, when it has no title. */
+    readonly item: (number: string) => string;
     /** A widget's name, for one with nothing in it yet. */
     readonly widget: (name: string) => string;
   };

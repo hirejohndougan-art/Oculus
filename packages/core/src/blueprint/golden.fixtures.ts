@@ -45,6 +45,13 @@ export function tidyHtml(html: string): string {
       // Shares of a whole and a table's columns are classes here too.
       .replace(/ style="(?:width:[\d.]+%|--bpb-review-p: [\d.]+;|--bpb-cmp-cols: \d+;)"/g, "")
       .replace(/ (?:bpb-p--\d+|bpb-cmp--cols-\d+)/g, "")
+      // What tells Blueprint's scripts how to move, close or count; here nothing does.
+      .replace(
+        / (?:data-(?:to|from|decimals|duration|animate|stagger|thousands|point|single)="[^"]*"|aria-live="off"|bpb-alert--dismissible|bpb-ring--animate)/g,
+        "",
+      )
+      .replace(/ style="(?:--bpb-progress: [\d.]+%|--bpb-ring-pct: [\d.]+;)"/g, "")
+      .replace(/<button type="button" class="bpb-alert__dismiss".*?<\/button>/gs, "")
       .replace(/ href="[^"]*" rel="home"/g, ' rel="home"')
       .replace(/(\d+ (?:hr|min))s\b/g, "$1")
       .replace(/="Open link"/g, '="Link"')

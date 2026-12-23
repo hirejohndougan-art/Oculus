@@ -205,6 +205,29 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
         link(s.link, words(image?.alt) || words(s.caption), ["link"]);
         return;
       }
+      case "accordion":
+      case "toggle":
+        entries(s.items).forEach((e, i) => {
+          const content = (Array.isArray(e.content) ? e.content : []) as TextValue;
+          title(e.title, s.title_tag, "div", ["items", i, "title"]);
+          if (content.length > 0) add({ type: "richtext", content }, ["items", i, "content"]);
+        });
+        return;
+      case "alert":
+      case "counter":
+        title(s.title, s.title_tag, "div", ["title"]);
+        return;
+      case "progress-bar":
+        title(s.title, s.title_tag, "span", ["title"]);
+        return;
+      case "progress-ring":
+        title(s.title, s.title_tag, "h3", ["title"]);
+        return;
+      case "stats-grid":
+        entries(s.items).forEach((e, i) => {
+          title(e.label, s.label_tag, "div", ["items", i, "label"]);
+        });
+        return;
       case "search-form":
         add({ type: "search" }, ["label"]);
         return;

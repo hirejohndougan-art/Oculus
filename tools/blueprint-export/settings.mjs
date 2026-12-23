@@ -46,6 +46,15 @@ const DROP_FROM = {
   image: new Set(["size"]),
   "image-box": new Set(["size"]),
   "image-swap": new Set(["size"]),
+  // Closing, counting up and filling as it scrolls into view take a script; so do layouts in items.
+  accordion: new Set(["content_type", "layout_note", "duration", "faq_schema"]),
+  toggle: new Set(["content_type", "layout_note", "duration", "faq_schema"]),
+  alert: new Set(["dismiss", "dismiss_label", "remember"]),
+  "progress-bar": new Set(["animate", "fill_duration", "stripes_animated"]),
+  // A gradient's colours are inline styles in its drawing.
+  "progress-ring": new Set(["animate", "duration", "gradient"]),
+  counter: new Set(["start", "duration"]),
+  "stats-grid": new Set(["animate", "duration", "stagger"]),
   // Facts for search engines go in a script.
   "review-box": new Set(["schema", "author", "item_type"]),
   "how-to": new Set(["schema"]),
@@ -61,7 +70,12 @@ const pick = (options, keys) => Object.fromEntries(keys.map((k) => [k, options[k
 const without = (options, keys) =>
   Object.fromEntries(Object.entries(options).filter(([k]) => !keys.includes(k)));
 
+/** Figures people type to be read, not sizes: a budget or a count of records passes 10,000. */
+const FIGURES = ["counter.end", "progress-ring.value", "progress-ring.max", "stats-grid.number"];
+const LARGEST = 1e12;
+
 function change(widget, c) {
+  if (FIGURES.includes(`${widget}.${c.name}`)) return { min: -LARGEST, max: LARGEST, ...c };
   switch (c.name) {
     case "_animation":
       return { ...c, options: pick(c.options, ["", "fadeIn"]) };
@@ -77,6 +91,7 @@ function change(widget, c) {
       return { ...c, options: pick(c.options, ["section", "div", "article", "aside"]) };
     case "title_tag":
     case "name_tag":
+    case "label_tag":
     case "tag": // The page's title is its h1.
       return c.options ? { ...c, options: without(c.options, ["h1"]) } : c;
     case "icon_source":
@@ -142,7 +157,9 @@ const KEEP = [
 function tidy(widget, c, names) {
   const out = {};
   const changed = change(widget, c);
-  for (const key of KEEP) if (changed[key] !== undefined) out[key] = changed[key];
+  // Any step at all is what a number box here takes unless told otherwise.
+  for (const key of KEEP)
+    if (changed[key] !== undefined && changed[key] !== "any") out[key] = changed[key];
   if (out.selectors_dictionary && out.options) {
     out.selectors_dictionary = Object.fromEntries(
       Object.entries(out.selectors_dictionary).filter(([k]) => k in out.options),
@@ -184,7 +201,7 @@ function tidy(widget, c, names) {
     const list = Object.values(c.fields);
     const own = new Set(list.map((f) => f.name));
     out.fields = list
-      .filter((f) => f.name !== "svg")
+      .filter((f) => !["svg", "anchor"].includes(f.name))
       .map((f) => tidy(widget, f, own))
       .filter(Boolean);
   }

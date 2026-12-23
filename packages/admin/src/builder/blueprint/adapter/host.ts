@@ -114,6 +114,10 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       cost: t("builder.bp.cost"),
       hours: (count) => t("builder.bp.hours", { count }),
       minutes: (count) => t("builder.bp.minutes", { count }),
+      progress: t("builder.bp.progress"),
+      ofMost: (most) => t("builder.bp.of_most", { most }),
+      valueOf: (value, most, percent) => t("builder.bp.value_of", { value, most, percent }),
+      item: (number) => t("builder.bp.item", { number }),
       widget: (name) => name,
     },
   });
