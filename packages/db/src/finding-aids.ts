@@ -37,8 +37,11 @@ import {
   type SiteId,
   type Validated,
   ARCHIVAL_LEVELS,
+  CARRIED_OUT_BY_FIELD,
+  functionToEacCpf,
   type ArchivalLevel,
   type AgentType,
+  type EacCpfFunction,
   type FieldTemplate,
 } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
@@ -654,9 +657,15 @@ export async function findingAidItemIds(
  *   through the public reader), at most `MAX_PUBLIC_EAC_RELATIONS`. Two
  *   relationship fields mapped to one term can't be told apart, so neither
  *   is given (`partial`), never a wrong kind of relationship.
+ * - Its functions (S-635): published events whose public output links to it
+ *   through `carried_out_by`, with the public, mapped dates and description.
+ *   When another public field on the same term could also link to an agent,
+ *   which one did can't be told, so the function is left out (`partial`).
  */
 /** The most related agents one public file names (each is one public read). */
 export const MAX_PUBLIC_EAC_RELATIONS = 20;
+/** The most functions one public file tells (each is one public read; S-635). */
+export const MAX_PUBLIC_EAC_FUNCTIONS = 20;
 /** How long one public EAC-CPF read may take in all. */
 export const PUBLIC_AGENT_DEADLINE_MS = 10_000;
 
@@ -669,7 +678,9 @@ export interface PublicAgent {
   readonly fields: Readonly<Record<string, unknown>>;
   /** Titles of the related agents public on the site, by record ID. */
   readonly related: ReadonlyMap<string, string>;
-  /** True when more related agents were linked than were read. */
+  /** The functions it carried out, public on the site, as its file may tell them. */
+  readonly functions: readonly EacCpfFunction[];
+  /** True when more related agents or functions were linked than were read. */
   readonly partial: boolean;
 }
 
@@ -684,6 +695,54 @@ function termsOf(mapping: unknown): ReadonlyMap<string, string> {
     if (typeof field === "string" && typeof term === "string") terms.set(field, term);
   }
   return terms;
+}
+
+/** The links public output gives for a term (JSON-LD's `{"@id"}` of each linked record). */
+function outputLinks(read: PublicRecordRead, term: string): string[] {
+  const jsonLd = read.output.jsonLd as Readonly<Record<string, unknown>>;
+  const v = jsonLd[`dcterms:${term}`];
+  return (Array.isArray(v) ? (v as unknown[]) : [v])
+    .map((x) => (x as { "@id"?: unknown } | null | undefined)?.["@id"])
+    .filter((u): u is string => typeof u === "string");
+}
+
+/** A record's own values in public, mapped fields: what its public output holds. */
+function publicMappedFields(read: PublicRecordRead): Record<string, unknown> {
+  const defs = new Map(read.template.fields.map((d) => [d.key, d]));
+  const mapped = mappedFields(read.mapping);
+  const fields: Record<string, unknown> = {};
+  for (const entry of read.view.entries) {
+    if (!entry.own) continue;
+    if (defs.get(entry.key)?.visibility !== "public" || !mapped.has(entry.key)) continue;
+    fields[entry.key] = entry.value;
+  }
+  return fields;
+}
+
+/**
+ * A published event as a function `agentUrl` carried out: `undefined` when
+ * its public output doesn't link to the agent, `"unclear"` when another
+ * field on the term could have made the link.
+ */
+function publicFunction(
+  read: PublicRecordRead,
+  agentUrl: string,
+  url: string,
+): EacCpfFunction | "unclear" | undefined {
+  if (read.view.kind !== "event") return undefined;
+  const terms = termsOf(read.mapping);
+  const term = terms.get(CARRIED_OUT_BY_FIELD);
+  const visible = read.template.fields.filter((d) => d.visibility === "public");
+  if (term === undefined || !visible.some((d) => d.key === CARRIED_OUT_BY_FIELD)) return undefined;
+  if (!outputLinks(read, term).includes(agentUrl)) return undefined;
+  const others = visible.some(
+    (d) =>
+      d.key !== CARRIED_OUT_BY_FIELD &&
+      terms.get(d.key) === term &&
+      d.kind === "record_link" &&
+      (d.recordKinds === undefined || d.recordKinds.includes("agent")),
+  );
+  return others ? "unclear" : functionToEacCpf(read.view.title, publicMappedFields(read), url);
 }
 
 /** The agent public on `siteId`, as its public EAC-CPF file may give it, or `undefined`. */
@@ -722,14 +781,7 @@ export async function readPublicAgent(
     if (!read.ok || read.value.view.kind !== "agent" || agentType === undefined) return undefined;
     const { view, template, mapping } = read.value;
     const defs = new Map(template.fields.map((d) => [d.key, d]));
-    const mapped = mappedFields(mapping);
-    const fields: Record<string, unknown> = {};
-    for (const entry of view.entries) {
-      if (!entry.own) continue;
-      const def = defs.get(entry.key);
-      if (def?.visibility !== "public" || !mapped.has(entry.key)) continue;
-      fields[entry.key] = entry.value;
-    }
+    const fields = publicMappedFields(read.value);
     const terms = termsOf(mapping);
     // Every public field mapped to each term: a term a relationship field
     // shares with any other field can't say which link is which (the review).
@@ -744,18 +796,10 @@ export async function readPublicAgent(
       if (term === undefined || defs.get(field)?.visibility !== "public") continue;
       byTerm.set(term, fieldsOnTerm.get(term) ?? [field]);
     }
-    // The links public output gives (JSON-LD's `{"@id"}` of each linked record).
-    const jsonLd = read.value.output.jsonLd as Readonly<Record<string, unknown>>;
-    const linksOf = (term: string): string[] => {
-      const v = jsonLd[`dcterms:${term}`];
-      return (Array.isArray(v) ? (v as unknown[]) : [v])
-        .map((x) => (x as { "@id"?: unknown } | null | undefined)?.["@id"])
-        .filter((u): u is string => typeof u === "string");
-    };
     const linked: { id: string; field: string }[] = [];
     let partial = false;
     for (const [term, relationFields] of byTerm) {
-      const ids = linksOf(term)
+      const ids = outputLinks(read.value, term)
         .filter((u) => u.startsWith(options.baseUrl))
         .map((u) => u.slice(options.baseUrl.length))
         .filter((id) => isRecordId(id) && id !== recordId);
@@ -776,15 +820,20 @@ export async function readPublicAgent(
     // One deadline for the whole read, as the public finding aid's (each
     // statement's limit lowered to the time left).
     const until = Date.now() + PUBLIC_AGENT_DEADLINE_MS;
-    for (const { id, field } of linked.slice(0, MAX_PUBLIC_EAC_RELATIONS)) {
+    /** Sets the next statements' limit to the time left; false when there is none. */
+    const inTime = async (): Promise<boolean> => {
       const left = until - Date.now();
       if (left <= 0) {
         partial = true;
-        break;
+        return false;
       }
       await tx.execute(
         sql`SELECT pg_catalog.set_config('statement_timeout', ${String(Math.max(1, Math.min(timeLimitMs, Math.ceil(left))))}, true)`,
       );
+      return true;
+    };
+    for (const { id, field } of linked.slice(0, MAX_PUBLIC_EAC_RELATIONS)) {
+      if (!(await inTime())) break;
       const other = await publicRecordIn(
         tx,
         organizationId,
@@ -798,6 +847,33 @@ export async function readPublicAgent(
       relations[field] = [...(relations[field] ?? []), { recordId: id }];
     }
     if (linked.length > MAX_PUBLIC_EAC_RELATIONS) partial = true;
+    const functions: EacCpfFunction[] = [];
+    if (await inTime()) {
+      const [found] = await tx.rows<{ ids: unknown }>(sql`
+        SELECT public.public_agent_functions(${organizationId}::uuid, ${siteId}::uuid,
+          ${recordId}::uuid, ${MAX_PUBLIC_EAC_FUNCTIONS + 1}::integer) AS ids`);
+      const ids = Array.isArray(found?.ids) ? (found.ids as unknown[]).filter(isRecordId) : [];
+      if (ids.length > MAX_PUBLIC_EAC_FUNCTIONS) partial = true;
+      for (const id of ids.slice(0, MAX_PUBLIC_EAC_FUNCTIONS)) {
+        if (!(await inTime())) break;
+        const event = await publicRecordIn(
+          tx,
+          organizationId,
+          siteId,
+          id,
+          options.baseUrl,
+          undefined,
+        );
+        if (!event.ok) continue;
+        const told = publicFunction(
+          event.value,
+          `${options.baseUrl}${recordId}`,
+          `${options.baseUrl}${id}`,
+        );
+        if (told === "unclear") partial = true;
+        else if (told !== undefined) functions.push(told);
+      }
+    }
     // The relationships as agentToEacCpf reads them (links to records it names).
     Object.assign(fields, relations);
     return Object.freeze({
@@ -807,6 +883,7 @@ export async function readPublicAgent(
       template,
       fields: Object.freeze(fields),
       related,
+      functions: Object.freeze(functions),
       partial,
     });
   });

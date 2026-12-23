@@ -332,6 +332,37 @@ describe("book look-ups (T-149b, D-476)", () => {
     expect(asked[0]?.url.searchParams.get("title")).toBe("Invented History");
   });
 
+  it("asks the Library of Congress over HTTPS when named, reading its MARCXML (S-484)", async () => {
+    const xml = (records: string) =>
+      `<searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/"><records>${records}</records></searchRetrieveResponse>`;
+    const record = `<record><recordData><record xmlns="http://www.loc.gov/MARC21/slim"><leader>00000nam a2200000 a 4500</leader><datafield tag="020" ind1=" " ind2=" "><subfield code="a">0140328726</subfield></datafield><datafield tag="245" ind1="1" ind2="0"><subfield code="a">Invented &lt;b&gt;Fox&lt;/b&gt; /</subfield></datafield></record></recordData></record>`;
+    const answers = (body: string, type = "text/xml; charset=utf-8") => {
+      next = () => Promise.resolve(reply(200, body, type));
+    };
+    asked.length = 0;
+    answers(xml(record));
+    const found = await book("?isbn=0-14-032872-6&source=loc");
+    expect(found.json).toEqual({
+      book: { title: "Invented <b>Fox</b>", fields: { isbn: ["9780140328721"] } },
+    });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.url.origin).toBe("https://lx2.loc.gov");
+    expect(Object.keys(asked[0]?.headers ?? {}).sort()).toEqual(["accept", "user-agent"]);
+    expect((await book("?title=fox&source=loc")).json).toMatchObject({
+      results: [{ title: "Invented <b>Fox</b>", isbn: "9780140328721", book: { fields: {} } }],
+    });
+    expect((await book("?isbn=9780306406157&source=loc")).status).toBe(404);
+    // Not an answer, not XML, or moved: unavailable, never followed.
+    answers("<html/>");
+    expect((await book("?title=fox&source=loc")).status).toBe(503);
+    answers("{}", "application/json");
+    expect((await book("?title=fox&source=loc")).status).toBe(503);
+    next = () => Promise.resolve(reply(302, ""));
+    expect((await book("?title=fox&source=loc")).status).toBe(503);
+    expect(logs.at(-1)).toMatchObject({ operation: "loc" });
+    expect((await book("?title=fox&source=elsewhere")).status).toBe(422);
+  });
+
   it("is off with the other look-ups", async () => {
     expect((await book("?isbn=9780140328721", off)).status).toBe(404);
   });

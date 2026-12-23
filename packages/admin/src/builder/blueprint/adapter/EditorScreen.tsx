@@ -151,6 +151,7 @@ export function EditorScreen() {
       });
       const host = blueprintHost({
         site,
+        siteName: me.sites.find((one) => one.siteId === siteId)?.siteName ?? "",
         pictures,
         own,
         media: (request) =>

@@ -29,6 +29,7 @@ export interface NewspaperJob {
 
 export interface NewspaperStatus {
   readonly configured: boolean;
+  readonly folderProblem?: "in_files";
   readonly batches: readonly { readonly name: string; readonly reportKept: boolean }[];
   readonly job: NewspaperJob | null;
 }
@@ -63,7 +64,9 @@ function JobLine(props: { readonly job: NewspaperJob; readonly onStop: () => voi
       : job.code === "templates_missing"
         ? t("newspaper_import.job.templates_missing", { batch: job.batch })
         : job.state === "stopped"
-          ? t("newspaper_import.job.stopped", { batch: job.batch })
+          ? job.code === "lock_lost"
+            ? t("import.lock_lost")
+            : t("newspaper_import.job.stopped", { batch: job.batch })
           : t("newspaper_import.job.failed", { batch: job.batch, code: job.code ?? "error" });
   return <Note tone={fine ? "green" : "amber"}>{text}</Note>;
 }
@@ -104,7 +107,11 @@ export function NewspaperImport() {
     return (
       <>
         {title}
-        <Note tone="blue">{t("newspaper_import.not_configured")}</Note>
+        {s.folderProblem === undefined ? (
+          <Note tone="blue">{t("newspaper_import.not_configured")}</Note>
+        ) : (
+          <Note tone="amber">{t("newspaper_import.folder_in_files")}</Note>
+        )}
       </>
     );
   }
@@ -123,7 +130,9 @@ export function NewspaperImport() {
           setProblem(
             error instanceof ApiError && error.code === "site_required"
               ? t("newspaper_import.site_required")
-              : problemText(error),
+              : error instanceof ApiError && error.code === "running_elsewhere"
+                ? t("import.running_elsewhere")
+                : problemText(error),
           );
         } finally {
           await queries.invalidateQueries({ queryKey: NEWSPAPER_IMPORT_KEY });

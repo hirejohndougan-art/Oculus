@@ -39,8 +39,6 @@
  *   release is downloaded and checked as an upload is (poll the status).
  * - `GET /api/system/update/notice`: `{ notice }`, the newer signed release
  *   for this system manager, or `null`. Nobody else may read it.
- *   With `jobStopped: { reason, lastRun }` while shared hosting's update job
- *   has stopped (T-127): shown above every screen until it runs again.
  * - `POST /api/system/update/notice/dismiss` `{ version }`: hides that
  *   version's notice for this person.
  *
@@ -89,14 +87,7 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import {
-  objectBody,
-  onlyKeys,
-  redactedError,
-  refused,
-  type ApiLogRecord,
-  type Handler,
-} from "./staff-api.js";
+import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
 import {
   RUNNING_ROOT,
   UPDATE_BACKUP_ENV,
@@ -149,7 +140,7 @@ export interface UpdateApiOptions {
   /**
    * Sends the day's email about a stopped update job, if it is due (T-127):
    * given on one-request hosting, where the background job that sends it is
-   * the host's cron too and may have stopped with it.
+   * the host's cron too and may have stopped with it (notification-updates.ts).
    */
   readonly emailJobStopped?: (statusFile: string) => Promise<unknown>;
   /**
@@ -340,34 +331,6 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
     if (c.state !== "holding" && Date.now() - Date.parse(c.at) > 60 * 60 * 1000) return null;
     if (c.state === "holding" && c.commit !== commit) return null;
     return { state: c.state, at: c.at, startedAt: c.startedAt, reason: c.reason, stale: c.stale };
-  }
-
-  /** The last finished install (from the tab, or "Update now"), for the notice at sign-in (S-330). */
-  async function installNotice(file: string, userId: string) {
-    const p = await shownProgress(file);
-    if (p === null || (p.state !== "updated" && p.state !== "failed")) return null;
-    const v = await versionsModule();
-    if (Date.now() - Date.parse(p.at) > v.INSTALL_NOTICE_MS) return null;
-    if ((await v.readInstallSeen(file))[userId] === p.at) return null;
-    const versions = await v.readUpdateVersions(file);
-    const version =
-      versions === null
-        ? null
-        : versions.running.commit === p.commit
-          ? versions.running.version
-          : versions.latest.commit === p.commit
-            ? versions.latest.version
-            : null;
-    return {
-      state: p.state,
-      kind: p.kind,
-      commit: p.commit,
-      at: p.at,
-      startedAt: p.startedAt,
-      step: p.step,
-      backup: p.backup,
-      version,
-    };
   }
 
   /**
@@ -763,24 +726,8 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const install =
           options.gitStatusFile === undefined || manager !== undefined
             ? null
-            : await installNotice(options.gitStatusFile, who.userId);
-        const stopped =
-          options.gitStatusFile === undefined || manager !== undefined
-            ? null
-            : await (await import("./update-job-notice.js")).stoppedJob(options.gitStatusFile);
-        if (stopped !== null && options.gitStatusFile !== undefined) {
-          await options.emailJobStopped?.(options.gitStatusFile).catch((error: unknown) => {
-            log({
-              event: "service_error",
-              operation: "updateJobNotice",
-              ...redactedError(error),
-            });
-          });
-        }
-        const extra = {
-          ...(install === null ? {} : { install }),
-          ...(stopped === null ? {} : { jobStopped: stopped }),
-        };
+            : await (await versionsModule()).installNotice(options.gitStatusFile, who.userId);
+        const extra = install === null ? {} : { install };
         if (checker === undefined) return { notice: null, ...extra };
         return answer(reply, async () => {
           const notice = await checker.notice(who.userId);

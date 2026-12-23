@@ -652,11 +652,6 @@
   font: 600 1rem / 1.4 var(--font-body);
 }
 
-.updateNotes {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .updateActions {
   display: flex;
   flex-wrap: wrap;

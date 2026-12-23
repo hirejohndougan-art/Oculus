@@ -27,12 +27,12 @@
  * A missing, unseen or other organization's task, record, place or site is
  * `404`. STAFF ONLY. Every value in a reply is data.
  */
-import { issue } from "@oculus/core";
 import type { RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
-import { MAX_REMINDER_NOTE, type CareReminderMailInput } from "./mail-messages.js";
+import type { CareReminderMailInput } from "./mail-messages.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
+import { sendReminders } from "./send-reminders.js";
 import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
 
 interface Shared {
@@ -198,60 +198,13 @@ export function careApiRoutes(shared: Shared): OculusRoute[] {
     {
       method: "POST",
       path: "/api/care-reminders",
-      handler: signedIn("write", true, async (request, reply, { context }) => {
-        const body = objectBody(request);
-        const extra = onlyKeys(body, ["itemIds", "note"], reply);
-        if (extra) return extra;
-        const note = body.note;
-        if (note !== undefined && (typeof note !== "string" || note.length > MAX_REMINDER_NOTE)) {
-          reply.status(422);
-          return {
-            error: "invalid",
-            issues: [
-              issue(
-                ["note"],
-                "invalid_note",
-                `The note is text of at most ${String(MAX_REMINDER_NOTE)} characters.`,
-              ),
-            ],
-          };
-        }
-        if (shared.remind === undefined) throw new Refusal(409, "mail_not_set_up");
-        const plan = await service.careReminderPlan(context, body.itemIds);
-        if (!plan.ok) return refused(plan, reply, log);
-        const skipped: { itemId: string; why: string }[] = plan.value.skipped.map((s) => ({
-          ...s,
-        }));
-        const reminded = new Set<string>();
-        let sent = 0;
-        for (const r of plan.value.recipients) {
-          try {
-            await shared.remind({
-              email: r.email,
-              organizationName: plan.value.organizationName,
-              lines: r.lines.map(({ what, target, dueOn }) => ({ what, target, dueOn })),
-              ...(typeof note === "string" && note.trim() !== "" ? { note } : {}),
-            });
-            sent += 1;
-            for (const line of r.lines) reminded.add(line.itemId);
-          } catch {
-            // Refused by the outbox (full, or this person already had one this hour).
-          }
-        }
-        // What no one could be emailed about is reported, not recorded.
-        for (const r of plan.value.recipients) {
-          for (const { itemId } of r.lines) {
-            if (!reminded.has(itemId) && !skipped.some((s) => s.itemId === itemId)) {
-              skipped.push({ itemId, why: "not_sent" });
-            }
-          }
-        }
-        if (sent > 0) {
-          const recorded = await service.recordCareReminders(context, [...reminded], sent);
-          if (!recorded.ok) return refused(recorded, reply, log);
-        }
-        return { sent, reminded: reminded.size, skipped };
-      }),
+      handler: signedIn("write", true, (request, reply, { context }) =>
+        sendReminders(request, reply, log, {
+          deliver: shared.remind,
+          plan: (ids) => service.careReminderPlan(context, ids),
+          record: (ids, people) => service.recordCareReminders(context, ids, people),
+        }),
+      ),
     },
   ];
 }

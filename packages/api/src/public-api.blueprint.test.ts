@@ -115,6 +115,8 @@ afterAll(async () => {
 });
 
 const PAGE = "2e3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c";
+const UNDER = "4e3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c";
+const SHARED = "5e3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c";
 const HOME = "3e3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c";
 const widget = (id: string, widgetType: string, settings: object) => ({
   id,
@@ -160,7 +162,30 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
         as,
         w.a1,
         {
+          globals: [
+            {
+              id: SHARED,
+              name: "Note",
+              blocks: [{ type: "heading", level: 2, text: "A shared note" }],
+            },
+          ],
           pages: [
+            {
+              id: UNDER,
+              title: "Parking & buses",
+              address: "/visit/parking",
+              blocks: [],
+              blueprint: {
+                v: 1,
+                elements: [
+                  box("un", [
+                    widget("bc", "breadcrumbs", {}),
+                    widget("sm", "sitemap", { sections: [{ _id: "s1", title: "Pages" }] }),
+                    widget("gb", "oculus-block", { block: { type: "global", globalId: SHARED } }),
+                  ]),
+                ],
+              },
+            },
             {
               id: HOME,
               title: "Home",
@@ -215,6 +240,9 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
                       widget("s1", "search-form", {}),
                       widget("r1", "recently-added", { heading: "Just in", count: 3 }),
                       widget("d1", "divider", {}),
+                      widget("sh", "share-buttons", {
+                        networks: [{ _id: "n1", network: "facebook" }],
+                      }),
                     ],
                     { padding: { top: 20, right: 20, bottom: 20, left: 20, unit: "px" } },
                   ),
@@ -281,6 +309,20 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
     expect(page).not.toContain(hidden);
     expect(page).not.toContain("A draft lamp");
     expect(page).toMatch(/<a [^>]*href="\/"[^>]*>.*?Home/s);
+  });
+
+  it("shares the page's whole address", () => {
+    expect(page).toContain(encodeURIComponent(`${PUBLIC}/visit`));
+    expect(page).toContain("Share on Facebook");
+  });
+
+  it("says where a page is, lists the site's pages, and shows a shared block", async () => {
+    const reply = await get("/visit/parking", BROWSER);
+    expect(reply.statusCode).toBe(200);
+    expect(reply.body).toMatch(/bpb-breadcrumbs__link" href="\/visit">Visit</);
+    expect(reply.body).toMatch(/aria-current="page">Parking &amp; buses</);
+    expect(reply.body).toMatch(/bpb-sitemap__link" href="\/visit\/parking">Parking &amp; buses</);
+    expect(reply.body).toContain("A shared note");
   });
 
   it("draws Oculus's own widgets as their blocks", () => {
@@ -351,6 +393,8 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
       return { status: reply.statusCode, json: reply.json<Record<string, string>>() };
     };
 
+    const record = (recordId: string) => ({ link: { type: "record", recordId } });
+
     it("draws unsaved widgets as the public page would, and stores nothing", async () => {
       const before = await w.service.readSiteDesignDraft(
         { organizationId: w.a, actor: actorOf(w.root) },
@@ -363,6 +407,11 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
             widget("own0", "recently-added", { heading: "Fresh", count: 2 }),
             widget("own1", "image", { image: { recordId: hidden, alt: "A draft lamp" } }),
             widget("own2", "site-form", { kind: "contact" }),
+            widget("own3", "featured-record", { record: record(shown), caption: "Lit <1909>" }),
+            widget("own4", "featured-record", { record: record(hidden) }),
+            widget("own5", "arrivals-board", { heading: "Just landed" }),
+            widget("own6", "random-items", { heading: "By chance", count: 2 }),
+            widget("own7", "collection-items", {}),
           ]),
         ],
       });
@@ -371,6 +420,11 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
       expect(drawn.json.html).toContain("An invented public lamp");
       expect(drawn.json.html).toContain("Your name");
       expect(drawn.json.html).not.toContain("A draft lamp");
+      expect(drawn.json.html).toContain("Lit &lt;1909&gt;");
+      expect(drawn.json.html).toContain(`href="/records/${shown}"`);
+      expect(drawn.json.html).not.toContain(hidden);
+      for (const heading of ["Just landed", "By chance"])
+        expect(drawn.json.html).toContain(`<h2>${heading}</h2>`);
       expect(drawn.json.css).toContain("main{max-width");
       expect(drawn.json.look).toHaveProperty("colors.accent");
       expect(

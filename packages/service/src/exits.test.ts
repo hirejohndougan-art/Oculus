@@ -211,6 +211,8 @@ const exitBase = (w: World, extra: Record<string, unknown>) => ({
   status: "done",
   exitedOn: "2026-11-02",
   reason: "conservation",
+  // Needed before it leaves (S-631).
+  authorisedBy: { name: "Invented Curator" },
   method: "courier",
   recipient: { recordId: w.curator },
   objects: [

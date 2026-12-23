@@ -225,3 +225,164 @@ describe("Import a finding aid", () => {
     expect(await screen.findByText(/Another finding aid is still being checked/)).toBeTruthy();
   });
 });
+
+// S-121 (D-197): a file of more units than one request imports.
+describe("Import a finding aid in the background", () => {
+  const JOB = {
+    jobId: "job-1",
+    siteId: SITE_1,
+    fileName: "guide.xml",
+    state: "running",
+    stage: "making",
+    made: 1200,
+    total: 6001,
+    stopping: false,
+    result: null,
+    issues: null,
+  };
+  const BIG: DryRun = {
+    ...REPORT,
+    report: { ...REPORT.report, unitCount: 6001 },
+    needsJob: true,
+    lockSeconds: 73,
+  };
+  /** The server's list of this person's imports, changed by a test as it goes. */
+  function jobServer(jobs: () => unknown[], routes: Record<string, Reply> = {}) {
+    return server({
+      "GET /api/ead-imports/jobs": () => [200, { jobs: jobs() }],
+      "POST /api/ead-imports/plan?template=t-unit": [200, BIG],
+      ...routes,
+    });
+  }
+
+  it("sends a large file as a job, shows it going, and links what it made", async () => {
+    let jobs: unknown[] = [];
+    const sent = jobServer(() => jobs, {
+      "POST /api/ead-imports/jobs?template=t-unit": [202, { jobId: "job-1" }],
+    });
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    await chooseFileAndTemplate();
+    expect(screen.queryByRole("heading", { name: "Import in the background" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText(/Until it ends \(about a minute\), nobody else/)).toBeTruthy();
+    jobs = [JOB];
+    await userEvent.click(
+      screen.getByRole("button", { name: "Import 6,001 units in the background" }),
+    );
+    expect(await screen.findByText("1,200 of 6,001 units made")).toBeTruthy();
+    expect(screen.getByText("File: guide.xml")).toBeTruthy();
+    // Not as one request.
+    expect(sent.some((s) => s.path.startsWith("/api/ead-imports?"))).toBe(false);
+    // Asked for by the page, not the person: no use of the session.
+    const asked = sent.filter((s) => s.path === "/api/ead-imports/jobs");
+    expect(asked.every((s) => s.headers["x-oculus-background"] === "1")).toBe(true);
+    // It ends: the next time the page asks, it says so.
+    jobs = [
+      {
+        ...JOB,
+        state: "done",
+        stage: "finished",
+        made: 6001,
+        result: { importId: "i", topRecordId: TOP, created: 6001, staffOnly: 2 },
+      },
+    ];
+    expect(
+      await screen.findByText(/Imported 6,001 units as drafts/, undefined, { timeout: 4000 }),
+    ).toBeTruthy();
+    expect(screen.getByText(/marks 2 of them staff-only/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open the top unit" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/records/${TOP}`,
+    );
+  });
+
+  it("finds a running import when opened again, and stops it", async () => {
+    let jobs: unknown[] = [JOB];
+    const sent = jobServer(() => jobs, {
+      "POST /api/ead-imports/jobs/job-1/cancel": [200, { ...JOB, stopping: true }],
+    });
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    expect(await screen.findByText("1,200 of 6,001 units made")).toBeTruthy();
+    jobs = [{ ...JOB, stopping: true }];
+    await userEvent.click(screen.getByRole("button", { name: "Stop the import" }));
+    expect(await screen.findByText("Stopping. Nothing it made is kept.")).toBeTruthy();
+    expect(sent.some((s) => s.path === "/api/ead-imports/jobs/job-1/cancel")).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Stop the import" }).disabled,
+    ).toBe(true);
+    // Another can't be started meanwhile.
+    await chooseFileAndTemplate();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText(/already running for your organization/)).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Import 6,001 units in the background",
+      }).disabled,
+    ).toBe(true);
+    jobs = [
+      {
+        ...JOB,
+        state: "cancelled",
+        stage: "finished",
+        issues: [{ code: "cancelled", message: "The import was stopped, and nothing was made." }],
+      },
+    ];
+    expect(
+      await screen.findByText("The import was stopped, and nothing was made.", undefined, {
+        timeout: 4000,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("says why an import made nothing, and when the server lost it", async () => {
+    const failed = (issue: { code: string; message: string }) => ({
+      ...JOB,
+      state: "failed",
+      stage: "finished",
+      issues: [issue],
+    });
+    jobServer(() => [
+      failed({ code: "already_imported", message: "This file was imported <b>before</b>." }),
+    ]);
+    const { container } = renderAt(`/sites/${SITE_1}/import-ead`);
+    expect(
+      await screen.findByText("Nothing was imported. This file was imported <b>before</b>."),
+    ).toBeTruthy();
+    expect(container.querySelector("b")).toBeNull();
+    cleanup();
+
+    jobServer(() => [failed({ code: "no_session", message: "Sign in again." })]);
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    expect(await screen.findByText(/You were signed out while it ran/)).toBeTruthy();
+    cleanup();
+
+    let jobs: unknown[] = [JOB];
+    jobServer(() => jobs);
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    expect(await screen.findByText("1,200 of 6,001 units made")).toBeTruthy();
+    jobs = [];
+    expect(
+      await screen.findByText(/no longer running: the server restarted/, undefined, {
+        timeout: 4000,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("says when another person's import is running, or the server is busy", async () => {
+    for (const [status, error, words] of [
+      [409, "import_running", /already running for your organization/],
+      [429, "busy", /as many imports as it can/],
+    ] as const) {
+      jobServer(() => [], {
+        "POST /api/ead-imports/jobs?template=t-unit": [status, { error }],
+      });
+      renderAt(`/sites/${SITE_1}/import-ead`);
+      await chooseFileAndTemplate();
+      await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Import 6,001 units in the background" }),
+      );
+      expect(await screen.findByText(words)).toBeTruthy();
+      cleanup();
+    }
+  });
+});

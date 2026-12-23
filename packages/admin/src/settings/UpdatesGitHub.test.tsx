@@ -97,10 +97,10 @@ function server(
   });
 }
 
-describe("the update notice", () => {
+describe("the update notice, on the Updates tab (T-202d)", () => {
   it("shows a system manager the newer release, its notes as plain text", async () => {
     server(true);
-    renderAt(`/sites/${SITE_1}`);
+    renderAt("/settings/updates");
     expect(await screen.findByRole("heading", { name: "Oculus 0.2.0 is available." })).toBeTruthy();
     expect(screen.getByText(HOSTILE)).toBeTruthy();
     expect(document.querySelector("img")).toBeNull();
@@ -108,13 +108,9 @@ describe("the update notice", () => {
     expect(
       screen.getByText(/It changes the database, so it is never installed automatically/),
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Go to Updates" }).getAttribute("href")).toBe(
-      "/settings/updates",
-    );
-  });
-
-  it("is never asked for by anyone else", async () => {
-    const sent = server(false);
+    // Above no other screen: the bell says it there.
+    cleanup();
+    const sent = server(true);
     renderAt(`/sites/${SITE_1}`);
     await screen.findByRole("main");
     await new Promise((done) => setTimeout(done, 50));
@@ -122,30 +118,13 @@ describe("the update notice", () => {
     expect(screen.queryByText(/is available/)).toBeNull();
   });
 
-  it("says above every screen that the update job has stopped, with the fix (T-127)", async () => {
-    let stopped = true;
-    server(true, {
-      "GET /api/system/update/notice": () => [
-        200,
-        {
-          notice: null,
-          ...(stopped ? { jobStopped: { reason: "stale", lastRun: "2026-12-02T05:00:00Z" } } : {}),
-        },
-      ],
-    });
-    renderAt(`/sites/${SITE_1}`);
-    const alert = await screen.findByRole("alert", { name: "Oculus has stopped updating itself" });
-    expect(alert.textContent).toContain("hasn't run since");
-    expect(alert.textContent).toContain("Cron Jobs");
-    expect(alert.textContent).toContain("oculus-update.log");
-    expect(alert.querySelector('a[href="/settings/problems"]')).toBeTruthy();
-    // It can't be hidden: it goes when the job runs again.
-    expect(alert.querySelector("button")).toBeNull();
-    cleanup();
-    stopped = false;
-    renderAt(`/sites/${SITE_1}`);
+  it("is never asked for by anyone else", async () => {
+    const sent = server(false);
+    renderAt("/settings/updates");
     await screen.findByRole("main");
-    expect(screen.queryByText("Oculus has stopped updating itself")).toBeNull();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(sent.some((s) => s.path === "/api/system/update/notice")).toBe(false);
+    expect(screen.queryByText(/is available/)).toBeNull();
   });
 
   it("tells a system manager the next time they sign in how an update from the tab ended, until they close it (S-330)", async () => {
@@ -170,7 +149,7 @@ describe("the update notice", () => {
         return [200, { seen: true }];
       },
     });
-    renderAt(`/sites/${SITE_1}`);
+    renderAt("/settings/updates");
     expect(
       await screen.findByRole("heading", {
         name: "The update to version 2026.12.07.2205 didn't finish.",
@@ -198,7 +177,7 @@ describe("the update notice", () => {
         return [200, { dismissed: true }];
       },
     });
-    renderAt(`/sites/${SITE_1}`);
+    renderAt("/settings/updates");
     await user.click(await screen.findByRole("button", { name: "Hide this notice" }));
     await waitFor(() => {
       expect(screen.queryByRole("heading", { name: "Oculus 0.2.0 is available." })).toBeNull();
@@ -221,7 +200,7 @@ describe("the update notice", () => {
         },
       ],
     });
-    renderAt(`/sites/${SITE_1}`);
+    renderAt("/settings/updates");
     expect(
       await screen.findByText(
         "An automatic update to this version failed: GitHub pointed Oculus outside GitHub.",

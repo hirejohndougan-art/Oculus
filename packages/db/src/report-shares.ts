@@ -26,6 +26,8 @@ export interface StoredReportShare {
   readonly recordId: string | null;
   readonly locationId: string | null;
   readonly note: string | null;
+  /** Its reader may send recommendations and photographs back (T-176c). */
+  readonly allowReply: boolean;
   readonly createdBy: string;
   readonly createdByName: string;
   readonly createdAt: string;
@@ -45,6 +47,7 @@ export type ReportShareTarget = { readonly recordId: string } | { readonly locat
 
 const COLUMNS = sql`s.id::text AS id, s.kind, s.report_id::text AS "reportId",
   s.record_id::text AS "recordId", s.location_id::text AS "locationId", s.note,
+  s.allow_reply AS "allowReply",
   s.created_by::text AS "createdBy", c.display_name AS "createdByName",
   to_char(s.created_at AT TIME ZONE 'UTC', ${ISO}) AS "createdAt",
   to_char(s.expires_at AT TIME ZONE 'UTC', ${ISO}) AS "expiresAt",
@@ -105,6 +108,7 @@ export async function insertReportShare(
     readonly tokenHash: string;
     readonly note: string | null;
     readonly lifetimeDays: number;
+    readonly allowReply: boolean;
     readonly createdBy: string;
   },
 ): Promise<void> {
@@ -114,10 +118,10 @@ export async function insertReportShare(
   const locationId = "locationId" in share.target ? share.target.locationId : null;
   await db.execute(sql`
     INSERT INTO public.report_shares (organization_id, id, kind, report_id, record_id, location_id,
-      token_hash, note, created_by, created_at, expires_at)
+      token_hash, note, allow_reply, created_by, created_at, expires_at)
     SELECT ${share.organizationId}::uuid, ${share.id}::uuid, ${share.kind},
       ${share.reportId}::uuid, ${recordId}::uuid, ${locationId}::uuid, ${share.tokenHash},
-      ${share.note}, ${share.createdBy}::uuid, n.at,
+      ${share.note}, ${share.allowReply}, ${share.createdBy}::uuid, n.at,
       n.at + make_interval(days => ${share.lifetimeDays}::integer)
     FROM (SELECT clock_timestamp() AS at) n`);
   await addEvent(db, share.organizationId, share.id, "made", share.createdBy);

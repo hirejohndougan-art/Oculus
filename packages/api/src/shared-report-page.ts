@@ -26,6 +26,7 @@
  *   that is unknown, expired or revoked, so the page never tells which.
  */
 import {
+  REPORT_REPLY_LIMITS,
   SHARED_REPORT_FACT_WORDS,
   SHARED_REPORT_KIND_WORDS,
   isReportShareToken,
@@ -42,6 +43,8 @@ export const MAX_PAGE_PHOTOS = 40;
 export interface SharedReportPaths {
   readonly page: string;
   readonly pdf: string;
+  /** The form its reader sends a reply with (T-176c). */
+  readonly reply: string;
   photo(index: number): string;
 }
 
@@ -52,6 +55,7 @@ export function sharedReportPaths(token: string): SharedReportPaths {
   return Object.freeze({
     page,
     pdf: `${page}/report.pdf`,
+    reply: `${page}/reply`,
     photo: (index: number) => {
       if (!Number.isSafeInteger(index) || index < 0) throw new RangeError("A photo's place.");
       return `${page}/photos/${String(index)}`;
@@ -85,6 +89,8 @@ export interface SharedReportPageInput {
   readonly token: string;
   /** When the link closes. */
   readonly expiresAt: Date;
+  /** Its reader may send a reply (T-176c): a link to the form. */
+  readonly allowReply?: boolean;
 }
 
 /** A date as `YYYY-MM-DD` (UTC), the way the report writes its days. */
@@ -92,11 +98,11 @@ function day(date: Date): string {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 }
 
-const HEAD = html`<meta charset="utf-8" />
+const FORM_HEAD = html`<meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
-  <meta name="referrer" content="no-referrer" />
   <link rel="stylesheet" href="/shared-report/style.css" />`;
+const HEAD = html`${FORM_HEAD} <meta name="referrer" content="no-referrer" />`;
 
 /** The page's look (T-176b2): plain, readable and printable; no font or picture is fetched. */
 export const SHARED_REPORT_STYLE = `:root { color-scheme: light dark; }
@@ -161,6 +167,7 @@ export function sharedReportPage(input: SharedReportPageInput): PageReply {
                   </section>`
             }
             <p><a href="${paths.pdf}">Download this report as a PDF</a></p>
+            ${input.allowReply === true ? html`<p><a href="${paths.reply}">Send your recommendations and photographs</a></p>` : html``}
             ${closes === "" ? html`` : html`<p>This link stays open until ${closes}. Only the person who has it can open it; please don't pass it on.</p>`}
           </main>
         </body>
@@ -184,6 +191,129 @@ export function sharedReportClosedPage(): PageReply {
             <p>
               The link may have expired or been withdrawn. Ask the person who sent it for a new one.
             </p>
+          </main>
+        </body>
+      </html>`,
+  );
+}
+
+/** What the reply form shows again after a problem (T-176c). */
+export interface SharedReportReplyState {
+  readonly name?: string;
+  readonly recommendations?: string;
+  /** Problems by field: `name`, `recommendations`, `photos`, or "" for the whole form. */
+  readonly problems?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The form a link's reader sends a reply with (T-176c, D-682): their name,
+ * their recommendations and, for a report about a record, up to four
+ * photographs. A plain form post, no script. What was typed comes back
+ * after a problem; photographs have to be chosen again.
+ */
+export function sharedReportReplyPage(
+  input: SharedReportPageInput & { readonly photos: boolean },
+  state: SharedReportReplyState = {},
+  status: 200 | 422 | 429 = 200,
+): PageReply {
+  const paths = sharedReportPaths(input.token);
+  const problem = (key: string) => {
+    const text = state.problems?.[key];
+    return {
+      about:
+        text === undefined ? html`` : html` aria-invalid="true" aria-describedby="${key}-problem"`,
+      line: text === undefined ? html`` : html`<p role="alert" id="${key}-problem">${text}</p>`,
+    };
+  };
+  const [name, words, photos] = ["name", "recommendations", "photos"].map(problem);
+  const whole = state.problems?.[""];
+  return pageReply(
+    status,
+    html`<!doctype html>
+      <html lang="en">
+        <head>
+          ${FORM_HEAD}
+          <title>Your recommendations: ${input.report.title}</title>
+        </head>
+        <body>
+          <main>
+            <p>${input.report.organizationName}</p>
+            <h1>Your recommendations</h1>
+            <h2>${input.report.title}</h2>
+            <p>
+              What you send goes to the organization's staff, who decide what to add to their
+              records. <a href="${paths.page}">Back to the report</a>
+            </p>
+            ${whole === undefined ? html`` : html`<p role="alert">${whole}</p>`}
+            <form method="post" action="${paths.reply}" enctype="multipart/form-data">
+              <label for="name">Your name</label>
+              ${name?.line ?? html``}
+              <input
+                id="name"
+                name="name"
+                type="text"
+                autocomplete="name"
+                required
+                maxlength="${REPORT_REPLY_LIMITS.name}"
+                value="${state.name ?? ""}"
+                ${name?.about ?? html``}
+              />
+              <label for="recommendations">Your recommendations</label>
+              ${words?.line ?? html``}
+              <textarea
+                id="recommendations"
+                name="recommendations"
+                rows="10"
+                required
+                maxlength="${REPORT_REPLY_LIMITS.recommendations}"
+                ${words?.about ?? html``}
+              >
+${state.recommendations ?? ""}</textarea>
+              ${
+                !input.photos
+                  ? html``
+                  : html`<p>
+                        Up to ${REPORT_REPLY_LIMITS.photos} photographs, JPEG or PNG, at most 10 MB
+                        each and 20 MB together.
+                      </p>
+                      ${photos?.line ?? html``}
+                      ${Array.from(
+                        { length: REPORT_REPLY_LIMITS.photos },
+                        (_, i) =>
+                          html`<label for="photo${i + 1}">Photograph ${i + 1} (optional)</label>
+                            <input
+                              id="photo${i + 1}"
+                              name="photo${i + 1}"
+                              type="file"
+                              accept="image/jpeg,image/png"
+                            />`,
+                      )}`
+              }
+              <button type="submit">Send</button>
+            </form>
+          </main>
+        </body>
+      </html>`,
+    { posts: true },
+  );
+}
+
+/** After a reply was taken (T-176c). */
+export function sharedReportReplySentPage(input: SharedReportPageInput): PageReply {
+  const paths = sharedReportPaths(input.token);
+  return pageReply(
+    200,
+    html`<!doctype html>
+      <html lang="en">
+        <head>
+          ${HEAD}
+          <title>Thank you</title>
+        </head>
+        <body>
+          <main>
+            <h1>Thank you</h1>
+            <p>Your recommendations were sent to ${input.report.organizationName}.</p>
+            <p><a href="${paths.page}">Back to the report</a></p>
           </main>
         </body>
       </html>`,

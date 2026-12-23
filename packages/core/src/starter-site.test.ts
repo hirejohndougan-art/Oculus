@@ -27,6 +27,7 @@ describe("starterSite (S-195)", () => {
       "Resources",
       "Donate Materials",
       "Contact",
+      "How to read our records",
     ]);
     expect(site.pages.pages).toHaveLength(STARTER_PAGE_KEYS.length);
     expect(site.pages.pages.some((p) => p.address === "/")).toBe(false);

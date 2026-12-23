@@ -61,7 +61,6 @@ declare const styles: {
   readonly topbar: string;
   readonly topbarBrand: string;
   readonly updateActions: string;
-  readonly updateNotes: string;
   readonly updateNotice: string;
   readonly updateTitle: string;
   readonly wordmark: string;

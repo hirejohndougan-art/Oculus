@@ -27,6 +27,7 @@ import { Choice, TextInput } from "../records/controls";
 import { RecordPicker } from "../records/RecordPicker";
 import { useStorage } from "../storage/queries";
 import styles from "../records/Records.module.css";
+import { EntryTermsLazy, ReturnsDueLazy, SignaturePanelLazy } from "./lazy";
 
 export type MovementKind = "intake" | "exit";
 
@@ -206,6 +207,8 @@ export function MovementList(props: { readonly kind: MovementKind }) {
           {`New ${c.title.toLowerCase()}`}
         </AriaLink>
       </div>
+      {/* What is due back (S-631), with its reminder. */}
+      <ReturnsDueLazy kind={kind} />
       {list.data === undefined ? null : list.data.length === 0 ? (
         <p className={styles.meta}>{`No ${c.list} yet.`}</p>
       ) : (
@@ -237,6 +240,8 @@ export function MovementList(props: { readonly kind: MovementKind }) {
           </table>
         </div>
       )}
+      {/* What people accept when they leave things (S-631). */}
+      {kind === "intake" && list.data !== undefined ? <EntryTermsLazy /> : null}
     </>
   );
 }
@@ -774,6 +779,18 @@ function MovementForm(props: {
           )}
         </div>
       </form>
+      {/* The depositor's or the receiver's signature (S-631). */}
+      {stored === undefined ? null : (
+        <SignaturePanelLazy
+          kind={kind}
+          id={stored.movement.id}
+          suggested={
+            (kind === "intake"
+              ? (stored.movement.depositor?.name ?? stored.movement.owner?.name)
+              : stored.movement.recipient?.name) ?? ""
+          }
+        />
+      )}
       {kind === "exit" && stored?.movement.status === "done" ? <MoveOut stored={stored} /> : null}
       {kind === "intake" && stored?.movement.status === "open" ? (
         <section className={styles.panel} aria-labelledby="accession-title">
@@ -927,6 +944,8 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
             ))}
           </tbody>
         </table>
+        {/* The terms, and the signature when it is still for this (S-631). */}
+        <SignaturePanelLazy kind={kind} id={m.id} receipt />
         <p className={print.signature}>
           {kind === "intake"
             ? t("admin.movements.movements.signed_for_the_owner_date")

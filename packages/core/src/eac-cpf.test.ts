@@ -7,10 +7,14 @@ import {
   EAC_CPF_2_NS,
   ISAAR_CPF_AGENT_PRESET,
   agentToEacCpf,
+  eacCpfFunctionDrafts,
+  functionToEacCpf,
+  isFunctionTemplate,
   eacCpfToAgentDraft,
   newOrganizationId,
   newRecordId,
   readEacCpf,
+  standardPreset,
   templateFromPreset,
   validateRecord,
   checkRecordAgainstTemplate,
@@ -353,6 +357,100 @@ describe("mapping to and from agent records", () => {
     expect(staff.variantNames).toEqual(["Private maiden name"]);
     expect(staff.existDates).toBe("1880/1950");
     expect(staff.relations.map((r) => r.field)).toEqual(["children", "predecessors"]);
+  });
+});
+
+describe("functions described in records of their own (S-635)", () => {
+  const FUNCTION: FieldTemplate = ok(templateFromPreset(standardPreset("isdf-function"), ORG));
+  const NOW = "2026-12-07T16:00:00.000Z";
+  const agent = {
+    id: newRecordId(),
+    title: "Invented School Board",
+    agentType: "organization" as const,
+    fields: { functions: [{ label: "Road building" }, { label: "School administration" }] },
+  };
+  const schools = functionToEacCpf("School administration", {
+    dates: "1880/..",
+    description: "Ran the <invented> schools.\n\nHired teachers.",
+    sources: "STAFF",
+  });
+  const model = agentToEacCpf(agent, AGENT, {
+    publicOnly: false,
+    titleOf: () => undefined,
+    functions: [schools, functionToEacCpf("Fire watch", { dates: "1901~" })],
+  });
+
+  it.each(["1", "2"] as const)("go out as function elements in EAC-CPF %s and come back", (v) => {
+    const text = writeEacCpf(model, { version: v, agencyName: "A", now: NOW });
+    expect(text).not.toContain("STAFF");
+    // term, then dates, then the note: the order EAC-CPF 2.0 prescribes.
+    expect(text).toMatch(
+      /<function>\s*<term>School administration<\/term>\s*<dateRange>\s*<fromDate standardDate="1880">1880<\/fromDate>\s*<\/dateRange>\s*<descriptiveNote>\s*<p>Ran the &lt;invented&gt; schools\.<\/p>\s*<p>Hired teachers\.<\/p>\s*<\/descriptiveNote>\s*<\/function>/,
+    );
+    expect(text.match(/<term>School administration/g)).toHaveLength(1);
+    const { record, notices } = ok(readEacCpf(text));
+    expect(record.functions).toEqual(["Road building"]);
+    expect(record.describedFunctions).toEqual([schools, { term: "Fire watch", dates: "1901~" }]);
+    expect(notices.filter((n) => n.code === "not_imported")).toEqual([]);
+  });
+
+  it("become drafts the function template passes, linked to the agent", () => {
+    const read = ok(readEacCpf(writeEacCpf(model, { version: "2", agencyName: "A", now: NOW })));
+    expect(isFunctionTemplate(FUNCTION)).toBe(true);
+    expect(isFunctionTemplate(AGENT)).toBe(false);
+    const drafts = eacCpfFunctionDrafts(read, FUNCTION, agent);
+    expect(drafts.map((d) => d.title)).toEqual(["School administration", "Fire watch"]);
+    expect(drafts[0]?.notices).toEqual([]);
+    expect(drafts[0]?.fields).toEqual({
+      carried_out_by: [{ recordId: agent.id, label: agent.title }],
+      dates: "1880/..",
+      description: "Ran the <invented> schools.\n\nHired teachers.",
+    });
+    for (const d of drafts) {
+      const record = ok(
+        validateRecord({
+          kind: "event",
+          id: newRecordId(),
+          title: d.title,
+          organizationId: ORG,
+          templateKey: FUNCTION.key,
+          createdAt: NOW,
+          updatedAt: NOW,
+          fields: d.fields,
+        }),
+      );
+      // The link itself is the service's to check.
+      expect(
+        checkRecordAgainstTemplate(record, FUNCTION).filter((i) => i.path[1] !== "carried_out_by"),
+      ).toEqual([]);
+    }
+    // The agent's own field then names only the others; without the records, all by name, said.
+    const apart = eacCpfToAgentDraft(read, AGENT, { functionRecords: true });
+    expect(apart.fields.functions).toEqual([{ label: "Road building" }]);
+    const named = eacCpfToAgentDraft(read, AGENT);
+    expect(named.fields.functions).toEqual([
+      { label: "Road building" },
+      { label: "School administration" },
+      { label: "Fire watch" },
+    ]);
+    expect(named.notices.filter((n) => n.code === "function_details")).toHaveLength(2);
+  });
+
+  it("keep dates that aren't EDTF in the note, and only web addresses", () => {
+    const file = V2.replace(
+      "<occupations>",
+      `<functions>
+        <function valueURI="https://example.org/f"><term>Ferries</term><date>before the war</date></function>
+        <function valueURI="javascript:alert(1)"><term>Mail</term></function>
+      </functions><occupations>`,
+    );
+    const { record } = ok(readEacCpf(file));
+    expect(record.describedFunctions).toEqual([
+      { term: "Ferries", note: "Dates: before the war", href: "https://example.org/f" },
+    ]);
+    expect(record.functions).toEqual(["Mail", "Teacher"]);
+    const [ferries] = eacCpfFunctionDrafts(ok(readEacCpf(file)), FUNCTION, agent);
+    expect(ferries?.fields.maintenance_notes).toContain("https://example.org/f");
   });
 });
 

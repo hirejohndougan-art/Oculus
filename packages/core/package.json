@@ -52,9 +52,25 @@
       "types": "./dist/care-tasks.d.ts",
       "import": "./dist/care-tasks.js"
     },
+    "./personnel": {
+      "types": "./dist/personnel.d.ts",
+      "import": "./dist/personnel.js"
+    },
     "./emergency": {
       "types": "./dist/emergency.d.ts",
       "import": "./dist/emergency.js"
+    },
+    "./reproductions": {
+      "types": "./dist/reproductions.d.ts",
+      "import": "./dist/reproductions.js"
+    },
+    "./movement-signatures": {
+      "types": "./dist/movement-signatures.d.ts",
+      "import": "./dist/movement-signatures.js"
+    },
+    "./rights-records": {
+      "types": "./dist/rights-records.d.ts",
+      "import": "./dist/rights-records.js"
     },
     "./incidents": {
       "types": "./dist/incidents.d.ts",
@@ -96,9 +112,17 @@
       "types": "./dist/omeka.d.ts",
       "import": "./dist/omeka.js"
     },
+    "./pastperfect": {
+      "types": "./dist/pastperfect.d.ts",
+      "import": "./dist/pastperfect.js"
+    },
     "./spreadsheet-import": {
       "types": "./dist/spreadsheet-import.d.ts",
       "import": "./dist/spreadsheet-import.js"
+    },
+    "./notifications": {
+      "types": "./dist/notifications.d.ts",
+      "import": "./dist/notifications.js"
     },
     "./wizard-drafts": {
       "types": "./dist/wizard-drafts.d.ts",
@@ -175,6 +199,14 @@
     "./starter-site": {
       "types": "./dist/starter-site.d.ts",
       "import": "./dist/starter-site.js"
+    },
+    "./reading-page": {
+      "types": "./dist/reading-page.d.ts",
+      "import": "./dist/reading-page.js"
+    },
+    "./reading-words": {
+      "types": "./dist/catalogs/en-reading.d.ts",
+      "import": "./dist/catalogs/en-reading.js"
     },
     "./builder-words": {
       "types": "./dist/catalogs/en-builder.d.ts",

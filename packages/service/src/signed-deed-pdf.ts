@@ -4,8 +4,9 @@
  * signatures, the consent wording they agreed to, the time and the digest
  * of the signed content on every page, so the paper and the record can be
  * matched. Built from the stored submission and the exact approved version
- * it was signed on; drawn with T-069g's writer (US Letter, Helvetica, text
- * and lines only: nothing in it runs, links or fetches). Tagged as the
+ * it was signed on; drawn with T-069g's writer (US Letter, text and lines
+ * only: nothing in it runs, links or fetches), in Helvetica or, when a word
+ * on it needs them, the blank form's Noto Sans fonts (S-127d). Tagged as the
  * blank form is (S-164): a structure tree in reading order (the title and
  * section titles as headings, each section a Sect), with lines, a drawn
  * signature's strokes and the page footer as artifacts.
@@ -22,7 +23,7 @@ import {
   type DeedBlock,
   type DeedTemplate,
 } from "@oculus/core";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDocument } from "pdf-lib";
 import {
   BODY,
   INK,
@@ -32,8 +33,14 @@ import {
   SMALL,
   TITLE,
   Writer,
+  directionOf,
+  facesFor,
+  finishFonts,
   finishTags,
-  standardFace,
+  noteMissingCjkFonts,
+  runsOf,
+  stringsIn,
+  widthOf,
   wording,
   type DeedPdf,
   type DeedPdfValues,
@@ -104,17 +111,19 @@ function drawSignature(w: Writer, value: Record<string, unknown>): void {
   w.room(boxHeight + 12);
   w.y -= boxHeight + 6;
   const bottom = w.y;
+  // On the side the form's language starts from, as its words are.
+  const left = w.place(MARGIN, boxWidth);
   // Marks only, read as nothing (S-164): the label above says whose it is.
   w.artifact(() => {
     for (const stroke of strokes) {
       for (let i = 2; i < stroke.length; i += 2) {
         w.page.drawLine({
           start: {
-            x: MARGIN + (stroke[i - 2] ?? 0) * scale,
+            x: left + (stroke[i - 2] ?? 0) * scale,
             y: bottom + (height - (stroke[i - 1] ?? 0)) * scale,
           },
           end: {
-            x: MARGIN + (stroke[i] ?? 0) * scale,
+            x: left + (stroke[i] ?? 0) * scale,
             y: bottom + (height - (stroke[i + 1] ?? 0)) * scale,
           },
           thickness: 1.2,
@@ -123,13 +132,29 @@ function drawSignature(w: Writer, value: Record<string, unknown>): void {
       }
     }
     w.page.drawLine({
-      start: { x: MARGIN, y: bottom - 2 },
-      end: { x: MARGIN + boxWidth, y: bottom - 2 },
+      start: { x: left, y: bottom - 2 },
+      end: { x: left + boxWidth, y: bottom - 2 },
       thickness: 0.5,
       color: INK,
     });
   });
   w.blank = false;
+}
+
+/** Every character the signed form can draw: its wording as filled in, the answers, the consent. */
+function charactersDrawn(source: SignedDeedSource, values: DeedPdfValues): Set<number> {
+  const raw: string[] = [source.template.title];
+  for (const section of source.template.sections) {
+    if (section.staffOnly !== true) stringsIn(section, raw);
+  }
+  const texts = raw.map((text) => wording(text, values));
+  stringsIn(source.answers, texts);
+  texts.push(source.consentText, source.templateId, "…·");
+  const codes = new Set<number>();
+  for (const text of texts) {
+    for (const char of text.normalize("NFC")) codes.add(char.codePointAt(0) ?? 0x3f);
+  }
+  return codes;
 }
 
 /** The PDF of a signed form. */
@@ -144,10 +169,11 @@ export async function signedDeedPdf(source: SignedDeedSource): Promise<DeedPdf> 
   doc.setCreator("Oculus");
   doc.setTitle(source.template.title);
   doc.setLanguage(source.template.language);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const w = new Writer(doc, standardFace(font), standardFace(bold));
+  const faces = await facesFor(doc, charactersDrawn(source, values), source.template.language);
+  const w = new Writer(doc, faces.regular, faces.bold);
+  w.direction = directionOf(source.template.language);
 
+  noteMissingCjkFonts(w, faces, true);
   w.paragraph(wording(source.template.title, values), { size: TITLE, bold: true, role: "H1" });
   w.paragraph(`Signed online on ${source.signedAt.replace("T", " ").replace("Z", "")} (UTC).`, {
     size: BODY,
@@ -228,22 +254,23 @@ export async function signedDeedPdf(source: SignedDeedSource): Promise<DeedPdf> 
     const printable = w.printable(text);
     // Pagination: an artifact, not read aloud on every page (S-164).
     w.artifact(() => {
-      page.drawText(printable, {
-        x: PAGE_WIDTH - MARGIN - font.widthOfTextAtSize(printable, SMALL),
-        y: MARGIN / 2,
-        size: SMALL,
-        font,
-        color: INK,
-      });
+      const width = widthOf(faces.regular, printable, SMALL);
+      let x = w.place(PAGE_WIDTH - MARGIN - width, width);
+      for (const run of runsOf(faces.regular, printable)) {
+        page.drawText(run.text, { x, y: MARGIN / 2, size: SMALL, font: run.font, color: INK });
+        x += widthOf(faces.regular, run.text, SMALL);
+      }
     }, page);
   });
   finishTags(w);
+  await finishFonts(doc);
   const pdf = await doc.save({ useObjectStreams: false });
   return Object.freeze({
     pdf,
     pages: total,
     replaced: w.replaced,
     unprintable: Object.freeze([...w.unprintable]),
-    font: "standard" as const,
+    font: faces.font,
+    ...(faces.cjkFontsMissing ? { cjkFontsMissing: true } : {}),
   });
 }
