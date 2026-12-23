@@ -37,6 +37,7 @@
  */
 import { RecordEvents } from "../events/RecordEvents";
 import { TargetAssessments } from "../assessments/Assessments";
+import { CarePanelLazy } from "../care/lazy";
 import { RecordConservationLazy } from "../conservation/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
@@ -1762,6 +1763,16 @@ function Editor(props: EditorProps) {
               canEdit={can.edit}
               canPublish={can.publish}
               userId={props.userId}
+              siteId={props.siteId}
+            />
+          ) : null}
+
+          {/* The care it is given again and again (S-555): only when the server answers. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+            <CarePanelLazy
+              key={`care-${reply.record.id}`}
+              recordId={reply.record.id}
               siteId={props.siteId}
             />
           ) : null}

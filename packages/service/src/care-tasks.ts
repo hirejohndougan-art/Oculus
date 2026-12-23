@@ -503,6 +503,11 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
         if (locationId !== undefined) {
           if (typeof locationId !== "string" || !isRecordId(locationId)) return UNKNOWN_PLACE();
           if ((await readPlaces(tx, org)).label(locationId) === undefined) return UNKNOWN_PLACE();
+          // For one of the sites they may edit, chosen when it is made.
+          const all = await tx.rows<{ id: string }>(
+            sql`SELECT id::text AS id FROM public.sites WHERE organization_id = ${org}::uuid`,
+          );
+          mayAdd = all.some(({ id }) => mayEditSite(access.value, id));
         }
         const today = await organizationDay(tx, org);
         const read = await listCareTasks(tx, org, {

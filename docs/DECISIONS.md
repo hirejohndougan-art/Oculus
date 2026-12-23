@@ -6346,3 +6346,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **What it opens:** the public reader's transaction names the session's hash (`oculus.visitor_session`; `asVisitor`, `visitorReads`), and 0660's `visitor_sees_protocol` checks it live inside `record_protocol_hides`. Only a record's page, its files and the visitor's own list read that way; search, browse, IIIF manifests, OAI-PMH, exports and everything kept for others (`asAnyone`) stay as for anyone. Answers for a visitor only are `no-store`, without CORS, not counted.
 - **Stewards** (made by a manager) add and remove plain members on the public site; every change is in `visitor_group_events`, by ID, never by address. A visitor may delete their account.
 - **Rejected:** a flag on `users` (one mistake from staff access); passing group IDs into each public read (a missed one leaks or hides). *Left (S-655):* single sign-on for visitors: T-156's providers take only the organization's own email domains.
+
+## D-670 — Recurring care: a task on a record or a storage place, done as a kept entry that sets the next date (S-555; 2026-12-23, chat L1)
+
+- **Whose:** a task on an object or unit is its home site's (wherever the record goes); one on a place or container, which every site shares (D-115), names the site that looks after it. Read with `records.view`, made and done with `records.edit`, for the site's whole catalog, as condition checks (D-118).
+- **Done** (migration 0680, `care_done`, insert only) counts the next date from the day it was done, not the day it was due. It can write a routine condition check, or a finished treatment through its three steps, which takes `records.publish` as approving any treatment does (D-466). Tasks are stopped, never deleted, so a record with one is kept.
+- **Reminders** are sent by a person, as policies' are (D-469), to who a task names or, for nobody, everyone who may do it. `care_reminders.item_ids` also takes S-632's records.

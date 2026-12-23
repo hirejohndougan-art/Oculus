@@ -5,6 +5,7 @@
  * filters stay in this tab's memory (never in the page's address or in
  * storage), so coming back from a record finds the list as it was.
  */
+import { CareDueLazy } from "../care/lazy";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -103,6 +104,9 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           </div>
         ) : null}
       </div>
+
+      {/* Care that is due (S-555), for people who may read it. */}
+      <CareDueLazy siteId={siteId} />
 
       {typeof notice === "string" ? <Note tone="green">{notice}</Note> : null}
 

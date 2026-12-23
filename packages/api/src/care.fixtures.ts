@@ -116,13 +116,16 @@ export async function makeCareWorld(): Promise<CareWorld> {
     call: (method, url, as, body) => callOn(app, method, url, as, body),
     record: async (siteId, title, extra = {}) =>
       ok(
-        await w.service.createRecord({ ...me, siteId }, {
-          templateKey: "t-care",
-          fields: {},
-          kind: "object",
-          title,
-          ...extra,
-        } as never),
+        await w.service.createRecord(
+          { ...me, siteId },
+          {
+            templateKey: "t-care",
+            fields: {},
+            kind: "object",
+            title,
+            ...extra,
+          },
+        ),
       ).record.id,
     place: async (name, extra = {}) =>
       ok(

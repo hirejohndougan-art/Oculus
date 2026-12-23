@@ -95,6 +95,10 @@ describe("care tasks", () => {
     expect(byRecord.json.mayAdd).toBe(true);
     const byPlace = await c.call("GET", `/api/care-tasks?locationId=${box}`, "cataloger");
     expect(listed(byPlace).map((t) => t.id)).toEqual([onBox.id]);
+    expect(byPlace.json.mayAdd).toBe(true);
+    expect((await c.call("GET", `/api/care-tasks?locationId=${box}`, "reader")).json.mayAdd).toBe(
+      false,
+    );
     // The other site's people see neither.
     expect(listed(await c.call("GET", "/api/care-tasks", "other"))).toEqual([]);
     expect(listed(await c.call("GET", "/api/care-tasks", "stranger"))).toEqual([]);
@@ -264,7 +268,7 @@ describe("a task done", () => {
     const r = await c.w.service.deleteRecord(
       { organizationId: c.w.a, actor: `user:${c.w.root}`, siteId: c.w.a1 },
       saddle as never,
-      { expectedVersion: 1 } as never,
+      { expectedVersion: 1 },
     );
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.issues.map((i) => i.code)).toContain("has_care_tasks");
