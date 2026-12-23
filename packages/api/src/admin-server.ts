@@ -1517,6 +1517,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               ),
             ...(options.formClock === undefined ? {} : { clock: options.formClock }),
           },
+          // An invited community's own description of an item (T-174, D-661).
+          communityRecords: {
+            form: (context, siteId, token) =>
+              service.communityInvitationForLink(context, siteId, token),
+            submit: (context, siteId, token, words) =>
+              service.receiveCommunityRecord(context, siteId, token, words),
+          },
           // Volunteer transcription on the public item page (T-140c, D-606),
           // its form sealed with its own key.
           transcriptions: {
@@ -1863,6 +1870,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         },
         ...(mailer === undefined ? {} : { deliver: mailer.deliverDeedFormLink }),
       },
+      // Invitations to describe an item (T-174), at the same site addresses.
+      ...(mailer === undefined
+        ? {}
+        : { communityInvitations: { deliver: mailer.deliverCommunityInvitation } }),
     }),
     ...signInRoutes({
       db: options.db,

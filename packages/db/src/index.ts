@@ -159,6 +159,7 @@ export {
   sortableFieldsOf,
   publicSearchDocument,
   searchPortal,
+  recordsDescribedWith,
   searchShownOnSite,
   writePublicSearchDocuments,
   FACET_VALUES_SHOWN,

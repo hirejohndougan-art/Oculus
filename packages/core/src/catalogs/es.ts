@@ -133,6 +133,62 @@ export const ES: MessageCatalog = Object.freeze({
   "public.item.labels_about":
     "Etiquetas y Avisos de Local Contexts: cómo piden las comunidades de origen que se vea, se use y se reconozca.",
   "public.item.label_by": "Aplicada por {community}",
+  // Other people's descriptions of an item, and their form (T-174).
+  "public.voices.title": "En sus propias palabras",
+  "public.voices.about":
+    "Descripciones de este objeto hechas por otras personas. Cada una es suya, tal como la dieron, y acompaña a la descripción de {site}.",
+  "public.voices.by.community": "De la comunidad: {who}",
+  "public.voices.by.family": "De la familia: {who}",
+  "public.voices.by.person": "De {who}",
+  "public.voices.author": "Escrito por {who}",
+  "public.voices.dates": "Fechas",
+  "public.voices.names": "Nombres",
+  "public.voices.form.heading": "Describa este objeto con sus propias palabras",
+  "public.voices.form.invited": "{site} invita a {who} a describir un objeto de su colección.",
+  "public.voices.form.intro":
+    "Su descripción acompañará a la de nuestro sitio, con su nombre y sin mezclarse con ella. No se mostrará a nadie más hasta que la hayamos leído y publicado.",
+  "public.voices.form.credit": "¿A quién debe atribuirse?",
+  "public.voices.form.credit_hint": "Su comunidad, familia o nombre, tal como debe aparecer.",
+  "public.voices.form.author": "¿Quién lo escribió?",
+  "public.voices.form.author_hint": "Solo si también debe mostrarse.",
+  "public.voices.form.title": "Su título",
+  "public.voices.form.title_hint": "Cómo lo llama usted.",
+  "public.voices.form.description": "Su descripción",
+  "public.voices.form.description_hint":
+    "Qué es, qué significa y la historia que cuenta, en cualquier idioma.",
+  "public.voices.form.dates": "Fechas",
+  "public.voices.form.dates_hint":
+    "Con sus propias palabras, por ejemplo «antes de la tormenta de 1900».",
+  "public.voices.form.names": "Nombres",
+  "public.voices.form.names_hint": "Personas, lugares o cosas que deba nombrar, uno en cada línea.",
+  "public.voices.form.language": "El idioma en que lo escribió",
+  "public.voices.form.language_hint":
+    "Su código corto, por ejemplo es para español o en para inglés.",
+  "public.voices.form.wishes": "Quién puede verlo y cualquier otra cosa que debamos saber",
+  "public.voices.form.wishes_hint":
+    "Solo para nuestro personal; nunca se muestra. Diga si es solo para algunas personas o para una época del año.",
+  "public.voices.form.email": "Un correo electrónico para comunicarnos con usted",
+  "public.voices.form.email_hint": "Solo para nuestro personal; nunca se muestra.",
+  "public.voices.form.agree":
+    "Puedo compartir esto, y {site} puede mostrarlo en su sitio con la atribución indicada.",
+  "public.voices.form.send": "Enviar",
+  "public.voices.form.sent": "Su descripción ha llegado a {site}. La leerán antes de mostrar nada.",
+  "public.voices.form.closed": "Este enlace ya se usó o ha caducado. Pida uno nuevo a {site}.",
+  "public.voices.form.problem.credit": "Diga a quién se atribuye, en una sola línea.",
+  "public.voices.form.problem.author": "Como máximo 200 caracteres, en una sola línea.",
+  "public.voices.form.problem.title":
+    "Póngale un título, en una sola línea, de 300 caracteres como máximo.",
+  "public.voices.form.problem.description":
+    "Escriba una descripción de 20.000 caracteres como máximo.",
+  "public.voices.form.problem.dates": "Como máximo 200 caracteres, en una sola línea.",
+  "public.voices.form.problem.names": "Como máximo 50 nombres, uno en cada línea.",
+  "public.voices.form.problem.language": "Un código corto como es o en, o déjelo vacío.",
+  "public.voices.form.problem.wishes": "Como máximo 2.000 caracteres.",
+  "public.voices.form.problem.email":
+    "Escriba un correo electrónico como nombre@example.org, o déjelo vacío.",
+  "public.voices.form.problem.agree":
+    "Marque esta casilla para enviarlo. Hasta entonces no se envía nada.",
+  "public.voices.form.problem.again": "No se pudo enviar. Inténtelo de nuevo.",
   // The admin's sign-in, frame and spreadsheet screens (T-139b).
   "common.loading": "Cargando…",
   "common.save": "Guardar",

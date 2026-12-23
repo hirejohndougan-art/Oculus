@@ -97,6 +97,7 @@
  * `publicFile`), named under its home site's host when that is one of
  * this server's.
  */
+import type { PublicCommunityRecord } from "@oculus/core/community-records";
 import type { UsageCounter } from "./usage-counter.js";
 import {
   isRecordId,
@@ -123,6 +124,7 @@ import {
   listScanCandidates,
   readPublicHiddenAsset,
   readPublicPageTexts,
+  readPublicCommunityRecords,
   readPublicPhotoTags,
   readPublicRelationLabels,
   readPublicRecordFiles,
@@ -305,6 +307,8 @@ export interface PublicItemView {
   }[];
   /** Its TK and BC Labels and Notices (T-173b, D-600), from its public output. */
   readonly culturalLabels?: readonly PublicCulturalLabel[];
+  /** Other people's descriptions of it (T-174, D-661): the site's own items only. */
+  readonly communityRecords?: readonly PublicCommunityRecord[];
 }
 
 /** The most published page text an item page shows, in characters (T-117e). */
@@ -2787,6 +2791,25 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         const book = bookOf(request);
         if (result.ok) {
           const out = result.value;
+          // Other people's descriptions of it (T-174, D-661), by their own
+          // read: never part of the record's output, and one that can't be
+          // read leaves the record's page as it is.
+          let communityRecords: readonly PublicCommunityRecord[] = [];
+          try {
+            communityRecords = await readPublicCommunityRecords(
+              options.db,
+              site.organizationId,
+              site.siteId,
+              id,
+              limit,
+            );
+          } catch (error) {
+            log({
+              event: "service_error",
+              operation: "readPublicCommunityRecords",
+              name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+            });
+          }
           if (pages !== undefined) {
             // The first images' services (T-058d), for the picture and its zoom.
             const shownFiles = [];
@@ -3076,6 +3099,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
               ...(relations.length === 0 ? {} : { relations }),
               ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
+              ...(communityRecords.length === 0 ? {} : { communityRecords }),
             });
             if (shown !== undefined) {
               // A page shown to a visitor: counted (T-151), never who.
@@ -3087,6 +3111,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             id: out.id,
             dublinCore: out.dublinCore,
             jsonLd: out.jsonLd,
+            // Beside the record's own description, never inside it (T-174).
+            ...(communityRecords.length === 0 ? {} : { communityRecords }),
             // Only a digital asset has files (0076 answers none for the rest).
             ...(listed === undefined || listed.length === 0
               ? {}

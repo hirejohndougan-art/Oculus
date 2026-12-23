@@ -3743,6 +3743,59 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "public.item.labels_about":
     "Labels and Notices from Local Contexts: how the communities this comes from ask that it be seen, used and credited.",
   "public.item.label_by": "Applied by {community}",
+  // Other people's descriptions of an item, and the form they write them in (T-174, D-661).
+  "public.voices.title": "In their own words",
+  "public.voices.about":
+    "Other people's descriptions of this item. Each is theirs, as they gave it, and stands beside the description by {site}.",
+  "public.voices.by.community": "From the community: {who}",
+  "public.voices.by.family": "From the family: {who}",
+  "public.voices.by.person": "From {who}",
+  "public.voices.author": "Written by {who}",
+  "public.voices.dates": "Dates",
+  "public.voices.names": "Names",
+  "public.voices.form.heading": "Describe this item in your own words",
+  "public.voices.form.invited": "{site} invites {who} to describe an item in its collection.",
+  "public.voices.form.intro":
+    "Your description will stand beside the one on our site, credited to you and never mixed into it. Nothing is shown to anyone else until we have read it and published it.",
+  "public.voices.form.credit": "Who should this be credited to?",
+  "public.voices.form.credit_hint": "Your community, family or name, as it should appear.",
+  "public.voices.form.author": "Who wrote it?",
+  "public.voices.form.author_hint": "Only if it should be shown too.",
+  "public.voices.form.title": "Your title for it",
+  "public.voices.form.title_hint": "What you call it.",
+  "public.voices.form.description": "Your description",
+  "public.voices.form.description_hint":
+    "What it is, what it means, and the story it tells, in any language.",
+  "public.voices.form.dates": "Dates",
+  "public.voices.form.dates_hint": "In your own words, such as “before the 1900 storm”.",
+  "public.voices.form.names": "Names",
+  "public.voices.form.names_hint": "People, places or things it should name, one on each line.",
+  "public.voices.form.language": "The language you wrote in",
+  "public.voices.form.language_hint": "Its short code, such as en for English or es for Spanish.",
+  "public.voices.form.wishes": "Who may see this, and anything else we should know",
+  "public.voices.form.wishes_hint":
+    "For our staff only, never shown. Say if it is only for some people, or only for a time of year.",
+  "public.voices.form.email": "An email address we can reach you at",
+  "public.voices.form.email_hint": "For our staff only, never shown.",
+  "public.voices.form.agree":
+    "I may share this, and {site} may show it on its site with the credit above.",
+  "public.voices.form.send": "Send it",
+  "public.voices.form.sent":
+    "Your description has reached {site}. They will read it before anything is shown.",
+  "public.voices.form.closed":
+    "This link was used already, or its time ran out. Ask {site} for a new one.",
+  "public.voices.form.problem.credit": "Say who it is credited to, on one line.",
+  "public.voices.form.problem.author": "At most 200 characters, on one line.",
+  "public.voices.form.problem.title": "Give it a title, on one line, of at most 300 characters.",
+  "public.voices.form.problem.description": "Write a description of at most 20,000 characters.",
+  "public.voices.form.problem.dates": "At most 200 characters, on one line.",
+  "public.voices.form.problem.names": "At most 50 names, one on each line.",
+  "public.voices.form.problem.language": "A short code such as en or es, or leave it empty.",
+  "public.voices.form.problem.wishes": "At most 2,000 characters.",
+  "public.voices.form.problem.email":
+    "Give an email address such as name@example.org, or leave it empty.",
+  "public.voices.form.problem.agree": "Tick this to send it. Until then nothing is sent.",
+  "public.voices.form.problem.again": "This couldn't be sent. Try again.",
   // A unit's finding aid as a PDF (T-152d).
   "public.item.print_finding_aid": "Print this finding aid (PDF)",
   // The page builder's video widget (T-131n).

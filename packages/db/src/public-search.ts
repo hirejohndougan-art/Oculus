@@ -37,6 +37,8 @@ export const MAX_PUBLIC_PAGE_TEXT = 100_000;
 export const MAX_FACET_VALUES = 50;
 /** The longest facet value kept (a longer one is left out, never cut). */
 export const MAX_FACET_VALUE = 200;
+/** The most records one search finds by a community record's words (T-174). */
+export const MAX_DESCRIBED = 1_000;
 /** How many hits the facet counts look at, at most. */
 export const MAX_FACET_HITS = 5_000;
 /** How many values of each facet are counted and shown. */
@@ -599,25 +601,9 @@ const PART_COLUMNS: Readonly<Record<SearchPart, Sql>> = Object.freeze({
 });
 
 /**
- * Or a community record beside it has the words (T-174, D-661): asked of
- * the table itself at every search, by the same rule the item page shows it
- * (0665's `community_record_shown`), never copied to the search documents,
- * so one withdrawn or hidden is out of the search at once. The record found
- * is the main one, which the site must itself have shown at the last pass.
- * A search leaving words out ("not") looks in the main record only, or a
- * description without the word would bring back a record that has it.
- */
-function besideIt(organizationId: string, words: Sql): Sql {
-  return sql` OR d.record_id = ANY (ARRAY(
-      SELECT c.record_id FROM public.community_records c
-      WHERE c.organization_id = ${organizationId}::uuid AND c.state = 'published'
-        AND c.words @@ ${words} AND pg_catalog.strpos((${words})::text, '!') = 0
-        AND public.community_record_shown(c)))`;
-}
-
-/**
  * The hits' condition: the site, the words (when any were typed; in one
- * part only when `part` is given, S-203) and each facet chosen.
+ * part only when `part` is given, S-203) and each facet chosen. `described`
+ * are the records found by a community record's words instead (T-174).
  */
 function hitsWhere(
   organizationId: string,
@@ -625,6 +611,7 @@ function hitsWhere(
   query: SearchQuery,
   filters: PublicSearchFilters,
   part?: SearchPart,
+  described: readonly string[] = [],
 ): Sql {
   const { type, subject, decade, place, collection, image, from, to, ranges } = filters;
   const words = tsQueryOf(query);
@@ -637,7 +624,7 @@ function hitsWhere(
     ${range.max === undefined ? sql`` : sql`AND ${key} <= ${String(range.max)}::bigint`}`;
   }
   return sql`d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
-    ${words === undefined ? sql`` : sql`AND (d.document @@ ${words}${part === undefined ? besideIt(organizationId, words) : sql``})`}
+    ${words === undefined ? sql`` : sql`AND (d.document @@ ${words}${part !== undefined || described.length === 0 ? sql`` : sql` OR d.record_id = ANY (${[...described]}::uuid[])`})`}
     ${words === undefined || part === undefined ? sql`` : sql`AND ${PART_COLUMNS[part]} @@ ${words}`}
     ${type === undefined ? sql`` : sql`AND d.types @> ARRAY[${type}::text]`}
     ${subject === undefined ? sql`` : sql`AND d.subjects @> ARRAY[${subject}::text]`}
@@ -648,6 +635,50 @@ function hitsWhere(
     ${from === undefined ? sql`` : sql`AND d.year_to >= ${from}::integer`}
     ${to === undefined ? sql`` : sql`AND d.year_from <= ${to}::integer`}
     ${rangeSql}`;
+}
+
+function checkDescribed(described: unknown): readonly string[] {
+  if (described === undefined) return [];
+  if (!Array.isArray(described) || described.length > MAX_DESCRIBED || !described.every(isRecordId))
+    bad();
+  return described;
+}
+
+/**
+ * The records with a community record the public may read now that has the
+ * words (T-174, D-661), by ID: asked of the table itself at every search,
+ * by the same rule the item page shows it (0665's `community_record_shown`),
+ * and never copied to the search documents, so one withdrawn or hidden is
+ * out of the search at once. A caller that keeps an answer keeps it by this
+ * list too, or the kept answer would tell of one hidden since. Given back
+ * as `described`: the hits are still only records the site itself showed at
+ * the last pass. A search leaving words out ("not") finds nothing here: a
+ * description without the word would bring back a record that has it.
+ */
+export async function recordsDescribedWith(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  query: SearchQuery,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<readonly string[]> {
+  if (!hasWords(query)) return [];
+  const limitMs = checkSearch(organizationId, siteId, query, {}, options.timeLimitMs);
+  const words = tsQueryOf(query);
+  if (words === undefined) return [];
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ id: string }>(sql`
+      SELECT DISTINCT c.record_id::text AS id FROM public.community_records c
+      WHERE c.organization_id = ${organizationId}::uuid AND c.state = 'published'
+        AND c.words @@ ${words} AND pg_catalog.strpos((${words})::text, '!') = 0
+        AND public.community_record_shown(c)
+      ORDER BY id
+      LIMIT ${MAX_DESCRIBED}`);
+    return rows.map((r) => r.id);
+  });
 }
 
 function checkPart(part: unknown): asserts part is SearchPart | undefined {
@@ -674,6 +705,8 @@ export async function searchShownOnSite(
     readonly filters?: PublicSearchFilters;
     /** Look in one part only (S-203). */
     readonly part?: SearchPart;
+    /** Records found by a community record's words (`recordsDescribedWith`, T-174). */
+    readonly described?: readonly string[];
     /** The order (S-203); relevance by default. */
     readonly sort?: SearchSort;
     /** S-214: by a sortable field's keys instead (records without one last). */
@@ -721,7 +754,7 @@ export async function searchShownOnSite(
     const rows = await tx.rows<{ id: string }>(sql`
       SELECT d.record_id::text AS id
       FROM public.public_search_documents d
-      WHERE ${hitsWhere(organizationId, siteId, query, filters, options.part)}
+      WHERE ${hitsWhere(organizationId, siteId, query, filters, options.part, checkDescribed(options.described))}
       ORDER BY ${order}
       LIMIT ${limit} OFFSET ${offset}`);
     return rows.map((row) => row.id);
@@ -743,13 +776,26 @@ export async function facetsOfSearch(
   options: {
     readonly filters?: PublicSearchFilters;
     readonly part?: SearchPart;
+    /** As `searchShownOnSite`'s (T-174). */
+    readonly described?: readonly string[];
     readonly timeLimitMs?: number;
   } = {},
 ): Promise<SearchFacets> {
   const filters = options.filters ?? {};
   const limitMs = checkSearch(organizationId, siteId, query, filters, options.timeLimitMs);
   checkPart(options.part);
-  return facetCounts(db, hitsWhere(organizationId, siteId, query, filters, options.part), limitMs);
+  return facetCounts(
+    db,
+    hitsWhere(
+      organizationId,
+      siteId,
+      query,
+      filters,
+      options.part,
+      checkDescribed(options.described),
+    ),
+    limitMs,
+  );
 }
 
 /**
@@ -767,6 +813,8 @@ export async function countSearch(
   options: {
     readonly filters?: PublicSearchFilters;
     readonly part?: SearchPart;
+    /** As `searchShownOnSite`'s (T-174). */
+    readonly described?: readonly string[];
     readonly timeLimitMs?: number;
   } = {},
 ): Promise<number> {
@@ -780,7 +828,7 @@ export async function countSearch(
     const rows = await tx.rows<{ n: string }>(sql`
       SELECT count(*)::text AS n FROM (
         SELECT 1 FROM public.public_search_documents d
-        WHERE ${hitsWhere(organizationId, siteId, query, filters, options.part)}
+        WHERE ${hitsWhere(organizationId, siteId, query, filters, options.part, checkDescribed(options.described))}
         LIMIT ${MAX_FACET_HITS + 1}) t`);
     return Number(rows[0]?.n ?? "0");
   });
