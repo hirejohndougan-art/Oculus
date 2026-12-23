@@ -106,7 +106,7 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
   },
   preservation_copy_waits: {
     why: "an original waiting for its preservation copy (T-144b4, D-546), not a copy",
-    columns: "attempts copier noted_at organization_id reason retry_at source_sha256",
+    columns: "attempts copier noted_at organization_id reason retry_at role source_sha256 target",
   },
   oculus_migrations: {
     why: "the hash of a migration file, not of stored content",

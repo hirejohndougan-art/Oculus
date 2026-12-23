@@ -38,6 +38,19 @@ The background job makes the bag within a few minutes. Download it from Settings
 - **Files at risk or not identified** lists every such file with its record, and saves the whole list as a CSV, so you know what to convert or replace first.
 - **What each format counts as** holds Oculus's own starting list, with the reason for each class. A system manager can change a format's class and say why, and can go back to Oculus's at any time. It changes no file.
 
+**Copies to keep and to look at.** By itself Oculus makes one kind of copy: a plain TIFF of an image whose format is at risk. In **What each format counts as**, **Copies** changes that for a format:
+
+- a **preservation copy** to keep: a TIFF of a picture, or a PDF/A of a PDF or an office document;
+- an **access copy**, smaller, to look at or send: JPEG or WebP, at most 2,400 pixels a side.
+
+The background job makes them a few at a time, never while someone uploads. The original never changes. Each copy is on the file's **History**, with the program that made it, its version and the copy's checksum. A TIFF isn't made when it would lose something, such as 16-bit colour. Oculus keeps a PDF/A only if the file says it is one, but it doesn't check every rule of PDF/A. Some copies need a program on the server; name its full path in `oculus.env`:
+
+| Setting | Program | Makes |
+| --- | --- | --- |
+| `OCULUS_GHOSTSCRIPT` | Ghostscript | PDF/A from PDFs |
+| `OCULUS_LIBREOFFICE` | LibreOffice (`soffice`) | PDF/A from Word, Excel, PowerPoint, OpenDocument and RTF files |
+| `OCULUS_CWEBP` | cwebp (part of WebP) | WebP access copies |
+
 **Technical details.** The background job reads each file's technical details: an image's size, colour and bit depth, a PDF's page count, a recording's length and codecs, and what a camera, scanner or person wrote inside the file (EXIF, IPTC and XMP). See them on a file's **History**. Files added before this are read a few at a time until all are done. Nothing has to be installed. If the server has these programs, name their full paths in `oculus.env` and Oculus asks them too:
 
 | Setting | Program | Adds |

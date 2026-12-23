@@ -3,7 +3,8 @@
  * managers): every file whose format is at risk (or wasn't identified), with
  * its record, on screen a page at a time or whole as a CSV; and the list of
  * formats with the class each counts as and why, where a system manager puts
- * the organization's own mark over Oculus's. The server decides everything.
+ * the organization's own mark over Oculus's and chooses which copies are
+ * made from each format (S-592, D-772). The server decides everything.
  *
  * STAFF ONLY. Every value is shown as text.
  */
@@ -52,6 +53,47 @@ interface RegistryEntry {
     readonly at: string;
   } | null;
   readonly files: number;
+  /** The copies made from it (S-592); absent from an older server. */
+  readonly master?: string;
+  readonly access?: string;
+  readonly masters?: readonly string[];
+  readonly accessKinds?: readonly string[];
+  readonly ruled?: boolean;
+  readonly masterTool?: string | null;
+}
+
+interface RegistryReply {
+  readonly formats: readonly RegistryEntry[];
+  /** The programs for copies this server has. */
+  readonly tools?: readonly string[];
+}
+
+const COPY_KEYS: Readonly<Record<string, string>> = {
+  none: "preservation.rules.none",
+  tiff: "preservation.rules.tiff",
+  pdfa: "preservation.rules.pdfa",
+  jpeg: "preservation.rules.jpeg",
+  webp: "preservation.rules.webp",
+};
+const TOOL_KEYS: Readonly<Record<string, string>> = {
+  ghostscript: "Ghostscript",
+  libreoffice: "LibreOffice",
+  cwebp: "cwebp",
+};
+
+function copyText(kind: string): string {
+  return t(
+    Object.hasOwn(COPY_KEYS, kind)
+      ? (COPY_KEYS[kind] ?? "preservation.rules.none")
+      : "preservation.rules.none",
+  );
+}
+
+/** What is made from a format, in a few words; nothing for one that has no copies to choose. */
+function copiesText(f: RegistryEntry): string {
+  if ((f.masters?.length ?? 0) <= 1 && (f.accessKinds?.length ?? 0) <= 1) return "";
+  const made = [f.master, f.access].filter((k): k is string => k !== undefined && k !== "none");
+  return made.length === 0 ? copyText("none") : made.map(copyText).join(", ");
 }
 
 const REASON_KEYS: Readonly<Record<string, string>> = {
@@ -83,6 +125,7 @@ function reasonText(code: string): string {
 
 const FILES = "/api/system/preservation/formats/files";
 const REGISTRY = "/api/system/preservation/formats/registry";
+const RULES = "/api/system/preservation/formats/rules";
 
 function filesPath(risk: Risk, after: string | null): string {
   return `${FILES}?risk=${risk}${after === null ? "" : `&after=${encodeURIComponent(after)}`}`;
@@ -322,19 +365,115 @@ function MarkForm(props: {
   );
 }
 
+/** Which copies are made from one format (S-592). */
+function RuleForm(props: {
+  readonly entry: RegistryEntry;
+  readonly tools: readonly string[];
+  readonly onDone: (message?: string) => void;
+}) {
+  const { entry, tools } = props;
+  const [master, setMaster] = useState(entry.master ?? "none");
+  const [access, setAccess] = useState(entry.access ?? "none");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+
+  async function send(body: { readonly master: string | null; readonly access: string | null }) {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await api(RULES, { body: { key: entry.key, ...body } });
+      props.onDone(t("preservation.rules.saved", { name: formatName(entry) }));
+    } catch (error) {
+      setProblem(problemText(error));
+      setBusy(false);
+    }
+  }
+
+  const options = (kinds: readonly string[]) => kinds.map((k) => ({ id: k, label: copyText(k) }));
+  // A copy only a program can make, and the server hasn't got it.
+  const missing = [
+    master === "pdfa" ? (entry.masterTool ?? undefined) : undefined,
+    access === "webp" ? "cwebp" : undefined,
+  ].filter((tool): tool is string => tool !== undefined && !tools.includes(tool));
+  return (
+    <form
+      className={styles.panel}
+      aria-label={t("preservation.rules.form", { name: formatName(entry) })}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send({ master, access });
+      }}
+    >
+      {(entry.masters?.length ?? 0) > 1 ? (
+        <Choice
+          label={t("preservation.rules.master")}
+          value={master}
+          options={options(entry.masters ?? [])}
+          onChange={setMaster}
+        />
+      ) : null}
+      {(entry.accessKinds?.length ?? 0) > 1 ? (
+        <Choice
+          label={t("preservation.rules.access")}
+          value={access}
+          options={options(entry.accessKinds ?? [])}
+          onChange={setAccess}
+        />
+      ) : null}
+      {missing.map((tool) => (
+        <Note key={tool} tone="amber">
+          {t("preservation.rules.no_tool", { tool: TOOL_KEYS[tool] ?? tool })}
+        </Note>
+      ))}
+      {problem === undefined ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
+      <p>
+        <Button type="submit" isDisabled={busy}>
+          {t("common.save")}
+        </Button>{" "}
+        {entry.ruled === true ? (
+          <>
+            <Button isDisabled={busy} onPress={() => void send({ master: null, access: null })}>
+              {t("preservation.rules.back")}
+            </Button>{" "}
+          </>
+        ) : null}
+        <Button
+          onPress={() => {
+            props.onDone();
+          }}
+        >
+          {t("common.cancel")}
+        </Button>
+      </p>
+    </form>
+  );
+}
+
 function FormatRegistry() {
   const queries = useQueryClient();
   const [show, setShow] = useState<"held" | "all">("held");
-  const [editing, setEditing] = useState<string>();
+  const [editing, setEditing] = useState<{
+    readonly key: string;
+    readonly what: "mark" | "rule";
+  }>();
   const [message, setMessage] = useState<string>();
   const registry = useQuery({
     queryKey: [...FORMATS_KEY, "registry"],
-    queryFn: () => api<{ readonly formats: readonly RegistryEntry[] }>(REGISTRY),
+    queryFn: () => api<RegistryReply>(REGISTRY),
     retry: false,
   });
   const formats = (registry.data?.formats ?? []).filter(
-    (f) => show === "all" || f.files > 0 || f.mark !== null,
+    (f) => show === "all" || f.files > 0 || f.mark !== null || f.ruled === true,
   );
+  const done = (said?: string) => {
+    setEditing(undefined);
+    setMessage(said);
+    if (said !== undefined) void queries.invalidateQueries({ queryKey: FORMATS_KEY });
+  };
   return (
     <section aria-labelledby="format-registry-title">
       <h3 id="format-registry-title">{t("preservation.registry.title")}</h3>
@@ -373,6 +512,7 @@ function FormatRegistry() {
                 <th scope="col">{t("preservation.formats.col.puid")}</th>
                 <th scope="col">{t("preservation.formats.col.risk")}</th>
                 <th scope="col">{t("preservation.registry.why")}</th>
+                <th scope="col">{t("preservation.rules.col")}</th>
                 <th scope="col">{t("preservation.formats.col.files")}</th>
                 <th scope="col">{t("preservation.registry.change_col")}</th>
               </tr>
@@ -399,29 +539,39 @@ function FormatRegistry() {
                       </>
                     )}
                   </td>
+                  <td>{copiesText(f)}</td>
                   <td>{f.files}</td>
                   <td>
-                    {editing === f.key ? (
-                      <MarkForm
-                        entry={f}
-                        onDone={(said) => {
-                          setEditing(undefined);
-                          setMessage(said);
-                          if (said !== undefined) {
-                            void queries.invalidateQueries({ queryKey: FORMATS_KEY });
-                          }
-                        }}
-                      />
+                    {editing?.key === f.key ? (
+                      editing.what === "mark" ? (
+                        <MarkForm entry={f} onDone={done} />
+                      ) : (
+                        <RuleForm entry={f} tools={registry.data.tools ?? []} onDone={done} />
+                      )
                     ) : (
-                      <Button
-                        aria-label={t("preservation.registry.change_of", { name: formatName(f) })}
-                        onPress={() => {
-                          setMessage(undefined);
-                          setEditing(f.key);
-                        }}
-                      >
-                        {t("preservation.registry.change")}
-                      </Button>
+                      <>
+                        <Button
+                          aria-label={t("preservation.registry.change_of", { name: formatName(f) })}
+                          onPress={() => {
+                            setMessage(undefined);
+                            setEditing({ key: f.key, what: "mark" });
+                          }}
+                        >
+                          {t("preservation.registry.change")}
+                        </Button>{" "}
+                        {copiesText(f) === "" ? null : (
+                          <Button
+                            variant="secondary"
+                            aria-label={t("preservation.rules.choose_of", { name: formatName(f) })}
+                            onPress={() => {
+                              setMessage(undefined);
+                              setEditing({ key: f.key, what: "rule" });
+                            }}
+                          >
+                            {t("preservation.rules.choose")}
+                          </Button>
+                        )}
+                      </>
                     )}
                   </td>
                 </tr>

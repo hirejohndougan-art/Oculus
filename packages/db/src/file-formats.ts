@@ -464,6 +464,7 @@ export interface FormatHeld {
   readonly version: string | null;
   /** The class it was identified with, the most worrying when its files differ. */
   readonly risk: MarkedRisk;
+  readonly mediaType: string;
   /** The files that have it (a content held twice counts twice). */
   readonly files: number;
 }
@@ -479,9 +480,11 @@ export async function formatsHeld(
     name: string;
     version: string | null;
     risk: MarkedRisk;
+    media_type: string;
     files: string | number;
   }>(sql`
     SELECT ${FORMAT_KEY} AS key, min(ff.puid) AS puid, min(ff.name) AS name,
+           min(ff.media_type) AS media_type,
            CASE WHEN count(DISTINCT coalesce(ff.version, '')) = 1 THEN min(ff.version) END AS version,
            CASE WHEN bool_or(ff.risk = 'at_risk') THEN 'at_risk'
                 WHEN bool_or(ff.risk = 'acceptable') THEN 'acceptable'
@@ -494,7 +497,11 @@ export async function formatsHeld(
     GROUP BY 1
     ORDER BY count(*) DESC, 1
     LIMIT 1000`);
-  return Object.freeze(rows.map((r) => Object.freeze({ ...r, files: Number(r.files) })));
+  return Object.freeze(
+    rows.map(({ media_type: mediaType, files, ...r }) =>
+      Object.freeze({ ...r, mediaType, files: Number(files) }),
+    ),
+  );
 }
 
 /** One stored file in a format of the class asked for. */

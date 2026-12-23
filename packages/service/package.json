@@ -16,6 +16,10 @@
       "types": "./dist/omeka-import-entry.d.ts",
       "import": "./dist/omeka-import-entry.js"
     },
+    "./operator-tool": {
+      "types": "./dist/operator-tool.d.ts",
+      "import": "./dist/operator-tool.js"
+    },
     "./cjk-fonts": {
       "types": "./dist/cjk-fonts.d.ts",
       "import": "./dist/cjk-fonts.js"

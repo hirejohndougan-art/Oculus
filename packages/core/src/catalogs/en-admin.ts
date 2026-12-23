@@ -7627,6 +7627,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.kind.problems_open":
     "Oculus found {count, plural, one {# problem} other {# problems}} in itself",
   "notifications.kind.setup_unfinished": "Your system setup isn't finished yet: check my setup",
+  // Which copies are made from each format (S-592, D-772): Settings › File formats, and a file's history.
+  "preservation.rules.col": "Copies made",
+  "preservation.rules.none": "None",
+  "preservation.rules.tiff": "TIFF to keep",
+  "preservation.rules.pdfa": "PDF/A to keep",
+  "preservation.rules.jpeg": "JPEG to look at",
+  "preservation.rules.webp": "WebP to look at",
+  "preservation.rules.choose": "Copies",
+  "preservation.rules.choose_of": "Choose copies of {name}",
+  "preservation.rules.form": "Copies made from {name}",
+  "preservation.rules.master": "Copy to keep (preservation copy)",
+  "preservation.rules.access": "Smaller copy to look at (access copy)",
+  "preservation.rules.back": "Go back to what Oculus does by itself",
+  "preservation.rules.saved":
+    "The copies made from {name} are changed. The background job makes them a few at a time; the originals stay as they are.",
+  "preservation.rules.no_tool":
+    "This needs {tool} on the server, and it isn't set up. Files wait until it is.",
+  "preservation.rules.made":
+    "{none, select, yes {} other {Also made: {documents, plural, one {# PDF/A copy} other {# PDF/A copies}} and {access, plural, one {# access copy} other {# access copies}} ({size}). }}{tool, plural, =0 {} one {# waits for a program the server doesn't have. } other {# wait for a program the server doesn't have. }}{failed, plural, =0 {} one {# failed in its program and is tried again later.} other {# failed in their program and are tried again later.}}",
+  "preservation.rules.document_copy":
+    "Preservation copy: a PDF/A, {size}, made {when, date, medium}.",
+  "preservation.rules.access_copy":
+    "Access copy: {width, number} × {height, number} pixels, {size}, made {when, date, medium}.",
+  "preservation.rules.download": "Download it",
   // A file's technical details (S-591, D-771): its history panel, and Settings › File formats.
   "preservation.formats.technical":
     "Technical details (size, colour, pages, length and what is written inside a file): {read, plural, one {# file} other {# files}} read, {waiting, number} waiting, {incomplete, number} with a part Oculus couldn't read.",

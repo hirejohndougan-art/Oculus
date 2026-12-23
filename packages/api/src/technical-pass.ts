@@ -19,7 +19,6 @@
  * playlist can't send it anywhere. A tool that fails leaves the built-in
  * answer, and the file says so.
  */
-import { spawn } from "node:child_process";
 import { close as closeFd, read as readFd } from "node:fs";
 import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
@@ -39,6 +38,7 @@ import {
 import type { Database } from "@oculus/db";
 import type { ContentToDescribe } from "@oculus/db/on-demand";
 import type { FileStore } from "@oculus/service";
+import { runOperatorTool } from "@oculus/service/operator-tool";
 import type { PdfFacts } from "./pdf-facts-worker.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -49,8 +49,6 @@ export const TECHNICAL_PASS_MS = 8_000;
 export const TOOL_TIMEOUT_MS = 5_000;
 /** No file is started with less than this left of the pass. */
 const MIN_LEFT_MS = 1_000;
-/** The most a tool may print for one file. */
-const TOOL_MAX_OUTPUT = 2 * 1024 * 1024;
 /** After this many failures in one pass, a tool rests until the next. */
 const TOOL_FAILURES_PER_PASS = 3;
 /** Files asked for at a time. */
@@ -122,31 +120,7 @@ export function runTool(
   env: Env,
   limits: { readonly timeoutMs: number; readonly signal?: AbortSignal },
 ): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, [...args], {
-      stdio: [fd, "pipe", "ignore"],
-      env: { PATH: env.PATH ?? "/usr/local/bin:/usr/bin:/bin", LC_ALL: "C" },
-      shell: false,
-      windowsHide: true,
-      timeout: limits.timeoutMs,
-      killSignal: "SIGKILL",
-      ...(limits.signal === undefined ? {} : { signal: limits.signal }),
-    });
-    const parts: Buffer[] = [];
-    let size = 0;
-    child.stdout?.on("data", (part: Buffer) => {
-      size += part.length;
-      if (size > TOOL_MAX_OUTPUT) child.kill("SIGKILL");
-      else parts.push(part);
-    });
-    child.once("error", (error) => {
-      reject(error);
-    });
-    child.once("close", (code) => {
-      if (code === 0 && size <= TOOL_MAX_OUTPUT) resolve(Buffer.concat(parts).toString("utf8"));
-      else reject(new Error("The tool failed."));
-    });
-  });
+  return runOperatorTool(command, args, env, { fd }, limits);
 }
 
 /** What a tool's output says of the file, or undefined when it isn't an answer. */

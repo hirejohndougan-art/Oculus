@@ -179,6 +179,7 @@ const ALL_TABLES = [
   "nagpra_requests",
   "nomenclature_loads",
   "nomenclature_terms",
+  "normalization_rules",
   "notification_events",
   "notification_marks",
   "notification_people",

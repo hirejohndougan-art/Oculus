@@ -94,6 +94,12 @@ const REGISTRY = {
       ownReason: "few_readers",
       mark: null,
       files: 2,
+      master: "tiff",
+      access: "none",
+      masters: ["none", "tiff"],
+      accessKinds: ["none", "jpeg", "webp"],
+      ruled: false,
+      masterTool: null,
     },
     {
       key: "fmt/4",
@@ -117,7 +123,25 @@ const REGISTRY = {
       mark: null,
       files: 0,
     },
+    {
+      key: "fmt/276",
+      puid: "fmt/276",
+      name: "Acrobat PDF 1.7 - Portable Document Format",
+      version: "1.7",
+      risk: "acceptable",
+      ownRisk: "acceptable",
+      ownReason: "pdf",
+      mark: null,
+      files: 3,
+      master: "pdfa",
+      access: "none",
+      masters: ["none", "pdfa"],
+      accessKinds: ["none"],
+      ruled: true,
+      masterTool: "ghostscript",
+    },
   ],
+  tools: [],
 };
 
 function server(report: Reply, extra: Record<string, Reply | ((s: Sent) => Reply)> = {}): Sent[] {
@@ -274,5 +298,61 @@ describe("Settings › File formats", () => {
       { key: "fmt/1101", risk: "at_risk", reason: "We hold a reader" },
       { key: "fmt/4", risk: null },
     ]);
+  });
+
+  it("chooses which copies are made from a format, and says when a program is missing (S-592)", async () => {
+    const user = userEvent.setup();
+    const sent = server([200, REPORT], {
+      "POST /api/system/preservation/formats/rules": [200, { key: "fmt/276" }],
+    });
+    renderAt("/settings/preservation");
+    const table = await screen.findByRole("table", { name: "Formats and what they count as" });
+    expect(within(table).getByText("TIFF to keep")).toBeTruthy();
+    // A format no copy can be chosen for has no such button.
+    expect(
+      within(table).queryByRole("button", { name: /Choose copies of Graphics Interchange/ }),
+    ).toBeNull();
+    await user.click(
+      within(table).getByRole("button", { name: /Choose copies of Acrobat PDF 1.7/ }),
+    );
+    const form = await screen.findByRole("form", { name: /Copies made from Acrobat PDF 1.7/ });
+    expect(within(form).getByText(/This needs Ghostscript on the server/)).toBeTruthy();
+    // A document has no picture to look at.
+    expect(within(form).queryByText(/access copy/)).toBeNull();
+    await user.click(
+      within(form).getByRole("button", { name: "Go back to what Oculus does by itself" }),
+    );
+    expect(
+      await screen.findByText(/The copies made from Acrobat PDF 1.7.* are changed/),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Choose copies of High Efficiency/ }));
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+    await screen.findByText(/The copies made from High Efficiency.* are changed/);
+    expect(sent.filter((s) => s.path.endsWith("/formats/rules")).map((s) => s.body)).toEqual([
+      { key: "fmt/276", master: null, access: null },
+      { key: "fmt/1101", master: "tiff", access: "none" },
+    ]);
+  });
+
+  it("says how many PDF/A and access copies were made, and what waits for a program", async () => {
+    server([
+      200,
+      {
+        ...REPORT,
+        copies: {
+          ...REPORT.copies,
+          documents: 1,
+          access: 2,
+          otherBytes: 2 * 1024 * 1024,
+          waiting: { ...REPORT.copies.waiting, no_tool: 3, tool_failed: 0 },
+        },
+      },
+    ]);
+    renderAt("/settings/preservation");
+    expect(
+      await screen.findByText(
+        /Also made: 1 PDF\/A copy and 2 access copies \(2\.0 MB\)\. 3 wait for a program/,
+      ),
+    ).toBeTruthy();
   });
 });

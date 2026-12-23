@@ -11,6 +11,7 @@
     "paths": {
       "@oculus/core": ["../core/src/index.ts"],
       "@oculus/core/technical-metadata": ["../core/src/technical-metadata.ts"],
+      "@oculus/core/normalization": ["../core/src/normalization.ts"],
       "@oculus/core/nomenclature": ["../core/src/nomenclature.ts"],
       "@oculus/core/packs": ["../core/src/packs.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],

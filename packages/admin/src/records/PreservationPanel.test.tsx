@@ -302,4 +302,26 @@ describe("a file's technical details (S-591)", () => {
       await within(await open({ technical: none })).findByText(/no technical details/),
     ).toBeTruthy();
   });
+
+  it("offers a document's PDF/A and a picture's access copy to download (S-592)", async () => {
+    const made = { sha256: SHA, size: 2048, madeAt: "2026-12-20T10:00:00.000000Z" };
+    server({
+      ...HISTORY,
+      preservationCopy: { ...made, width: null, height: null },
+      accessCopy: { ...made, width: 2400, height: 1600 },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FilesPanel siteId={SITE_1} recordId={RECORD_ID} version={1} canUpload={false} />
+      </QueryClientProvider>,
+    );
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: `History of ${FILE.name}` }));
+    expect(await screen.findByText(/Preservation copy: a PDF\/A, 2(\.0)? KB/)).toBeTruthy();
+    expect(screen.getByText(/Access copy: 2,400 × 1,600 pixels/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Download it" }).getAttribute("href")).toBe(
+      `${FILES}/${FILE.id}/access-copy`,
+    );
+  });
 });
