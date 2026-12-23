@@ -104,6 +104,9 @@ export default defineConfig({
       "@oculus/core/emergency": fileURLToPath(
         new URL("./packages/core/src/emergency.ts", import.meta.url),
       ),
+      "@oculus/core/reproductions": fileURLToPath(
+        new URL("./packages/core/src/reproductions.ts", import.meta.url),
+      ),
       "@oculus/core/movement-signatures": fileURLToPath(
         new URL("./packages/core/src/movement-signatures.ts", import.meta.url),
       ),

@@ -96,7 +96,7 @@ export async function readRightsVersions(
 }
 
 /**
- * Rights records as they now stand, of `sites`, naming `recordId` now, or of
+ * Rights records as they now stand, of `sites`, naming any of `recordIds` now, or of
  * `ids`: the soonest to end first, those with no end last. `active`: only
  * those in force with a last day (what reminders look at).
  */
@@ -105,18 +105,18 @@ export async function listRightsRecords(
   organizationId: OrganizationId,
   filter: {
     readonly sites: "all" | readonly string[];
-    readonly recordId?: string;
+    readonly recordIds?: readonly string[];
     readonly ids?: readonly string[];
     readonly active?: boolean;
   },
 ): Promise<readonly StoredRightsRecord[]> {
-  const { sites, recordId } = filter;
+  const { sites, recordIds } = filter;
   const ids = filter.ids?.filter((i) => isRecordId(i));
   if (!isOrganizationId(organizationId)) return Object.freeze([]);
   if (sites !== "all" && (sites.length === 0 || !sites.every((s) => isRecordId(s)))) {
     return Object.freeze([]);
   }
-  if (recordId !== undefined && !isRecordId(recordId)) return Object.freeze([]);
+  if (recordIds !== undefined && !recordIds.every((r) => isRecordId(r))) return Object.freeze([]);
   const rows = await db.rows<Row>(sql`
     SELECT ${COLUMNS}
     FROM (
@@ -127,10 +127,10 @@ export async function listRightsRecords(
         AND (${ids === undefined}::boolean OR id = ANY (${[...(ids ?? [])]}::uuid[]))
       ORDER BY id, version DESC) r
     JOIN public.users u ON u.id = r.recorded_by
-    WHERE (${recordId ?? null}::uuid IS NULL OR EXISTS (
+    WHERE (${recordIds === undefined}::boolean OR EXISTS (
         SELECT 1 FROM public.rights_record_objects o
         WHERE o.organization_id = r.organization_id AND o.rights_id = r.id
-          AND o.version = r.version AND o.record_id = ${recordId ?? null}::uuid))
+          AND o.version = r.version AND o.record_id = ANY (${[...(recordIds ?? [])]}::uuid[])))
       AND (${filter.active !== true}::boolean
            OR (r.definition ->> 'status' = 'active' AND r.definition ->> 'endsOn' IS NOT NULL))
     ORDER BY r.definition ->> 'endsOn' NULLS LAST, r.id

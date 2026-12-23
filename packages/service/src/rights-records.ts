@@ -311,7 +311,7 @@ export function rightsRecordOperations(run: SiteRunner): RightsRecordOperations 
         if (sites !== "all" && sites.length === 0) return NOT_PERMITTED();
         const list = await listRightsRecords(tx, org, {
           sites,
-          ...(typeof recordId === "string" ? { recordId } : {}),
+          ...(typeof recordId === "string" ? { recordIds: [recordId] } : {}),
           ...(due === true ? { active: true } : {}),
         });
         const today = await organizationDay(tx, org);

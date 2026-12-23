@@ -427,6 +427,19 @@ export async function deleteRecord(
         ),
       );
     }
+    // Reproduction requests (S-630, D-711): what one ever named is kept.
+    const [copied] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.reproduction_request_records
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS found`);
+    if (copied?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_reproduction_requests",
+          "A request for copies names this record. It is kept for good, so the record is kept too.",
+        ),
+      );
+    }
     // Conservation treatments (T-170a, D-466): kept for good, so the record
     // is too; naming no treatment.
     const [treated] = await db.rows<{ found: boolean }>(sql`
