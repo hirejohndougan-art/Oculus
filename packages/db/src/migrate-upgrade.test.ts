@@ -280,6 +280,9 @@ const COVERED = [
   // 0627 (T-171d2) rewrites it again with the consultation files' adding
   // and taking off, wider: every action the narrower check let in passes.
   "0627_nagpra_consultation_files.sql",
+  // 0655 (T-171e) rewrites it again with the notice's days and the
+  // repatriation requests, wider: every action the narrower check let in passes.
+  "0655_nagpra_requests.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

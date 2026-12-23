@@ -36,6 +36,14 @@
  *   content), `DELETE …/files/:fileId`, `GET …/files/:fileId/content` (an
  *   attachment) and `…/view` (plain images inline). `nagpra.edit` to add and
  *   take off, `nagpra.view` to read; only once scanned for viruses.
+ * - Repatriation requests (T-171e, D-655; service: nagpra-requests.ts):
+ *   `PUT …/:id/notice` `{ expectedVersion, notice }` (an inventory's notice of
+ *   inventory completion); `POST …/requests` `{ request }` (`201`); `PUT
+ *   …/requests/:requestId` `{ expectedVersion, request }`; `POST …/steps`
+ *   `{ expectedVersion, step }` (`201`); `POST …/steps/:stepId/take-back`
+ *   `{ expectedVersion, reason }`; `POST …/transfer` `{ expectedVersion,
+ *   transfer }` (`201`), which makes an object exit. Each answers the whole
+ *   summary or inventory.
  *
  * STAFF ONLY. Every value in a reply is data.
  */
@@ -384,6 +392,7 @@ export function nagpraApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    ...requestRoutes(shared),
     ...consultationFileRoutes(shared),
     {
       method: "GET",
@@ -393,6 +402,74 @@ export function nagpraApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         return { changes: result.value };
       }),
+    },
+  ];
+}
+
+/** An inventory's notice of inventory completion and the repatriation requests (T-171e). */
+function requestRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  type Work = (
+    context: Parameters<Handler>[2]["context"],
+    params: { readonly id: string; readonly requestId: string; readonly stepId: string },
+    given: Record<string, unknown>,
+  ) => ReturnType<RecordService["recordNagpraRequest"]>;
+  const change = (keys: readonly string[], status: 200 | 201, work: Work) =>
+    signedIn("write", true, async (request, reply, { context }) => {
+      const body = objectBody(request);
+      const extra = onlyKeys(body, [...keys], reply);
+      if (extra) return extra;
+      const given: Record<string, unknown> = {};
+      for (const key of keys) if (key in body) given[key] = body[key];
+      const { id = "", requestId = "", stepId = "" } = request.params;
+      const result = await work(context, { id, requestId, stepId }, given);
+      if (!result.ok) return refused(result, reply, log);
+      reply.status(status);
+      return result.value;
+    });
+  const base = "/api/nagpra/documents/:id";
+  return [
+    {
+      method: "PUT",
+      path: `${base}/notice`,
+      handler: change(["expectedVersion", "notice"], 200, (context, p, given) =>
+        service.setNagpraNotice(context, p.id, given),
+      ),
+    },
+    {
+      method: "POST",
+      path: `${base}/requests`,
+      handler: change(["request"], 201, (context, p, given) =>
+        service.recordNagpraRequest(context, p.id, given),
+      ),
+    },
+    {
+      method: "PUT",
+      path: `${base}/requests/:requestId`,
+      handler: change(["expectedVersion", "request"], 200, (context, p, given) =>
+        service.updateNagpraRequest(context, p.id, p.requestId, given),
+      ),
+    },
+    {
+      method: "POST",
+      path: `${base}/requests/:requestId/steps`,
+      handler: change(["expectedVersion", "step"], 201, (context, p, given) =>
+        service.recordNagpraStep(context, p.id, p.requestId, given),
+      ),
+    },
+    {
+      method: "POST",
+      path: `${base}/requests/:requestId/steps/:stepId/take-back`,
+      handler: change(["expectedVersion", "reason"], 200, (context, p, given) =>
+        service.takeBackNagpraStep(context, p.id, p.requestId, p.stepId, given),
+      ),
+    },
+    {
+      method: "POST",
+      path: `${base}/requests/:requestId/transfer`,
+      handler: change(["expectedVersion", "transfer"], 201, (context, p, given) =>
+        service.recordNagpraTransfer(context, p.id, p.requestId, given),
+      ),
     },
   ];
 }

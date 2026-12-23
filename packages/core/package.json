@@ -92,6 +92,10 @@
       "types": "./dist/nagpra.d.ts",
       "import": "./dist/nagpra.js"
     },
+    "./nagpra-requests": {
+      "types": "./dist/nagpra-requests.d.ts",
+      "import": "./dist/nagpra-requests.js"
+    },
     "./local-contexts-hub": {
       "types": "./dist/local-contexts-hub.d.ts",
       "import": "./dist/local-contexts-hub.js"

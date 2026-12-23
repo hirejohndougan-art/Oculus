@@ -139,6 +139,9 @@ export default defineConfig({
         new URL("./packages/core/src/cultural-labels.ts", import.meta.url),
       ),
       // The NAGPRA mark (T-171b1): loaded only with its operations.
+      "@oculus/core/nagpra-requests": fileURLToPath(
+        new URL("./packages/core/src/nagpra-requests.ts", import.meta.url),
+      ),
       "@oculus/core/nagpra": fileURLToPath(
         new URL("./packages/core/src/nagpra.ts", import.meta.url),
       ),
