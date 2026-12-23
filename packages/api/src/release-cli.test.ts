@@ -8,8 +8,14 @@ import { mkdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { collectRelease, productionDependencies, runReleaseCli } from "./release-cli.js";
-import { checkSignedManifest, verifyPackage, parseTrustedKeys } from "./update-package.js";
-import { tempDir } from "./update.fixtures.js";
+import {
+  checkSignedManifest,
+  parseTrustedKeys,
+  sha256Hex,
+  verifyPackage,
+} from "./update-package.js";
+import { checkSignedIndex } from "./directory.js";
+import { tempDir, testKey } from "./update.fixtures.js";
 import { migrate, openDatabase, sql } from "@oculus/db";
 import { freshDatabase } from "../../db/src/test-database.fixtures.js";
 
@@ -386,5 +392,151 @@ describe("the commands", () => {
     [["dance"]],
   ])("exits 2 for %j", async (args) => {
     expect(await run(args)).toBe(2);
+  });
+});
+
+describe("signing the directory of themes and packs (S-521)", () => {
+  const trusts = (...keys: { publicKey: string }[]) => ({
+    OCULUS_UPDATE_KEYS: keys.map((k) => k.publicKey).join(","),
+    INIT_CWD: work,
+  });
+  const pack = (version = "1.0.0") =>
+    JSON.stringify({
+      format: "oculus-pack",
+      formatVersion: 1,
+      key: "invented-hours",
+      name: "Invented hours",
+      version,
+      license: "CC0-1.0",
+      layoutFormat: 1,
+      presets: [
+        {
+          key: "hours",
+          name: "Hours",
+          kind: "widget",
+          node: {
+            id: "hourhead",
+            kind: "widget",
+            widget: "heading",
+            settings: { level: 2, text: "Opening hours" },
+          },
+        },
+      ],
+    });
+  const index = (text: string, extra: Record<string, unknown> = {}) =>
+    JSON.stringify(
+      {
+        format: "oculus-directory",
+        formatVersion: 1,
+        entries: [
+          {
+            kind: "pack",
+            key: "invented-hours",
+            name: "Invented hours",
+            version: "1.0.0",
+            file: "packs/invented-hours.json",
+            sha256: sha256Hex(Buffer.from(text)),
+            bytes: Buffer.byteLength(text),
+            ...extra,
+          },
+        ],
+      },
+      null,
+      2,
+    ) + "\n";
+
+  /** Runs the command on the invented repository: its exit code and what it said. */
+  async function run(args: string[], env: Record<string, string>) {
+    const said: string[] = [];
+    const say = (line: string) => said.push(line);
+    const code = await runReleaseCli(args, env, say, say, repo);
+    return { code, said: said.join("\n") };
+  }
+  const signature = () => readFile(join(repo, "directory", "index.sig")).catch(() => undefined);
+  let key: ReturnType<typeof testKey>;
+  let keyFile: string;
+
+  beforeEach(async () => {
+    key = testKey();
+    keyFile = join(work, "signing.pem");
+    await writeFile(keyFile, key.pem);
+    await put("directory/README.md", "# Invented");
+    await put("directory/packs/invented-hours.json", pack());
+    await put("directory/index.json", index(pack()));
+  });
+
+  it("writes a signature servers accept, and says when it no longer matches", async () => {
+    const env = trusts(key);
+    const unsigned = await run(["verify-directory"], env);
+    expect([unsigned.code, unsigned.said]).toEqual([
+      1,
+      "Refused (bad_directory): The directory isn't signed: it has no index.sig.",
+    ]);
+    const signed = await run(["sign-directory", "--key", keyFile], env);
+    expect([signed.code, signed.said]).toEqual([
+      0,
+      `Signed the directory: 1 file, key ${key.keyId}. Commit directory/index.sig and push it to main; servers read it from there.`,
+    ]);
+    // As a server reads the two files.
+    const sig = (await signature()) ?? Buffer.alloc(0);
+    const bytes = await readFile(join(repo, "directory", "index.json"));
+    expect(checkSignedIndex(bytes, sig, key.trusted).entries).toHaveLength(1);
+    expect((await run(["verify-directory"], env)).code).toBe(0);
+
+    // The index changed, or a file under it did: the signature is of neither.
+    await put("directory/index.json", index(pack(), { name: "Another name" }));
+    expect((await run(["verify-directory"], env)).said).toContain("bad_signature");
+    await put("directory/index.json", index(pack()));
+    await put("directory/packs/invented-hours.json", pack("1.0.1"));
+    expect((await run(["verify-directory"], env)).said).toContain("isn't the file the index lists");
+    // Another publisher's server.
+    await put("directory/packs/invented-hours.json", pack());
+    expect((await run(["verify-directory"], trusts(testKey()))).said).toContain("unknown_key");
+  });
+
+  it("signs nothing with a key servers don't trust, and never prints the key", async () => {
+    const refused = await run(["sign-directory", "--key", keyFile], trusts(testKey()));
+    expect(refused.code).toBe(1);
+    expect(refused.said).toContain("Refused (unknown_key)");
+    expect(refused.said).not.toContain("PRIVATE");
+    expect(await signature()).toBeUndefined();
+  });
+
+  it("signs nothing while the folder isn't what the index says", async () => {
+    const sign = async () => {
+      const { code, said } = await run(["sign-directory", "--key", keyFile], trusts(key));
+      expect([code, await signature()]).toEqual([1, undefined]);
+      return said;
+    };
+    await put("directory/themes/stray.json", "{}");
+    expect(await sign()).toContain("doesn't list themes/stray.json");
+    await rm(join(repo, "directory", "themes"), { recursive: true });
+    await put("directory/index.json", index(pack(), { version: "2.0.0" }));
+    expect(await sign()).toContain("another key, name or version");
+    await put("directory/index.json", index(pack(), { sha256: "0".repeat(64) }));
+    expect(await sign()).toContain("isn't the file the index lists");
+    await put("directory/index.json", index(pack()).replaceAll("\n", "\r\n"));
+    expect(await sign()).toContain("Windows line ends");
+    // A pack a server would refuse.
+    const bad = pack().replace("Opening hours", "See https://example.org");
+    await put("directory/packs/invented-hours.json", bad);
+    await put("directory/index.json", index(bad));
+    expect(await sign()).toContain("would be refused");
+    await rm(join(repo, "directory", "packs"), { recursive: true });
+    expect(await sign()).toContain("isn't there");
+    await put("directory/index.json", "{}");
+    expect(await sign()).toContain("bad_index");
+  });
+
+  it("takes a key to sign and nothing to check", async () => {
+    for (const args of [
+      ["sign-directory"],
+      ["sign-directory", "somewhere", "--key", keyFile],
+      ["verify-directory", "--key", keyFile],
+      ["sign-directory", "--key", keyFile, "--out", "x"],
+    ]) {
+      expect([args, (await run(args, trusts(key))).code]).toEqual([args, 2]);
+    }
+    expect(await signature()).toBeUndefined();
   });
 });
