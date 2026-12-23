@@ -29,6 +29,7 @@
       "@oculus/core/treatments": ["../core/src/treatments.ts"],
       "@oculus/core/assessments": ["../core/src/assessments.ts"],
       "@oculus/core/batch-edit": ["../core/src/batch-edit.ts"],
+      "@oculus/core/pastperfect": ["../core/src/pastperfect.ts"],
       "@oculus/core/spreadsheet-import": ["../core/src/spreadsheet-import.ts"],
       "@oculus/core/omeka": ["../core/src/omeka.ts"],
       "@oculus/core/library-books": ["../core/src/library-books.ts"],

@@ -184,6 +184,9 @@ export default defineConfig({
       ),
       // The Omeka S import (Phase 6, D-526): loaded only with its routes.
       "@oculus/core/omeka": fileURLToPath(new URL("./packages/core/src/omeka.ts", import.meta.url)),
+      "@oculus/core/pastperfect": fileURLToPath(
+        new URL("./packages/core/src/pastperfect.ts", import.meta.url),
+      ),
       "@oculus/core/spreadsheet-import": fileURLToPath(
         new URL("./packages/core/src/spreadsheet-import.ts", import.meta.url),
       ),
