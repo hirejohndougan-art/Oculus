@@ -6070,4 +6070,37 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.uses.book.already": "This request is already a booked visit.",
   "admin.uses.book.open_uses": "Open Use of collections",
   "admin.uses.book.save": "Book the visit",
+  // Reports shared outside Oculus (T-176b2).
+  "report_share.title": "Shared outside Oculus",
+  "report_share.lead":
+    "A link that shows one report to someone without an account, such as a conservator, a lender or an insurer.",
+  "report_share.start": "Share a report",
+  "report_share.make": "Make the link",
+  "report_share.shows":
+    "The link shows this one report with its photographs, and lets them download it as a PDF. It never shows costs, valuations or staff notes. Anyone who has the link can open it.",
+  "report_share.which": "Which report",
+  "report_share.report": "{kind}, {on}",
+  "report_share.kind.condition_check": "Condition check",
+  "report_share.kind.treatment": "Treatment",
+  "report_share.kind.assessment": "Assessment",
+  "report_share.days": "Days it stays open (1 to 30)",
+  "report_share.note": "Who it is for (optional)",
+  "report_share.note_help": "For staff only. They don't see it.",
+  "report_share.ready": "The link is ready. Copy it now: it is shown only this once.",
+  "report_share.copy": "Copy the link",
+  "report_share.copied": "Copied",
+  "report_share.links": "Links",
+  "report_share.open_until": "open until {when}",
+  "report_share.expired": "expired {when}",
+  "report_share.revoked": "revoked {when} by {who}",
+  "report_share.made": "made {when} by {who}",
+  "report_share.never_opened": "not opened yet",
+  "report_share.opened":
+    "{count, plural, one {opened once, {when}} other {opened # times, last {when}}}",
+  "report_share.downloaded": "PDF downloaded",
+  "report_share.revoke": "Revoke the link",
+  "report_share.revoke_one": "Revoke the link: {what}",
+  "report_share.revoke_title": "Revoke this link?",
+  "report_share.revoke_help":
+    "It stops working at once and can't be opened again. What they already saw or downloaded stays with them.",
 });

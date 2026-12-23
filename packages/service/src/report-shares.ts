@@ -31,7 +31,6 @@ import {
   type Access,
   type OrganizationId,
   type RecordId,
-  type SiteId,
 } from "@oculus/core";
 import {
   isReportShareToken,
@@ -158,7 +157,10 @@ function holdsSomewhere(access: Access, permission: "records.view" | "records.ed
   return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
 }
 
-type Who = { readonly organizationId: OrganizationId; readonly actor: string };
+interface Who {
+  readonly organizationId: OrganizationId;
+  readonly actor: string;
+}
 
 export function reportShareOperations(
   db: Queryable,
@@ -176,9 +178,7 @@ export function reportShareOperations(
     if (access.systemManager) return true;
     if ("locationId" in target) return holdsSomewhere(access, permission);
     const place = await readRecordPlace(tx, org, target.recordId as RecordId);
-    return (
-      place?.siteId != null && holdsForWholeCatalog(access, permission, place.siteId as SiteId)
-    );
+    return place?.siteId != null && holdsForWholeCatalog(access, permission, place.siteId);
   }
 
   const targetOf = (input: unknown): ReportShareTarget | undefined => {
