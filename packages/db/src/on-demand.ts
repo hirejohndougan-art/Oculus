@@ -994,3 +994,45 @@ export {
   useOfRequest,
 } from "./collection-uses.js";
 export type { CollectionUseFields, CountedUse, StoredCollectionUse } from "./collection-uses.js";
+// Recurring care (S-555, D-670; migration 0680).
+export {
+  MAX_CARE_REMINDER_ITEMS,
+  insertCareDone,
+  insertCareReminders,
+  insertCareTask,
+  lastCareReminders,
+  listCareTasks,
+  readCareDone,
+  readCareTask,
+  updateCareTask,
+} from "./care-tasks.js";
+export type { StoredCareDone, StoredCareTask } from "./care-tasks.js";
+// What records need, and their planned condition checks (S-632, D-671; migration 0681).
+export {
+  insertCareNeeds,
+  lastConditionCheckOn,
+  listPlannedChecks,
+  readCareNeeds,
+} from "./care-needs.js";
+export type { PlannedCheck, StoredCareNeeds } from "./care-needs.js";
+// Emergency plans and salvage priorities (S-627, D-672; migration 0682).
+export {
+  insertEmergencyPlan,
+  listSalvageRecords,
+  readEmergencyPlans,
+  readPlaceSalvage,
+  readSalvage,
+  writeSalvage,
+} from "./emergency.js";
+export type { SalvageTarget } from "./emergency.js";
+// Damage and loss incidents (S-628, D-673; migration 0683).
+export {
+  insertIncident,
+  insertIncidentReport,
+  listIncidents,
+  readDescribedRecord,
+  readIncidentReports,
+  readIncidentVersions,
+  readLoansInOf,
+} from "./incidents.js";
+export type { StoredIncident } from "./incidents.js";

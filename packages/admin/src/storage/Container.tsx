@@ -12,6 +12,8 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
+import { CarePanelLazy } from "../care/lazy";
+import { SalvagePanelLazy } from "../emergency/lazy";
 import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
@@ -206,6 +208,10 @@ export function ContainerScreen() {
               </table>
             </div>
           )}
+          {/* The care it is given again and again (S-555). */}
+          <CarePanelLazy key={data.location.id} locationId={data.location.id} />
+          {/* How soon what is in it is saved in an emergency (S-627). */}
+          <SalvagePanelLazy key={`salvage-${data.location.id}`} locationId={data.location.id} />
           {/* Its assessments (T-134, D-405); the server refuses an add the person may not make. */}
           {data.location.container === true ? (
             <TargetAssessments target={{ containerId: data.location.id }} canAdd />

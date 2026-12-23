@@ -37,6 +37,9 @@
  */
 import { RecordEvents } from "../events/RecordEvents";
 import { TargetAssessments } from "../assessments/Assessments";
+import { CarePanelLazy, ConditionPanelLazy } from "../care/lazy";
+import { SalvagePanelLazy } from "../emergency/lazy";
+import { RecordIncidentsLazy } from "../incidents/lazy";
 import { RecordConservationLazy } from "../conservation/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
@@ -1764,6 +1767,27 @@ function Editor(props: EditorProps) {
               userId={props.userId}
               siteId={props.siteId}
             />
+          ) : null}
+
+          {/* The care it is given again and again (S-555): only when the server answers. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+            <>
+              {/* Damage and loss it was part of (S-628). */}
+              <RecordIncidentsLazy
+                key={`incidents-${reply.record.id}`}
+                recordId={reply.record.id}
+              />
+              {/* Its condition, what it needs and its checks (S-632, T-076b4). */}
+              <ConditionPanelLazy key={`condition-${reply.record.id}`} recordId={reply.record.id} />
+              <CarePanelLazy
+                key={`care-${reply.record.id}`}
+                recordId={reply.record.id}
+                siteId={props.siteId}
+              />
+              {/* How soon it is saved in an emergency (S-627). */}
+              <SalvagePanelLazy key={`salvage-${reply.record.id}`} recordId={reply.record.id} />
+            </>
           ) : null}
 
           {/* Its assessments (T-134, D-405): staff who may view it read, editors add. */}

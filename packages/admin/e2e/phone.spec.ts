@@ -60,6 +60,9 @@ const SITE_ROUTES = [
   "submissions",
   "item-messages",
   "transcriptions",
+  "care",
+  "emergency",
+  "incidents",
 ];
 
 /** The organization's screens. */
