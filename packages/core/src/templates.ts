@@ -2364,8 +2364,13 @@ function checkTranslations(fields: readonly JsonValue[], issues: IssueList): voi
   [...byKey.values()].forEach((f, i) => {
     if (issues.full || f.translationOf === undefined) return;
     const path = ["fields", i, "translationOf"];
-    const refuse = (code: string, message: string, at: readonly (string | number)[] = path): void =>
+    const refuse = (
+      code: string,
+      message: string,
+      at: readonly (string | number)[] = path,
+    ): void => {
       issues.add(at, code, message);
+    };
     if (!isPlainObject(f.translationOf)) {
       refuse("not_an_object", "translationOf must be { field, language }, or be left out.");
       return;
@@ -2380,9 +2385,9 @@ function checkTranslations(fields: readonly JsonValue[], issues: IssueList): voi
       );
       return;
     }
-    const title = of.field === RECORD_TITLE;
-    const original =
-      typeof of.field === "string" && of.field !== f.key ? byKey.get(of.field) : undefined;
+    const field = typeof of.field === "string" ? of.field : "";
+    const title = field === RECORD_TITLE;
+    const original = field === f.key ? undefined : byKey.get(field);
     if (!title && (original === undefined || original.translationOf !== undefined)) {
       refuse(
         "unknown_original",
@@ -2391,7 +2396,7 @@ function checkTranslations(fields: readonly JsonValue[], issues: IssueList): voi
       );
       return;
     }
-    const pair = `${String(of.field)}\u0000${of.language}`;
+    const pair = `${field}\u0000${of.language}`;
     if (seen.has(pair)) {
       refuse(
         "duplicate_translation",

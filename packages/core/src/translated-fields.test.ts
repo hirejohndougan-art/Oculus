@@ -69,7 +69,7 @@ function outOf(
   return made.value;
 }
 const only = (fields: Record<string, unknown>) =>
-  record("object", "Depot", { rights: { uri: CNE }, ...fields } as CatalogRecord["fields"]);
+  record("object", "Depot", { rights: { uri: CNE }, ...fields });
 
 describe("a template's translations", () => {
   it("lets a text, a long text and the title have a value in another language", () => {

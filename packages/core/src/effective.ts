@@ -1386,6 +1386,13 @@ function deedIssues(
   return Object.freeze(found.map((f) => Object.freeze(f)));
 }
 
+function withoutTranslation(field: FieldDefinition): FieldDefinition {
+  if (field.translationOf === undefined) return field;
+  return Object.fromEntries(
+    Object.entries(field).filter(([key]) => key !== "translationOf"),
+  ) as unknown as FieldDefinition;
+}
+
 /** The value the nearest ancestor gives for `field`, or undefined. */
 function inherit(
   field: FieldDefinition,
@@ -1464,11 +1471,13 @@ function dropUnfit(
     const loose: FieldTemplate = {
       ...template,
       // Without what each translates (S-468): one made staff here alone would no longer match.
-      fields: template.fields.map(({ translationOf: _, ...f }) =>
-        staffHere.has(f.key) && f.kind !== "rights"
-          ? { ...f, required: false, visibility: "staff" as const }
-          : { ...f, required: false },
-      ),
+      fields: template.fields
+        .map(withoutTranslation)
+        .map((f) =>
+          staffHere.has(f.key) && f.kind !== "rights"
+            ? { ...f, required: false, visibility: "staff" as const }
+            : { ...f, required: false },
+        ),
     };
     // Inherited values only: the smart rules (T-194) read every field, and
     // were checked when each record was saved.

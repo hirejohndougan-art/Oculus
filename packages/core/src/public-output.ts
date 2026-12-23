@@ -647,7 +647,7 @@ function outText(
       language: original === undefined ? first?.language : undefined,
       translations: Object.freeze([...translations]),
     }),
-  ) as OutValue;
+  );
 }
 
 /**
@@ -891,7 +891,9 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
     });
     // Every record link that may not be named was left out (D-045).
     if (values.length === 0) continue;
-    if (others.length > 0) values[0] = outText(values[0], others) ?? values[0]!;
+    const [only] = values;
+    const translated = others.length > 0 ? outText(only, others) : undefined;
+    if (translated !== undefined) values[0] = translated;
     const list = terms.get(term);
     if (list === undefined) terms.set(term, values);
     else list.push(...values);
