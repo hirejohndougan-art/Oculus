@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 20:15 CT · T-172c chat (one task, merge held)
+
+- Held, not merged: T-172c, visitor accounts and group membership (D-658, migration 0660; autopilot/T-172c, from main 5e620bacf). Typecheck, lint, Prettier, i18n, build, budgets (admin 547 of 570 KB; start-up 340 of 340) and the whole test suite pass: 11,998 in one run, the other 2 when run again (one failed only under load, one needed its made-up request to carry cookies). The full gate on the branches together is the check run's; the security review comes after the build.
+
 ## 2026-12-22 19:17 CT · T-174 chat (one task, merge held)
 
 - Held, not merged: T-174, community records (D-661, migration 0665; autopilot/T-174, from main). Typecheck, lint, Prettier, build, budgets (admin 546 of 570 KB; start-up 340 of 340) and 1,623 touched tests pass; the full gate is the check run's.
