@@ -45,6 +45,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-519 · removing an installed pack, pages keeping what they copied from it · autopilot/S-519 · d95a139e7 · built on main deedbb80c (migration 0741, no decision; run npm run db:fingerprints after merging) · tests passed 332
 - T-076b3 · extending a loan out, and renewing it as a new loan, with the new due date in the move log · autopilot/T-076b3 · 46b3167e0 · built on autopilot/T-076b2b (no migration, D-830) · tests passed 709
 - S-520 · each site chooses which packs its page builder offers, and a ready-made section goes in from the Library · autopilot/S-520 · 0178b7412 · built on autopilot/S-519 (migration 0742, D-731; run npm run db:fingerprints after merging) · tests passed 648
+- S-122 · finding aids of up to 60,000 units, each unit made about ten times faster in a large file · autopilot/S-122 · 9d9d70e80 · built on autopilot/S-121 (migration 0850, D-841; run npm run db:fingerprints after merging) · tests passed 2136
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
