@@ -167,9 +167,10 @@ import {
   type ScriptAsset,
 } from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
-import { RouteTable, pathOf, pathProblem } from "./paths.js";
+import { RouteTable, SHARED_REPORT_PREFIX, loggedPath, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
 import { untilAborted } from "./abortable.js";
+import type { UsageRequest } from "./usage-counter.js";
 import {
   checkRoute,
   oculusReply,
@@ -281,6 +282,8 @@ export interface ServerOptions {
     readonly url?: string;
     /** The Cookie header, for a page that depends on a cookie (T-088g2: closed popups); read only through cookies.ts. */
     readonly cookie?: string;
+    /** What tells a person's browser from a program, for counting a page (S-626): never kept. */
+    readonly visit?: UsageRequest;
   }) => Promise<PageReply | undefined>;
   /**
    * A page's body as sent (T-087a, D-166: the edit bar on a public host);
@@ -443,7 +446,7 @@ function logLateFailure(request: FastifyRequest, fresh: Refusal, thrown: unknown
           status: fresh.statusCode,
           code: fresh.code,
           method: request.method,
-          path: pathOf(request.raw.url ?? ""),
+          path: loggedPath(request.raw.url ?? ""),
           ...summarizeThrown(thrown),
         },
       },
@@ -913,7 +916,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           ...(options.logger === true ? {} : { stream: options.logger.stream }),
           serializers: {
             // Method and path only: no query string, headers, cookies or address.
-            req: (req) => ({ method: req.method, url: pathOf(req.url) }),
+            req: (req) => ({ method: req.method, url: loggedPath(req.url) }),
             // Never looks at the error: pino's own serializer writes to it (and
             // throws on a frozen Refusal) and copies its message, which for
             // Fastify's own errors can hold the URL with its query string.
@@ -1169,6 +1172,10 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     // Image API's own header set (T-058c3) and a marked route's success.
     void reply.removeHeader("access-control-allow-origin");
     for (const [name, value] of Object.entries(headers)) void reply.header(name, value);
+    // A report shared outside Oculus is never indexed, its PDF and photographs too (T-176b2).
+    if (pathOf(request.raw.url ?? "").startsWith(SHARED_REPORT_PREFIX)) {
+      void reply.header("x-robots-tag", "noindex, nofollow, noarchive");
+    }
     // S-188d: a public image or logo a visitor's browser may keep a while (its 200 only).
     const keep = fileCacheControls.get(request);
     if (keep !== undefined && reply.statusCode === 200) void reply.header("cache-control", keep);
@@ -1294,6 +1301,15 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         ip: request.ip,
         url: request.url,
         ...(typeof request.headers.cookie === "string" ? { cookie: request.headers.cookie } : {}),
+        visit: {
+          method: request.method,
+          headers: {
+            "user-agent": request.headers["user-agent"],
+            referer: request.headers.referer,
+            purpose: request.headers.purpose,
+            "sec-purpose": request.headers["sec-purpose"],
+          },
+        },
       }).then(
         (page) => {
           if (page === undefined || !isPageReply(page)) {

@@ -287,6 +287,53 @@ const COVERED = [
   // 0655 (T-171e) rewrites it again with the notice's days and the
   // repatriation requests, wider: every action the narrower check let in passes.
   "0655_nagpra_requests.sql",
+  // 0701 (S-617) adds deed_form_links' accession, donor and first opening,
+  // NULL for every stored link; 0811 (S-655) adds visitor_sessions.provider,
+  // NULL for a sign-in by emailed code. Both tables are newer than the seed
+  // (0207, 0660): their rows are written and upgraded by a test of their own below.
+  "0701_deed_form_link_accessions.sql",
+  "0811_visitor_providers.sql",
+  // 0812 (T-176c) adds report_shares.allow_reply, false for every stored
+  // link. The table is 0691's, after the seed's schema: a test of its own below.
+  "0812_report_share_replies.sql",
+  // 0816 (S-626) rewrites usage_counts' kind check with `page`, wider: every
+  // counter the narrower check let in passes.
+  "0816_usage_counts_pages.sql",
+  // 0817 (S-523) rewrites recording_track_events' kind check with what was
+  // asked and decided, wider: every line the narrower check let in passes.
+  "0817_recording_track_holds.sql",
+  // 0822 (S-619) adds file_text_wanted.backlog, false for every stored note.
+  // The table is 0435's, after the seed's schema: a test of its own below.
+  "0822_read_all_page_text.sql",
+  // 0823 (S-501) adds oai_datestamps.kind, filled from each row's record: a
+  // test of its own below (the table is 0037's, after the seed's schema).
+  "0823_kind_of_each_shown_record.sql",
+  // 0832 (S-519) lets definition_events hold a removed pack's `deleted`,
+  // wider: every action the narrower check let in passes.
+  "0832_packs_removed.sql",
+  // 0834 (S-442) adds sessions.signed_in_with and a started provider
+  // sign-in's session, NULL for every stored row, and rewrites a session's
+  // check of its times, wider. A test of its own below.
+  "0834_provider_reentry.sql",
+  // 0836 (S-444) rewrites people_events' and sign_in_provider_events' kind
+  // checks with an untied account, wider: every kind the narrower ones let
+  // in passes (the seed's people events, 0321's comment above).
+  "0836_provider_untied.sql",
+  // 0837 (S-497) forgets sync_failures counted as `review_required` (their
+  // copies are tried again, now to be proposed) and keeps every other. The
+  // table is 0494's, after the seed's schema: a test of its own below.
+  "0837_sync_reviews.sql",
+  // 0838 (S-599) rewrites system_events' checks again with the saved owner's
+  // sign-in, wider: every stored event passes them.
+  "0838_owner_sign_in_log.sql",
+  // 0839 (S-540) adds archivematica_transfers.own_folder, false (the shared
+  // folder) for every stored transfer. The table is 0581's, after the seed's
+  // schema: a test of its own below.
+  "0839_archivematica_own_folders.sql",
+  // 0854 (S-592) adds a role to preservation_copies and their waits, and what
+  // a wait was tried as: `preservation` and `tiff` for every stored row. The
+  // tables are 0574's, after the seed's schema: a test of its own below.
+  "0854_normalization_rules.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -994,6 +1041,8 @@ describe("upgrading a database that holds data", () => {
           former_collection_id: null,
           // 0580 (S-298, renumbered from 0551) adds the type, empty until the next pass.
           record_type_key: null,
+          // 0823 (S-501) adds the kind; this mark's record is gone.
+          kind: null,
         },
       })),
     );
@@ -1026,10 +1075,56 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0580_oai_set_of_each_record_type.sql");
-    expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, record_type_key: null } })));
+    expect(await rows()).toEqual(
+      // 0823 (S-501) adds the kind; no record stands behind this row.
+      before.map((r) => ({ row: { ...r.row, record_type_key: null, kind: null } })),
+    );
     await expect(
       db.execute(sql`UPDATE public.oai_datestamps SET record_type_key = 'Not A Key'
                      WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
+  });
+
+  it("gives stored OAI datestamps their record's kind in 0823, moving no datestamp (S-501)", async () => {
+    const { db, url } = await migratedTo("0823");
+    const org = randomUUID();
+    const site = randomUUID();
+    const gone = randomUUID();
+    let record = "";
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.templates (organization_id, key) VALUES (${org}::uuid, 'item')`);
+      record = await insertRecord(q, org, site, "An invented lantern");
+      for (const [id, deleted] of [
+        [record, false],
+        [gone, true],
+      ] as const) {
+        await q.execute(sql`
+          INSERT INTO public.oai_datestamps
+            (organization_id, site_id, record_id, stamp, fingerprint, deleted)
+          VALUES (${org}::uuid, ${site}::uuid, ${id}::uuid, '2026-12-01T10:00:00.123Z',
+                  ${"c".repeat(64)}, ${deleted})`);
+      }
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(d) AS row FROM public.oai_datestamps d ORDER BY deleted`);
+    const before = await rows();
+    expect(before).toHaveLength(2);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0823_kind_of_each_shown_record.sql");
+    expect(await rows()).toEqual([
+      { row: { ...before[0]?.row, kind: "object" } },
+      { row: { ...before[1]?.row, kind: null } },
+    ]);
+    await expect(
+      db.execute(sql`UPDATE public.oai_datestamps SET kind = 'chair'`),
     ).rejects.toThrow();
   });
 
@@ -2243,6 +2338,291 @@ describe("upgrading a database that holds data", () => {
         SET owner_id = ${person}::uuid, starter_key = NULL, version = 2
         WHERE starter_key = 'objects-by-name'`),
     ).rejects.toMatchObject({ code: "23000" });
+  });
+
+  it("keeps donors' links and visitors' sign-ins through 0701 and 0811, with nothing made up", async () => {
+    const { db, url } = await migratedTo("0700");
+    const [org, person, site, template, visitor] = Array.from({ length: 5 }, () => randomUUID());
+    const [open, revoked] = [randomUUID(), randomUUID()];
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.deed_templates
+          (organization_id, id, family_id, language, status, current_version, approved_version, created_by)
+        VALUES (${org}::uuid, ${template}::uuid, ${template}::uuid, 'en', 'draft', 1, NULL, ${person}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.deed_template_versions
+          (organization_id, template_id, version, definition, saved_by)
+        VALUES (${org}::uuid, ${template}::uuid, 1,
+                '{"format": "oculus-deed-template", "language": "en", "title": "A deed"}'::jsonb,
+                ${person}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.deed_form_links
+          (organization_id, id, site_id, template_id, token_hash, note, created_by, created_at, expires_at)
+        SELECT ${org}::uuid, l.id, ${site}::uuid, ${template}::uuid, l.hash, 'For a donor',
+               ${person}::uuid, now(), now() + interval '7 days'
+        FROM (VALUES (${open}::uuid, ${"a".repeat(64)}), (${revoked}::uuid, ${"b".repeat(64)})) l (id, hash)`);
+      await q.execute(sql`
+        UPDATE public.deed_form_links SET revoked_at = clock_timestamp(), revoked_by = ${person}::uuid
+        WHERE id = ${revoked}::uuid`);
+      await q.execute(sql`
+        INSERT INTO public.visitor_accounts (organization_id, site_id, id, email)
+        VALUES (${org}::uuid, ${site}::uuid, ${visitor}::uuid, 'visitor@example.test')`);
+      await q.execute(sql`
+        INSERT INTO public.visitor_sessions
+          (token_hash, organization_id, site_id, visitor_id, created_at, expires_at)
+        VALUES (${"c".repeat(64)}, ${org}::uuid, ${site}::uuid, ${visitor}::uuid, now(),
+                now() + interval '1 day')`);
+    });
+    const rows = async () => ({
+      links: await db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(l) AS row FROM public.deed_form_links l ORDER BY l.token_hash`,
+      ),
+      sessions: await db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(v) AS row FROM public.visitor_sessions v`,
+      ),
+    });
+    const before = await rows();
+    expect(before.links).toHaveLength(2);
+    expect(before.sessions).toHaveLength(1);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0701_deed_form_link_accessions.sql");
+    expect(result.applied).toContain("0811_visitor_providers.sql");
+    expect(await rows()).toEqual({
+      links: before.links.map(({ row }) => ({
+        row: { ...row, accession_id: null, donor_id: null, opened_at: null },
+      })),
+      sessions: before.sessions.map(({ row }) => ({ row: { ...row, provider: null } })),
+    });
+    // An open link is stamped as opened once; a revoked one never is.
+    const opened = (id: string) =>
+      db.execute(
+        sql`UPDATE public.deed_form_links SET opened_at = clock_timestamp() WHERE id = ${id}::uuid`,
+      );
+    expect(await opened(open)).toBe(1);
+    await expect(opened(open)).rejects.toMatchObject({ code: "23000" });
+    await expect(opened(revoked)).rejects.toMatchObject({ code: "23000" });
+  });
+
+  it("keeps shared reports' links through 0812, none taking replies", async () => {
+    const { db, url } = await migratedTo("0812");
+    const org = randomUUID();
+    const person = randomUUID();
+    const box = randomUUID();
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+      VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+    // The container's own row isn't what this checks: its reference waits.
+    await db.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      await q.execute(sql`
+        INSERT INTO public.report_shares
+          (organization_id, id, kind, report_id, location_id, token_hash, created_by, expires_at)
+        VALUES (${org}::uuid, ${randomUUID()}::uuid, 'assessment', ${randomUUID()}::uuid,
+                ${box}::uuid, ${"a".repeat(64)}, ${person}::uuid,
+                clock_timestamp() + interval '1 day')`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(s) AS row FROM public.report_shares s`,
+      );
+    const [before] = await rows();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0812_report_share_replies.sql");
+    expect(await rows()).toEqual([{ row: { ...before?.row, allow_reply: false } }]);
+  });
+
+  it("keeps preservation copies and their waits through 0854, all as TIFF masters", async () => {
+    const { db, url } = await migratedTo("0854");
+    const org = randomUUID();
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    // The stored files themselves aren't what this checks.
+    await db.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      await q.execute(sql`
+        INSERT INTO public.preservation_copies
+          (organization_id, source_sha256, sha256, byte_size, media_type, width, height,
+           made_with, made_by)
+        VALUES (${org}::uuid, ${"a".repeat(64)}, ${"b".repeat(64)}, 1234, 'image/tiff', 40, 30,
+                'Oculus TIFF copier 1', 'system:preservation')`);
+      for (const [digit, reason] of ["unsupported", "too_large", "no_room"].entries())
+        await q.execute(sql`
+          INSERT INTO public.preservation_copy_waits
+            (organization_id, source_sha256, reason, copier, retry_at)
+          VALUES (${org}::uuid, ${String(digit).repeat(64)}, ${reason}, 'Oculus TIFF copier 1',
+                  clock_timestamp())`);
+    });
+    interface Row {
+      row: Record<string, unknown>;
+    }
+    const copies = () =>
+      db.rows<Row>(sql`SELECT to_jsonb(c) AS row FROM public.preservation_copies c`);
+    const waits = () =>
+      db.rows<Row>(
+        sql`SELECT to_jsonb(w) AS row FROM public.preservation_copy_waits w ORDER BY source_sha256`,
+      );
+    const [copiesBefore, waitsBefore] = [await copies(), await waits()];
+    expect([copiesBefore.length, waitsBefore.length]).toEqual([1, 3]);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0854_normalization_rules.sql");
+    expect(await copies()).toEqual(
+      copiesBefore.map(({ row }) => ({ row: { ...row, role: "preservation" } })),
+    );
+    expect(await waits()).toEqual(
+      waitsBefore.map(({ row }) => ({ row: { ...row, role: "preservation", target: "tiff" } })),
+    );
+  });
+
+  it("keeps notes of files to read through 0822, none of them backlog", async () => {
+    const { db, url } = await migratedTo("0822");
+    const org = randomUUID();
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    // The file itself isn't what this checks: its reference waits.
+    await db.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      for (const problem of [null, "failed", "unreadable"]) {
+        await q.execute(sql`
+          INSERT INTO public.file_text_wanted (organization_id, file_id, requested_by, problem)
+          VALUES (${org}::uuid, ${randomUUID()}::uuid, 'system:upload', ${problem})`);
+      }
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(w) AS row FROM public.file_text_wanted w ORDER BY file_id`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(3);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0822_read_all_page_text.sql");
+    expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, backlog: false } })));
+  });
+
+  it("keeps sign-ins under way through 0834, as sign-ins with the password", async () => {
+    const { db, url } = await migratedTo("0702");
+    const [person, session, provider] = Array.from({ length: 3 }, () => randomUUID());
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.sessions
+          (id, token_hash, user_id, stage, signed_in_at, created_at, last_seen_at, rotated_at,
+           password_at, idle_seconds, absolute_seconds, expires_at)
+        SELECT ${session}::uuid, ${Buffer.alloc(32, 1)}, ${person}::uuid, 'second_step', t, t, t, t, t,
+               1800, 28800, t + interval '10 minutes'
+        FROM (SELECT clock_timestamp() AS t) c`);
+      await q.execute(sql`
+        INSERT INTO public.sign_in_providers
+          (id, label, issuer, client_id, client_secret_sealed, client_secret_hint, email_domains,
+           enabled, changed_by)
+        VALUES (${provider}::uuid, 'Workspace', 'https://idp.example.test', 'client',
+                ${Buffer.alloc(60, 2)}, 'WXYZ', '{example.test}', true, ${person}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.sign_in_provider_states
+          (state_hash, provider_id, code_challenge, nonce, redirect_uri, expires_at)
+        VALUES (${Buffer.alloc(32, 3)}, ${provider}::uuid, ${"c".repeat(43)}, ${"n".repeat(43)},
+                'https://admin.example.test/api/sign-in/provider/callback',
+                clock_timestamp() + interval '9 minutes')`);
+    });
+    const rows = async () => ({
+      sessions: await db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(s) AS row FROM public.sessions s`,
+      ),
+      states: await db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(s) AS row FROM public.sign_in_provider_states s`,
+      ),
+    });
+    const before = await rows();
+    expect(before.sessions).toHaveLength(1);
+    expect(before.states).toHaveLength(1);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0834_provider_reentry.sql");
+    expect(await rows()).toEqual({
+      sessions: before.sessions.map(({ row }) => ({ row: { ...row, signed_in_with: null } })),
+      states: before.states.map(({ row }) => ({ row: { ...row, session_id: null } })),
+    });
+    // The narrower rule still holds for a password's session.
+    await expect(
+      db.execute(sql`
+        INSERT INTO public.sessions
+          (id, token_hash, user_id, stage, signed_in_at, created_at, last_seen_at, rotated_at,
+           password_at, idle_seconds, absolute_seconds, expires_at)
+        SELECT gen_random_uuid(), ${Buffer.alloc(32, 9)}, ${person}::uuid, 'second_step', t, t, t, t,
+               t - interval '24 hours', 1800, 28800, t + interval '10 minutes'
+        FROM (SELECT clock_timestamp() AS t) c`),
+    ).rejects.toMatchObject({ constraint: "sessions_new_pending" });
+  });
+
+  it("forgets only the sync failures that were refusals for review, through 0837", async () => {
+    const { db, url } = await migratedTo("0702");
+    const [org, person, set, key, link] = Array.from({ length: 5 }, () => randomUUID());
+    const [refused, other] = [randomUUID(), randomUUID()];
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+      VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+    await db.execute(sql`
+      INSERT INTO public.sync_keys (organization_id, id, name, set_id, key_hash, hint, created_by)
+      VALUES (${org}::uuid, ${key}::uuid, 'Another install', ${set}::uuid, ${"a".repeat(64)},
+              'abcd', ${person}::uuid)`);
+    await db.execute(sql`
+      INSERT INTO public.sync_links
+        (organization_id, id, name, base_url, remote_key_box, remote_key_hint, sync_key_id,
+         direction, every_minutes, created_by)
+      VALUES (${org}::uuid, ${link}::uuid, 'Another install', 'https://there.example.org',
+              ${Buffer.alloc(80, 1)}, 'abcd', ${key}::uuid, 'both', 60, ${person}::uuid)`);
+    await db.execute(sql`
+      INSERT INTO public.sync_failures (organization_id, link_id, record_id, failures, code)
+      VALUES (${org}::uuid, ${link}::uuid, ${refused}::uuid, 3, 'review_required'),
+             (${org}::uuid, ${link}::uuid, ${other}::uuid, 2, 'files_missing')`);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0837_sync_reviews.sql");
+    expect(
+      await db.rows(sql`SELECT record_id::text AS id, failures, code FROM public.sync_failures`),
+    ).toEqual([{ id: other, failures: 2, code: "files_missing" }]);
+  });
+
+  it("keeps Archivematica transfers through 0839, each in the shared folder it was made in", async () => {
+    const { db, url } = await migratedTo("0702");
+    const [org, bag, transfer] = Array.from({ length: 3 }, () => randomUUID());
+    const by = `user:${randomUUID()}`;
+    const name = "oculus-bag-20261215T103000Z-0a1b2c3d";
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.bag_exports (organization_id, id, scope, contents, name, asked_by)
+      VALUES (${org}::uuid, ${bag}::uuid, 'site', 'full', ${name}, ${by})`);
+    await db.execute(sql`
+      INSERT INTO public.archivematica_transfers
+        (organization_id, id, bag_id, bag_name, contents, asked_by)
+      VALUES (${org}::uuid, ${transfer}::uuid, ${bag}::uuid, ${name}, 'full', ${by})`);
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(t) AS row FROM public.archivematica_transfers t`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(1);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0839_archivematica_own_folders.sql");
+    expect(await rows()).toEqual(before.map(({ row }) => ({ row: { ...row, own_folder: false } })));
   });
 
   it("names every later migration that changes an existing table", () => {

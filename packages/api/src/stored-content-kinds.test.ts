@@ -60,6 +60,10 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "a content's last fixity check (T-144b2, D-544), not a copy",
     columns: "checked_at last_ok_at location organization_id outcome sha256",
   },
+  file_fixity_due: {
+    why: "when a content's copies are next checked (S-537, D-780), not a copy",
+    columns: "byte_size copy_needed due_at failing location organization_id sha256 stored_at",
+  },
   file_fixity_failures: {
     why: "a failed fixity check (T-144b2, D-544), not a copy",
     columns: "checked_at found_bytes found_sha256 id location organization_id outcome sha256",
@@ -76,6 +80,14 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "a content's identified format (T-144b1, D-543), not a copy",
     columns:
       "identified_at identifier media_type name organization_id puid requested_at risk sha256 version",
+  },
+  file_technical_metadata: {
+    why: "what the background job read in a content (S-591, D-771), not a copy",
+    columns: "media_type metadata organization_id read_at readers sha256 tried",
+  },
+  file_technical_waits: {
+    why: "when the technical metadata pass tries an unreadable copy again (S-591), not a copy",
+    columns: "attempts organization_id retry_at sha256",
   },
   file_preservation_events: {
     why: "a preservation event of a content (T-144b3, D-545), not a copy",
@@ -96,9 +108,18 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     columns:
       "attempts failure generation leased_until next_attempt_at organization_id quarantined_at released_at rescan_requested_at scanned_at sha256 signature state updated_at",
   },
+  preservation_copy_validations: {
+    why: "what JHOVE said of a preservation copy (S-538, D-774), not a copy",
+    columns: "attempts checked_at organization_id retry_at sha256 validator verdict",
+  },
   preservation_copy_waits: {
     why: "an original waiting for its preservation copy (T-144b4, D-546), not a copy",
-    columns: "attempts copier noted_at organization_id reason retry_at source_sha256",
+    columns: "attempts copier noted_at organization_id reason retry_at role source_sha256 target",
+  },
+  offsite_copies: {
+    why: "what was sent to the organization's off-site storage (S-594, D-781), a copy outside the store",
+    columns:
+      "attempts byte_size checked_at claim_token claimed_until copied_at done_bytes failure hash_state kind object_key organization_id parts removal_asked_at removal_asked_by removed_at retry_at sha256 state target_id",
   },
   oculus_migrations: {
     why: "the hash of a migration file, not of stored content",
@@ -108,6 +129,10 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "the hash of a spreadsheet whose rows were saved as drafts, for the same-file guard (T-116 part, migration 0626); the file itself is never kept",
     columns:
       "created first_saved_at first_saved_by last_saved_at organization_id sha256 site_id times",
+  },
+  pastperfect_imports: {
+    why: "the hash of a set of PastPerfect files brought in, so an import can go on after a pause and be undone (S-554, D-720); the files themselves are never kept",
+    columns: "id made_by organization_id sha256 site_id started_at undone_at",
   },
   packs: {
     why: "an installed pack file's own SHA-256 (T-123b, D-518), not stored content",
@@ -222,6 +247,22 @@ async function consultation(): Promise<string> {
   return id;
 }
 
+/** A new invented reply to a link made to take one, written as the owner (0691, 0812). */
+async function reportReply(): Promise<string> {
+  const share = randomUUID();
+  const id = randomUUID();
+  await w.db.execute(sql`INSERT INTO public.report_shares
+    (organization_id, id, kind, report_id, record_id, token_hash, allow_reply, created_by,
+     expires_at)
+    VALUES (${w.a}::uuid, ${share}::uuid, 'treatment', gen_random_uuid(), ${otherAsset}::uuid,
+            ${sha(randomBytes(32))}, true, ${w.root}::uuid,
+            clock_timestamp() + interval '1 day')`);
+  await w.db.execute(sql`INSERT INTO public.report_share_replies
+    (organization_id, id, share_id, sender_name, recommendations)
+    VALUES (${w.a}::uuid, ${id}::uuid, ${share}::uuid, 'Invented Conservator', 'Keep it flat.')`);
+  return id;
+}
+
 /**
  * For each holder table, the least that makes it hold a content: one row,
  * written as the owner, with no event beside it (so only
@@ -295,6 +336,13 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
       VALUES (${w.a}::uuid, gen_random_uuid(), ${await consultation()}::uuid, ${sha(body)},
               ${body.length}, 'application/pdf', 'letter.pdf', ${w.root}::uuid)`);
   },
+  // A photograph sent with a reply to a shared report (T-176c, D-682): up to four a reply.
+  report_share_reply_files: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.report_share_reply_files
+      (organization_id, id, reply_id, position, sha256, byte_size, media_type, original_name)
+      VALUES (${w.a}::uuid, gen_random_uuid(), ${await reportReply()}::uuid, 1, ${sha(body)},
+              ${body.length}, 'image/jpeg', 'corner.jpg')`);
+  },
 };
 
 /**
@@ -361,6 +409,12 @@ const PLACING: Record<string, (body: Buffer) => Promise<void>> = {
   item_message_file_events: async (body) => {
     await w.db.execute(sql`INSERT INTO public.item_message_file_events
       (organization_id, id, kind, message_id, sha256, byte_size, actor)
+      VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${sha(body)},
+              ${body.length}, 'system:test')`);
+  },
+  report_share_reply_file_events: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.report_share_reply_file_events
+      (organization_id, id, kind, file_id, sha256, byte_size, actor)
       VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${sha(body)},
               ${body.length}, 'system:test')`);
   },

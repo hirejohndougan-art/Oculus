@@ -223,4 +223,13 @@ describe("the item page's pictures (T-058d)", () => {
     // Order: the pictures come before the kind and the title.
     expect(body.indexOf('class="item-images"')).toBeLessThan(body.indexOf("<h1"));
   });
+
+  it("keeps the title beside several pictures, their book link in the same column (S-625)", () => {
+    const body = pageOf(serviceOf(1300, 700), 2).body;
+    const top = body.slice(body.indexOf('class="item-top has-picture"'), body.indexOf("<h1"));
+    expect(top).toMatch(
+      /has-picture">\s*<div class="item-pictures">\s*<section\s+class="item-images"/,
+    );
+    expect(top).toMatch(/class="book-link">[\s\S]*<\/p>\s*<\/div>\s*<div class="item-head">/);
+  });
 });

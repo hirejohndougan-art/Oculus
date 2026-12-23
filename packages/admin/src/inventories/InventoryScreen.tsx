@@ -9,6 +9,11 @@
  * inventory is a report, downloaded as CSV or printed (S-501). Nothing here has rights of its own: the server
  * decides, and its words are shown as given.
  *
+ * On a phone (S-624) the place and the scan box come first, with scanning by
+ * camera where the browser offers it (CameraScan.tsx), what was just marked
+ * said beside them, and the lists folded below. A label's QR code (`/r/<record>`,
+ * D-498) finds its record as its ID number does.
+ *
  * STAFF ONLY. Every title and note is shown as text.
  */
 import { useRef, useState } from "react";
@@ -32,6 +37,9 @@ import {
   type InventoryEntry,
   type InventoryView,
 } from "./queries";
+import { CameraScan } from "./CameraScan";
+import own from "./CameraScan.module.css";
+import { usePhone } from "./usePhone";
 import { downloadCsv, inventoryCsv, inventoryFileName } from "./report";
 
 const OUTCOME_WORDS = {
@@ -40,6 +48,25 @@ const OUTCOME_WORDS = {
   elsewhere: "inventory.outcome_elsewhere",
   missing: "inventory.outcome_missing",
 } as const;
+
+/** The record a label's QR code names (`https://…/r/<id>`, D-498), or undefined for any other text. */
+export function recordOfAddress(text: string): string | undefined {
+  return /^https?:\/\/[^\s/?#]+\/r\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/?$/.exec(
+    text,
+  )?.[1];
+}
+
+/** Whose an item is when it isn't ours (S-633): "" when it is. */
+function ownerWords(e: InventoryEntry): string {
+  if (e.owner === undefined || e.owner === null) return "";
+  const { from, name } = e.owner;
+  if (from === "loan") {
+    return name === null ? t("inventory.owner.loan_unnamed") : t("inventory.owner.loan", { name });
+  }
+  return name === null
+    ? t("inventory.owner.intake_unnamed")
+    : t("inventory.owner.intake", { name });
+}
 
 export function InventoryScreen(props: { readonly siteId: string; readonly inventoryId: string }) {
   const { siteId, inventoryId } = props;
@@ -53,7 +80,10 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
   const [busy, setBusy] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [applyMoves, setApplyMoves] = useState(true);
+  // What the last scan did, said beside the scan box: on a phone the lists are folded.
+  const [said, setSaid] = useState<string | undefined>();
   const field = useRef<HTMLDivElement>(null);
+  const phone = usePhone();
 
   const view = inventory.data;
   const places =
@@ -66,9 +96,11 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
   const standing =
     here !== "" ? here : view?.scope.kind === "location" ? view.scope.locationId : "";
 
-  async function guard(work: () => Promise<InventoryView | undefined>) {
+  /** `keepFocus`: the scan box isn't focused after, so a phone's keyboard stays shut (S-624). */
+  async function guard(work: () => Promise<InventoryView | undefined>, keepFocus = false) {
     setBusy(true);
     setProblem(undefined);
+    setSaid(undefined);
     try {
       const next = await work();
       if (next !== undefined) {
@@ -80,57 +112,76 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
       setProblem(problemText(error));
     } finally {
       setBusy(false);
-      field.current?.querySelector("input")?.focus();
+      if (!keepFocus) field.current?.querySelector("input")?.focus();
     }
   }
 
-  const found = (recordId: string) =>
-    guard(async () => {
-      const next = await markRecord(siteId, inventoryId, {
-        recordId,
-        action: "found",
-        locationId: standing,
-      });
-      setCode("");
-      setChoices([]);
-      return next;
+  /** Marks a record found where the person stands, and says how that went. */
+  async function markFound(recordId: string, title?: string): Promise<InventoryView> {
+    const next = await markRecord(siteId, inventoryId, {
+      recordId,
+      action: "found",
+      locationId: standing,
     });
+    const now = next.entries.find((e) => e.recordId === recordId);
+    setSaid(
+      t(now?.outcome === "elsewhere" ? "inventory.said_elsewhere" : "inventory.said_found", {
+        what: now?.title ?? title ?? t("inventory.deleted_record"),
+        expected: now?.expectedLabel ?? t("inventory.no_place"),
+      }),
+    );
+    setCode("");
+    setChoices([]);
+    return next;
+  }
+
+  const found = (recordId: string, title: string) => guard(() => markFound(recordId, title), phone);
+
+  /** A code or words, scanned or typed: a place to stand in, or an item found here. */
+  async function lookUp(text: string): Promise<InventoryView | undefined> {
+    // A label's QR code names its record outright.
+    const named = recordOfAddress(text);
+    if (named !== undefined) {
+      if (standing === "") {
+        setProblem(t("inventory.place_first"));
+        return undefined;
+      }
+      return markFound(named);
+    }
+    // A place's barcode says where the person is now.
+    try {
+      const place = await findBarcode(text);
+      setHere(place.location.id);
+      setSaid(t("inventory.said_place", { place: place.label }));
+      setCode("");
+      return undefined;
+    } catch {
+      // Not a place: an item.
+    }
+    if (standing === "") {
+      setProblem(t("inventory.place_first"));
+      return undefined;
+    }
+    const query = new URLSearchParams({ q: text, limit: "5" });
+    const reply = await api<{ records: ListedRecord[] }>(`/api/records?${query.toString()}`, {
+      site: siteId,
+    });
+    const matches = reply.records.map((r) => ({ recordId: r.recordId, title: r.title }));
+    if (matches.length === 0) {
+      setProblem(t("inventory.nothing_found", { code: text }));
+    } else if (matches.length === 1 && matches[0] !== undefined) {
+      return markFound(matches[0].recordId, matches[0].title);
+    } else {
+      setChoices(matches);
+    }
+    return undefined;
+  }
 
   const scan = (event: { preventDefault: () => void }) => {
     event.preventDefault();
     const text = code.trim();
     if (text === "" || view === undefined) return;
-    void guard(async () => {
-      // A place's barcode says where the person is now.
-      try {
-        const place = await findBarcode(text);
-        setHere(place.location.id);
-        setCode("");
-        return undefined;
-      } catch {
-        // Not a place: an item.
-      }
-      const query = new URLSearchParams({ q: text, limit: "5" });
-      const reply = await api<{ records: ListedRecord[] }>(`/api/records?${query.toString()}`, {
-        site: siteId,
-      });
-      const matches = reply.records.map((r) => ({ recordId: r.recordId, title: r.title }));
-      if (matches.length === 0) {
-        setProblem(t("inventory.nothing_found", { code: text }));
-      } else if (matches.length === 1 && matches[0] !== undefined) {
-        return markRecord(siteId, inventoryId, {
-          recordId: matches[0].recordId,
-          action: "found",
-          locationId: standing,
-        }).then((next) => {
-          setCode("");
-          return next;
-        });
-      } else {
-        setChoices(matches);
-      }
-      return undefined;
-    });
+    void guard(() => lookUp(text));
   };
 
   const finish = () => {
@@ -157,6 +208,81 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
   const rows = (outcome: InventoryEntry["outcome"]) =>
     view.entries.filter((e) => e.outcome === outcome);
   const name = (e: InventoryEntry) => e.title ?? t("inventory.deleted_record");
+  const counts = (
+    <p role="status">
+      {t("inventory.counts", {
+        found: view.counts.in_place,
+        elsewhere: view.counts.elsewhere,
+        missing: view.counts.missing,
+        waiting: view.counts.pending,
+      })}
+    </p>
+  );
+
+  /** One outcome's items, each with its mark or its undoing. */
+  const list = (outcome: InventoryEntry["outcome"]) => (
+    <ul className={phone ? own.items : undefined}>
+      {rows(outcome).map((e) => (
+        <li key={e.recordId}>
+          <TextLink href={`/sites/${siteId}/records/${e.recordId}`}>{name(e)}</TextLink>
+          {" — "}
+          {outcome === "elsewhere"
+            ? t("inventory.line_elsewhere", {
+                expected: e.expectedLabel ?? t("inventory.no_place"),
+                found: e.foundLabel ?? "",
+              })
+            : t("inventory.line_expected", {
+                expected: e.expectedLabel ?? t("inventory.no_place"),
+              })}
+          {ownerWords(e) === "" ? null : `, ${ownerWords(e)}`}
+          {e.note === null ? null : ` (${e.note})`}
+          {e.applied ? ` ${t("inventory.written_down")}` : ""}
+          {open ? (
+            <>
+              {outcome === "pending" ? (
+                <>
+                  {" "}
+                  <Button
+                    variant="secondary"
+                    isDisabled={busy}
+                    onPress={() =>
+                      void guard(
+                        () =>
+                          markRecord(siteId, inventoryId, {
+                            recordId: e.recordId,
+                            action: "missing",
+                          }),
+                        phone,
+                      )
+                    }
+                  >
+                    {t("inventory.mark_missing", { what: name(e) })}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {" "}
+                  <Button
+                    variant="secondary"
+                    isDisabled={busy}
+                    onPress={() =>
+                      void guard(
+                        () =>
+                          markRecord(siteId, inventoryId, { recordId: e.recordId, action: "undo" }),
+                        phone,
+                      )
+                    }
+                  >
+                    {t("inventory.undo", { what: name(e) })}
+                  </Button>
+                </>
+              )}
+            </>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <>
@@ -174,14 +300,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
         </div>
         <TextLink href={`/sites/${siteId}/inventories`}>{t("inventory.back")}</TextLink>
       </div>
-      <p role="status">
-        {t("inventory.counts", {
-          found: view.counts.in_place,
-          elsewhere: view.counts.elsewhere,
-          missing: view.counts.missing,
-          waiting: view.counts.pending,
-        })}
-      </p>
+      {phone && open ? null : counts}
       {open ? null : (
         <div className={styles.actions}>
           <Button
@@ -197,6 +316,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
                     t("inventory.csv_found"),
                     t("inventory.csv_note"),
                     t("inventory.csv_written"),
+                    t("inventory.csv_owner"),
                   ],
                   outcome: {
                     pending: t(OUTCOME_WORDS.pending),
@@ -206,6 +326,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
                   },
                   deleted: t("inventory.deleted_record"),
                   yes: t("inventory.csv_yes"),
+                  owner: ownerWords,
                 }),
                 inventoryFileName(view),
               );
@@ -242,6 +363,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
             onChange={setHere}
             options={places.map((p) => ({ id: p.id, label: p.label }))}
           />
+          <CameraScan isDisabled={busy} onCode={(text) => guard(() => lookUp(text), true)} />
           <form onSubmit={scan} aria-label={t("inventory.scan_form")}>
             <div ref={field}>
               <TextInput
@@ -253,22 +375,22 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
               />
             </div>
             <div className={styles.actions}>
-              <Button
-                type="submit"
-                variant="dark"
-                isDisabled={busy || code.trim() === "" || standing === ""}
-              >
+              <Button type="submit" variant="dark" isDisabled={busy || code.trim() === ""}>
                 {t("inventory.scan_button")}
               </Button>
             </div>
           </form>
+          <div aria-live="polite">
+            {said === undefined ? null : <Note tone="green">{said}</Note>}
+          </div>
+          {phone ? counts : null}
           {choices.length === 0 ? null : (
             <ul aria-label={t("inventory.choices")}>
               {choices.map((c) => (
                 <li key={c.recordId}>
                   <Button
                     variant="secondary"
-                    onPress={() => void found(c.recordId)}
+                    onPress={() => void found(c.recordId, c.title)}
                     isDisabled={busy}
                   >
                     {c.title}
@@ -279,74 +401,24 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
           )}
         </section>
       ) : null}
-      {(["pending", "elsewhere", "missing", "in_place"] as const).map((outcome) =>
-        rows(outcome).length === 0 ? null : (
+      {(["pending", "elsewhere", "missing", "in_place"] as const).map((outcome) => {
+        if (rows(outcome).length === 0) return null;
+        const heading = `${t(OUTCOME_WORDS[outcome])} (${String(rows(outcome).length)})`;
+        // Folded on a phone, so what is being scanned stays in view (S-624).
+        return phone && open ? (
+          <details key={outcome} className={`${styles.panel} ${own.fold}`}>
+            <summary>{heading}</summary>
+            {list(outcome)}
+          </details>
+        ) : (
           <section key={outcome} className={styles.panel} aria-labelledby={`inventory-${outcome}`}>
             <h2 id={`inventory-${outcome}`} className={styles.sectionTitle}>
-              {t(OUTCOME_WORDS[outcome])} ({rows(outcome).length})
+              {heading}
             </h2>
-            <ul>
-              {rows(outcome).map((e) => (
-                <li key={e.recordId}>
-                  <TextLink href={`/sites/${siteId}/records/${e.recordId}`}>{name(e)}</TextLink>
-                  {" — "}
-                  {outcome === "elsewhere"
-                    ? t("inventory.line_elsewhere", {
-                        expected: e.expectedLabel ?? t("inventory.no_place"),
-                        found: e.foundLabel ?? "",
-                      })
-                    : t("inventory.line_expected", {
-                        expected: e.expectedLabel ?? t("inventory.no_place"),
-                      })}
-                  {e.note === null ? null : ` (${e.note})`}
-                  {e.applied ? ` ${t("inventory.written_down")}` : ""}
-                  {open ? (
-                    <>
-                      {outcome === "pending" ? (
-                        <>
-                          {" "}
-                          <Button
-                            variant="secondary"
-                            isDisabled={busy}
-                            onPress={() =>
-                              void guard(() =>
-                                markRecord(siteId, inventoryId, {
-                                  recordId: e.recordId,
-                                  action: "missing",
-                                }),
-                              )
-                            }
-                          >
-                            {t("inventory.mark_missing", { what: name(e) })}
-                          </Button>
-                        </>
-                      ) : (
-                        <>
-                          {" "}
-                          <Button
-                            variant="secondary"
-                            isDisabled={busy}
-                            onPress={() =>
-                              void guard(() =>
-                                markRecord(siteId, inventoryId, {
-                                  recordId: e.recordId,
-                                  action: "undo",
-                                }),
-                              )
-                            }
-                          >
-                            {t("inventory.undo", { what: name(e) })}
-                          </Button>
-                        </>
-                      )}
-                    </>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+            {list(outcome)}
           </section>
-        ),
-      )}
+        );
+      })}
       {open ? (
         <section className={styles.panel} aria-labelledby="inventory-finish">
           <h2 id="inventory-finish" className={styles.sectionTitle}>

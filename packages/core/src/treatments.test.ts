@@ -250,3 +250,13 @@ describe("the day to look again, and to value again (S-634)", () => {
     expect(check({ revalueOn: "soon" })).toEqual(["invalid_date"]);
   });
 });
+
+describe("a care task's mark (S-634)", () => {
+  it("is a care task's ID, and never changes", () => {
+    const taskId = newTreatmentId();
+    expect(ok({ ...base, careTaskId: taskId }).careTaskId).toBe(taskId);
+    expect(codes({ ...base, careTaskId: "care" })).toEqual(["invalid_id"]);
+    const before = ok({ ...base, careTaskId: taskId });
+    expect(treatmentChange(before, ok({ ...base })).map((i) => i.code)).toEqual(["fixed"]);
+  });
+});

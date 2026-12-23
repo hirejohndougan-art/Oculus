@@ -24,15 +24,26 @@
  *   screen, exactly as after a right password. Any failure sends it to
  *   `/sign-in?provider=failed`, which says one thing; the reason is logged
  *   as a fixed code, never a value from the provider.
+ * - `GET /api/reauthenticate/provider` and `POST …/start` (S-442, D-740):
+ *   for someone signed in with a provider, confirming it's them before a
+ *   sensitive change with that provider in place of the password. `start`
+ *   (their own session, its CSRF token) answers the provider's address,
+ *   asking for a fresh sign-in; the same callback then keeps, for that
+ *   session only, that they signed in there again (`auth_time` after the
+ *   start, the tied account), and sends the browser to
+ *   `/sign-in?provider=confirmed` (or `not_confirmed`). It never makes or
+ *   changes a session: `POST /api/reauthenticate` with Oculus's own code does.
  */
 import { randomBytes } from "node:crypto";
 import { clientLabel } from "@oculus/core";
 import { endSession, pendingSignInState, type Database, type SecretKeyring } from "@oculus/db";
 import {
   beginProviderSession,
+  confirmWithProvider,
   enabledSignInProviders,
   openSignInProvider,
   pkceChallenge,
+  providerToConfirmWith,
   startProviderSignIn,
   takeProviderSignIn,
 } from "@oculus/db/on-demand";
@@ -40,13 +51,14 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import {
   authorizationUrl,
-  discoverProvider,
   exchangeCode,
-  fetchKeys,
   verifyIdToken,
   type ProviderFailure,
 } from "./openid-connect.js";
+import { providerDocuments } from "./provider-documents.js";
+import { publicFetch } from "./public-fetch.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
+import { RateLimited } from "./sign-in-api.js";
 import type { ApiLogRecord } from "./staff-api.js";
 
 /** How the admin's server signs in with providers. */
@@ -56,7 +68,7 @@ export interface ProviderSignInOptions {
    * registered with each provider is `<origin>/api/sign-in/provider/callback`.
    */
   readonly adminOrigin: string;
-  /** Reaches the providers (tests give a fake); default the global `fetch`. */
+  /** Reaches the providers (tests give a fake); default `publicFetch`: public addresses only. */
   readonly fetch?: typeof fetch;
 }
 
@@ -68,6 +80,9 @@ const VERIFIER_COOKIE_SECONDS = 10 * 60;
 
 /** Where a failed sign-in with a provider ends: the sign-in screen says it didn't work. */
 const FAILED = "/sign-in?provider=failed";
+/** Where confirming with a provider ends, in its own tab (S-442). */
+const CONFIRMED = "/sign-in?provider=confirmed";
+const NOT_CONFIRMED = "/sign-in?provider=not_confirmed";
 
 /** What the routes take from `signInRoutes`. */
 export interface ProviderRouteDeps {
@@ -80,6 +95,8 @@ export interface ProviderRouteDeps {
   readonly onError: (operation: string) => (error: unknown) => void;
   /** The body must be an empty JSON object (sign-in-api's `textBody(request, [])`). */
   readonly emptyBody: (request: OculusRequest) => void;
+  /** The caller's full session's token (on a post, its CSRF token checked). */
+  readonly fullSessionToken: (request: OculusRequest, post: boolean) => Promise<string>;
 }
 
 const random43 = (): string => randomBytes(32).toString("base64url");
@@ -92,18 +109,92 @@ function queryText(request: OculusRequest, name: string): string | undefined {
 
 export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
   const { db, keys, options, sourceOf, limitAddress, log, onError } = deps;
-  const fetcher = options?.fetch ?? fetch;
+  const fetcher = options?.fetch ?? publicFetch;
+  const documents = providerDocuments(db, fetcher, onError);
   const origin = options === undefined ? undefined : new URL(options.adminOrigin).origin;
 
   function refusedReason(reason: ProviderFailure | "state" | "provider" | "account" | "denied") {
     log({ event: "provider_sign_in_failed", code: reason });
   }
 
-  /** Sends the browser to the sign-in screen's "that didn't work", its verifier cookie cleared. */
-  function failed(reply: OculusReply): unknown {
+  /** Sends the browser on (by default to "that didn't work"), its verifier cookie cleared. */
+  function back(reply: OculusReply, location = FAILED): unknown {
     reply.clearCookie(OCULUS_COOKIES.provider);
-    reply.status(303).header("location", FAILED);
+    reply.status(303).header("location", location);
     return undefined;
+  }
+
+  /**
+   * Starts a trip to provider `id`: a sign-in, or with `confirmToken` a
+   * fresh sign-in to confirm that session. Gives the address to go to.
+   */
+  async function begin(
+    reply: OculusReply,
+    id: string,
+    confirmToken?: string,
+  ): Promise<{ url: string }> {
+    if (origin === undefined) throw new Refusal(404, "not_found");
+    let provider;
+    try {
+      provider = await openSignInProvider(db, keys, id);
+    } catch (error) {
+      onError("openSignInProvider")(error);
+      throw new Refusal(503, "unavailable");
+    }
+    if (provider === undefined) throw new Refusal(404, "not_found");
+    const metadata = await documents.metadata(provider.issuer);
+    if (!metadata.ok) {
+      refusedReason(metadata.reason);
+      throw new Refusal(502, "provider_unreachable");
+    }
+    const state = random43();
+    const verifier = random43();
+    const nonce = random43();
+    const redirectUri = `${origin}${PROVIDER_CALLBACK_PATH}`;
+    const codeChallenge = pkceChallenge(verifier);
+    let started: boolean | "too_many";
+    try {
+      started = await startProviderSignIn(db, {
+        providerId: provider.id,
+        state,
+        codeChallenge,
+        nonce,
+        redirectUri,
+        ...(confirmToken === undefined ? {} : { confirmToken }),
+      });
+    } catch (error) {
+      onError("startProviderSignIn")(error);
+      throw new Refusal(503, "unavailable");
+    }
+    if (started === "too_many") {
+      log({ event: "provider_sign_in_failed", code: "too_many" });
+      throw new RateLimited();
+    }
+    if (!started) throw new Refusal(404, "not_found");
+    reply.setCookie(OCULUS_COOKIES.provider, verifier, {
+      maxAgeSeconds: VERIFIER_COOKIE_SECONDS,
+    });
+    return {
+      url: authorizationUrl(metadata.value, {
+        clientId: provider.clientId,
+        redirectUri,
+        state,
+        nonce,
+        codeChallenge,
+        ...(confirmToken === undefined ? {} : { fresh: true }),
+      }),
+    };
+  }
+
+  /** The provider a session may be confirmed with, or `undefined`. */
+  async function toConfirmWith(token: string) {
+    if (origin === undefined) return undefined;
+    try {
+      return await providerToConfirmWith(db, token);
+    } catch (error) {
+      onError("providerToConfirmWith")(error);
+      throw new Refusal(503, "unavailable");
+    }
   }
 
   return [
@@ -124,52 +215,27 @@ export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
         const source = sourceOf(request);
         deps.emptyBody(request);
         await limitAddress(source);
-        if (origin === undefined) throw new Refusal(404, "not_found");
-        const id = request.params.id ?? "";
-        let provider;
-        try {
-          provider = await openSignInProvider(db, keys, id);
-        } catch (error) {
-          onError("openSignInProvider")(error);
-          throw new Refusal(503, "unavailable");
-        }
+        return begin(reply, request.params.id ?? "");
+      },
+    },
+    {
+      method: "GET",
+      path: "/api/reauthenticate/provider",
+      handler: async (request) => {
+        const token = await deps.fullSessionToken(request, false);
+        return { provider: (await toConfirmWith(token)) ?? null };
+      },
+    },
+    {
+      method: "POST",
+      path: "/api/reauthenticate/provider/start",
+      credentials: true,
+      handler: async (request, reply) => {
+        const token = await deps.fullSessionToken(request, true);
+        deps.emptyBody(request);
+        const provider = await toConfirmWith(token);
         if (provider === undefined) throw new Refusal(404, "not_found");
-        const metadata = await discoverProvider(fetcher, provider.issuer);
-        if (!metadata.ok) {
-          refusedReason(metadata.reason);
-          throw new Refusal(502, "provider_unreachable");
-        }
-        const state = random43();
-        const verifier = random43();
-        const nonce = random43();
-        const redirectUri = `${origin}${PROVIDER_CALLBACK_PATH}`;
-        const codeChallenge = pkceChallenge(verifier);
-        let started: boolean;
-        try {
-          started = await startProviderSignIn(db, {
-            providerId: provider.id,
-            state,
-            codeChallenge,
-            nonce,
-            redirectUri,
-          });
-        } catch (error) {
-          onError("startProviderSignIn")(error);
-          throw new Refusal(503, "unavailable");
-        }
-        if (!started) throw new Refusal(404, "not_found");
-        reply.setCookie(OCULUS_COOKIES.provider, verifier, {
-          maxAgeSeconds: VERIFIER_COOKIE_SECONDS,
-        });
-        return {
-          url: authorizationUrl(metadata.value, {
-            clientId: provider.clientId,
-            redirectUri,
-            state,
-            nonce,
-            codeChallenge,
-          }),
-        };
+        return begin(reply, provider.id, token);
       },
     },
     {
@@ -189,33 +255,35 @@ export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
           );
         } catch (error) {
           onError("takeProviderSignIn")(error);
-          return failed(reply);
+          return back(reply);
         }
         if (!taken.ok) {
           refusedReason("state");
-          return failed(reply);
+          return back(reply);
         }
+        const confirms = taken.confirms;
+        const didnt = confirms === undefined ? FAILED : NOT_CONFIRMED;
         // The person said no at the provider, or it answered with an error
         // (only now, so a stranger's link can't end a sign-in under way).
         if (request.query.error !== undefined || code === undefined || code === "") {
           refusedReason("denied");
-          return failed(reply);
+          return back(reply, didnt);
         }
         let provider;
         try {
           provider = await openSignInProvider(db, keys, taken.providerId);
         } catch (error) {
           onError("openSignInProvider")(error);
-          return failed(reply);
+          return back(reply, didnt);
         }
         if (provider === undefined) {
           refusedReason("provider");
-          return failed(reply);
+          return back(reply, didnt);
         }
-        const metadata = await discoverProvider(fetcher, provider.issuer);
+        const metadata = await documents.metadata(provider.issuer);
         if (!metadata.ok) {
           refusedReason(metadata.reason);
-          return failed(reply);
+          return back(reply, didnt);
         }
         const idToken = await exchangeCode(fetcher, metadata.value, {
           clientId: provider.clientId,
@@ -225,24 +293,40 @@ export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
           codeVerifier: request.cookies[OCULUS_COOKIES.provider] ?? "",
         });
         if (!idToken.ok) {
+          // The kept addresses may be old: the next sign-in fetches them again.
+          await documents.forget(provider.issuer);
           refusedReason(idToken.reason);
-          return failed(reply);
+          return back(reply, didnt);
         }
-        const keySet = await fetchKeys(fetcher, metadata.value);
-        if (!keySet.ok) {
-          refusedReason(keySet.reason);
-          return failed(reply);
-        }
-        const identity = verifyIdToken(idToken.value, keySet.value, {
-          issuer: provider.issuer,
-          clientId: provider.clientId,
-          nonce: taken.nonce,
-          trustUnverifiedEmail: provider.trustUnverifiedEmail,
-          emailDomains: provider.emailDomains,
-        });
+        const identity = await documents.withKeys(metadata.value, (keySet) =>
+          verifyIdToken(idToken.value, keySet, {
+            issuer: provider.issuer,
+            clientId: provider.clientId,
+            nonce: taken.nonce,
+            trustUnverifiedEmail: provider.trustUnverifiedEmail,
+            emailDomains: provider.emailDomains,
+            ...(confirms === undefined ? {} : { signedInSince: confirms.startedAtSeconds }),
+          }),
+        );
         if (!identity.ok) {
           refusedReason(identity.reason);
-          return failed(reply);
+          return back(reply, didnt);
+        }
+        if (confirms !== undefined) {
+          let confirmed = false;
+          try {
+            confirmed = await confirmWithProvider(db, {
+              providerId: provider.id,
+              sessionId: confirms.sessionId,
+              token: request.cookies[OCULUS_COOKIES.session] ?? "",
+              email: identity.value.email,
+              subject: identity.value.subject,
+            });
+          } catch (error) {
+            onError("confirmWithProvider")(error);
+          }
+          if (!confirmed) refusedReason("account");
+          return back(reply, confirmed ? CONFIRMED : NOT_CONFIRMED);
         }
         const label = clientLabel(request.headers["user-agent"]);
         const begun = await beginProviderSession(
@@ -257,7 +341,7 @@ export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
         );
         if (!begun.ok) {
           refusedReason("account");
-          return failed(reply);
+          return back(reply, didnt);
         }
         // A session this browser held before is ended: one sign-in, one session.
         const previous = request.cookies[OCULUS_COOKIES.session];

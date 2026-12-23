@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { checkBlueprintPage } from "./check.js";
 import { blueprintCss, type CssSite } from "./css.js";
 import { drawBlueprint, type DrawSite } from "./draw.js";
-import { cssRules, tidyHtml } from "./golden.fixtures.js";
+import { OWN_FORMS, cssRules, tidyHtml } from "./golden.fixtures.js";
 import type { PageElement, Settings } from "./types.js";
 
 interface Golden {
@@ -46,9 +46,66 @@ const site: DrawSite = {
     blocks
       .map((b) => (b.type === "paragraph" ? `<p>${b.runs.map((r) => r.text).join("")}</p>` : ""))
       .join(""),
+  name: "Site",
+  year: 2026,
   search: { action: "/", name: "s", value: "" },
   own: () => undefined,
-  words: { newTab: "", search: "Search", link: "Link", addButtons: "", widget: (n) => n },
+  words: {
+    newTab: "",
+    search: "Search",
+    link: "Link",
+    addButtons: "",
+    finished: "Finished:",
+    currentStep: "Current step:",
+    rated: (rating, most) => `Rated ${rating} out of ${most}`,
+    onNetwork: (name, network) => `${name} on ${network}`,
+    email: "Email",
+    phone: "Phone",
+    website: "Website",
+    originalPrice: "Original price:",
+    salePrice: "Sale price:",
+    notIncluded: "(not included)",
+    included: "Included",
+    leftOut: "Not included",
+    comparison: "Comparison table",
+    outOf: (score, most) => `${score} out of ${most}`,
+    time: "Time",
+    cost: "Cost",
+    hours: (count) => `${count} hr`,
+    minutes: (count) => `${count} min`,
+    progress: "Progress",
+    ofMost: (most) => `of ${most}`,
+    valueOf: (value, most, percent) => `${value} of ${most} (${percent}%)`,
+    item: (number) => `Item ${number}`,
+    tabs: "Tabs",
+    table: "Table",
+    announcement: "Announcement",
+    moreInformation: "More information",
+    timeline: "Timeline",
+    choose: "Choose what to show",
+    readMore: "Read more",
+    readLess: "Read less",
+    compare: "Compare before and after images",
+    beforeShown: (percent) => `${percent}% of the before image shown`,
+    previous: "Previous",
+    next: "Next",
+    slideOf: (number, total) => `${number} of ${total}`,
+    slides: "Slides",
+    contents: "Table of Contents",
+    shareOn: (network) => `Share on ${network}`,
+    picture: "Picture",
+    home: "Home",
+    breadcrumbs: "Breadcrumbs",
+    siteName: "Site name",
+    thisPage: "This page",
+    noPages: "No pages",
+    noFigures: "No figures",
+    chart: (what) => `Chart: ${what}`,
+    figures: "The figures",
+    other: "Other",
+    backToTop: "Back to top",
+    widget: (n) => n,
+  },
 };
 
 function page(w: string, s: Settings): readonly PageElement[] {
@@ -65,11 +122,11 @@ function page(w: string, s: Settings): readonly PageElement[] {
   return holder([{ id: "p2", elType: "column", settings: {}, elements: [el] }]);
 }
 
-function ours(elements: readonly PageElement[]) {
+function ours(elements: readonly PageElement[], w = "") {
   const checked = checkBlueprintPage({ v: 1, elements });
   if (!checked.ok) throw new Error(JSON.stringify(checked.issues));
   return {
-    html: tidyHtml(drawBlueprint(elements, site)),
+    html: OWN_FORMS.includes(w) ? "" : tidyHtml(drawBlueprint(elements, site)),
     css: cssRules(blueprintCss(elements, css)),
   };
 }
@@ -77,11 +134,11 @@ function ours(elements: readonly PageElement[]) {
 describe("drawing like Blueprint (T-199e)", () => {
   it.each(Object.keys(golden.plain))("%s, every setting", (w) => {
     const plain = golden.plain[w];
-    expect(ours(page(w, {}))).toEqual(plain);
+    expect(ours(page(w, {}), w)).toEqual(plain);
     const wrong: unknown[] = [];
     for (const c of golden.cases) {
       if (c.w !== w || !plain) continue;
-      const drawn = ours(page(w, c.s));
+      const drawn = ours(page(w, c.s), w);
       const got = {
         html: drawn.html,
         css: drawn.css.filter((r) => !plain.css.includes(r)),
@@ -98,7 +155,7 @@ describe("drawing like Blueprint (T-199e)", () => {
   });
 
   it("covers every widget with many settings", () => {
-    expect(Object.keys(golden.plain)).toHaveLength(12);
+    expect(Object.keys(golden.plain)).toHaveLength(67);
     expect(golden.cases.length).toBeGreaterThan(1000);
   });
 });

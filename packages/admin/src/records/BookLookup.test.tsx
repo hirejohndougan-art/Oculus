@@ -105,4 +105,30 @@ describe("BookLookup", () => {
     expect(onFill).toHaveBeenCalledWith(BOOK, false);
     expect(screen.getByText("The form is filled in. Check it, then save.")).toBeTruthy();
   });
+
+  it("asks the Library of Congress when chosen, and takes an old book with no ISBN whole", async () => {
+    const onFill = vi.fn();
+    const old = { title: "Invented atlas", fields: { publisher: "Invented Press" } };
+    const sent = fakeServer({
+      "GET /api/authority-lookup/sources": [200, { enabled: true, sources: [] }],
+      "GET /api/book-lookup?title=atlas&source=loc": [
+        200,
+        { results: [{ title: "Invented atlas", authors: [], year: "1871", book: old }] },
+      ],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <BookLookup siteId={SITE} template={TEMPLATE} onFill={onFill} />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Where to look/ }));
+    await user.click(await screen.findByRole("option", { name: "Library of Congress" }));
+    await user.type(screen.getByRole("textbox", { name: "Title words" }), "atlas");
+    await user.click(screen.getByRole("button", { name: "Search by title" }));
+    await user.click(await screen.findByRole("button", { name: "Use this one" }));
+    await user.click(screen.getByRole("button", { name: "Fill the form" }));
+    expect(onFill).toHaveBeenCalledWith(old, false);
+    expect(sent.filter((r) => r.path.startsWith("/api/book-lookup"))).toHaveLength(1);
+  });
 });

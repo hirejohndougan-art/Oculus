@@ -14,7 +14,11 @@
  *   at the `return` move home. Make the `loan_out` move with `loanOutMove`,
  *   so its `expectedReturnOn` is the loan's end date and the record shows in
  *   `overdueReturns` when it is late. An extension is recorded as another
- *   `loan_out` move to the same borrower with the new date.
+ *   `loan_out` move to the same borrower with the new date. A renewal
+ *   (T-076b3) is a new loan out whose item `continuesLoanId` this one: the
+ *   record never came home between them, so the new item has no `loan_out` of
+ *   its own, only another `loan_out` move with the new loan's end date, which
+ *   the first loan explains as it does an extension.
  * - A **loan in** item points at the `placement` move that housed the
  *   borrowed record on arrival, and, once it has gone back, at its
  *   `departure` move to an outside location whose `agentId` is the lender.
@@ -103,21 +107,28 @@ const NOT_AGREED: readonly LoanStatus[] = ["requested", "declined", "cancelled"]
 
 /**
  * One record on a loan out. An item is **settled** (nothing more is owed on
- * it) once its `returnMoveId` is linked, or it is marked `notSent`: the only
- * two ways (D-118). An agreed loan past its end date with an item not
- * settled is overdue.
+ * it) once its `returnMoveId` is linked, it is marked `notSent`, or a later
+ * loan out to the same borrower `continuesLoanId` this loan for it (a
+ * renewal, D-830): the only ways (D-118). An agreed loan past its end date
+ * with an item not settled is overdue.
  */
 export interface LoanOutItem {
   readonly recordId: RecordId;
   /** The `loan_out` move that sent it to the borrower. */
   readonly loanOutMoveId?: MoveId;
-  /** The `return` move that brought it home. Only after `loanOutMoveId`. */
+  /** The `return` move that brought it home. Only after it went out. */
   readonly returnMoveId?: MoveId;
   /**
    * Recorded on purpose: it never went to the borrower (and won't). Kept in
    * the loan's history with who set it and when (D-118).
    */
   readonly notSent?: true;
+  /**
+   * A renewal (D-830): the earlier loan out, to the same borrower, this
+   * record is already with them on. It counts as out on this loan, and
+   * settles the earlier loan's item, which needs no return of its own.
+   */
+  readonly continuesLoanId?: LoanId;
 }
 
 /**
@@ -237,7 +248,7 @@ export interface LoanBook {
  * coming: S-013, so one returned item never makes the loan look over),
  * `agreed` before anything moved. When everything is settled it is `returned` if
  * something was handed back, `kept` if every item that came stayed for good (an
- * accession names it) and `renewed` if every item went on to a later loan in
+ * accession names it) and `renewed` if every item went on to a later loan
  * (T-076b1: neither is a return). `unknown` for any loan with problems (see
  * `LoanState.problems`), whatever its status: its links don't fit the move
  * log, so it can't be shown as returned or not yet out.
@@ -263,19 +274,19 @@ export interface LoanItemState {
   /** Loan out: the `return` move. Loan in: the `departure`. */
   readonly ended: StorageMove | null;
   /**
-   * True between the two (a loan in's item continued by a renewal is no
-   * longer out on this loan).
+   * True between the two (an item continued by a renewal is no longer out on
+   * this loan).
    */
   readonly out: boolean;
   /**
    * How the item was settled (D-118), or null while something is still owed
    * on it: `returned` and `departed` (its end move is linked), `not_sent`,
    * `not_received`, `kept` (an accession names it) or `renewed` (a later loan
-   * in continues it).
+   * continues it).
    */
   readonly settledBy:
     "returned" | "departed" | "not_sent" | "not_received" | "kept" | "renewed" | null;
-  /** Loan in: the loan this item continues (a renewal), when it does. */
+  /** The loan this item continues (a renewal), when it does. */
   readonly continues: LoanId | null;
   /**
    * Loan out, while out: the expected return date the move log holds for
@@ -383,7 +394,7 @@ const ASSESSMENT_KEYS = ["assessedBy", "assessedOn", ...ASSESSMENT_TEXTS] as con
 
 /** Per direction: the keys an item may have besides its move links. */
 const SETTLE_KEYS = {
-  out: ["notSent"],
+  out: ["notSent", "continuesLoanId"],
   in: ["notReceived", "keptByAccessionId", "continuesLoanId"],
 } as const;
 
@@ -1194,7 +1205,7 @@ function buildBook(
           locationId: start.move.locationId,
         });
       }
-      const continuesId = loan.direction === "in" ? ownString(item, "continuesLoanId") : undefined;
+      const continuesId = ownString(item, "continuesLoanId");
       const entry: Raw = {
         loan,
         at: i,
@@ -1221,16 +1232,17 @@ function buildBook(
   });
   if (issues.count > 0) return { ok: false, issues: issues.items };
 
-  // Renewals (D-118): a loan in item that continues an earlier loan's item
-  // for the same record, from the same lender, takes over from it. It counts
-  // as arrived from that item's arrival, and settles that item. One
-  // continuer per item; a chain must reach a real arrival.
+  // Renewals (D-118, and out D-830): an item that continues an earlier loan's
+  // item for the same record, the same way, with the same lender or
+  // borrower, takes over from it. It counts as arrived (or out) from that
+  // item's start, and settles that item. One continuer per item; a chain
+  // must reach a real arrival (or `loan_out`).
   const continuers = new Map<Raw, Raw[]>();
   for (const r of raw) {
     if (r.continues === null) continue;
     const target = rawByKey.get(`${r.continues} ${r.recordId}`);
     const fits =
-      target?.loan.direction === "in" &&
+      target?.loan.direction === r.loan.direction &&
       target.loan.agentId === r.loan.agentId &&
       (target.loan.status === "agreed" || target.loan.status === "closed") &&
       (r.loan.status === "agreed" || r.loan.status === "closed") &&
@@ -1242,7 +1254,9 @@ function buildBook(
         r.loan.id,
         ["items", r.j, "continuesLoanId"],
         "renewal_mismatch",
-        "This item continues no open item of that loan: it must be an agreed loan in from the same lender, listing this record, not yet gone back, kept or marked notReceived.",
+        r.loan.direction === "out"
+          ? "This item continues no open item of that loan: it must be an agreed loan out to the same borrower, listing this record, not yet back or marked notSent."
+          : "This item continues no open item of that loan: it must be an agreed loan in from the same lender, listing this record, not yet gone back, kept or marked notReceived.",
       );
       continue;
     }
@@ -1285,7 +1299,9 @@ function buildBook(
         r.loan.id,
         ["items", r.j, "continuesLoanId"],
         "renewal_mismatch",
-        "The loans this item continues never record its arrival.",
+        r.loan.direction === "out"
+          ? "The loans this item continues never record it going out."
+          : "The loans this item continues never record its arrival.",
       );
     }
   }
@@ -1371,7 +1387,8 @@ function buildBook(
   const settledOf = (r: Raw): SettledBy => {
     if (r.loan.direction === "out") {
       if (endsIt(r)) return "returned";
-      return r.flagged ? "not_sent" : null;
+      if (r.flagged) return "not_sent";
+      return r.renewedBy === null ? null : "renewed";
     }
     if (endsIt(r)) return "departed";
     if (r.flagged) return "not_received";
@@ -1457,7 +1474,7 @@ function buildBook(
         ["items", r.j],
         "closed_unsettled",
         r.loan.direction === "out"
-          ? "A loan out can't be closed until this item's return is linked, or it is marked notSent."
+          ? "A loan out can't be closed until this item's return is linked, or it is marked notSent or renewed."
           : "A loan in can't be closed until this item's departure is linked, or it is marked notReceived, kept by an accession or renewed.",
       );
     }
@@ -1904,7 +1921,9 @@ function checkItems(
       issues.add(
         ["items", j, "continuesLoanId"],
         "two_starts",
-        "A renewed item was already here: it has no arrival move of its own on this loan.",
+        direction === "out"
+          ? "A renewed item is already with the borrower: it has no loan_out move of its own on this loan."
+          : "A renewed item was already here: it has no arrival move of its own on this loan.",
       );
     }
     if (flagged !== undefined && (started || end !== undefined || kept !== undefined)) {
@@ -1928,7 +1947,7 @@ function checkItems(
         ["items", j, end !== undefined ? keys.end : "keptByAccessionId"],
         "end_without_start",
         direction === "out"
-          ? "An item can't come back before it went out: give loanOutMoveId too."
+          ? "An item can't come back before it went out: give loanOutMoveId (or continuesLoanId) too."
           : "An item can't go back, or be kept, before it arrived: give arrivalMoveId (or continuesLoanId) too.",
       );
     }

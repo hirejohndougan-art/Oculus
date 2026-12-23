@@ -47,7 +47,7 @@ type Rules = Map<RuleDevice, Map<string, string[]>>;
 type Obj = Readonly<Record<string, unknown>>;
 
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+export const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const obj = (v: unknown): Obj => (isObj(v) ? v : {});
 export const text = (v: unknown): string =>
   typeof v === "string" || typeof v === "number" ? String(v) : "";
@@ -88,6 +88,14 @@ function splitSelector(list: string): readonly string[] {
 export function wrapperOf(id: string): string {
   return `.bpb .bpb-el-${id}`;
 }
+
+/** Slides shown at once on computers, tablets and phones. */
+const SLIDES_SHOWN: Readonly<Record<string, readonly number[]>> = {
+  "image-carousel": [3, 2, 1],
+  "testimonial-carousel": [3, 2, 1],
+  "logo-carousel": [5, 3, 2],
+  slides: [1, 1, 1],
+};
 
 class Sheet {
   private readonly rules: Rules = new Map();
@@ -333,6 +341,26 @@ class Sheet {
   }
 
   /** What settings alone can't say. */
+  /** How many of a carousel's slides show at once on each device, unless other numbers were chosen. */
+  private carousel(widget: string, s: Settings, wrapper: string): void {
+    if (widget === "logo-carousel" && s.layout !== "carousel") {
+      const columns = isNum(s.columns) ? Math.max(1, Math.trunc(s.columns)) : 6;
+      const root = `${wrapper} .bpb-logos`;
+      if (!isNum(s.columns_tablet) && columns > 4) this.add("tablet", root, "--bpb-logos-cols: 4;");
+      if (!isNum(s.columns_mobile) && !isNum(s.columns_tablet) && columns > 2)
+        this.add("mobile", root, "--bpb-logos-cols: 2;");
+      return;
+    }
+    const usual = Object.hasOwn(SLIDES_SHOWN, widget) ? SLIDES_SHOWN[widget] : undefined;
+    if (!usual) return;
+    let shown = 100;
+    ["desktop" as const, "tablet" as const, "mobile" as const].forEach((device, i) => {
+      const own = s[i === 0 ? "slides_per_view" : `slides_per_view_${device}`];
+      shown = isNum(own) ? Math.max(1, Math.trunc(own)) : Math.min(shown, usual[i] ?? 1);
+      this.add(device, `${wrapper} .bpb-carousel`, `--bpb-per-view: ${String(shown)};`);
+    });
+  }
+
   private extra(element: PageElement, s: Settings, wrapper: string): void {
     if (element.elType === "section" && text(s.sticky)) {
       const side = s.sticky === "bottom" ? "bottom" : "top";
@@ -351,6 +379,140 @@ class Sheet {
       );
       this.add("tablet_only", wrapper, width(s._inline_size_tablet));
       this.add("mobile", wrapper, width(s._inline_size_mobile));
+    }
+    // How far down the page the link back to the top shows itself.
+    if (element.elType === "widget" && element.widgetType === "back-to-top") {
+      const after = isNum(s.show_after) ? Math.trunc(s.show_after) : 400;
+      if (after > 0 && after !== 400)
+        this.add("desktop", `${wrapper} .bpb-btt--later`, `animation-range: 0 ${String(after)}px;`);
+    }
+    if (element.elType === "widget" && element.widgetType === "sitemap") {
+      const columns = Number(s.columns ?? 3);
+      const fewer = (n: number) => `--bpb-sitemap-cols: ${String(n)};`;
+      if (!text(s.columns_tablet) && columns > 2)
+        this.add("tablet", `${wrapper} .bpb-sitemap`, fewer(2));
+      if (!text(s.columns_mobile) && columns > 1)
+        this.add("mobile", `${wrapper} .bpb-sitemap`, fewer(1));
+    }
+    if (
+      element.elType === "widget" &&
+      element.widgetType === "process-steps" &&
+      s.direction !== "vertical" &&
+      !text(s.direction_mobile) &&
+      !text(s.direction_tablet)
+    ) {
+      // Steps side by side go down the page on phones unless one was chosen.
+      this.add(
+        "mobile",
+        `${wrapper} .bpb-steps`,
+        "--bpb-steps-flow: column; --bpb-steps-item: row; --bpb-steps-h: 0; --bpb-steps-v: 1; --bpb-steps-item-align: flex-start; --bpb-steps-text: left;",
+      );
+    }
+    if (
+      element.elType === "widget" &&
+      element.widgetType === "team-member" &&
+      !text(s.layout_mobile) &&
+      (text(s.layout_tablet) || s.layout) !== "top"
+    ) {
+      // A photo at the side goes on top on phones unless a place was chosen.
+      this.add(
+        "mobile",
+        `${wrapper} .bpb-team`,
+        "flex-direction: column; align-items: var(--bpb-team-align, center); --bpb-team-textalign: center; --bpb-team-justify: center;",
+      );
+    }
+    if (
+      element.elType === "widget" &&
+      element.widgetType === "copyright" &&
+      s.link_decoration === "hover"
+    )
+      this.add(
+        "desktop",
+        `${wrapper} .bpb-copyright a:hover, ${wrapper} .bpb-copyright a:focus-visible`,
+        "text-decoration: underline;",
+      );
+    if (
+      element.elType === "widget" &&
+      element.widgetType === "price-table" &&
+      s.featured === "yes"
+    ) {
+      const own = s.featured_scale_mobile as { size?: unknown } | undefined;
+      if (!isNum(own?.size)) this.add("mobile", `${wrapper} .bpb-price-table`, "--bpb-pt-scale: 1");
+    }
+    if (element.elType === "widget" && element.widgetType === "call-to-action") {
+      const url = s.bg_image ? this.site.pictureUrl(s.bg_image as PictureValue) : undefined;
+      if (url)
+        this.add(
+          "desktop",
+          `${wrapper} .bpb-cta__bg`,
+          `background-image: url("${url.replace(/["\\\n]/g, encodeURIComponent)}")`,
+        );
+      const place = text(s.image_position_tablet) || text(s.image_position) || "left";
+      if (s.skin === "classic" && !text(s.image_position_mobile) && place !== "above")
+        // A picture at the side goes above the words on phones unless a place was chosen.
+        this.add(
+          "mobile",
+          `${wrapper} .bpb-cta--classic`,
+          "flex-direction: column; --bpb-cta-img-w: auto; --bpb-cta-img-h: var(--bpb-cta-img-height, 240px);",
+        );
+    }
+    if (
+      element.elType === "widget" &&
+      element.widgetType === "tabs" &&
+      s.nav_scroll === "yes" &&
+      s.direction !== "vertical"
+    ) {
+      const nav = `${wrapper} > .bpb-widget__inner > .bpb-tabs > .bpb-tabs__nav`;
+      this.add(
+        "mobile",
+        nav,
+        "flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scroll-padding-inline: 12px",
+      );
+      this.add(
+        "mobile",
+        `${nav} > .bpb-tabs__tab`,
+        "flex: 0 0 auto; white-space: nowrap; margin-bottom: 0; margin-top: 0; outline-offset: -2px",
+      );
+    }
+    if (element.elType === "widget" && element.widgetType === "image-accordion") {
+      const root = `${wrapper} .bpb-iacc`;
+      const device = s.stack_on === "tablet" || s.stack_on === "mobile" ? s.stack_on : undefined;
+      if (device) {
+        this.add(device, root, "flex-direction: column; height: auto");
+        this.add(
+          device,
+          `${root} > .bpb-iacc__item`,
+          "flex: none; height: var(--bpb-iacc-stack-h, 88px); transition-property: height",
+        );
+        this.add(
+          device,
+          `${root} > .bpb-iacc__item:has(> .bpb-iacc__toggle > :checked)`,
+          "height: var(--bpb-iacc-stack-open, 320px)",
+        );
+        this.add(
+          device,
+          `${root} .bpb-iacc__label`,
+          "writing-mode: horizontal-tb; transform: none; top: 50%; bottom: auto; left: 20px; right: 20px; translate: 0 -50%",
+        );
+      }
+      for (const item of Array.isArray(s.items) ? (s.items as readonly Settings[]) : []) {
+        const url = item.image ? this.site.pictureUrl(item.image as PictureValue) : undefined;
+        if (url)
+          this.add(
+            "desktop",
+            `${wrapper} .bpb-item-${text(item._id)} .bpb-iacc__bg`,
+            `background-image: url("${url.replace(/["\\\n]/g, encodeURIComponent)}")`,
+          );
+      }
+    }
+    if (element.elType === "widget") this.carousel(element.widgetType, s, wrapper);
+    if (element.elType === "widget" && element.widgetType === "stats-grid") {
+      // Two columns on tablets and phones unless another number was chosen.
+      const columns = isNum(s.columns) ? Math.max(1, Math.trunc(s.columns)) : 4;
+      const tablet = isNum(s.columns_tablet) ? s.columns_tablet : Math.min(columns, 2);
+      const two = "--bpb-stats-cols: 2;";
+      if (!isNum(s.columns_tablet) && columns > 2) this.add("tablet", `${wrapper} .bpb-stats`, two);
+      if (!isNum(s.columns_mobile) && tablet > 2) this.add("mobile", `${wrapper} .bpb-stats`, two);
     }
     if (element.elType !== "container") return;
     const inner = `${wrapper} > .bpb-con__inner`;

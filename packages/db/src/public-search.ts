@@ -23,6 +23,7 @@
  */
 import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
+import { visitorSessionHash } from "./client.js";
 import { sql, type Sql } from "./sql.js";
 
 /** The longest search a visitor may send, in characters. */
@@ -647,29 +648,40 @@ function checkDescribed(described: unknown): readonly string[] {
 /**
  * The records with a community record the public may read now that has the
  * words (T-174, D-661), by ID: asked of the table itself at every search,
- * by the same rule the item page shows it (0665's `community_record_shown`),
+ * by the same rule the item page shows it (0810's `community_record_shown`),
  * and never copied to the search documents, so one withdrawn or hidden is
  * out of the search at once. A caller that keeps an answer keeps it by this
  * list too, or the kept answer would tell of one hidden since. Given back
  * as `described`: the hits are still only records the site itself showed at
  * the last pass. A search leaving words out ("not") finds nothing here: a
  * description without the word would bring back a record that has it.
+ *
+ * `visitorSession` is the asking visitor's own token (their cookie's), for
+ * this read alone (S-658): the database checks it and finds by what their
+ * groups may read too. Without one, as for anyone. The IDs are then that
+ * visitor's: never keep them for anyone else.
  */
 export async function recordsDescribedWith(
   db: Database,
   organizationId: string,
   siteId: string,
   query: SearchQuery,
-  options: { readonly timeLimitMs?: number } = {},
+  options: { readonly timeLimitMs?: number; readonly visitorSession?: string } = {},
 ): Promise<readonly string[]> {
   if (!hasWords(query)) return [];
   const limitMs = checkSearch(organizationId, siteId, query, {}, options.timeLimitMs);
   const words = tsQueryOf(query);
   if (words === undefined) return [];
+  const session = visitorSessionHash(options.visitorSession);
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
     );
+    if (session !== undefined) {
+      await tx.execute(
+        sql`SELECT pg_catalog.set_config('oculus.visitor_session', ${session}, true)`,
+      );
+    }
     const rows = await tx.rows<{ id: string }>(sql`
       SELECT DISTINCT c.record_id::text AS id FROM public.community_records c
       WHERE c.organization_id = ${organizationId}::uuid AND c.state = 'published'

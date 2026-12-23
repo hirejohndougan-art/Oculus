@@ -86,10 +86,13 @@ export const MAX_WORD_SEARCH_TERMS = 10;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * The words of `query` on record `recordId`'s pages public on `siteId`, with
- * their boxes (0452's `public_page_word_hits`): the query folded as the
- * search folds (`search_fold`) and split at spaces and punctuation, its
- * first ten terms; at most `maxHits` hits, in file, page and reading order.
+ * The words of `query` on the pictures `files` of record `recordId` public
+ * on `siteId`, with their boxes (0815's `public_picture_word_hits`): each
+ * file's first page only, the query folded as the search folds
+ * (`search_fold`) and split at spaces and punctuation, its first ten terms;
+ * at most `maxHits` hits, shared out so every picture's first comes before
+ * any picture's second (S-618), given in file and reading order. A file that
+ * isn't the record's own public one is never answered.
  * Through the public reader, one read-only statement under `timeLimitMs`.
  * The caller has read the record's public output first. An empty query
  * finds nothing.
@@ -100,7 +103,12 @@ export async function readPublicWordHits(
   siteId: SiteId,
   recordId: RecordId,
   query: string,
-  options: { readonly maxHits: number; readonly timeLimitMs?: number },
+  options: {
+    /** The pictures the caller shows: only their words are looked for. */
+    readonly files: readonly string[];
+    readonly maxHits: number;
+    readonly timeLimitMs?: number;
+  },
 ): Promise<readonly PublicWordHit[]> {
   if (
     !isOrganizationId(organizationId) ||
@@ -122,7 +130,8 @@ export async function readPublicWordHits(
     throw new RangeError("Not a limit.");
   }
   const asked = query.normalize("NFC").slice(0, 500);
-  if (asked.trim() === "") return Object.freeze([]);
+  const files = options.files.filter((id) => UUID.test(id)).slice(0, 1000);
+  if (asked.trim() === "" || files.length === 0) return Object.freeze([]);
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
     await tx.execute(
@@ -148,8 +157,9 @@ export async function readPublicWordHits(
                   GROUP BY t) AS d
           )
           SELECT p.file_id::text AS file_id, p.page, p.width, p.height, p.x, p.y, p.w, p.h, p.word
-          FROM asked, public.public_page_word_hits(${organizationId}::uuid, ${siteId}::uuid,
-            ${recordId}::uuid, asked.terms[1:${MAX_WORD_SEARCH_TERMS}], ${options.maxHits}::integer) AS p
+          FROM asked, public.public_picture_word_hits(${organizationId}::uuid, ${siteId}::uuid,
+            ${recordId}::uuid, asked.terms[1:${MAX_WORD_SEARCH_TERMS}], ${files}::uuid[],
+            ${options.maxHits}::integer) AS p
           WHERE asked.terms IS NOT NULL`,
     );
     return Object.freeze(
@@ -182,7 +192,7 @@ export async function readPublicWordHits(
 
 /**
  * Which of `recordIds` (at most 100) have the words of `query` on their
- * pages public on `siteId` (S-454): the public search's results found by
+ * pictures' pages public on `siteId` (S-454): the public search's results found by
  * their pages' text, whose links then ask the item page to mark the words
  * (T-157c). One read-only statement through the public reader, the query
  * folded and split as `readPublicWordHits` does, a hit's existence only.
@@ -231,8 +241,8 @@ export async function recordsWithPublicWordHits(
           SELECT r.id::text AS id
           FROM asked, unnest(${wanted}::uuid[]) AS r(id)
           WHERE asked.terms IS NOT NULL
-            AND EXISTS (SELECT 1 FROM public.public_page_word_hits(${organizationId}::uuid,
-              ${siteId}::uuid, r.id, asked.terms[1:${MAX_WORD_SEARCH_TERMS}], 1))`,
+            AND EXISTS (SELECT 1 FROM public.public_picture_word_hits(${organizationId}::uuid,
+              ${siteId}::uuid, r.id, asked.terms[1:${MAX_WORD_SEARCH_TERMS}], NULL, 1))`,
     );
     return new Set(rows.map((r) => r.id).filter((id) => UUID.test(id)));
   });

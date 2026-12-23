@@ -9,7 +9,7 @@
  * and the stored names) and the admin's form all check the same thing.
  */
 import { issue, type Issue } from "./issues.js";
-import { RESERVED_PAGE_SEGMENTS } from "./site-pages.js";
+import { RESERVED_PAGE_SEGMENTS } from "./site-page-parts.js";
 
 /** Lower-case letters and digits, joined by single hyphens. */
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -32,6 +32,12 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "bags",
   // System settings › Collection profiles (T-177, D-481).
   "profiles",
+  // A person's own public profile (T-201).
+  "my-profile",
+  // System settings › Text on pages (S-619) and Printed fonts (S-127d).
+  "offsite",
+  "page-text",
+  "printed-fonts",
   // System settings › Backups (T-130a).
   "backups",
   "claude-connections",
@@ -56,6 +62,7 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "loans",
   // Settings › NAGPRA tools (T-171b3a, D-604).
   "nagpra",
+  "notifications",
   // Newspaper batches import (T-118b2, D-614; added by train-M3-20).
   "newspaper-import",
   // "Lost your code?"'s emailed link (S-422, D-414).
@@ -117,6 +124,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "work-stages",
   // System settings › Sync conflicts (T-162d, D-492).
   "sync-conflicts",
+  // System settings › Sync links (S-495).
+  "sync-links",
 ]);
 
 /** Whether `name` is well formed (shape and length only, not reserved). */

@@ -487,6 +487,8 @@ export const PEOPLE_EVENT_KINDS = Object.freeze([
   // S-290 (D-388): a request to make a system manager asked for or cancelled.
   "system_manager_grant_asked",
   "system_manager_grant_cancelled",
+  // S-444 (D-742): their account at a sign-in provider was untied.
+  "provider_account_untied",
 ] as const);
 
 export type PeopleEventKind = (typeof PEOPLE_EVENT_KINDS)[number];
@@ -644,8 +646,9 @@ export type AuditEntry =
       readonly subject: DefinitionSubject;
       /** The type's key, the term's, site's or location's ID, the mapping's template; null for the levels and settings. */
       readonly key: string | null;
-      readonly action: "created" | "changed";
-      /** Its name or label after the change, where it has one. */
+      /** `deleted` for an installed pack only (S-519). */
+      readonly action: "created" | "changed" | "deleted";
+      /** Its name or label after the change (before it, when deleted), where it has one. */
       readonly name: string | null;
       /** The stored properties that changed (empty when created). */
       readonly changes: readonly string[];
@@ -667,15 +670,16 @@ export type AuditEntry =
   | {
       /**
        * A recording's caption, subtitle, description or chapter track added,
-       * replaced or removed, or removed with its file (S-361, D-363), from
-       * the tracks' own log (0404); scoped like file events.
+       * replaced or removed, or removed with its file (S-361, D-363), or a
+       * change held for approval asked for or decided (S-523), from the
+       * tracks' own log (0404); scoped like file events.
        */
       readonly type: "track";
       readonly at: string;
       readonly actor: string;
       readonly actorName: string | null;
       readonly eventId: string;
-      readonly kind: "added" | "replaced" | "removed" | "removed_with_file";
+      readonly kind: TrackStep;
       readonly recordId: string;
       /** The record's title now; null once it has been deleted. */
       readonly title: string | null;
@@ -701,6 +705,20 @@ export type AuditEntry =
       readonly recordId: string;
       /** The asset's title now; null once it has been deleted. */
       readonly title: string | null;
+    }
+  | {
+      /** The text of every file not read yet asked for (S-619), of a site or of all of them. */
+      readonly type: "page_text_all";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      /** The site's name now; null for every site (`all`), or one that is gone. */
+      readonly site: string | null;
+      readonly all: boolean;
+      readonly files: number;
+      /** Whether files whose reading had stopped were asked for too. */
+      readonly stopped: boolean;
     }
   | {
       /**
@@ -1010,7 +1028,12 @@ export type AuditEntry =
         | "member_added"
         | "member_removed"
         | "steward_made"
-        | "steward_ended";
+        | "steward_ended"
+        // Visitors' sign-in with Google or Microsoft (S-655, 0811's log).
+        | "provider_saved"
+        | "provider_removed"
+        | "provider_on"
+        | "provider_off";
       readonly name: string;
       readonly siteId: string | null;
       /** The record put under it or taken off, with its title now (null once deleted). */
@@ -1062,6 +1085,22 @@ export type AuditEntry =
       readonly credit: string;
       readonly recordId: string;
       readonly title: string | null;
+    }
+  | {
+      /**
+       * A site's public people changed (T-201, D-730; 0824's log): someone
+       * marked, changed, shown, hidden or unmarked, by the name their
+       * profile had then, or the site's groups or order changed.
+       */
+      readonly type: "personnel";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action:
+        "marked" | "changed" | "listed" | "unlisted" | "unmarked" | "groups" | "order";
+      readonly name: string;
+      readonly siteId: string;
     }
   | {
       /**
@@ -1169,6 +1208,22 @@ export const DEFINITION_SUBJECTS = Object.freeze([
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];
 
+/** What the tracks' log says happened (0404), and what was asked and decided of a held change (S-523, 0817). */
+export const TRACK_STEPS = Object.freeze([
+  "added",
+  "replaced",
+  "removed",
+  "removed_with_file",
+  "asked_add",
+  "asked_replace",
+  "asked_remove",
+  "approved",
+  "rejected",
+  "withdrawn",
+  "closed",
+] as const);
+export type TrackStep = (typeof TRACK_STEPS)[number];
+
 /** The steps of a held file change the audit trail shows (S-112). */
 export const FILE_HOLD_STEPS = Object.freeze([
   "asked",
@@ -1227,7 +1282,7 @@ export interface AuditPage {
  * `sl`: a site's languages changed, T-139a4b).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:sl[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:ad[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:(?:w|sl|rc|ad|cp|cr|lb|pn|vg|vp)[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1267,6 +1322,20 @@ const CULTURAL_PROTOCOL_ACTIONS = [
   "member_removed",
   "steward_made",
   "steward_ended",
+  "provider_saved",
+  "provider_removed",
+  "provider_on",
+  "provider_off",
+] as const;
+
+const PERSONNEL_EVENTS = [
+  "marked",
+  "changed",
+  "listed",
+  "unlisted",
+  "unmarked",
+  "groups",
+  "order",
 ] as const;
 
 const COMMUNITY_RECORD_EVENTS = [
@@ -1289,6 +1358,7 @@ interface AuditRow {
   type:
     | "track"
     | "page_text"
+    | "page_text_all"
     | "api_key"
     | "sync_key"
     | "two_step_reset"
@@ -1316,6 +1386,7 @@ interface AuditRow {
     | "cultural_protocol"
     | "record_labels"
     | "community_record"
+    | "personnel"
     | "custom_role";
   at: string;
   position: string;
@@ -1360,10 +1431,7 @@ function auditEntryOf(
         type: "track" as const,
         ...base,
         eventId: r.event_id ?? "",
-        kind:
-          (["added", "replaced", "removed", "removed_with_file"] as const).find(
-            (k) => k === r.kind,
-          ) ?? ("replaced" as const),
+        kind: TRACK_STEPS.find((k) => k === r.kind) ?? ("replaced" as const),
         recordId: r.record_id ?? "",
         title: r.title,
         fileId: text(detail.fileId) ?? "",
@@ -1371,6 +1439,16 @@ function auditEntryOf(
         trackKind: text(detail.trackKind) ?? "",
         language: text(detail.language) ?? "",
         label: text(detail.label) ?? "",
+      });
+    case "page_text_all":
+      return Object.freeze({
+        type: "page_text_all" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        site: r.title,
+        all: r.site_id === null,
+        files: Number(detail.files ?? 0),
+        stopped: detail.stopped === true,
       });
     case "page_text":
       return Object.freeze({
@@ -1455,6 +1533,15 @@ function auditEntryOf(
         recordId: r.record_id ?? "",
         title: r.role,
       });
+    case "personnel":
+      return Object.freeze({
+        type: "personnel" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        action: PERSONNEL_EVENTS.find((e) => e === r.kind) ?? "changed",
+        name: r.title ?? "",
+        siteId: r.site_id ?? "",
+      });
     case "site_rights_choices":
       return Object.freeze({
         type: "site_rights_choices" as const,
@@ -1532,10 +1619,10 @@ function auditEntryOf(
         eventId: r.event_id ?? "",
         subject: (r.kind ?? "term") as DefinitionSubject,
         key: text(detail.key),
-        action: r.action === "created" ? ("created" as const) : ("changed" as const),
+        action: r.action === "created" || r.action === "deleted" ? r.action : ("changed" as const),
         name: r.title,
         changes:
-          r.action === "created"
+          r.action === "created" || r.action === "deleted"
             ? Object.freeze([] as string[])
             : changedProperties(detail.before, detail.after),
       });
@@ -1814,7 +1901,7 @@ export async function readAuditTrail(
              coalesce(d.actor, 'command_line'), NULL, NULL, d.action,
              coalesce(d.after ->> 'name', d.after ->> 'label',
                       d.after #>> '{definition,name}', d.after #>> '{definition,label}',
-                      d.after #>> '{theme,name}'),
+                      d.after #>> '{theme,name}', d.before ->> 'name'),
              NULL, NULL, NULL, NULL, d.id::text, d.subject, NULL, NULL,
              CASE WHEN d.subject IN ('site', 'site_theme') THEN d.subject_key END,
              NULL, NULL, NULL, NULL, NULL,
@@ -2006,6 +2093,23 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR pt.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR pt.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR pt.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Every unread file's text asked for at once (S-619, 0822): a site's
+      -- for those who see its records, all of them for whole-organization viewers.
+      SELECT 'page_text_all', q.occurred_at, 'xa' || lpad(q.id::text, 20, '0'),
+             'user:' || q.requested_by::text, NULL, NULL, NULL, s.name, NULL, NULL, NULL, NULL,
+             q.id::text, NULL, NULL, NULL, q.site_id::text, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('files', q.files, 'stopped', q.stopped)
+      FROM public.file_text_requests q
+      LEFT JOIN public.sites s ON s.organization_id = q.organization_id AND s.id = q.site_id
+      WHERE ${wantRecords && filter.recordId === undefined}::boolean
+        AND q.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR q.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::uuid IS NULL OR q.requested_by = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR q.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR q.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`
@@ -2329,6 +2433,22 @@ export async function readAuditTrail(
       `)}
       UNION ALL
       ${paged(sql`
+      -- Visitors' sign-in with Google or Microsoft (S-655, 0811): as the
+      -- lines below, the provider's name in the group's place.
+      SELECT 'cultural_protocol', e.occurred_at, 'vp' || e.id::text,
+             'user:' || e.actor_id::text,
+             NULL, NULL, NULL, initcap(e.provider), NULL, NULL, NULL, NULL,
+             e.id::text, e.action, NULL, NULL, e.site_id::text, NULL, NULL, NULL, NULL,
+             NULL, NULL, NULL
+      FROM public.visitor_provider_events e
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND e.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
       -- The public's sign-in turned on or off, and visitor groups' members
       -- (T-172c, 0660): as a group's own lines. A steward's change, or a
       -- member's leaving, is a visitor's: no person on the staff, and no
@@ -2415,6 +2535,22 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR v.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR v.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR v.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A site's public people (T-201, D-730; 0824), for whole-organization
+      -- viewers: the profile's name then travels in title.
+      SELECT 'personnel', n.recorded_at, 'pn' || n.id::text, 'user:' || n.actor_id::text,
+             NULL, NULL, NULL, n.name, NULL, NULL, NULL, NULL,
+             n.id::text, n.action, NULL, NULL,
+             n.site_id::text, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL
+      FROM public.personnel_events n
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND n.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR n.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR n.recorded_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR n.recorded_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

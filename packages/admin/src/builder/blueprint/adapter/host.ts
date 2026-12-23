@@ -8,10 +8,12 @@
 import {
   blueprintCssParts,
   drawBlueprint,
+  presetElements,
   type CssSite,
   type DrawSite,
   type PageElement,
   type PictureValue,
+  type PresetNode,
 } from "@oculus/core/blueprint";
 import type { PageLayout } from "@oculus/core/builder";
 import { ApiError, api, problemText } from "../../../api";
@@ -47,6 +49,8 @@ interface Finding {
 
 export interface HostOptions {
   readonly site: EditedSite;
+  /** The site's name, for a copyright line. */
+  readonly siteName?: string;
   readonly pictures: Pictures;
   readonly media: BlueprintHost["media"];
   /** Oculus's own widgets as the server draws them, once known. */
@@ -75,6 +79,11 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
 
   const pictureUrl = (p: PictureValue) => pictures.url(p) || undefined;
   const cssSite: CssSite = { fontStack: stackOf, pictureUrl, asset: assetUrl };
+  /** The site's pages as they are now, and which of them is open. */
+  const hereOf = (id: Target): Pick<DrawSite, "here" | "pages"> => {
+    const here = site.pages.find((p) => p.id === id);
+    return { pages: site.pages, ...(here === undefined ? {} : { here }) };
+  };
   const drawSite = (id: Target): DrawSite => ({
     editor: true,
     link: (link) => writeTarget(link, site.pages),
@@ -83,6 +92,9 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       return src === undefined ? undefined : { src };
     },
     richText: (content) => richHtml(content, site.pages),
+    name: options.siteName ?? "",
+    ...hereOf(id),
+    year: new Date().getFullYear(),
     search: { action: "#", name: "q", value: "" },
     own: (element) =>
       options.own?.html(element, id) ??
@@ -92,6 +104,55 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       search: t("builder.bp.search"),
       link: t("builder.bp.link"),
       addButtons: t("builder.bp.add_buttons"),
+      finished: t("builder.bp.finished"),
+      currentStep: t("builder.bp.current_step"),
+      rated: (rating, most) => t("builder.bp.rated", { rating, most }),
+      onNetwork: (name, network) => t("builder.bp.on_network", { name, network }),
+      email: t("builder.bp.email"),
+      phone: t("builder.bp.phone"),
+      website: t("builder.bp.website"),
+      originalPrice: t("builder.bp.original_price"),
+      salePrice: t("builder.bp.sale_price"),
+      notIncluded: t("builder.bp.not_included"),
+      included: t("builder.bp.included"),
+      leftOut: t("builder.bp.left_out"),
+      comparison: t("builder.bp.comparison"),
+      outOf: (score, most) => t("builder.bp.out_of", { score, most }),
+      time: t("builder.bp.time"),
+      cost: t("builder.bp.cost"),
+      hours: (count) => t("builder.bp.hours", { count }),
+      minutes: (count) => t("builder.bp.minutes", { count }),
+      progress: t("builder.bp.progress"),
+      ofMost: (most) => t("builder.bp.of_most", { most }),
+      valueOf: (value, most, percent) => t("builder.bp.value_of", { value, most, percent }),
+      item: (number) => t("builder.bp.item", { number }),
+      tabs: t("builder.bp.tabs"),
+      table: t("builder.bp.table"),
+      announcement: t("builder.bp.announcement"),
+      moreInformation: t("builder.bp.more_information"),
+      timeline: t("builder.bp.timeline"),
+      choose: t("builder.bp.choose"),
+      readMore: t("builder.bp.read_more"),
+      readLess: t("builder.bp.read_less"),
+      compare: t("builder.bp.compare"),
+      beforeShown: (percent) => t("builder.bp.before_shown", { percent }),
+      previous: t("builder.bp.previous"),
+      next: t("builder.bp.next"),
+      slides: t("builder.bp.slides"),
+      contents: t("builder.bp.contents"),
+      slideOf: (number, total) => t("builder.bp.slide_of", { number, total }),
+      shareOn: (network) => t("builder.bp.share_on", { network }),
+      picture: t("builder.bp.picture"),
+      home: t("builder.bp.home"),
+      breadcrumbs: t("builder.bp.breadcrumbs"),
+      siteName: t("builder.bp.site_name"),
+      thisPage: t("builder.bp.this_page"),
+      noPages: t("builder.bp.no_pages"),
+      noFigures: t("builder.bp.no_figures"),
+      chart: (what) => t("builder.bp.chart", { what }),
+      figures: t("builder.bp.figures"),
+      other: t("builder.bp.other"),
+      backToTop: t("builder.bp.back_to_top"),
       widget: (name) => name,
     },
   });
@@ -237,6 +298,35 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       .templates;
   }
 
+  /** The presets of the packs this site offers (S-520), each ready to insert, under its pack's name. */
+  async function presets(): Promise<readonly object[]> {
+    const { packs } = await api<{ packs: readonly OfferedPack[] }>(`${base}/packs`);
+    const offered: object[] = [];
+    for (const pack of packs) {
+      for (const preset of pack.presets) {
+        const made = presetElements(preset);
+        // One that needs a widget this builder doesn't have isn't offered.
+        if (made === undefined) continue;
+        const note = [
+          ...(preset.description === undefined ? [] : [preset.description]),
+          ...(made.pictures > 0 ? [t("builder.bp.preset_pictures", { count: made.pictures })] : []),
+          ...(made.records > 0 ? [t("builder.bp.preset_records", { count: made.records })] : []),
+          ...(made.videos > 0 ? [t("builder.bp.preset_videos", { count: made.videos })] : []),
+          ...(made.links > 0 ? [t("builder.bp.preset_links", { count: made.links })] : []),
+        ];
+        offered.push({
+          id: `${pack.key}/${preset.key}`,
+          title: preset.name,
+          category: pack.name,
+          keywords: preset.description ?? "",
+          note: note.join(" "),
+          elements: await shown(made),
+        });
+      }
+    }
+    return offered;
+  }
+
   async function answer({ path, method = "GET", data }: BlueprintRequest): Promise<unknown> {
     const url = new URL(path, "https://editor.invalid");
     const route = `${method} ${url.pathname}`;
@@ -278,8 +368,9 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
             blueprint: { v: 1, elements: pageElementsOf(list(body.elements), values) },
           },
         });
-      // Oculus ships no ready-made sections or pages of Blueprint's.
       case "GET /bpb/v1/library/blocks":
+        return presets();
+      // Oculus ships no ready-made pages of Blueprint's.
       case "GET /bpb/v1/library/pages":
         return [];
       case "GET /wp/v2/search":
@@ -385,6 +476,16 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
 }
 
 type Confirm = readonly { readonly code: string; readonly key: string }[];
+
+interface OfferedPack {
+  readonly key: string;
+  readonly name: string;
+  readonly presets: readonly (PresetNode & {
+    readonly key: string;
+    readonly name: string;
+    readonly description?: string;
+  })[];
+}
 
 interface SavedTemplate {
   readonly id: string;

@@ -9,13 +9,13 @@ import {
   newOrganizationId,
   newRecordId,
   newSiteId,
-  validateSitePages,
   type Issue,
   type OrganizationId,
   type SiteId,
   type UserId,
   type Validated,
 } from "@oculus/core";
+import { validateSitePages } from "@oculus/core/site-checks";
 import {
   grantPublicReaderRole,
   grantWriterRole,

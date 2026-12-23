@@ -8,6 +8,10 @@
  * there: the hash runs on the event loop visitors share). Loaded only then
  * (S-188's start-up budget).
  *
+ * **What is due** comes from a kept queue (S-537, D-780): each content's next
+ * check is saved when one ends, and the pass first takes in files attached
+ * and removed since, so a batch is an index scan at any size.
+ *
  * **Keeping to its time.** Every query runs with a statement time limit of
  * what is left; a due query cut off that way goes on the Problems list
  * ("queue too slow"). Every call on the store (a look-up, each chunk read)
@@ -168,6 +172,7 @@ export async function checkFixity(options: FixityPassOptions): Promise<FixityPas
   const failures = new Map<string, number>();
   let outOfTime: boolean;
   let slowQueue = false;
+  let swept = false;
   // A content handed out again in the same pass (one that changed while it
   // was read) waits for the next pass.
   const seen = new Set<string>();
@@ -182,7 +187,10 @@ export async function checkFixity(options: FixityPassOptions): Promise<FixityPas
         ...asOf,
         timeoutMs: left(clock),
         second: options.second !== undefined,
+        // Files attached and removed since are taken in with the first batch (S-537).
+        ...(swept ? { sweepMs: 0 } : {}),
       });
+      swept = true;
       const fresh = batch.filter((c) => !seen.has(key(c)));
       if (fresh.length === 0) {
         outOfTime = batch.length >= limit;
@@ -425,8 +433,13 @@ async function checkOne(
   const { location } = content;
   const store = location === "second" ? options.second : options.store;
   if (store === undefined) return "gone";
-  const { contentStillStored, dropFixityProgress, saveFixityCheck, saveFixityProgress } =
-    await import("@oculus/db/on-demand");
+  const {
+    contentStillStored,
+    dropFixityDue,
+    dropFixityProgress,
+    saveFixityCheck,
+    saveFixityProgress,
+  } = await import("@oculus/db/on-demand");
   const org = content.organizationId as never;
   const fail = async (
     outcome: Failure,
@@ -437,6 +450,7 @@ async function checkOne(
     // A purge may have taken the content since it was handed out.
     if (!(await contentStillStored(db, org, content.sha256))) {
       await dropFixityProgress(db, org, content.sha256, location);
+      await dropFixityDue(db, org, content.sha256);
       return "gone";
     }
     await saveFixityCheck(db, org, content.sha256, outcome, found, location);

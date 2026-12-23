@@ -33,7 +33,9 @@ import {
 } from "@oculus/core";
 import { readRecordPlace, sql, storedFileById, type Queryable, type RecordPlace } from "@oculus/db";
 import {
+  listStoppedFileTexts,
   readFileText,
+  readFileTextBacklog,
   readFileTextReading,
   readFileTexts,
   readRecordFileTextStates,
@@ -41,8 +43,11 @@ import {
   saveFileText,
   saveSiteOcrLanguages,
   wantFileText,
+  wantUnreadFileTexts,
+  type FileTextBacklog,
   type FileTextReading,
   type RecordFileTextState,
+  type StoppedFileText,
   type StoredPageText,
   type StoredPageTextSummary,
 } from "@oculus/db/on-demand";
@@ -60,6 +65,11 @@ export type PageTextSummary = StoredPageTextSummary;
 export type PageTextReading = FileTextReading;
 export type PageText = StoredPageText;
 export type FileTextState = RecordFileTextState;
+
+export interface TextBacklog extends FileTextBacklog {
+  /** The first of the stopped files. */
+  readonly stoppedFiles: readonly StoppedFileText[];
+}
 
 /** The most files one "Read the text of every file here" asks to be read (S-624, D-625). */
 export const READ_ALL_LIMIT = 50;
@@ -153,6 +163,22 @@ export interface FileTextOperations {
     context: unknown,
     recordId: unknown,
   ): Promise<ServiceResult<{ readonly queued: number; readonly left: number }>>;
+  /**
+   * How the text of every file stands (S-619): read, waiting, not read yet,
+   * stopped and why. All sites, or `siteId`'s; system managers only.
+   */
+  textBacklog(context: unknown, siteId: unknown): Promise<ServiceResult<TextBacklog>>;
+  /**
+   * "Read the text of every file not read yet" (S-619, D-721): notes them
+   * for the background job, oldest first and after every other note, in
+   * each site's languages. `{ siteId?, stopped? }`: `stopped` also asks
+   * again for the files whose reading stopped. At most `MAX_TEXT_BACKLOG` a
+   * press. System managers only; logged.
+   */
+  readEveryText(
+    context: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<TextBacklog & { readonly queued: number }>>;
   /** A site's OCR languages ("eng" when it has set none), for people who may see the site. */
   siteOcrLanguages(context: unknown, siteId: unknown): Promise<ServiceResult<string>>;
   /** Sets a site's OCR languages (`site.settings` there). */
@@ -276,6 +302,38 @@ function importedWords(
 }
 
 export function fileTextOperations(run: Runner): FileTextOperations {
+  /** A system manager, and the one site asked about (null: every site). */
+  async function everywhere(
+    tx: Queryable,
+    who: { readonly organizationId: OrganizationId; readonly actor: string },
+    siteId: unknown,
+  ): Promise<
+    ServiceRefusal | { readonly ok: true; readonly siteId: string | null; readonly userId: string }
+  > {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    if (!access.value.systemManager) return NOT_PERMITTED();
+    if (siteId === undefined || siteId === null) {
+      return { ok: true, siteId: null, userId: access.userId };
+    }
+    if (typeof siteId !== "string" || !isSiteId(siteId)) return UNKNOWN_SITE();
+    const known = await readSiteOcrLanguages(tx, who.organizationId, siteId);
+    return known === undefined ? UNKNOWN_SITE() : { ok: true, siteId, userId: access.userId };
+  }
+
+  async function backlog(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    siteId: string | null,
+  ): Promise<TextBacklog> {
+    const counts = await readFileTextBacklog(tx, organizationId, siteId);
+    const any = Object.keys(counts.stopped).length > 0;
+    return Object.freeze({
+      ...counts,
+      stoppedFiles: any ? await listStoppedFileTexts(tx, organizationId, siteId) : [],
+    });
+  }
+
   /**
    * The record and file as the person may `want` them: the refusal, or
    * what the write needs (an unseen record, a missing one and a missing
@@ -676,6 +734,34 @@ export function fileTextOperations(run: Runner): FileTextOperations {
           ok: true,
           value: Object.freeze({ queued: now.length, left: unread.length - now.length }),
         };
+      });
+    },
+
+    textBacklog(context, siteId) {
+      return run("textBacklog", context, async (tx, who) => {
+        const where = await everywhere(tx, who, siteId);
+        if (!where.ok) return where;
+        return { ok: true, value: await backlog(tx, who.organizationId, where.siteId) };
+      });
+    },
+
+    readEveryText(context, input) {
+      return run("readEveryText", context, async (tx, who) => {
+        if (!hasOnly(input, ["siteId", "stopped"])) {
+          return refusal([], "invalid_request", "Reading every text is { siteId?, stopped? }.");
+        }
+        const stopped = own(input, "stopped") ?? false;
+        if (typeof stopped !== "boolean") {
+          return refusal(["stopped"], "invalid_request", "stopped is true or false.");
+        }
+        const where = await everywhere(tx, who, own(input, "siteId"));
+        if (!where.ok) return where;
+        const queued = await wantUnreadFileTexts(tx, who.organizationId, where.siteId, {
+          stopped,
+          userId: where.userId,
+        });
+        const now = await backlog(tx, who.organizationId, where.siteId);
+        return { ok: true, value: Object.freeze({ ...now, queued }) };
       });
     },
 

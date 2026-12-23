@@ -352,3 +352,34 @@ export async function markInstallSeen(
   });
   await rename(`${file}.next`, file);
 }
+
+/**
+ * The last finished install (from the Updates tab, or "Update now"), until
+ * the person closes its notice (S-330), or null.
+ */
+export async function installNotice(statusFile: string, userId: string) {
+  const { readDbUpdateProgress } = await import("./update-owner-handoff.js");
+  const p = await readDbUpdateProgress(statusFile);
+  if (p === null || (p.state !== "updated" && p.state !== "failed")) return null;
+  if (Date.now() - Date.parse(p.at) > INSTALL_NOTICE_MS) return null;
+  if ((await readInstallSeen(statusFile))[userId] === p.at) return null;
+  const versions = await readUpdateVersions(statusFile);
+  const version =
+    versions === null
+      ? null
+      : versions.running.commit === p.commit
+        ? versions.running.version
+        : versions.latest.commit === p.commit
+          ? versions.latest.version
+          : null;
+  return {
+    state: p.state,
+    kind: p.kind,
+    commit: p.commit,
+    at: p.at,
+    startedAt: p.startedAt,
+    step: p.step,
+    backup: p.backup,
+    version,
+  };
+}

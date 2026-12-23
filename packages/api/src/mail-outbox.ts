@@ -182,7 +182,9 @@ export function laneOf(kind: MailKind): MailLane {
     ? "notice"
     : kind === "membership_reminder" ||
         kind === "policy_reminder" ||
+        kind === "care_reminder" ||
         kind === "loan_reminder" ||
+        kind === "date_reminder" ||
         kind === "setup_test"
       ? "bulk"
       : kind === "visitor_code"

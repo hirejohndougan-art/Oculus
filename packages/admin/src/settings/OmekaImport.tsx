@@ -1,6 +1,6 @@
 /**
  * Import from Omeka S (T-099c, D-526, D-528; system managers): read the
- * Omeka site into a snapshot, check the mapping, a dry run, then the import,
+ * Omeka site into a snapshot, or upload an offline export of one (S-525), check the mapping, a dry run, then the import,
  * with progress, a stop, and the last import's report to download. The
  * server decides everything (`/api/omeka-import…`); this screen shows its
  * answers and polls the status while a read or an import runs. The API key
@@ -13,11 +13,12 @@ import { Button, Field, Note } from "../components/ui";
 import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
+import { OmekaUpload, uploadProblem } from "./OmekaUpload";
 
 export const OMEKA_IMPORT_KEY = ["omeka-import"] as const;
 
 export interface OmekaJob {
-  readonly kind: "read" | "import";
+  readonly kind: "read" | "upload" | "import";
   readonly state: "running" | "done" | "stopped" | "failed";
   readonly stopping: boolean;
   readonly done: number;
@@ -27,6 +28,7 @@ export interface OmekaJob {
 
 export interface OmekaStatus {
   readonly configured: boolean;
+  readonly folderProblem?: "in_files";
   readonly snapshot: {
     readonly source: string;
     readonly finishedAt: string | null;
@@ -75,19 +77,25 @@ function targetText(target: Target): string {
 
 function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void }) {
   const { job } = props;
-  const what = job.kind === "read" ? t("omeka_import.job.read") : t("omeka_import.job.import");
+  const what =
+    job.kind === "read"
+      ? t("omeka_import.job.read")
+      : job.kind === "upload"
+        ? t("omeka_import.job.upload")
+        : t("omeka_import.job.import");
+  const counted = job.kind !== "read" && job.total > 0;
   if (job.state === "running") {
     return (
       <div role="status">
         <p>
           {what}:{" "}
-          {job.kind === "import" && job.total > 0
+          {counted
             ? t("omeka_import.job.progress", { done: job.done, total: job.total })
-            : t("omeka_import.job.steps", { done: job.done })}
+            : job.kind === "upload"
+              ? t("omeka_import.job.receiving")
+              : t("omeka_import.job.steps", { done: job.done })}
         </p>
-        {job.kind === "import" && job.total > 0 ? (
-          <progress value={job.done} max={job.total} />
-        ) : null}
+        {counted ? <progress value={job.done} max={job.total} aria-label={what} /> : null}
         <div className={styles.actions}>
           <Button variant="secondary" isDisabled={job.stopping} onPress={props.onStop}>
             {job.stopping ? t("omeka_import.job.stopping") : t("omeka_import.job.stop")}
@@ -99,9 +107,13 @@ function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void })
   const outcome =
     job.state === "done"
       ? t("omeka_import.job.done")
-      : job.state === "stopped"
-        ? t("omeka_import.job.stopped")
-        : t("omeka_import.job.failed", { code: job.code ?? "error" });
+      : job.kind === "upload"
+        ? job.state === "stopped"
+          ? t("omeka_import.upload.stopped")
+          : (uploadProblem(job.code ?? "") ?? t("omeka_import.upload.not_whole"))
+        : job.state === "stopped"
+          ? t(job.code === "lock_lost" ? "import.lock_lost" : "omeka_import.job.stopped")
+          : t("omeka_import.job.failed", { code: job.code ?? "error" });
   return (
     <Note tone={job.state === "done" ? "green" : "amber"}>
       {what}: {outcome}
@@ -172,7 +184,11 @@ export function OmekaImport() {
     return (
       <>
         {title}
-        <Note tone="blue">{t("omeka_import.not_configured")}</Note>
+        {s.folderProblem === undefined ? (
+          <Note tone="blue">{t("omeka_import.not_configured")}</Note>
+        ) : (
+          <Note tone="amber">{t("omeka_import.folder_in_files")}</Note>
+        )}
       </>
     );
   }
@@ -191,7 +207,9 @@ export function OmekaImport() {
           setProblem(
             error instanceof ApiError && error.code === "site_required"
               ? t("omeka_import.run.site_required")
-              : problemText(error),
+              : error instanceof ApiError && error.code === "running_elsewhere"
+                ? t("import.running_elsewhere")
+                : problemText(error),
           );
         } finally {
           await queries.invalidateQueries({ queryKey: OMEKA_IMPORT_KEY });
@@ -351,6 +369,16 @@ export function OmekaImport() {
                 : t("omeka_import.read.again")}
           </Button>
         </div>
+        <OmekaUpload
+          hasSnapshot={snap !== null}
+          isDisabled={busy || running}
+          run={(work) =>
+            act(async () => {
+              await work();
+              setDry(undefined);
+            })
+          }
+        />
       </section>
 
       {ready ? (

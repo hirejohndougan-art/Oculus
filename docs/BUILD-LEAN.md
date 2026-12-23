@@ -12,7 +12,7 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L4 | Public item pages and statistics | S-625, S-618, S-440c, S-626, S-523 | 0710 to 0719 | D-700 to D-709 | S-697 to S-706 | 3:20 AM |
 | L5 | Rights, copies and signatures | S-629, S-630, S-631, S-614, S-484 | 0720 to 0729 | D-710 to D-719 | S-707 to S-716 | 4:20 AM |
 | L6 | Imports, page text and bags | S-554, S-619, S-602, S-539, S-501 | 0730 to 0739 | D-720 to D-729 | S-717 to S-726 | 5:20 AM |
-| L7 | Profiles, packs and widgets | T-201, S-519, S-520, S-521, T-200 | 0740 to 0749 | D-730 to D-739 | S-727 to S-736 | 6:20 AM |
+| L7 | Profiles and packs (T-200 taken off, 2026-12-23 03:26 CT) | T-201, S-519, S-520, S-521 | 0740 to 0749 | D-730 to D-739 | S-727 to S-736 | 6:20 AM |
 | L8 | Single sign-on and key changes | S-442, S-443, S-444, S-445, S-496 | 0750 to 0759 | D-740 to D-749 | S-737 to S-746 | 7:20 AM |
 | L9 | Sync, warnings and Archivematica | S-495, S-497, T-127, S-599, S-540 | 0760 to 0769 | D-750 to D-759 | S-747 to S-756 | 8:20 AM |
 | L10 | Speed | S-550, S-551, S-552, S-553, S-421b | 0770 to 0779 | D-760 to D-769 | S-757 to S-766 | 9:20 AM |
@@ -24,6 +24,8 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L16 | Notification bell (added 2026-12-23 00:37 CT; John: "add that to the build now"; one task in four parts) | T-202a, T-202b, T-202c, T-202d | 0830 to 0839 | D-820 to D-829 | S-817 to S-826 | 2:50 AM |
 | L17 | Loans: the remaining screens (added 2026-12-23 00:39 CT) | T-076b4, T-076b2b, T-076b3, S-129 | 0840 to 0849 | D-830 to D-839 | S-827 to S-836 | 6:50 AM |
 | L18 | Finding aids, Omeka file and printing (added 2026-12-23 00:39 CT) | S-127d, S-121, S-122, S-525 | 0850 to 0859 | D-840 to D-849 | S-837 to S-846 | 4:50 AM |
+| L19 | Follow-ups: forms, sign-in secrets, reading room, notifications, printing (added 2026-12-23 13:18 CT; John: "Schedule these all to build by dividing them into chats. Remember to build and hold") | S-677, S-797, S-747, S-817, S-837 | 0860 to 0869 | D-850 to D-859 | S-847 to S-856 | 1:50 PM |
+| L20 | Follow-ups: PDFs, deleted records, packs, the one-file server (added 2026-12-23 13:18 CT, as L19) | S-667, S-717, S-727, S-757 | 0870 to 0879 | D-860 to D-869 | S-857 to S-866 | 2:20 PM |
 
 Notes for each chat:
 
@@ -33,7 +35,7 @@ Notes for each chat:
 - **L4:** S-440c: skip its check of the live sitemaps; that comes after a deploy.
 - **L5:** S-614 builds on `autopilot/S-616` and S-630. S-484: keep the HTTPS-only rule; if there is no HTTPS address, mark it (needs John).
 - **L6:** S-554 builds on `autopilot/T-116-rest`; made-up fixtures only, never real donor data. S-501 here is "Store the record's kind on `oai_datestamps`" (the finished S-501 is another task): branch `autopilot/S-501-kind`. John asked for it now, so its "only if needed" is met.
-- **L7:** S-521: test keys only; the real signing key is John's. T-200 last: attach hirejohndougan-art/blueprint (read), build its groups in the order listed, push after each group; what is left when you stop stays listed on its line.
+- **L7:** S-521: test keys only; the real signing key is John's. **T-200 and T-167c are not yours or the check run's:** John gave everything that needs the Blueprint repository to his Blueprint chat (2026-12-23 03:26 CT); branch `autopilot/T-200`. Skip both, whatever your own instructions list.
 - **L8:** S-496 builds on S-445 (both change `reseal-secrets`).
 - **L9:** S-540: build the transfer folder and resend warning; the check against a real Archivematica needs a test install, so leave that part (needs John).
 - **L10:** S-553 builds on S-552. Never raise a budget. S-421b: measure on a local stand-in for the shared host and say so.
@@ -45,6 +47,8 @@ Notes for each chat:
 - **L16:** all four parts on one branch, `autopilot/T-202`, one held line per part. Build from main; other chats' held features (care schedules, storage alerts) join the registry after the merge: list them as one follow-up. Keep changes to `Frame.tsx` small.
 - **L17:** T-076b4 may overlap `autopilot/S-632` (L1), and T-076b2b and T-076b3 may overlap `autopilot/S-472` and `autopilot/S-474` (L3): look there first, and build on them where they share code. S-129 last, over all the loan screens.
 - **L18:** S-127d was built once (commit 2251ef3a) and then reverted on main: bring it back from that commit, fit it to today's main and test it. Fonts stay an optional download, never in the repository. S-122: all or nothing stays; measure before raising the cap. S-525: made-up snapshots only.
+- **L19:** S-797 builds on S-655 and S-445 (both on main). S-747: fix the lock so the plain writer role can forget old names; prove it with the writer role in the test, not the owner. S-837: fonts stay an optional download, never in the repo.
+- **L20:** S-727 builds on `autopilot/T-200` (T-200e is held there) and S-520. S-757: measure on a local stand-in for the shared host and say so; never raise a budget. S-717 and S-757 are marked BUILD LATER / OPTIONAL on their lines; John asked for them now.
 
 Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
 
@@ -114,7 +118,7 @@ Order:
 2. S-570 (page editor at phone width), then the rest, small and unblocking first.
 ## Building
 
-1. Branch `autopilot/<task>` from main. Write the code and its tests (a bug fix gets a test that fails without the fix).
+1. Branch `autopilot/<task>` from main. Write the code and its tests (a bug fix gets a test that fails without the fix). A new admin screen goes in with `lazyScreen()`, never an ordinary import in `App.tsx` (S-552; `routes.test.ts` checks).
 2. Check the parts you touched: `npm run -s typecheck`, `npx eslint <changed files>`, `npx prettier --check <changed files>`, `node scripts/i18n-literals.mjs` when you added words, and `npx vitest run <the test files for what you changed>`. Run `npm run -s build && npm run -s budgets` when you changed start-up code or the admin bundle.
 3. Merge to main with `--ff-only` (rebase first if main moved), push.
 4. Mark the line done in one short sentence: `- [x] <ID> MERGED, NOT REVIEWED (<run name>, <date>): <what it does, in under 30 words>.` Delete the line's old history text; git keeps it.

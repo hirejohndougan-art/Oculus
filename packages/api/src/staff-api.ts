@@ -95,6 +95,12 @@
  * contents waiting, and the contents at risk or not identified by name) and
  * ask for every content to be identified again with `POST
  * /api/system/preservation/formats/identify-again` (`{ asked }`); the
+ * format-risk registry (S-590, D-770) is `GET` and `POST
+ * /api/system/preservation/formats/registry` (`{ key, risk, reason }`, `risk`
+ * null to go back to Oculus's own class), which copies are made from a format
+ * (S-592, D-772) `POST /api/system/preservation/formats/rules` (`{ key, master,
+ * access }`, both null for Oculus's own rule), and every file at risk, a page at a
+ * time, `GET /api/system/preservation/formats/files`; the
  * Fixity report (T-144b2, D-544), `GET /api/system/preservation/fixity`
  * (counts of contents checked within the cycle, never checked, overdue and
  * failing, and the failing contents by name). A file's preservation history
@@ -104,7 +110,10 @@
  * for whoever may list the asset's files; its preservation copy (T-144b4,
  * D-546), a baseline TIFF, downloaded with `GET
  * /api/records/:id/files/:fileId/preservation-copy` (`404
- * no_preservation_copy` when it has none), under the same virus-scan rule.
+ * no_preservation_copy` when it has none), under the same virus-scan rule, and
+ * its access copy (S-592) at `…/access-copy` by the same rules;
+ * and its technical metadata (S-591, D-771), `GET
+ * /api/records/:id/files/:fileId/technical` (`{ technical }`, null until read).
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -185,7 +194,8 @@
  * `202` with `{ jobId }` once who may import, the session and the input are
  * checked; `GET /api/ead-imports/jobs/:jobId` reads its stage, its units made
  * and in all, and its end (the import's answer, or why nothing was made),
- * and `POST /api/ead-imports/jobs/:jobId/cancel` asks it to stop. Only the
+ * and `POST /api/ead-imports/jobs/:jobId/cancel` asks it to stop; `GET
+ * /api/ead-imports/jobs` lists the person's own (S-121). Only the
  * person who started a job reads or stops it (anyone else: `404 not_found`);
  * a second job for the organization is `409 import_running`, too many in
  * the process `429 busy`.
@@ -229,6 +239,7 @@ import {
   MAX_MARC_UPLOAD_BYTES,
   STANDARD_PRESETS,
   agentToEacCpf,
+  functionToEacCpf,
   writeEacCpf,
 } from "@oculus/core";
 import {
@@ -248,6 +259,7 @@ import {
   moveOmekaDetails,
   addStarterLinks,
   reportPdf,
+  setPrintedFontsFilesDir,
   type ContentSlice,
   type FileStore,
   type RecordService,
@@ -291,6 +303,7 @@ import {
   researcherApiRoutes,
   storageApiRoutes,
 } from "./loans-api.js";
+import type { HoldImport } from "./import-lock.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { directoryApiRoutes, themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import type { DirectoryReader } from "./directory.js";
@@ -302,7 +315,9 @@ import type {
   CommunityInvitationMailInput,
   DeedFormLinkMailInput,
   MembershipReminderMailInput,
+  CareReminderMailInput,
   LoanReminderMailInput,
+  DateReminderMailInput,
   PolicyReminderMailInput,
 } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
@@ -382,6 +397,22 @@ export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/spreadsheet-imports/updates/:id/undo" },
 ] as const);
 
+/** The PastPerfect import (S-554), its modules loaded on first use. */
+export const PASTPERFECT_IMPORT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/pastperfect-imports" },
+  {
+    method: "POST",
+    path: "/api/pastperfect-imports/plan",
+    upload: { maxBytes: (32 * 1024 + 256) * 1024 },
+  },
+  {
+    method: "POST",
+    path: "/api/pastperfect-imports/:id/run",
+    upload: { maxBytes: (32 * 1024 + 256) * 1024 },
+  },
+  { method: "POST", path: "/api/pastperfect-imports/:id/undo" },
+] as const);
+
 /** MARC import of books (T-149c), its module loaded on first use. */
 export const BOOK_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/book-imports/plan", upload: { maxBytes: 4 * 2 ** 20 } },
@@ -392,6 +423,7 @@ export const BOOK_IMPORT_ROUTES = Object.freeze([
 export const OMEKA_IMPORT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/omeka-import" },
   { method: "POST", path: "/api/omeka-import/read" },
+  { method: "POST", path: "/api/omeka-import/upload", upload: { maxBytes: 16 * 2 ** 30 } },
   { method: "GET", path: "/api/omeka-import/mapping" },
   { method: "PUT", path: "/api/omeka-import/mapping" },
   { method: "POST", path: "/api/omeka-import/dry-run" },
@@ -467,6 +499,126 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
+/** Damage and loss's routes (S-628, D-673), their module loaded on first use. */
+export const INCIDENT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/incidents" },
+  { method: "POST", path: "/api/incidents" },
+  { method: "GET", path: "/api/incidents/:id" },
+  { method: "PUT", path: "/api/incidents/:id" },
+  { method: "POST", path: "/api/incidents/:id/reports" },
+  { method: "GET", path: "/api/incidents/:id/report.pdf" },
+  { method: "GET", path: "/api/incidents/:id/objects/:recordId/description" },
+  { method: "POST", path: "/api/incidents/:id/objects/:recordId/description.pdf" },
+] as const);
+
+/** Rights records' routes (S-629, D-710), their module loaded on first use. */
+export const RIGHTS_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/rights-records" },
+  { method: "POST", path: "/api/rights-records" },
+  { method: "GET", path: "/api/rights-records/:id" },
+  { method: "PUT", path: "/api/rights-records/:id" },
+  { method: "POST", path: "/api/rights-reminders" },
+] as const);
+
+/** Reproductions' routes (S-630, D-711), their module loaded on first use. */
+export const REPRODUCTION_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/reproduction-requests" },
+  { method: "POST", path: "/api/reproduction-requests" },
+  { method: "GET", path: "/api/reproduction-requests/:id" },
+  { method: "PUT", path: "/api/reproduction-requests/:id" },
+  { method: "GET", path: "/api/records/:id/reproduction" },
+  { method: "PUT", path: "/api/records/:id/reproduction" },
+] as const);
+
+/** Entry terms, signatures and returns due (S-631, D-712), their module loaded on first use. */
+export const MOVEMENT_SIGNATURE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/entry-terms" },
+  { method: "PUT", path: "/api/entry-terms" },
+  { method: "GET", path: "/api/intakes/:id/signatures" },
+  { method: "POST", path: "/api/intakes/:id/signatures" },
+  { method: "GET", path: "/api/exits/:id/signatures" },
+  { method: "POST", path: "/api/exits/:id/signatures" },
+  { method: "GET", path: "/api/returns-due" },
+  { method: "POST", path: "/api/return-reminders" },
+] as const);
+
+/** The people a site names in public (T-201, D-730), their module loaded on first use. */
+export const PERSONNEL_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sites/:id/personnel" },
+  { method: "POST", path: "/api/sites/:id/personnel" },
+  { method: "PUT", path: "/api/sites/:id/personnel/:profileId" },
+  { method: "DELETE", path: "/api/sites/:id/personnel/:profileId" },
+  { method: "PUT", path: "/api/sites/:id/personnel-types" },
+  { method: "PUT", path: "/api/sites/:id/personnel-order" },
+  { method: "GET", path: "/api/me/profiles" },
+  { method: "PUT", path: "/api/me/profiles/:siteId" },
+] as const);
+
+/** Emergency planning's routes (S-627, D-672), their module loaded on first use. */
+export const EMERGENCY_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sites/:id/emergency-plan" },
+  { method: "PUT", path: "/api/sites/:id/emergency-plan" },
+  { method: "GET", path: "/api/sites/:id/emergency-plan.pdf" },
+  { method: "GET", path: "/api/salvage-priority" },
+  { method: "PUT", path: "/api/salvage-priority" },
+] as const);
+
+/** Recurring care's routes (S-555, D-670), their module loaded on first use. */
+export const CARE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/care-tasks" },
+  { method: "POST", path: "/api/care-tasks" },
+  { method: "GET", path: "/api/care-tasks/:id" },
+  { method: "PUT", path: "/api/care-tasks/:id" },
+  { method: "POST", path: "/api/care-tasks/:id/done" },
+  { method: "GET", path: "/api/care-staff" },
+  { method: "GET", path: "/api/planned-checks" },
+  { method: "GET", path: "/api/records/:id/care-needs" },
+  { method: "PUT", path: "/api/records/:id/care-needs" },
+  { method: "POST", path: "/api/care-reminders" },
+] as const);
+
+/** Documentation plans, reviews and audits' routes (S-633, D-680), their module loaded on first use. */
+export const DOCUMENTATION_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/documentation-plans" },
+  { method: "POST", path: "/api/documentation-plans" },
+  { method: "PUT", path: "/api/documentation-plans/:id" },
+  { method: "POST", path: "/api/documentation-plans/:id/projects" },
+  { method: "PUT", path: "/api/documentation-projects/:id" },
+  { method: "GET", path: "/api/documentation-staff" },
+  { method: "GET", path: "/api/collection-reviews" },
+  { method: "POST", path: "/api/collection-reviews" },
+  { method: "GET", path: "/api/collection-reviews/:id" },
+  { method: "PUT", path: "/api/collection-reviews/:id" },
+  { method: "POST", path: "/api/collection-reviews/:id/results" },
+  { method: "GET", path: "/api/collection-audits" },
+  { method: "POST", path: "/api/collection-audits" },
+  { method: "GET", path: "/api/collection-audits/:id" },
+  { method: "POST", path: "/api/collection-audits/:id/records/:recordId/check" },
+  { method: "POST", path: "/api/collection-audits/:id/records/:recordId/fix" },
+  { method: "POST", path: "/api/collection-audits/:id/finish" },
+] as const);
+
+/** Printing records' route (S-557), its module loaded on first use. */
+export const RECORD_SHEET_ROUTES = Object.freeze([
+  { method: "POST", path: "/api/record-sheets" },
+] as const);
+
+/** Reports shared outside Oculus (T-176b2, D-681): staff's routes and the links', their module loaded on first use. */
+export const REPORT_SHARE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/report-shares" },
+  { method: "POST", path: "/api/report-shares" },
+  { method: "POST", path: "/api/report-shares/:id/revoke" },
+  { method: "GET", path: "/api/report-replies" },
+  { method: "GET", path: "/api/report-replies/:id/photos/:n" },
+  { method: "POST", path: "/api/report-replies/:id/accept" },
+  { method: "POST", path: "/api/report-replies/:id/dismiss" },
+  { method: "GET", path: "/shared-report/style.css" },
+  { method: "GET", path: "/shared-report/:token" },
+  { method: "GET", path: "/shared-report/:token/report.pdf" },
+  { method: "GET", path: "/shared-report/:token/photos/:n" },
+  { method: "GET", path: "/shared-report/:token/reply" },
+] as const);
+
 /** Uses of the collection's routes (S-616, D-649), their module loaded on first use. */
 export const COLLECTION_USE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/collection-uses" },
@@ -493,6 +645,11 @@ export const PROTOCOL_ROUTES = Object.freeze([
   // The public's sign-in and the groups' members (T-172c, D-658).
   { method: "GET", path: "/api/sites/:id/visitor-sign-in" },
   { method: "PUT", path: "/api/sites/:id/visitor-sign-in" },
+  // With a Google or Microsoft account (S-655, D-801).
+  { method: "GET", path: "/api/sites/:id/visitor-providers" },
+  { method: "PUT", path: "/api/sites/:id/visitor-providers/:provider" },
+  { method: "PUT", path: "/api/system/visitor-providers/:provider" },
+  { method: "DELETE", path: "/api/system/visitor-providers/:provider" },
   { method: "GET", path: "/api/sites/:id/visitor-groups/:groupId/members" },
   { method: "POST", path: "/api/sites/:id/visitor-groups/:groupId/members" },
   { method: "PUT", path: "/api/sites/:id/visitor-groups/:groupId/members/:visitorId" },
@@ -607,6 +764,14 @@ export const LOAN_PAPER_ROUTES = Object.freeze([
 export const SPECTRUM_CHECK_ROUTES = Object.freeze([
   { method: "GET", path: "/api/care-due" },
   { method: "GET", path: "/api/bookings" },
+] as const);
+
+/** Staff notifications' routes (T-202a), their module loaded on first use. */
+export const NOTIFICATION_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/notifications" },
+  { method: "GET", path: "/api/notifications/count" },
+  { method: "POST", path: "/api/notifications/changes" },
+  { method: "PUT", path: "/api/notifications/choices" },
 ] as const);
 
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
@@ -749,6 +914,15 @@ export const PORTAL_ROUTES = Object.freeze([
   { method: "POST", path: "/api/system/portal/sites/:id" },
 ] as const);
 
+/** The most of a shared report's reply (T-176c): its photographs together, and its words. */
+export const REPORT_REPLY_POST_BYTES = 20 * 1024 * 1024 + 64 * 1024;
+
+/** Fonts for printed forms (S-127d, D-840): system managers only, loaded on first use. */
+export const PRINTED_FONTS_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/printed-fonts" },
+  { method: "POST", path: "/api/system/printed-fonts/:id/download" },
+] as const);
+
 /** The API key routes (T-162b1, D-350), loaded on first use. */
 export const API_KEY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/system/api-keys" },
@@ -862,13 +1036,23 @@ export interface StaffApiOptions {
    */
   readonly omekaImport?: {
     readonly dir?: string | undefined;
+    /** Why the folder named can't be used (S-602). */
+    readonly problem?: "in_files" | undefined;
     readonly read?: (options: OmekaReadOptions) => Promise<OmekaReadResult>;
     /** For tests: the GET the files-only copy uses (T-121a), and its pause. */
     readonly get?: RawGet;
     readonly sleep?: (ms: number) => Promise<void>;
   };
+  /**
+   * One background import of a kind at a time across the install's servers
+   * (S-602, import-lock.ts); left out, only in this process.
+   */
+  readonly holdImport?: HoldImport;
   /** The newspaper batch import (T-118b2, D-614): its folder (`OCULUS_NEWSPAPER_DIR`). */
-  readonly newspaperImport?: { readonly dir?: string | undefined };
+  readonly newspaperImport?: {
+    readonly dir?: string | undefined;
+    readonly problem?: "in_files" | undefined;
+  };
   /**
    * Limits on streamed files (defaults: 4 a session, 8 a person, 64 KiB every
    * 10 s; played recordings' ranges counted apart, 6 a session, 12 a
@@ -915,6 +1099,14 @@ export interface StaffApiOptions {
     readonly env?: Readonly<Record<string, string | undefined>>;
   };
   /**
+   * Off-site copies (S-594, D-781): the keyring their secret is sealed
+   * with, and the environment saying whether private addresses are allowed.
+   */
+  readonly offsite?: {
+    readonly keyring?: SecretKeyring;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  };
+  /**
    * The server's environment, for the second storage location's state on
    * the Fixity report (T-144b7, D-549): set, not set, or why it can't be
    * used (never its path).
@@ -948,6 +1140,16 @@ export interface StaffApiOptions {
   /** Policy renewal reminders to staff (T-170c2b): the mailer's delivery, when mail is set up. */
   readonly insurance?: {
     readonly remind?: (message: PolicyReminderMailInput) => Promise<void>;
+  };
+  /** Reminders of recurring care due, to staff (S-555): the mailer's delivery, when mail is set up. */
+  readonly care?: {
+    readonly remind?: (message: CareReminderMailInput) => Promise<void>;
+  };
+  /** The admin's origin, where a shared report's link opens and nowhere else (T-176b2). */
+  readonly sharedReportOrigin?: string;
+  /** Reminders of other dates coming up, to staff (S-629): the mailer's delivery, when mail is set up. */
+  readonly dates?: {
+    readonly remind?: (message: DateReminderMailInput) => Promise<void>;
   };
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
@@ -984,6 +1186,8 @@ export interface StaffApiOptions {
    * names go and the settings file's own names. Only behind the PHP front.
    */
   readonly pathSites?: PathSiteSettings;
+  /** A site's own address as visitors reach it, when this server has one for it (S-655). */
+  readonly visitorAddress?: (organizationId: string, siteId: string) => string | undefined;
   /** What Claude's connector tools may need to know about the install (S-198). */
   readonly toolSetting?: ToolSetting;
   /**
@@ -1460,6 +1664,8 @@ export function refused(
         // Another site's news post or event and a missing one alike (T-088j1).
         (i.code === "unknown_post" && onPath(i, "postId")) ||
         (i.code === "unknown_event" && onPath(i, "eventId")) ||
+        // Another site's profile and a missing one alike (T-201).
+        (i.code === "unknown_profile" && onPath(i, "profileId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
         (i.code === "unknown_site" && onPath(i, "targetSiteId")) ||
@@ -1940,6 +2146,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   }
 
   const files = options.files;
+  // The printed forms read downloaded CJK fonts from the files folder (S-127d, D-840).
+  setPrintedFontsFilesDir(files?.dir);
   // The route's own streaming cap is the store's per-file cap (D-086).
   const uploadLimit = files?.maxFileBytes ?? 1;
 
@@ -2119,6 +2327,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           });
         }),
       ),
+    },
+    {
+      // The person's own background imports, newest first (S-121): how the
+      // import screen, opened again, finds the one it started.
+      method: "GET",
+      path: "/api/ead-imports/jobs",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.eadImportJobs(context);
+        return answer(result, reply, (value) => ({ jobs: value }));
+      }),
     },
     {
       method: "GET",
@@ -2385,6 +2603,23 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // One file's technical metadata (S-591, D-771), or null when not read yet.
+      method: "GET",
+      path: "/api/records/:id/files/:fileId/technical",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.fileTechnicalMetadata(
+          context,
+          recordId(request),
+          request.params.fileId ?? "",
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+        }
+        return answer(result, reply, (value) => ({ technical: value }));
+      }),
+    },
+    {
       // The same history as a PREMIS 3.0 document, downloaded (T-144b3).
       method: "GET",
       path: "/api/records/:id/files/:fileId/premis.xml",
@@ -2409,17 +2644,19 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
       }),
     },
-    {
-      // A file's preservation copy (T-144b4, D-546), downloaded: the
-      // baseline TIFF the background pass made, as any file is sent.
+    // A file's preservation copy (T-144b4, D-546) and its access copy
+    // (S-592, D-772), downloaded: what the background pass made, as any file
+    // is sent.
+    ...(["preservation", "access"] as const).map((role): OculusRoute => ({
       method: "GET",
-      path: "/api/records/:id/files/:fileId/preservation-copy",
+      path: `/api/records/:id/files/:fileId/${role}-copy`,
       handler: signedIn("read", false, (request, reply, { session, context }) =>
         countedDownload(request, session, "download", async (send) => {
           const result = await service.preservationCopyContent(
             context,
             recordId(request),
             request.params.fileId ?? "",
+            role,
           );
           if (!result.ok) {
             const fixed = fileRefusal(result);
@@ -2436,7 +2673,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           });
         }),
       ),
-    },
+    })),
     {
       // Download one file (M-003, D-097): whatever it is, an attachment
       // sent as application/octet-stream (fileReply), named by RFC 6266.
@@ -3574,22 +3811,35 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         // Said in the file when relationships couldn't all be named (another
         // working site, too many, or too slow to read).
         const partial = !uses.ok || uses.value.relations?.truncated !== false;
+        // Its functions (S-635): each read as this person, so with their own rights to it.
+        const functions = [];
+        const carriedOut = await service.agentFunctions(context, record.id);
+        let functionsPartial = !carriedOut.ok || carriedOut.value.more;
+        for (const id of carriedOut.ok ? carriedOut.value.ids : []) {
+          const event = await service.readRecord(context, id);
+          if (event.ok) {
+            functions.push(functionToEacCpf(event.value.record.title, event.value.record.fields));
+          } else functionsPartial = true;
+        }
         const settings = await service.readEadSettings(context);
         const agencyName =
           (settings.ok ? settings.value.settings.agencyName : undefined) ?? "Oculus";
         const model = agentToEacCpf(record, template.value.template, {
           publicOnly: false,
           titleOf: (id) => titles.get(id),
+          functions,
         });
+        const notes = [
+          partial
+            ? "Relationships to other people, families and organizations may be missing: open the record on its own site to export them all."
+            : undefined,
+          functionsPartial ? "Some functions may be missing." : undefined,
+        ].filter((n) => n !== undefined);
         const xml = writeEacCpf(model, {
           version,
           agencyName,
           now: new Date().toISOString(),
-          ...(partial
-            ? {
-                note: "Relationships to other people, families and organizations may be missing: open the record on its own site to export them all.",
-              }
-            : {}),
+          ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
         });
         const bytes = new TextEncoder().encode(xml);
         return fileReply({
@@ -3793,7 +4043,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         })),
     ...(options.updates === undefined
       ? []
-      : updateApiRoutes(options.updates, { service, log, signedIn })),
+      : updateApiRoutes(options.updates, { db, service, log, signedIn })),
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
     // Scheduled backups (T-130, D-284): system managers only.
@@ -3820,7 +4070,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // A recording's captions, subtitles, descriptions and chapters (T-141c, D-363).
     ...recordingTrackApiRoutes({ service, log, signedIn }),
-    ...fileTextApiRoutes({ service, log, signedIn }),
+    ...fileTextApiRoutes({
+      service,
+      log,
+      signedIn,
+      servingMode: options.toolSetting?.servingMode,
+      ...(options.secondLocationEnv === undefined ? {} : { env: options.secondLocationEnv }),
+    }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
     ...deaccessionApiRoutes({ service, log, signedIn }),
@@ -3916,6 +4172,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           : { transport: options.syncLinks.transport }),
       }),
     ),
+    // Fonts for printed forms (S-127d, D-840): system managers only.
+    ...lazyRoutes(PRINTED_FONTS_ROUTES, async () =>
+      (await import("./printed-fonts-api.js")).printedFontsApiRoutes({
+        log,
+        signedIn,
+        filesDir: options.files?.dir,
+      }),
+    ),
     // The install's portal (T-161, D-489): system managers only.
     ...lazyRoutes(PORTAL_ROUTES, async () =>
       (await import("./portal-api.js")).portalApiRoutes({ service, log, signedIn }),
@@ -3953,6 +4217,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         servingMode: options.toolSetting?.servingMode,
       }),
     ),
+    // The PastPerfect import (S-554, D-720): system managers only.
+    ...lazyRoutes(PASTPERFECT_IMPORT_ROUTES, async () =>
+      (await import("./pastperfect-import-api.js")).pastPerfectImportApiRoutes({
+        service,
+        log,
+        signedIn,
+        servingMode: options.toolSetting?.servingMode,
+      }),
+    ),
     // The Omeka S import (T-099b, D-528): system managers only.
     ...lazyRoutes(OMEKA_IMPORT_ROUTES, async () =>
       (await import("./omeka-import-api.js")).omekaImportApiRoutes({
@@ -3960,6 +4233,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         omekaDir: options.omekaImport?.dir,
+        folderProblem: options.omekaImport?.problem,
+        ...(options.holdImport === undefined ? {} : { hold: options.holdImport }),
+        watchSession,
         ...(options.files === undefined ? {} : { files: options.files }),
         ...(options.omekaImport?.read === undefined ? {} : { read: options.omekaImport.read }),
       }),
@@ -3971,6 +4247,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         newspaperDir: options.newspaperImport?.dir,
+        folderProblem: options.newspaperImport?.problem,
+        ...(options.holdImport === undefined ? {} : { hold: options.holdImport }),
         ...(options.files === undefined ? {} : { files: options.files }),
       }),
     ),
@@ -4023,6 +4301,80 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
     ),
+    // Damage and loss (S-628, D-673).
+    ...lazyRoutes(INCIDENT_ROUTES, async () =>
+      (await import("./incidents-api.js")).incidentApiRoutes({ service, log, signedIn }),
+    ),
+    // Rights records (S-629, D-710).
+    ...lazyRoutes(RIGHTS_ROUTES, async () =>
+      (await import("./rights-records-api.js")).rightsApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.dates?.remind,
+      }),
+    ),
+    // Reproductions (S-630, D-711).
+    ...lazyRoutes(REPRODUCTION_ROUTES, async () =>
+      (await import("./reproductions-api.js")).reproductionApiRoutes({ service, log, signedIn }),
+    ),
+    // Entry terms, signatures and returns due (S-631, D-712).
+    ...lazyRoutes(MOVEMENT_SIGNATURE_ROUTES, async () =>
+      (await import("./movement-signatures-api.js")).movementSignatureApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.dates?.remind,
+      }),
+    ),
+    // The people a site names in public (T-201, D-730).
+    ...lazyRoutes(PERSONNEL_ROUTES, async () =>
+      (await import("./personnel-api.js")).personnelApiRoutes({ service, log, signedIn }),
+    ),
+    // Emergency planning (S-627, D-672).
+    ...lazyRoutes(EMERGENCY_ROUTES, async () =>
+      (await import("./emergency-api.js")).emergencyApiRoutes({ service, log, signedIn }),
+    ),
+    // Recurring care (S-555, D-670).
+    ...lazyRoutes(CARE_ROUTES, async () =>
+      (await import("./care-api.js")).careApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.care?.remind,
+      }),
+    ),
+    // Documentation plans, collections reviews and audits (S-633, D-680).
+    ...lazyRoutes(DOCUMENTATION_ROUTES, async () =>
+      (await import("./documentation-api.js")).documentationApiRoutes({ service, log, signedIn }),
+    ),
+    // Records printed as sheets, cards or a list (S-557).
+    ...lazyRoutes(RECORD_SHEET_ROUTES, async () =>
+      (await import("./record-sheets-api.js")).recordSheetApiRoutes({ service, log, signedIn }),
+    ),
+    // Reports shared outside Oculus, and the pages their links open (T-176b2, D-681).
+    ...lazyRoutes(REPORT_SHARE_ROUTES, async () =>
+      (await import("./report-shares-api.js")).reportShareApiRoutes({
+        service,
+        db,
+        log,
+        signedIn,
+        origin: options.sharedReportOrigin,
+      }),
+    ),
+    // A reader's reply to one (T-176c, D-682): a form post with photographs.
+    {
+      method: "POST",
+      path: "/shared-report/:token/reply",
+      form: true,
+      formFiles: true,
+      upload: { maxBytes: REPORT_REPLY_POST_BYTES },
+      handler: async (request) =>
+        (await import("./report-shares-api.js")).postReportReply(
+          { service, db, origin: options.sharedReportOrigin },
+          request,
+        ),
+    },
     // Uses of the collection (S-616, D-649).
     ...lazyRoutes(COLLECTION_USE_ROUTES, async () =>
       (await import("./collection-uses-api.js")).collectionUseApiRoutes({
@@ -4038,6 +4390,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         log,
         signedIn,
         visitorMail: options.mailAvailable === true,
+        ...(options.assistant?.keyring === undefined ? {} : { keyring: options.assistant.keyring }),
+        ...(options.visitorAddress === undefined ? {} : { visitorAddress: options.visitorAddress }),
       }),
     ),
     // TK and BC Labels on records (T-173d).
@@ -4118,6 +4472,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // What is due a second look, and what objects are booked for (S-634, D-694).
     ...lazyRoutes(SPECTRUM_CHECK_ROUTES, async () =>
       (await import("./spectrum-checks-api.js")).spectrumCheckApiRoutes({ service, log, signedIn }),
+    ),
+    // Staff notifications (T-202, D-820).
+    ...lazyRoutes(NOTIFICATION_ROUTES, async () =>
+      (await import("./notifications-api.js")).notificationApiRoutes({
+        service,
+        log,
+        signedIn,
+        ...(options.updates === undefined ? {} : { updates: options.updates }),
+      }),
     ),
     // Unfinished wizards (T-179, D-385).
     ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>
@@ -4818,6 +5181,62 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // The format-risk registry and the at-risk report (S-590, D-770): system
+    // managers only (the service refuses everyone else).
+    {
+      method: "GET",
+      path: "/api/system/preservation/formats/registry",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.formatRegistry(context);
+        // Which of the programs copies need this server has (S-592), never where.
+        const { conversionTools } = await import("@oculus/core/normalization");
+        const tools = Object.keys(conversionTools(options.secondLocationEnv ?? {}));
+        return answer(result, reply, (value) => ({ ...value, tools }));
+      }),
+    },
+    {
+      // Which copies are made from a format (S-592, D-772); both null: Oculus's own rule.
+      method: "POST",
+      path: "/api/system/preservation/formats/rules",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["key", "master", "access"], reply);
+        if (extra) return extra;
+        const result = await service.setNormalizationRule(context, {
+          key: body.key,
+          master: body.master,
+          access: body.access,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/preservation/formats/registry",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["key", "risk", "reason"], reply);
+        if (extra) return extra;
+        const result = await service.setFormatRisk(context, {
+          key: body.key,
+          risk: body.risk,
+          reason: body.reason,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/preservation/formats/files",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.filesAtRisk(context, {
+          risk: queryText(request, "risk"),
+          key: queryText(request, "key"),
+          after: queryText(request, "after"),
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // BagIt export (T-144b5, D-547): system managers only (the service
     // refuses everyone else). Changing the setting, asking for a bag and
     // downloading one also need the password entered in the last 10
@@ -4903,6 +5322,26 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // Checking a finished bag (S-593, D-773): asked for here, done by the
+      // background job; the answer is on the list of bags.
+      method: "POST",
+      path: "/api/system/preservation/bags/:id/check",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result = await service.askToCheckBag(context, request.params.id ?? "");
+        if (!result.ok) {
+          const codes = new Set(result.issues.map((i) => i.code));
+          if (codes.has("unknown_bag")) throw new Refusal(404, "not_found");
+          for (const code of ["bag_not_ready", "check_in_progress"]) {
+            if (codes.has(code)) throw new Refusal(409, code);
+          }
+        } else reply.status(202);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       method: "GET",
       path: "/api/system/preservation/bags/:id/parts/:part",
       handler: signedIn("read", false, async (request, reply, { session, context }) => {
@@ -4968,19 +5407,32 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const transport = await import("./archivematica-transport.js");
         const env = options.archivematica?.env ?? {};
-        const folder = transport.archivematicaFolder(env);
+        const folder = transport.archivematicaFolderFor(env, context.organizationId);
         const settings = await service.archivematicaSettings(
           context,
           folder !== undefined && "dir" in folder,
+          transport.hasOwnArchivematicaFolder(env),
         );
         if (!settings.ok) return answer(settings, reply, () => ({}));
+        const before = await service.listBagsSentBefore(context);
+        if (!before.ok) return answer(before, reply, () => ({}));
         const transfers = await service.listArchivematicaTransfers(context);
         return answer(transfers, reply, (list) => ({
           settings: settings.value,
           hosts: transport.archivematicaHosts(env),
           privateAllowed: (env[transport.ARCHIVEMATICA_PRIVATE_ENV] ?? "").trim() === "on",
           folderProblem:
-            folder === undefined ? "folder_not_set" : "problem" in folder ? folder.problem : null,
+            folder === undefined
+              ? "folder_not_set"
+              : "problem" in folder
+                ? folder.problem
+                : settings.value.folderShared
+                  ? "folder_shared"
+                  : null,
+          // For the operator's setting of a folder of its own (S-540).
+          organizationId: context.organizationId,
+          ownFolder: folder?.own === true,
+          sentBefore: before.value,
           transfers: list,
         }));
       }),
@@ -5050,12 +5502,122 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // Off-site copies in the organization's own storage (S-594, D-781):
+    // system managers only (the service refuses everyone else). Saving the
+    // settings sends every file there, so it needs the password entered in
+    // the last 10 minutes and a two-step method in use; asking for copies to
+    // be deleted needs a recent sign-in. The background job does both.
+    {
+      method: "GET",
+      path: "/api/system/preservation/offsite",
+      handler: signedIn("read", false, async (_request, reply, { context }) =>
+        answer(await service.offsiteCopies(context), reply, (value) => value),
+      ),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/preservation/offsite/settings",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(
+          body,
+          ["enabled", "address", "region", "keyId", "secret", "bags", "takeOver", "version"],
+          reply,
+        );
+        if (extra) return extra;
+        const may = await service.offsiteConnection(context);
+        if (!may.ok && may.issues.some((i) => i.code === "not_permitted")) {
+          return answer(may, reply, () => ({}));
+        }
+        if (!session.recentlyAuthenticated) throw new Refusal(403, "reauthentication_required");
+        const userId = context.actor.startsWith("user:") ? context.actor.slice(5) : "";
+        if (!(isUserId(userId) && (await hasActiveSecondFactor(db, userId)))) {
+          throw new Refusal(403, "two_step_required");
+        }
+        const keyring = options.offsite?.keyring;
+        if (keyring === undefined) throw new Refusal(503, "keys_unavailable");
+        const { offsiteAddressProblem } = await import("./offsite-pass.js");
+        const result = await service.saveOffsiteSettings(
+          context,
+          {
+            enabled: body.enabled,
+            address: body.address,
+            region: body.region,
+            keyId: body.keyId,
+            // An empty or left-out secret keeps the saved one.
+            ...(body.secret === undefined || body.secret === "" || body.secret === null
+              ? {}
+              : { secret: body.secret }),
+            bags: body.bags,
+            ...(body.takeOver === undefined ? {} : { takeOver: body.takeOver }),
+            version: body.version,
+          },
+          keyring,
+          (given) => offsiteAddressProblem(given, options.offsite?.env ?? {}),
+        );
+        if (!result.ok && result.issues.some((i) => i.code === "conflict")) {
+          throw new Refusal(409, "conflict");
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // Asks the storage now, with the saved settings; writes nothing to it.
+    {
+      method: "POST",
+      path: "/api/system/preservation/offsite/check",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const extra = onlyKeys(objectBody(request), [], reply);
+        if (extra) return extra;
+        const connection = await service.offsiteConnection(context);
+        if (!connection.ok) {
+          if (connection.issues.some((i) => i.code === "offsite_not_set")) {
+            throw new Refusal(409, "offsite_not_set");
+          }
+          return answer(connection, reply, () => ({}));
+        }
+        const keyring = options.offsite?.keyring;
+        const installId = options.files?.boundTo();
+        if (keyring === undefined || installId === undefined) {
+          throw new Refusal(503, "keys_unavailable");
+        }
+        const { openOffsite } = await import("./offsite-pass.js");
+        const { anyOffsiteCopies } = await import("@oculus/db/on-demand");
+        const place = await openOffsite(connection.value, {
+          keyring,
+          env: options.offsite?.env ?? {},
+          installId,
+          hasCopies: await anyOffsiteCopies(options.db, connection.value),
+        });
+        return answer({ ok: true, value: place }, reply, (value) => ({
+          problem: value.state === "problem" ? value.problem : null,
+        }));
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/preservation/offsite/removals",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["copies"], reply);
+        if (extra) return extra;
+        const may = await service.offsiteConnection(context);
+        if (!may.ok) {
+          if (may.issues.some((i) => i.code === "offsite_not_set")) {
+            throw new Refusal(409, "offsite_not_set");
+          }
+          return answer(may, reply, () => ({}));
+        }
+        recentSignIn(session);
+        const result = await service.removeOffsiteCopies(context, body.copies);
+        return answer(result, reply, (value) => value);
+      }),
+    },
     {
       method: "POST",
       path: "/api/system/preservation/archivematica/transfers",
       handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["bagId"], reply);
+        const extra = onlyKeys(body, ["bagId", "again"], reply);
         if (extra) return extra;
         const may = await service.listArchivematicaTransfers(context);
         if (!may.ok) return answer(may, reply, () => ({}));
@@ -5064,11 +5626,18 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const userId = context.actor.startsWith("user:") ? context.actor.slice(5) : "";
         const twoStep = isUserId(userId) && (await hasActiveSecondFactor(db, userId));
         const transport = await import("./archivematica-transport.js");
-        const folder = transport.archivematicaFolder(options.archivematica?.env ?? {});
+        const env = options.archivematica?.env ?? {};
+        const folder = transport.archivematicaFolderFor(env, context.organizationId);
         if (folder === undefined || !("dir" in folder)) {
           throw new Refusal(409, "archivematica_unavailable");
         }
-        const result = await service.sendBagToArchivematica(context, body.bagId, twoStep);
+        if (body.again !== undefined && typeof body.again !== "boolean") {
+          throw new Refusal(400, "bad_body");
+        }
+        const result = await service.sendBagToArchivematica(context, body.bagId, twoStep, {
+          again: body.again === true,
+          ownFolder: transport.hasOwnArchivematicaFolder(env),
+        });
         if (!result.ok) {
           if (result.issues.some((i) => i.code === "unknown_bag"))
             throw new Refusal(404, "not_found");
@@ -5080,6 +5649,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             "bag_not_ready",
             "archivematica_off",
             "full_bags_off",
+            // Another organization's Archivematica reads the same folder, or
+            // the bag was sent before and `again` wasn't said (S-540).
+            "folder_shared",
+            "already_sent",
           ]) {
             if (result.issues.some((i) => i.code === code)) throw new Refusal(409, code);
           }
@@ -5724,7 +6297,9 @@ export function usageCsv(report: {
     searches: number;
     emptySearches: number;
     scans: number;
+    pages: number;
   }[];
+  readonly topPages: readonly { address: string; title: string | null; count: number }[];
   readonly topItems: readonly { recordId: string; title: string | null; count: number }[];
   readonly topDownloads: readonly { recordId: string; title: string | null; count: number }[];
   readonly topScans: readonly { recordId: string; title: string | null; count: number }[];
@@ -5743,10 +6318,14 @@ export function usageCsv(report: {
     "Searches",
     "Searches that found nothing",
     "Label scans",
+    "Other page views",
   );
   for (const p of report.periods) {
-    row(p.period, p.views, p.downloads, p.searches, p.emptySearches, p.scans);
+    row(p.period, p.views, p.downloads, p.searches, p.emptySearches, p.scans, p.pages);
   }
+  lines.push("");
+  row("Most viewed pages", "Address", "Views");
+  for (const t of report.topPages) row(t.title, t.address, t.count);
   lines.push("");
   row("Most viewed items", "Record ID", "Views");
   for (const t of report.topItems) row(t.title, t.recordId, t.count);

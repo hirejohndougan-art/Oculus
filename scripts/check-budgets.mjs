@@ -10,15 +10,22 @@
 //    cgi.js and always-on.js. Packages only some requests need (deed PDFs)
 //    must not be in it; they are loaded with `import()` when used. The
 //    number of Oculus's own modules loaded is held to a budget too.
-// 3. For information, not checked (it depends on the machine): how long
-//    loading cgi.js takes.
+// 3. What the hosts really run (S-550, D-760): the server bundled into one
+//    file (S-268). Its size in bytes is checked, and so is how long it takes
+//    to load, against a yardstick measured on the same machine at the same
+//    moment (scripts/load-time.mjs), so a slow or busy machine fails nothing.
 //
-// `checkBudgets(root)` returns the problems; the command prints them.
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+// The module count (2) is about the unbundled files, which every host falls
+// back to when it has no bundle or the bundle fails (S-560). It stays a budget
+// as long as that path is supported.
+//
+// `checkBudgets(root)` returns the problems; the command prints them and
+// then times the bundle.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
+import { checkLoadTime } from "./load-time.mjs";
 
 export const BUDGETS = {
   // 2026-12-07: 430 KB of JavaScript and 8 KB of CSS, gzipped. Raised to
@@ -53,11 +60,18 @@ export const BUDGETS = {
   // everything they import statically). A screen loaded with import() is
   // fetched only when it is opened and is no longer counted; the total is
   // still printed.
-  adminJsGzipBytes: 570 * 1024,
+  // Lowered from 570 KB to 330 KB (S-552, 2026-12-23): every screen but the
+  // sign-in, the frame, the home page and the records list is fetched when it
+  // is opened; 557 KB measured before, 286 KB after.
+  // Lowered to 300 KB (S-553, the same day): the first screens' words are
+  // part of this now, and only theirs (6 KB): the catalog fetched before the
+  // first screen, 122 KB that this never counted, is gone. 264 KB measured.
+  adminJsGzipBytes: 300 * 1024,
   // CSS counts the first load the same way (index.html's stylesheets; a lazy
   // screen's own stylesheet comes with it when opened), John's S-546 rule
   // applied to styles on 2026-12-14 with the page builder.
-  adminCssGzipBytes: 12 * 1024,
+  // Lowered from 12 KB (S-552): 7.6 KB measured.
+  adminCssGzipBytes: 10 * 1024,
   // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,
   // 2026-12-07: 297 of Oculus's own modules for cgi.js and always-on.js.
@@ -65,8 +79,27 @@ export const BUDGETS = {
   // (T-131) adds 8 modules that core's page check needs on every page read
   // (builder-layout, builder-blocks, rich-text and their browser-safe
   // helpers), so they can't wait for import(); 338 measured with main.
-  startupModules: 340,
+  // Lowered to 332, as measured (S-551, 2026-12-23): a published page is
+  // trusted by the mark of the check it passed, so those modules, Blueprint's
+  // and the checks of pages, headers and footers wait for import() again.
+  startupModules: 332,
+  // S-550 (2026-12-23): each one-file bundle (cgi.bundle.js, always-on.bundle.js)
+  // measured 15.5 MB, everything loaded when used included, since one file
+  // holds it all; Node reads the whole file at every start.
+  bundleBytes: 18 * 1024 * 1024,
+  // S-550 (2026-12-23): how long cgi.bundle.js takes to load, as a multiple of
+  // the yardstick's time on the same machine. Baseline on the build machine
+  // (2 processors, Node 22): 320 to 350 ms against a yardstick of 230 to 260 ms,
+  // 1.33 to 1.40 times; 1.34 to 1.46 with the processors kept busy on purpose.
+  // 1.7 is about 90 ms more than today on that machine.
+  loadYardsticks: 1.7,
 };
+
+/** The one-file bundles the hosts run, each with the file it was made from. */
+export const BUNDLES = [
+  ["cgi.bundle.js", "cgi.js"],
+  ["always-on.bundle.js", "always-on.js"],
+];
 
 /** Packages that must be loaded only when used, never at start-up. */
 // nodemailer: only a request that sends mail needs it (S-188e, D-313).
@@ -81,6 +114,13 @@ export const LOAD_WHEN_USED = [
   "bidi-js",
   "regenerator-runtime",
 ];
+
+/**
+ * Core's modules only a full check of a page, header or footer needs, or the
+ * drawing of a built one (S-551, D-761): never at start-up.
+ */
+export const CHECKS_WHEN_USED =
+  /[\\/]core[\\/]dist[\\/](?:site-checks|site-pages|site-header-footer|builder-layout|builder-styles|builder-block-check|rich-text|blueprint[\\/][a-z-]+)\.js$/;
 
 /** The artifact icons' drawings, a file of their own (D-294). */
 const ICON_DRAWINGS = /^artifact-icon-drawings[-.]/;
@@ -236,49 +276,66 @@ export function checkBudgets(root, budgets = BUDGETS) {
       );
     }
   }
+  for (const file of [...graph.own].filter((f) => CHECKS_WHEN_USED.test(f))) {
+    problems.push(
+      `${basename(file)} is loaded by every request in one-request mode: load the site checks with import("@oculus/core/site-checks") (S-551).`,
+    );
+  }
   if (graph.own.size > budgets.startupModules) {
     problems.push(
       `One-request mode loads ${String(graph.own.size)} of Oculus's modules at start-up, over its budget of ${String(budgets.startupModules)}: load what only some requests need with import().`,
     );
   }
+  for (const [name, from] of BUNDLES) {
+    const file = join(root, "packages", "api", "dist", name);
+    const source = join(root, "packages", "api", "dist", from);
+    if (!existsSync(source)) continue;
+    // A bundle older than its source isn't what a host would run (index.php).
+    if (!existsSync(file) || statSync(file).mtimeMs < statSync(source).mtimeMs) {
+      problems.push(
+        `packages/api/dist/${name} is missing or older than ${from}: run the build first (scripts/bundle-cgi.mjs writes it).`,
+      );
+      continue;
+    }
+    const { size } = statSync(file);
+    facts.push(
+      `${name}: ${megabytes(size)} MB in one file (budget ${megabytes(budgets.bundleBytes)} MB)`,
+    );
+    if (size > budgets.bundleBytes) {
+      problems.push(
+        `${name} is ${megabytes(size)} MB, over its budget of ${megabytes(budgets.bundleBytes)} MB: every request in one-request mode reads the whole file. Keep large data out of the code, or leave out what the server doesn't need.`,
+      );
+    }
+  }
   return { problems, facts };
 }
 
-function loadTimeMs(root) {
-  const cgi = pathToFileURL(join(root, "packages", "api", "dist", "cgi.js")).href;
-  const times = [];
-  for (let i = 0; i < 3; i += 1) {
-    const out = execFileSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `const t = performance.now(); await import(${JSON.stringify(cgi)}); process.stdout.write(String(Math.round(performance.now() - t)));`,
-      ],
-      {
-        encoding: "utf8",
-        env: { PATH: process.env.PATH ?? "" },
-        stdio: ["ignore", "pipe", "ignore"],
-      },
-    );
-    times.push(Number(out));
-  }
-  return times.sort((a, b) => a - b)[1];
+const megabytes = (bytes) => (bytes / 1024 / 1024).toFixed(1);
+
+/** How long the bundle takes to load, against its budget, as lines to print (S-550). */
+export function checkLoad(root, budgets = BUDGETS, check = checkLoadTime) {
+  const file = join(root, "packages", "api", "dist", "cgi.bundle.js");
+  const { ok, ms, yardstickMs, ratio } = check(file, budgets.loadYardsticks);
+  const line = `loading cgi.bundle.js: ${String(Math.round(ms))} ms on this machine, ${ratio.toFixed(2)} times the yardstick's ${String(Math.round(yardstickMs))} ms (budget ${String(budgets.loadYardsticks)} times)`;
+  return {
+    facts: [line],
+    problems: ok
+      ? []
+      : [
+          `The server takes too long to start: ${line}. Every request in one-request mode waits for this: do less when a module loads, and load what only some requests need with import().`,
+        ],
+  };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const root = process.cwd();
   const { problems, facts } = checkBudgets(root);
-  for (const line of facts) console.log(line);
   if (problems.length === 0) {
-    try {
-      console.log(
-        `loading cgi.js: about ${String(loadTimeMs(root))} ms on this machine (not checked)`,
-      );
-    } catch {
-      // Information only.
-    }
+    const load = checkLoad(root);
+    facts.push(...load.facts);
+    problems.push(...load.problems);
   }
+  for (const line of facts) console.log(line);
   for (const line of problems) console.error(`Budget: ${line}`);
   process.exit(problems.length === 0 ? 0 : 1);
 }

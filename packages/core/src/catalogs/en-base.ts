@@ -16,6 +16,9 @@ import type { MessageCatalog } from "../messages.js";
 export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // Words many screens share.
   "common.loading": "Loading…",
+  "common.screen_not_loaded":
+    "This page could not be loaded. The connection may have dropped, or Oculus may have just been updated.",
+  "common.load_again": "Load again",
   "common.save": "Save",
   "common.cancel": "Cancel",
   "common.back": "Back",
@@ -54,14 +57,11 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "preservation.formats.col.size": "Size",
   "preservation.formats.col.file": "File",
   "preservation.formats.no_puid": "none",
-  "preservation.formats.held_by": "{count, plural, one {in # file} other {in # files}}",
   "preservation.formats.risk.preferred": "Preferred",
   "preservation.formats.risk.acceptable": "Acceptable",
   "preservation.formats.risk.at_risk": "At risk",
   "preservation.formats.risk.unidentified": "Format not identified",
   "preservation.formats.at_risk_title": "Files at risk or not identified",
-  "preservation.formats.at_risk_none": "No file is at risk or unidentified.",
-  "preservation.formats.at_risk_more": "Only the first {count, number} are listed.",
   "preservation.formats.again": "Identify all again",
   "preservation.formats.again_help":
     "After a format identifier such as Siegfried is installed on the server, the background job can read every file again.",
@@ -416,6 +416,11 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "text_panel.problem.no_language": "None of the languages asked for can be read on this server.",
   "text_panel.problem.failed": "Reading it failed; it will be tried again later.",
   "text_panel.problem.timeout": "Reading it took too long; it will be tried again later.",
+  "audit.page_text_all.everywhere":
+    "Asked for the text of {count, plural, one {# file} other {# files}} not read yet, on every site{stopped, select, yes {, with the ones that had stopped} other {}}",
+  "audit.page_text_all.gone": "a site since removed",
+  "audit.page_text_all.site":
+    "Asked for the text of {count, plural, one {# file} other {# files}} not read yet, on {site}{stopped, select, yes {, with the ones that had stopped} other {}}",
   "audit.page_text.read": "Read the text of page {page} of a file on {record} by machine",
   "audit.page_text.added": "Added the text of page {page} of a file on {record}",
   "audit.page_text.replaced": "Changed the text of page {page} of a file on {record}",
@@ -604,8 +609,6 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "setup.again": "Check again",
   "setup.finish_button": "Finish setup",
   "setup.finished_on": "Setup was finished on {when}.",
-  "setup.offer": "Your system setup isn’t finished yet.",
-  "setup.offer_link": "Check my setup",
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",
@@ -689,8 +692,6 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "wizard.team.reach": "How much of the catalog?",
   "wizard.team.limited_to": "Limited to:",
   "wizard.team.find_part": "Find the fonds, series or collection",
-  "wizard.team.part_after_joining":
-    "An invitation carries no role, so this limit is given with the role once they have joined.",
   "wizard.team.site": "Site",
   "wizard.team.back_to_people": "Back to people",
   "auth.skip": "Skip to main content",
@@ -789,6 +790,14 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "frame.nav.capture": "Quick capture",
   "frame.nav.inventories": "Inventory checks",
   "frame.nav.uses": "Use of collections",
+  "frame.nav.care": "Care schedule",
+  "frame.nav.emergency": "Emergency plan",
+  "frame.nav.site_people": "People on the site",
+  "frame.my_profile": "My public profile",
+  "frame.nav.incidents": "Damage and loss",
+  "frame.nav.planning": "Plans, reviews and audits",
+  "frame.nav.rights": "Rights and licenses",
+  "frame.nav.copy_requests": "Requests for copies",
   "frame.nav.wizards": "Wizards",
   "frame.nav.import_ead": "Import a finding aid",
   "frame.nav.design": "Design",
@@ -876,6 +885,14 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.account.problem.code": "That code didn't work. Check the numbers, or ask for a new code.",
   "public.account.problem.too_many":
     "There have been too many tries from here. Please try again later.",
+  "public.account.problem.provider":
+    "That sign-in didn't work. Google or Microsoft must have checked that the email address is yours. You can still sign in with a code by email.",
+  "public.account.provider_title": "Or use an account you have",
+  "public.account.provider_help":
+    "This site learns only your email address that way, never your password.",
+  "public.account.provider_with": "Sign in with {provider}",
+  "public.account.provider_tied": "You have signed in here with your {provider} account.",
+  "public.account.provider_untie": "Unlink your {provider} account",
   "public.account.problem.already": "That address is in the group already.",
   "public.account.problem.full": "This group has as many members as it can have.",
   "public.lists.title": "Your favorites and lists",
@@ -951,6 +968,51 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.close": "Close",
   "public.blueprint.link": "Open link",
   "public.blueprint.new_tab": "(opens in a new tab)",
+  "public.blueprint.finished": "Finished:",
+  "public.blueprint.current_step": "Current step:",
+  "public.blueprint.rated": "Rated {rating} out of {most}",
+  "public.blueprint.on_network": "{name} on {network}",
+  "public.blueprint.email": "Email",
+  "public.blueprint.phone": "Phone",
+  "public.blueprint.website": "Website",
+  "public.blueprint.original_price": "Original price:",
+  "public.blueprint.sale_price": "Sale price:",
+  "public.blueprint.not_included": "(not included)",
+  "public.blueprint.included": "Included",
+  "public.blueprint.left_out": "Not included",
+  "public.blueprint.comparison": "Comparison table",
+  "public.blueprint.out_of": "{score} out of {most}",
+  "public.blueprint.time": "Time",
+  "public.blueprint.cost": "Cost",
+  "public.blueprint.hours": "{count} hr",
+  "public.blueprint.minutes": "{count} min",
+  "public.blueprint.progress": "Progress",
+  "public.blueprint.of_most": "of {most}",
+  "public.blueprint.value_of": "{value} of {most} ({percent}%)",
+  "public.blueprint.item": "Item {number}",
+  "public.blueprint.tabs": "Tabs",
+  "public.blueprint.table": "Table",
+  "public.blueprint.announcement": "Announcement",
+  "public.blueprint.more_information": "More information",
+  "public.blueprint.timeline": "Timeline",
+  "public.blueprint.choose": "Choose what to show",
+  "public.blueprint.read_more": "Read more",
+  "public.blueprint.read_less": "Read less",
+  "public.blueprint.compare": "Compare before and after images",
+  "public.blueprint.before_shown": "{percent}% of the before image shown",
+  "public.blueprint.previous": "Previous",
+  "public.blueprint.next": "Next",
+  "public.blueprint.slides": "Slides",
+  "public.blueprint.contents": "Table of contents",
+  "public.blueprint.slide_of": "{number} of {total}",
+  "public.blueprint.share_on": "Share on {network}",
+  "public.blueprint.picture": "Picture",
+  "public.blueprint.home": "Home",
+  "public.blueprint.breadcrumbs": "Breadcrumbs",
+  "public.blueprint.chart": "Chart: {what}",
+  "public.blueprint.figures": "The figures in a table",
+  "public.blueprint.other": "Other",
+  "public.blueprint.back_to_top": "Back to top",
   "public.image.previous": "Previous image",
   "public.image.next": "Next image",
   "public.image.zoom": "Zoom",
@@ -1038,6 +1100,15 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.recordmap.too_many": "Too many records to draw on one map: choose a type or a decade.",
   "public.recordmap.unchecked":
     "Some records placed only by a place they name aren't on this map yet.",
+  "public.people.title": "Our people",
+  "public.people.all": "Everyone listed here",
+  "public.people.years": "Years of service",
+  "public.people.since_year": "Since {year}",
+  "public.people.until_year": "Until {year}",
+  "public.people.expertise": "Areas of work",
+  "public.people.email": "Email",
+  "public.people.phone": "Phone",
+  "public.people.website": "Website",
   "public.block.browse_all": "Browse the whole collection",
   "public.block.see_all_in": "See everything in {title}",
   "public.block.date": "Date",
@@ -1065,6 +1136,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.naming.none_more": "No more records.",
   "public.item.shared_from": "Shared from {site}, {organization}",
   "public.item.part_of": "Part of",
+  "public.reading.link": "How to read our records",
   "public.item.text_pages": "Text of these pages",
   "public.item.text_page": "Text of this page",
   "public.item.file": "File {file, number}",
@@ -1379,7 +1451,10 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // Copy cataloguing a book (T-149b, D-476).
   "books.lookup_title": "Look up this book",
   "books.lookup_lead":
-    "Find the book in Open Library by its ISBN or title, check what it found, and fill the form from it. Nothing is saved until you save the record.",
+    "Fill the form from Open Library or the Library of Congress. Only the ISBN or title you type is sent. Nothing is saved until you save.",
+  "books.lookup_source": "Where to look",
+  "books.lookup_source.openlibrary": "Open Library",
+  "books.lookup_source.loc": "Library of Congress",
   "books.lookup_isbn": "ISBN",
   "books.lookup_by_isbn": "Look up the ISBN",
   "books.lookup_words": "Title words",
@@ -1392,7 +1467,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "books.lookup_replace": "Replace what is filled in already",
   "books.lookup_fill": "Fill the form",
   "books.lookup_filled": "The form is filled in. Check it, then save.",
-  "books.lookup_not_found": "Open Library has no book with that ISBN. Type the details yourself.",
+  "books.lookup_not_found":
+    "No book with that ISBN was found there. Try the other place to look, or type the details yourself.",
   "books.lookup_invalid": "That isn't a valid ISBN. Check its digits.",
   "books.lookup_unavailable":
     "The look-up can't be reached right now. Type the details yourself, or try again later.",
@@ -1528,6 +1604,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "They sign in on the public site with this address. A steward can add and remove members there.",
   "visitors.add": "Add member",
   "visitors.saved": "Saved. It counts from the member's next page.",
+  "audit.cultural_protocol.provider_saved":
+    "Saved the organization's {name} details for visitors' sign-in",
+  "audit.cultural_protocol.provider_removed":
+    "Removed the organization's {name} details for visitors' sign-in",
+  "audit.cultural_protocol.provider_on": "Let visitors sign in with {name} on {site}",
+  "audit.cultural_protocol.provider_off": "Stopped visitors signing in with {name} on {site}",
   "audit.cultural_protocol.sign_in_on": "Let visitors sign in on {site}",
   "audit.cultural_protocol.sign_in_off": "Stopped visitors signing in on {site}",
   "audit.cultural_protocol.member_added": "Added a member to the visitor group “{name}” on {site}",
@@ -1545,6 +1627,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "audit.cultural_protocol.protocol_changed": "Changed the cultural protocol “{name}” on {site}",
   "audit.cultural_protocol.protocol_removed": "Removed the cultural protocol “{name}” from {site}",
   "audit.cultural_protocol.record_set": "Put {record} under the cultural protocol “{name}”",
+  "audit.owner_sign_in_saved": "Saved the database owner's sign-in on the server, for updates",
+  "audit.owner_sign_in_used":
+    "Asked for a database update that uses the saved database owner's sign-in",
+  "audit.owner_sign_in_forgotten": "Forgot the saved database owner's sign-in",
+  "audit.owner_sign_in_forgotten_automatic":
+    "Forgot the saved database owner's sign-in, since the database refused it",
   "audit.record_labels.set":
     "Set the TK and BC Labels on {record}: {count, plural, one {# Label or Notice} other {# Labels and Notices}} now",
   "audit.record_labels.cleared": "Took every TK and BC Label and Notice off {record}",
@@ -1579,6 +1667,13 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "submissions.draft.records": "Records made from it:",
   "submissions.draft.record_n": "draft {n}",
   // The Omeka S import's screen (T-099c, D-528).
+  // Both imports that run in the background (S-602).
+  "import.running_elsewhere":
+    "An import is running on another of this install's servers. Wait for it to end, then try again.",
+  "import.lock_lost":
+    "Stopped: the connection to the database was lost, so another import could have started. Run it again to carry on.",
+  "omeka_import.folder_in_files":
+    "The import can't be used: OCULUS_OMEKA_DIR names a folder inside the files folder, or one that holds it. Whoever runs the server chooses a folder of its own, moves what is in it, then restarts Oculus.",
   "omeka_import.tab": "Import from Omeka S",
   "omeka_import.title": "Import from Omeka S",
   "omeka_import.lead":
@@ -1598,6 +1693,34 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "omeka_import.read.start": "Read the Omeka site",
   "omeka_import.read.resume": "Carry on reading",
   "omeka_import.read.again": "Read it again",
+  "omeka_import.upload.title": "Or upload an offline export",
+  "omeka_import.upload.lead":
+    "For a host that blocks the Omeka API: a ZIP file of a snapshot folder (snapshot.json, the page folders and files), at most 16 GB. Oculus checks all of it before using any of it.",
+  "omeka_import.upload.choose": "Choose a ZIP file",
+  "omeka_import.upload.none": "No file chosen.",
+  "omeka_import.upload.chosen": "Chosen: {name}",
+  "omeka_import.upload.replace": "Use it in place of what was read before",
+  "omeka_import.upload.start": "Upload the export",
+  "omeka_import.upload.sending": "Sending… {percent}%",
+  "omeka_import.upload.stopped": "Stopped. Nothing of it was kept.",
+  "omeka_import.upload.not_zip":
+    "The file isn't a ZIP file Oculus can read, or it is damaged. Make it again.",
+  "omeka_import.upload.unsupported_zip":
+    "The ZIP file is protected with a password, split in parts or packed in an unusual way. Make an ordinary ZIP file.",
+  "omeka_import.upload.unsafe_zip":
+    "The ZIP file holds links or names that lead out of its folder, so none of it was used.",
+  "omeka_import.upload.too_many_files": "The ZIP file holds more files than one import can take.",
+  "omeka_import.upload.too_large": "The export is larger than Oculus takes.",
+  "omeka_import.upload.not_a_snapshot":
+    "The ZIP file has no snapshot.json Oculus can read. Zip the whole snapshot folder.",
+  "omeka_import.upload.unexpected_file":
+    "The ZIP file holds files that aren't part of a snapshot. Zip only the snapshot folder.",
+  "omeka_import.upload.incomplete":
+    "Something the export lists is missing from the ZIP file, or isn't what the list says. Zip the whole folder again.",
+  "omeka_import.upload.disk_full": "The server hasn't enough free disk space for the export.",
+  "omeka_import.upload.not_whole": "The file didn't arrive whole. Try again.",
+  "omeka_import.upload.exists":
+    "There is a snapshot already. Tick the box to use this export in its place.",
   "omeka_import.snapshot.none": "Nothing has been read yet.",
   "omeka_import.snapshot.from": "Read from {source}",
   "omeka_import.snapshot.finished": "Finished {when}.",
@@ -1608,6 +1731,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "{count, plural, one {# thing couldn't be read} other {# things couldn't be read}} (such as a file Omeka lost); the report lists them.",
   "omeka_import.job.read": "Reading the Omeka site",
   "omeka_import.job.import": "Importing",
+  "omeka_import.job.upload": "Taking in the offline export",
+  "omeka_import.job.receiving": "receiving the file",
   "omeka_import.job.progress": "{done, number} of {total, number}",
   "omeka_import.job.steps": "{done, number} steps so far",
   "omeka_import.job.stop": "Stop",
@@ -1754,6 +1879,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.embed.from": "From {site}.",
   "public.embed.new_tab": "Links open on its own site in a new tab.",
   // System settings › Portal (T-161b, D-489).
+  "settings.tab.page_text": "Page text",
   "settings.tab.portal": "Portal",
   "portal.settings.title": "Portal",
   "portal.settings.lead":

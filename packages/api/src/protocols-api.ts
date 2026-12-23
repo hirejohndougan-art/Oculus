@@ -30,15 +30,31 @@
  *   `POST` there `{ email }` adds one; `PUT …/members/:visitorId`
  *   `{ steward }` makes them a steward of the group or ends it; `DELETE`
  *   that address takes them out. Each answers `{ members }`.
+ * - `GET /api/sites/:id/visitor-providers` (S-655, D-801): `{ providers,
+ *   canEdit }`: Google and Microsoft, whether the organization's details for
+ *   each are entered (`ready`), whether the site offers it (`on`), and the
+ *   `callback` address to register with it. `PUT …/:provider` `{ on }`: the
+ *   same reply.
+ * - `PUT /api/system/visitor-providers/:provider` `{ clientId,
+ *   clientSecret?, version }` enters or changes the details, `DELETE` removes
+ *   them: system managers, after a recent sign-in; 204.
  *
  * STAFF ONLY: a visitor's own sign-in opens none of these. Every value in a reply is data: nothing here is rendered as
  * markup.
  */
-import type { RecordService } from "@oculus/service";
+import type { SecretKeyring } from "@oculus/db";
+import type { RecordService, VisitorProvidersView } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+import {
+  objectBody,
+  onlyKeys,
+  recentSignIn,
+  refused,
+  type ApiLogRecord,
+  type Handler,
+} from "./staff-api.js";
 
 interface Shared {
   readonly service: RecordService;
@@ -50,6 +66,10 @@ interface Shared {
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
   /** Whether visitors' codes can be emailed from this server (T-172c). */
   readonly visitorMail?: boolean;
+  /** The keyring visitors' provider details are sealed with (S-655). */
+  readonly keyring?: SecretKeyring;
+  /** A site's own address as visitors reach it. */
+  readonly visitorAddress?: (organizationId: string, siteId: string) => string | undefined;
 }
 
 /**
@@ -69,6 +89,7 @@ function notThere(
 const SITE = ["unknown_site"] as const;
 const GROUP = ["unknown_site", "unknown_group"] as const;
 const MEMBER = ["unknown_site", "unknown_group", "unknown_member"] as const;
+const PROVIDER = ["unknown_site", "unknown_provider"] as const;
 const PROTOCOL = ["unknown_site", "unknown_protocol"] as const;
 
 function noBody(request: OculusRequest): void {
@@ -81,6 +102,22 @@ export function protocolApiRoutes(shared: Shared): OculusRoute[] {
   const site = (request: OculusRequest) => request.params.id ?? "";
   const group = (request: OculusRequest) => request.params.groupId ?? "";
   const visitor = (request: OculusRequest) => request.params.visitorId ?? "";
+  /** With the address to register with each provider: null where the site has none here. */
+  const providersOf = (
+    context: { readonly organizationId: string },
+    request: OculusRequest,
+    value: VisitorProvidersView,
+  ) => {
+    const address = shared.visitorAddress?.(context.organizationId, site(request));
+    return {
+      canEdit: value.canEdit,
+      providers: value.providers.map((p) => ({
+        ...p,
+        callback:
+          address === undefined ? null : `${address}/site/account/provider/${p.provider}/callback`,
+      })),
+    };
+  };
   return [
     {
       method: "GET",
@@ -252,6 +289,76 @@ export function protocolApiRoutes(shared: Shared): OculusRoute[] {
           return refused(result, reply, log);
         }
         return { on: result.value.on, email };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/visitor-providers",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.visitorProviders(context, site(request));
+        if (!result.ok) {
+          notThere(result, SITE);
+          return refused(result, reply, log);
+        }
+        return providersOf(context, request, result.value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/visitor-providers/:provider",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["on"], reply);
+        if (extra) return extra;
+        const result = await service.setSiteVisitorProvider(
+          context,
+          site(request),
+          request.params.provider ?? "",
+          { on: body.on },
+        );
+        if (!result.ok) {
+          notThere(result, PROVIDER);
+          return refused(result, reply, log);
+        }
+        return providersOf(context, request, result.value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/visitor-providers/:provider",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["clientId", "clientSecret", "version"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        if (shared.keyring === undefined) throw new Refusal(503, "sign_in_providers_unavailable");
+        const result = await service.saveVisitorProvider(
+          context,
+          request.params.provider ?? "",
+          body,
+          shared.keyring,
+        );
+        if (!result.ok) {
+          notThere(result, PROVIDER);
+          return refused(result, reply, log);
+        }
+        reply.status(204);
+        return undefined;
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/system/visitor-providers/:provider",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        noBody(request);
+        recentSignIn(session);
+        const result = await service.removeVisitorProvider(context, request.params.provider ?? "");
+        if (!result.ok) {
+          notThere(result, PROVIDER);
+          return refused(result, reply, log);
+        }
+        reply.status(204);
+        return undefined;
       }),
     },
     {

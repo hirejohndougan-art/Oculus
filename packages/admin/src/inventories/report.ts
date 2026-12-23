@@ -15,6 +15,8 @@ export interface ReportWords {
   readonly outcome: Readonly<Record<InventoryEntry["outcome"], string>>;
   readonly deleted: string;
   readonly yes: string;
+  /** Whose an item is when it isn't ours, or "". */
+  readonly owner: (entry: InventoryEntry) => string;
 }
 
 /** The inventory as CSV: a header row, then one row per item, CRLF line ends. */
@@ -32,6 +34,7 @@ export function inventoryCsv(view: InventoryView, words: ReportWords): string {
       e.foundLabel ?? "",
       e.note ?? "",
       e.applied ? words.yes : "",
+      words.owner(e),
     ]),
   ];
   return lines.map((cells) => cells.map(csvCell).join(",")).join("\r\n") + "\r\n";

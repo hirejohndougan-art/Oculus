@@ -23,9 +23,9 @@ import { Button, Note } from "../components/ui";
 import { useAdminLinks } from "../people/AdminNav";
 import { useDonorLinks } from "../accessions/DonorNav";
 import { useLoanLinks } from "../loans/LoanNav";
-import { useReadingRoomLinks } from "../readingroom/ReadingRoom";
-import { useExhibitionLinks } from "../exhibitions/Exhibitions";
-import { useDeaccessionLinks } from "../deaccessions/Deaccessions";
+import { useReadingRoomLinks } from "../readingroom/ReadingRoomNav";
+import { useExhibitionLinks } from "../exhibitions/ExhibitionNav";
+import { useDeaccessionLinks } from "../deaccessions/DeaccessionNav";
 import { useStorageLinks } from "../storage/StorageNav";
 import { PinnedLinks, SidebarNav, type NavEntry, type NavGroup } from "./SidebarNav";
 import type { Me, SiteChoice } from "../types";
@@ -35,16 +35,23 @@ import { ViewPublicSite } from "./ViewPublicSite";
 import { ClaudeLauncher } from "../assistant/ClaudePanel";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
-import { usePublicAccess } from "../sitesettings/SiteSettings";
-import { SignInSettings } from "../settings/Settings";
+import { usePublicAccess } from "../sitesettings/publicAccess";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
-import { UpdateNotice } from "./UpdateNotice";
+import { NotificationBell, UrgentNotifications } from "../notifications/Bell";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
-import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
-import { rememberConnectReturn } from "../assistant/Connections";
+import { rememberConnectReturn } from "../assistant/connectReturn";
+import { lazyScreen } from "../lazyScreen";
 import { applyAdminLanguage, chooseAdminLanguage, loadAdminCatalog, t } from "../i18n";
+
+// Seldom shown, so fetched when they are (S-552).
+const SignInSettings = lazyScreen(() =>
+  import("../settings/Settings").then((m) => m.SignInSettings),
+);
+const MoveToAuthenticator = lazyScreen(() =>
+  import("../screens/MoveToAuthenticator").then((m) => m.MoveToAuthenticator),
+);
 
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {
@@ -254,6 +261,8 @@ export function Frame() {
           icon: "address-book",
         }),
         ...link(viewer, { to: `${site}/sets`, label: t("frame.nav.sets"), icon: "catalog-card" }),
+        // Rights, permissions and licenses (S-629); the server says who reads them.
+        ...link(viewer, { to: `${site}/rights`, label: t("frame.nav.rights"), icon: "ledger" }),
         ...link(viewer, { to: `${site}/reports`, label: t("frame.nav.reports"), icon: "ledger" }),
         ...link(viewer, {
           to: `${site}/work-stages`,
@@ -302,6 +311,12 @@ export function Frame() {
           label: t("books.import_nav"),
           icon: "archive-box",
         }),
+        // A whole PastPerfect database (S-554): donors and valuations too.
+        ...link(siteLinks && signedIn?.systemAdmin === true, {
+          to: `${site}/import-pastperfect`,
+          label: t("admin.pastperfect.title"),
+          icon: "archive-box",
+        }),
       ],
     },
     {
@@ -337,6 +352,12 @@ export function Frame() {
           label: t("frame.nav.statistics"),
           icon: "magnifier",
         }),
+        // Who the public site names (T-201).
+        ...link(manager, {
+          to: `${site}/people`,
+          label: t("frame.nav.site_people"),
+          icon: "address-book",
+        }),
         // And the pages volunteers typed up (T-140d2); publishers' lists too, the server says.
         ...link(manager, {
           to: `${site}/transcriptions`,
@@ -358,6 +379,12 @@ export function Frame() {
         ...readingRoomLinks,
         // Research and group visits, filming and the like (S-616); the server says who reads them.
         ...link(viewer, { to: `${site}/uses`, label: t("frame.nav.uses"), icon: "compass" }),
+        // Requests for pictures and copies (S-630), by the same rule.
+        ...link(viewer, {
+          to: `${site}/copy-requests`,
+          label: t("frame.nav.copy_requests"),
+          icon: "photograph",
+        }),
         ...exhibitionLinks,
       ],
     },
@@ -376,6 +403,26 @@ export function Frame() {
           to: `${site}/inventories`,
           label: t("frame.nav.inventories"),
           icon: "barcode-label",
+        }),
+        // Recurring care (S-555); the server says who reads it.
+        ...link(viewer, { to: `${site}/care`, label: t("frame.nav.care"), icon: "hourglass" }),
+        // The emergency plan (S-627), by the same rule.
+        ...link(viewer, {
+          to: `${site}/emergency`,
+          label: t("frame.nav.emergency"),
+          icon: "thermometer",
+        }),
+        // Damage and loss (S-628), by the same rule.
+        ...link(viewer, {
+          to: `${site}/incidents`,
+          label: t("frame.nav.incidents"),
+          icon: "magnifier",
+        }),
+        // Documentation plans, collections reviews and audits (S-633); the server says who reads them.
+        ...link(viewer, {
+          to: `${site}/planning`,
+          label: t("frame.nav.planning"),
+          icon: "ledger",
         }),
       ],
     },
@@ -569,6 +616,8 @@ export function Frame() {
           </span>
           {/* Claude, for people who have it (T-107c, D-210). */}
           <ClaudeLauncher />
+          {/* Every notification in one place (T-202, D-820), for everyone. */}
+          <NotificationBell />
           {/* Settings, by the account's name (John, 2026-12-07): the site's
               for its managers, System settings for system managers. */}
           {person.systemAdmin || (here !== undefined && siteSettings.data !== undefined) ? (
@@ -605,6 +654,7 @@ export function Frame() {
                   if (key === "two-step") void navigate("/two-step");
                   if (key === "claude-connections") void navigate("/claude-connections");
                   if (key === "language") void navigate("/language");
+                  if (key === "my-profile") void navigate("/my-profile");
                 }}
               >
                 <MenuItem id="who" className={styles.menuInfo} isDisabled textValue={person.email}>
@@ -626,6 +676,9 @@ export function Frame() {
                 <MenuItem id="claude-connections" className={styles.menuItem}>
                   {t("frame.claude_connections")}
                 </MenuItem>
+                <MenuItem id="my-profile" className={styles.menuItem}>
+                  {t("frame.my_profile")}
+                </MenuItem>
                 <MenuItem id="language" className={styles.menuItem}>
                   {t("language.menu")}
                 </MenuItem>
@@ -640,27 +693,8 @@ export function Frame() {
           </MenuTrigger>
         </header>
         <main id="main" className={styles.content} tabIndex={-1}>
-          {/* A newer Oculus, for system managers only (T-106c). */}
-          {person.systemAdmin ? <UpdateNotice /> : null}
-          {/* "Check my setup", offered until a system manager finishes it (T-189b). */}
-          {person.setupUnfinished === true && location.pathname !== "/settings/setup" ? (
-            <Note tone="blue">
-              {t("setup.offer")} <Link to="/settings/setup">{t("setup.offer_link")}</Link>
-            </Note>
-          ) : null}
-          {person.secondStepAlerts !== undefined && person.secondStepAlerts.recent > 0 ? (
-            <Note tone="amber">
-              {t("frame.second_step_alert", {
-                recent: person.secondStepAlerts.recent,
-                last:
-                  person.secondStepAlerts.lastAt === null
-                    ? ""
-                    : t("frame.second_step_alert_last", {
-                        when: new Date(person.secondStepAlerts.lastAt).toLocaleString(),
-                      }),
-              })}
-            </Note>
-          ) : null}
+          {/* Only what is urgent (T-202d); the bell has everything else. */}
+          <UrgentNotifications />
           <div aria-live="polite">
             {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
             {status?.retry === undefined ? null : (

@@ -82,6 +82,8 @@ export interface Transfer {
   readonly finishedAt: string | null;
   readonly failure: string | null;
   readonly leaseToken: string | null;
+  /** Its file is in the organization's own transfer folder, not the shared one (S-540, 0839). */
+  readonly ownFolder: boolean;
 }
 
 /** One entry written into a transfer file. */
@@ -162,13 +164,14 @@ interface TransferRow {
   finished_at: string | null;
   failure: string | null;
   lease_token: string | null;
+  own_folder: boolean;
 }
 
 const TRANSFER_COLUMNS = sql`organization_id::text, id::text, bag_id::text, bag_name, contents,
   state, waiting_for_person, asked_by, ${AT.asked_at}, attempts, tar_offset::text,
   zip_bytes::text, entries, ${AT.send_tried_at}, ${AT.sent_at}, transfer_uuid::text,
   aip_uuid::text, ${AT.stored_at}, dip_uuid::text, ${AT.dip_until}, linked_files,
-  sent_files, ${AT.finished_at}, failure, lease_token::text`;
+  sent_files, ${AT.finished_at}, failure, lease_token::text, own_folder`;
 
 function transferOf(row: TransferRow): Transfer {
   return Object.freeze({
@@ -197,6 +200,7 @@ function transferOf(row: TransferRow): Transfer {
     finishedAt: row.finished_at,
     failure: row.failure,
     leaseToken: row.lease_token,
+    ownFolder: row.own_folder,
   });
 }
 
@@ -354,14 +358,17 @@ export async function askForTransfer(
     readonly bagName: string;
     readonly contents: "public" | "full";
     readonly askedBy: string;
+    /** Its file goes in the organization's own transfer folder (S-540). */
+    readonly ownFolder?: boolean;
   },
 ): Promise<Transfer | "busy"> {
   org(request.organizationId);
   const rows = await q.rows<TransferRow>(sql`
     INSERT INTO public.archivematica_transfers
-      (organization_id, id, bag_id, bag_name, contents, asked_by)
+      (organization_id, id, bag_id, bag_name, contents, asked_by, own_folder)
     VALUES (${request.organizationId}::uuid, ${request.id}::uuid, ${request.bagId}::uuid,
-      ${request.bagName}, ${request.contents}, ${request.askedBy})
+      ${request.bagName}, ${request.contents}, ${request.askedBy},
+      ${request.ownFolder === true}::boolean)
     ON CONFLICT (organization_id) WHERE state NOT IN ('done', 'failed') DO NOTHING
     RETURNING ${TRANSFER_COLUMNS}`);
   const row = rows[0];
@@ -382,6 +389,67 @@ export async function listTransfers(
     WHERE organization_id = ${organizationId}::uuid
     ORDER BY asked_at DESC, id LIMIT ${Math.max(1, Math.min(200, limit))}`);
   return Object.freeze(rows.map(transferOf));
+}
+
+/** A bag Archivematica was sent before, or may have been (S-540). */
+export interface EarlierSend {
+  readonly bagId: string;
+  readonly sentAt: string;
+  /** `done`: it holds the bag as `aipUuid`; `failed`: it may hold it (its dashboard says). */
+  readonly state: "done" | "failed";
+  readonly aipUuid: string | null;
+}
+
+/**
+ * The organization's bags whose last finished transfer reached
+ * Archivematica, or may have (a send with no answer), newest first: sending
+ * one again makes a second package there. One bag's with `bagId`.
+ */
+export async function earlierSends(
+  q: Queryable,
+  organizationId: OrganizationId,
+  bagId?: string,
+): Promise<readonly EarlierSend[]> {
+  org(organizationId);
+  if (bagId !== undefined && !V4.test(bagId)) return Object.freeze([]);
+  const rows = await q.rows<{
+    bag_id: string;
+    sent_at: string;
+    state: "done" | "failed";
+    aip_uuid: string | null;
+  }>(sql`
+    SELECT b.bag_id::text, b.state, b.aip_uuid::text,
+           to_char(b.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS sent_at
+    FROM (
+      SELECT DISTINCT ON (t.bag_id) t.bag_id, t.state, t.aip_uuid,
+             coalesce(t.sent_at, t.send_tried_at, t.asked_at) AS at
+      FROM public.archivematica_transfers t
+      WHERE t.organization_id = ${organizationId}::uuid AND t.state IN ('done', 'failed')
+        AND (t.transfer_uuid IS NOT NULL OR t.failure = 'send_unknown')
+        AND (${bagId ?? null}::uuid IS NULL OR t.bag_id = ${bagId ?? null}::uuid)
+      ORDER BY t.bag_id, (t.state = 'done') DESC, t.asked_at DESC
+    ) b
+    ORDER BY b.at DESC, b.bag_id LIMIT 500`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        bagId: r.bag_id,
+        sentAt: r.sent_at,
+        state: r.state,
+        aipUuid: r.aip_uuid,
+      }),
+    ),
+  );
+}
+
+/** Every organization of the server with Archivematica on (S-540): who shares a transfer folder. */
+export async function organizationsWithArchivematica(
+  q: Queryable,
+): Promise<readonly OrganizationId[]> {
+  const rows = await q.rows<{ id: string }>(sql`
+    SELECT organization_id::text AS id FROM public.archivematica_settings
+    WHERE enabled ORDER BY organization_id`);
+  return Object.freeze(rows.map((r) => r.id as OrganizationId));
 }
 
 export async function readTransfer(
@@ -417,14 +485,22 @@ const FILE_TO_REMOVE = sql`t.state IN ('done', 'failed') AND t.file_removed_at I
 export async function transferFilesToRemove(
   q: Queryable,
   limit = 20,
-): Promise<readonly { organizationId: OrganizationId; id: string; bagName: string }[]> {
-  const rows = await q.rows<{ organization_id: string; id: string; bag_name: string }>(sql`
-    SELECT organization_id::text, id::text, bag_name FROM public.archivematica_transfers t
+): Promise<
+  readonly { organizationId: OrganizationId; id: string; bagName: string; ownFolder: boolean }[]
+> {
+  const rows = await q.rows<{
+    organization_id: string;
+    id: string;
+    bag_name: string;
+    own_folder: boolean;
+  }>(sql`
+    SELECT organization_id::text, id::text, bag_name, own_folder FROM public.archivematica_transfers t
     WHERE ${FILE_TO_REMOVE} ORDER BY t.finished_at LIMIT ${Math.max(1, Math.min(100, limit))}`);
   return rows.map((r) => ({
     organizationId: r.organization_id as OrganizationId,
     id: r.id,
     bagName: r.bag_name,
+    ownFolder: r.own_folder,
   }));
 }
 
@@ -797,4 +873,12 @@ export async function archivematicaLinksOf(
       linkedAt: r.linked_at,
     }),
   );
+}
+
+/** What an organization's sealed Archivematica key is bound to: it, and which of the two it is. */
+export function archivematicaKeyContext(
+  organizationId: string,
+  which: "dashboard" | "storage",
+): string {
+  return `archivematica:${organizationId}:${which}`;
 }

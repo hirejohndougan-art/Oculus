@@ -11,6 +11,8 @@ import { checkMenuLink } from "../site-menus.js";
 import { THEME_COLOR_ROLES, THEME_FONTS } from "../theme-color-roles.js";
 import { ICON_NAMES } from "./data.js";
 import {
+  MAX_LIST_ENTRIES,
+  MAX_SPOT,
   DEVICES,
   deviceKey,
   describe,
@@ -20,12 +22,13 @@ import {
 } from "./settings.js";
 import type { BlueprintPage, Setting, Settings } from "./types.js";
 
+export { MAX_LIST_ENTRIES };
+
 export const MAX_PAGE_SECTIONS = 40;
 export const MAX_SECTION_COLUMNS = 6;
 export const MAX_CHILD_ELEMENTS = 50;
 export const MAX_BOX_LEVELS = 3;
 export const MAX_PAGE_ELEMENTS = 300;
-export const MAX_LIST_ENTRIES = 50;
 const MAX_TEXT = 500;
 const MAX_LONG_TEXT = 5000;
 /** No size, position or time on a page needs more than this. */
@@ -305,8 +308,17 @@ function checkLinkValue(
   issues: Issue[],
   refuse: (message: string) => void,
 ): void {
-  if (!isPlainObject(value) || !onlyKnown(value, ["link", "external"])) {
+  if (!isPlainObject(value) || !onlyKnown(value, ["link", "spot", "external"])) {
     refuse("a link to a page, a record, a search or a web address.");
+    return;
+  }
+  if (value.spot !== undefined) {
+    const good =
+      typeof value.spot === "string" &&
+      value.spot.length <= MAX_SPOT &&
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.spot);
+    if (!good || value.link !== undefined || value.external !== undefined)
+      refuse("an anchor's name (small letters, numbers and dashes), and nothing else.");
     return;
   }
   checkMenuLink(value.link, [...path, "link"], issues);

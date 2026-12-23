@@ -4,9 +4,10 @@
  */
 import { useState, type SubmitEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api } from "../api";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
+import { inviteProblem } from "./inviteProblem";
 import { useReauthenticated } from "./Reauth";
 import styles from "./People.module.css";
 import { PEOPLE_KEY, refused, usePeople } from "./shared";
@@ -112,28 +113,8 @@ export function Invite() {
           {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
         </div>
       </form>
+      <p>{t("admin.people.invite.no_role_from_here")}</p>
       <TextLink href="/people">{t("admin.people.invite.back_to_people")}</TextLink>
     </>
   );
-}
-
-function inviteProblem(error: unknown): string {
-  if (!(error instanceof ApiError)) return problemText(error);
-  switch (error.code) {
-    case "already_member":
-      return "That person is already in this organization.";
-    case "invalid":
-      return "That isn't an email address Oculus accepts.";
-    case "not_permitted":
-      return "Only system managers can invite people.";
-    case "delivery_failed":
-    case "delivery_failed_may_be_pending":
-      return "The email couldn't be sent, so the invitation was withdrawn. Try again.";
-    case "delivery_unavailable":
-      return "Oculus can't send email yet, so nobody can be invited.";
-    case "superseded":
-      return "A newer invitation to that address was sent meanwhile; that one works.";
-    default:
-      return problemText(error);
-  }
 }

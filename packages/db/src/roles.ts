@@ -102,6 +102,13 @@ export const VISITOR_ACCOUNT_TABLE_PRIVILEGES: Readonly<Record<string, readonly 
     visitor_group_members: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     // The change log: insert only (0660's guard).
     visitor_group_events: Object.freeze(["INSERT"]),
+    // Google and Microsoft accounts (S-655, 0811): an organization's details,
+    // a site's switch, started sign-ins and ties (never changed), the log.
+    visitor_providers: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    visitor_provider_sites: Object.freeze(["INSERT", "UPDATE"]),
+    visitor_provider_states: Object.freeze(["INSERT", "DELETE"]),
+    visitor_provider_accounts: Object.freeze(["INSERT", "DELETE"]),
+    visitor_provider_events: Object.freeze(["INSERT"]),
   });
 
 /** The writer's grants on 0675's tables (T-172e, D-667): visitors' favourites and saved lists. Here, so start-up never loads visitor-lists.ts. */
@@ -275,6 +282,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // a `sub` means nothing under another issuer or (Entra ID) another client.
   sign_in_provider_accounts: ["INSERT", "DELETE"],
   sign_in_provider_events: ["INSERT"],
+  // S-442 (0834): made at the provider's answer, deleted when used.
+  sign_in_provider_reentries: ["INSERT", "DELETE"],
+  // S-443 (0835): what each issuer publishes, kept about an hour.
+  sign_in_provider_documents: ["INSERT", "UPDATE", "DELETE"],
   // T-139a4b (0592, D-611): a site's languages, made at the first change,
   // then changed, never deleted; its change log, insert only. Written here,
   // not in site-languages.ts, so start-up loads nothing more (D-418).
@@ -351,6 +362,11 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   record_sets: ["INSERT", "UPDATE", "DELETE"],
   // Unfinished wizards (T-179, D-385): made, changed and deleted by their owners.
   wizard_drafts: ["INSERT", "UPDATE", "DELETE"],
+  // Staff notifications (T-202a, 0830): events added and pruned; each
+  // person's own marks and choices.
+  notification_events: ["INSERT", "DELETE"],
+  notification_marks: ["INSERT", "UPDATE", "DELETE"],
+  notification_people: ["INSERT", "UPDATE"],
   // Custom working stages (T-193, D-470): sets made, changed and deleted by
   // system managers; a record's stage set, moved and cleared; moves only
   // ever added to the change log (0549's guard).
@@ -376,6 +392,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   sync_partial_copies: ["INSERT", "UPDATE", "DELETE"],
   // A person's choice settling a conflict (T-162d, D-492, 0571).
   sync_resolutions: ["INSERT", "UPDATE", "DELETE"],
+  // Copies waiting for the receiving side's review (S-497, 0837).
+  sync_reviews: ["INSERT", "UPDATE", "DELETE"],
   // Sites an organization puts in the install's portal (T-161, D-489, 0495):
   // joined by INSERT, left by DELETE.
   portal_sites: ["INSERT", "DELETE"],
@@ -394,8 +412,52 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   collection_events: ["INSERT"],
   // Collection assessments (T-134, D-405): only ever added.
   collection_assessments: ["INSERT"],
+  // Recurring care (S-555, D-670, 0680): tasks changed, never deleted; what was done only ever added.
+  care_tasks: ["INSERT", "UPDATE"],
+  care_done: ["INSERT"],
+  care_reminders: ["INSERT"],
+  // What a record needs (S-632, D-671, 0681): each save a new version, only ever added.
+  record_care_needs: ["INSERT"],
+  // Emergency plans (S-627, D-672, 0682): each save a new version; salvage priorities come and go.
+  emergency_plans: ["INSERT"],
+  salvage_priorities: ["INSERT", "UPDATE", "DELETE"],
+  // The people a site names in public (T-201, D-730, 0824), their groups and the change log.
+  personnel_types: ["INSERT", "UPDATE"],
+  personnel_profiles: ["INSERT", "UPDATE", "DELETE"],
+  personnel_events: ["INSERT"],
+  // Damage and loss (S-628, D-673, 0683): each save a new version, only ever added.
+  incidents: ["INSERT"],
+  incident_objects: ["INSERT"],
+  incident_reports: ["INSERT"],
+  // Rights records (S-629, D-710, 0818): each save a new version, only ever added.
+  rights_records: ["INSERT"],
+  rights_record_objects: ["INSERT"],
+  // Reproductions (S-630, D-711, 0819): each save a new version, only ever added.
+  reproduction_requests: ["INSERT"],
+  reproduction_request_records: ["INSERT"],
+  reproduction_details: ["INSERT"],
+  // Entry terms and signatures (S-631, D-712, 0820): only ever added.
+  entry_terms: ["INSERT"],
+  movement_signatures: ["INSERT"],
   // Uses of the collection (S-616, D-649, 0645): changed, never deleted (0645's guard).
   collection_uses: ["INSERT", "UPDATE"],
+  // Documentation plans, collections reviews and audits (S-633, D-680, 0690): changed, never
+  // deleted (0690's guards); a review's results only ever added.
+  documentation_plans: ["INSERT", "UPDATE"],
+  documentation_projects: ["INSERT", "UPDATE"],
+  collection_reviews: ["INSERT", "UPDATE"],
+  collection_review_results: ["INSERT"],
+  collection_audits: ["INSERT", "UPDATE"],
+  collection_audit_checks: ["INSERT", "UPDATE"],
+  // Links to one report for someone without an account (T-176b2, D-681, 0691): made, then
+  // revoked once, never deleted; what happened to each only ever added.
+  report_shares: ["INSERT", "UPDATE"],
+  report_share_events: ["INSERT"],
+  // Their readers' replies (T-176c, D-682, 0812): decided once, never deleted; their photographs
+  // go when they are decided, and what happened to each copy is only ever added.
+  report_share_replies: ["INSERT", "UPDATE"],
+  report_share_reply_files: ["INSERT", "DELETE"],
+  report_share_reply_file_events: ["INSERT"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
   conservation_treatments: ["INSERT"],
   // Object valuations (T-170b, D-467): only ever added.
@@ -410,6 +472,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // A recording's captions, subtitles, descriptions and chapters (T-141c,
   // D-363): saved, replaced and removed by staff who may edit the asset.
   recording_tracks: ["INSERT", "UPDATE", "DELETE"],
+  // Changes of a public recording's tracks waiting for approval (S-523):
+  // asked for, then decided once; never deleted (0817's guard).
+  recording_track_holds: ["INSERT", "UPDATE"],
   // The text on a file's pages (T-117a, D-384): saved and corrected; it
   // goes with its file (the cascade), never deleted on its own.
   file_texts: ["INSERT", "UPDATE"],
@@ -420,18 +485,35 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // stored file (insertStoredFile, D-550) and by "Read the text", dropped or
   // marked by the OCR pass.
   file_text_wanted: ["INSERT", "UPDATE", "DELETE"],
+  // Each time every unread file was asked for (S-619, 0822): insert-only.
+  file_text_requests: ["INSERT"],
   // Format identification (T-144b1, D-543): a result per content, added and
   // read again (its guard refuses removal and a key change).
   file_formats: ["INSERT", "UPDATE"],
   // Contents whose copy the format pass couldn't read, and when to try again:
   // dropped when the content is identified.
   file_format_waits: ["INSERT", "UPDATE", "DELETE"],
+  // The organization's own risk marks on formats (S-590, 0852).
+  format_risk_marks: ["INSERT", "UPDATE", "DELETE"],
+  // What JHOVE said of each preservation copy (S-538, 0856): checked again
+  // when it gave no verdict, dropped with the copy.
+  preservation_copy_validations: ["INSERT", "UPDATE", "DELETE"],
+  // What is made from each format (S-592, 0854).
+  normalization_rules: ["INSERT", "UPDATE", "DELETE"],
+  // Technical metadata (S-591, 0853): a result per content, read again and
+  // dropped with its content's last file; copies that couldn't be read.
+  file_technical_metadata: ["INSERT", "UPDATE", "DELETE"],
+  file_technical_waits: ["INSERT", "UPDATE", "DELETE"],
   // Scheduled fixity checks (T-144b2, D-544): each content's last check
   // (its guard refuses removal and a key change), every failure (insert-only)
   // and a large copy's check in progress (dropped when it ends).
   file_fixity: ["INSERT", "UPDATE"],
   file_fixity_failures: ["INSERT"],
   file_fixity_progress: ["INSERT", "UPDATE", "DELETE"],
+  // When each copy is next due for its check, worked out again as checks end
+  // and files come and go, and how far that sweep got (S-537, D-780).
+  file_fixity_due: ["INSERT", "UPDATE", "DELETE"],
+  file_fixity_sweeps: ["INSERT", "UPDATE"],
   // A large second copy made in parts (S-541, D-619): how far it got, claimed
   // by the run writing it, dropped when the copy is made or starts again.
   second_copy_progress: ["INSERT", "UPDATE", "DELETE"],
@@ -444,6 +526,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Saved columns and updates that can be undone (T-116, 0640).
   spreadsheet_mappings: ["INSERT", "UPDATE", "DELETE"],
   spreadsheet_updates: ["INSERT", "UPDATE", "DELETE"],
+  // PastPerfect imports and what each made (S-554, 0821): kept, an undo only marked.
+  pastperfect_imports: ["INSERT", "UPDATE"],
+  pastperfect_import_steps: ["INSERT", "UPDATE"],
   // The preservation history (T-144b3, D-545): insert-only events.
   file_preservation_events: ["INSERT"],
   // Preservation copies (T-144b4, D-546): a copy made, and deleted when no
@@ -461,6 +546,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   bag_export_items: ["INSERT", "UPDATE", "DELETE"],
   bag_export_entries: ["INSERT", "DELETE"],
   bag_export_events: ["INSERT"],
+  // A finished bag's check (S-593, 0855): asked for, then moved on by the job.
+  bag_checks: ["INSERT", "UPDATE"],
   // Two-way Archivematica (T-144b6, D-548): the settings saved; a transfer
   // asked for and moved on by the job; its file list deleted once it is
   // finished; links made and given their DIP; events insert-only.
@@ -469,6 +556,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   archivematica_transfer_files: ["INSERT", "DELETE"],
   archivematica_links: ["INSERT", "UPDATE"],
   archivematica_events: ["INSERT"],
+  // Off-site copies (S-594, D-781): the settings saved, what the job last
+  // found, a copy sent and moved on; events insert-only.
+  offsite_settings: ["INSERT", "UPDATE"],
+  offsite_state: ["INSERT", "UPDATE"],
+  offsite_copies: ["INSERT", "UPDATE"],
+  offsite_events: ["INSERT"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on
@@ -561,9 +654,11 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // and adjusted; never deleted by the writer.
   themes: ["INSERT", "UPDATE"],
   site_themes: ["INSERT", "UPDATE"],
-  // Installed packs (T-123b, D-283): installed and installed again, never
-  // deleted by the writer yet (removal comes with S-519).
-  packs: ["INSERT", "UPDATE"],
+  // Installed packs (T-123b, D-283): installed, installed again and removed
+  // (S-519, 0832 logs each removal).
+  packs: ["INSERT", "UPDATE", "DELETE"],
+  // Which of them a site's builder offers (S-520, 0833): chosen and unchosen.
+  site_packs: ["INSERT", "DELETE"],
   // A site's design drafts (T-084b, D-149): saved and deleted; their log
   // insert only.
   ...SITE_DESIGN_TABLE_PRIVILEGES,
@@ -1230,12 +1325,14 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_record_contents(uuid, uuid, uuid, integer, integer)",
   // T-080e (D-147): the published records that name a person, group or place.
   "public.public_records_naming(uuid, uuid, uuid, integer, integer)",
+  // S-635 (D-683): the published functions a published agent carried out.
+  "public.public_agent_functions(uuid, uuid, uuid, integer)",
   // T-058a (D-131): a published digital asset's files.
   "public.public_record_files(uuid, uuid, uuid)",
   // T-117e (D-402): the page text marked public of a record's public files.
   "public.public_page_texts(uuid, uuid, uuid, integer)",
-  // T-157b: the words a visitor searched for on a record's public pages, with their boxes.
-  "public.public_page_word_hits(uuid, uuid, uuid, text[], integer)",
+  // T-157b, S-618: the words a visitor searched for on a record's public pictures, with their boxes.
+  "public.public_picture_word_hits(uuid, uuid, uuid, text[], uuid[], integer)",
   // T-132c (D-404): the hidden digital asset that stands for a public record.
   "public.public_hidden_asset_for(uuid, uuid, uuid)",
   // A page of cards at once (S-416, 0445).
@@ -1244,6 +1341,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_look(uuid, uuid)",
   // T-084d3 (D-161): one of a site's own pages, at its address.
   "public.public_site_page(uuid, uuid, text)",
+  // S-551 (D-761): the marks of a site's pages, header and footer that passed the checks.
+  "public.public_site_checks(uuid, uuid)",
   // T-088a (D-167): where one of a site's old links now goes.
   "public.public_site_redirect(uuid, uuid, text)",
   // T-082a (D-164): the fields a site hides for one template's records.
@@ -1263,6 +1362,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_news_post(uuid, uuid, text)",
   "public.public_site_events(uuid, uuid, timestamp with time zone, integer, integer)",
   "public.public_site_event(uuid, uuid, uuid)",
+  // T-201 (D-730): a site's listed people, only the fields each has turned on.
+  "public.public_site_personnel(uuid, uuid)",
   // T-195a (D-471): the public tags on a record's photos, and the photos a person is tagged in.
   "public.public_photo_tags(uuid, uuid, uuid)",
   "public.public_photos_of_person(uuid, uuid, uuid, integer, integer)",

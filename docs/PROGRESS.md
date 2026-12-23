@@ -4,6 +4,114 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 14:37 CT · Merge of 12 held tasks (chat with John)
+
+- On main: S-551 to S-553, S-590 to S-593, S-538, S-537, S-594, T-200d3, T-200e. Lint (in groups, for memory), types, build, budgets (admin first load 265 KB, was 559), 22 browser tests, audit and licenses passed. The whole suite ran once: 13,200 passed and 5 failed, each since fixed or passing alone; baseline 13,205. Three of the five were one 30-second timeout under load in service.test.ts (54 of 54 alone). Fixed in the merge: a pack's video no longer goes in with a player's address and no video, and the panel says when a video or record is still to choose; the checks version. No review yet.
+
+## 2026-12-23 2 PM CT · Chat L12 (storage and alerts): five tasks held
+
+- S-537, S-594, S-595, S-596 and S-597, stacked: `autopilot/S-597` holds all five, with S-590 to S-592 merged in. Types, lint, formatting, build, budgets, the tests for what changed (964 on the last branch) and 5 browser tests passed. The full gate wasn't run (left to the check run), nor were these tested with L10's lower budgets.
+- S-594 was tested only against a stand-in on this machine with made-up keys, and S-596's emails only against a catcher. `cgi-bundle-memory.test.ts` failed once with a 503 at sign-in beside 88 other files on an older build, then passed three times alone.
+
+## 2026-12-23 1:20 PM CT · Chat L10 (speed): five tasks held
+
+- S-550 (already merged by John's merge chat), S-551, S-552, S-553, S-421b. On today's main together: 3,572 tests for what changed and the 22 browser tests passed; types, lint, build and budgets clean. The whole suite is the check run's.
+- Budgets only went down: start-up modules 340 to 332, the admin's first load 570 to 300 KB, its CSS 12 to 10 KB; new ones for the one-file server's load time and size. Follow-up: S-757.
+
+## 2026-12-23 12:30 CT · Chat L11: five tasks built and held
+
+- S-590, S-591, S-592, S-593 and S-538, stacked: `autopilot/S-538` at 0ef4e934f holds all five with main dfa141393 merged in. Types, lint, formatting, i18n, build, budgets and the tests for what changed passed; the full gate and browser tests weren't run (left to the check run). S-538 also ran with the real JHOVE 1.28.
+- Found on main and fixed on `autopilot/S-538`: the one-file server bundle took core, db and service from their TypeScript sources, so files kept beside a package (fonts, the WebP decoder, migrations) had the wrong address.
+- Left: S-592's PDF/A copies were tested with stand-ins only, not with Oculus driving the real Ghostscript and LibreOffice (auto mode stopped that trial). No PDF/A validator checks them yet. HEIC and DjVu have no copy. Access copies are for staff only.
+
+## 2026-12-23 11:42 CT · Merge of 18 held tasks (chat with John)
+
+- On main: S-519 to S-521, T-076b3, S-129, S-122, S-525, S-442 to S-445, S-495 to S-497, S-599, S-540, S-550, T-127. Whole suite, lint (in groups, for memory), types, build, budgets, 22 browser tests, audit and licenses passed; baseline 13,033. Fixed in the merge: S-525's upload takes S-602's cross-server turn; `sync-links` reserved; packs put in the five Oculus widgets T-200d1 gave panels; the browser tests' system manager signs in with its authenticator once the ten recovery codes run out (why settings.spec.ts failed on full runs). No review yet.
+
+## 2026-12-23 11:30 CT · Chat L9: five tasks built and held
+
+- S-495 (screens for sync keys and links), S-497 (a sync copy the other side reviews waits in its queue), T-127 (the stopped update job's email never went on shared hosting: fixed), S-599 (the saved owner's sign-in in the change log), S-540 (a transfer folder of each organization's own for Archivematica, and a question before a bag is sent again; the check against a real one needs John). Migrations 0760 to 0762, D-750 to D-752. Nothing merged.
+- All five together on main 744e8eb46: 12,931 tests passed, 4 failed: one real (S-495's address wasn't reserved, since fixed), three from one timeout under load (54 of 54 pass alone). Filed S-747: the reading room never forgets old names on a real server.
+
+## 2026-12-23 11:00 CT · T-200d3 and T-200e (John's Blueprint chat)
+
+- T-200 is fully built. Held on `autopilot/T-200`: recordings and file downloads; chart, video, text path and back to top. Whole suite 12,926 pass; types, lint of what changed, build and budgets pass; looked at in Chromium at desktop and phone size. Browser (e2e) tests, audit and licenses not run again.
+
+## 2026-12-23 11:00 CT · Check run 2026-12-23 9 CT (end note)
+
+- Tested held lines S-619 to T-127 together (full suite 12,643 passed; lint, types, build, budgets passed; two failures). Meanwhile John's chat merged or took up all of them, so no batch was reported; the two gaps left (S-495's reserved route name, S-525's upload without S-602's hold) are noted in HELD.md for that merge. No chat stopped; L10 and L11 building, L12 and L13 not yet started.
+
+## 2026-12-23, chat L8: five tasks built and held
+
+S-442 (confirming it's you with the organization's own account, always with Oculus's own code), S-443 (a provider's addresses and keys kept an hour, public addresses only, a limit on starts), S-444 (seeing and untying a person's provider account), S-445 and S-496 (the secret-key change re-seals the sign-in providers' secrets, staff's and visitors', the sync links' keys and Archivematica's). Nothing merged. One stack ending at autopilot/S-496: merging that one brings all five; migrations 0750 to 0752, D-740 to D-743. Types, lint of the changed files, build and budgets pass; the full gate and the browser tests were not run, as the rules leave them to the check run. In the last wider runs on the stack 1,099 of 1,100 tests passed; first-setup's S-055 test ran past its 30-second limit under load and passed alone (it is nearly as slow on main). No real Google or Microsoft account was tried, only a made-up provider, and there is no simulated shared host to time S-443 on: the tests count requests instead. Not built: the same hour's keeping for visitors' Google and Microsoft sign-ins.
+
+## 2026-12-23 09:35 CT · Merge (John's Blueprint chat; John: "Merge what you safely can")
+
+- Merged 22 held branches together: rights, copies and signatures (S-629, S-630, S-631, S-614), the notification bell (T-202), T-176c, S-618, S-626, S-440c, S-523, S-635, S-484, S-127d, S-426's page, S-121, S-554, S-619, S-602, S-539, S-501, T-201, T-076b2b and the page builder's widgets (T-200a to T-200d2). Whole suite on the merged code: 12,899 pass; lint, build, budgets, audit and licenses pass; e2e 21 of 21 (one sign-in step slow under load, passed alone). Migrations renumbered 0812 to 0824; 0830 and 0831 as built.
+- Not merged: S-634 (needs John). Found and fixed: a page moved to the new editor had lost its shared blocks on the public site (0831).
+
+## 2026-12-23, chat L18: finding aids, Omeka file and printing (merge held)
+
+- Held: S-127d (Chinese, Japanese and Korean on the printed forms), S-121 (the screen for a background finding aid import), S-122 (faster units, cap 60,000, on S-121) and S-525 (an Omeka S export uploaded as a ZIP). Follow-up filed: S-837.
+- The four together on main were put through the gate's steps one at a time, because ESLint over the whole tree ran out of memory here. 12,504 unit tests passed and one failed (the fonts screen's address wasn't reserved); it is fixed on S-127d and passes, the rest weren't run again. Build, budgets, browser tests, audit and licences pass.
+- S-122 changes how every save reads its checks (catalog.ts, record-checks.ts, identifiers.ts): merge it with care, then run npm run db:fingerprints.
+
+## 2026-12-23, chat L17: the loan screens (merge held)
+
+- Held, one stack ending at autopilot/S-129: T-076b2b (an item's next move, kept by an accession, renewing a loan in), T-076b3 (extending and renewing a loan out, D-830) and S-129 (a browser accessibility check of every loan screen). T-076b4 was skipped: it is on main with S-632.
+- The gate's steps were run on the whole stack one at a time, because ESLint over the whole tree ran out of memory here; the changed files lint clean. 12,484 unit tests and all 21 browser tests pass.
+- S-634 (held) also changes core and service `loans.ts`: join both sides at the merge.
+
+## 2026-12-23 08:25 CT · Check run 2026-12-23 6 CT (end note)
+
+- Tested held lines 11 to 30 (batches 2 and 3, T-167c and T-200 left to the Blueprint chat) together from main: full gate on a throwaway, ESLint per package; 12,704 tests passing after fixes, build, budgets, e2e (one sign-in step flaky under load, passed alone), audit and licenses passed. Fixed on their branches: S-523's trigger-list test, S-554's stored-content sort, S-630's copy.* keys (also on S-614 and S-631), S-127d's reserved path name. Left failing: S-634's proposer rule against main's care tasks (needs John). No chat stopped.
+
+## 2026-12-23, chat L7: four tasks built and held
+
+T-201 (people named on the public site), S-519 (removing a pack), S-520 (a site offers packs, and inserting a preset) and S-521 (signing the directory). Nothing merged. All four merged together in a throwaway branch: 6,266 tests of the parts they touch, types, build and budgets; the three failures it found were fixed on their branches and those tests run again. They clash only on neighbouring DECISIONS.md entries and the generated fingerprints. The audit log's paging, which stuck after a community-record, label, protocol or visitor-provider line, is fixed on T-201's branch. The full gate was not run: it is the check run's. T-200 was left to John's Blueprint chat. Filed: S-727.
+
+## 2026-12-23, chat L6: five tasks built and held
+
+S-554 (moving a PastPerfect database in), S-619 (reading the text of every page image and PDF), S-602 (import folders, and one import at a time), S-539 (bags from a record's screen, finding aids and shared records in bags) and S-501 (the kind stored with each datestamp). Nothing merged; each stands alone on main, with its own tests, type check, lint and, for all five, build and budgets passing. Migrations 0730 to 0732: run `npm run db:fingerprints` once they are together. The five were not tested together and the full gate was not run, as the rules leave it to the check run. PastPerfect was tested on invented files only. Filed: S-717.
+
+## 2026-12-23, chat L5: five tasks built and held
+
+S-629 (rights records), S-630 (requests for copies), S-631 (terms and signatures at entry and exit), S-614 (NAGPRA consent for copies and uses) and S-484 (Library of Congress book look-up). Nothing merged. The first four are one stack ending at autopilot/S-631, 285 tests passing together; S-484 stands alone. The full gate was not run, as the rules leave it to the check run. Main moved meanwhile, so the stack will need its shared lists joined at the merge.
+
+## 2026-12-23 05:35 CT · Check run 2026-12-23 3 CT (end note)
+
+- Tested the first 10 held tasks (S-555 to S-472) together: full gate passed, 12,383 tests (ESLint run per package, since the whole tree ran out of memory here). Fixed on their branches: S-472's loanMoves.ts clashing with LoanMoves.tsx, two S-655 lint errors and its 0811 upgrade-test line, S-628's catalog key. John's chats merged those 10 meanwhile; no chat stopped. The next 10 held lines are left to the next check run.
+
+## 2026-12-23 05:25 CT · Chat L4 (public item pages and statistics, merge held)
+
+- Held: S-618 (0710), S-440c (D-700), S-626 (0711) and S-523 (0712, D-701); S-625 was built here too and John's chat has since merged it. All five merged together in a throwaway branch: 1,513 tests of the parts they touch, types, build, budgets and the first 15 browser tests pass (the browser run was stopped there by its time limit). Merging them clashes only on neighbouring lines and the fingerprint files: run `npm run db:fingerprints` after.
+- Left out: S-440c's check of the two live sitemaps, after a deploy.
+
+## 2026-12-23 05:30 CT · Chat L16 (T-202, the notification bell, merge held)
+
+- Held in four parts on one branch: T-202a to T-202d (0830, D-820). The whole suite passes on the branch with main as of a81214cce merged in (12,350), as do the browser tests, budgets, types and lint. Condition checks and recurring care (S-632, S-555) came to main meanwhile and are in the bell. Not measured: the count on a real shared host.
+- Left out of the bell, and why: spreadsheet, MARC and wizard imports (the person watches them end); notes to every system manager about a new one (emailed as before; the audit trail has it); host warnings such as disk space and overdue file checks (they reach Problems, which is in the bell); reading room requests (nothing says when one is late). Filed: S-817.
+
+## 2026-12-23 05:04 CT · Merge of ten held tasks (chat with John)
+
+- On main: S-658, S-655 (0810, 0811), S-633, T-176b2 (0690, 0691), S-557, S-472, S-474, S-617, S-473 (0700 to 0702), S-625. Every gate step passes, run one at a time for memory (lint in groups, no rule dropped): 12,448 tests, build, budgets (admin 551 of 570 KB; start-up 340 of 340, at the limit), browser tests, audit, licenses. Added in the merge: an upgrade test that stored donor links and visitor sign-ins pass 0701 and 0811 unchanged. One screen test timed out under load and passes alone. No review yet.
+
+## 2026-12-23 04:45 CT · Chat L3 (five tasks, merge held)
+
+- Held: S-472, S-474 (on S-472), S-617, S-473, S-634 (on S-474). Migrations 0700 to 0703, D-690 to D-694; no follow-ups filed.
+- Fixed on the way (S-472, S-474): the "Lend an item" and "Borrow an item" wizards sent fields the server refuses, so their loans were never saved.
+- Each task: typecheck, lint, formatting, words check, its own tests; build and budgets pass (551 KB; 340 modules). S-634's run took all of core and admin. Full gate and combined run not done here: the check run does them. A trial merge of the five conflicts only in DECISIONS.md and the generated catalog fingerprints (keep both entries; run `npm run db:fingerprints`).
+
+## 2026-12-23 04:29 CT · Chat L2 (five tasks, merge held)
+
+- Built and held: S-633 documentation plans, reviews and audits (0690), S-557 printed sheets, cards and lists, T-176b2 links to one report (0691), T-176c replies to a shared report (0692, on T-176b2), S-635 functions in EAC-CPF (0693). D-680 to D-683. Tests per task are in HELD.md; build and budgets passed on each.
+- Not run: the full gate and the branches together (the check run's). Merging them meets only additions side by side in shared lists (staff-api, service, on-demand, roles, words, tsconfig paths); keep both sides and run `npm run db:fingerprints`.
+- Filed S-677: public forms look refused in a real browser.
+
+## 2026-12-23 03:45 CT · Merge of chat L1's five tasks (chat with John)
+
+- On main: S-555 recurring care (0680), S-632 condition checks with schedules, holding T-076b4 (0681), S-627 emergency planning (0682), S-628 damage and loss (0683), S-624 inventory checks on a phone. Every gate step passes, run one at a time for memory: 12,289 tests, build, budgets (admin 549 of 570 KB; start-up 340 of 340, at the limit), browser tests, audit, licenses. One test failed in the full run (a word's key not in the catalog's style); fixed, and it passes with the screens it touches. No review yet.
+
 ## 2026-12-23 02:05 CT · Chat L1 (five tasks, merge held)
 
 - Built and held, one on the other: S-555 recurring care (0680, D-670), S-632 condition checks with schedules and requirements, holding T-076b4 (0681, D-671), S-627 emergency planning (0682, D-672), S-628 damage and loss (0683, D-673); and S-624 inventory checks on a phone, from main. All five merge together without conflict; the full gate is the check run's. Filed: S-667.

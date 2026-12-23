@@ -538,6 +538,7 @@ describe("the tool list", () => {
       "save_site_search",
       "save_site_redirect",
       "save_news_post",
+      "save_site_person",
       "install_theme",
       "move_omeka_details",
       "install_preset",

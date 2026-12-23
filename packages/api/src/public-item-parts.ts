@@ -1,22 +1,23 @@
 /**
- * The public item page's parts (S-204, D-269; amends T-080b's layout): who,
- * when, where and what first, technical details in a tab.
+ * The public item page's parts (S-204, D-269; five tabs since S-625): who,
+ * when and where first, everything else in tabs.
  *
  * - **First, beside a large image:** the item's type as a small label, its
  *   title, then four facts in a 2 × 2 block (creator, given by, date, place;
- *   each left out when empty, leaving no gap), the description in larger
- *   type, "Topics" (its public subjects, each a search link), and the
- *   actions (Download, Share).
- * - **Two tabs** that are real links (`?tab=details`), so they work with
- *   scripts off and keep their place when shared. Both panels are in the
- *   page (the other one `hidden`), and /site/search.js switches between them
- *   without a reload, keeping the address in step (John, 2026-12-07):
- *   "About this <type>" (open
- *   by default: the other public fields and "Do you know more?") and
- *   "Technical details" (format, subjects, identifier, collection and the
- *   finding aid, rights, credit line, the files, a citation with Copy, and
- *   the IIIF, JSON-LD and EAD links).
- * - **Beside the tabs:** where it is from and "See the original".
+ *   each left out when empty, leaving no gap).
+ * - **Tabs** that are real links (`?tab=rights`), so they work with scripts
+ *   off and keep their place when shared. Every panel is in the page (all
+ *   but one `hidden`), and /site/search.js switches between them without a
+ *   reload, keeping the address in step (John, 2026-12-07):
+ *   - "About this <type>" (open by default): the description, the other
+ *     public fields, where it is, and "Do you know more?";
+ *   - "Subjects": every public subject, each a search link;
+ *   - "Rights": the statement, license, rights holder and credit line;
+ *   - "Citations": APA and MLA, each with Copy (below);
+ *   - "Technical details": "See the original", format, identifier,
+ *     collection and finding aid, the files, and the IIIF, JSON-LD and EAD
+ *     links.
+ *   Subjects and Rights are left out when the item has none.
  *
  * Every value comes from the record's public Dublin Core (`view.dublinCore`,
  * already the public output with the site's field toggles applied, T-082):
@@ -24,17 +25,19 @@
  * `provenance` value only: a donor is named only when the organization has
  * published that field (D-269).
  */
+import { rightsTerm } from "@oculus/core";
 import { html, type SafeHtml } from "./pages.js";
 import { FONT_PATH, fontFileName } from "./public-fonts.js";
 import { assetVersion } from "./static-cache.js";
 import { dateWords, pt, typeWords } from "./public-words.js";
 
-/** The item page's two tabs. */
-export type ItemTab = "about" | "details";
+/** The item page's tabs, in the order they are drawn. */
+export const ITEM_TABS = ["about", "subjects", "rights", "citations", "details"] as const;
+export type ItemTab = (typeof ITEM_TABS)[number];
 
-/** The tab an address asks for: `?tab=details`, else About. */
+/** The tab an address asks for (`?tab=rights`), else About. */
 export function itemTabOf(value: unknown): ItemTab {
-  return value === "details" ? "details" : "about";
+  return ITEM_TABS.find((t) => t === value) ?? "about";
 }
 
 type Values = Readonly<Record<string, readonly string[] | undefined>>;
@@ -212,20 +215,6 @@ export function itemStory(dc: Values): SafeHtml {
   }`;
 }
 
-/**
- * The rights statement under the actions: always shown with the item (it
- * can't be hidden, D-164), so a visitor reads it before downloading.
- */
-export function itemRights(dc: Values, language?: string): SafeHtml | "" {
-  const rights = valuesOf(dc, "rights", "license").slice(0, 3);
-  return rights.length === 0
-    ? ""
-    : html`<p class="item-rights">
-        <strong>${pt(language, "public.item.rights")}</strong>
-        ${joined(rights.map((r) => valueHtml(r)))}
-      </p>`;
-}
-
 /** Download and Share (S-204 part 1), both working with scripts off. */
 export function itemActions(
   title: string,
@@ -257,48 +246,83 @@ export function itemActions(
   return html`<div class="item-actions">${download} ${share}</div>`;
 }
 
-/** The tab links (S-204 part 2): real links, the open one marked. */
 /**
- * The two tabs' labels (S-213, D-305): the site's own where it renamed them
- * (`{type}` in "about" stands for the item's type in words), else the
- * defaults. Plain text: drawn escaped by the caller.
+ * The tabs' labels: About and Technical details as the site renamed them
+ * (S-213, D-305; `{type}` in "about" stands for the item's type in words),
+ * else the defaults; the others in the page's language. Plain text: drawn
+ * escaped by the caller.
  */
 export function itemTabLabels(
   noun: string,
   labels: { readonly about?: string; readonly details?: string } = {},
-): { readonly about: string; readonly details: string } {
+  language?: string,
+): Readonly<Record<ItemTab, string>> {
   return {
     about: (labels.about ?? "About this {type}").replaceAll("{type}", noun),
+    subjects: pt(language, "public.item.tab_subjects"),
+    rights: pt(language, "public.item.tab_rights"),
+    citations: pt(language, "public.item.tab_citations"),
     details: labels.details ?? "Technical details",
   };
 }
 
-export function itemTabs(
-  recordId: string,
-  tab: ItemTab,
-  noun: string,
-  labels: { readonly about?: string; readonly details?: string } = {},
-): SafeHtml {
-  const { about, details } = itemTabLabels(noun, labels);
-  const link = (t: ItemTab, label: string, href: string) =>
-    t === tab
-      ? html`<li>
-          <a href="${href}" data-tab="${t}" aria-controls="item-panel-${t}" aria-current="page"
-            >${label}</a
-          >
-        </li>`
-      : html`<li>
-          <a href="${href}" data-tab="${t}" aria-controls="item-panel-${t}">${label}</a>
-        </li>`;
-  return html`<nav class="item-tabs" aria-label="About this item">
-    <ul class="tabs">
-      ${link("about", about, `/records/${recordId}#item-tab`)}
-      ${link("details", details, `/records/${recordId}?tab=details#item-tab`)}
-    </ul>
-  </nav>`;
+/** One tab with something in it. */
+export interface ItemPanel {
+  readonly tab: ItemTab;
+  readonly body: SafeHtml;
 }
 
-/** Terms the About tab lists: what the first block and Technical details don't. */
+/**
+ * The tab links and their panels (S-204 part 2, S-625): real links, the open
+ * one marked; an address asking for a tab this item doesn't have opens About.
+ */
+export function itemTabbed(
+  recordId: string,
+  asked: ItemTab,
+  panels: readonly ItemPanel[],
+  labels: Readonly<Record<ItemTab, string>>,
+): SafeHtml {
+  const open = panels.some((p) => p.tab === asked) ? asked : "about";
+  return html`<div class="item-tabbed" id="item-tab">
+    <nav class="item-tabs" aria-label="About this item">
+      <ul class="tabs">
+        ${panels.map(({ tab }) => {
+          const href = `/records/${recordId}${tab === "about" ? "" : `?tab=${tab}`}#item-tab`;
+          return tab === open
+            ? html`<li>
+                <a
+                  href="${href}"
+                  data-tab="${tab}"
+                  aria-controls="item-panel-${tab}"
+                  aria-current="page"
+                  >${labels[tab]}</a
+                >
+              </li>`
+            : html`<li>
+                <a href="${href}" data-tab="${tab}" aria-controls="item-panel-${tab}"
+                  >${labels[tab]}</a
+                >
+              </li>`;
+        })}
+      </ul>
+    </nav>
+    ${panels.map(
+      ({ tab, body }) =>
+        html`<section
+          class="tab-panel"
+          id="item-panel-${tab}"
+          data-panel="${tab}"
+          aria-labelledby="item-heading-${tab}"
+          ${tab === open ? "" : "hidden"}
+        >
+          <h2 class="visually-hidden" id="item-heading-${tab}">${labels[tab]}</h2>
+          ${body}
+        </section>`,
+    )}
+  </div>`;
+}
+
+/** Terms the About tab lists: what the first block and the other tabs don't. */
 const ABOUT_TERMS = [
   "alternative",
   "contributor",
@@ -327,15 +351,12 @@ const DETAIL_TERMS = [
   "format",
   "extent",
   "medium",
-  "subject",
   "identifier",
   "isPartOf",
-  "rights",
-  "accessRights",
-  "license",
-  "rightsHolder",
-  "provenance",
 ] as const;
+
+/** Terms the Rights tab lists, in order (S-625). */
+const RIGHTS_TERMS = ["rights", "license", "accessRights", "rightsHolder", "provenance"] as const;
 
 const DETAIL_LABELS: Readonly<Record<string, string>> = Object.freeze({
   alternative: "Other titles",
@@ -380,6 +401,9 @@ function valueHtml(value: string): SafeHtml {
 function termHtml(term: string, value: string): SafeHtml {
   if (term === "date" || term === "created" || term === "temporal") return dateHtml(value);
   if (term === "type") return html`${typeWords(value)}`;
+  // A standard statement or license by its name, linked to its own page.
+  const known = term === "rights" || term === "license" ? rightsTerm(value) : undefined;
+  if (known !== undefined) return html`<a href="${known.uri}">${known.label}</a>`;
   return valueHtml(value);
 }
 
@@ -448,43 +472,53 @@ export function readableSubjects(dc: Values): string[] {
   });
 }
 
-/**
- * Where and Topics (its public places and subjects, each a search link):
- * in the About tab (John, 2026-12-09 14:05 CT, S-431), not the side panel,
- * so they don't take room on the page itself.
- */
-export function whereAndTopics(dc: Values, language?: string): SafeHtml | "" {
+/** Where it is or shows (its public places, each a search link), in the About tab (S-431). */
+export function wherePlaces(dc: Values, language?: string): SafeHtml | "" {
   const places = valuesOf(dc, "spatial", "coverage").slice(0, 4);
-  const parts: SafeHtml[] = [];
-  if (places.length > 0) {
-    parts.push(
-      html`<section aria-labelledby="item-where">
-        <h3 id="item-where">${pt(language, "public.item.where")}</h3>
-        <ul class="page-links">
-          ${places.map(
-            (p) => html`<li>${searchLink(p, `/search?place=${encodeURIComponent(p)}`)}</li>`,
-          )}
-        </ul>
-      </section>`,
-    );
-  }
-  const subjects = readableSubjects(dc).slice(0, 20);
-  if (subjects.length > 0) {
-    parts.push(
-      html`<section aria-labelledby="item-shows">
-        <h3 id="item-shows">${pt(language, "public.item.topics")}</h3>
-        <ul class="page-links">
-          ${subjects.map(
-            (s) => html`<li>${searchLink(s, `/search?subject=${encodeURIComponent(s)}`)}</li>`,
-          )}
-        </ul>
-      </section>`,
-    );
-  }
-  return parts.length === 0 ? "" : html`<div class="where-topics">${parts}</div>`;
+  if (places.length === 0) return "";
+  return html`<section class="where-topics" aria-labelledby="item-where">
+    <h3 id="item-where">${pt(language, "public.item.where")}</h3>
+    <ul class="page-links">
+      ${places.map(
+        (p) => html`<li>${searchLink(p, `/search?place=${encodeURIComponent(p)}`)}</li>`,
+      )}
+    </ul>
+  </section>`;
 }
 
-/** What the About tab holds: the other public fields, and "Do you know more?". */
+/**
+ * The Subjects tab (S-625): every public subject once, each a search link, a
+ * linked one with its relationship before it; nothing when there are none.
+ */
+export function subjectsPanel(dc: Values, relations?: ItemRelations): SafeHtml | "" {
+  const subjects = readableSubjects(dc);
+  if (subjects.length === 0) return "";
+  const indexed = indexedValuesOf(dc, "subject");
+  return html`<ul class="page-links item-subjects">
+    ${subjects.map((s) => {
+      const index = indexed.find((x) => x.value === s)?.index ?? -1;
+      const label = relations?.get(relationKey("subject", index));
+      const link = searchLink(s, `/search?subject=${encodeURIComponent(s)}`);
+      return label === undefined
+        ? html`<li>${link}</li>`
+        : html`<li><span class="relation">${label}:</span> ${link}</li>`;
+    })}
+  </ul>`;
+}
+
+/**
+ * The Rights tab (S-625): the statement, license, terms of access, holder and
+ * credit line, as published; nothing when there are none. The statement
+ * itself can't be hidden by a site (D-164), so an item that has one has this tab.
+ */
+export function rightsPanel(dc: Values, relations?: ItemRelations): SafeHtml | "" {
+  return fieldList(dc, RIGHTS_TERMS, [], relations);
+}
+
+/**
+ * What the About tab holds: the description (S-625; under the picture until
+ * then), the other public fields, where, and "Do you know more?".
+ */
 export function aboutPanel(
   dc: Values,
   noun: string,
@@ -492,12 +526,14 @@ export function aboutPanel(
   language?: string,
   relations?: ItemRelations,
 ): SafeHtml {
+  const described = valuesOf(dc, "description", "abstract").length > 0;
   const fields = fieldList(dc, ABOUT_TERMS, [], relations);
-  const placesAndTopics = whereAndTopics(dc, language);
-  return html`${fields === "" ? "" : fields} ${placesAndTopics}
+  const places = wherePlaces(dc, language);
+  return html`${described ? html`<div class="item-story">${itemStory(dc)}</div>` : ""} ${fields}
+  ${places}
   ${
     contact === undefined
-      ? fields === "" && placesAndTopics === ""
+      ? !described && fields === "" && places === ""
         ? html`<p class="muted">${pt(language, "public.item.nothing_more", { noun })}</p>`
         : ""
       : html`<p class="know-more">
@@ -507,6 +543,300 @@ export function aboutPanel(
   }`;
 }
 
+/**
+ * Citations for students and researchers (S-625): an item cited in APA (7th
+ * edition) and MLA (9th edition), from its public Dublin Core only (D-133),
+ * with the site's name, the item's permanent address and the day it was read.
+ *
+ * What the styles want and what a catalogue holds differ, so:
+ * - A name is turned round or cut to initials only when it is written as a
+ *   person's heading ("Smith, John A., 1900-1950"); any other name (a
+ *   society, a studio, "John Smith") is kept as it is written, never guessed.
+ * - A date in words the styles have no form for is kept in the page's words.
+ * - The words of a citation ("Retrieved", "Accessed", month names) are the
+ *   styles' own English, whatever the page's language.
+ *
+ * Drawn as one line of HTML with no added spaces, so what is copied is what
+ * is read; italics are `<i>`, kept on paste into a word processor.
+ */
+
+/** What a citation is made from: public values only. */
+export interface CitationSource {
+  readonly title: string;
+  readonly creators: readonly string[];
+  readonly date?: string;
+  readonly identifier?: string;
+  /** The item's type in one word ("photograph"), left out when it has none. */
+  readonly noun?: string;
+  readonly siteName: string;
+  readonly url?: string;
+  /** The day it was read, `YYYY-MM-DD`. */
+  readonly accessed: string;
+}
+
+const CITED_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/** MLA shortens every month but May, June and July in an access date. */
+const MLA_MONTHS = [
+  "Jan.",
+  "Feb.",
+  "Mar.",
+  "Apr.",
+  "May",
+  "June",
+  "July",
+  "Aug.",
+  "Sept.",
+  "Oct.",
+  "Nov.",
+  "Dec.",
+] as const;
+
+interface CitedPerson {
+  readonly surname: string;
+  readonly given: string;
+  readonly suffix?: string;
+}
+
+/** Life dates at the end of a heading: ", 1900-1950", ", b. 1900", ", active 1912". */
+const LIFE_DATES =
+  /,\s*(?:(?:b|d|fl|ca?|born|died|active|approximately)\.?\s*)*\d{3,4}\??(?:\s*[-–]\s*(?:(?:ca|approximately)\.?\s*)?(?:\d{3,4}\??)?)?\.?$/iu;
+const SUFFIX = /^(?:Jr|Sr|II|III|IV)\.?$/u;
+/** After a comma, these belong to a company or a place, not to a person. */
+const NOT_GIVEN = /^(?:Inc|Ltd|Co|Corp|LLC|LLP|Company|Texas|TX)\b/iu;
+const GIVEN_NAMES =
+  /^\p{Lu}[\p{L}.'’-]*(?:\s+(?:\p{Lu}[\p{L}.'’-]*|(?:de|del|la|van|von|du|da)))*$/u;
+
+/** A name written as a person's heading, taken apart; else undefined. */
+export function personOf(name: string): CitedPerson | undefined {
+  const parts = name
+    .trim()
+    .replace(LIFE_DATES, "")
+    .split(",")
+    .map((p) => p.trim());
+  const [surname, given, suffix] = parts;
+  if (surname === undefined || given === undefined || parts.length > 3) return undefined;
+  if (!/^[\p{L}][\p{L}.'’ -]*$/u.test(surname) || surname.split(/\s+/).length > 3) return undefined;
+  if (!GIVEN_NAMES.test(given) || given.split(/\s+/).length > 4 || NOT_GIVEN.test(given))
+    return undefined;
+  if (SUFFIX.test(given) || (suffix !== undefined && !SUFFIX.test(suffix))) return undefined;
+  return { surname, given, ...(suffix === undefined ? {} : { suffix }) };
+}
+
+/** "John Allen" as "J. A."; "Jean-Paul" as "J.-P.". */
+function initials(given: string): string {
+  return given
+    .split(/\s+/)
+    .filter((w) => /^\p{Lu}/u.test(w))
+    .map((w) =>
+      w
+        .split("-")
+        .filter((p) => p !== "")
+        .map((p) => `${/^./u.exec(p)?.[0] ?? ""}.`)
+        .join("-"),
+    )
+    .join(" ");
+}
+
+const plainName = (name: string): string => name.trim().replace(LIFE_DATES, "");
+
+/** Names as APA lists them: up to 20, "&" before the last. */
+function apaNames(creators: readonly string[]): string {
+  const names = creators.slice(0, 20).map((c) => {
+    const p = personOf(c);
+    if (p === undefined) return plainName(c);
+    return `${p.surname}, ${initials(p.given)}${p.suffix === undefined ? "" : `, ${p.suffix}`}`;
+  });
+  return names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")}, & ${names.at(-1) ?? ""}`;
+}
+
+/** Names as MLA lists them: one, two, or the first "et al.". */
+function mlaNames(creators: readonly string[]): string {
+  const as = (name: string, first: boolean): string => {
+    const p = personOf(name);
+    if (p === undefined) return plainName(name);
+    const suffix = p.suffix === undefined ? "" : `, ${p.suffix}`;
+    return first ? `${p.surname}, ${p.given}${suffix}` : `${p.given} ${p.surname}${suffix}`;
+  };
+  const [first, second] = creators;
+  if (first === undefined) return "";
+  if (creators.length > 2) return `${as(first, true)}, et al.`;
+  return second === undefined ? as(first, true) : `${as(first, true)}, and ${as(second, false)}`;
+}
+
+/** A plain EDTF date's parts, an approximate or uncertain one as "about"; else undefined. */
+function dateParts(
+  value: string,
+): { year: string; month?: number; day?: number; about: boolean } | undefined {
+  const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?([?~%])?$/.exec(value.trim());
+  if (m?.[1] === undefined) return undefined;
+  const month = m[2] === undefined ? undefined : Number(m[2]);
+  // Seasons (21 to 24) and anything else past December are kept in words.
+  if (month !== undefined && (month < 1 || month > 12)) return undefined;
+  return {
+    year: m[1],
+    ...(month === undefined ? {} : { month }),
+    ...(m[3] === undefined ? {} : { day: Number(m[3]) }),
+    about: m[4] !== undefined,
+  };
+}
+
+/** A year range (`1950/1955`) with an en dash; else undefined. */
+function yearRange(value: string): string | undefined {
+  const m = /^(\d{4})\/(\d{4})$/.exec(value.trim());
+  return m === null ? undefined : `${m[1] ?? ""}–${m[2] ?? ""}`;
+}
+
+function apaDate(value: string | undefined): string {
+  if (value === undefined) return "n.d.";
+  const d = dateParts(value);
+  if (d === undefined) return yearRange(value) ?? dateWords(value);
+  const month = d.month === undefined ? "" : `, ${CITED_MONTHS[d.month - 1] ?? ""}`;
+  const day = d.day === undefined ? "" : ` ${String(d.day)}`;
+  return `${d.about ? "ca. " : ""}${d.year}${month}${day}`;
+}
+
+function mlaDate(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const d = dateParts(value);
+  if (d === undefined) return yearRange(value) ?? dateWords(value);
+  const month = d.month === undefined ? "" : `${CITED_MONTHS[d.month - 1] ?? ""} `;
+  const day = d.day === undefined ? "" : `${String(d.day)} `;
+  return `${d.about ? "circa " : ""}${day}${month}${d.year}`;
+}
+
+/** The day an item was read, as each style writes it. */
+export function accessedWords(day: string, style: "apa" | "mla"): string {
+  const [year = "", month = "", date = ""] = day.split("-");
+  const m = Number(month) - 1;
+  return style === "apa"
+    ? `${CITED_MONTHS[m] ?? ""} ${String(Number(date))}, ${year}`
+    : `${String(Number(date))} ${MLA_MONTHS[m] ?? ""} ${year}`;
+}
+
+/** The access date, marked so /site/search.js can set the visitor's own day. */
+const accessedHtml = (day: string, style: "apa" | "mla"): SafeHtml =>
+  html`<span data-accessed="${style}">${accessedWords(day, style)}</span>`;
+
+const unstopped = (text: string): string => text.trim().replace(/[.\s]+$/, "");
+/** A full stop after `text`, unless it ends with a mark that closes a sentence. */
+const stop = (text: string): string => (/[.?!]$/.test(text) ? "" : ".");
+
+/** Types whose own word says too little to stand in APA's brackets. */
+const NO_BRACKET = new Set(["item", "document"]);
+/** Types MLA writes in quotation marks: a text inside a larger collection. */
+const MLA_QUOTED = new Set(["item", "document", "letter", "article", "postcard", "deed"]);
+
+/**
+ * APA, 7th edition: *Creator. (Date). Title (number) [Type]. Site. Retrieved
+ * day, from address*. With no creator the title comes first.
+ */
+export function apaCitation(source: CitationSource): SafeHtml {
+  const noun = source.noun ?? "item";
+  const names = apaNames(source.creators);
+  const title = unstopped(source.title);
+  const number = source.identifier === undefined ? "" : ` (${source.identifier.trim()})`;
+  const kind = NO_BRACKET.has(noun) ? "" : ` [${noun.slice(0, 1).toUpperCase()}${noun.slice(1)}]`;
+  const work = html`<i>${title}</i>${number}${kind}${stop(`${title}${number}${kind}`)}`;
+  const date = `(${apaDate(source.date)}).`;
+  const site = unstopped(source.siteName);
+  // The style's own words, in English whatever the page's language.
+  const retrieved = pt("en", "public.item.apa_retrieved");
+  const at = `, ${pt("en", "public.item.apa_from")} ${source.url ?? ""}`;
+  const day = accessedHtml(source.accessed, "apa");
+  const from = source.url === undefined ? "" : html` ${retrieved} ${day}${at}`;
+  return names === ""
+    ? html`${work} ${date} ${site}.${from}`
+    : html`${names}${stop(names)} ${date} ${work} ${site}.${from}`;
+}
+
+/**
+ * MLA, 9th edition: *Creator. Title. Date. Site, number, address. Accessed
+ * day.* A text's title is in quotation marks, any other in italics.
+ */
+export function mlaCitation(source: CitationSource): SafeHtml {
+  const names = mlaNames(source.creators);
+  const title = unstopped(source.title);
+  const work = MLA_QUOTED.has(source.noun ?? "item")
+    ? html`“${title}${stop(title)}”`
+    : html`<i>${title}</i>${stop(title)}`;
+  const date = mlaDate(source.date);
+  const place = [source.identifier?.trim(), source.url].filter((x) => x !== undefined);
+  const by = names === "" ? "" : `${names}${stop(names)} `;
+  const made = date === undefined ? "" : `${date}${stop(date)} `;
+  const container = html`<i>${unstopped(source.siteName)}</i>${place.map((p) => `, ${p}`)}.`;
+  const accessed = pt("en", "public.item.mla_accessed");
+  const day = accessedHtml(source.accessed, "mla");
+  const read = html` ${accessed} ${day}.`;
+  return html`${by}${work} ${made}${container}${read}`;
+}
+
+/** What a citation of the item is made from: its public values (S-625). */
+export function citationSource(
+  dc: Values,
+  siteName: string,
+  url: string | undefined,
+  accessed: string,
+): CitationSource {
+  const date = valuesOf(dc, "date", "created")[0];
+  // An address isn't a catalogue number, nor a name.
+  const words = (v: string): boolean => !/^https?:\/\//i.test(v.trim());
+  const identifier = valuesOf(dc, "identifier").find(words);
+  return {
+    title: valuesOf(dc, "title")[0] ?? "Untitled",
+    creators: valuesOf(dc, "creator").filter(words),
+    noun: itemNoun(dc),
+    siteName,
+    accessed,
+    ...(date === undefined ? {} : { date }),
+    ...(identifier === undefined ? {} : { identifier }),
+    ...(url === undefined ? {} : { url }),
+  };
+}
+
+/**
+ * The Citations tab (S-625): the item in APA and MLA, each with a Copy
+ * button the script adds; without it the text is there to select. Made from
+ * public values only. The styles' words are English on every site.
+ */
+export function citationsPanel(source: CitationSource, language?: string): SafeHtml {
+  const one = (id: "apa" | "mla", heading: string, text: SafeHtml): SafeHtml => {
+    const words = {
+      copy: pt(language, id === "apa" ? "public.item.copy_apa" : "public.item.copy_mla"),
+      copied: pt(language, "public.item.copied"),
+      select: pt(language, "public.item.copy_failed"),
+    };
+    // One line, no space added: what is copied is what is read.
+    return html`<h3>${heading}</h3>
+      <p class="citation" lang="en" id="citation-${id}">${text}</p>
+      <p
+        data-copy="citation-${id}"
+        data-w-copy="${words.copy}"
+        data-w-copied="${words.copied}"
+        data-w-select="${words.select}"
+      ></p>`;
+  };
+  return html`<p>${pt(language, "public.item.cite_intro")}</p>
+    ${one("apa", pt(language, "public.item.cite_apa"), apaCitation(source))}
+    ${one("mla", pt(language, "public.item.cite_mla"), mlaCitation(source))}
+    <p class="muted">${pt(language, "public.item.cite_check")}</p>`;
+}
+
 /** One file as Technical details lists it. */
 export interface DetailFile {
   readonly url: string;
@@ -514,28 +844,12 @@ export interface DetailFile {
   readonly size: string;
 }
 
-/** A ready-made citation (S-204): title, date, identifier, the site, the address. */
-export function citationText(dc: Values, siteName: string, url: string | undefined): string {
-  const title = valuesOf(dc, "title")[0] ?? "Untitled";
-  const date = valuesOf(dc, "date", "created")[0];
-  const identifier = valuesOf(dc, "identifier")[0];
-  return [
-    `${title.replace(/[.\s]+$/, "")}.`,
-    date === undefined ? undefined : `${dateWords(date)}.`,
-    identifier === undefined ? undefined : `${identifier}.`,
-    `${siteName.replace(/[.\s]+$/, "")}.`,
-    url,
-  ]
-    .filter((x) => x !== undefined)
-    .join(" ");
-}
-
 /** What Technical details holds (S-204 part 2). */
 export function detailsPanel(input: {
   readonly dc: Values;
   readonly recordId: string;
-  readonly siteName: string;
-  readonly url?: string;
+  /** The site's contact page, for "See the original" (S-625); none, not shown. */
+  readonly contact?: string | undefined;
   readonly partOf?: { readonly url: string; readonly title: string };
   readonly files: readonly DetailFile[];
   readonly manifest: boolean;
@@ -580,12 +894,13 @@ export function detailsPanel(input: {
                 </li>`,
             )}
           </ul>`;
-  const citation = citationText(dc, input.siteName, input.url);
-  return html`${fields} ${files}
-    <h3 id="cite">${pt(language, "public.item.cite")}</h3>
-    <p class="citation" id="citation-text">${citation}</p>
-    <p data-copy="citation-text"></p>
-    ${input.membersOnly === true ? "" : otherSystems(input)}`;
+  const original =
+    input.contact === undefined
+      ? ""
+      : html`<h3 id="item-original">${pt(language, "public.item.see_original")}</h3>
+          <p><a href="${input.contact}">${pt(language, "public.item.ask_visit")}</a></p>`;
+  return html`${fields} ${original} ${files}
+  ${input.membersOnly === true ? "" : otherSystems(input)}`;
 }
 
 /** The record for other systems: its finding aid, manifest and export formats. */
@@ -610,35 +925,6 @@ function otherSystems(input: Parameters<typeof detailsPanel>[0]): SafeHtml {
       }
       <li><a href="${`/records/${recordId}/mods`}">${pt(language, "public.item.mods")}</a></li>
     </ul>`;
-}
-
-/** Beside the tabs (S-204 part 3): where it is from, and seeing the original. */
-export function itemAside(
-  dc: Values,
-  contact: string | undefined,
-  language?: string,
-): SafeHtml | "" {
-  const subject = readableSubjects(dc)[0];
-  const parts: SafeHtml[] = [];
-  if (contact !== undefined) {
-    parts.push(
-      html`<section aria-labelledby="item-original">
-        <h2 id="item-original">${pt(language, "public.item.see_original")}</h2>
-        <p><a href="${contact}">${pt(language, "public.item.ask_visit")}</a></p>
-      </section>`,
-    );
-  }
-  if (subject !== undefined) {
-    parts.push(
-      html`<section aria-labelledby="item-related">
-        <h2 id="item-related">${pt(language, "public.item.related")}</h2>
-        <p>
-          ${searchLink(pt(language, "public.item.more_about", { subject }), `/search?subject=${encodeURIComponent(subject)}`)}
-        </p>
-      </section>`,
-    );
-  }
-  return parts.length === 0 ? "" : html`<aside class="item-aside panel">${parts}</aside>`;
 }
 
 /**

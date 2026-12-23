@@ -4,12 +4,14 @@
 // visitor may not see (a draft, in review, withdrawn, under a protocol that
 // isn't open and in season, or beside a record that isn't public) shows in
 // no page, search, export or link, and nothing says there is one; an
-// invited community writes its own through a link that works once. Every
-// name is invented.
+// invited community writes its own through a link that works once. A visitor
+// signed in on the site sees one its protocol lets their groups see, on the
+// item page and by the search, and nobody else learns of it, not even from
+// an answer kept for a while (S-658). Every name is invented.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { newSiteId, type RecordId } from "@oculus/core";
 import {
   grantPublicReaderRole,
@@ -20,12 +22,14 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { finishVisitorCode, startVisitorCode } from "@oculus/db/on-demand";
 import type { CommunityRecordsView } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
+import { OCULUS_COOKIES } from "./cookies.js";
 import {
   actorOf,
   makeAs,
@@ -35,6 +39,7 @@ import {
   publishAs,
   type World,
 } from "./staff-api.fixtures.js";
+import { UsageCounter } from "./usage-counter.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -67,12 +72,16 @@ const visitor = () => {
   asked += 1;
   return `10.1.${String(asked >> 8)}.${String(asked & 255)}`;
 };
-const get = async (url: string, accept = BROWSER) => {
+const get = async (url: string, accept = BROWSER, session?: string) => {
   const reply = await app.inject({
     method: "GET",
     url,
     remoteAddress: visitor(),
-    headers: { host: "127.0.0.1", accept },
+    headers: {
+      host: "127.0.0.1",
+      accept,
+      ...(session === undefined ? {} : { cookie: `${OCULUS_COOKIES.visitorSession}=${session}` }),
+    },
   });
   // A refusal for another reason would say nothing about what is hidden.
   if ([400, 406, 429, 500, 503].includes(reply.statusCode)) {
@@ -154,25 +163,40 @@ const addresses = (record: RecordId): [string, string][] => [
   [`/embed/search?q=invented`, BROWSER],
 ];
 
-/** Which of them say anything of `needles`. */
-async function saying(record: RecordId, needles: readonly string[]): Promise<string[]> {
+/** Which of them say anything of `needles`, to anyone or to the visitor signed in with `session`. */
+async function saying(
+  record: RecordId,
+  needles: readonly string[],
+  session?: string,
+): Promise<string[]> {
   const out: string[] = [];
   for (const [url, accept] of addresses(record)) {
-    const body = (await get(url, accept)).body;
+    const body = (await get(url, accept, session)).body;
     if (needles.some((n) => body.includes(n))) out.push(`${url} ${accept.slice(0, 16)}`);
   }
   return out;
 }
 /** Whether the site's search finds `record` for `q`, in every view that searches. */
-async function found(q: string, record: RecordId): Promise<boolean[]> {
+async function found(q: string, record: RecordId, session?: string): Promise<boolean[]> {
   const out: boolean[] = [];
   for (const url of ["/search?", "/search?view=research&", "/embed/search?"]) {
-    out.push((await get(`${url}q=${encodeURIComponent(q)}`)).body.includes(`/records/${record}`));
+    const { body } = await get(`${url}q=${encodeURIComponent(q)}`, BROWSER, session);
+    out.push(body.includes(`/records/${record}`));
   }
   return out;
 }
 const NOWHERE = [false, false, false];
 const EVERYWHERE = [true, true, true];
+
+/** The pass that keeps the site's search documents. */
+async function pass(): Promise<void> {
+  const counted = await publicTermCountsForStaff(w.db, w.a, w.a1, {
+    baseUrl: `${PUBLIC}/records/`,
+    terms: ["subject"],
+  });
+  if (!counted.ok) throw new Error(JSON.stringify(counted.issues));
+  await writePublicSearchDocuments(w.db, w.a, w.a1, counted.value.searchDocuments);
+}
 
 beforeAll(async () => {
   w = await makeWorld();
@@ -234,12 +258,7 @@ beforeAll(async () => {
   draft = await make("An invented hidden drum", "Never published.");
   await publishAs(w, w.a, basket);
   await publishAs(w, w.a, other);
-  const counted = await publicTermCountsForStaff(w.db, w.a, w.a1, {
-    baseUrl: `${PUBLIC}/records/`,
-    terms: ["subject"],
-  });
-  if (!counted.ok) throw new Error(JSON.stringify(counted.issues));
-  await writePublicSearchDocuments(w.db, w.a, w.a1, counted.value.searchDocuments);
+  await pass();
 }, 180_000);
 
 afterAll(async () => {
@@ -533,4 +552,289 @@ describe("an invited community's own description (T-174)", () => {
     expect((await get(`/site/community-record?t=${late.token}`)).statusCode).toBe(404);
     expect((await post("/site/community-record", { ...FORM, t: late.token })).statusCode).toBe(404);
   }, 60_000);
+});
+
+describe("a community record under its own protocol, for signed-in visitors (S-658)", () => {
+  const signIn = async (email: string, site = w.a1): Promise<string> => {
+    const code = await startVisitorCode(w.db, w.a, site, email);
+    const done = await finishVisitorCode(w.db, w.a, site, code?.token, code?.code);
+    if (done === undefined) throw new Error("not signed in");
+    return done.token;
+  };
+  const turn = async (on: boolean, site = w.a1) =>
+    ok(await w.service.setVisitorSignIn(me(), site, { on }));
+  const group = async (name: string) =>
+    ok(await w.service.saveVisitorGroup(me(), w.a1, null, { name, kind: "community" })).find(
+      (g) => g.name === name,
+    )?.id ?? "";
+  const join_ = async (groupId: string, email: string) =>
+    ok(await w.service.addVisitorGroupMember(me(), w.a1, groupId, { email })).find(
+      (m) => m.email === email,
+    )?.visitorId ?? "";
+  const protocol = async (value: Record<string, unknown>, at: string | null = null) =>
+    ok(await w.service.saveCulturalProtocol(me(), w.a1, at, value)).find(
+      (p) => p.name === value.name,
+    )?.id ?? "";
+  const put = async (record: RecordId, id: string, protocolId: string | null) =>
+    ok(await w.service.setCommunityRecordProtocol(me(), record, id, { protocolId }));
+
+  /** What says a description is there, to someone who may not see it. */
+  const hidden = (id: string) => [
+    WORD,
+    "item-voices",
+    "communityRecords",
+    "membersOnly",
+    "as a member of a group",
+    "Invented River People",
+    id,
+  ];
+  /** The pages that show it to a member: the item's own, and no export, card, embed or harvest. */
+  const own = (record: RecordId) => [
+    `/records/${record} text/html,applic`,
+    `/records/${record}?tab=details text/html,applic`,
+    `/records/${record}?format=json text/html,applic`,
+    `/records/${record} application/json`,
+  ];
+  /** The site's own search finds it; the embed pages, framed by other websites, are anyone's. */
+  const OWN_SEARCH = [true, true, false];
+
+  let clan: string;
+  let friends: string;
+  let strict: string;
+  let anyGroup: string;
+  let clanMember: string;
+  let clanMemberId: string;
+  let friend: string;
+  let outsider: string;
+  let elsewhere: string;
+
+  beforeAll(async () => {
+    await turn(true);
+    await turn(true, w.a2);
+    clan = await group("Invented clan");
+    friends = await group("Invented friends");
+    strict = await protocol({ name: "Clan only", access: "strict", groupIds: [clan] });
+    anyGroup = await protocol({ name: "Any group here", access: "group" });
+    clanMemberId = await join_(clan, "clan@invented.example");
+    await join_(friends, "friend@invented.example");
+    clanMember = await signIn("clan@invented.example");
+    friend = await signIn("friend@invented.example");
+    outsider = await signIn("outsider@invented.example");
+    // The same address as the clan's member, signed in on the organization's other site.
+    elsewhere = await signIn("clan@invented.example", w.a2);
+    // Only the descriptions these tests publish are out.
+    for (const record of [basket, other]) {
+      for (const c of ok(await w.service.communityRecords(me(), record)).communityRecords) {
+        if (c.state === "published") await move(record, c.id, "withdraw");
+      }
+    }
+    // The items' own protocols, set and taken off above, took them out of the search.
+    await pass();
+  }, 60_000);
+
+  /** Nobody of `sessions` (undefined: not signed in) learns of it, anywhere. */
+  const quietFor = async (
+    record: RecordId,
+    id: string,
+    sessions: readonly (string | undefined)[],
+  ) => {
+    for (const session of sessions) {
+      expect(await saying(record, hidden(id), session)).toEqual([]);
+      expect(await found(WORD, record, session)).toEqual(NOWHERE);
+    }
+  };
+  const seenBy = async (record: RecordId, id: string, session: string) => {
+    expect(await saying(record, [WORD], session)).toEqual(own(record));
+    expect(await saying(record, [id], session)).toEqual(own(record));
+    expect(await found(WORD, record, session)).toEqual(OWN_SEARCH);
+  };
+
+  it("is shown to those its protocol lets through, and to nobody else", async () => {
+    const id = await published(basket);
+    const others = [undefined, outsider, elsewhere, "B".repeat(43), "short"];
+
+    // Strict: the clan only, not another group's member.
+    await put(basket, id, strict);
+    await seenBy(basket, id, clanMember);
+    await quietFor(basket, id, [...others, friend]);
+    // Any group: both members, still not someone in no group.
+    await put(basket, id, anyGroup);
+    await seenBy(basket, id, clanMember);
+    await seenBy(basket, id, friend);
+    await quietFor(basket, id, others);
+
+    // The page says who it is shown to; the data too, only for one kept from others.
+    const page = await get(`/records/${basket}`, BROWSER, clanMember);
+    expect(page.body).toContain("Other visitors can&#39;t see this description.");
+    expect(page.headers["cache-control"]).toContain("no-store");
+    const read = async (session?: string) =>
+      (await get(`/records/${basket}`, "application/json", session)).json<{
+        communityRecords?: Record<string, unknown>[];
+      }>().communityRecords;
+    expect(await read(clanMember)).toEqual([expect.objectContaining({ id, membersOnly: true })]);
+    expect(await read()).toBeUndefined();
+    await put(basket, id, null);
+    expect((await read(clanMember))?.[0]).not.toHaveProperty("membersOnly");
+    expect((await get(`/records/${basket}`, BROWSER, clanMember)).body).not.toContain(
+      "see this description.",
+    );
+    await move(basket, id, "withdraw");
+  }, 120_000);
+
+  it("leaves nothing of a member's search in what is kept for others", async () => {
+    const id = await published(basket);
+    await put(basket, id, strict);
+    // Counts and facets are kept for a short while: asked by the member first, then by others.
+    const q = encodeURIComponent(`jar or ${WORD}`);
+    const answer = async (session?: string) => {
+      const out: (string | undefined)[] = [];
+      for (const url of [`/search?q=${q}`, `/search?view=research&q=${q}`]) {
+        const reply = await get(url, BROWSER, session);
+        expect(reply.headers["cache-control"]).toContain("no-store");
+        expect(reply.body.includes(`/records/${basket}`)).toBe(session === clanMember);
+        out.push(/(\d+) results?/.exec(reply.body)?.[1]);
+      }
+      return out;
+    };
+    expect(await answer(clanMember)).toEqual(["2", "2"]);
+    const anyones = await get(`/search?q=${q}`);
+    expect(await answer()).toEqual(["1", "1"]);
+    expect(await answer(friend)).toEqual(["1", "1"]);
+    expect(await answer(clanMember)).toEqual(["2", "2"]);
+    // To the letter what anyone gets, member of another group or not.
+    expect((await get(`/search?q=${q}`, BROWSER, friend)).body).toBe(anyones.body);
+    // The list to download names the item for the member, never the description.
+    const csv = async (session?: string) =>
+      (await get(`/search?q=${WORD}&format=csv`, "*/*", session)).body;
+    expect(await csv(clanMember)).toContain("An invented woven basket");
+    expect(await csv(clanMember)).not.toContain(WORD);
+    expect(await csv()).not.toContain("basket");
+    expect(await csv(friend)).toBe(await csv());
+    await move(basket, id, "withdraw");
+  }, 120_000);
+
+  it("isn't counted in the site's statistics when only a member's search finds it", async () => {
+    const id = await published(basket);
+    await put(basket, id, strict);
+    const count = vi.spyOn(UsageCounter.prototype, "count");
+    try {
+      const searches = async (session?: string) => {
+        count.mockClear();
+        await get(`/search?q=${WORD}`, BROWSER, session);
+        return count.mock.calls.map(([, what]) => what.kind);
+      };
+      expect(await searches(clanMember)).toEqual([]);
+      expect(await searches(friend)).toEqual(["search_empty"]);
+      expect(await searches()).toEqual(["search_empty"]);
+      // What anyone's search finds is counted, whoever asks.
+      await put(basket, id, null);
+      expect(await searches(clanMember)).toEqual(["search"]);
+    } finally {
+      count.mockRestore();
+    }
+    await move(basket, id, "withdraw");
+  });
+
+  it("is gone at once when anything that let it be seen ends", async () => {
+    const id = await published(basket);
+    await put(basket, id, strict);
+    await seenBy(basket, id, clanMember);
+
+    // Out of its time of year, for its own members too.
+    const day = (offset: number) =>
+      new Date(Date.now() + offset * 86_400_000).toISOString().slice(5, 10);
+    const during = (from: number, to: number) =>
+      protocol(
+        {
+          name: "Clan only",
+          access: "strict",
+          groupIds: [clan],
+          season: { from: day(from), to: day(to) },
+        },
+        strict,
+      );
+    await during(10, 20);
+    await quietFor(basket, id, [clanMember, undefined]);
+    await during(-10, 10);
+    await seenBy(basket, id, clanMember);
+    await quietFor(basket, id, [undefined]);
+    await protocol({ name: "Clan only", access: "strict", groupIds: [clan] }, strict);
+
+    // The protocol now for another group.
+    await protocol({ name: "Clan only", access: "strict", groupIds: [friends] }, strict);
+    await quietFor(basket, id, [clanMember]);
+    await seenBy(basket, id, friend);
+    await protocol({ name: "Clan only", access: "strict", groupIds: [clan] }, strict);
+
+    // New words wait for their review, for members as for anyone.
+    const now = one(ok(await w.service.communityRecords(me(), basket)), id);
+    ok(
+      await w.service.saveCommunityRecord(
+        me(),
+        basket,
+        id,
+        words({ dates: `after the ${WORD} storm` }),
+        now.version,
+      ),
+    );
+    await quietFor(basket, id, [clanMember]);
+    await move(basket, id, "publish");
+    await seenBy(basket, id, clanMember);
+
+    // Taken out of the group, then put back.
+    ok(await w.service.removeVisitorGroupMember(me(), w.a1, clan, clanMemberId));
+    await quietFor(basket, id, [clanMember]);
+    clanMember = await signIn("clan@invented.example");
+    await quietFor(basket, id, [clanMember]);
+    await join_(clan, "clan@invented.example");
+    await seenBy(basket, id, clanMember);
+
+    // Withdrawn; then the site's sign-in off, and on again: nobody is still signed in.
+    await move(basket, id, "withdraw");
+    await quietFor(basket, id, [clanMember]);
+    const again = await published(basket);
+    await put(basket, again, strict);
+    await seenBy(basket, again, clanMember);
+    await turn(false);
+    await quietFor(basket, again, [clanMember, friend]);
+    await turn(true);
+    await quietFor(basket, again, [clanMember, friend]);
+    clanMember = await signIn("clan@invented.example");
+    friend = await signIn("friend@invented.example");
+    await seenBy(basket, again, clanMember);
+    await move(basket, again, "withdraw");
+  }, 180_000);
+
+  it("needs the item's own protocol to let the visitor through as well", async () => {
+    const id = await published(other);
+    await put(other, id, strict);
+    ok(await w.service.setRecordProtocol(me(), other, { protocolId: anyGroup }));
+    const shown = async (session?: string) => {
+      const reply = await get(`/records/${other}`, BROWSER, session);
+      return [reply.statusCode, reply.body.includes(WORD)];
+    };
+    expect(await shown()).toEqual([404, false]);
+    expect(await shown(outsider)).toEqual([404, false]);
+    // Past the item's protocol, not the description's: the item, and no word of the other.
+    expect(await shown(friend)).toEqual([200, false]);
+    expect(await saying(other, hidden(id).slice(0, 4), friend)).toEqual([]);
+    expect(await shown(clanMember)).toEqual([200, true]);
+    // An item kept from the public stays out of the search, whoever asks (D-658).
+    expect(await found(WORD, other, clanMember)).toEqual(NOWHERE);
+    // The other way round: past the description's, not the item's.
+    ok(await w.service.setRecordProtocol(me(), other, { protocolId: strict }));
+    await put(other, id, anyGroup);
+    expect(await shown(friend)).toEqual([404, false]);
+    expect(await found(WORD, other, friend)).toEqual(NOWHERE);
+    ok(await w.service.setRecordProtocol(me(), other, { protocolId: null }));
+    await move(other, id, "withdraw");
+  }, 60_000);
+
+  it("is the staff's to see as before: a published one says whether the public sees it", async () => {
+    const id = await published(basket);
+    await put(basket, id, strict);
+    // Not public, though members see it: what the panel tells staff.
+    expect(one(ok(await w.service.communityRecords(me(), basket)), id).shown).toBe(false);
+    await move(basket, id, "withdraw");
+  });
 });

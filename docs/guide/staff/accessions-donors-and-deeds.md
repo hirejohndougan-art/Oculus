@@ -92,6 +92,26 @@ On an accession's deed page (**Deeds of gift**, then the accession's number), wh
   - **Make a donor link**: choose the site the form opens on and how many days it stays open, and optionally the donor's email to send it to. The link's note for staff is the accession's number. Its address is shown **once**: copy it, or use **Open on this tablet** for a donor who is with you.
 - **Mark the deed.** **Mark as sent** once the donor has the form. **Mark as signed** records the day the donor signed (today unless you change it; leave it empty if you don't know; it can't be after today). Marking it signed lets the accession's records go public again; if a mark holds published records back, Oculus offers to withdraw them. Every mark is kept in the deed's history.
 
+## Things that come in and go out
+
+**Intakes** is for anything that arrives before it is accessioned, or never will be: something left for identification, a possible gift, a deposit. **Exits** is for anything that leaves other than on a loan. You need Donor relations, or to manage the site.
+
+### Terms and signatures
+
+1. Below the list of intakes, choose **Write the terms**: what you are liable for, what stays at the owner's risk, and what happens at the return day. Oculus offers words to start from. They are not legal advice, so have your adviser read them.
+2. Enter the intake and save it. Then choose **Sign for what was left** and hand over the screen. The person reads the terms, and signs in the box with a finger, a pen or the mouse, or types their name.
+3. For an exit, choose **Sign for what was received** when it is handed over.
+
+The signature, the day and the terms they accepted are kept for good, and print on the receipt. If you later change what was left, its condition or the return day, Oculus says so and asks for a new signature.
+
+### Before something goes out
+
+Fill in **Authorised by** before you mark an exit as having left, for a while or for good. Oculus won't let it leave without it.
+
+### When something is due back
+
+Give the return day on an intake, or on an exit for a while. Two weeks before, and until it is settled, it is listed under **Due back** at the top of the list and noted on the site's first page. **Email reminders** tells the staff who may change it. The owner isn't emailed: ring or write to them yourself.
+
 ## Coming, not in Oculus yet
 
 These are built or being built, and described in your install's notes, but **not available yet**. Don't promise them to donors.
@@ -122,6 +142,18 @@ A **loan** is one agreement with one lender (a loan in) or one borrower (a loan 
 7. **Close the loan** once everything is settled.
 
 **A loan in** works the same way. **Borrow an item** asks for the lender's own number and the value of each thing, and which policy covers it if you insure it (values and policies take the Finances permission). **Record the items arriving** checks each one, says where you put it, and makes an intake with a receipt for the lender. **Record items going back** also marks that intake returned.
+
+**When a borrower asks for more time:**
+
+- **Extend this loan** gives the same loan a later end date. Every item still away is due back on it.
+- **Renew this loan** makes a new loan to the same borrower with its own number, dates and terms. The items stay with them and are settled on the old loan.
+
+**One item at a time.** Each row of the loan's items has its own next move (**Send out**, **Record … arriving** or **Record … going back**), which opens the same steps for that item alone.
+
+**Keeping or renewing something you borrowed:**
+
+- **Keep … for good** settles an item that was given or sold to you. Log its accession first, listing the item; then choose that accession here. It takes Donor relations.
+- **Renew this loan** makes a new agreed loan from the same lender for the items still here. They are settled on the old loan and due back on the new one.
 
 - **Who sees what.** You need to view records on the site to see loans. People who may edit every record a loan names see everything on it. Everyone else sees a **restricted** loan: number, direction, dates, status, purpose, items and where it stands, but not who lent or borrowed, the valuation, the insurance, the terms or the notes. Donor relations staff do not read valuations because of that role alone.
 - **A loan is over only when every item on it is settled** (back home, gone back to the lender, marked never sent or never received, kept by an accession, or continued by a later loan).

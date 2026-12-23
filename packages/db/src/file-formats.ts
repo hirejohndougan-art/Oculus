@@ -38,6 +38,24 @@ export const MAX_IDENTIFY_BATCH = 500;
 /** The most contents the report lists by name. */
 export const MAX_FORMAT_LIST = 200;
 
+/** The most files one page of `filesOfRisk` hands out. */
+export const MAX_RISK_FILES = 500;
+
+/**
+ * A format's key in the registry (S-590), for the result `ff`: its PRONOM
+ * identifier, else its media type.
+ */
+export const FORMAT_KEY = sql`coalesce(ff.puid, ff.media_type)`;
+
+/**
+ * The risk class that counts for the result `ff`: the organization's own
+ * mark on its format (0852), else the class it was identified with. A file
+ * that wasn't identified has no format to mark.
+ */
+export const COUNTED_RISK = sql`(CASE WHEN ff.risk = 'unidentified' THEN ff.risk ELSE coalesce(
+    (SELECT m.risk FROM public.format_risk_marks m
+     WHERE m.organization_id = ff.organization_id AND m.format_key = ${FORMAT_KEY}), ff.risk) END)`;
+
 const STAMP = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
 
 /**
@@ -235,14 +253,16 @@ export async function formatSummary(
       SELECT DISTINCT f.sha256, f.byte_size
       FROM public.stored_files f
       WHERE f.organization_id = ${organizationId}::uuid)
-    SELECT ff.puid, ff.name, ff.version, ff.risk, count(*) AS contents,
-           coalesce(sum(c.byte_size), 0) AS bytes
-    FROM contents c
-    JOIN public.file_formats ff ON ff.organization_id = ${organizationId}::uuid AND ff.sha256 = c.sha256
-    GROUP BY ff.puid, ff.name, ff.version, ff.risk
-    ORDER BY CASE ff.risk WHEN 'unidentified' THEN 0 WHEN 'at_risk' THEN 1
-                          WHEN 'acceptable' THEN 2 ELSE 3 END,
-             count(*) DESC, ff.name, ff.version NULLS FIRST
+    SELECT g.puid, g.name, g.version, g.risk, count(*) AS contents,
+           coalesce(sum(g.byte_size), 0) AS bytes
+    FROM (SELECT ff.puid, ff.name, ff.version, ${COUNTED_RISK} AS risk, c.byte_size
+          FROM contents c
+          JOIN public.file_formats ff
+            ON ff.organization_id = ${organizationId}::uuid AND ff.sha256 = c.sha256) g
+    GROUP BY g.puid, g.name, g.version, g.risk
+    ORDER BY CASE g.risk WHEN 'unidentified' THEN 0 WHEN 'at_risk' THEN 1
+                         WHEN 'acceptable' THEN 2 ELSE 3 END,
+             count(*) DESC, g.name, g.version NULLS FIRST
     LIMIT 1000`);
   const extra = await db.rows<{ waiting: string | number; last: string | null }>(sql`
     SELECT
@@ -311,13 +331,14 @@ export async function contentsAtRisk(
   }>(sql`
     WITH listed AS (
       -- The 200 first, before any per-row work (independent review).
-      SELECT ff.organization_id, ff.sha256, ff.puid, ff.name, ff.version, ff.risk,
-             ff.identified_at
+      SELECT ff.organization_id, ff.sha256, ff.puid, ff.name, ff.version,
+             ${COUNTED_RISK} AS risk, ff.identified_at
       FROM public.file_formats ff
-      WHERE ff.organization_id = ${organizationId}::uuid AND ff.risk IN ('unidentified', 'at_risk')
+      WHERE ff.organization_id = ${organizationId}::uuid
+        AND ${COUNTED_RISK} IN ('unidentified', 'at_risk')
         AND EXISTS (SELECT 1 FROM public.stored_files f
                     WHERE f.organization_id = ff.organization_id AND f.sha256 = ff.sha256)
-      ORDER BY ff.risk DESC, ff.name, ff.sha256
+      ORDER BY 6 DESC, ff.name, ff.sha256
       LIMIT ${MAX_FORMAT_LIST})
     SELECT ff.sha256, ff.puid, ff.name, ff.version, ff.risk, one.byte_size,
            one.record_id::text AS record_id, r.site_id::text AS site_id,
@@ -347,6 +368,226 @@ export async function contentsAtRisk(
         fileName: r.original_name,
         files: Number(r.files),
         identifiedAt: r.identified_at,
+      }),
+    ),
+  );
+}
+
+/** A risk class a system manager can give a format. */
+type MarkedRisk = "preferred" | "acceptable" | "at_risk";
+
+/** The organization's own mark on a format (S-590, 0852). */
+export interface FormatRiskMark {
+  readonly key: string;
+  readonly name: string;
+  readonly risk: MarkedRisk;
+  readonly reason: string;
+  /** Who marked it, by name; null when the account is gone. */
+  readonly byName: string | null;
+  readonly at: string;
+}
+
+/** The organization's marks, by format key. At most one a format. */
+export async function formatRiskMarks(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly FormatRiskMark[]> {
+  const rows = await db.rows<{
+    format_key: string;
+    format_name: string;
+    risk: MarkedRisk;
+    reason: string;
+    by_name: string | null;
+    at: string;
+  }>(sql`
+    SELECT m.format_key, m.format_name, m.risk, m.reason, u.display_name AS by_name,
+           to_char(m.marked_at AT TIME ZONE 'UTC', ${STAMP}) AS at
+    FROM public.format_risk_marks m
+    LEFT JOIN public.users u ON u.id = substr(m.marked_by, 6)::uuid
+    WHERE m.organization_id = ${organizationId}::uuid
+    ORDER BY m.format_key`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        key: r.format_key,
+        name: r.format_name,
+        risk: r.risk,
+        reason: r.reason,
+        byName: r.by_name,
+        at: r.at,
+      }),
+    ),
+  );
+}
+
+/** Marks a format, or changes its mark. */
+export async function markFormatRisk(
+  db: Queryable,
+  organizationId: OrganizationId,
+  mark: {
+    readonly key: string;
+    readonly name: string;
+    readonly risk: MarkedRisk;
+    readonly reason: string;
+  },
+  actor: string,
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO public.format_risk_marks
+      (organization_id, format_key, format_name, risk, reason, marked_by)
+    VALUES (${organizationId}::uuid, ${mark.key}, ${mark.name}, ${mark.risk}, ${mark.reason},
+            ${actor})
+    ON CONFLICT (organization_id, format_key) DO UPDATE SET
+      format_name = EXCLUDED.format_name, risk = EXCLUDED.risk, reason = EXCLUDED.reason,
+      marked_by = EXCLUDED.marked_by, marked_at = clock_timestamp()`);
+}
+
+/** Takes a format's mark away: Oculus's own class counts again. Whether there was one. */
+export async function unmarkFormatRisk(
+  db: Queryable,
+  organizationId: OrganizationId,
+  key: string,
+): Promise<boolean> {
+  const rows = await db.rows<{ format_key: string }>(sql`
+    DELETE FROM public.format_risk_marks
+    WHERE organization_id = ${organizationId}::uuid AND format_key = ${key}
+    RETURNING format_key`);
+  return rows.length > 0;
+}
+
+/** A format some stored file of the organization has, by its registry key. */
+export interface FormatHeld {
+  readonly key: string;
+  readonly puid: string | null;
+  readonly name: string;
+  /** The version, or null when its files have none or differ. */
+  readonly version: string | null;
+  /** The class it was identified with, the most worrying when its files differ. */
+  readonly risk: MarkedRisk;
+  readonly mediaType: string;
+  /** The files that have it (a content held twice counts twice). */
+  readonly files: number;
+}
+
+/** The identified formats of the organization's stored files, most files first, at most 1,000. */
+export async function formatsHeld(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly FormatHeld[]> {
+  const rows = await db.rows<{
+    key: string;
+    puid: string | null;
+    name: string;
+    version: string | null;
+    risk: MarkedRisk;
+    media_type: string;
+    files: string | number;
+  }>(sql`
+    SELECT ${FORMAT_KEY} AS key, min(ff.puid) AS puid, min(ff.name) AS name,
+           min(ff.media_type) AS media_type,
+           CASE WHEN count(DISTINCT coalesce(ff.version, '')) = 1 THEN min(ff.version) END AS version,
+           CASE WHEN bool_or(ff.risk = 'at_risk') THEN 'at_risk'
+                WHEN bool_or(ff.risk = 'acceptable') THEN 'acceptable'
+                ELSE 'preferred' END AS risk,
+           count(*) AS files
+    FROM public.stored_files f
+    JOIN public.file_formats ff
+      ON ff.organization_id = f.organization_id AND ff.sha256 = f.sha256
+    WHERE f.organization_id = ${organizationId}::uuid AND ff.risk <> 'unidentified'
+    GROUP BY 1
+    ORDER BY count(*) DESC, 1
+    LIMIT 1000`);
+  return Object.freeze(
+    rows.map(({ media_type: mediaType, files, ...r }) =>
+      Object.freeze({ ...r, mediaType, files: Number(files) }),
+    ),
+  );
+}
+
+/** One stored file in a format of the class asked for. */
+export interface FileOfRisk {
+  readonly key: string;
+  readonly puid: string | null;
+  readonly name: string;
+  readonly version: string | null;
+  readonly risk: Risk;
+  readonly recordId: string;
+  readonly recordTitle: string;
+  /** The record's home site, or null when it has none. */
+  readonly siteId: string | null;
+  readonly fileId: string;
+  readonly fileName: string;
+  readonly bytes: number;
+}
+
+/** Where a page of `filesOfRisk` starts: after this file. */
+export interface FileOfRiskCursor {
+  readonly key: string;
+  readonly fileId: string;
+}
+
+/**
+ * Every stored file whose format counts as `risk` (the at-risk report,
+ * S-590), with its record, by format and then file, `limit` at a time from
+ * after `after`; only those of the format `key` when one is given. A
+ * content held by three files is three rows, unlike `contentsAtRisk`.
+ */
+export async function filesOfRisk(
+  db: Queryable,
+  organizationId: OrganizationId,
+  options: {
+    readonly risk: Risk;
+    readonly key?: string;
+    readonly after?: FileOfRiskCursor;
+    readonly limit: number;
+  },
+): Promise<readonly FileOfRisk[]> {
+  const n = Math.max(1, Math.min(MAX_RISK_FILES + 1, Math.trunc(options.limit)));
+  const { after, key } = options;
+  const rows = await db.rows<{
+    key: string;
+    puid: string | null;
+    name: string;
+    version: string | null;
+    risk: Risk;
+    record_id: string;
+    record_title: string | null;
+    site_id: string | null;
+    file_id: string;
+    file_name: string;
+    byte_size: string | number;
+  }>(sql`
+    SELECT ${FORMAT_KEY} AS key, ff.puid, ff.name, ff.version, ${COUNTED_RISK} AS risk,
+           f.record_id::text AS record_id, r.title AS record_title, r.site_id::text AS site_id,
+           f.id::text AS file_id, f.original_name AS file_name, f.byte_size
+    FROM public.stored_files f
+    JOIN public.file_formats ff
+      ON ff.organization_id = f.organization_id AND ff.sha256 = f.sha256
+    LEFT JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
+    WHERE f.organization_id = ${organizationId}::uuid
+      AND ${COUNTED_RISK} = ${options.risk}
+      ${key === undefined ? sql`` : sql`AND ${FORMAT_KEY} = ${key}`}
+      ${
+        after === undefined
+          ? sql``
+          : sql`AND (${FORMAT_KEY} COLLATE "C", f.id) > (${after.key} COLLATE "C", ${after.fileId}::uuid)`
+      }
+    ORDER BY ${FORMAT_KEY} COLLATE "C", f.id
+    LIMIT ${n}`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        key: r.key,
+        puid: r.puid,
+        name: r.name,
+        version: r.version,
+        risk: r.risk,
+        recordId: r.record_id,
+        recordTitle: r.record_title ?? "",
+        siteId: r.site_id,
+        fileId: r.file_id,
+        fileName: r.file_name,
+        bytes: Number(r.byte_size),
       }),
     ),
   );

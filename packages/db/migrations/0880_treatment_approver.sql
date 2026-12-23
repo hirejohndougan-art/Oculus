@@ -1,7 +1,9 @@
 -- A treatment's proposer doesn't approve it (S-634, D-694), as a
--- deaccession's never could (0475). The guard of
--- 0476_conservation_treatments.sql, with that one rule added; everything
--- else in it is unchanged.
+-- deaccession's never could (0475), except the finished treatment a care
+-- task writes (S-555), which one person who may publish signs off alone
+-- (John, 2026-12-23: "One"). The guard of 0476_conservation_treatments.sql,
+-- with that rule added and a care task's ID kept fixed; everything else in
+-- it is unchanged. (Built as 0703; renumbered above main's highest.)
 
 CREATE OR REPLACE FUNCTION public.conservation_treatments_guard() RETURNS trigger
 LANGUAGE plpgsql
@@ -43,7 +45,8 @@ BEGIN
   -- From the definition: a generated column isn't computed yet in a BEFORE trigger.
   IF NEW.definition ->> 'recordId' IS DISTINCT FROM before.definition ->> 'recordId'
      OR NEW.definition ->> 'proposedBy' IS DISTINCT FROM before.definition ->> 'proposedBy'
-     OR NEW.definition ->> 'proposedOn' IS DISTINCT FROM before.definition ->> 'proposedOn' THEN
+     OR NEW.definition ->> 'proposedOn' IS DISTINCT FROM before.definition ->> 'proposedOn'
+     OR NEW.definition ->> 'careTaskId' IS DISTINCT FROM before.definition ->> 'careTaskId' THEN
     RAISE EXCEPTION 'what was treated, who proposed it and when never change'
       USING ERRCODE = 'integrity_constraint_violation',
             CONSTRAINT = 'conservation_treatments_identity_fixed';
@@ -68,10 +71,21 @@ BEGIN
       USING ERRCODE = 'integrity_constraint_violation',
             CONSTRAINT = 'conservation_treatments_approval_by';
   END IF;
-  -- Two people (S-634, D-694): the one who proposed it doesn't approve it.
-  -- Approvals given before this migration stay as they are.
+  -- Two people (S-634, D-694): the one who proposed it doesn't approve it,
+  -- unless it is the record's own care task's finished work (S-555): one
+  -- person who may publish signs that off alone. Approvals given before
+  -- this migration stay as they are.
   IF before.definition -> 'approval' IS NULL AND approval IS NOT NULL
-     AND (approval ->> 'by') IS NOT DISTINCT FROM (before.definition ->> 'proposedBy') THEN
+     AND (approval ->> 'by') IS NOT DISTINCT FROM (before.definition ->> 'proposedBy')
+     AND NOT (
+       (before.definition ->> 'careTaskId') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+       AND EXISTS (
+         SELECT 1 FROM public.care_tasks c
+         WHERE c.organization_id = NEW.organization_id
+           AND c.id = (before.definition ->> 'careTaskId')::uuid
+           AND c.record_id::text = NEW.definition ->> 'recordId'
+       )
+     ) THEN
     RAISE EXCEPTION 'a treatment is approved by someone other than its proposer'
       USING ERRCODE = 'integrity_constraint_violation',
             CONSTRAINT = 'conservation_treatments_approval_other';

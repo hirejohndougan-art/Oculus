@@ -14,7 +14,9 @@ export {
   MAX_RELATED_AGENTS,
   agentsRelatedTo,
   countAuthorities,
+  functionsCarriedOutBy,
   readAuthorities,
+  readEventsNamed,
   recordsLinkingTo,
 } from "./authorities.js";
 export {
@@ -166,10 +168,15 @@ export type { ReportEventRow } from "./collection-events.js";
 export {
   MAX_FILE_TRACKS,
   MAX_PAGE_RECORDINGS,
+  MAX_TRACK_HOLD_LIST,
+  decideTrackHold,
   deleteFileTrack,
   insertFileTrack,
+  insertTrackHold,
+  listWaitingTrackHolds,
   readFileTrack,
   readFileTracks,
+  readTrackHold,
   readTracksOfFiles,
   recordingsWithoutCaptions,
   replaceFileTrack,
@@ -178,19 +185,27 @@ export type {
   RecordingWithoutCaptions,
   StoredTrack,
   StoredTrackSummary,
+  TrackHold,
+  TrackHoldChange,
   TrackToSave,
+  WaitingTrackHold,
 } from "./recording-tracks.js";
 export {
   DEFAULT_OCR_LANGUAGES,
   FILE_TEXT_ATTEMPTS,
   FILE_TEXT_CLAIM_MS,
   MAX_FILE_TEXT_PAGES,
+  MAX_STOPPED_TEXTS,
+  MAX_TEXT_BACKLOG,
+  READABLE_TEXT_TYPES,
   dropSystemFileTextNote,
   dropWantedFileText,
   fileHasText,
   holdWantedFileText,
+  listStoppedFileTexts,
   markWantedFileText,
   readFileText,
+  readFileTextBacklog,
   readFileTextReading,
   readFileTexts,
   readRecordFileTextStates,
@@ -200,6 +215,7 @@ export {
   saveFileText,
   saveSiteOcrLanguages,
   wantFileText,
+  wantUnreadFileTexts,
   wantedFileTexts,
 } from "./file-texts.js";
 export {
@@ -210,6 +226,8 @@ export {
 } from "./file-text-words.js";
 export type { PageWordsToSave, PublicWordHit } from "./file-text-words.js";
 export type {
+  FileTextBacklog,
+  StoppedFileText,
   FileTextProblem,
   FileTextReading,
   PageTextToSave,
@@ -309,6 +327,22 @@ export type {
   StageQueueEntry,
   StoredStageSet,
 } from "./work-stages.js";
+export {
+  agentsNamed,
+  insertPastPerfectImport,
+  insertPastPerfectStep,
+  listPastPerfectImports,
+  markPastPerfectUndone,
+  pastPerfectSiteName,
+  readPastPerfectImport,
+  readPastPerfectSteps,
+  setPastPerfectStepUndone,
+} from "./pastperfect-imports.js";
+export type {
+  AgentMatch,
+  PastPerfectStep,
+  StoredPastPerfectImport,
+} from "./pastperfect-imports.js";
 export {
   MAX_KEPT_SHEET_UPDATES,
   MAX_SHEET_MAPPINGS,
@@ -415,6 +449,7 @@ export {
   type PageRevisionEntry,
   type StoredPageRevision,
 } from "./site-page-revisions.js";
+export { markSiteDocument, markUncheckedSites, type CheckedDocument } from "./site-checks.js";
 // A site's Advanced design setting (T-131f): its screen and the design's publish checks (T-131t).
 export {
   readAdvancedDesign,
@@ -422,8 +457,15 @@ export {
   type StoredAdvancedDesign,
 } from "./site-advanced-design.js";
 // Installed widget and section packs (T-123b, D-283, D-518).
-export { listPacks, readPack, writePack } from "./packs.js";
-export type { StoredPack } from "./packs.js";
+export {
+  deletePack,
+  listPacks,
+  listSitePacks,
+  readPack,
+  writePack,
+  writeSitePacks,
+} from "./packs.js";
+export type { StoredPack, StoredSitePack } from "./packs.js";
 export type { PolicyReminderBatch, StoredTreatment, StoredValuation } from "./treatments.js";
 // Syncs with other installs (T-162c3, D-488).
 export {
@@ -438,6 +480,7 @@ export {
   listSyncFailures,
   readSyncLinkSecret,
   readSyncResolutions,
+  readSyncReviews,
   retrySyncFailure,
   deleteSyncLink,
   finishSyncRun,
@@ -453,10 +496,12 @@ export {
   readSyncPartials,
   readSyncRecordFiles,
   readSyncRecordTerms,
+  syncLinkKeyContext,
   replaceSyncConflicts,
   updateSyncLink,
   writeSyncAgreed,
   writeSyncPartials,
+  writeSyncReviews,
 } from "./sync-links.js";
 export type {
   ClaimedSyncLink,
@@ -466,6 +511,7 @@ export type {
   SyncLinkRow,
   SyncPartialCopy,
   SyncResolution,
+  SyncReview,
   SyncTerm,
 } from "./sync-links.js";
 // A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.
@@ -488,17 +534,27 @@ export {
 export {
   MAX_FORMAT_LIST,
   MAX_IDENTIFY_BATCH,
+  MAX_RISK_FILES,
   contentsAtRisk,
   contentsToIdentify,
+  filesOfRisk,
+  formatRiskMarks,
   formatSummary,
+  formatsHeld,
+  markFormatRisk,
   noteUnreadableContent,
   requestFormatIdentification,
   saveFileFormat,
+  unmarkFormatRisk,
 } from "./file-formats.js";
 export type {
   ContentAtRisk,
   ContentToIdentify,
+  FileOfRisk,
+  FileOfRiskCursor,
   FormatCount,
+  FormatHeld,
+  FormatRiskMark,
   FormatSummary,
   SavedFileFormat,
 } from "./file-formats.js";
@@ -507,12 +563,14 @@ export {
   FIXITY_CYCLE_DAYS,
   FIXITY_DUE_DAYS,
   FIXITY_RETRY_DAYS,
+  FIXITY_SWEEP_MS,
   MAX_FIXITY_BATCH,
   MAX_FIXITY_LIST,
   anySecondCopies,
   contentStillStored,
   contentsDueForFixity,
   contentsNeedingSecondCopy,
+  dropFixityDue,
   dropFixityProgress,
   FIXITY_HOLDERS_BESIDE_VIEW,
   dropOrphanFixityProgress,
@@ -529,6 +587,7 @@ export {
   saveSecondCopyProgress,
   saveFixityCheck,
   saveFixityProgress,
+  sweepFixityDue,
   secondCopiesToRemove,
   secondCopyRecorded,
   secondCopySummary,
@@ -626,6 +685,27 @@ export {
   type SignedInVisitor,
   type VisitorGroupMember,
 } from "./visitor-accounts.js";
+// Visitors' sign-in with a Google or Microsoft account (S-655, D-801; migration 0811).
+export {
+  VISITOR_PROVIDERS,
+  VISITOR_PROVIDER_SECONDS,
+  deleteVisitorProvider,
+  deleteVisitorTie,
+  finishVisitorProvider,
+  isVisitorProvider,
+  offeredVisitorProviders,
+  openVisitorProvider,
+  readSiteVisitorProviders,
+  readVisitorProviders,
+  readVisitorTies,
+  startVisitorProvider,
+  takeVisitorProvider,
+  writeSiteVisitorProvider,
+  writeVisitorProvider,
+  type StoredVisitorProvider,
+  type VisitorIdentity,
+  type VisitorProvider,
+} from "./visitor-providers.js";
 // Visitors' favourites and saved lists (T-172e, D-667; migration 0675).
 export {
   FAVOURITES,
@@ -831,16 +911,25 @@ export {
   MAX_SIGN_IN_PROVIDERS,
   PROVIDER_SIGN_IN_FAILED,
   PROVIDER_SIGN_IN_SECONDS,
+  PROVIDER_STARTS_PER_MINUTE,
   beginProviderSession,
+  confirmWithProvider,
   deleteSignInProvider,
   enabledSignInProviders,
+  forgetProviderDocuments,
+  listProviderAccounts,
+  keepProviderKeys,
+  keepProviderMetadata,
+  readProviderDocuments,
   listSignInProviders,
   openSignInProvider,
   pkceChallenge,
   providerSecretHint,
+  providerToConfirmWith,
   readSignInProvider,
   startProviderSignIn,
   takeProviderSignIn,
+  untieProviderAccount,
   writeSignInProvider,
 } from "./sign-in-providers.js";
 export {
@@ -951,8 +1040,11 @@ export {
 export {
   TRANSFER_FILE_PAGE,
   TRANSFER_LEASE_SECONDS,
+  archivematicaKeyContext,
   archivematicaLinksOf,
   askForTransfer,
+  earlierSends,
+  organizationsWithArchivematica,
   claimTransfer,
   clearSendTried,
   commitTransferStep,
@@ -982,6 +1074,7 @@ export {
 } from "./archivematica.js";
 export type {
   ArchivematicaConnection,
+  EarlierSend,
   ArchivematicaEventKind,
   ArchivematicaLink,
   ArchivematicaSettings,
@@ -1015,3 +1108,244 @@ export {
   useOfRequest,
 } from "./collection-uses.js";
 export type { CollectionUseFields, CountedUse, StoredCollectionUse } from "./collection-uses.js";
+// Recurring care (S-555, D-670; migration 0680).
+export {
+  MAX_CARE_REMINDER_ITEMS,
+  insertCareDone,
+  insertCareReminders,
+  insertCareTask,
+  lastCareReminders,
+  listCareTasks,
+  readCareDone,
+  readCareTask,
+  updateCareTask,
+} from "./care-tasks.js";
+export type { StoredCareDone, StoredCareTask } from "./care-tasks.js";
+// What records need, and their planned condition checks (S-632, D-671; migration 0681).
+export {
+  insertCareNeeds,
+  lastConditionCheckOn,
+  listPlannedChecks,
+  readCareNeeds,
+} from "./care-needs.js";
+export type { PlannedCheck, StoredCareNeeds } from "./care-needs.js";
+// Emergency plans and salvage priorities (S-627, D-672; migration 0682).
+export {
+  insertEmergencyPlan,
+  listSalvageRecords,
+  readEmergencyPlans,
+  readPlaceSalvage,
+  readSalvage,
+  writeSalvage,
+} from "./emergency.js";
+export type { SalvageTarget } from "./emergency.js";
+// Damage and loss incidents (S-628, D-673; migration 0683).
+export {
+  insertIncident,
+  insertIncidentReport,
+  listIncidents,
+  readDescribedRecord,
+  readIncidentReports,
+  readIncidentVersions,
+  readLoansInOf,
+} from "./incidents.js";
+export type { StoredIncident } from "./incidents.js";
+// Documentation plans, collections reviews and audits (S-633, D-680; migration 0690).
+export {
+  MAX_PLAN_PROJECTS,
+  auditedWorkBy,
+  countBacklog,
+  drawAuditSample,
+  finishCollectionAudit,
+  insertCollectionAudit,
+  insertCollectionReview,
+  insertDocumentationPlan,
+  insertDocumentationProject,
+  insertReviewResult,
+  listCollectionAudits,
+  listCollectionReviews,
+  listDocumentationPlans,
+  outsideOwners,
+  planOfProject,
+  readAuditChecks,
+  readCollectionAudit,
+  readCollectionReview,
+  readDocumentationPlan,
+  readReviewResults,
+  saveAuditCheck,
+  saveAuditFix,
+  updateCollectionReview,
+  updateDocumentationPlan,
+  updateDocumentationProject,
+} from "./documentation.js";
+export type {
+  OutsideOwner,
+  StoredAudit,
+  StoredAuditCheck,
+  StoredPlan,
+  StoredProject,
+  StoredReview,
+  StoredReviewResult,
+} from "./documentation.js";
+// Links that show one report to someone without an account (T-176b2, D-681; migration 0691).
+export {
+  findOpenReportShare,
+  insertReportShare,
+  listReportShares,
+  noteReportShareUse,
+  readReportShare,
+  reportTarget,
+  revokeReportShare,
+} from "./report-shares.js";
+export type { ReportShareTarget, StoredReportShare } from "./report-shares.js";
+// Replies to those reports (T-176c, D-682; migration 0812).
+export {
+  countReportReplies,
+  decideReportReply,
+  deleteReplyFiles,
+  insertReplyFile,
+  insertReplyFileEvent,
+  insertReportReply,
+  listReportReplies,
+  readReportReply,
+} from "./report-share-replies.js";
+export type { StoredReplyFile, StoredReportReply } from "./report-share-replies.js";
+// Rights records (S-629, D-710; migration 0818).
+export { insertRightsRecord, listRightsRecords, readRightsVersions } from "./rights-records.js";
+export type { StoredRightsRecord } from "./rights-records.js";
+// Reproduction requests and copies' own details (S-630, D-711; migration 0819).
+export {
+  insertReproduction,
+  insertReproductionRequest,
+  listReproductionRequests,
+  readReproduction,
+  readRequestVersions,
+} from "./reproductions.js";
+export type { StoredReproduction, StoredRequest } from "./reproductions.js";
+// Entry terms and signatures on intakes and exits (S-631, D-712; migration 0820).
+export {
+  insertEntryTerms,
+  insertMovementSignature,
+  listReturnsDue,
+  readEntryTerms,
+  readMovementSignatures,
+} from "./movement-signatures.js";
+export type { StoredMovementSignature } from "./movement-signatures.js";
+// The people a site names in public (T-201, D-730; migration 0824).
+export {
+  deletePersonnelProfile,
+  insertPersonnelEvent,
+  insertPersonnelProfile,
+  listPersonnelProfiles,
+  lockSitePersonnel,
+  orderPersonnelProfiles,
+  readPersonnelTypes,
+  readPublicPersonnel,
+  sitesWithProfileOf,
+  updatePersonnelProfile,
+  writePersonnelTypes,
+} from "./personnel.js";
+export type { PersonnelAction, StoredPersonnelProfile } from "./personnel.js";
+// Staff notifications (T-202a, D-820; migration 0830).
+export {
+  MAX_NOTIFICATION_EVENTS,
+  decidedChanges,
+  deleteOldNotifications,
+  dropNotificationMarks,
+  finishedBags,
+  insertNotificationEvent,
+  newItemMessagesBySite,
+  newSubmissionsBySite,
+  noteNotificationChange,
+  openProblems,
+  plainRecordTitles,
+  readNotificationMarks,
+  readNotificationPerson,
+  recentNotificationEvents,
+  saveNotificationCount,
+  saveNotificationMarks,
+  sitesWithWaitingWork,
+  tellSubmitter,
+  tellTextRead,
+  unreadTexts,
+  type NotificationEventInput,
+  type NotificationPerson,
+  type SiteWaiting,
+  type StoredNotificationEvent,
+} from "./notifications.js";
+// Stored files' technical metadata (S-591, D-771; migration 0853).
+export {
+  contentsToDescribe,
+  dropGoneTechnicalMetadata,
+  noteUndescribedContent,
+  readTechnicalMetadata,
+  saveTechnicalMetadata,
+  technicalSummary,
+  type ContentToDescribe,
+  type SavedTechnicalMetadata,
+  type TechnicalSummary,
+} from "./technical-metadata.js";
+// What is made from each format (S-592, D-772; migration 0854).
+export {
+  dropNormalizationRule,
+  normalizationRules,
+  setNormalizationRule,
+  type NormalizationRule,
+} from "./preservation-copies.js";
+// Checks of finished bags (S-593, D-773; migration 0855).
+export {
+  askForBagCheck,
+  bagChecks,
+  claimBagCheck,
+  saveBagCheck,
+  type BagCheck,
+  type BagCheckProblem,
+  type ClaimedBagCheck,
+} from "./bag-checks.js";
+// What the operator's JHOVE said of each preservation copy (S-538, D-774; migration 0856).
+export {
+  copiesToValidate,
+  dropGoneCopyVerdicts,
+  noteCopyNotValidated,
+  saveCopyVerdict,
+  type CopyToValidate,
+  type CopyVerdict,
+} from "./copy-validations.js";
+export {
+  MAX_OFFSITE_LIST,
+  OFFSITE_CHECK_DAYS,
+  anyOffsiteCopies,
+  askOffsiteRemoval,
+  claimOffsiteCopy,
+  clearOffsiteTakeOver,
+  dropOffsiteClaim,
+  failOffsiteCopy,
+  finishOffsiteCopy,
+  markOffsiteRemoved,
+  offsiteBagKey,
+  offsiteCopiesToCheck,
+  offsiteCopiesToRemove,
+  offsiteFileKey,
+  offsiteLists,
+  offsiteOrganizations,
+  offsiteSecretContext,
+  offsiteSummary,
+  offsiteWaiting,
+  readOffsiteConnection,
+  readOffsiteSettings,
+  readOffsiteState,
+  saveOffsiteCheck,
+  saveOffsiteProgress,
+  saveOffsiteState,
+  undoOffsiteRemoved,
+  writeOffsiteSettings,
+} from "./offsite.js";
+export type {
+  OffsiteConnection,
+  OffsiteItem,
+  OffsiteListed,
+  OffsiteProgress,
+  OffsiteSettings,
+  OffsiteState,
+  OffsiteSummary,
+} from "./offsite.js";

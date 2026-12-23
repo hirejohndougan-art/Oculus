@@ -110,11 +110,21 @@ export interface LoanVersion {
   readonly savedAt: string;
 }
 
+/** An accession a borrowed item may be kept by (T-076b2b): never its donor. */
+export interface KeepChoice {
+  readonly accessionId: string;
+  readonly number: string;
+  readonly receivedOn: string;
+}
+
 export interface UnexplainedMoves {
   readonly departures: readonly LoanMove[];
   readonly loanOutMoves: readonly LoanMove[];
   readonly arrivals: readonly LoanMove[];
 }
+
+/** Says on loan `loanId`'s page what was just saved (S-129). */
+export type OnSaid = (loanId: string, text: string) => void;
 
 /** Where a loan stands, in words (core's `LoanPhase`). */
 export const PHASE_LABELS: Readonly<Record<string, string>> = {

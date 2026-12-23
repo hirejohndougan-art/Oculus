@@ -24,6 +24,7 @@ import {
   lookOf,
   searchPage,
   notFoundPage,
+  readyLook,
   siteCss,
   type Look,
 } from "./public-pages.js";
@@ -101,14 +102,22 @@ describe("the dated notice (T-088b, D-168)", () => {
   const start = Date.parse("2026-12-24T06:00:00.000Z");
   const end = Date.parse("2026-12-25T06:00:00.000Z");
 
-  it("is in the look only while it runs, by the clock given", () => {
+  it("is never in a look whose header and footer weren't checked first (S-551)", () => {
+    expect(lookOf(stored({ headerFooter: withNotice.headerFooter }), false, start).notice).toBe(
+      undefined,
+    );
+  });
+
+  it("is in the look only while it runs, by the clock given", async () => {
+    await readyLook(withNotice);
     expect(lookOf(withNotice, false, start - 1).notice).toBeUndefined();
     expect(lookOf(withNotice, false, start).notice).toBe("Closed <early>");
     expect(lookOf(withNotice, false, end - 1).notice).toBe("Closed <early>");
     expect(lookOf(withNotice, false, end).notice).toBeUndefined();
   });
 
-  it("is drawn as text above the banner, and not at all when there is none", () => {
+  it("is drawn as text above the banner, and not at all when there is none", async () => {
+    await readyLook(withNotice);
     const page = String(
       layout(lookOf(withNotice, false, start), { title: "Home", main: html`<p>Hi</p>` }),
     );
@@ -118,12 +127,13 @@ describe("the dated notice (T-088b, D-168)", () => {
     expect(none).not.toContain("site-notice");
   });
 
-  it("is never drawn from a stored document core refuses", () => {
+  it("is never drawn from a stored document core refuses", async () => {
     const bad = stored({
       headerFooter: {
         notice: { text: "Closed", startsAt: "2026-12-24T06:00Z", endsAt: "soon" },
       },
     });
+    await readyLook(bad);
     expect(lookOf(bad, false, start).notice).toBeUndefined();
   });
 });
@@ -552,14 +562,15 @@ describe("the item page (T-080b)", () => {
     expect(page).toContain('class="item layout-side"');
   });
 
-  it("puts the description under the picture and title, across the page (S-432)", () => {
+  it("puts the description in the About tab, under the picture and title (S-432, S-625)", () => {
     const page = itemPage(lookOf(stored(), false), view).body;
     const head = page.indexOf('class="item-head"');
     const story = page.indexOf('class="item-story"');
     expect(head).toBeGreaterThan(-1);
     expect(story).toBeGreaterThan(head);
     expect(page.indexOf("Pieced &lt;cotton&gt;", head)).toBeGreaterThan(story);
-    expect(page.indexOf('class="item-lower"')).toBeGreaterThan(story);
+    expect(story).toBeGreaterThan(page.indexOf('id="item-panel-about"'));
+    expect(story).toBeLessThan(page.indexOf('data-panel="citations"'));
     expect(page).not.toContain("is-unit");
   });
 

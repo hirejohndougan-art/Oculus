@@ -46,6 +46,8 @@ let keyThereId = "";
 let seed = "";
 /** What the transport was asked, method and path. */
 const asked: string[] = [];
+/** What the staff server logged. */
+const logged: unknown[] = [];
 
 const at = (org: OrganizationId, siteId: SiteId) => ({
   organizationId: org,
@@ -134,7 +136,7 @@ beforeAll(async () => {
     routes: staffApiRoutes({
       db: w.db,
       service: w.service,
-      log: () => undefined,
+      log: (record) => logged.push(record),
       syncLinks: { keyring, env: ENV },
     }),
   });
@@ -347,5 +349,76 @@ describe("sync links over HTTP (T-162c3)", () => {
       (await send("POST", `/api/system/sync-links/${link.id}/remove`, { confirm: true }))
         .statusCode,
     ).toBe(404);
+  });
+
+  it("never lists, logs or keeps a key made or pasted, in the change log or anywhere else (S-495)", async () => {
+    const session = (await fullSession(w.db, w.root, w.a)).token;
+    const send = (method: "GET" | "POST", url: string, payload?: unknown) =>
+      staff.inject({
+        method,
+        url,
+        headers: {
+          host: "localhost",
+          origin: "http://localhost",
+          cookie: `${OCULUS_COOKIES.session}=${session}`,
+          [CSRF_HEADER]: csrfTokenFor(session) ?? "",
+        },
+        ...(payload === undefined ? {} : { payload: payload as object }),
+      });
+    // The screen's sets are asked for with no site chosen.
+    const sets = await send("GET", "/api/sets");
+    expect(sets.statusCode, sets.body).toBe(200);
+    expect(sets.json<{ sets: { id: string; mine: boolean }[] }>().sets).toContainEqual(
+      expect.objectContaining({ id: setHere, mine: true }),
+    );
+    const made = await send("POST", "/api/system/sync-keys", {
+      name: "Invented kept-quiet key",
+      setId: setHere,
+      confirm: true,
+    });
+    const { key, secret } = made.json<{ key: { id: string }; secret: string }>();
+    expect(secret).toMatch(/^os_/);
+    const pasted = `os_${"C".repeat(43)}`;
+    const body = {
+      name: "Invented quiet link",
+      url: "https://quiet.example.org",
+      remoteKey: pasted,
+      syncKeyId: key.id,
+      confirm: true,
+    };
+    const link = await send("POST", "/api/system/sync-links", body);
+    expect(link.statusCode, link.body).toBe(201);
+    // A refused one says what is wrong without repeating the key.
+    const refused = await send("POST", "/api/system/sync-links", { ...body, url: "http://no" });
+    expect(refused.statusCode).toBe(422);
+    const answers = [
+      link.body,
+      refused.body,
+      (await send("GET", "/api/system/sync-keys")).body,
+      (await send("GET", "/api/system/sync-links")).body,
+      (await send("POST", `/api/system/sync-keys/${key.id}/revoke`, { confirm: true })).body,
+    ].join("\n");
+    // Every row of every table, the change log's among them.
+    const tablesHolding = async (text: string) =>
+      (
+        await w.db.rows<{ name: string }>(sql`
+          SELECT t.relname AS name
+          FROM (SELECT c.relname, query_to_xml(
+                  format('SELECT 1 FROM public.%I x WHERE x::text LIKE %L LIMIT 1',
+                    c.relname, '%' || ${text}::text || '%'),
+                  false, true, '')::text AS found
+                FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public' AND c.relkind = 'r'
+                  AND has_table_privilege(c.oid, 'SELECT')) t
+          WHERE t.found <> ''`)
+      ).map((r) => r.name);
+    // The search finds what is kept: the link's name, but neither key.
+    expect(await tablesHolding("Invented quiet link")).toContain("sync_links");
+    expect(await tablesHolding(secret)).toEqual([]);
+    expect(await tablesHolding(pasted)).toEqual([]);
+    for (const text of [answers, JSON.stringify(logged)]) {
+      expect(text).not.toContain(secret);
+      expect(text).not.toContain(pasted);
+    }
   });
 });

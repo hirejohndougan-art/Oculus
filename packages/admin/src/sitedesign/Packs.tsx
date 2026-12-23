@@ -7,7 +7,8 @@
  * the server reach out), each installed with one click (`POST
  * /api/directory/install`). Every install is checked whole by the server
  * (D-283) after entering the password again when the sign-in isn't
- * recent. Names and descriptions are shown as text only.
+ * recent, and so is removing one (`DELETE /api/packs/:key`, S-519), after
+ * saying that pages keep what they copied from it. Names and descriptions are shown as text only.
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +18,7 @@ import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import records from "../records/Records.module.css";
+import { ConfirmPanel } from "../records/controls";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
@@ -62,6 +64,7 @@ export function Packs() {
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const [opened, setOpened] = useState(false);
+  const [removing, setRemoving] = useState<string>();
   const packs = useQuery({
     queryKey: ["packs"],
     queryFn: async () => (await api<{ packs: InstalledPack[] }>("/api/packs")).packs,
@@ -115,6 +118,49 @@ export function Packs() {
     });
   }
 
+  /** "Remove" on an installed pack, and the question it asks first. */
+  function removal(p: InstalledPack) {
+    const key = p.pack?.key ?? p.key ?? "";
+    const name = p.pack?.name ?? key;
+    return (
+      <>
+        <div className={settings.row}>
+          <Button
+            variant="link"
+            isDisabled={busy}
+            onPress={() => {
+              setRemoving(key);
+            }}
+          >
+            {t("packs.remove", { name })}
+          </Button>
+        </div>
+        <ConfirmPanel
+          isOpen={removing === key}
+          title={t("packs.remove_title", { name })}
+          confirmLabel={t("packs.remove_confirm")}
+          danger
+          busy={busy}
+          onCancel={() => {
+            setRemoving(undefined);
+          }}
+          onConfirm={() => {
+            setRemoving(undefined);
+            void run(async () => {
+              await api(`/api/packs/${encodeURIComponent(key)}`, {
+                method: "DELETE",
+                ifMatch: p.revision,
+              });
+              return t("packs.removed", { name });
+            });
+          }}
+        >
+          <p>{t("packs.remove_help")}</p>
+        </ConfirmPanel>
+      </>
+    );
+  }
+
   return (
     <section className={records.panel} aria-labelledby="packs-title">
       <h2 id="packs-title" className={records.sectionTitle}>
@@ -130,6 +176,7 @@ export function Packs() {
               <li key={p.key} className={styles.themeCard}>
                 <h3 className={styles.themeName}>{p.key}</h3>
                 <Note tone="amber">{t("packs.unreadable")}</Note>
+                {removal(p)}
               </li>
             ) : (
               <li key={p.pack.key} className={styles.themeCard}>
@@ -143,6 +190,7 @@ export function Packs() {
                 {p.pack.description === undefined ? null : (
                   <p className={records.meta}>{p.pack.description}</p>
                 )}
+                {removal(p)}
               </li>
             ),
           )}

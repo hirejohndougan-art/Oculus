@@ -90,6 +90,11 @@ export interface EadImportDryRun {
   readonly earlier: readonly EadImportEarlier[];
   /** True when the file has more units than one request imports: start it as a background import (D-197). */
   readonly needsJob: boolean;
+  /**
+   * About how long the units take to make, during which nobody else at the
+   * organization can add or move archival units (S-121).
+   */
+  readonly lockSeconds: number;
   /** A MARC file's (T-135b): fields kept as notes and values left out while it was read. */
   readonly marcNotices?: readonly Issue[];
 }
@@ -140,20 +145,23 @@ export interface EadImportDone {
 /**
  * The most units one import makes in one request. Each unit is made by
  * `createRecord`'s own work inside one transaction that holds the
- * organization's arrangement lock (about 12 ms a unit, D-142 amended by
- * S-097a), so a request that waits for it is kept to what a person will
+ * organization's arrangement lock (about 5 ms a unit, D-841), so a request that waits for it is kept to what a person will
  * wait for. A larger file is imported as a background job
  * (`MAX_EAD_JOB_UNITS`, D-197).
  */
 export const MAX_EAD_IMPORT_UNITS = 5000;
 
 /**
- * The most units one background import makes (S-097b, D-197): still one
- * transaction under the arrangement lock, so at about 12 ms a unit the lock
- * is held for about five minutes at most, and other staff's arrangement
- * work at the organization waits that long. Past this, split the file.
+ * The most units one background import makes (S-097b, D-197; raised from
+ * 25,000 by S-122, D-841): still one transaction under the arrangement lock,
+ * so other staff's arrangement work at the organization waits as long as the
+ * units take, about five minutes at this size. Past this, split the file.
  */
-export const MAX_EAD_JOB_UNITS = 25_000;
+export const MAX_EAD_JOB_UNITS = 60_000;
+
+/** About how long a unit takes to make, and one with a number of its own, in ms (measured, D-841). */
+export const EAD_UNIT_MS = 4;
+export const EAD_NUMBERED_UNIT_MS = 7;
 
 /** What a background import reports and obeys while it runs (S-097b, D-197). */
 export interface EadImportHooks {
@@ -221,6 +229,11 @@ export interface EadImportOperations {
   startEadImportJob(context: unknown, input: unknown): Promise<ServiceResult<EadImportJobStarted>>;
   /** A job's state, for the person who started it only; anyone else gets `unknown_job`. */
   eadImportJob(context: unknown, jobId: string): Promise<ServiceResult<EadImportJobStatus>>;
+  /**
+   * The person's own jobs, running or ended within the hour, newest first
+   * (S-121): how a screen opened again finds the import it started.
+   */
+  eadImportJobs(context: unknown): Promise<ServiceResult<readonly EadImportJobStatus[]>>;
   /** Asks a job to stop: before its units are made it makes nothing; while they are made it rolls back. */
   cancelEadImportJob(context: unknown, jobId: string): Promise<ServiceResult<EadImportJobStatus>>;
 }
@@ -394,6 +407,12 @@ export function dryRunOf(
 ): EadImportDryRun {
   return Object.freeze({
     needsJob: plan.units.length > MAX_EAD_IMPORT_UNITS,
+    lockSeconds: Math.ceil(
+      plan.units.reduce(
+        (ms, u) => ms + (u.identifiers.length > 0 ? EAD_NUMBERED_UNIT_MS : EAD_UNIT_MS),
+        0,
+      ) / 1000,
+    ),
     report: plan.report,
     units: Object.freeze(
       plan.units.map((u) =>

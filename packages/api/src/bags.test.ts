@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type RecordId } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
@@ -33,6 +33,7 @@ import {
 } from "../../core/src/bagit.validators.fixtures.js";
 import { premisSchemaProblems } from "../../core/src/premis.schema.fixtures.js";
 import { actorOf } from "../../service/src/people.fixtures.js";
+import { runBagCheckCli } from "./bag-check-cli.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -143,8 +144,17 @@ function filesUnder(dir: string, prefix = ""): string[] {
   return out.sort();
 }
 
+/** The validators' own checks, and Oculus's (S-593), of an unpacked bag and its tar file. */
 async function checkBag(dir: string): Promise<void> {
   expect(ownBagProblems(dir)).toEqual([]);
+  for (const path of [dir, join(bagDir, `${basename(dir)}.tar`)]) {
+    const said: string[] = [];
+    const io = { out: (l: string) => said.push(l), err: (l: string) => said.push(l) };
+    expect([await runBagCheckCli([path], io), said]).toEqual([
+      0,
+      [expect.stringMatching(/^Nothing wrong found: [0-9]+ files/)],
+    ]);
+  }
   if (PYTHON) expect(pythonBagProblems(dir, PROFILE)).toEqual([]);
   const premis = filesUnder(dir)
     .filter((p) => p.endsWith("premis.xml"))
@@ -304,9 +314,13 @@ describe("a public bag of a collection", () => {
         `data/${asset}/files.json`,
         `data/${asset}/files/file-1.jpg`,
         `data/${asset}/files/file-2.txt`,
+        `data/${asset}/mets.xml`,
         `data/${asset}/premis.xml`,
         `data/${asset}/record.jsonld`,
         `data/${unit}/dc.xml`,
+        // The collection's finding aid (S-539).
+        `data/${unit}/ead.xml`,
+        `data/${unit}/mets.xml`,
         `data/${unit}/record.jsonld`,
       ].sort(),
     );
@@ -324,6 +338,32 @@ describe("a public bag of a collection", () => {
     expect(info).toContain("Oculus-Bag-Contents: public\n");
     expect(info).toContain(`External-Identifier: oculus:record:${unit}\n`);
     expect(info).toContain(`Payload-Oxum: `);
+  });
+
+  it("describes each record's folder and the whole bag in METS, and the bag in PREMIS (S-593)", () => {
+    const text = (path: string) => readFileSync(join(out, path), "utf8");
+    const mets = text(`data/${asset}/mets.xml`);
+    expect(mets).toContain('LABEL="An invented scan" TYPE="record"');
+    expect(mets).toMatch(/xlink:href="dc\.xml" MDTYPE="DC"/);
+    expect(mets).toMatch(
+      /<digiprovMD ID="digiprov-1"><mdRef [^>]*href="premis\.xml" MDTYPE="PREMIS"/,
+    );
+    expect(mets).toMatch(
+      new RegExp(
+        `MIMETYPE="image/jpeg" SIZE="${String(JPEG.length)}" CHECKSUM="${sha(JPEG)}"[^>]*><FLocat [^>]*href="files/file-1\\.jpg"`,
+      ),
+    );
+    // The collection's finding aid is its description too; it has no files of its own.
+    expect(text(`data/${unit}/mets.xml`)).toContain('MDTYPE="EAD"');
+    expect(text(`data/${unit}/mets.xml`)).not.toContain("<fileSec>");
+    const whole = text("mets.xml");
+    for (const id of [unit, asset]) expect(whole).toContain(`xlink:href="data/${id}/mets.xml"`);
+    expect(whole).toContain('href="premis.xml"');
+    const premis = text("premis.xml");
+    expect(premis).toContain('<object xsi:type="representation">');
+    expect(premis).toContain("<eventType>creation</eventType>");
+    expect(premis).toContain("<significantPropertiesValue>2</significantPropertiesValue>");
+    expect(text("tagmanifest-sha512.txt")).toMatch(/ {2}mets\.xml\n[^]* {2}premis\.xml\n/);
   });
 });
 
@@ -343,6 +383,11 @@ describe("full bags", () => {
     await checkBag(out);
     const files = filesUnder(out);
     expect(files).toContain(`data/${child}/record.json`);
+    // Not public, so its Dublin Core is the staff's own (S-593).
+    const dc = readFileSync(join(out, `data/${child}/dc.xml`), "utf8");
+    expect(dc).toContain("<dc:title>Invented unpublished folder</dc:title>");
+    expect(dc).toContain(`<dc:rights>${INC}</dc:rights>`);
+    expect(files).toContain(`data/${child}/mets.xml`);
     expect(files).toContain(`data/${asset}/files/Unicode-harbor-scan.jpg`);
     expect(files).toContain(`data/${asset}/files/transcription.txt`);
     const listed = JSON.parse(readFileSync(join(out, `data/${asset}/files.json`), "utf8")) as {
@@ -432,6 +477,75 @@ describe("the Bags routes", () => {
     expect(body.bags.length).toBeGreaterThan(0);
     expect((await call("GET", "/api/system/preservation/bags", "cataloger")).statusCode).toBe(403);
   });
+
+  it("checks a finished bag when asked, a piece at a time, and says what is wrong (S-593)", async () => {
+    const one = async () => {
+      const res = await call("GET", "/api/system/preservation/bags", "root");
+      const list = res.json<{
+        bags: {
+          id: string;
+          name: string;
+          state: string;
+          check: {
+            state: string;
+            done: number;
+            total: number;
+            problemCount: number;
+            failure: string | null;
+            problems: { code: string; path?: string }[];
+          } | null;
+        }[];
+      }>().bags;
+      const found = list.find((b) => b.state === "done");
+      if (found === undefined) throw new Error("no finished bag");
+      return found;
+    };
+    const bag = await one();
+    expect(bag.check).toBeNull();
+    const url = `/api/system/preservation/bags/${bag.id}/check`;
+    expect((await call("POST", url, "cataloger", {})).statusCode).toBe(403);
+    const nowhere = "/api/system/preservation/bags/2f6b8a52-3c1e-4d7a-9b2f-5e8c1a7d3b91/check";
+    expect((await call("POST", nowhere, "root", {})).statusCode).toBe(404);
+    expect((await call("POST", url, "root", {})).statusCode).toBe(202);
+    expect((await call("POST", url, "root", {})).statusCode).toBe(409);
+    // Each look at the clock moves it on: a run ends after a few files.
+    let runs = 0;
+    for (; runs < 100 && (await one()).check?.state === "waiting"; runs++) {
+      let clock = 0;
+      await service.checkBags({ dir: bagDir, budgetMs: 1_000, now: () => (clock += 100) });
+    }
+    expect(runs).toBeGreaterThan(2);
+    const good = (await one()).check;
+    expect(good).toMatchObject({ state: "passed", problemCount: 0, problems: [] });
+    expect(good?.done).toBe(good?.total);
+
+    // One byte of a file changes on the disk.
+    const file = join(bagDir, `${bag.name}.tar`);
+    const bytes = readFileSync(file);
+    const at = bytes.indexOf("<dc:title>") + 12;
+    expect(at).toBeGreaterThan(12);
+    const changed = Buffer.from(bytes);
+    changed[at] = (changed[at] ?? 0) ^ 1;
+    writeFileSync(file, changed);
+    expect((await call("POST", url, "root", {})).statusCode).toBe(202);
+    expect(await service.checkBags({ dir: bagDir, budgetMs: 60_000 })).toEqual({ finished: 1 });
+    expect((await one()).check).toMatchObject({
+      state: "problems",
+      problemCount: 1,
+      problems: [
+        { code: "wrong_checksum", path: expect.stringMatching(/^data\/.*dc\.xml$/) as string },
+      ],
+    });
+    // Cut short, then gone.
+    writeFileSync(file, bytes.subarray(0, bytes.length / 2));
+    await call("POST", url, "root", {});
+    await service.checkBags({ dir: bagDir, budgetMs: 60_000 });
+    expect((await one()).check).toMatchObject({ state: "failed", failure: "broken_archive" });
+    writeFileSync(file, bytes);
+    await call("POST", url, "root", {});
+    await service.checkBags({ dir: undefined, budgetMs: 60_000 });
+    expect((await one()).check).toMatchObject({ state: "failed", failure: "bag_gone" });
+  }, 120_000);
 
   it("asking or changing the setting needs a recent sign-in", async () => {
     const ask = { scope: "site", siteId: w.a1, contents: "public" };

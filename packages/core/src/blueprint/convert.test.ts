@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isBuilderPage, type PageLayout, type SitePageBlock, type SitePages } from "../index.js";
 import {
   WIDGET_TYPES,
   layoutFromBlocks,
@@ -12,11 +13,7 @@ import {
   pageRecordIds,
   placedGlobalIds,
   headerFooterLinks,
-  isBuilderPage,
-  type PageLayout,
-  type SitePageBlock,
-  type SitePages,
-} from "../index.js";
+} from "../site-checks.js";
 import { blueprintHeaderFooter, blueprintSitePages } from "./move.js";
 import { checkDesignAccessibility } from "../site-accessibility.js";
 import { customElementPaths } from "./lock.js";
@@ -119,6 +116,7 @@ describe("moving a page to Blueprint's format (T-199d)", () => {
       random: { count: 3 },
       richtext: { content: [{ type: "paragraph", runs: [{ text: "A" }] }] },
       institution: { recordId: RECORD },
+      recordfiles: { recordId: RECORD, show: "download" },
       button: { label: "Go", link: { type: "home" }, look: "secondary" },
       spacer: { size: "5" },
       gallery: { items: [{ recordId: RECORD, description: "A" }] },

@@ -25,6 +25,15 @@ export function pathOf(rawUrl: string): string {
   return end === -1 ? rawUrl : rawUrl.slice(0, end);
 }
 
+/** Where the reports shared outside Oculus are (T-176b2): what follows it is a secret. */
+export const SHARED_REPORT_PREFIX = "/shared-report/";
+
+/** The path as it is logged: never the secret of a shared report's link (T-176b2). */
+export function loggedPath(rawUrl: string): string {
+  const path = pathOf(rawUrl);
+  return path.startsWith(SHARED_REPORT_PREFIX) ? `${SHARED_REPORT_PREFIX}…` : path;
+}
+
 // eslint-disable-next-line no-control-regex -- control characters are what this refuses.
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const ENCODED_FORBIDDEN = /%(?:2f|5c|00|2e)/i;

@@ -13,7 +13,11 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { WIDGETS } from "../../packages/core/dist/blueprint/data.js";
 import { deviceKey, widgetSettings } from "../../packages/core/dist/blueprint/settings.js";
-import { cssRules, tidyHtml } from "../../packages/core/src/blueprint/golden.fixtures.ts";
+import {
+  OWN_FORMS,
+  cssRules,
+  tidyHtml,
+} from "../../packages/core/src/blueprint/golden.fixtures.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RECORD = "0b4d3c1e-5a6f-4e2d-9c8b-7a6f5e4d3c2b";
@@ -136,12 +140,110 @@ function meets(known, condition, seen = new Set()) {
 }
 
 const entry = (fields) => ({ _id: "aa1", ...fields });
+const answer = entry({
+  title: "When?",
+  content: [{ type: "paragraph", runs: [{ text: "Now" }] }],
+});
 const base = {
   heading: { title: "Heading" },
   "text-editor": { editor: [{ type: "paragraph", runs: [{ text: "Hello" }] }] },
   "button-group": { buttons: [entry({ text: "Go", link: { link: { type: "home" } } })] },
   "icon-list": { items: [entry({ text: "One", icon: "check" })] },
   image: { image: { recordId: RECORD, alt: "A pier" } },
+  // Blueprint's own samples link to "#", which isn't a link here: these say what they link to.
+  "team-member": {
+    name: "Ana Ruiz",
+    social: [entry({ icon: "mail", url: { link: { type: "url", url: "https://example.org/a" } } })],
+  },
+  "process-steps": { steps: [entry({ title: "Bring it in", text: "One\nTwo", icon: "camera" })] },
+  "social-icons": {
+    items: [entry({ network: "facebook", link: { link: { type: "home" } } })],
+  },
+  "price-table": {
+    features: [entry({ text: "Copies", icon: "check" })],
+    link: { link: { type: "home" } },
+  },
+  "call-to-action": { link: { link: { type: "home" } } },
+  "hover-card": { link: { link: { type: "home" } } },
+  "review-box": {
+    link: { link: { type: "home" } },
+    criteria: [entry({ label: "Guide", score: 9 })],
+  },
+  "comparison-table": {
+    plans: [
+      entry({ title: "Friend", price: "$25", link: { link: { type: "home" } } }),
+      { _id: "bb2", title: "Family", featured: "yes", badge: "Popular" },
+    ],
+    rows: [
+      entry({ label: "Visits", values: "yes | Up to 4" }),
+      { _id: "bb2", label: "Events", heading: "yes" },
+      { _id: "bb3", label: "Talks", note: "Six a year", values: "no" },
+    ],
+  },
+  "how-to": {
+    steps: [entry({ title: "Gloves", text: [{ type: "paragraph", runs: [{ text: "First" }] }] })],
+  },
+  "image-swap": {
+    image: { recordId: RECORD, alt: "A pier" },
+    hover_image: { recordId: RECORD, alt: "Later" },
+  },
+  accordion: { items: [answer, { ...answer, _id: "bb2", title: "" }] },
+  toggle: { items: [answer, { ...answer, _id: "bb2", title: "Why?" }] },
+  "stats-grid": {
+    items: [entry({ icon: "users", number: 12500.5, suffix: "+", label: "Visits" })],
+  },
+  tabs: {
+    tabs: [answer, { ...answer, _id: "bb2", title: "Where?", icon: "star", icon_active: "check" }],
+  },
+  "flip-box": { link: { link: { type: "home" } } },
+  tooltip: { content: answer.content },
+  "business-hours": {
+    rows: [
+      entry({ day: "Monday", hours: "9 to 5" }),
+      { _id: "bb2", day: "Sunday", closed: "yes", hours: "9 to 5" },
+    ],
+  },
+  "data-table": {
+    header: "Name | Year | Paid",
+    rows: [entry({ cells: "Ana | 1910 | $5" }), { _id: "bb2", cells: "Ben | 1912 | " }],
+    rows_text: "Name | Year\nAna | 1910\n\nBen & Co | 1912 | more",
+    csv_text: 'Name,Year\n"Ruiz, Ana",1910\n"He said ""yes""",1912',
+  },
+  "notification-bar": { link: { link: { type: "home" } } },
+  timeline: {
+    items: [
+      entry({ date: "May 4, 1912", title: "Depot opens", content: answer.content, icon: "star" }),
+      { _id: "bb2", date: "1899", title: "A town" },
+      { _id: "bb3", date: "long ago", title: "", content: answer.content },
+    ],
+  },
+  "content-toggle": { content_a: answer.content, content_b: answer.content },
+  "content-reveal": { content: answer.content },
+  "image-accordion": { items: [entry({ title: "Pier", image: { recordId: RECORD } })] },
+  "before-after": {
+    before_image: { recordId: RECORD, alt: "Then" },
+    after_image: { recordId: RECORD, alt: "Now" },
+  },
+  hotspot: {
+    image: { recordId: RECORD, alt: "A map" },
+    pins: [entry({ title: "Depot", content: answer.content })],
+  },
+  gallery: { gallery: [entry({ image: { recordId: RECORD, alt: "A pier" } })] },
+  "image-carousel": { gallery: [entry({ image: { recordId: RECORD, alt: "A pier" } })] },
+  "testimonial-carousel": { items: [entry({ quote: "Lovely", name: "Ana Ruiz", rating: 5 })] },
+  "logo-carousel": { logos: [entry({ name: "Museum", image: { recordId: RECORD } })] },
+  slides: { slides: [entry({ title: "Welcome", bg_color: "#1f4d3f" })] },
+  "share-buttons": { networks: [entry({ network: "facebook" })] },
+  "device-mockup": { image: { recordId: RECORD, alt: "A page" }, alt: "A page" },
+  "scrolling-image": { image: { recordId: RECORD, alt: "A page" } },
+  "menu-anchor": { anchor: "visit" },
+  "site-title": {},
+  breadcrumbs: {},
+  sitemap: { sections: [entry({ title: "Pages" })] },
+  chart: { labels: "A, B", datasets: [entry({ label: "One", values: "1, 2" })] },
+  "text-path": { text: "Round we go" },
+  "back-to-top": {},
+  "price-list": { items: [entry({ title: "Copy", price: "$5", description: "One\nTwo" })] },
 };
 const element = (w, settings, elements = []) => {
   const own = { ...base[w], ...settings };
@@ -177,6 +279,8 @@ for (const w of Object.keys(WIDGETS)) {
   }
   for (const s of known.list) {
     if (/^_(title|locked|draft|animation)/.test(s.name) || s.type === "structure") continue;
+    // Blueprint reads it in its script; here it is a rule of the page's own (tested by itself).
+    if (w === "back-to-top" && s.name === "show_after") continue;
     const mark = JSON.stringify([
       s,
       w === "section" || w === "container" || w === "column" ? w : "",
@@ -186,6 +290,8 @@ for (const w of Object.keys(WIDGETS)) {
     const needs = meets(known, s.condition);
     if (s.type === "repeater") {
       for (const f of s.fields) {
+        // The same: a set's colour goes to Blueprint's script, and to a rule here.
+        if (w === "chart" && f.name === "color") continue;
         const inner = { byName: new Map(s.fields.map((x) => [x.name, x])) };
         for (const v of samples(f))
           cases.push({
@@ -404,6 +510,30 @@ const pages = [
   ],
 ];
 
+/** What Blueprint is told besides, so it leaves out what Oculus has no setting for. */
+const TOLD = {
+  tabs: { accordion_on: "none" },
+  chart: { height: { size: "", unit: "px" } },
+  "business-hours": { highlight_today: "", show_status: "" },
+  "data-table": { sortable: "" },
+  "notification-bar": { dismissible: "", remember: "" },
+  timeline: { scroll_buttons: "" },
+  "image-carousel": { effect: "slide" },
+  "testimonial-carousel": { effect: "slide" },
+  slides: { effect: "slide", ken_burns_duration: "" },
+};
+const told = (value) =>
+  Array.isArray(value.settings?.gallery) && value.settings.gallery[0]?.image !== undefined
+    ? told({
+        ...value,
+        settings: { ...value.settings, gallery: value.settings.gallery.map((p) => p.image) },
+      })
+    : withTold(value);
+const withTold = (value) =>
+  value.widgetType in TOLD
+    ? { ...value, settings: { ...value.settings, ...TOLD[value.widgetType] } }
+    : value;
+
 /** The same page as Blueprint keeps it: addresses for links and pictures, HTML for text. */
 function forBlueprint(value) {
   if (Array.isArray(value)) {
@@ -420,7 +550,7 @@ function forBlueprint(value) {
     };
   if (value.recordId) return { id: 0, url: "https://site.test/pier.jpg", alt: value.alt ?? "" };
   return Object.fromEntries(
-    Object.entries(value).map(([k, v]) => [k, k === "family" ? "Inter" : forBlueprint(v)]),
+    Object.entries(told(value)).map(([k, v]) => [k, k === "family" ? "Inter" : forBlueprint(v)]),
   );
 }
 
@@ -433,7 +563,7 @@ const drawn = JSON.parse(
 );
 const answers = all.map((elements, i) => ({
   elements,
-  html: tidyHtml(drawn[i].html),
+  html: OWN_FORMS.includes(cases[i]?.w) ? "" : tidyHtml(drawn[i].html),
   css: cssRules(drawn[i].css),
 }));
 // Most cases change a rule or two of the widget's plain drawing: keep only the difference.

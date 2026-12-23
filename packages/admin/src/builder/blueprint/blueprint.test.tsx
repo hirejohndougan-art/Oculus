@@ -19,6 +19,31 @@ import { tests as structureMoves } from "./tests/structure-moves.cases";
 /** The canvas's document is empty here: only the editor round it is tested. */
 const config = { ...fixture, canvasHtmlFor: () => "" };
 
+/** A pack's preset, as the adapter hands it over (S-520). */
+const PRESET = {
+  id: "visitor-basics/hours",
+  title: "Opening hours",
+  category: "Visitor basics",
+  keywords: "",
+  note: "Choose its picture after inserting it.",
+  elements: [
+    {
+      id: "preset1",
+      elType: "container",
+      settings: {},
+      elements: [
+        {
+          id: "preset2",
+          elType: "widget",
+          widgetType: "heading",
+          settings: { title: "Ten to four" },
+          elements: [],
+        },
+      ],
+    },
+  ],
+};
+
 type Case = readonly [name: string, run: () => unknown];
 
 describe.each([
@@ -88,6 +113,8 @@ describe("the editor, opened", () => {
       await openBlueprint(root, config, {
         fetch: (request) => {
           calls.push(request);
+          if (request.path === "/bpb/v1/library/templates") return Promise.resolve([]);
+          if (request.path === "/bpb/v1/library/blocks") return Promise.resolve([PRESET]);
           return Promise.resolve({ status: "publish", html: "", elements: [] });
         },
         media: () => Promise.resolve([]),
@@ -138,6 +165,29 @@ describe("the editor, opened", () => {
     await waitFor(() => {
       expect(screen.getByLabelText<HTMLTextAreaElement>("Title").value).toBe("Our mission");
     });
+  });
+
+  it("inserts a preset of an offered pack from the Library, copied with new IDs (S-520)", async () => {
+    fireEvent.click(screen.getByRole("tab", { name: "Home" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Library" }));
+    const library = await screen.findByRole("dialog", { name: "Template library" });
+    fireEvent.click(within(library).getByRole("tab", { name: "Packs" }));
+    await within(library).findByRole("heading", { name: "Visitor basics" });
+    const card = within(library).getByRole("button", { name: /^Opening hours/ });
+    expect(card.textContent).toContain("Choose its picture after inserting it.");
+    fireEvent.click(card);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Template library" })).toBeNull();
+    });
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    const saved = await waitFor(() => {
+      const found = calls.findLast((c) => c.path === "/bpb/v1/save");
+      if (found === undefined) throw new Error("not saved yet");
+      return JSON.stringify(found.data);
+    });
+    expect(saved).toContain("Ten to four");
+    expect(saved).not.toContain("preset1");
+    expect(saved).not.toContain("preset2");
   });
 
   it("asks for the screen to be loaded again rather than opening twice", async () => {

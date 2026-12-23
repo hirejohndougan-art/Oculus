@@ -257,7 +257,7 @@ const RATE_LIMIT_RETRY_SECONDS = 60;
  * `429 rate_limited` with `Retry-After`. (A thrown Refusal can't carry a
  * header: an error reply drops everything the handler set, D-058.)
  */
-class RateLimited extends Error {
+export class RateLimited extends Error {
   readonly retryAfterSeconds = RATE_LIMIT_RETRY_SECONDS;
   constructor() {
     super("rate_limited");
@@ -340,6 +340,8 @@ const SECOND_STEP_ANSWERS: Readonly<Record<string, readonly [number, string]>> =
   not_permitted: [403, "not_permitted"],
   same_organization: [409, "same_organization"],
   reauthentication_required: [403, "reauthentication_required"],
+  // S-442 (D-740): no fresh sign-in at the provider waits for this session.
+  provider_not_confirmed: [409, "provider_not_confirmed"],
   // T-104b (D-215): the rule leaves that method out; someone with an
   // authenticator asked for an emailed code; the code couldn't be sent.
   method_not_allowed: [409, "method_not_allowed"],
@@ -1308,13 +1310,18 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       handler: async (request, reply) => {
         const source = sourceOf(request);
         const { token } = await fullSessionOf(request, true);
-        const body = textBody(request, ["password", "code", "recoveryCode"]);
+        const body = textBody(request, ["password", "code", "recoveryCode", "with"]);
+        // `with: "provider"` (S-442, D-740): the person just signed in again
+        // with the provider this session began with, in place of the
+        // password; Oculus's own code is always needed then.
+        const byProvider = body.with === "provider";
+        if (body.with !== undefined && !byProvider) throw new Refusal(400, "bad_body");
         // No code at all: the desktop's (T-105b, D-216), or the password
         // alone's while the sign-in rule allows it (S-309, D-342); the
         // database still asks for one unless one of those holds and the
         // person has no set-up (400 `bad_body` when neither does).
         if (
-          body.password === undefined ||
+          (body.password === undefined) !== byProvider ||
           (body.code !== undefined && body.recoveryCode !== undefined)
         ) {
           throw new Refusal(400, "bad_body");
@@ -1324,7 +1331,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           keys,
           token,
           {
-            password: body.password,
+            ...(body.password === undefined ? { provider: true } : { password: body.password }),
             source,
             ...(body.code === undefined ? {} : { code: body.code }),
             ...(body.recoveryCode === undefined ? {} : { recoveryCode: body.recoveryCode }),
@@ -1758,6 +1765,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       emptyBody: (request) => {
         textBody(request, []);
       },
+      fullSessionToken: async (request, post) => (await fullSessionOf(request, post)).token,
     }),
   ];
   return routes.map((route) => {
@@ -1789,6 +1797,8 @@ export const PROVIDER_ROUTE_SHAPES: readonly Pick<
 >[] = [
   { method: "GET", path: "/api/sign-in/providers" },
   { method: "POST", path: "/api/sign-in/providers/:id/start", credentials: true },
+  { method: "GET", path: "/api/reauthenticate/provider" },
+  { method: "POST", path: "/api/reauthenticate/provider/start", credentials: true },
   { method: "GET", path: "/api/sign-in/provider/callback" },
 ];
 

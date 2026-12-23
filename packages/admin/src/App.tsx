@@ -3,7 +3,7 @@
  * TanStack Query for server data (4xx replies are not retried), and React
  * Aria's router link so its links navigate inside the app.
  */
-import { Suspense, lazy, useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import {
   MutationCache,
   QueryCache,
@@ -28,7 +28,7 @@ import { setSessionEnding } from "./idle/unsaved";
 import { announceSignedOut } from "./idle/channel";
 import { ME_KEY } from "./frame/useMe";
 import type { Me } from "./types";
-import { DeedTemplateList, DeedTemplateScreen } from "./deeds/DeedTemplates";
+import { lazyScreen } from "./lazyScreen";
 import { Frame } from "./frame/Frame";
 import { Home } from "./frame/Home";
 import { NotFound } from "./frame/NotFound";
@@ -68,6 +68,7 @@ import {
   SiteGuidedMove,
   SiteAddTeamMember,
   SiteEadImport,
+  SitePastPerfectImport,
   SiteSpreadsheetImport,
   SiteImportSheet,
   SiteRecord,
@@ -77,96 +78,218 @@ import {
   SiteShowings,
   SiteSharedItem,
 } from "./frame/SiteHome";
-import { AccessionList } from "./accessions/AccessionList";
-import { AccessionScreen } from "./accessions/AccessionForm";
-import { DeedScreen, Deeds } from "./accessions/Deeds";
-import { DonorLinks } from "./accessions/DonorLinks";
-import { SignedForm, SignedForms } from "./accessions/SignedForms";
-import { DonorScreen, Donors } from "./accessions/Donors";
-import { GivingSetup } from "./accessions/GivingSetup";
-import { GiftLetter } from "./accessions/GiftLetter";
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
-import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
-import { LoanScreen } from "./loans/LoanScreen";
 import {
   AgreementWordingLazy,
   DueLoansLazy,
   LoanAgreementLazy,
   LoanReceiptLazy,
 } from "./loans/lazy";
-import { ExhibitionList } from "./exhibitions/Exhibitions";
-import { ExhibitionScreen } from "./exhibitions/ExhibitionScreen";
-import { DeaccessionList } from "./deaccessions/Deaccessions";
-import { DeaccessionScreen } from "./deaccessions/DeaccessionScreen";
-import { StorageScreen } from "./storage/Storage";
-import { ContainerScreen } from "./storage/Container";
-import { ShelfReportScreen } from "./storage/ShelfReport";
-import { BoxesScreen } from "./storage/Boxes";
-import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
-import { MovementList, MovementReceipt, MovementScreen } from "./movements/Movements";
-import { Checkouts, ResearcherScreen, Researchers } from "./readingroom/ReadingRoom";
 import { ReadingRoomLazy } from "./readingroom/lazy";
 import { DeletedRecordsLazy } from "./deleted/lazy";
+import { NotificationsLazy } from "./notifications/lazy";
 import { InsuranceLazy } from "./conservation/lazy";
 import { CareDueLazy } from "./bookings/lazy";
-import { Audit } from "./people/Audit";
-import { SiteSettings } from "./sitesettings/SiteSettings";
-import { PageEditor } from "./sitedesign/PageEditor";
 import { PageBuilderLazy } from "./builder/lazy";
 import { SiteDesignLazy } from "./sitedesign/lazy";
-import { SiteSubmissions } from "./submissions/Submissions";
 import { ItemMessagesLazy } from "./itemmessages/lazy";
 import { StatisticsLazy } from "./statistics/lazy";
 import { CollectionUsesLazy } from "./uses/lazy";
+import { CareScheduleLazy } from "./care/lazy";
+import { EmergencyPlanLazy } from "./emergency/lazy";
+import { MyProfileLazy, SitePeopleLazy } from "./sitepeople/lazy";
+import { IncidentsLazy } from "./incidents/lazy";
+import { PlanningLazy } from "./planning/lazy";
+import { RightsLazy } from "./rights/lazy";
+import { CopyRequestsLazy } from "./reproductions/lazy";
 import { SiteTranscriptionsLazy } from "./transcriptions/lazy";
 import { NagpraDocumentLazy, NagpraDocumentsLazy } from "./nagpra/lazy";
-import { Invite } from "./people/Invite";
-import { PeopleList } from "./people/PeopleList";
-import { Person } from "./people/Person";
-import { Roles } from "./people/Roles";
-import { Updates } from "./settings/Updates";
+import { PageTextLazy } from "./settings/PageTextLazy";
 import { NewspaperImportLazy } from "./settings/NewspaperImportLazy";
 import { OmekaImportLazy } from "./settings/OmekaImportLazy";
-import { FileCleanup } from "./settings/FileCleanup";
-import { Backups } from "./settings/Backups";
 import { Code } from "./screens/Code";
-import { MapSettings } from "./settings/MapSettings";
-import { ApiKeys } from "./settings/ApiKeys";
-import { PortalSettings } from "./settings/PortalSettings";
 import { SyncConflictsLazy } from "./settings/SyncConflictsLazy";
-import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
-import { FileScanSettings } from "./settings/FileScans";
-import { PreservationFixity } from "./settings/Fixity";
-import { PreservationFormats } from "./settings/Preservation";
+import { SyncLinksLazy } from "./settings/SyncLinksLazy";
 import { BagsLazy } from "./settings/BagsLazy";
+import { PrintedFontsLazy } from "./settings/PrintedFontsLazy";
 import { ArchivematicaLazy } from "./settings/ArchivematicaLazy";
+import { OffsiteLazy } from "./settings/OffsiteLazy";
 import { NagpraSettingsLazy } from "./settings/NagpraSettingsLazy";
 import { ProfilesLazy } from "./settings/ProfilesLazy";
 import { SiteSetupForSiteLazy, SiteSetupLazy } from "./settings/SiteSetupLazy";
-import { PublishingSettings } from "./settings/Publishing";
-import { EadSettings } from "./settings/EadSettings";
-import { ClaudeSettings } from "./settings/ClaudeSettings";
-import { SystemProblems } from "./settings/SystemProblems";
-import { SystemHealth } from "./settings/SystemHealth";
-import { ConnectClaude, MyConnections } from "./assistant/Connections";
-import { TimeZoneSettings } from "./settings/TimeZone";
-import { DublinCoreScreen } from "./settings/DublinCoreEditor";
-import { OmekaDetailsScreen } from "./settings/OmekaDetails";
-import { StarterLinksScreen } from "./settings/StarterLinks";
-import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
-import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
-import { RelationshipTypes } from "./settings/RelationshipTypes";
-import { StageSets } from "./stages/StageSets";
-import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
-import { RecordTypeList, RecordTypeScreen } from "./settings/RecordTypes";
+import { SignIn } from "./screens/SignIn";
+// These read a one-time code out of the address and take it away at once.
 import { AcceptInvitation } from "./screens/AcceptInvitation";
 import { ResetComplete } from "./screens/ResetComplete";
-import { ResetRequest } from "./screens/ResetRequest";
-import { SetUp } from "./screens/SetUp";
-import { TwoStep } from "./screens/TwoStep";
-import { SignIn } from "./screens/SignIn";
-import { LanguageScreen } from "./frame/Language";
-import { SystemSetup } from "./settings/SystemSetup";
+
+// Each screen is fetched when its route is first opened (S-552). A new route's
+// screen goes here too, never in the imports above: routes.test.ts checks.
+const DeedTemplateList = lazyScreen(() =>
+  import("./deeds/DeedTemplates").then((m) => m.DeedTemplateList),
+);
+const DeedTemplateScreen = lazyScreen(() =>
+  import("./deeds/DeedTemplates").then((m) => m.DeedTemplateScreen),
+);
+const AccessionList = lazyScreen(() =>
+  import("./accessions/AccessionList").then((m) => m.AccessionList),
+);
+const AccessionScreen = lazyScreen(() =>
+  import("./accessions/AccessionForm").then((m) => m.AccessionScreen),
+);
+const DeedScreen = lazyScreen(() => import("./accessions/Deeds").then((m) => m.DeedScreen));
+const Deeds = lazyScreen(() => import("./accessions/Deeds").then((m) => m.Deeds));
+const DonorLinks = lazyScreen(() => import("./accessions/DonorLinks").then((m) => m.DonorLinks));
+const SignedForm = lazyScreen(() => import("./accessions/SignedForms").then((m) => m.SignedForm));
+const SignedForms = lazyScreen(() => import("./accessions/SignedForms").then((m) => m.SignedForms));
+const DonorScreen = lazyScreen(() => import("./accessions/Donors").then((m) => m.DonorScreen));
+const Donors = lazyScreen(() => import("./accessions/Donors").then((m) => m.Donors));
+const GivingSetup = lazyScreen(() => import("./accessions/GivingSetup").then((m) => m.GivingSetup));
+const GiftLetter = lazyScreen(() => import("./accessions/GiftLetter").then((m) => m.GiftLetter));
+const AccessionRegister = lazyScreen(() =>
+  import("./accessions/Printouts").then((m) => m.AccessionRegister),
+);
+const ThankYouLetter = lazyScreen(() =>
+  import("./accessions/Printouts").then((m) => m.ThankYouLetter),
+);
+const LoanScreen = lazyScreen(() => import("./loans/LoanScreen").then((m) => m.LoanScreen));
+const ExhibitionList = lazyScreen(() =>
+  import("./exhibitions/Exhibitions").then((m) => m.ExhibitionList),
+);
+const ExhibitionScreen = lazyScreen(() =>
+  import("./exhibitions/ExhibitionScreen").then((m) => m.ExhibitionScreen),
+);
+const DeaccessionList = lazyScreen(() =>
+  import("./deaccessions/Deaccessions").then((m) => m.DeaccessionList),
+);
+const DeaccessionScreen = lazyScreen(() =>
+  import("./deaccessions/DeaccessionScreen").then((m) => m.DeaccessionScreen),
+);
+const StorageScreen = lazyScreen(() => import("./storage/Storage").then((m) => m.StorageScreen));
+const ContainerScreen = lazyScreen(() =>
+  import("./storage/Container").then((m) => m.ContainerScreen),
+);
+const ShelfReportScreen = lazyScreen(() =>
+  import("./storage/ShelfReport").then((m) => m.ShelfReportScreen),
+);
+const BoxesScreen = lazyScreen(() => import("./storage/Boxes").then((m) => m.BoxesScreen));
+const LoanBook = lazyScreen(() => import("./loans/Loans").then((m) => m.LoanBook));
+const OverdueLoans = lazyScreen(() => import("./loans/Loans").then((m) => m.OverdueLoans));
+const UnexplainedMoves = lazyScreen(() => import("./loans/Loans").then((m) => m.UnexplainedMoves));
+const MovementList = lazyScreen(() => import("./movements/Movements").then((m) => m.MovementList));
+const MovementReceipt = lazyScreen(() =>
+  import("./movements/Movements").then((m) => m.MovementReceipt),
+);
+const MovementScreen = lazyScreen(() =>
+  import("./movements/Movements").then((m) => m.MovementScreen),
+);
+const Checkouts = lazyScreen(() => import("./readingroom/ReadingRoom").then((m) => m.Checkouts));
+const ResearcherScreen = lazyScreen(() =>
+  import("./readingroom/ReadingRoom").then((m) => m.ResearcherScreen),
+);
+const Researchers = lazyScreen(() =>
+  import("./readingroom/ReadingRoom").then((m) => m.Researchers),
+);
+const Audit = lazyScreen(() => import("./people/Audit").then((m) => m.Audit));
+const SiteSettings = lazyScreen(() =>
+  import("./sitesettings/SiteSettings").then((m) => m.SiteSettings),
+);
+const PageEditor = lazyScreen(() => import("./sitedesign/PageEditor").then((m) => m.PageEditor));
+const SiteSubmissions = lazyScreen(() =>
+  import("./submissions/Submissions").then((m) => m.SiteSubmissions),
+);
+const Invite = lazyScreen(() => import("./people/Invite").then((m) => m.Invite));
+const PeopleList = lazyScreen(() => import("./people/PeopleList").then((m) => m.PeopleList));
+const Person = lazyScreen(() => import("./people/Person").then((m) => m.Person));
+const Roles = lazyScreen(() => import("./people/Roles").then((m) => m.Roles));
+const Updates = lazyScreen(() => import("./settings/Updates").then((m) => m.Updates));
+const FileCleanup = lazyScreen(() => import("./settings/FileCleanup").then((m) => m.FileCleanup));
+const Backups = lazyScreen(() => import("./settings/Backups").then((m) => m.Backups));
+const MapSettings = lazyScreen(() => import("./settings/MapSettings").then((m) => m.MapSettings));
+const ApiKeys = lazyScreen(() => import("./settings/ApiKeys").then((m) => m.ApiKeys));
+const PortalSettings = lazyScreen(() =>
+  import("./settings/PortalSettings").then((m) => m.PortalSettings),
+);
+const SettingsLayout = lazyScreen(() =>
+  import("./settings/Settings").then((m) => m.SettingsLayout),
+);
+const LostCode = lazyScreen(() => import("./screens/LostCode").then((m) => m.LostCode));
+const SignInSettings = lazyScreen(() =>
+  import("./settings/Settings").then((m) => m.SignInSettings),
+);
+const SitesSettings = lazyScreen(() => import("./settings/Settings").then((m) => m.SitesSettings));
+const FileScanSettings = lazyScreen(() =>
+  import("./settings/FileScans").then((m) => m.FileScanSettings),
+);
+const PreservationFixity = lazyScreen(() =>
+  import("./settings/Fixity").then((m) => m.PreservationFixity),
+);
+const PreservationFormats = lazyScreen(() =>
+  import("./settings/Preservation").then((m) => m.PreservationFormats),
+);
+const PublishingSettings = lazyScreen(() =>
+  import("./settings/Publishing").then((m) => m.PublishingSettings),
+);
+const EadSettings = lazyScreen(() => import("./settings/EadSettings").then((m) => m.EadSettings));
+const ClaudeSettings = lazyScreen(() =>
+  import("./settings/ClaudeSettings").then((m) => m.ClaudeSettings),
+);
+const SystemProblems = lazyScreen(() =>
+  import("./settings/SystemProblems").then((m) => m.SystemProblems),
+);
+const SystemHealth = lazyScreen(() =>
+  import("./settings/SystemHealth").then((m) => m.SystemHealth),
+);
+const ConnectClaude = lazyScreen(() =>
+  import("./assistant/Connections").then((m) => m.ConnectClaude),
+);
+const MyConnections = lazyScreen(() =>
+  import("./assistant/Connections").then((m) => m.MyConnections),
+);
+const TimeZoneSettings = lazyScreen(() =>
+  import("./settings/TimeZone").then((m) => m.TimeZoneSettings),
+);
+const DublinCoreScreen = lazyScreen(() =>
+  import("./settings/DublinCoreEditor").then((m) => m.DublinCoreScreen),
+);
+const OmekaDetailsScreen = lazyScreen(() =>
+  import("./settings/OmekaDetails").then((m) => m.OmekaDetailsScreen),
+);
+const StarterLinksScreen = lazyScreen(() =>
+  import("./settings/StarterLinks").then((m) => m.StarterLinksScreen),
+);
+const TemplateList = lazyScreen(() =>
+  import("./settings/TemplateEditor").then((m) => m.TemplateList),
+);
+const TemplateScreen = lazyScreen(() =>
+  import("./settings/TemplateEditor").then((m) => m.TemplateScreen),
+);
+const IdentifierTypeList = lazyScreen(() =>
+  import("./settings/IdentifierTypes").then((m) => m.IdentifierTypeList),
+);
+const IdentifierTypeScreen = lazyScreen(() =>
+  import("./settings/IdentifierTypes").then((m) => m.IdentifierTypeScreen),
+);
+const RelationshipTypes = lazyScreen(() =>
+  import("./settings/RelationshipTypes").then((m) => m.RelationshipTypes),
+);
+const StageSets = lazyScreen(() => import("./stages/StageSets").then((m) => m.StageSets));
+const CustomRoleList = lazyScreen(() =>
+  import("./settings/CustomRoles").then((m) => m.CustomRoleList),
+);
+const CustomRoleScreen = lazyScreen(() =>
+  import("./settings/CustomRoles").then((m) => m.CustomRoleScreen),
+);
+const RecordTypeList = lazyScreen(() =>
+  import("./settings/RecordTypes").then((m) => m.RecordTypeList),
+);
+const RecordTypeScreen = lazyScreen(() =>
+  import("./settings/RecordTypes").then((m) => m.RecordTypeScreen),
+);
+const ResetRequest = lazyScreen(() => import("./screens/ResetRequest").then((m) => m.ResetRequest));
+const SetUp = lazyScreen(() => import("./screens/SetUp").then((m) => m.SetUp));
+const TwoStep = lazyScreen(() => import("./screens/TwoStep").then((m) => m.TwoStep));
+const LanguageScreen = lazyScreen(() => import("./frame/Language").then((m) => m.LanguageScreen));
+const SystemSetup = lazyScreen(() => import("./settings/SystemSetup").then((m) => m.SystemSetup));
 
 /**
  * What to do when the server says the session has ended (`401
@@ -244,9 +367,6 @@ function AriaLinks(props: { readonly children?: ReactNode }) {
   );
 }
 
-/** "Lost your code?" (S-422): its own chunk, loaded when the emailed link is opened. */
-const LostCode = lazy(() => import("./screens/LostCode").then((m) => ({ default: m.LostCode })));
-
 export const ROUTES: RouteObject[] = [
   {
     element: <AriaLinks />,
@@ -259,11 +379,7 @@ export const ROUTES: RouteObject[] = [
       // "Lost your code?" (S-422, D-414): the emailed link.
       {
         path: "/lost-code",
-        element: (
-          <Suspense fallback={null}>
-            <LostCode />
-          </Suspense>
-        ),
+        element: <LostCode />,
       },
       { path: "/invitation", element: <AcceptInvitation /> },
       {
@@ -280,6 +396,7 @@ export const ROUTES: RouteObject[] = [
           // Import a finding aid (T-059c4).
           { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },
           { path: "sites/:siteId/import-spreadsheet", element: <SiteSpreadsheetImport /> },
+          { path: "sites/:siteId/import-pastperfect", element: <SitePastPerfectImport /> },
           // Add many files at once (T-114).
           { path: "sites/:siteId/batch-upload", element: <SiteBatchUpload /> },
           { path: "sites/:siteId/authorities", element: <SiteAuthorities /> },
@@ -349,6 +466,23 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/statistics", element: <StatisticsLazy /> },
           // Use of collections (S-616), loaded when opened.
           { path: "sites/:siteId/uses", element: <CollectionUsesLazy /> },
+          // Recurring care (S-555), loaded when opened.
+          { path: "sites/:siteId/care", element: <CareScheduleLazy /> },
+          // The people the site names in public (T-201), loaded when opened.
+          { path: "sites/:siteId/people", element: <SitePeopleLazy /> },
+          // The emergency plan (S-627), loaded when opened.
+          { path: "sites/:siteId/emergency", element: <EmergencyPlanLazy /> },
+          // Damage and loss (S-628), loaded when opened.
+          { path: "sites/:siteId/incidents", element: <IncidentsLazy /> },
+          { path: "sites/:siteId/incidents/:incidentId", element: <IncidentsLazy one /> },
+          // Documentation plans, collections reviews and audits (S-633), loaded when opened.
+          { path: "sites/:siteId/planning", element: <PlanningLazy /> },
+          // Rights records (S-629), loaded when opened.
+          { path: "sites/:siteId/rights", element: <RightsLazy /> },
+          { path: "sites/:siteId/rights/:rightsId", element: <RightsLazy one /> },
+          // Requests for copies (S-630), loaded when opened.
+          { path: "sites/:siteId/copy-requests", element: <CopyRequestsLazy /> },
+          { path: "sites/:siteId/copy-requests/:requestId", element: <CopyRequestsLazy one /> },
           // Volunteers' transcriptions to review (T-140d2), loaded when opened.
           { path: "sites/:siteId/transcriptions", element: <SiteTranscriptionsLazy /> },
           // NAGPRA summaries and inventories (T-171c2), of every site the person may see; loaded when opened.
@@ -426,6 +560,8 @@ export const ROUTES: RouteObject[] = [
           { path: "two-step", element: <TwoStep /> },
           // A person's own language in the admin (T-139a4, D-406).
           { path: "language", element: <LanguageScreen /> },
+          { path: "my-profile", element: <MyProfileLazy /> },
+          { path: "notifications", element: <NotificationsLazy /> },
           // The Claude connector's "Sign in with Oculus" and the person's connections (T-128).
           { path: "connect-claude", element: <ConnectClaude /> },
           { path: "connect-claude/:requestId", element: <ConnectClaude /> },
@@ -478,6 +614,8 @@ export const ROUTES: RouteObject[] = [
               { path: "api-keys", element: <ApiKeys /> },
               // Which sites are in the install's portal (T-161b, D-489).
               { path: "portal", element: <PortalSettings /> },
+              // Sync keys and links to other installs (S-495).
+              { path: "sync-links", element: <SyncLinksLazy /> },
               // Sync conflicts shown and settled (T-162d, D-492).
               { path: "sync-conflicts", element: <SyncConflictsLazy /> },
               // The organization's time zone (T-034g).
@@ -494,15 +632,21 @@ export const ROUTES: RouteObject[] = [
               { path: "preservation", element: <PreservationFormats /> },
               // Fixity checks (T-144b2).
               { path: "fixity", element: <PreservationFixity /> },
+              // The text of every page image and PDF (S-619, D-721).
+              { path: "page-text", element: <PageTextLazy /> },
               // BagIt bags (T-144b5, D-547).
               { path: "bags", element: <BagsLazy /> },
               // Two-way Archivematica (T-144b6, D-548).
               { path: "archivematica", element: <ArchivematicaLazy /> },
+              // Off-site copies in the organization's own storage (S-594, D-781).
+              { path: "offsite", element: <OffsiteLazy /> },
               // Ready-made profiles by kind of collection (T-177, D-481).
               { path: "profiles", element: <ProfilesLazy /> },
               // Site setup, step by step (T-190a, D-613).
               { path: "site-setup", element: <SiteSetupLazy /> },
               { path: "backups", element: <Backups /> },
+              // Fonts for printed forms: Chinese, Japanese and Korean, downloaded (S-127d, D-840).
+              { path: "printed-fonts", element: <PrintedFontsLazy /> },
               // Import from Omeka S (T-099c, D-528).
               { path: "omeka-import", element: <OmekaImportLazy /> },
               // Import newspaper batches (T-118b2, D-614).

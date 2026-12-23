@@ -35,6 +35,8 @@ export interface InventoryEntry {
   readonly foundLabel: string | null;
   readonly note: string | null;
   readonly applied: boolean;
+  /** Whose it is when it isn't ours (S-633); absent from an older server's reply. */
+  readonly owner?: { readonly from: "loan" | "intake"; readonly name: string | null } | null;
 }
 
 export interface InventoryView extends InventorySummary {

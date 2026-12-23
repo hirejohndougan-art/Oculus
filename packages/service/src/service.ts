@@ -222,6 +222,7 @@ import type { CulturalProtocolOperations } from "./cultural-protocols.js";
 import type { CulturalLabelOperations } from "./cultural-labels.js";
 import type { CommunityRecordOperations } from "./community-records.js";
 import type { VisitorMemberOperations } from "./visitor-members.js";
+import type { VisitorProviderOperations } from "./visitor-providers.js";
 import type { NagpraOperations } from "./nagpra.js";
 import type { NagpraDocumentOperations } from "./nagpra-documents.js";
 import type { NagpraRequestOperations } from "./nagpra-requests.js";
@@ -235,13 +236,27 @@ import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { InventoryOperations } from "./inventories.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
+import type { NotificationOperations } from "./notifications.js";
 import type { SpreadsheetImportOperations } from "./spreadsheet-imports.js";
+import type { PastPerfectOperations } from "./pastperfect-imports.js";
 import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
+import type { CareNeedsOperations } from "./care-needs.js";
+import type { CareTaskOperations } from "./care-tasks.js";
+import type { EmergencyOperations } from "./emergency.js";
+import type { PersonnelOperations } from "./personnel.js";
+import type { IncidentOperations } from "./incidents.js";
+import type { RightsRecordOperations } from "./rights-records.js";
+import type { ReproductionOperations } from "./reproductions.js";
+import type { MovementSignatureOperations } from "./movement-signatures.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
+import type { DocumentationOperations } from "./documentation.js";
+import type { RecordSheetOperations } from "./record-sheets.js";
 import type { LoanPaperOperations } from "./loan-papers.js";
 import type { SpectrumCheckOperations } from "./spectrum-checks.js";
+import type { ReportReplyOperations } from "./report-replies.js";
+import type { ReportShareOperations } from "./report-shares.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
@@ -255,6 +270,7 @@ import type { UsageStatisticsOperations } from "./usage-statistics.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
 import type { ArchivematicaOperations } from "./archivematica.js";
+import type { OffsiteOperations } from "./offsite.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -305,6 +321,9 @@ import {
   MAX_PENDING_LIST,
   MAX_PENDING_REQUEST_BYTES,
   pendingRequestTooLarge,
+  SYNC_REPLACED,
+  syncCopyRejected,
+  type PendingSyncCopy,
   readPendingChange as readPendingChangeIn,
   type PendingChange,
   checkWriterConnection,
@@ -373,6 +392,7 @@ import {
   heldAmong,
   organizationDay,
   recordsInState,
+  beginManyRecords,
   recordCheckIssues,
   withCalculatedFields,
   refreshRecordTerms,
@@ -591,6 +611,13 @@ export interface DeleteOptions {
   /** The version the person was looking at. */
   readonly expectedVersion: number;
   readonly reason?: string;
+  /**
+   * `true` takes the record's ID numbers away with it, in the same
+   * transaction (S-554: an import's undo); left out, a record that holds one
+   * isn't deleted. A record whose template asks for its number then can't
+   * be put back from the Deleted list (S-717).
+   */
+  readonly dropNumbers?: true;
 }
 
 /** One record in the Deleted list (S-556a, D-586), as the service gives it. */
@@ -1074,6 +1101,7 @@ export interface RecordService
     CulturalLabelOperations,
     CommunityRecordOperations,
     VisitorMemberOperations,
+    VisitorProviderOperations,
     NagpraOperations,
     NagpraDocumentOperations,
     NagpraRequestOperations,
@@ -1094,11 +1122,25 @@ export interface RecordService
     RecordSetOperations,
     InventoryOperations,
     WizardDraftOperations,
+    NotificationOperations,
     SpreadsheetImportOperations,
+    PastPerfectOperations,
     WorkStageOperations,
     PhotoTagOperations,
     AssessmentOperations,
+    CareNeedsOperations,
+    CareTaskOperations,
+    EmergencyOperations,
+    PersonnelOperations,
+    IncidentOperations,
+    RightsRecordOperations,
+    ReproductionOperations,
+    MovementSignatureOperations,
     CollectionUseOperations,
+    DocumentationOperations,
+    RecordSheetOperations,
+    ReportShareOperations,
+    ReportReplyOperations,
     TreatmentOperations,
     SystemSetupOperations,
     CollectionEventOperations,
@@ -1112,6 +1154,7 @@ export interface RecordService
     PreservationCopyOperations,
     BagOperations,
     ArchivematicaOperations,
+    OffsiteOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -3011,6 +3054,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             }
           }
         }
+        if (action === "publish" || action === "return_to_draft") {
+          // Whoever sent it for review hears what became of it (T-202, D-820).
+          const { tellSubmitter } = await import("@oculus/db/on-demand");
+          const told = action === "publish" ? "records_published" : "record_sent_back";
+          await tellSubmitter(tx, org, recordId, told, who.actor);
+        }
         const version = changed.value;
         return {
           ok: true,
@@ -3147,6 +3196,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     if (!template?.ok) {
       return [issue(["templateKey"], "unknown_template", "The record's template can't be read.")];
     }
+    // No value in such a field, nothing to hold (S-122).
+    const shows = template.value.template.fields.some(
+      (f) => f.kind === "identifier" && Object.hasOwn(record.fields, f.key),
+    );
+    if (!shows) return [];
     const held = await readRecordIdentifiers(tx, record.organizationId, record.id);
     if (held === undefined) {
       return [issue(["recordId"], "unknown_record", "The organization has no such record.")];
@@ -3166,10 +3220,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     recordId: RecordId,
     input: unknown,
     confirmed: ReadonlySet<string>,
+    /** A record being made in this transaction, which holds none yet. */
+    fresh = false,
   ): Promise<ServiceResult<IdentifierSave>> {
     const draft = readIdentifierDraft(input, organizationId, recordId);
     if (!draft.ok) return draft;
-    const before = await readRecordIdentifiers(tx, organizationId, recordId);
+    const before = fresh
+      ? { ok: true as const, value: { organizationId, recordId, current: [], former: [] } }
+      : await readRecordIdentifiers(tx, organizationId, recordId);
     if (before === undefined) {
       return refusal(["recordId"], "unknown_record", "The organization has no such record.");
     }
@@ -3968,6 +4026,69 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return insertPendingChange(tx, change);
   }
 
+  /**
+   * Proposes a sync's copy the approval step held (S-497, D-750). The caller
+   * tried the save as the proposer and undid it, which let go of its locks:
+   * the row again, at the version tried, as `proposeRecordChange` does.
+   */
+  async function proposeSyncCopy(
+    tx: Queryable,
+    given: { readonly organizationId: OrganizationId; readonly actor: string },
+    recordId: RecordId,
+    copy: {
+      readonly draft: unknown;
+      readonly baseVersion: number;
+      readonly reason: string;
+      readonly sync: PendingSyncCopy;
+    },
+  ): Promise<ServiceResult<"waiting" | "rejected" | "busy">> {
+    const who: Who = { ...given, siteId: null, sessionId: null };
+    const org = who.organizationId;
+    const user = actorUser(who.actor);
+    if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+    const place = await lockedPlace(tx, org, recordId, "share");
+    if (place === undefined) return noSuchRecord();
+    if (place.version !== copy.baseVersion) {
+      return refusal(
+        ["copy", "version"],
+        "version_conflict",
+        "The record changed here since the plan was made: plan again.",
+      );
+    }
+    const [waiting] = await listPendingChangesIn(tx, org, { recordId });
+    const earlier = waiting?.request.sync;
+    if (waiting !== undefined && earlier !== undefined) {
+      const same = earlier.setId === copy.sync.setId && earlier.from === copy.sync.from;
+      if (same && earlier.hash === copy.sync.hash) return { ok: true, value: "waiting" };
+      // The other install's version moved on: its older copy is taken back.
+      if (same && waiting.proposedBy === user) {
+        await decidePendingChange(tx, org, waiting.id, {
+          state: "withdrawn",
+          decidedBy: user,
+          reason: SYNC_REPLACED,
+        });
+      }
+    }
+    if (await syncCopyRejected(tx, org, recordId, copy.baseVersion, copy.sync.hash)) {
+      return { ok: true, value: "rejected" };
+    }
+    if (await pendingRequestTooLarge(tx, copy.draft, {}, proposalByteLimit, undefined, copy.sync)) {
+      return proposalTooLarge(["copy", "content"]);
+    }
+    const saved = await storeProposal(tx, who, {
+      organizationId: org,
+      id: randomUUID(),
+      recordId,
+      baseVersion: copy.baseVersion,
+      draft: copy.draft,
+      options: {},
+      reason: copy.reason,
+      proposedBy: user,
+      sync: copy.sync,
+    });
+    return { ok: true, value: saved === undefined ? "busy" : "waiting" };
+  }
+
   /** `run` for a write of a record that the approval step may hold (`heldForReview`). */
   function heldRun<T>(
     operation: string,
@@ -4247,7 +4368,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       },
       identifiers === undefined
         ? undefined
-        : () => saveIdentifierSet(tx, who.organizationId, record.id, identifiers, new Set()),
+        : () => saveIdentifierSet(tx, who.organizationId, record.id, identifiers, new Set(), true),
     );
     if (!inserted.ok) return inserted;
     const fieldProblems = await identifierFieldProblems(tx, record);
@@ -4360,6 +4481,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       }
       const plan = planned.value.plan;
       if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
+      // From here on this transaction only makes units of this template, and
+      // any refusal rolls it back whole (S-122, D-841).
+      await beginManyRecords(tx, who.organizationId, planned.value.template.key);
       hooks.stage?.("making");
       hooks.progress?.(0, plan.units.length);
       const ids: RecordId[] = [];
@@ -5224,12 +5348,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           // leaves.
           const from = await readRecordPlace(tx, org, recordId);
           if (from === undefined) return unknownChange();
+          // A sync's copy names the other install in the change log whatever
+          // the approver writes (S-497).
+          const why =
+            change.request.sync !== undefined &&
+            change.reason !== null &&
+            reason.value !== undefined
+              ? `${change.reason}. ${reason.value}`.slice(0, 2000)
+              : (reason.value ?? change.reason ?? undefined);
           const applied = {
             ...change.request.options,
             expectedVersion: change.baseVersion,
-            ...((reason.value ?? change.reason ?? undefined) === undefined
-              ? {}
-              : { reason: reason.value ?? change.reason ?? undefined }),
+            ...(why === undefined ? {} : { reason: why }),
           };
           // This write is the change's own (migration 0148): any other
           // write of the record would close its waiting change.
@@ -5258,6 +5388,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               : restored;
           }
           if (!saved.ok) return saved;
+          // The stored terms a sync's copy brought, as when one is saved (D-491).
+          if (change.request.sync !== undefined && change.request.sync.terms.length > 0) {
+            const { addProposedTerms } = await import("./sync.js");
+            await addProposedTerms(tx, org, recordId, change.request.sync.terms);
+          }
           // And again under the row lock the update took (a refusal here
           // rolls the update back).
           const denied = await publicChangeRefused(tx, who, recordId, "publish");
@@ -5811,8 +5946,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
         }
-        const opts = readOptions(deleteOptions, ["expectedVersion", "reason"]);
+        const opts = readOptions(deleteOptions, ["expectedVersion", "reason", "dropNumbers"]);
         if (!opts.ok) return opts;
+        const dropNumbers = own(opts.value, "dropNumbers");
+        if (dropNumbers !== undefined && dropNumbers !== true) {
+          return refusal(["dropNumbers"], "invalid_option", "dropNumbers is true, or left out.");
+        }
         const expected = readExpectedVersion(opts.value);
         if (!expected.ok) return expected;
         const reason = readReason(opts.value);
@@ -5829,6 +5968,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (files.length > 0) {
           await lockOrganizationFiles(tx, who.organizationId);
           files = await messages.readItemMessageFilesOfRecord(tx, who.organizationId, recordId);
+        }
+        if (dropNumbers === true) {
+          // Its numbers with it (S-554): a refusal of the deletion puts them back.
+          const none = readIdentifierDraft(
+            { current: [], former: [] },
+            who.organizationId,
+            recordId,
+          );
+          if (!none.ok) return none;
+          const dropped = await saveRecordIdentifiers(tx, none.value);
+          if (!dropped.ok) return { ok: false, issues: dropped.issues.map(underIdentifiers) };
         }
         const deleted = await deleteStoredRecord(tx, who.organizationId, recordId, {
           expectedVersion: expected.value,
@@ -7220,6 +7370,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       (await import("./packs.js")).packOperations(run).listPacks(context),
     installPack: async (context, file, options) =>
       (await import("./packs.js")).packOperations(run).installPack(context, file, options),
+    sitePacks: async (context, siteId) =>
+      (await import("./packs.js")).packOperations(run).sitePacks(context, siteId),
+    offerSitePacks: async (context, siteId, keys) =>
+      (await import("./packs.js")).packOperations(run).offerSitePacks(context, siteId, keys),
+    removePack: async (context, packKey, options) =>
+      (await import("./packs.js")).packOperations(run).removePack(context, packKey, options),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...deedTemplateOperations(run),
@@ -7381,6 +7537,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "removeVisitorGroupMember",
       ],
     ),
+    // Visitors' sign-in with a Google or Microsoft account (S-655, D-801).
+    ...onDemand<VisitorProviderOperations>(
+      async () => (await import("./visitor-providers.js")).visitorProviderOperations(run),
+      [
+        "visitorProviders",
+        "setSiteVisitorProvider",
+        "saveVisitorProvider",
+        "removeVisitorProvider",
+      ],
+    ),
     // TK and BC Labels and Notices on records (T-173a).
     ...onDemand<CulturalLabelOperations>(
       async () =>
@@ -7479,7 +7645,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // Single sign-on providers (T-156a, D-417).
     ...onDemand<SignInProviderOperations>(
       async () => (await import("./sign-in-providers.js")).signInProviderOperations(run),
-      ["listSignInProviders", "addSignInProvider", "changeSignInProvider", "removeSignInProvider"],
+      [
+        "listSignInProviders",
+        "addSignInProvider",
+        "changeSignInProvider",
+        "removeSignInProvider",
+        "listPersonProviderAccounts",
+        "untiePersonProviderAccount",
+      ],
     ),
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),
@@ -7531,6 +7704,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           update: (tx, who, recordId, draft, options) =>
             updateRecordIn(tx, { ...who, sessionId: null }, recordId, draft, options),
           heldForReview,
+          propose: proposeSyncCopy,
           // Carrying a restore across (S-583, D-590): the record put back
           // here as the Deleted list would, its terms rebuilt. Only for a
           // record of the key's set, whose maker `setOf` has checked is a
@@ -7638,6 +7812,148 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
     ),
+    // Recurring care (S-555, D-670).
+    ...onDemand<CareTaskOperations>(
+      async () => (await import("./care-tasks.js")).careTaskOperations(run),
+      [
+        "listCareTasks",
+        "readCareTask",
+        "addCareTask",
+        "changeCareTask",
+        "careTaskDone",
+        "careStaff",
+        "careReminderPlan",
+        "recordCareReminders",
+      ],
+    ),
+    // What records need, and their planned condition checks (S-632, D-671).
+    ...onDemand<CareNeedsOperations>(
+      async () => (await import("./care-needs.js")).careNeedsOperations(run),
+      ["careNeeds", "saveCareNeeds", "plannedChecks"],
+    ),
+    // The people a site names in public (T-201, D-730).
+    ...onDemand<PersonnelOperations>(
+      async () => (await import("./personnel.js")).personnelOperations(run),
+      [
+        "sitePersonnel",
+        "savePersonnelProfile",
+        "removePersonnelProfile",
+        "savePersonnelTypes",
+        "orderPersonnel",
+        "myPersonnelProfiles",
+        "saveMyPersonnelProfile",
+      ],
+    ),
+    // Emergency plans and what is saved first (S-627, D-672).
+    ...onDemand<EmergencyOperations>(
+      async () => (await import("./emergency.js")).emergencyOperations(run),
+      [
+        "emergencyPlan",
+        "saveEmergencyPlan",
+        "emergencyListPdf",
+        "salvagePriority",
+        "setSalvagePriority",
+      ],
+    ),
+    // Damage and loss (S-628, D-673).
+    ...onDemand<IncidentOperations>(
+      async () => (await import("./incidents.js")).incidentOperations(run),
+      [
+        "listIncidents",
+        "readIncident",
+        "addIncident",
+        "changeIncident",
+        "addIncidentReport",
+        "objectDescription",
+        "objectDescriptionPdf",
+        "incidentPdf",
+      ],
+    ),
+    // Documentation plans, collections reviews and audits (S-633, D-680).
+    ...onDemand<DocumentationOperations>(
+      async () => (await import("./documentation.js")).documentationOperations(run),
+      [
+        "documentationPlans",
+        "saveDocumentationPlan",
+        "saveDocumentationProject",
+        "documentationStaff",
+        "collectionReviews",
+        "readCollectionReview",
+        "saveCollectionReview",
+        "addReviewResult",
+        "collectionAudits",
+        "readCollectionAudit",
+        "startCollectionAudit",
+        "checkAuditRecord",
+        "fixAuditRecord",
+        "finishCollectionAudit",
+      ],
+    ),
+    // Records printed as sheets, cards or a list (S-557).
+    ...onDemand<RecordSheetOperations>(
+      async () => (await import("./record-sheets.js")).recordSheetOperations(run, () => composed),
+      ["printRecords"],
+    ),
+    // Links to one report for someone without an account (T-176b2, D-681).
+    ...onDemand<ReportShareOperations & ReportReplyOperations>(
+      async () =>
+        (await import("./report-shares.js")).reportShareOperations(db, run, () => composed, {
+          store: options.files,
+          scans: scanQueue,
+          warn: fileWarning,
+        }),
+      [
+        "reportShares",
+        "shareReport",
+        "revokeReportShare",
+        "openSharedReport",
+        "sharedReportFile",
+        "sharedReportPhoto",
+        "reportReplies",
+        "mayReplyToReport",
+        "replyToReport",
+        "reportReplyPhoto",
+        "acceptReportReply",
+        "dismissReportReply",
+      ],
+    ),
+    // Rights records (S-629, D-710).
+    ...onDemand<RightsRecordOperations>(
+      async () => (await import("./rights-records.js")).rightsRecordOperations(run),
+      [
+        "listRightsRecords",
+        "readRightsRecord",
+        "addRightsRecord",
+        "changeRightsRecord",
+        "rightsReminderPlan",
+        "recordRightsReminders",
+      ],
+    ),
+    // Reproductions (S-630, D-711).
+    ...onDemand<ReproductionOperations>(
+      async () => (await import("./reproductions.js")).reproductionOperations(run),
+      [
+        "listReproductionRequests",
+        "readReproductionRequest",
+        "addReproductionRequest",
+        "changeReproductionRequest",
+        "reproduction",
+        "saveReproduction",
+      ],
+    ),
+    // Entry terms and signatures, and what is due back (S-631, D-712).
+    ...onDemand<MovementSignatureOperations>(
+      async () => (await import("./movement-signatures.js")).movementSignatureOperations(run),
+      [
+        "entryTerms",
+        "saveEntryTerms",
+        "movementSignatures",
+        "signMovement",
+        "returnsDue",
+        "returnReminderPlan",
+        "recordReturnReminders",
+      ],
+    ),
     // Uses of the collection (S-616, D-649).
     ...onDemand<CollectionUseOperations>(
       async () => (await import("./collection-uses.js")).collectionUseOperations(run),
@@ -7717,6 +8033,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./wizard-drafts.js")).wizardDraftOperations(run),
       ["listWizardDrafts", "readWizardDraft", "saveWizardDraft", "deleteWizardDraft"],
     ),
+    // Staff notifications (T-202, D-820): read through the composed operations' own checks.
+    ...onDemand<NotificationOperations>(
+      async () =>
+        (await import("./notifications.js")).notificationOperations(run, () => composed, clock),
+      [
+        "notificationCount",
+        "listNotifications",
+        "changeNotifications",
+        "chooseNotifications",
+        "noteImport",
+      ],
+    ),
     // Spreadsheet import's saved columns and its updates (T-116, D-646).
     ...onDemand<SpreadsheetImportOperations>(
       async () => (await import("./spreadsheet-imports.js")).spreadsheetImportOperations(run),
@@ -7728,6 +8056,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "readSheetUpdate",
         "noteSheetUpdate",
         "noteSheetUndone",
+      ],
+    ),
+    // PastPerfect imports and what each made (S-554, D-720).
+    ...onDemand<PastPerfectOperations>(
+      async () => (await import("./pastperfect-imports.js")).pastPerfectOperations(run),
+      [
+        "listPastPerfectImports",
+        "openPastPerfectImport",
+        "notePastPerfectStep",
+        "openPastPerfectUndo",
+        "notePastPerfectUndone",
+        "pastPerfectAgents",
       ],
     ),
     // Volunteers and their hours (T-142e, D-338).
@@ -7749,8 +8089,23 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ),
     // A recording's captions, subtitles, descriptions and chapters (T-141c, D-363).
     ...onDemand<RecordingTrackOperations>(
-      async () => (await import("./recording-tracks.js")).recordingTrackOperations(run),
-      ["recordingTracks", "recordingTrack", "saveRecordingTrack", "removeRecordingTrack"],
+      async () =>
+        (await import("./recording-tracks.js")).recordingTrackOperations(
+          run,
+          // Deciding a held track change changes what the public sees (S-523).
+          (tx, who, recordId) => publicChangeRefused(tx, who, recordId, "publish"),
+        ),
+      [
+        "recordingTracks",
+        "recordingTrack",
+        "saveRecordingTrack",
+        "removeRecordingTrack",
+        "listTrackHolds",
+        "trackHoldText",
+        "approveTrackHold",
+        "rejectTrackHold",
+        "withdrawTrackHold",
+      ],
     ),
     // Digital preservation (T-144b, D-542): the Formats report (T-144b1,
     // D-543), the Fixity report (T-144b2, D-544) and a file's preservation
@@ -7762,7 +8117,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           (tx, who, recordId, rowLock, all, any) =>
             mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
         ),
-      ["formatReport", "identifyFormatsAgain", "fixityReport", "fileHistory", "fileHistoryPremis"],
+      [
+        "formatReport",
+        "identifyFormatsAgain",
+        "formatRegistry",
+        "setFormatRisk",
+        "filesAtRisk",
+        "setNormalizationRule",
+        "fixityReport",
+        "fileHistory",
+        "fileHistoryPremis",
+        "fileTechnicalMetadata",
+      ],
     ),
     // Putting a damaged copy back from the other copy (S-542, D-623).
     ...onDemand<FixityRepairOperations>(
@@ -7786,14 +8152,40 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           options.files,
           scanQueue,
           fileWarning,
+          options.thumbnails,
         ),
       ["makePreservationCopies", "preservationCopy", "preservationCopyContent"],
     ),
     // BagIt export (T-144b5, D-547): the setting, bags asked for, and the background pass.
     ...onDemand<BagOperations>(
       async () =>
-        (await import("./bags.js")).bagOperations(db, run, options.files, scanQueue, fileWarning),
-      ["bagSettings", "saveBagSettings", "askForBag", "listBags", "bagToDownload", "buildBags"],
+        (await import("./bags.js")).bagOperations(
+          db,
+          run,
+          options.files,
+          scanQueue,
+          fileWarning,
+          // A full collection bag's finding aid (S-539): what the person who asked may export.
+          async (organizationId, actor, recordId) => {
+            const made = await composed.exportFindingAid({ organizationId, actor }, recordId, {
+              version: "ead2002",
+            });
+            if (made.ok) return { ok: true, xml: made.value.xml };
+            const code = made.issues[0]?.code ?? "not_available";
+            // The record is there (it was just read): this person may not see it.
+            return { ok: false, code: code === "unknown_record" ? "not_permitted" : code };
+          },
+        ),
+      [
+        "bagSettings",
+        "saveBagSettings",
+        "askForBag",
+        "listBags",
+        "bagToDownload",
+        "buildBags",
+        "askToCheckBag",
+        "checkBags",
+      ],
     ),
     // Two-way Archivematica (T-144b6, D-548): the settings, bags sent, and the background pass.
     ...onDemand<ArchivematicaOperations>(
@@ -7803,8 +8195,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "saveArchivematicaSettings",
         "sendBagToArchivematica",
         "listArchivematicaTransfers",
+        "listBagsSentBefore",
         "runArchivematica",
       ],
+    ),
+    // Off-site copies in the organization's own storage (S-594, D-781): its settings screen only.
+    ...onDemand<OffsiteOperations>(
+      async () => (await import("./offsite.js")).offsiteOperations(db, run),
+      ["offsiteCopies", "saveOffsiteSettings", "offsiteConnection", "removeOffsiteCopies"],
     ),
     // A public site's languages (T-139a4b, D-611): its settings screen only.
     ...onDemand<SiteLanguageOperations>(
@@ -7823,6 +8221,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "readFileTextAgain",
         "recordTextStates",
         "readRecordTexts",
+        "textBacklog",
+        "readEveryText",
         "siteOcrLanguages",
         "setSiteOcrLanguages",
       ],
@@ -7859,7 +8259,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ),
     ...onDemand<AuthorityOperations>(
       async () => (await import("./authorities.js")).authorityOperations(run, searchTimeoutMs),
-      ["listAuthorities", "authorityUses"],
+      ["listAuthorities", "authorityUses", "agentFunctions", "eventsNamed"],
     ),
     // The Collections screen (S-310, D-341).
     ...onDemand<CollectionOperations>(
@@ -7940,12 +8340,37 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         return (
           denied ?? {
             ok: true as const,
-            value: { organizationId: w.organizationId, actor: w.actor },
+            value: { organizationId: w.organizationId, actor: w.actor, siteId: w.siteId },
           }
         );
       });
       if (!who.ok) return who;
-      return eadJobs.start(who.value, (hooks) => importEadChecked(context, checked.value, hooks));
+      return eadJobs.start(
+        who.value,
+        { siteId: who.value.siteId, fileName: checked.value.fileName },
+        async (hooks) => {
+          const done = await importEadChecked(context, checked.value, hooks);
+          // Whoever started it hears how it ended, unless they stopped it (T-202d).
+          if (done.ok || !done.issues.some((i) => i.code === "cancelled")) {
+            await composed.noteImport(context, {
+              what: "ead",
+              ok: done.ok,
+              ...(done.ok ? { made: done.value.created } : {}),
+            });
+          }
+          return done;
+        },
+      );
+    },
+
+    async eadImportJobs(context) {
+      const who = await run("eadImportJobs", context, (_tx, w) =>
+        Promise.resolve({
+          ok: true as const,
+          value: { organizationId: w.organizationId, actor: w.actor },
+        }),
+      );
+      return who.ok ? { ok: true, value: eadJobs.list(who.value) } : who;
     },
 
     async eadImportJob(context, jobId) {

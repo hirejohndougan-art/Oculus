@@ -36,6 +36,7 @@ import {
   makeIdentifierChecker,
   makeRecordLinkChecker,
   indexRelationshipTypes,
+  indexTemplates,
   sameJson,
   fillCalculatedFields,
   validateRecord,
@@ -46,7 +47,15 @@ import {
   type OrganizationId,
   type RecordId,
 } from "@oculus/core";
-import { lockDefinition, readRecordType, readRecordsForChecks, readTemplate } from "./catalog.js";
+import {
+  keepForMany,
+  lockArrangement,
+  lockDefinition,
+  manyRecords,
+  readRecordType,
+  readRecordsForChecks,
+  readTemplate,
+} from "./catalog.js";
 import type { Queryable } from "./client.js";
 import { readIdentifierTypes, readRecordIdentifiers } from "./identifiers.js";
 import { sql } from "./sql.js";
@@ -69,6 +78,51 @@ export async function withCalculatedFields(
   if (fields === record.fields) return record;
   const valid = validateRecord({ ...record, fields });
   return valid.ok ? valid.value : record;
+}
+
+/**
+ * Makes `db` a transaction for making many records that follow one template
+ * (S-122, D-841; `ManyRecords`, catalog.ts, says what that takes and gives):
+ * takes the locks `recordCheckIssues` takes, in its order, once. False, with
+ * nothing kept, when the template can't be read: the saves then say so.
+ */
+export async function beginManyRecords(
+  db: Queryable,
+  organizationId: OrganizationId,
+  templateKey: string,
+): Promise<boolean> {
+  await lockArrangement(db, organizationId);
+  await lockDefinition(db, organizationId, "template", templateKey);
+  const template = await readTemplate(db, organizationId, templateKey);
+  if (!template?.ok) return false;
+  const templates = indexTemplates([template.value.template]);
+  if (!templates.ok) return false;
+  const { types, relations } = await lockedTypes(db, organizationId);
+  keepForMany(db, {
+    organizationId,
+    templateKey,
+    template: template.value,
+    templates: templates.value,
+    identifierTypes: types,
+    relations,
+    made: new Map(),
+    making: undefined,
+  });
+  return true;
+}
+
+/** The organization's identifier types and relationship types, locked until the transaction ends. */
+async function lockedTypes(db: Queryable, org: OrganizationId) {
+  await db.rows(sql`
+    SELECT 1 FROM public.identifier_types WHERE organization_id = ${org}::uuid
+    ORDER BY key COLLATE "C"
+    FOR SHARE`);
+  const types = await readIdentifierTypes(db, org);
+  // A link's relation is checked against the organization's types (T-155b1, D-318).
+  const relations = indexRelationshipTypes(
+    (await readRelationshipTypes(db, org, { lock: true })).map((t) => t.definition),
+  );
+  return { types, relations };
 }
 
 /** How `recordCheckIssues` checks and reports. */
@@ -177,12 +231,25 @@ export async function recordCheckIssues(
   if (parentId !== undefined) wanted.add(parentId);
   if (represents !== undefined) wanted.add(represents);
   const ids = [...wanted].sort();
-  await db.rows(sql`
-    SELECT 1 FROM public.records
-    WHERE organization_id = ${org}::uuid AND id = ANY(${ids}::uuid[])
-    ORDER BY id
-    FOR KEY SHARE`);
-  const others = await readRecordsForChecks(db, org, ids);
+  const many = manyRecords(db, org);
+  // One of many that points only at a unit made here: no other transaction
+  // can see that unit, and it is known.
+  const above = parentId === undefined ? undefined : many?.made.get(parentId);
+  const known =
+    many !== undefined &&
+    stored === undefined &&
+    ids.every((id) => id === candidate.id || (id === parentId && above !== undefined));
+  let others: Record<string, unknown>[];
+  if (known) {
+    others = above === undefined ? [] : [above.record as unknown as Record<string, unknown>];
+  } else {
+    await db.rows(sql`
+      SELECT 1 FROM public.records
+      WHERE organization_id = ${org}::uuid AND id = ANY(${ids}::uuid[])
+      ORDER BY id
+      FOR KEY SHARE`);
+    others = await readRecordsForChecks(db, org, ids);
+  }
   const found = new Map(others.map((r) => [r.id as string, r]));
 
   // The template as it is now, with the organization's checkers.
@@ -202,17 +269,12 @@ export async function recordCheckIssues(
   } else if (!template.ok) {
     problems.push(...fixedMessages(template.issues, ["templateKey"]));
   } else {
-    await db.rows(sql`
-      SELECT 1 FROM public.identifier_types WHERE organization_id = ${org}::uuid
-      ORDER BY key COLLATE "C"
-      FOR SHARE`);
-    const types = await readIdentifierTypes(db, org);
+    const { types, relations } =
+      many === undefined
+        ? await lockedTypes(db, org)
+        : { types: many.identifierTypes, relations: many.relations };
     const identifier = types.ok ? makeIdentifierChecker(types.value, org) : types;
     const hidden = options.hiddenLinks;
-    // A link's relation is checked against the organization's types (T-155b1, D-318).
-    const relations = indexRelationshipTypes(
-      (await readRelationshipTypes(db, org, { lock: true })).map((t) => t.definition),
-    );
     if (!relations.ok) problems.push(...fixedMessages(relations.issues, ["relationshipTypes"]));
     const links = makeRecordLinkChecker(
       hidden === undefined || hidden.size === 0
@@ -229,7 +291,7 @@ export async function recordCheckIssues(
     } else {
       problems.push(
         ...report(
-          checkRecordAgainstTemplate(candidate, template.value.template, {
+          checkRecordAgainstTemplate(candidate, many?.templates ?? template.value.template, {
             // A field its show-when rule hides keeps only what it held (T-194).
             ...(stored === undefined ? {} : { previousFields: stored.fields }),
             checkers: {
@@ -473,6 +535,14 @@ async function arrangementIssues(
     );
   }
   if (!parentChanged) return problems;
+  // A new unit under one made here: how deep that one sits is known, and
+  // nothing is above it but what this transaction made.
+  const above =
+    stored === undefined ? manyRecords(db, org)?.made.get(unit.parentId)?.depth : undefined;
+  if (above !== undefined) {
+    if (above + 1 > MAX_ARRANGEMENT_DEPTH) problems.push(tooDeep());
+    return problems;
+  }
   // The new parent's ancestors, up to the top or the depth limit, stopping
   // at the unit itself (a loop).
   const up = await db.rows<{ id: string }>(sql`

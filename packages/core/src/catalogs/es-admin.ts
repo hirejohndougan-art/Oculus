@@ -46,7 +46,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.frame.site_lock.open_site": "Abrir el sitio",
   "admin.frame.site_selector.choose_a_site": "Elija un sitio",
   "admin.frame.site_selector.site": "Sitio",
-  "admin.frame.update_notice.go_to_updates": "Ir a Actualizaciones",
   "admin.frame.update_notice.close_this_notice": "Cerrar este aviso",
   "admin.frame.update_notice.hide_this_notice": "Ocultar este aviso",
   "admin.frame.update_notice.it_doesn_t_change_the":
@@ -190,6 +189,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.people.reauth.confirm_and_continue": "Confirmar y continuar",
   "admin.people.reauth.cancel": "Cancelar",
   "admin.people.reauth.email_me_a_code": "Enviarme un código por correo",
+  "admin.people.reauth.with_provider": "Confirmar con {label}",
+  "admin.people.reauth.provider_tab":
+    "Inicie sesión con {label} en la pestaña nueva. Luego vuelva aquí y escriba su código de Oculus.",
+  "admin.people.reauth.use_password": "Usar mi contraseña",
   "admin.people.roles.roles": "Roles",
   "admin.people.roles.only_system_managers_and_site":
     "Solo los administradores del sistema y de los sitios pueden ver los roles.",

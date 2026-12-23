@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The XLink 1.1 attributes that mets.xsd refers to, written for Oculus from the
+     W3C recommendation (https://www.w3.org/TR/xlink11/): the Library of Congress's
+     own xlink.xsd, which mets.xsd imports by web address, is no longer served. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xlink="http://www.w3.org/1999/xlink"
+  targetNamespace="http://www.w3.org/1999/xlink">
+  <xs:attribute name="href" type="xs:anyURI"/>
+  <xs:attribute name="role" type="xs:anyURI"/>
+  <xs:attribute name="arcrole" type="xs:anyURI"/>
+  <xs:attribute name="title" type="xs:string"/>
+  <xs:attribute name="label" type="xs:NCName"/>
+  <xs:attribute name="from" type="xs:NCName"/>
+  <xs:attribute name="to" type="xs:NCName"/>
+  <xs:attribute name="show">
+    <xs:simpleType>
+      <xs:restriction base="xs:string">
+        <xs:enumeration value="new"/>
+        <xs:enumeration value="replace"/>
+        <xs:enumeration value="embed"/>
+        <xs:enumeration value="other"/>
+        <xs:enumeration value="none"/>
+      </xs:restriction>
+    </xs:simpleType>
+  </xs:attribute>
+  <xs:attribute name="actuate">
+    <xs:simpleType>
+      <xs:restriction base="xs:string">
+        <xs:enumeration value="onLoad"/>
+        <xs:enumeration value="onRequest"/>
+        <xs:enumeration value="other"/>
+        <xs:enumeration value="none"/>
+      </xs:restriction>
+    </xs:simpleType>
+  </xs:attribute>
+  <xs:attributeGroup name="simpleLink">
+    <xs:attribute name="type" type="xs:string" fixed="simple" form="qualified"/>
+    <xs:attribute ref="xlink:href"/>
+    <xs:attribute ref="xlink:role"/>
+    <xs:attribute ref="xlink:arcrole"/>
+    <xs:attribute ref="xlink:title"/>
+    <xs:attribute ref="xlink:show"/>
+    <xs:attribute ref="xlink:actuate"/>
+  </xs:attributeGroup>
+  <xs:attributeGroup name="extendedLink">
+    <xs:attribute name="type" type="xs:string" fixed="extended" form="qualified"/>
+    <xs:attribute ref="xlink:role"/>
+    <xs:attribute ref="xlink:title"/>
+  </xs:attributeGroup>
+  <xs:attributeGroup name="locatorLink">
+    <xs:attribute name="type" type="xs:string" fixed="locator" form="qualified"/>
+    <xs:attribute ref="xlink:href" use="required"/>
+    <xs:attribute ref="xlink:role"/>
+    <xs:attribute ref="xlink:title"/>
+    <xs:attribute ref="xlink:label"/>
+  </xs:attributeGroup>
+  <xs:attributeGroup name="arcLink">
+    <xs:attribute name="type" type="xs:string" fixed="arc" form="qualified"/>
+    <xs:attribute ref="xlink:arcrole"/>
+    <xs:attribute ref="xlink:title"/>
+    <xs:attribute ref="xlink:show"/>
+    <xs:attribute ref="xlink:actuate"/>
+    <xs:attribute ref="xlink:from"/>
+    <xs:attribute ref="xlink:to"/>
+  </xs:attributeGroup>
+</xs:schema>

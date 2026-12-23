@@ -263,7 +263,8 @@ export async function readPublicPhotoTags(
  * The community records the public may read beside `recordId` on a site
  * (T-174, D-661), through the public reader only (0665's
  * `public_community_records`: a public record's published descriptions,
- * each under no protocol or an open one in season), in the order they were
+ * each under no protocol, an open one in season, or, inside `asVisitor`, one
+ * that visitor's groups are let past (0810, S-658)), in the order they were
  * made. Never part of the record's own public output. Rows of an unexpected
  * shape are left out.
  */
@@ -312,6 +313,7 @@ export async function readPublicCommunityRecords(
             dates: text(c.dates),
             names: Object.freeze(names === "" ? [] : names.split("\n")),
             language: typeof c.language === "string" ? c.language : null,
+            ...(c.membersOnly === true ? { membersOnly: true as const } : {}),
           }),
         ];
       }),

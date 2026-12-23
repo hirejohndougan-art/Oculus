@@ -144,6 +144,1092 @@ const isBold = (typography: unknown, usual: boolean): boolean => {
   return Number.isFinite(weight) && weight > 0 ? weight >= 700 : usual;
 };
 
+/** Some of a widget's words: where their colour and size are set, and what they are otherwise. */
+interface Words {
+  readonly what: string;
+  /** The setting (or a list's entries' setting) that says them: none typed, nothing to check. */
+  readonly said: string;
+  readonly color: string;
+  readonly hover?: string;
+  readonly type?: string;
+  /** Their size, against the text's (up to 5) or in pixels. */
+  readonly size: number;
+  readonly bold?: true | undefined;
+  /** The setting for the tag they are drawn in, with the usual one: a heading takes headings' colour. */
+  readonly tag?: readonly [string, string];
+  /** The theme's colour they always have, whatever is round them. */
+  readonly always?: string;
+  /** What they stand on besides `faces`: a setting, or the theme's colour. */
+  readonly on?: readonly [setting: string, usual: string];
+  readonly when?: (s: Settings) => boolean;
+  /** Another setting for the same colour, used when its own is empty. */
+  readonly also?: string;
+  /** What they stand on when pointed at. */
+  readonly onHover?: string;
+  /** A list whose entries can each have a colour for them, and perhaps a background: the entries' settings. */
+  readonly each?: readonly [list: string, setting: string, back?: string];
+}
+
+/** A panel's own colours, whatever is round it: its back and its words. */
+type Panel = readonly [back: string, words: string];
+
+const BUTTON: Words = {
+  what: "button's words",
+  said: "button_text",
+  color: "btn_text_color",
+  hover: "btn_hover_color",
+  type: "btn_text_typography",
+  size: BUTTON_PX,
+  always: "onAccent",
+  on: ["btn_bg", "accent"],
+  onHover: "btn_hover_bg",
+};
+/** Button words when pointed at, on Blueprint's round buttons: the theme's pair unless changed. */
+const POINTED: Words = {
+  what: "button's words when pointed at",
+  said: "button_text",
+  color: "btn_hover_color",
+  type: "btn_text_typography",
+  size: 1,
+  always: "onAccent",
+  on: ["btn_hover_bg", "accent"],
+};
+const RIBBON: Words = {
+  what: "ribbon's words",
+  said: "ribbon_text",
+  color: "ribbon_color",
+  type: "ribbon_typography",
+  size: 12,
+  bold: true,
+  always: "onAccent",
+  on: ["ribbon_bg", "accent"],
+  when: (s) => s.ribbon_show === "yes",
+};
+
+const LINKED = /https?:\/\/|www\.|@/;
+/** Each kind of message's own colours: its title (and a bar of that kind) and its panel. */
+const MESSAGES: Readonly<Record<string, readonly [accent: string, back: string]>> = {
+  info: ["#2563a8", "#eef5fc"],
+  success: ["#1f7a45", "#edf8f1"],
+  warning: ["#a15c00", "#fdf6e7"],
+  danger: ["#b32d2e", "#fcefef"],
+};
+/** Pictures' captions, unless they stand on the pictures. */
+const CAPTIONS: readonly Words[] = [
+  line("captions", "caption", 14, {
+    said: "gallery",
+    on: ["caption_bg", ""],
+    when: (s) => s.caption === "caption" && s.caption_position === "below",
+  }),
+];
+/** Questions and answers that open. */
+const QUESTIONS: readonly Words[] = [
+  line("titles", "title", 1, {
+    said: "items",
+    hover: "title_color_hover",
+    tag: ["title_tag", "div"],
+    on: ["title_bg", ""],
+    onHover: "title_bg_hover",
+  }),
+  ...(["title_bg_open", "title_bg"] as const).map((back) =>
+    line("open item's title", "title", 1, {
+      said: "items",
+      color: "title_color_open",
+      also: "title_color",
+      tag: ["title_tag", "div"],
+      on: [back, ""],
+      when: (s) => Boolean(s.title_bg_open) === (back === "title_bg_open"),
+    }),
+  ),
+  line("text", "content", 1, { said: "items", on: ["content_bg", ""] }),
+  line("links", "content_link", 1, {
+    said: "items",
+    type: "content_typography",
+    always: "link",
+    on: ["content_bg", ""],
+    when: (s) => JSON.stringify(s.items ?? "").includes('"link"'),
+  }),
+];
+
+/** The widgets of words and pictures (T-200). `faces` are their backgrounds, the outermost first. */
+const WORDS: Readonly<
+  Record<
+    string,
+    {
+      readonly faces: readonly string[];
+      readonly pointed?: string;
+      /** Its own panel, or "picture": words on a picture can't be measured. */
+      readonly panel?: (s: Settings) => Panel | "picture" | undefined;
+      readonly words: readonly Words[];
+    }
+  >
+> = {
+  "icon-box": { faces: ["box_bg"], pointed: "box_bg_hover", words: boxWords() },
+  "image-box": { faces: ["box_bg"], pointed: "box_bg_hover", words: boxWords() },
+  blockquote: {
+    faces: ["box_bg"],
+    panel: (s) => (s.skin === "boxed" ? ["surface", "text"] : undefined),
+    pointed: "box_bg_hover",
+    words: [
+      line("quote", "quote", 1.3, { hover: "quote_color_hover" }),
+      line("author", "author", 0.95, { hover: "author_color_hover" }),
+    ],
+  },
+  testimonial: {
+    faces: ["box_bg"],
+    pointed: "box_bg_hover",
+    words: [
+      line("quote", "quote", 18),
+      line("name", "name", 16, { bold: true, hover: "name_color_hover" }),
+      line("title or company", "job", 14),
+    ],
+  },
+  "team-member": {
+    faces: ["box_bg"],
+    pointed: "box_bg_hover",
+    words: [
+      line("name", "name", 1.25, {
+        bold: true,
+        hover: "name_color_hover",
+        tag: ["name_tag", "h3"],
+      }),
+      line("role", "role", 0.82, { hover: "role_color_hover", always: "link" }),
+      line("bio", "bio", 0.95, { hover: "bio_color_hover" }),
+    ],
+  },
+  "process-steps": {
+    faces: ["item_bg"],
+    words: [
+      line("titles", "title", 18, {
+        said: "steps",
+        hover: "title_color_hover",
+        tag: ["title_tag", "h3"],
+      }),
+      line("text", "text", 15, { said: "steps" }),
+      line("current step's title", "title", 18, {
+        said: "steps",
+        color: "title_active",
+        always: "link",
+        on: ["item_bg_active", ""],
+        when: tracked,
+      }),
+      line("numbers", "marker", 18, { said: "steps", always: "link", on: ["marker_bg", "page"] }),
+      ...(["active", "done"] as const).map((state) =>
+        line(
+          state === "active" ? "current step's number" : "finished steps' numbers",
+          "marker",
+          18,
+          {
+            said: "steps",
+            color: `marker_color_${state}`,
+            always: "onAccent",
+            on: [`marker_bg_${state}`, "accent"] as const,
+            when: tracked,
+          },
+        ),
+      ),
+    ],
+  },
+  "dual-heading": {
+    faces: [],
+    words: [
+      ...(["before", "after"] as const).map((part) =>
+        line(`words ${part}`, part, 40, {
+          bold: true,
+          also: "heading_color",
+          type: "heading_typography",
+          tag: ["tag", "h2"],
+          hover: `${part}_color_hover`,
+          on: [`${part}_bg`, ""],
+        }),
+      ),
+      line("highlighted words", "hl", 40, {
+        said: "highlight",
+        bold: true,
+        type: "heading_typography",
+        always: "heading",
+        on: ["hl_accent", ""],
+        when: (s) => s.hl_style === "marker",
+      }),
+      line("highlighted words", "hl", 40, {
+        said: "highlight",
+        bold: true,
+        type: "heading_typography",
+        always: "onAccent",
+        on: ["hl_accent", "accent"],
+        when: (s) => s.hl_style === "background",
+      }),
+      line("highlighted words", "hl", 40, {
+        said: "highlight",
+        bold: true,
+        type: "heading_typography",
+        always: "link",
+        when: (s) => s.hl_style !== "background" && s.hl_style !== "marker",
+      }),
+    ],
+  },
+  rating: {
+    faces: [],
+    words: [line("title", "title", 1), line("number", "value", 0.95, { said: "show_value" })],
+  },
+  "price-table": {
+    faces: ["box_bg"],
+    pointed: "box_bg_hover",
+    panel: () => ["page", "text"],
+    words: [
+      line("plan name", "title", 1.3, {
+        bold: true,
+        tag: ["title_tag", "h3"],
+        hover: "title_color_hover",
+        on: ["header_bg", ""],
+      }),
+      line("description", "desc", 0.95, {
+        said: "description",
+        hover: "desc_color_hover",
+        on: ["header_bg", ""],
+      }),
+      line("price", "price", 54, {
+        bold: true,
+        hover: "price_color_hover",
+        on: ["pricing_bg", ""],
+      }),
+      line("original price", "original", 20, {
+        said: "original_price",
+        always: "muted",
+        on: ["pricing_bg", ""],
+        when: (s) => s.sale === "yes",
+      }),
+      line("period", "period", 15, { on: ["pricing_bg", ""] }),
+      line("features", "feature", 1, {
+        said: "features",
+        hover: "feature_color_hover",
+        on: ["features_bg", ""],
+      }),
+      line("features left out", "excluded", 1, {
+        said: "features",
+        type: "feature_typography",
+        always: "muted",
+        on: ["features_bg", ""],
+        when: (s) =>
+          Array.isArray(s.features) && s.features.some((f: Settings) => f.excluded === "yes"),
+      }),
+      BUTTON,
+      line("note", "info", 13, { said: "footer_info", on: ["footer_bg", ""] }),
+      RIBBON,
+    ],
+  },
+  "call-to-action": {
+    faces: ["box_bg", "content_bg"],
+    pointed: "content_bg_hover",
+    panel: (s) =>
+      s.skin === "classic" ? ["surface", "text"] : s.bg_image ? "picture" : ["accent", "onAccent"],
+    words: [
+      line("title", "title", 24, {
+        bold: true,
+        hover: "title_color_hover",
+        tag: ["title_tag", "h2"],
+        when: (s) => s.skin === "classic",
+      }),
+      line("title", "title", 24, {
+        bold: true,
+        hover: "title_color_hover",
+        when: (s) => s.skin !== "classic",
+      }),
+      line("description", "desc", 1.05, { said: "description", hover: "desc_color_hover" }),
+      // On a cover the button is always dark on white unless both of its colours are set.
+      { ...BUTTON, when: (s) => s.skin === "classic" || Boolean(s.btn_text_color && s.btn_bg) },
+      RIBBON,
+    ],
+  },
+  "review-box": {
+    faces: ["box_bg"],
+    panel: () => ["page", "text"],
+    words: [
+      line("heading", "title", 1.35, { bold: true, tag: ["title_tag", "h3"] }),
+      line("name", "item", 0.82, { said: "item_name", bold: true, always: "link" }),
+      line("summary", "summary", 1),
+      line("score", "score", 27, {
+        said: "score_style",
+        bold: true,
+        on: ["score_bg", ""],
+        when: (s) => s.score_style !== "box",
+      }),
+      ...accented("score", "score", 27, "score_bg", {
+        said: "score_style",
+        bold: true,
+        when: (s) => s.score_style === "box",
+      }),
+      line("score's label", "score_label", 0.78, {
+        said: "total_label",
+        bold: true,
+        always: "link",
+      }),
+      line("criteria", "crit", 0.92, { said: "criteria" }),
+      line("pros and cons headings", "pc_title", 1, {
+        said: "pros",
+        bold: true,
+        always: "text",
+        on: ["pc_bg", "surface"],
+      }),
+      line("pros and cons", "pc_text", 1, {
+        said: "pros",
+        always: "text",
+        on: ["pc_bg", "surface"],
+      }),
+      line("verdict", "verdict", 1, { always: "text", on: ["verdict_bg", "surface"] }),
+      ...accented("button's words", "btn_text", 1, "btn_bg", { said: "button_text" }),
+      POINTED,
+    ],
+  },
+  "comparison-table": {
+    faces: ["table_bg"],
+    panel: () => ["page", "text"],
+    words: [
+      line("column names", "plan", 1.1, { said: "plans", bold: true, on: ["head_bg", ""] }),
+      line("prices", "price", 1.7, { said: "plans", bold: true, on: ["head_bg", ""] }),
+      line("periods", "period", 0.85, {
+        said: "plans",
+        type: "price_typography",
+        on: ["head_bg", ""],
+      }),
+      line("descriptions", "desc", 0.85, { said: "plans", on: ["head_bg", ""] }),
+      line("highlighted column's name", "plan", 1.1, {
+        said: "plans",
+        bold: true,
+        color: "feat_head_color",
+        also: "plan_color",
+        on: ["feat_head_bg", ""],
+        when: hasFeatured,
+      }),
+      line("badge", "badge", 12, {
+        said: "plans",
+        bold: true,
+        always: "onAccent",
+        on: ["badge_bg", "accent"],
+        when: hasFeatured,
+      }),
+      line("features", "feature", 1, { said: "rows" }),
+      line("features on striped rows", "feature", 1, {
+        said: "rows",
+        on: ["stripe_bg", "surface"],
+        when: (s) => s.stripes === "yes",
+      }),
+      line("notes", "note", 0.82, { said: "rows", type: "feature_typography" }),
+      line("group headings", "group", 0.78, { said: "rows", bold: true, on: ["group_bg", ""] }),
+      line("values", "value", 1, { said: "rows" }),
+      line("values in the highlighted column", "value", 1, {
+        said: "rows",
+        on: ["feat_bg", ""],
+        when: hasFeatured,
+      }),
+      line("buttons' words", "btn_text", 1, { said: "plans", always: "link", on: ["btn_bg", ""] }),
+      { ...POINTED, said: "plans" },
+      line("highlighted button's words", "btn_text", 1, {
+        said: "plans",
+        color: "btn_feat_color",
+        always: "onAccent",
+        on: ["btn_feat_bg", "accent"],
+        when: hasFeatured,
+      }),
+    ],
+  },
+  "how-to": {
+    faces: ["box_bg"],
+    words: [
+      line("title", "title", 1.5, { bold: true, tag: ["title_tag", "h2"] }),
+      line("description", "desc", 1.05, { said: "description" }),
+      line("time and cost", "meta", 0.9, {
+        said: "cost",
+        always: "text",
+        on: ["meta_bg", "surface"],
+      }),
+      line("list headings", "list_title", 0.78, {
+        said: "supplies",
+        bold: true,
+        always: "link",
+        on: ["list_bg", "surface"],
+      }),
+      line("lists", "list", 1, { said: "supplies", always: "text", on: ["list_bg", "surface"] }),
+      ...accented("numbers", "num", 1, "num_bg", { said: "steps", bold: true }),
+      line("step names", "step_title", 1.08, { said: "steps", bold: true }),
+      line("steps", "step_text", 1, { said: "steps" }),
+    ],
+  },
+  copyright: {
+    faces: [],
+    words: [
+      line("words", "text", 14, { said: "text" }),
+      line("link", "text", 14, {
+        said: "link_site",
+        color: "link_color",
+        also: "text_color",
+        hover: "link_color_hover",
+      }),
+    ],
+  },
+  "image-swap": {
+    faces: ["caption_bg"],
+    panel: (s) => (s.caption_position === "overlay" ? "picture" : undefined),
+    words: [
+      line("caption", "caption", 15, { always: "text", hover: "caption_color_hover" }),
+      line("caption when pointed at", "caption", 15, {
+        always: "text",
+        on: ["caption_bg_hover", ""],
+      }),
+    ],
+  },
+  accordion: { faces: ["item_bg"], words: QUESTIONS },
+  toggle: { faces: ["item_bg"], panel: () => ["page", "text"], words: QUESTIONS },
+  alert: {
+    faces: [],
+    words: Object.entries(MESSAGES).flatMap(([type, [accent, back]]) =>
+      (["bg_color", "box_bg"] as const).flatMap((own) => {
+        const when = (s: Settings) => s.type === type && Boolean(s.box_bg) === (own === "box_bg");
+        return [
+          line("title", "title", 1.05, {
+            bold: true,
+            also: "accent_color",
+            always: accent,
+            on: [own, back],
+            when,
+          }),
+          line("description", "desc", 1, {
+            said: "description",
+            always: "#1c2321",
+            on: [own, back],
+            when,
+          }),
+        ];
+      }),
+    ),
+  },
+  "progress-bar": {
+    faces: [],
+    words: [
+      line("title", "title", 16, { tag: ["title_tag", "span"] }),
+      line("percentage", "outside_percent", 1, {
+        said: "show_percent",
+        when: (s) => s.percent_position === "title",
+      }),
+      ...["", ...Object.keys(MESSAGES)].flatMap((type) =>
+        (["bar_color", "bar_bg"] as const).map((own) =>
+          line("words on the bar", "inner", 13, {
+            said: "title_tag",
+            always: type ? "#ffffff" : "onAccent",
+            on: [own, MESSAGES[type]?.[0] ?? "accent"],
+            when: (s) => text(s.type) === type && Boolean(s.bar_bg) === (own === "bar_bg"),
+          }),
+        ),
+      ),
+    ],
+  },
+  "progress-ring": {
+    faces: ["box_bg"],
+    words: [
+      line("words in the middle", "center", 36, {
+        said: "center",
+        bold: true,
+        hover: "center_color_hover",
+      }),
+      line("small text", "sub", 12.6, { said: "sublabel" }),
+      line("title", "title", 18, { tag: ["title_tag", "h3"], hover: "title_color_hover" }),
+      line("description", "desc", 15, { said: "description" }),
+    ],
+  },
+  counter: {
+    faces: ["box_bg"],
+    words: [
+      line("number", "number", 56, {
+        said: "title_position",
+        bold: true,
+        always: "link",
+        hover: "number_color_hover",
+      }),
+      line("title", "title", 18, { tag: ["title_tag", "div"] }),
+    ],
+  },
+  "stats-grid": {
+    faces: ["card_bg"],
+    pointed: "card_bg_hover",
+    words: [
+      line("numbers", "number", 28, {
+        said: "items",
+        bold: true,
+        always: "link",
+        hover: "number_color_hover",
+        each: ["items", "color"],
+      }),
+      line("labels", "label", 16, {
+        said: "items",
+        hover: "label_color_hover",
+        tag: ["label_tag", "div"],
+      }),
+      line("descriptions", "desc", 14.5, { said: "items" }),
+    ],
+  },
+  tabs: {
+    faces: [],
+    words: [
+      line("tabs", "tab", 1, {
+        said: "tabs",
+        hover: "tab_color_hover",
+        on: ["tab_bg", ""],
+        onHover: "tab_bg_hover",
+      }),
+      line("chosen tab", "tab", 1, {
+        said: "tabs",
+        color: "tab_color_active",
+        always: "link",
+        on: ["tab_bg_active", ""],
+        when: (s) => Boolean(s.tab_bg_active) || !s.tab_bg,
+      }),
+      line("chosen tab", "tab", 1, {
+        said: "tabs",
+        color: "tab_color_active",
+        always: "link",
+        on: ["tab_bg", ""],
+        when: (s) => !s.tab_bg_active && Boolean(s.tab_bg),
+      }),
+      line("text", "content", 1, { said: "tabs", on: ["content_bg", ""] }),
+      line("links", "content_link", 1, {
+        said: "tabs",
+        type: "content_typography",
+        always: "link",
+        on: ["content_bg", ""],
+        when: (s) => JSON.stringify(s.tabs ?? "").includes('"link"'),
+      }),
+    ],
+  },
+  "flip-box": {
+    faces: [],
+    words: [
+      ...(
+        [
+          ["front", "onAccent", "accent"],
+          ["back", "#ffffff", "#24302c"],
+        ] as const
+      ).flatMap(([side, always, back]) => [
+        line(`${side}'s title`, `${side}_title`, 1.35, {
+          bold: true,
+          always,
+          on: [`${side}_bg`, back],
+        }),
+        line(`${side}'s words`, `${side}_desc`, 0.97, { always, on: [`${side}_bg`, back] }),
+      ]),
+      { ...BUTTON, always: "#1c2321", on: ["btn_bg", "#ffffff"] },
+    ],
+  },
+  tooltip: {
+    faces: [],
+    words: [
+      line("words", "surround", 1, { said: "trigger_type" }),
+      line("word to press", "trig", 1, {
+        said: "text",
+        always: "link",
+        hover: "trig_color_hover",
+        on: ["trig_bg", ""],
+        when: (s) => s.trigger_type === "text",
+      }),
+      line("button's words", "trig", BUTTON_PX, {
+        said: "text",
+        always: "onAccent",
+        hover: "trig_color_hover",
+        on: ["trig_bg", "accent"],
+        when: (s) => s.trigger_type === "button",
+      }),
+      line("explanation", "tip", 14, {
+        said: "trigger_type",
+        always: "#ffffff",
+        on: ["tip_bg", "#1d2127"],
+      }),
+    ],
+  },
+  "business-hours": {
+    faces: ["box_bg"],
+    words: [
+      line("title", "title", 1.25, { bold: true, tag: ["title_tag", "h3"] }),
+      ...(["day", "time"] as const).flatMap((part) => [
+        line(`${part}s`, part, 1, {
+          said: "rows",
+          on: ["row_bg", ""],
+          onHover: "row_bg_hover",
+          each: ["rows", "color", "bg"],
+        }),
+        line(`${part}s on striped rows`, part, 1, {
+          said: "rows",
+          on: ["stripe_bg", "surface"],
+          when: (s) => s.striped === "yes",
+        }),
+      ]),
+      line("closed days", "closed", 1, {
+        said: "rows",
+        also: "time_color",
+        type: "time_typography",
+        on: ["row_bg", ""],
+        when: (s) => Array.isArray(s.rows) && s.rows.some((r: Settings) => r.closed === "yes"),
+      }),
+    ],
+  },
+  "data-table": {
+    faces: [],
+    panel: () => ["page", "text"],
+    words: [
+      line("caption", "caption", 14),
+      line("column names", "head", 13, {
+        said: "source",
+        bold: true,
+        always: "text",
+        on: ["head_bg", "surface"],
+      }),
+      line("cells", "body", 15, { said: "source", on: ["body_bg", ""] }),
+      line("cells on striped rows", "body", 15, {
+        said: "source",
+        on: ["stripe_bg", "surface"],
+        when: (s) => s.striped === "yes",
+      }),
+      line("cells when pointed at", "body", 15, {
+        said: "source",
+        color: "body_color_hover",
+        also: "body_color",
+        on: ["hover_bg", "surface"],
+        when: (s) => s.hover_rows === "yes",
+      }),
+      line("rows' names", "row_head", 15, {
+        said: "source",
+        also: "body_color",
+        type: "body_typography",
+        on: ["body_bg", ""],
+        when: (s) => s.row_headers === "yes",
+      }),
+      line("links", "link", 15, {
+        said: "source",
+        type: "body_typography",
+        always: "link",
+        on: ["body_bg", ""],
+        when: (s) => s.autolink === "yes" && LINKED.test(JSON.stringify(s)),
+      }),
+      line("last row", "foot", 15, {
+        said: "source",
+        bold: true,
+        always: "text",
+        on: ["foot_bg", "surface"],
+        when: (s) => s.footer_row === "yes",
+      }),
+    ],
+  },
+  "notification-bar": {
+    faces: ["bar_bg"],
+    panel: () => ["accent", "onAccent"],
+    words: [
+      line("message", "text", 15),
+      {
+        ...BUTTON,
+        always: "accent",
+        on: ["btn_bg", "onAccent"],
+        when: (s) => s.button_style !== "link",
+      },
+      { ...BUTTON, always: "onAccent", on: ["btn_bg", ""], when: (s) => s.button_style === "link" },
+    ],
+  },
+  timeline: {
+    faces: [],
+    words: [
+      line("dates", "date", 1, {
+        said: "items",
+        bold: true,
+        always: "link",
+        on: ["date_bg", ""],
+        when: (s) => s.date_position !== "inside",
+      }),
+      line("dates", "date", 1, {
+        said: "items",
+        bold: true,
+        always: "link",
+        on: ["card_bg", "page"],
+        when: (s) => s.date_position === "inside" && !s.date_bg,
+      }),
+      line("titles", "title", 1.2, {
+        said: "items",
+        bold: true,
+        always: "heading",
+        hover: "title_color_hover",
+        on: ["card_bg", "page"],
+        onHover: "card_bg_hover",
+      }),
+      line("text", "content", 1, {
+        said: "items",
+        always: "text",
+        on: ["card_bg", "page"],
+        onHover: "card_bg_hover",
+      }),
+      { ...BUTTON, said: "items" },
+      line("numbers", "marker", 20, {
+        said: "items",
+        bold: true,
+        color: "marker_fg",
+        always: "onAccent",
+        on: ["marker_bg", "accent"],
+        when: (s) => s.marker === "number",
+      }),
+    ],
+  },
+  "content-toggle": {
+    faces: ["panel_bg"],
+    words: [
+      line("price", "price", 48, { said: "price_a", bold: true, when: priced }),
+      line("period", "period", 16, { said: "period_a", when: priced }),
+      line("note", "note", 14, { said: "note_a", when: priced }),
+      line("text", "panel", 1, { said: "mode", when: (s) => s.mode === "content" }),
+      line("badge", "badge", 12, {
+        said: "badge",
+        bold: true,
+        always: "text",
+        on: ["badge_bg", "surface"],
+      }),
+      ...(["btn_bg", "controls_bg"] as const).map((own) =>
+        line("choices", "btn", 1, {
+          said: "mode",
+          always: "text",
+          on: [own, "surface"],
+          when: (s) => s.toggle_style === "buttons" && Boolean(s.btn_bg) === (own === "btn_bg"),
+        }),
+      ),
+      line("choice made", "btn", 1, {
+        said: "mode",
+        color: "btn_color_active",
+        always: "onAccent",
+        on: ["btn_bg_active", "accent"],
+        when: (s) => s.toggle_style === "buttons",
+      }),
+    ],
+  },
+  "content-reveal": {
+    faces: ["content_box_bg"],
+    words: [
+      line("text", "content", 1, { said: "collapse_by" }),
+      line("links", "link", 1, {
+        said: "collapse_by",
+        type: "content_typography",
+        always: "link",
+        when: (s) => JSON.stringify(s.content ?? "").includes('"link"'),
+      }),
+      { ...BUTTON, said: "collapse_by", when: (s) => s.button_style === "button" },
+      {
+        ...BUTTON,
+        said: "collapse_by",
+        size: 1,
+        always: "link",
+        on: ["btn_bg", ""],
+        when: (s) => s.button_style !== "button",
+      },
+    ],
+  },
+  "image-accordion": { faces: [], panel: () => "picture", words: [] },
+  "before-after": {
+    faces: [],
+    words: [
+      line("labels", "label", 13, {
+        said: "labels",
+        always: "#ffffff",
+        on: ["label_bg", "#000000"],
+      }),
+    ],
+  },
+  hotspot: {
+    faces: [],
+    words: [
+      line("marks", "pin", 14, {
+        said: "pins",
+        bold: true,
+        always: "onAccent",
+        hover: "pin_color_hover",
+        on: ["pin_bg", "accent"],
+        onHover: "pin_bg_hover",
+        each: ["pins", "text_color", "color"],
+      }),
+      line("explanations", "tip", 14, { said: "pins", always: "text", on: ["tip_bg", "page"] }),
+      line("explanations' titles", "tip_title", 15, {
+        said: "pins",
+        bold: true,
+        also: "tip_color",
+        always: "text",
+        on: ["tip_bg", "page"],
+      }),
+      line("links", "tip_link", 14, { said: "pins", always: "link", on: ["tip_bg", "page"] }),
+      ...(["list_title", "list_text"] as const).map((part) =>
+        line(part === "list_title" ? "list's titles" : "list's text", part, 14, {
+          said: "pins",
+          always: "text",
+          on: ["list_item_bg", "surface"],
+          when: (s) => s.mobile === "list",
+        }),
+      ),
+    ],
+  },
+  gallery: { faces: [], words: CAPTIONS },
+  "image-carousel": { faces: [], words: CAPTIONS },
+  "testimonial-carousel": {
+    faces: ["card_bg"],
+    pointed: "card_bg_hover",
+    panel: (s) => (s.skin === "bubble" ? undefined : ["page", "text"]),
+    words: [
+      line("quotes", "quote", 17, {
+        said: "items",
+        hover: "quote_color_hover",
+        when: (s) => s.skin !== "bubble",
+      }),
+      line("quotes", "quote", 17, {
+        said: "items",
+        always: "text",
+        on: ["bubble_color", "page"],
+        when: (s) => s.skin === "bubble",
+      }),
+      line("names", "name", 16, { said: "items", bold: true, hover: "name_color_hover" }),
+      line("titles or companies", "job", 14, { said: "items" }),
+      line("initials", "initials", 18, {
+        said: "items",
+        bold: true,
+        always: "onAccent",
+        on: ["initials_bg", "accent"],
+        when: (s) => s.show_initials === "yes",
+      }),
+    ],
+  },
+  "logo-carousel": {
+    faces: [],
+    words: [
+      line("names", "name", 13, { said: "logos", when: (s) => s.show_names === "yes" }),
+      line("names shown as logos", "wordmark", 20, {
+        said: "logos",
+        bold: true,
+        always: "text",
+        on: ["box_bg", "page"],
+        when: (s) => s.boxes === "yes",
+      }),
+      line("names shown as logos", "wordmark", 20, {
+        said: "logos",
+        bold: true,
+        always: "text",
+        when: (s) => s.boxes !== "yes",
+      }),
+    ],
+  },
+  slides: {
+    faces: [],
+    words: [
+      ...(["title", "desc"] as const).map((part) =>
+        line(part === "title" ? "titles" : "descriptions", part, part === "title" ? 28 : 16, {
+          said: "slides",
+          bold: part === "title" ? true : undefined,
+          always: "#ffffff",
+          on: ["content_bg", "#1f4d3f"],
+          each: ["slides", "text_color", "bg_color"],
+        }),
+      ),
+      { ...BUTTON, said: "slides", always: "#1d2127", on: ["btn_bg", "#ffffff"] },
+    ],
+  },
+  "table-of-contents": {
+    faces: ["box_bg"],
+    panel: () => ["page", "text"],
+    words: [
+      line("title", "title", 17, { bold: true, on: ["header_bg", ""] }),
+      line("links", "link", 15, {
+        said: "marker",
+        type: "list_typography",
+        hover: "link_color_hover",
+      }),
+      line("links when pointed at", "link", 15, {
+        said: "marker",
+        type: "list_typography",
+        color: "link_color_hover",
+        also: "link_color",
+        on: ["link_bg_hover", "surface"],
+      }),
+      line("numbers", "marker", 13, {
+        said: "marker",
+        always: "muted",
+        when: (s) => s.marker === "numbers",
+      }),
+    ],
+  },
+  chart: {
+    faces: ["box_bg"],
+    words: [
+      line("title", "title", 18, { bold: true }),
+      line("labels", "text", 12, { said: "type" }),
+      line("table's words", "table", 14, {
+        said: "type",
+        when: (s) => s.show_table === "yes",
+      }),
+    ],
+  },
+  "text-path": {
+    faces: [],
+    words: [line("words", "text", 20, { bold: true, type: "typography" })],
+  },
+  "back-to-top": {
+    faces: [],
+    words: [
+      line("words", "btt", 14, {
+        said: "content",
+        color: "color",
+        type: "typography",
+        bold: true,
+        always: "onAccent",
+        on: ["bg", "accent"],
+        hover: "color_hover",
+        onHover: "bg_hover",
+      }),
+    ],
+  },
+  "site-title": {
+    faces: [],
+    words: [
+      line("site's name", "title", 24, {
+        said: "tag",
+        bold: true,
+        when: (s) => !isObj(s.gradient_text),
+      }),
+    ],
+  },
+  breadcrumbs: {
+    faces: ["box_bg"],
+    words: [
+      line("links", "link", 14, {
+        said: "separator_type",
+        type: "typography",
+        always: "link",
+        on: ["item_bg", ""],
+        hover: "link_color_hover",
+        onHover: "item_bg_hover",
+      }),
+      line("current page", "current", 14, {
+        said: "show_current",
+        type: "typography",
+        also: "text_color",
+        on: ["current_bg", ""],
+      }),
+    ],
+  },
+  sitemap: {
+    faces: [],
+    words: [
+      line("titles", "title", 17, { said: "title_tag", bold: true, tag: ["title_tag", "h3"] }),
+      line("links", "link", 15, { said: "title_tag", always: "link", hover: "link_color_hover" }),
+    ],
+  },
+  "share-buttons": {
+    faces: [],
+    words: [
+      line("words", "share", 14, {
+        said: "skin",
+        color: "secondary_color",
+        type: "typography",
+        bold: true,
+        always: "onAccent",
+        on: ["primary_color", "accent"],
+        hover: "secondary_hover",
+        onHover: "primary_hover",
+        when: (s) => s.color_source === "custom" && (s.skin === "gradient" || s.skin === "flat"),
+      }),
+      line("words", "text", 14, {
+        said: "skin",
+        type: "typography",
+        bold: true,
+        hover: "text_color_hover",
+        when: (s) => s.skin === "minimal",
+      }),
+      line("words", "text", 14, {
+        said: "skin",
+        type: "typography",
+        bold: true,
+        always: "text",
+        on: ["", "page"],
+        hover: "text_color_hover",
+        when: (s) => s.skin === "boxed",
+      }),
+    ],
+  },
+  "scrolling-image": {
+    faces: [],
+    words: [
+      line("caption", "caption", 14),
+      line("badge", "badge", 12, {
+        bold: true,
+        always: "#ffffff",
+        on: ["badge_bg", "#0f141a"],
+        when: (s) => s.trigger === "hover",
+      }),
+    ],
+  },
+  "hover-card": { faces: [], panel: () => "picture", words: [] },
+  "price-list": {
+    faces: ["list_bg", "item_bg"],
+    pointed: "item_bg_hover",
+    words: [
+      line("titles", "title", 1.1, {
+        said: "items",
+        bold: true,
+        hover: "title_color_hover",
+        tag: ["title_tag", "span"],
+      }),
+      line("prices", "price", 1.1, {
+        said: "items",
+        bold: true,
+        hover: "price_color_hover",
+        always: "link",
+      }),
+      line("descriptions", "desc", 0.95, { said: "items", hover: "desc_color_hover" }),
+    ],
+  },
+};
+
+function line(what: string, name: string, size: number, more: Partial<Words> = {}): Words {
+  return {
+    what,
+    said: name,
+    color: `${name}_color`,
+    type: `${name}_typography`,
+    size,
+    ...more,
+  };
+}
+function boxWords(): readonly Words[] {
+  return [
+    line("title", "title", 1.25, {
+      bold: true,
+      hover: "title_color_hover",
+      tag: ["title_tag", "h3"],
+    }),
+    line("description", "desc", 1, { said: "description", hover: "desc_color_hover" }),
+  ];
+}
+/** Words on the widget's accent, unless they have a background (`back`) of their own. */
+function accented(
+  what: string,
+  name: string,
+  size: number,
+  back: string,
+  more: Partial<Words>,
+): readonly Words[] {
+  const base = line(what, name, size, { ...more, always: "onAccent" });
+  const wanted = (s: Settings) => more.when?.(s) !== false;
+  return [
+    { ...base, on: [back, "accent"], when: (s) => wanted(s) && (Boolean(s[back]) || !s.accent) },
+    { ...base, on: ["accent", "accent"], when: (s) => wanted(s) && !s[back] && Boolean(s.accent) },
+  ];
+}
+function hasFeatured(s: Settings): boolean {
+  return Array.isArray(s.plans) && s.plans.some((p: Settings) => p.featured === "yes");
+}
+function priced(s: Settings): boolean {
+  return s.mode !== "content";
+}
+function tracked(s: Settings): boolean {
+  return typeof s.current === "number" && s.current > 0;
+}
+
 interface Around {
   /** Every colour the element may stand on: a gradient has two. */
   readonly behind: readonly Rgb[];
@@ -185,7 +1271,7 @@ export function checkElementsAccessibility(
     link: "link",
   };
   const out: ElementFinding[] = [];
-  const role = (name: string): Rgba => rgba(colors[name], {}) ?? [0, 0, 0, 1];
+  const role = (name: string): Rgba => rgba(colors[name] ?? name, {}) ?? [0, 0, 0, 1];
   const page = role(ground.background);
 
   const visit = (
@@ -275,6 +1361,75 @@ export function checkElementsAccessibility(
       values.map((v) => rgba(v, colors)).find((c) => c !== undefined) ?? role(fallback);
     const set = (...values: readonly unknown[]) =>
       around.changed || values.some((v) => text(v) !== "");
+
+    const spec = Object.hasOwn(WORDS, name) ? WORDS[name] : undefined;
+    if (spec) {
+      const face = (value: unknown, on: Around): Around =>
+        onBackground(typeof value === "string" ? { color: value } : value, on, colors);
+      let here = around;
+      const flat = (color: string): readonly Rgb[] => [
+        over(role(color), over(page, [255, 255, 255])),
+      ];
+      const panel = spec.panel?.(s);
+      if (panel === "picture") return;
+      // A panel's back and words are a pair the theme already checks.
+      if (panel) here = { ...here, behind: flat(panel[0]), changed: false };
+      for (const setting of spec.faces) here = face(s[setting], here);
+      const pointedAt = spec.pointed === undefined ? here : face(s[spec.pointed], here);
+      for (const w of spec.words) {
+        const said = s[w.said];
+        if ((Array.isArray(said) ? said.length === 0 : text(said) === "") || w.when?.(s) === false)
+          continue;
+        const usual = w.size > 5 ? w.size : baseSize * w.size;
+        const type = w.type === undefined ? undefined : s[w.type];
+        const px = sizes(type, usual, baseSize);
+        const bold = isBold(type, w.bold === true);
+        const isHeading = w.tag !== undefined && (text(s[w.tag[0]]) || w.tag[1]) in HEADING_SIZES;
+        const usualRole =
+          w.always ??
+          (panel ? (isHeading ? "heading" : panel[1]) : isHeading ? ground.heading : ground.text);
+        const round =
+          w.always !== undefined || panel ? "" : isHeading ? around.headings : around.words;
+        const under = (on: Around): Around => {
+          if (w.on === undefined) return on;
+          const own = face(s[w.on[0]], on);
+          if (own !== on || w.on[1] === "") return own;
+          return { ...on, behind: flat(w.on[1]) };
+        };
+        const at = under(here);
+        const words = color(usualRole, s[w.color], w.also && s[w.also], round);
+        // On the theme's own pair nothing has changed, whatever is round it.
+        const themed = w.on !== undefined && w.on[1] !== "" && face(s[w.on[0]], here) === here;
+        const chosen = text(s[w.color]) !== "" || (w.also !== undefined && text(s[w.also]) !== "");
+        if (chosen || (at.changed && !themed))
+          readable(w.what, w.color, words, at.behind, Math.min(...px), bold);
+        const list = w.each ? s[w.each[0]] : undefined;
+        for (const e of Array.isArray(list) ? (list as readonly Settings[]) : []) {
+          if (!w.each) break;
+          const own = text(e[w.each[1]]);
+          const back = w.each[2] === undefined ? "" : text(e[w.each[2]]);
+          if (own === "" && back === "") continue;
+          // The widget's own colour for these words, when set, is the one they take.
+          const seen = chosen || own === "" ? words : color(usualRole, own);
+          const stood = back === "" ? at : face(back, at);
+          readable(w.what, w.each[0], seen, stood.behind, Math.min(...px), bold);
+        }
+        const hover = w.hover === undefined ? "" : text(s[w.hover]);
+        const pointedBack = under(pointedAt);
+        const pointedOn = w.onHover === undefined ? pointedBack : face(s[w.onHover], pointedBack);
+        if (hover !== "" || pointedOn !== pointedBack || (pointedAt !== here && !themed))
+          readable(
+            `${w.what} when pointed at`,
+            hover === "" ? (spec.pointed ?? w.color) : (w.hover ?? w.color),
+            hover === "" ? words : color(usualRole, hover),
+            pointedOn.behind,
+            Math.min(...px),
+            bold,
+          );
+        smallest(w.what, w.type ?? w.color, px);
+      }
+      return;
+    }
 
     switch (name) {
       case "heading": {

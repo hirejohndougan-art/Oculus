@@ -34,6 +34,7 @@ import {
   finishTags,
   INK,
   MARGIN,
+  noteMissingCjkFonts,
   PAGE_HEIGHT,
   PAGE_WIDTH,
   runsOf,
@@ -102,7 +103,9 @@ async function embedded(
   try {
     return picture.format === "png"
       ? await doc.embedPng(picture.bytes)
-      : await doc.embedJpg(picture.bytes);
+      : // A copy: pdf-lib reads a JPEG from the start of its buffer, and a
+        // small Buffer is often a slice of a shared one.
+        await doc.embedJpg(new Uint8Array(picture.bytes));
   } catch {
     // Not a picture pdf-lib reads: listed by its title alone.
     return undefined;
@@ -138,6 +141,7 @@ export async function sharedReportPdf(input: SharedReportPdfInput): Promise<Shar
   const faces = await facesFor(doc, charactersNeeded(texts));
   const w = new Writer(doc, faces.regular, faces.bold);
 
+  noteMissingCjkFonts(w, faces, true);
   w.paragraph(report.organizationName, { size: BODY });
   w.paragraph(`${heading}: ${report.title}`, { size: TITLE, bold: true, role: "H1" });
   w.paragraph(

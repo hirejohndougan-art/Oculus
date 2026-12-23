@@ -51,6 +51,7 @@ export type {
   SitePublicPath,
 } from "./admin.js";
 export type { CommunityInvitationForm, CommunityRecordsView } from "./community-records.js";
+export type { VisitorProvidersView } from "./visitor-providers.js";
 export { ADOPT_QUIET_MS, FILE_LEASE_RENEW_MS } from "./files.js";
 export { hostKey } from "./lease-lock.js";
 export {
@@ -210,6 +211,12 @@ export type {
   StorageView,
 } from "./storage.js";
 export type {
+  AgentMatch,
+  PastPerfectImportView,
+  PastPerfectOperations,
+  PastPerfectStep,
+} from "./pastperfect-imports.js";
+export type {
   SavedSheetMapping,
   SheetUpdateStep,
   SheetUpdateSummary,
@@ -295,6 +302,7 @@ export type {
   LoanDetail,
   LoanOperations,
   LoanVersion,
+  KeepChoice,
   LoanView,
   RestrictedLoan,
   RestrictedLoanState,
@@ -334,6 +342,7 @@ export type {
 export type { PortalOperations } from "./portal-sites.js";
 export type {
   SyncApplied,
+  SyncReviewState,
   SyncContentBatch,
   SyncExtraFile,
   SyncFileEntry,
@@ -345,7 +354,12 @@ export type {
 } from "./sync.js";
 export type { DeaccessionOperations, DeaccessionVersion, DeaccessionView } from "./deaccessions.js";
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
-export type { FormatReport, PreservationOperations } from "./preservation.js";
+export type {
+  FormatReport,
+  PreservationOperations,
+  RegistryEntry,
+  RiskFilesPage,
+} from "./preservation.js";
 export type {
   BagOperations,
   BagPassOptions,
@@ -363,6 +377,7 @@ export type {
   ArchivematicaSettingsView,
   TransferView,
 } from "./archivematica.js";
+export type { OffsiteOperations, OffsiteSettingsInput, OffsiteView } from "./offsite.js";
 export type {
   CopyPassOptions,
   CopyPassResult,
@@ -420,7 +435,13 @@ export type { NameGroup, NameGroups, NameOperations } from "./free-text-names.js
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
 // Loaded when a deed is made, not at start-up (S-188e).
-export { blankDeedPdf, signedDeedPdf, reportPdf, findingAidPdf } from "./deed-pdf-load.js";
+export {
+  blankDeedPdf,
+  signedDeedPdf,
+  reportPdf,
+  findingAidPdf,
+  setPrintedFontsFilesDir,
+} from "./deed-pdf-load.js";
 export type { FindingAidAudience, FindingAidPdf, FindingAidPdfInput } from "./finding-aid-pdf.js";
 export type { ReportPdf, ReportPdfInput } from "./report-pdf.js";
 export type { SignedDeedSource } from "./signed-deed-pdf.js";
@@ -487,3 +508,10 @@ export type {
   RecordPositionOperations,
   RecordPositionView,
 } from "./record-positions.js";
+export type { IncidentPictures } from "./incidents.js";
+export type {
+  OwnPersonnelProfile,
+  PersonnelOperations,
+  PersonnelProfileView,
+  SitePersonnelView,
+} from "./personnel.js";

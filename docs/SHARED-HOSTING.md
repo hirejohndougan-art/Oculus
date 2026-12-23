@@ -24,13 +24,15 @@ John, 2026-12-04: "this whole program should be able to run on hosting like site
    - **Done (S-188d, G4, 2026-12-07):** the requests a page still sends to Node were, in the sandbox, the page itself, the site's logo (on every page) and one picture per card (24 on a Browse page), each answered `no-store`, so every page view and every Back asked again. Now the logo (its address names its version) is kept by the visitor's browser for a day, and card and page images for five minutes (`private`, never a shared cache; a withdrawal reaches every viewer within them, as IIIF's images, S-089b2). A visitor paging through Browse, going back, or opening another page sends one request to Node for the page instead of up to 26. A first visit still sends each card's picture through Node in one-request mode: serving card pictures from copies the web server keeps, as S-186a does for fonts, needs index.php and .htaccess (S-258).
 5. **Memory and threads per request.** Worker threads are refused on SiteGround (D-241): passwords (D-241) and EAD files (S-174, D-272) now run on the calling thread there; thumbnails run in process (D-243). libuv's pool and V8's own threads are held small (`UV_THREADPOOL_SIZE`, `--v8-pool-size=1`). **Fix: S-188e** for what remains.
 
-## Budgets the gate checks (S-188b)
+## Budgets the gate checks (S-188b, S-550)
 
-| What | Today (2026-12-07) | Budget |
+| What | Today (2026-12-23) | Budget |
 |---|---|---|
-| The admin's JavaScript, gzipped | 430 KB | 480 KB |
-| The admin's CSS, gzipped | 8 KB | 12 KB |
-| Oculus's modules loaded at start-up in one-request mode | 297 | 330 |
-| Packages loaded only when used | pdf-lib, @pdf-lib/fontkit | never at start-up |
+| The admin's first load of JavaScript, gzipped, its words included | 264 KB (557 KB, and 122 KB of words fetched before the first screen, before S-552 and S-553) | 300 KB |
+| The admin's first load of CSS, gzipped | 8 KB | 10 KB |
+| Time to load the one-file server (`cgi.bundle.js`), as a multiple of a yardstick's time on the same machine | 1.27 to 1.40 (320 to 350 ms on the build machine) | 1.7 |
+| Size of each one-file bundle | 15.5 MB | 18 MB |
+| Oculus's modules loaded at start-up when the bundle isn't used (the fallback) | 332 | 332 |
+| Packages loaded only when used | pdf-lib, @pdf-lib/fontkit, nodemailer, saxes, bidi-js, regenerator-runtime | never at start-up |
 
-The time to load `cgi.js` is printed (about 400 ms here) but not checked: it depends on the machine. A change that needs more raises the budget in `scripts/check-budgets.mjs`, with the reason in its commit.
+The load time is compared with a made-up module of a fixed size, timed on the same machine just before it (`scripts/load-time.mjs`, D-760), so a slow or busy computer doesn't fail the check and a fast one doesn't hide a slower server. The module count stays a budget while hosts can fall back to the unbundled files (S-560). The budgets are in `scripts/check-budgets.mjs`.

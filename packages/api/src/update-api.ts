@@ -80,14 +80,21 @@
  * `PUT /api/system/update/automatic` `{ enabled, windowStart, windowEnd }`
  * (fresh entry, as installing).
  */
-import { issue } from "@oculus/core";
-import type { SecretKeyring } from "@oculus/db";
+import { issue, type UserId } from "@oculus/core";
+import { insertOwnerSignInEvent, type Queryable, type SecretKeyring } from "@oculus/db";
 import type { PeopleContext, RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+import {
+  objectBody,
+  onlyKeys,
+  redactedError,
+  refused,
+  type ApiLogRecord,
+  type Handler,
+} from "./staff-api.js";
 import {
   RUNNING_ROOT,
   UPDATE_BACKUP_ENV,
@@ -138,6 +145,12 @@ export interface UpdateApiOptions {
    */
   readonly gitStatusFile?: string;
   /**
+   * Sends the day's email about a stopped update job, if it is due (T-127):
+   * given on one-request hosting, where the background job that sends it is
+   * the host's cron too and may have stopped with it (notification-updates.ts).
+   */
+  readonly emailJobStopped?: (statusFile: string) => Promise<unknown>;
+  /**
    * Where "Check now" asks GitHub (T-125a): the update source's repository
    * (`OCULUS_UPDATE_SOURCE`, and its token for a private fork); absent when
    * checking is off.
@@ -187,6 +200,8 @@ export interface UpdateApiOptions {
 }
 
 interface Shared {
+  /** The change log (S-599). */
+  readonly db: Queryable;
   readonly service: RecordService;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
@@ -211,6 +226,24 @@ export function decodePart(text: unknown, max: number): Buffer {
 
 export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
+
+  /**
+   * The saved owner's sign-in in both logs (S-598; S-599, D-751): who and
+   * what, never the user name or the password. A change log that can't be
+   * written never undoes what was done: the server's log has the line.
+   */
+  async function noteOwnerSignIn(
+    kind: "owner_sign_in_saved" | "owner_sign_in_used" | "owner_sign_in_forgotten",
+    userId: string,
+  ): Promise<void> {
+    log({ event: "update_event", operation: kind, code: userId });
+    try {
+      await insertOwnerSignInEvent(shared.db, { actorId: userId as UserId, kind });
+    } catch (error) {
+      log({ event: "service_error", operation: "ownerSignInLog", ...redactedError(error) });
+    }
+  }
+
   const manager = options.manager;
   const checker = options.checker;
   const github = async () => (checker === undefined ? null : await checker.state());
@@ -325,34 +358,6 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
     if (c.state !== "holding" && Date.now() - Date.parse(c.at) > 60 * 60 * 1000) return null;
     if (c.state === "holding" && c.commit !== commit) return null;
     return { state: c.state, at: c.at, startedAt: c.startedAt, reason: c.reason, stale: c.stale };
-  }
-
-  /** The last finished install (from the tab, or "Update now"), for the notice at sign-in (S-330). */
-  async function installNotice(file: string, userId: string) {
-    const p = await shownProgress(file);
-    if (p === null || (p.state !== "updated" && p.state !== "failed")) return null;
-    const v = await versionsModule();
-    if (Date.now() - Date.parse(p.at) > v.INSTALL_NOTICE_MS) return null;
-    if ((await v.readInstallSeen(file))[userId] === p.at) return null;
-    const versions = await v.readUpdateVersions(file);
-    const version =
-      versions === null
-        ? null
-        : versions.running.commit === p.commit
-          ? versions.running.version
-          : versions.latest.commit === p.commit
-            ? versions.latest.version
-            : null;
-    return {
-      state: p.state,
-      kind: p.kind,
-      commit: p.commit,
-      at: p.at,
-      startedAt: p.startedAt,
-      step: p.step,
-      backup: p.backup,
-      version,
-    };
   }
 
   /**
@@ -554,7 +559,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           useSaved,
         });
         if (!useSaved) return { ticket: asked.ticket, at: asked.at, expiresAt: asked.expiresAt };
-        log({ event: "update_event", operation: "owner_sign_in_used", code: who.userId });
+        await noteOwnerSignIn("owner_sign_in_used", who.userId);
         // Nothing more comes from the tab: start the job now where the host
         // lets it (T-125b); cron takes it within 5 minutes otherwise.
         const startedNow =
@@ -672,7 +677,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           password,
           by: who.userId,
         });
-        log({ event: "update_event", operation: "owner_sign_in_saved", code: who.userId });
+        await noteOwnerSignIn("owner_sign_in_saved", who.userId);
         return { saved: { owner: saved.owner, savedAt: saved.savedAt, mine: true, opens: true } };
       }),
     },
@@ -687,9 +692,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const read = body(request, reply, []);
         if ("refusal" in read) return read.refusal;
         const had = await (await savedModule()).forgetOwnerSignIn(gitFile());
-        if (had) {
-          log({ event: "update_event", operation: "owner_sign_in_forgotten", code: who.userId });
-        }
+        if (had) await noteOwnerSignIn("owner_sign_in_forgotten", who.userId);
         return { forgotten: true };
       }),
     },
@@ -748,7 +751,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const install =
           options.gitStatusFile === undefined || manager !== undefined
             ? null
-            : await installNotice(options.gitStatusFile, who.userId);
+            : await (await versionsModule()).installNotice(options.gitStatusFile, who.userId);
         const extra = install === null ? {} : { install };
         if (checker === undefined) return { notice: null, ...extra };
         return answer(reply, async () => {

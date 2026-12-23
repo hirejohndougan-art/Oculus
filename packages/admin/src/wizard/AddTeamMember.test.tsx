@@ -51,7 +51,7 @@ function server(extra = {}) {
 }
 
 describe("Add a team member (T-187)", () => {
-  it("invites by email with the chosen job's plain summary, then says the role comes after joining", async () => {
+  it("invites by email with the chosen job's plain summary, and the role goes with the invitation (S-473)", async () => {
     const user = userEvent.setup();
     const sent = server({
       "POST /api/invitations": () => [200, { email: "new@example.org", expiresAt: "2027-01-01" }],
@@ -85,7 +85,12 @@ describe("Add a team member (T-187)", () => {
     await user.click(screen.getByRole("button", { name: "Send the invitation or give the role" }));
     expect(await screen.findByText(/Saved the invitation to new@example.org/)).toBeTruthy();
     const post = sent.find((s) => s.path === "/api/invitations");
-    expect(post?.body).toEqual({ email: "new@example.org", expiresInDays: 7 });
+    expect(post?.body).toEqual({
+      email: "new@example.org",
+      expiresInDays: 7,
+      grant: { role: "cataloger", siteId: SITE_1, scope: null },
+    });
+    expect(screen.getByText(/They get the Cataloger role when they join/)).toBeTruthy();
     expect(JSON.stringify(sent.map((s) => s.body))).not.toMatch(/password|token/);
   });
 

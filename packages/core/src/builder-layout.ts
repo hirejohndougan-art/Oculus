@@ -72,6 +72,8 @@ export const WIDGET_TYPES = Object.freeze([
   "random",
   "richtext",
   "institution",
+  "personnel",
+  "recordfiles",
   // The builder's own widgets (T-131n, D-513): builder-blocks.ts.
   "button",
   "spacer",

@@ -21,6 +21,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { t } from "../i18n";
 import { Button, Note } from "../components/ui";
+import { UpdateNotice } from "../frame/UpdateNotice";
+import { useMe } from "../frame/useMe";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
 import { when } from "../people/types";
@@ -545,7 +547,18 @@ async function sendPart(path: string, data: string): Promise<void> {
   }
 }
 
+/** The Updates tab, with the notice of a newer version or a finished update above it (T-202d). */
 export function Updates() {
+  const me = useMe();
+  return (
+    <>
+      {me.data?.systemAdmin === true ? <UpdateNotice /> : null}
+      <UpdatesTab />
+    </>
+  );
+}
+
+function UpdatesTab() {
   const status = useUpdateStatus();
   const queries = useQueryClient();
   const reauth = useReauthenticated();

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
 import type { PageElement } from "@oculus/core/blueprint";
-import { validateBlueprint } from "@oculus/core";
+import { validateBlueprint } from "@oculus/core/site-checks";
 import type { SitePage } from "../../../sitedesign/types";
 import {
   LinkProblem,
@@ -75,6 +75,15 @@ describe("a page in the editor and back", () => {
       values,
     );
     expect(JSON.stringify(box)).not.toMatch(/css|junk/);
+  });
+
+  it("keeps a link to an anchor on the page as its name, and gives it back", () => {
+    const typed = page(widget("heading", { title: "Hi", link: { url: "#Our Hours" } }));
+    const back = pageElementsOf(typed, values);
+    expect(back).toEqual(page(widget("heading", { title: "Hi", link: { spot: "our-hours" } })));
+    expect(JSON.stringify(editorElements(back, values))).toContain('"url":"#our-hours"');
+    const none = page(widget("heading", { title: "Hi", link: { url: "#—" } }));
+    expect(() => pageElementsOf(none, values)).toThrow(LinkProblem);
   });
 
   it("names a link that goes nowhere, and only leaves it out while drawing", () => {

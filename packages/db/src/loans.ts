@@ -18,6 +18,8 @@
  * - `readAccessionRecordsMap` gives core which accessions name which
  *   records (D-118: what `keptByAccessionId` is checked against), read here,
  *   never taken from a request.
+ * - `readAccessionsNaming` reads the accessions naming one record, for the
+ *   list a kept item's accession is chosen from (T-076b2b).
  * - `readConditionChecks`, `insertConditionCheck` (insert only).
  * - `loanUses` says whether a record is on a loan, its lender or borrower or its venue,
  *   or has condition checks (record deletion).
@@ -198,6 +200,20 @@ export async function readLoanHistory(
       }),
     ),
   );
+}
+
+/** The accessions naming `recordId` as stored, newest received first (T-076b2b). */
+export async function readAccessionsNaming(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<readonly unknown[]> {
+  const rows = await db.rows<{ definition: unknown }>(sql`
+    SELECT a.definition FROM public.accession_records AS r
+    JOIN public.accessions AS a ON a.organization_id = r.organization_id AND a.id = r.accession_id
+    WHERE r.organization_id = ${organizationId}::uuid AND r.record_id = ${recordId}::uuid
+    ORDER BY a.definition ->> 'receivedOn' DESC, a.id`);
+  return rows.map((r) => r.definition);
 }
 
 /** Which of the organization's accessions name which records (from `accession_records`). */

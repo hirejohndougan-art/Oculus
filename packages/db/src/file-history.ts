@@ -9,7 +9,8 @@
  *   that found the copy right (`file_fixity.last_ok_at`, kept through later
  *   failures);
  * - format identification, replication, migration, validation:
- *   `file_preservation_events`.
+ *   `file_preservation_events`; a validation of the preservation copy made
+ *   from it (S-538), too.
  *
  * Attaches of the same content to other records, accessions or sites are
  * left out: the person asking may not be allowed to know of them. The rest
@@ -20,6 +21,7 @@
 import { isOrganizationId, isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
 import { archivematicaLinksOf, type ArchivematicaLink } from "./archivematica.js";
 import type { Queryable } from "./client.js";
+import { COUNTED_RISK } from "./file-formats.js";
 import { sql } from "./sql.js";
 import { storedFileById, type StoredFile } from "./stored-files.js";
 
@@ -65,9 +67,21 @@ export interface HistoryEvent {
     readonly version: string | null;
     readonly risk: string;
   } | null;
-  /** A migration's preservation copy (its SHA-256). */
+  /** A migration's preservation copy, or the copy a validation checked (its SHA-256). */
   readonly relatedSha256: string | null;
   readonly note: string | null;
+}
+
+/** A copy made from the content. */
+export interface HistoryCopy {
+  readonly sha256: string;
+  readonly size: number;
+  readonly mediaType: string;
+  /** Pixels; null for a document. */
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly madeWith: string;
+  readonly madeAt: string;
 }
 
 /** The content's format and its fixity, now. */
@@ -97,15 +111,10 @@ export interface FileHistory {
     readonly checkedAt: string;
     readonly lastOkAt: string | null;
   } | null;
-  /** The baseline TIFF made from the content (T-144b4, D-546), if one was. */
-  readonly preservationCopy: {
-    readonly sha256: string;
-    readonly size: number;
-    readonly width: number;
-    readonly height: number;
-    readonly madeWith: string;
-    readonly madeAt: string;
-  } | null;
+  /** The preservation copy made from the content (T-144b4, D-546; S-592), if one was. */
+  readonly preservationCopy: HistoryCopy | null;
+  /** The access copy made from it (S-592), if one was. */
+  readonly accessCopy: HistoryCopy | null;
   /**
    * What the organization's Archivematica preserved of the content, as
    * linked from this record (T-144b6, D-548): the AIP's and the file's
@@ -165,8 +174,9 @@ export async function fileHistory(
     identifier: string;
     identified_at: string;
   }>(sql`
-    SELECT puid, name, version, media_type, risk, identifier, to_char(identified_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS identified_at
-    FROM public.file_formats WHERE organization_id = ${org} AND sha256 = ${sha}`);
+    SELECT ff.puid, ff.name, ff.version, ff.media_type, ${COUNTED_RISK} AS risk, ff.identifier,
+           to_char(ff.identified_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS identified_at
+    FROM public.file_formats ff WHERE ff.organization_id = ${org} AND ff.sha256 = ${sha}`);
   const fixities = await db.rows<{
     location: string;
     outcome: string;
@@ -180,14 +190,16 @@ export async function fileHistory(
   );
 
   const copies = await db.rows<{
+    role: string;
     sha256: string;
     byte_size: string | number;
-    width: number;
-    height: number;
+    media_type: string;
+    width: number | null;
+    height: number | null;
     made_with: string;
     made_at: string;
   }>(sql`
-    SELECT sha256, byte_size, width, height, made_with,
+    SELECT role, sha256, byte_size, media_type, width, height, made_with,
            to_char(made_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS made_at
     FROM public.preservation_copies
     WHERE organization_id = ${org} AND source_sha256 = ${sha}`);
@@ -227,7 +239,16 @@ export async function fileHistory(
              NULL, p.format_puid, p.format_name, p.format_version, p.format_risk,
              p.related_sha256, p.note
       FROM public.file_preservation_events p
-      WHERE p.organization_id = ${org} AND p.sha256 = ${sha})
+      WHERE p.organization_id = ${org} AND p.sha256 = ${sha}
+      UNION ALL
+      -- A check of the copy made from it (S-538): shown here, naming the copy.
+      SELECT 'event:' || p.id::text, p.event_type, p.occurred_at, p.outcome, p.agent, NULL, NULL,
+             NULL, NULL, NULL, NULL, NULL, p.sha256, p.note
+      FROM public.file_preservation_events p
+      JOIN public.preservation_copies c
+        ON c.organization_id = p.organization_id AND c.sha256 = p.sha256
+      WHERE p.organization_id = ${org} AND c.source_sha256 = ${sha} AND p.sha256 <> ${sha}
+        AND p.event_type = 'validation')
     SELECT ev.id, ev.type, to_char(ev.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at, ev.outcome,
            ev.agent, u.display_name AS agent_name, ev.code, ev.location, ev.signature,
            ev.format_puid, ev.format_name, ev.format_version, ev.format_risk,
@@ -267,7 +288,20 @@ export async function fileHistory(
   const f = formats[0];
   const x = fixities.find((r) => r.location === "primary");
   const second = fixities.find((r) => r.location === "second");
-  const c = copies[0];
+  const copyOf = (role: string): HistoryCopy | null => {
+    const c = copies.find((row) => row.role === role);
+    return c === undefined
+      ? null
+      : Object.freeze({
+          sha256: c.sha256,
+          size: Number(c.byte_size),
+          mediaType: c.media_type,
+          width: c.width,
+          height: c.height,
+          madeWith: c.made_with,
+          madeAt: c.made_at,
+        });
+  };
   return Object.freeze({
     file,
     format:
@@ -294,17 +328,8 @@ export async function fileHistory(
             checkedAt: second.checked_at,
             lastOkAt: second.last_ok_at,
           }),
-    preservationCopy:
-      c === undefined
-        ? null
-        : Object.freeze({
-            sha256: c.sha256,
-            size: Number(c.byte_size),
-            width: c.width,
-            height: c.height,
-            madeWith: c.made_with,
-            madeAt: c.made_at,
-          }),
+    preservationCopy: copyOf("preservation"),
+    accessCopy: copyOf("access"),
     archivematica: Object.freeze(await archivematicaLinksOf(db, organizationId, recordId, sha)),
     events: Object.freeze(events),
     more,

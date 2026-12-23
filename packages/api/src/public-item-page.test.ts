@@ -11,7 +11,7 @@ import {
   type DublinCoreMappingPreset,
 } from "@oculus/core";
 import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
-import { citationText, itemNoun, itemTabOf } from "./public-item-parts.js";
+import { ITEM_TABS, itemNoun, itemTabOf, type ItemTab } from "./public-item-parts.js";
 
 const RECORD = "0b0e0c4a-1111-4222-8333-444455556666";
 const look = {
@@ -43,7 +43,7 @@ function dublinCoreOf(preset: DublinCoreMappingPreset): Record<string, string[]>
   return dc;
 }
 
-const page = (dublinCore: Record<string, string[]>, tab?: "about" | "details") =>
+const page = (dublinCore: Record<string, string[]>, tab?: ItemTab) =>
   itemPage(look, {
     id: `http://127.0.0.1/records/${RECORD}`,
     recordId: RECORD,
@@ -148,7 +148,6 @@ describe("the item page's tabs (S-204)", () => {
     expect(details).toMatch(tab("details", `/records/${RECORD}?tab=details#item-tab`, true));
     expect(details).toMatch(/id="item-panel-about"[^>]*\shidden\s*>/);
     expect(details).toContain("Glass plate");
-    expect(details).toContain('id="cite"');
     expect(details).toContain(`href="/records/${RECORD}?format=json"`);
     // Only the server's own script, for the tabs and Copy: the page reads without it.
     for (const body of [about, details]) {
@@ -156,7 +155,7 @@ describe("the item page's tabs (S-204)", () => {
         body.replace(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/g, ""),
       ).not.toMatch(/<script/i);
     }
-    expect(itemTabOf("details")).toBe("details");
+    for (const t of ITEM_TABS) expect(itemTabOf(t)).toBe(t);
     expect(itemTabOf("secret")).toBe("about");
   });
 
@@ -167,16 +166,40 @@ describe("the item page's tabs (S-204)", () => {
     expect(body).toContain("See the original");
   });
 
-  it("cites the item from its public values, escaped", () => {
-    expect(
-      citationText(
-        { title: ["An invented depot."], date: ["1912"], identifier: ["2026.001"] },
-        "Invented Society",
-        "https://x.example/records/1",
-      ),
-    ).toBe("An invented depot. 1912. 2026.001. Invented Society. https://x.example/records/1");
-    const body = page({ title: ["<b>x</b>"] }, "details");
-    expect(body).toContain("&lt;b&gt;x&lt;/b&gt;. Invented Society.");
+  it("draws five tabs in order, one panel open, and leaves an empty one out (S-625)", () => {
+    const full = { title: ["x"], subject: ["Depots"], rights: ["Ask first"] };
+    const tabs = (body: string) => [...body.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]);
+    const shown = (body: string) =>
+      [...body.matchAll(/data-panel="(\w+)"\s+aria-labelledby="[\w-]+"\s*(hidden)?\s*>/g)]
+        .filter((m) => m[2] === undefined)
+        .map((m) => m[1]);
+    for (const tab of ITEM_TABS) {
+      const body = page(full, tab);
+      expect(tabs(body)).toEqual([...ITEM_TABS]);
+      expect(shown(body)).toEqual([tab]);
+      expect(body.match(/aria-current="page"/g)?.length).toBe(1);
+    }
+    // No subject, no rights: no such tabs, and an address asking for one opens About.
+    const bare = page({ title: ["x"] }, "rights");
+    expect(tabs(bare)).toEqual(["about", "citations", "details"]);
+    expect(shown(bare)).toEqual(["about"]);
+  });
+
+  it("has the description in About, not beside the picture (S-625)", () => {
+    const body = page({ title: ["x"], description: ["An invented view."] });
+    expect(body.indexOf("An invented view.", body.indexOf("<main"))).toBeGreaterThan(
+      body.indexOf('id="item-panel-about"'),
+    );
+  });
+
+  it("cites the item in APA and MLA from its public values, escaped (S-625)", () => {
+    const body = page({ title: ["<b>x</b>"], creator: ["Ng, Ada"] }, "citations");
+    expect(body).toContain('id="citation-apa"');
+    expect(body).toContain('id="citation-mla"');
+    expect(body).toContain("<i>&lt;b&gt;x&lt;/b&gt;</i>");
+    expect(body).toContain("Ng, A. (n.d.).");
+    expect(body).toContain(`/records/${RECORD}`);
+    expect(body).toMatch(/data-w-copy="Copy APA citation"/);
     expect(body).not.toContain("<b>x</b>");
   });
 });

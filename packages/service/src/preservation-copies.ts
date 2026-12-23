@@ -1,16 +1,17 @@
 /**
- * Preservation copies (T-144b4, D-546): the background pass that makes a
- * baseline TIFF of each record file whose image format the format pass
- * found at risk (John's answer 5), and lets go of copies whose original no
- * record file holds any more; and the copy's details and download for
- * staff who may see the original. Loaded on first use (S-188).
+ * Preservation and access copies (T-144b4, D-546; S-592, D-772): the
+ * background pass that makes the copies each format's rule asks for (with no
+ * rule, a baseline TIFF of an image whose format counts as at risk, John's
+ * answer 5), and lets go of copies whose original no record file holds any
+ * more; and a copy's details and download for staff who may see the
+ * original. Loaded on first use (S-188). How one copy is made is
+ * normalize.ts's.
  *
  * **The pass** runs in the background job only, for at most its budget
  * (`COPY_PASS_MS` a cron run), never starting a copy in its last three
  * seconds. Each original is read whole (at most `COPY_LIMITS.maxSourceBytes`)
- * only once its virus scan found it clean while scanning is on, decoded
- * by Oculus's own readers (preservation-images.ts), written as a baseline
- * TIFF, and placed in the files store exactly as every other kind of file
+ * only once its virus scan found it clean while scanning is on, converted,
+ * and placed in the files store exactly as every other kind of file
  * is: the intent logged first (`placing`), the copy placed under the
  * organization's file lock after the quota is checked, then `attached`,
  * the copy queued for its own virus scan, and a PREMIS "migration" event
@@ -35,6 +36,7 @@ import {
   scanState,
   storedFileById,
   type Database,
+  type Queryable,
 } from "@oculus/db";
 import {
   clearPreservationCopyWait,
@@ -52,19 +54,21 @@ import {
   type PreservationCopy,
   type PreservationCopyWaitReason,
 } from "@oculus/db/on-demand";
+import {
+  COPY_TARGETS,
+  type ConversionTools,
+  type CopyRole,
+  type CopyTarget,
+} from "@oculus/core/normalization";
 import { nagpraKeepsFiles, nagpraKept, nagpraViewer } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ContentOpener, FileStore, ReceivedFile } from "./file-store.js";
 import type { FileScanQueue } from "./file-scans.js";
 import { scanRefusalFor, scanStalled, shownScanState, type PlaceCheck } from "./files.js";
-import {
-  COPYABLE_TYPES,
-  COPY_LIMITS,
-  PRESERVATION_COPIER,
-  baselineTiff,
-  decodeForCopy,
-} from "./preservation-images.js";
+import { normalizer, type MadeCopy, type NormalizeOptions } from "./normalize.js";
+import { PRESERVATION_COPIER } from "./preservation-images.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import { createThumbnailRenderer, type ThumbnailRenderer } from "./thumbnails.js";
 
 /** The job the pass runs as (D-063's `system:` actors). */
 export const PRESERVATION_COPY_ACTOR = "system:preservation-copies";
@@ -87,6 +91,18 @@ export interface CopyPassOptions {
   readonly now?: () => number;
   /** Tests only: smaller limits. */
   readonly limits?: { readonly maxPixels: number; readonly maxSide: number };
+  /** The operator's programs (S-592); none by default. */
+  readonly tools?: ConversionTools;
+  /** The server's environment: only its `PATH` reaches a program. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  /**
+   * The cron run: a conversion started is finished when the job closes (it
+   * has its own time limit), so a document that takes longer than the run
+   * isn't started again and again.
+   */
+  readonly finishStarted?: boolean;
+  /** Tests only: a program's run. */
+  readonly run?: NormalizeOptions["run"];
 }
 
 export interface CopyPassResult {
@@ -102,9 +118,10 @@ export interface CopyPassResult {
 export interface PreservationCopyView {
   readonly sha256: string;
   readonly size: number;
-  readonly mediaType: "image/tiff";
-  readonly width: number;
-  readonly height: number;
+  readonly mediaType: string;
+  /** Pixels; null for a document. */
+  readonly width: number | null;
+  readonly height: number | null;
   readonly madeWith: string;
   readonly madeAt: string;
 }
@@ -118,11 +135,12 @@ export interface PreservationCopyOperations {
     recordId: RecordId,
     fileId: string,
   ): Promise<ServiceResult<PreservationCopyView | null>>;
-  /** A record file's preservation copy, to download. */
+  /** A record file's preservation copy, or its access copy (S-592), to download. */
   preservationCopyContent(
     context: unknown,
     recordId: RecordId,
     fileId: string,
+    role?: CopyRole,
   ): Promise<
     ServiceResult<{
       readonly copy: PreservationCopyView;
@@ -161,11 +179,25 @@ function view(copy: PreservationCopy): PreservationCopyView {
   });
 }
 
-/** The copy's download name: the original's, with `.preservation.tif`. */
-export function copyFileName(original: string): string {
+/**
+ * What this server can convert with, as the waits remember it: Oculus's own
+ * copier, and the programs set up. A newer copier, or a program added, tries
+ * again what couldn't be copied before.
+ */
+export function copierKey(tools: ConversionTools): string {
+  return [PRESERVATION_COPIER, ...Object.keys(tools).sort()].join(" + ");
+}
+
+/** The copy's download name: the original's, with `.preservation.tif`, `.access.jpg`… */
+export function copyFileName(
+  original: string,
+  role: CopyRole = "preservation",
+  mediaType = "image/tiff",
+): string {
+  const kind = Object.values(COPY_TARGETS).find((t) => t.mediaType === mediaType);
   const dot = original.lastIndexOf(".");
   const stem = (dot > 0 ? original.slice(0, dot) : original).slice(0, 200);
-  return `${stem}.preservation.tif`;
+  return `${stem}.${role}.${kind?.extension ?? "tif"}`;
 }
 
 export function preservationCopyOperations(
@@ -175,6 +207,7 @@ export function preservationCopyOperations(
   store: FileStore | undefined,
   scans: FileScanQueue | undefined,
   warn: (code: string) => void = () => undefined,
+  thumbnails?: ThumbnailRenderer,
 ): PreservationCopyOperations {
   const scanning = scans !== undefined && store !== undefined;
   const untouchable = (touched: "touched" | "missing" | "unchanged"): boolean => {
@@ -184,7 +217,13 @@ export function preservationCopyOperations(
   };
 
   /** The record file the person may see, and its copy. */
-  const found = (operation: string, context: unknown, recordId: RecordId, fileId: string) =>
+  const found = (
+    operation: string,
+    context: unknown,
+    recordId: RecordId,
+    fileId: string,
+    role: CopyRole = "preservation",
+  ) =>
     run(
       operation,
       context,
@@ -220,7 +259,7 @@ export function preservationCopyOperations(
           recordId,
           nagpraViewer(allowed.checker, recordId, allowed.place),
         );
-        const copy = await readPreservationCopy(tx, who.organizationId, file.sha256);
+        const copy = await readPreservationCopy(tx, who.organizationId, file.sha256, role);
         let scanned: ServiceRefusal | undefined;
         if (copy !== undefined) {
           // Nothing made from an original that may not be read is read
@@ -258,8 +297,7 @@ export function preservationCopyOperations(
   async function place(
     content: ContentToCopy,
     received: ReceivedFile,
-    size: { readonly width: number; readonly height: number },
-    note: string,
+    made: Extract<MadeCopy, { readonly ok: true }>,
   ): Promise<"made" | PreservationCopyWaitReason | "gone"> {
     if (store === undefined) return "unreadable";
     const context = { organizationId: content.organizationId, actor: PRESERVATION_COPY_ACTOR };
@@ -292,9 +330,14 @@ export function preservationCopyOperations(
         if (!(await recordFilesHold(tx, who.organizationId, content.sha256))) {
           return { ok: true, value: "gone" };
         }
-        if ((await readPreservationCopy(tx, who.organizationId, content.sha256)) !== undefined) {
-          return { ok: true, value: "made" };
-        }
+        const { mediaType } = COPY_TARGETS[content.target];
+        const before = await readPreservationCopy(
+          tx,
+          who.organizationId,
+          content.sha256,
+          content.role,
+        );
+        if (before?.mediaType === mediaType) return { ok: true, value: "made" };
         if (await store.lowOnSpace(received.size)) return { ok: true, value: "no_room" };
         const back = await store.restoreFromTrash(who.organizationId, received.sha256);
         if (back !== "none") {
@@ -311,14 +354,18 @@ export function preservationCopyOperations(
             return { ok: true, value: "no_room" };
           }
         }
+        // The rule asks for another kind now: the copy it asked for before goes.
+        if (before !== undefined) await letGo(tx, who, content.sha256, content.role);
         await insertPreservationCopy(tx, {
           organizationId: who.organizationId,
           sourceSha256: content.sha256,
+          role: content.role,
           sha256: received.sha256,
           size: received.size,
-          width: size.width,
-          height: size.height,
-          madeWith: PRESERVATION_COPIER,
+          mediaType,
+          width: made.width,
+          height: made.height,
+          madeWith: made.madeWith,
           madeBy: who.actor,
         });
         if (scanning) await queueScan(tx, who.organizationId, received.sha256);
@@ -338,16 +385,38 @@ export function preservationCopyOperations(
           who.organizationId,
           content.sha256,
           received.sha256,
-          PRESERVATION_COPIER,
-          note,
+          made.madeWith,
+          made.note,
         );
-        await clearPreservationCopyWait(tx, who.organizationId, content.sha256);
+        await clearPreservationCopyWait(tx, who.organizationId, content.sha256, content.role);
         return { ok: true, value: "made" };
       },
     );
     if (!placed.ok)
       throw new Error(`The copy wasn't placed: ${placed.issues.map((i) => i.code).join(", ")}`);
     return placed.value;
+  }
+
+  /** Deletes a copy's row and logs it, under the file lock the caller holds; whether there was one. */
+  async function letGo(
+    tx: Queryable,
+    who: { readonly organizationId: OrganizationId; readonly actor: string },
+    sourceSha256: string,
+    role: CopyRole,
+  ): Promise<boolean> {
+    const gone = await deletePreservationCopy(tx, who.organizationId, sourceSha256, role);
+    if (gone === undefined || store === undefined) return false;
+    const stamp = await store.copyStamp(who.organizationId, gone.sha256);
+    const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
+    await insertPreservationCopyEvent(
+      tx,
+      who.organizationId,
+      "removed",
+      { sourceSha256: gone.sourceSha256, sha256: gone.sha256, size: gone.size },
+      who.actor,
+      mtime,
+    );
+    return true;
   }
 
   /** Lets go of copies whose original no record file holds; returns how many. */
@@ -362,63 +431,38 @@ export function preservationCopyOperations(
         if (await recordFilesHold(tx, who.organizationId, copy.sourceSha256)) {
           return { ok: true, value: false };
         }
-        const gone = await deletePreservationCopy(tx, who.organizationId, copy.sourceSha256);
-        if (gone === undefined) return { ok: true, value: false };
-        const stamp = await store.copyStamp(who.organizationId, gone.sha256);
-        const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
-        await insertPreservationCopyEvent(
-          tx,
-          who.organizationId,
-          "removed",
-          { sourceSha256: gone.sourceSha256, sha256: gone.sha256, size: gone.size },
-          who.actor,
-          mtime,
-        );
-        return { ok: true, value: true };
+        return { ok: true, value: await letGo(tx, who, copy.sourceSha256, copy.role) };
       });
       if (done.ok && done.value) released++;
     }
     return released;
   }
 
-  /** Reads, converts and places one original's copy; says why when it can't. */
+  /** Converts one original and places its copy; says why when it can't. */
   async function copyOne(
     content: ContentToCopy,
-    limits: { readonly maxPixels: number; readonly maxSide: number },
-  ): Promise<"made" | "gone" | PreservationCopyWaitReason> {
+    make: (content: ContentToCopy, target: CopyTarget) => Promise<MadeCopy>,
+  ): Promise<"made" | "gone" | "stopped" | PreservationCopyWaitReason> {
     if (store === undefined) return "unreadable";
-    if (!COPYABLE_TYPES.has(content.mediaType)) return "unsupported";
-    if (content.bytes > COPY_LIMITS.maxSourceBytes) return "too_large";
-    const bytes = await store
-      .readContent(content.organizationId, content.sha256, content.bytes, content.bytes)
-      .catch(() => undefined);
-    if (bytes?.length !== content.bytes) return "unreadable";
-    const decoded = decodeForCopy(bytes, content.mediaType, limits);
-    if (!decoded.ok) return decoded.reason;
-    const tiff = baselineTiff(decoded.image);
+    const made = await make(content, content.target);
+    if (!made.ok) return made.reason;
     // A copy the virus scanner couldn't take could never be read (D-113):
     // not made, rather than kept and counted unreadable.
-    if (scanning && tiff.length > scans.maxBytes) return "too_large";
+    if (scanning && made.bytes.length > scans.maxBytes) return "too_large";
     const received = await store.receive(
       content.organizationId,
       (async function* () {
         await Promise.resolve();
-        yield tiff;
+        yield made.bytes;
       })(),
-      { declaredBytes: tiff.length },
+      { declaredBytes: made.bytes.length },
     );
     // The store's caps and the disk change: tried again later.
     if (!received.ok) return "no_room";
     try {
-      const { width, height, channels, leftOut } = decoded.image;
-      const kind = channels >= 3 ? "colour" : "greyscale";
-      const alpha = channels === 2 || channels === 4 ? " with transparency" : "";
-      const left =
-        leftOut === undefined || leftOut.length === 0
-          ? ""
-          : ` Not in the copy: ${leftOut.join("; ")}.`;
-      const note = `Baseline TIFF 6.0, uncompressed, ${String(width)} × ${String(height)}, 8-bit ${kind}${alpha}, from the ${decoded.from} original.${left}`;
-      return await place(content, received.file, { width, height }, note);
+      // A program's answer that is the original itself is no copy.
+      if (received.file.sha256 === content.sha256) return "unsupported";
+      return await place(content, received.file, made);
     } finally {
       await store.discard(received.file).catch(() => undefined);
     }
@@ -430,7 +474,21 @@ export function preservationCopyOperations(
       const deadline = now() + Math.max(0, options.budgetMs ?? COPY_PASS_MS);
       const stopped = (): boolean => options.signal?.aborted === true;
       if (store === undefined) return { made: 0, waiting: 0, released: 0 };
-      const limits = options.limits ?? COPY_LIMITS;
+      const tools = options.tools ?? {};
+      const copier = copierKey(tools);
+      const own = thumbnails === undefined ? createThumbnailRenderer() : undefined;
+      const renderer = thumbnails ?? own;
+      const make = normalizer({
+        store,
+        tools,
+        env: options.env ?? {},
+        ...(renderer === undefined ? {} : { renderer }),
+        ...(options.limits === undefined ? {} : { limits: options.limits }),
+        ...(options.signal === undefined || options.finishStarted === true
+          ? {}
+          : { signal: options.signal }),
+        ...(options.run === undefined ? {} : { run: options.run }),
+      });
       let made = 0;
       let waiting = 0;
       const released = await release();
@@ -441,19 +499,21 @@ export function preservationCopyOperations(
           content.organizationId,
           content.sha256,
           reason,
-          PRESERVATION_COPIER,
+          copier,
+          content,
         );
         waiting++;
       };
       outer: for (;;) {
         if (stopped() || deadline - now() < MIN_LEFT_MS) break;
-        const batch = await contentsToCopy(db, BATCH, PRESERVATION_COPIER);
+        const batch = await contentsToCopy(db, BATCH, copier);
         if (batch.length === 0) break;
         for (const content of batch) {
           if (stopped() || deadline - now() < MIN_LEFT_MS) break outer;
           try {
-            const outcome = await copyOne(content, limits);
+            const outcome = await copyOne(content, make);
             if (outcome === "made") made++;
+            else if (outcome === "stopped") break outer;
             else if (outcome !== "gone") await wait(content, outcome);
           } catch {
             // One original that fails in an unforeseen way never stops the
@@ -464,6 +524,7 @@ export function preservationCopyOperations(
           }
         }
       }
+      await own?.close();
       if (made > 0) scans?.kick();
       return { made, waiting, released };
     },
@@ -475,9 +536,9 @@ export function preservationCopyOperations(
       return { ok: true, value: copy === undefined ? null : view(copy) };
     },
 
-    async preservationCopyContent(context, recordId, fileId) {
+    async preservationCopyContent(context, recordId, fileId, role = "preservation") {
       if (store === undefined) return NO_STORE();
-      const result = await found("preservationCopyContent", context, recordId, fileId);
+      const result = await found("preservationCopyContent", context, recordId, fileId, role);
       if (!result.ok) return result;
       const { copy, name, organizationId, scanned, kept } = result.value;
       if (kept) return nagpraKept();
@@ -487,7 +548,11 @@ export function preservationCopyOperations(
       if (open === undefined) return MISSING();
       return {
         ok: true,
-        value: Object.freeze({ copy: view(copy), fileName: copyFileName(name), open }),
+        value: Object.freeze({
+          copy: view(copy),
+          fileName: copyFileName(name, copy.role, copy.mediaType),
+          open,
+        }),
       };
     },
   };

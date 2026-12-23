@@ -74,12 +74,13 @@
 import { UsageCounter } from "./usage-counter.js";
 import { cardCopiesDir, clearCardCopies } from "./static-cache.js";
 import { authorityLookupsEnabled } from "./authority-lookup-api.js";
-import { pathSiteSettings } from "./path-sites.js";
+import { PATH_SITE_HOST_SUFFIX, pathSiteSettings } from "./path-sites.js";
 import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
-import { isAbsolute, join } from "node:path";
+import { realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   databaseIdentity,
   hostCheckDue,
@@ -224,26 +225,75 @@ export const PUBLIC_LOOK_CACHE_ENV = "OCULUS_PUBLIC_LOOK_CACHE_MS";
  * logo or site name change shows on the public site within this long.
  * Anything else refuses to start, naming the variable.
  */
+export interface ImportFolder {
+  /** The folder, when it may be used. */
+  readonly dir?: string;
+  /** Why it may not: it is in the files folder, or holds it. */
+  readonly problem?: "in_files";
+}
+
+/** A path with its links followed; what doesn't exist yet stays as written. */
+function realPath(path: string): string {
+  let at = resolve(path);
+  const rest: string[] = [];
+  for (;;) {
+    try {
+      return join(realpathSync(at), ...rest);
+    } catch {
+      const up = dirname(at);
+      if (up === at) return resolve(path);
+      rest.unshift(relative(up, at));
+      at = up;
+    }
+  }
+}
+
+function inside(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+/**
+ * The folder an import reads from, as a variable names it: absolute, and
+ * apart from the files folder (S-602). One in the files folder, or holding
+ * it, is refused: every file there is Oculus's own, named by its content,
+ * and the clean-up and the checks walk it. Compared with links followed, as
+ * far as the paths exist.
+ */
+export function importFolderFrom(
+  env: Readonly<Record<string, string | undefined>>,
+  name: "OCULUS_OMEKA_DIR" | "OCULUS_NEWSPAPER_DIR",
+): ImportFolder {
+  const dir = (env[name] ?? "").trim();
+  if (dir === "" || !isAbsolute(dir)) return {};
+  const files = (env.OCULUS_FILES_DIR ?? "").trim();
+  if (files !== "" && isAbsolute(files)) {
+    const [a, b] = [realPath(files), realPath(dir)];
+    if (inside(a, b) || inside(b, a)) return { problem: "in_files" };
+  }
+  return { dir };
+}
+
 /**
  * The Omeka S import's folder (T-099b, D-528): `OCULUS_OMEKA_DIR`, an
- * absolute path; unset or relative, the import isn't offered.
+ * absolute path outside the files folder; unset, relative or in it (S-602),
+ * the import isn't offered.
  */
 export function omekaDirFrom(
   env: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
-  const dir = (env.OCULUS_OMEKA_DIR ?? "").trim();
-  return dir !== "" && isAbsolute(dir) ? dir : undefined;
+  return importFolderFrom(env, "OCULUS_OMEKA_DIR").dir;
 }
 
 /**
  * The newspaper batch import's folder (T-118b2, D-614): `OCULUS_NEWSPAPER_DIR`,
- * an absolute path; unset or relative, the import isn't offered.
+ * an absolute path outside the files folder; unset, relative or in it
+ * (S-602), the import isn't offered.
  */
 export function newspaperDirFrom(
   env: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
-  const dir = (env.OCULUS_NEWSPAPER_DIR ?? "").trim();
-  return dir !== "" && isAbsolute(dir) ? dir : undefined;
+  return importFolderFrom(env, "OCULUS_NEWSPAPER_DIR").dir;
 }
 
 export function lookCacheFromEnv(env: Readonly<Record<string, string | undefined>>): number {
@@ -331,6 +381,8 @@ export const BAG_EVERY_MS = 300_000;
 const BAG_PASS_ALWAYS_ON_MS = 5_000;
 /** How often a server that stays up sends and follows Archivematica transfers (T-144b6). */
 export const ARCHIVEMATICA_EVERY_MS = 300_000;
+/** How often a server that stays up sends files off-site (S-594). */
+export const OFFSITE_EVERY_MS = 300_000;
 /** How long that server's pass may spend. */
 const ARCHIVEMATICA_PASS_ALWAYS_ON_MS = 5_000;
 /** How often the OCR pass asks the command for its version and languages again. */
@@ -462,6 +514,8 @@ export interface AdminServerOptions {
    * passes one closes it.
    */
   readonly mailer?: Mailer;
+  /** Reaches Google and Microsoft for visitors' sign-ins (S-655) in place of `fetch` (tests). */
+  readonly visitorProviderFetch?: typeof fetch;
   /** Sends password reset links in place of the mailer's (tests). */
   readonly deliverReset?: PasswordResetDelivery;
   /**
@@ -669,6 +723,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // was already refused by the writer check, so anything but `on` is off.
           allowHostCreate: hostWriterCreateFrom(env) === true,
         });
+  // A public site's own address as visitors reach it (S-655: what Google and
+  // Microsoft send a visitor back to), a path site's under its name; none for
+  // a stand-in origin this start has no address for.
+  const visitorAddressOf = (origin: string): string | undefined => {
+    const address = options.publicAddress?.(origin) ?? origin;
+    return address.includes(PATH_SITE_HOST_SUFFIX) ? undefined : address;
+  };
   // Usage statistics (T-151, D-631): the public sites' page views, downloads
   // and searches counted (never who), added in one statement now and then:
   // every 30 seconds on a server that stays up, as a one-request answer's
@@ -1256,7 +1317,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // Format identification (T-144b1, D-543): the stored contents with no
   // format yet, a batch at a time for a bounded time, in the background job
   // only. A server on a port looks every five minutes; the cron run does
-  // one pass. Loaded only when it runs (S-188).
+  // one pass. Loaded only when it runs (S-188). The files' technical
+  // metadata (S-591) is read in the same run, once their formats are known.
   const formatPass =
     options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
       ? (() => {
@@ -1267,6 +1329,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             running = (async () => {
               const { identifyWaitingFormats } = await import("./format-pass.js");
               await identifyWaitingFormats({
+                db: options.db,
+                store: files,
+                env,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: FORMAT_PASS_ALWAYS_ON_MS }),
+              });
+              // Then what is in them (S-591, D-771), now their formats are known.
+              const { describeWaitingContents } = await import("./technical-pass.js");
+              await describeWaitingContents({
                 db: options.db,
                 store: files,
                 env,
@@ -1292,6 +1363,18 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             },
           };
         })()
+      : undefined;
+  // The marks public pages are trusted by (S-551, D-761): once when a server
+  // that stays up starts, and each cron run, any site page, header or footer
+  // not yet marked with today's checks (after an update) is checked and
+  // marked, so its visitors' pages load no checks. Loaded only when it runs.
+  const siteCheckPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? import("@oculus/db/on-demand")
+          .then(({ markUncheckedSites }) => markUncheckedSites(options.db))
+          .catch((error: unknown) => {
+            log({ event: "service_error", operation: "siteCheckPass", ...redactedError(error) });
+          })
       : undefined;
   // Scheduled fixity checks (T-144b2, D-544): each stored content read
   // again and its SHA-256 compared, the contents due first, at most 20
@@ -1428,10 +1511,30 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const pass = (): void => {
             if (running !== undefined || stop.signal.aborted) return;
             running = (async () => {
+              const { conversionTools } = await import("@oculus/core/normalization");
               await service.makePreservationCopies({
                 signal: stop.signal,
+                // The operator's programs for PDF/A and WebP (S-592, D-772).
+                tools: conversionTools(env),
+                env,
+                finishStarted: cronRun,
                 ...(cronRun ? {} : { budgetMs: COPY_PASS_ALWAYS_ON_MS }),
               });
+              // Then the operator's JHOVE looks at the new TIFFs, if it is set up (S-538, D-774).
+              const { jhoveCommand, validateWaitingCopies } =
+                await import("./copy-validation-pass.js");
+              if (jhoveCommand(env) !== undefined) {
+                await validateWaitingCopies({
+                  db: options.db,
+                  store: files,
+                  env,
+                  signal: stop.signal,
+                  ...(cronRun ? {} : { budgetMs: COPY_PASS_ALWAYS_ON_MS }),
+                  report: (problem) => {
+                    problems.report(problem);
+                  },
+                });
+              }
             })()
               .catch((error: unknown) => {
                 log({ event: "service_error", operation: "copyPass", ...redactedError(error) });
@@ -1486,6 +1589,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           ...(mailer === undefined || (production && !realMail)
             ? {}
             : { deliverVisitorCode: mailer.deliverVisitorCode }),
+          visitorProviders: {
+            keyring: keys,
+            addressOf: visitorAddressOf,
+            ...(options.visitorProviderFetch === undefined
+              ? {}
+              : { fetch: options.visitorProviderFetch }),
+          },
           // T-089: read a translation's draft on a test install before John approves it.
           deedFormDraftWording: env.OCULUS_DEED_FORM_DRAFT_WORDING === "on",
           // T-139a4b: offer draft languages to visitors on a test install, for their reviewer.
@@ -1592,6 +1702,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 signal: stop.signal,
                 ...(cronRun ? {} : { budgetMs: BAG_PASS_ALWAYS_ON_MS }),
               });
+              // Then the finished bags someone asked to have checked (S-593, D-773).
+              await service.checkBags({
+                dir: bagFolder,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: BAG_PASS_ALWAYS_ON_MS }),
+              });
             })()
               .catch((error: unknown) => {
                 log({ event: "service_error", operation: "bagPass", ...redactedError(error) });
@@ -1606,6 +1722,61 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
+  // Off-site copies (S-594, D-781): each organization's files, and its
+  // finished bags when asked, sent to its own S3-compatible storage, in the
+  // background job only, at most 10 seconds a cron run (5 on a server that
+  // stays up). Off until a system manager turns it on; its code is loaded
+  // only when it runs (S-188).
+  const offsitePass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const { offsiteOrganizations } = await import("@oculus/db/on-demand");
+              if ((await offsiteOrganizations(options.db)).length === 0) return;
+              const { copyOffsite, OFFSITE_PASS_ALWAYS_ON_MS } = await import("./offsite-pass.js");
+              // The files folder is bound to its install as the server starts (20 s at most).
+              for (let i = 0; i < 80 && files.boundTo() === undefined; i++) {
+                if (stop.signal.aborted) return;
+                await new Promise((resolve) => setTimeout(resolve, 250));
+              }
+              await copyOffsite({
+                db: options.db,
+                store: files,
+                keyring: keys,
+                env,
+                installId: files.boundTo(),
+                bagDir: bagFolder,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: OFFSITE_PASS_ALWAYS_ON_MS }),
+                report: (problem) => {
+                  problems.report(problem);
+                },
+              });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "offsitePass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, OFFSITE_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              // What was sent of a large file is kept for the next run.
               stop.abort();
               await running;
             },
@@ -1627,9 +1798,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               const transport = await import("./archivematica-transport.js");
               await service.runArchivematica({
                 // Checked each time it is used: it touches the disk only when there is work.
-                dir: () => {
-                  const found = transport.archivematicaFolder(env);
-                  return found !== undefined && "dir" in found ? found.dir : undefined;
+                // Where each transfer was asked for: the organization's own, or
+                // the shared one (S-540), whatever is set for it now.
+                dir: ({ organizationId, ownFolder }) => {
+                  const found = ownFolder
+                    ? transport.archivematicaFolderFor(env, organizationId)
+                    : transport.archivematicaFolder(env);
+                  if (found === undefined || !("dir" in found)) return undefined;
+                  return "own" in found && !found.own ? undefined : found.dir;
                 },
                 bagDir: bagFolder,
                 client: transport.httpsArchivematicaClient({
@@ -1687,6 +1863,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       log,
       files,
       ...(pathSites === undefined ? {} : { pathSites }),
+      visitorAddress: (organizationId, siteId) => {
+        const origin = originsBySite.get(publicOriginKey(organizationId, siteId));
+        return origin === undefined ? undefined : visitorAddressOf(origin);
+      },
       toolSetting,
       mailAvailable: realMail,
       // The second storage location's state on the Fixity report (T-144b7).
@@ -1700,10 +1880,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         mailAvailable: realMail,
         ...(mailer === undefined ? {} : { deliverTest: mailer.deliverSetupTest }),
       },
+      // One import of a kind at a time across servers (S-602).
+      holdImport: async (organizationId, kind) =>
+        (await import("./import-lock.js")).importLock(options.db)(organizationId, kind),
       // The Omeka S import's folder (T-099b, D-528): none, none offered.
-      omekaImport: { dir: omekaDirFrom(env) },
+      omekaImport: importFolderFrom(env, "OCULUS_OMEKA_DIR"),
       // The newspaper batch import's folder (T-118b2, D-614): none, none offered.
-      newspaperImport: { dir: newspaperDirFrom(env) },
+      newspaperImport: importFolderFrom(env, "OCULUS_NEWSPAPER_DIR"),
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },
@@ -1716,6 +1899,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // Two-way Archivematica (T-144b6, D-548): its keys sealed with the
       // same keyring; the operator's hosts and transfer folder.
       archivematica: { keyring: keys, env },
+      // Off-site copies (S-594, D-781): their secret sealed with the same keyring.
+      offsite: { keyring: keys, env },
       // Scheduled backups (T-130): the folder and connection from the settings;
       // download parts sized for PHP's memory in one-request mode.
       backups: {
@@ -1784,6 +1969,19 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                     // Loaded only when "Update now" is pressed (never at start-up).
                     startJobNow: async (file: string) =>
                       (await import("./update-start-now.js")).startUpdateJobNow(file),
+                  }),
+              // The stopped update job's daily email from a system manager's
+              // visit too, where cron may have stopped altogether (T-127).
+              ...(options.servingMode !== "one-request" || mailer === undefined || !realMail
+                ? {}
+                : {
+                    emailJobStopped: async (statusFile: string) =>
+                      (await import("./update-job-notice.js")).sendUpdateJobNotice({
+                        statusFile,
+                        recipients: () => systemManagerEmails(options.db),
+                        deliver: mailer.deliverUpdateJobStopped,
+                        log,
+                      }),
                   }),
               // The owner's user name, never the password (S-263).
               ...(ownerRole === "" ? {} : { ownerRole }),
@@ -1875,9 +2073,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             memberships: { remind: mailer.deliverMembershipReminder },
             // Policy renewal reminders to staff (T-170c2b).
             insurance: { remind: mailer.deliverPolicyReminder },
+            // Recurring care due, to staff (S-555).
+            care: { remind: mailer.deliverCareReminder },
             // Loans due back, to staff (S-472).
             loans: { remind: mailer.deliverLoanReminder },
+            // Rights and other dates coming up, to staff (S-629).
+            dates: { remind: mailer.deliverDateReminder },
           }),
+      // Reports shared outside Oculus open on the admin's own address (T-176b2).
+      ...(adminOrigin === undefined || adminOrigin === ""
+        ? {}
+        : { sharedReportOrigin: new URL(adminOrigin).origin }),
       // Donors' deed form links (T-067d2): the site's own address, and the mailer.
       deedFormLinks: {
         siteOrigin: (siteId: string) => {
@@ -2105,10 +2311,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await ocrPass?.stop();
         await syncPass?.stop();
         await formatPass?.stop();
+        await siteCheckPass;
         await fixityPass?.stop();
         await secondCopyPass?.stop();
         await copyPass?.stop();
         await bagPass?.stop();
+        await offsitePass?.stop();
         await archivematicaPass?.stop();
         // Counts of this answer (or since the last write) written before the pools close.
         await usage?.stop();

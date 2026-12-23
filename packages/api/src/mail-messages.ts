@@ -49,7 +49,9 @@ export type MailKind =
   | "deed_copy"
   | "membership_reminder"
   | "policy_reminder"
+  | "care_reminder"
   | "loan_reminder"
+  | "date_reminder"
   | "update_rolled_back"
   | "update_job_stopped"
   | "system_manager_notice"
@@ -1165,6 +1167,115 @@ export function renderPolicyReminder(input: PolicyReminderMailInput, origin: str
     [],
     Date.now() + 7 * 24 * 60 * 60 * 1000,
   );
+}
+
+/** The most lines one care reminder lists (S-555). */
+export const MAX_CARE_REMINDER_LINES = 100;
+
+/** What `renderCareReminder` needs (S-555, D-670). */
+export interface CareReminderMailInput {
+  /** A staff member's own account address. */
+  readonly email: string;
+  readonly organizationName: string;
+  /** What is due, each on something this person may edit. */
+  readonly lines: readonly {
+    readonly what: string;
+    /** The record's title or the storage place's name. */
+    readonly target: string;
+    /** `YYYY-MM-DD`. */
+    readonly dueOn: string;
+  }[];
+  /** What the sender adds: plain text, blank lines between paragraphs. */
+  readonly note?: string;
+}
+
+/** One line of a list made from staff's own words, shortened to fit a line of mail. */
+function careLine(value: unknown): string {
+  if (typeof value !== "string") throw new MailContentError("bad_value");
+  const text = value.replace(/\s+/g, " ").trim();
+  if (text === "" || TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
+  return text.length > 200 ? `${text.slice(0, 199)}…` : text;
+}
+
+/** What a list of dates is about: its subject, first line and closing words. */
+interface DueWords {
+  readonly kind: "care_reminder" | "date_reminder";
+  readonly subject: string;
+  readonly first: (organization: string) => string;
+  readonly last: string;
+}
+
+/**
+ * Dates staff are reminded of, to one of them: what is due on what and when,
+ * the sender's own words as plain paragraphs, then a link to sign in.
+ * Control characters refused.
+ */
+function renderDue(input: CareReminderMailInput, origin: string, words: DueWords): RenderedMail {
+  const to = checkAddress(input.email);
+  const organization = checkName(input.organizationName);
+  const list: unknown = input.lines;
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_CARE_REMINDER_LINES) {
+    throw new MailContentError("bad_value");
+  }
+  const parts: Part[] = [
+    { text: words.first(organization) },
+    ...input.lines.map((l) => {
+      if (typeof l.dueOn !== "string" || !DAY.test(l.dueOn)) {
+        throw new MailContentError("bad_value");
+      }
+      return { text: `${l.dueOn}: ${careLine(l.what)} (${careLine(l.target)})` };
+    }),
+  ];
+  if (input.note !== undefined) {
+    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
+      throw new MailContentError("bad_value");
+    }
+    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
+      const text = paragraph.replace(/\s+/g, " ").trim();
+      if (text === "") continue;
+      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
+      parts.push({ text });
+    }
+  }
+  parts.push({ text: words.last });
+  parts.push({ link: `${origin}/sign-in` });
+  return build(words.kind, to, words.subject, parts, [], Date.now() + 7 * 24 * 60 * 60 * 1000);
+}
+
+/** Collections care that is due (S-555), to one member of staff who may do it. */
+export function renderCareReminder(input: CareReminderMailInput, origin: string): RenderedMail {
+  return renderDue(input, origin, {
+    kind: "care_reminder",
+    subject: "Collections care is due",
+    first: (organization) => `Collections care of ${organization} is due:`,
+    last: "Sign in to Oculus to see it and mark it done (Storage, then Care schedule). You were sent this because it names you, or because you may do it.",
+  });
+}
+
+/** Other dates staff are reminded of, by what they are about (S-629). */
+export const DATE_REMINDERS = Object.freeze({
+  rights: {
+    subject: "Rights or licenses are ending",
+    first: (organization: string) =>
+      `Rights, permissions or licenses recorded by ${organization} end soon, or have ended:`,
+    last: "Sign in to Oculus to renew them or mark them ended (Rights and licenses). You were sent this because you may change them.",
+  },
+  returns: {
+    subject: "Things are due back",
+    first: (organization: string) => `Things left with ${organization}, or sent out, are due back:`,
+    last: "Sign in to Oculus to arrange each return, or to agree another day (Donors, then Intakes or Exits). You were sent this because you may change them.",
+  },
+});
+
+/** What `renderDateReminder` needs (S-629, D-710). */
+export interface DateReminderMailInput extends CareReminderMailInput {
+  readonly about: keyof typeof DATE_REMINDERS;
+}
+
+/** Dates coming up, or gone by, to one member of staff who may act on them (S-629). */
+export function renderDateReminder(input: DateReminderMailInput, origin: string): RenderedMail {
+  if (!Object.hasOwn(DATE_REMINDERS, input.about)) throw new MailContentError("bad_value");
+  return renderDue(input, origin, { kind: "date_reminder", ...DATE_REMINDERS[input.about] });
 }
 
 /** The most loans one staff reminder lists (S-472). */

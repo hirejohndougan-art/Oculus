@@ -2,13 +2,27 @@
  * Oculus's own widgets in Blueprint's panel (T-199d, T-199e): recently
  * added, browse by decade, the collections list, the forms, a header's logo
  * and menu, and `oculus-block`, which holds any block of the simple editor
- * or T-131's builder that has no Blueprint widget yet (a gallery, a map …)
- * so a page keeps it. Each is a block (site-pages.ts), read here from its
+ * or T-131's builder that has no Blueprint widget (a gallery, a banner …)
+ * so a page keeps it. T-200d adds the ones that answer Blueprint's map,
+ * folder gallery, folder feed and album from the site's own records. A
+ * record is chosen as a link is, by its name. Each is a block (site-pages.ts), read here from its
  * settings, so today's rules and drawing apply to it unchanged.
  */
-import type { SitePageBlock } from "../site-pages.js";
+import type { RandomKind, SitePageBlock } from "../site-pages.js";
 import { SETTING_BLOCKS, WIDGETS } from "./data.js";
-import type { Setting, SettingBlock, Settings, WidgetInfo } from "./types.js";
+import type { LinkValue, Setting, SettingBlock, Settings, WidgetInfo } from "./types.js";
+
+/**
+ * The most each block shows, as site-pages.ts has them (a test compares the
+ * two): that module reads these widgets, so it can't be read from here.
+ */
+export const BLOCK_LIMITS = Object.freeze({
+  places: 50,
+  frames: 12,
+  grid: 48,
+  random: 12,
+  recent: 12,
+});
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 const headingOf = (s: Settings) => (text(s.heading) ? { heading: text(s.heading) } : {});
@@ -19,6 +33,38 @@ const HEADING: Setting = {
   label: "Heading",
   description: "Leave empty for the usual words.",
 };
+
+/** A record, chosen as a link is: its name typed, then picked from the list. */
+const record = (name: string, label: string, description: string): Setting => ({
+  name,
+  type: "url",
+  label,
+  description: `Type its name and choose it from the list. ${description}`,
+});
+
+const howMany = (value: number, max: number): Setting => ({
+  name: "count",
+  type: "number",
+  label: "How many to show",
+  default: value,
+  min: 1,
+  max,
+  step: 1,
+});
+
+const ALT: Setting = {
+  name: "alt",
+  type: "text",
+  label: "Picture description",
+  description: "For people who can't see the picture. Leave empty for the record's title.",
+};
+
+const TITLE_OR_HEADING: Setting = {
+  ...HEADING,
+  description: "Leave empty for the record's title.",
+};
+
+const HEADING_OR_NONE: Setting = { name: "heading", type: "text", label: "Heading" };
 
 const content = (label: string, ...controls: Setting[]): SettingBlock => ({
   id: "section_content",
@@ -39,6 +85,12 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
   }),
   "browse-by-decade": content("Browse by decade", HEADING),
   "collections-list": content("Collections", HEADING),
+  "people-list": content("People", HEADING, {
+    name: "group",
+    type: "text",
+    label: "Which group",
+    description: "A group's name, such as Archivists. Leave empty for everyone, by group.",
+  }),
   "site-form": content(
     "Form",
     {
@@ -68,6 +120,104 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     default: "main",
     options: { main: "Main menu", footer: "Footer menu" },
   }),
+  "places-map": content("Map of places", HEADING_OR_NONE, {
+    name: "places",
+    type: "repeater",
+    label: "Places",
+    description: `Up to ${String(BLOCK_LIMITS.places)}. A place shows once its record is public and has a position.`,
+    fields: [record("place", "Place", "")],
+  }),
+  "records-map": content("Map of records", HEADING, {
+    name: "linked_places",
+    type: "switch",
+    label: "Include linked places",
+    description: "Also shows records with no position of their own, at a place they link to.",
+  }),
+  "collection-items": content(
+    "Items in a collection",
+    record("collection", "Collection", "Its public items show, with a link to the rest."),
+    howMany(12, BLOCK_LIMITS.grid),
+  ),
+  "collection-outline": content(
+    "Outline of a collection",
+    record("collection", "Collection", "Its public series, folders and items show as an outline."),
+  ),
+  filmstrip: content("Film strip", HEADING_OR_NONE, {
+    name: "frames",
+    type: "repeater",
+    label: "Records",
+    description: `Up to ${String(BLOCK_LIMITS.frames)}. A record shows once it's public and has a picture.`,
+    fields: [record("record", "Record", "")],
+  }),
+  "random-items": content("Random items", HEADING, howMany(6, BLOCK_LIMITS.random), {
+    name: "kind",
+    type: "select",
+    label: "Only",
+    default: "",
+    options: {
+      "": "Any kind of record",
+      object: "Items",
+      archival_unit: "Archives",
+      agent: "People and organizations",
+      place: "Places",
+      event: "Events",
+    },
+  }),
+  "featured-record": content(
+    "Featured record",
+    record("record", "Record", "It shows once it's public."),
+    ALT,
+    { name: "caption", type: "text", label: "Caption" },
+  ),
+  postcard: content("Postcard", record("record", "Record", "It shows once it's public."), ALT, {
+    name: "message",
+    type: "textarea",
+    label: "Message",
+    rows: 4,
+  }),
+  "browse-facets": content("Browse the collection", HEADING),
+  "arrivals-board": content("Arrivals board", HEADING, howMany(6, BLOCK_LIMITS.recent)),
+  recording: content(
+    "Recording",
+    record(
+      "record",
+      "Recording's record",
+      "Its public sound and film files play here, with their captions and transcript.",
+    ),
+    TITLE_OR_HEADING,
+  ),
+  video: content(
+    "Video",
+    {
+      name: "address",
+      type: "text",
+      label: "The video's address",
+      description:
+        "On YouTube or Vimeo, copied from the browser or its Share button. It loads only when a visitor opens it.",
+    },
+    {
+      name: "title",
+      type: "text",
+      label: "Title",
+      description: "What it is called. Nothing shows until it has one.",
+    },
+    {
+      name: "transcript",
+      type: "url",
+      label: "Transcript",
+      description: "A page or address with its words, for people who can't hear it.",
+    },
+  ),
+  "file-download": content(
+    "File download",
+    record("record", "Record", "Its public files show with their kind and size."),
+    TITLE_OR_HEADING,
+  ),
+  "visiting-details": content(
+    "Visiting details",
+    record("institution", "Institution", "Its public address, hours and contacts show."),
+    HEADING,
+  ),
   "oculus-block": content("Oculus block", { name: "block", type: "block" }),
   "own-style": {
     id: "section_style",
@@ -140,8 +290,31 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
   own("recently-added", "Recently Added", "clock", ["new", "latest", "records", "items"]),
   own("browse-by-decade", "Browse by Decade", "calendar", ["years", "dates", "timeline"]),
   own("collections-list", "Collections List", "grid", ["collections", "fonds", "browse"]),
-  own("site-form", "Form", "form", ["contact", "research request", "donation offer"]),
+  own("people-list", "People", "users", ["archivists", "volunteers", "staff", "board", "team"]),
+  own("site-form", "Form", "mail", ["contact", "research request", "donation offer"]),
   own("site-search", "Site Search", "search", ["find", "advanced search", "box"]),
+  own("places-map", "Map of Places", "map-pin", ["map", "location", "openstreetmap"]),
+  own("records-map", "Map of Records", "globe", ["location", "pins", "openstreetmap"]),
+  own("collection-items", "Collection Items", "folder-image", [
+    "folder",
+    "album",
+    "grid",
+    "gallery",
+  ]),
+  own("collection-outline", "Collection Outline", "list", ["finding aid", "tree", "folder"]),
+  own("filmstrip", "Film Strip", "carousel", ["pictures", "records", "row"]),
+  own("random-items", "Random Items", "gift", ["from the collection", "surprise"]),
+  own("featured-record", "Featured Record", "star", ["item of the month", "highlight"]),
+  own("postcard", "Postcard", "image", ["message", "picture", "record"]),
+  own("browse-facets", "Browse the Collection", "filter", ["types", "subjects", "facets"]),
+  own("arrivals-board", "Arrivals Board", "table", ["departures", "newest", "latest"]),
+  own("recording", "Recording", "audio", [
+    ...["audio", "video", "oral history", "interview", "transcript", "captions"],
+    ...["podcast", "playlist", "player", "film"],
+  ]),
+  own("video", "Video", "video", ["youtube", "vimeo", "film", "movie", "embed"]),
+  own("file-download", "File Download", "download", ["pdf", "document", "files", "folder"]),
+  own("visiting-details", "Visiting Details", "clock", ["hours", "address", "contact"]),
   own("site-logo", "Logo and Site Name", "home", ["brand", "header"], false),
   own("nav-menu", "Menu", "menu", ["navigation", "links", "header"], false),
   own("oculus-block", "Oculus Block", "box", [], false),
@@ -158,6 +331,51 @@ export function settingBlock(name: string): SettingBlock | undefined {
 /** The widgets that go only in a header or footer. */
 export const HEADER_WIDGETS: ReadonlySet<string> = new Set(["site-logo", "nav-menu"]);
 
+/** The record a setting's link names, if it names one. */
+const recordOf = (value: unknown): string | undefined => {
+  const link = (value as LinkValue | undefined)?.link;
+  return link?.type === "record" ? link.recordId : undefined;
+};
+
+/** A video's provider and ID from any of the addresses they give out; undefined for anything else. */
+export function videoOf(
+  address: string,
+): { readonly provider: "youtube" | "vimeo"; readonly videoId: string } | undefined {
+  let url: URL;
+  try {
+    url = new URL(/^https?:/i.test(address) ? address : `https://${address}`);
+  } catch {
+    return undefined;
+  }
+  const host = url.hostname.replace(/^(www|m)\./, "");
+  const parts = url.pathname.split("/").filter((p) => p !== "");
+  if (host === "youtu.be" || host === "youtube.com" || host === "youtube-nocookie.com") {
+    const id =
+      host === "youtu.be"
+        ? parts[0]
+        : parts[0] === "watch"
+          ? url.searchParams.get("v")
+          : ["embed", "shorts", "live"].includes(parts[0] ?? "")
+            ? parts[1]
+            : undefined;
+    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? { provider: "youtube", videoId: id } : undefined;
+  }
+  if (host !== "vimeo.com" && host !== "player.vimeo.com") return undefined;
+  const id = parts.find((p) => /^\d{1,12}$/.test(p));
+  return id === undefined ? undefined : { provider: "vimeo", videoId: id };
+}
+
+/** Each record a list names, once. */
+function recordsOf(value: unknown, field: string, max: number): { readonly recordId: string }[] {
+  const ids = (Array.isArray(value) ? (value as readonly Settings[]) : []).flatMap(
+    (entry) => recordOf(entry[field]) ?? [],
+  );
+  return [...new Set(ids)].slice(0, max).map((recordId) => ({ recordId }));
+}
+
+const countOf = (s: Settings, otherwise: number): number =>
+  typeof s.count === "number" ? Math.round(s.count) : otherwise;
+
 /** One of Oculus's own widgets as the block it stands for (its settings already checked). */
 export function ownBlock(widgetType: string, s: Settings): SitePageBlock | undefined {
   switch (widgetType) {
@@ -165,12 +383,101 @@ export function ownBlock(widgetType: string, s: Settings): SitePageBlock | undef
       return {
         type: "recent",
         ...headingOf(s),
-        count: typeof s.count === "number" ? Math.round(s.count) : 6,
+        count: countOf(s, 6),
       };
+    case "arrivals-board":
+      return { type: "departures", ...headingOf(s), count: countOf(s, 6) };
+    case "random-items":
+      return {
+        type: "random",
+        ...headingOf(s),
+        count: countOf(s, 6),
+        ...(text(s.kind) ? { kind: text(s.kind) as RandomKind } : {}),
+      };
+    case "browse-facets":
+      return { type: "facets", ...headingOf(s) };
+    case "records-map":
+      return {
+        type: "recordmap",
+        ...headingOf(s),
+        ...(s.linked_places === "yes" ? { linkedPlaces: true } : {}),
+      };
+    case "places-map": {
+      const places = recordsOf(s.places, "place", BLOCK_LIMITS.places);
+      return places.length === 0 ? undefined : { type: "map", ...headingOf(s), places };
+    }
+    case "filmstrip": {
+      const frames = recordsOf(s.frames, "record", BLOCK_LIMITS.frames);
+      return frames.length === 0 ? undefined : { type: "filmstrip", ...headingOf(s), frames };
+    }
+    case "collection-items": {
+      const recordId = recordOf(s.collection);
+      return recordId === undefined
+        ? undefined
+        : { type: "items", recordId, count: countOf(s, 12) };
+    }
+    case "collection-outline": {
+      const recordId = recordOf(s.collection);
+      return recordId === undefined ? undefined : { type: "tree", recordId };
+    }
+    case "video": {
+      const video = videoOf(text(s.address));
+      const title = text(s.title);
+      const transcript = (s.transcript as LinkValue | undefined)?.link;
+      return video === undefined || title === ""
+        ? undefined
+        : { type: "video", ...video, title, ...(transcript === undefined ? {} : { transcript }) };
+    }
+    case "recording":
+    case "file-download": {
+      const recordId = recordOf(s.record);
+      return recordId === undefined
+        ? undefined
+        : {
+            type: "recordfiles",
+            recordId,
+            show: widgetType === "recording" ? "play" : "download",
+            ...headingOf(s),
+          };
+    }
+    case "visiting-details": {
+      const recordId = recordOf(s.institution);
+      return recordId === undefined
+        ? undefined
+        : { type: "institution", recordId, ...headingOf(s) };
+    }
+    case "featured-record": {
+      const recordId = recordOf(s.record);
+      return recordId === undefined
+        ? undefined
+        : {
+            type: "featured",
+            recordId,
+            description: text(s.alt),
+            ...(text(s.caption) ? { caption: text(s.caption) } : {}),
+          };
+    }
+    case "postcard": {
+      const recordId = recordOf(s.record);
+      return recordId === undefined
+        ? undefined
+        : {
+            type: "postcard",
+            recordId,
+            description: text(s.alt),
+            ...(text(s.message) ? { message: text(s.message) } : {}),
+          };
+    }
     case "browse-by-decade":
       return { type: "decades", ...headingOf(s) };
     case "collections-list":
       return { type: "collections", ...headingOf(s) };
+    case "people-list":
+      return {
+        type: "personnel",
+        ...headingOf(s),
+        ...(text(s.group) ? { group: text(s.group) } : {}),
+      };
     case "site-form":
       return {
         type: "form",
@@ -195,6 +502,10 @@ export const HEADER_FOOTER_ELEMENTS: ReadonlySet<string> = new Set([
   "text-editor",
   "button-group",
   "icon-list",
+  "social-icons",
+  "copyright",
+  "site-title",
+  "back-to-top",
   "spacer",
   "divider",
   "oculus-block",

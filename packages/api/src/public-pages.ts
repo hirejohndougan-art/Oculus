@@ -46,7 +46,7 @@
  *   sends every file as an attachment); only raster images the file
  *   replies allow inline, under the same checks, and 404 otherwise.
  * - **The header and footer** (T-084f2, D-161), read with the look and
- *   checked by core again: the header's blocks under the site's name, the
+ *   trusted by its mark or checked by core again (S-551): the header's blocks under the site's name, the
  *   footer's above its menu, on every page; links as the menus' (a record
  *   not public on the site, or a page not live, left out). A stored header
  *   and footer core refuses are drawn as none.
@@ -72,7 +72,7 @@
  *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
  *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
-import type { UsageCounter } from "./usage-counter.js";
+import type { UsageCounter, UsageRequest } from "./usage-counter.js";
 import { PUBLIC_ICON_FILES, loadPublicIcons } from "./public-icons.js";
 import { createHash } from "node:crypto";
 import {
@@ -93,14 +93,10 @@ import {
   HOME_PAGE_ADDRESS,
   noticeRunning,
   legalPagesAmong,
+  READING_PAGE_ADDRESS,
   redirectFromPath,
   redirectTarget,
-  pageForm,
-  validateSiteHeaderFooter,
   validateSiteMenus,
-  validateGlobalBlock,
-  validateExhibit,
-  validateSitePage,
   DEFAULT_MAP_TILES,
   MAP_WIDTH,
   MAP_HEIGHT,
@@ -138,8 +134,6 @@ import {
   loadArtifactIconDrawings,
   type OrganizationId,
   ARTIFACT_ICONS,
-  layoutCss,
-  pageBlocks,
   type LayoutNode,
   type BlueprintPage,
   type PageLayout,
@@ -160,6 +154,11 @@ import {
   type WidgetNode,
   MAX_PAGE_PICTURES,
   type PublicCulturalLabel,
+  type Exhibit,
+  type GlobalBlock,
+  type SiteHeaderFooter,
+  type SitePageBlock,
+  type SitePartKind,
 } from "@oculus/core";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import {
@@ -189,6 +188,8 @@ import {
   readPublicHiddenAssets,
   listSitemapRecords,
   listSitemapDays,
+  countSitemapRecords,
+  type SitemapRange,
   MAX_HIDDEN_ASSET_IDS,
   readPublicRecordFiles,
   readPublicRecordsFiles,
@@ -217,6 +218,7 @@ import {
   visitorUnlocked,
   readPublicSiteMedia,
   readPublicSitePage,
+  sitePartPassed,
   type FacetCount,
   type PublicSearchFilters,
   type SearchFacets,
@@ -239,6 +241,7 @@ import {
   readPublicPhotosOfPerson,
   type PublicPhotoTag,
   type PublicTaggedPhoto,
+  type SecretKeyring,
 } from "@oculus/db";
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
@@ -281,6 +284,8 @@ import type { ItemMessageRequest } from "./item-message-page.js";
 import type { TranscribeRequest } from "./transcribe-page.js";
 import type { VisitorPage } from "./visitor-pages.js";
 import type { ShownBook } from "./public-books.js";
+import type { PersonPhoto, SitePeople, personnelBlockHtml } from "./public-personnel.js";
+import type { recordFilesHtml } from "./public-record-files.js";
 import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
@@ -288,10 +293,16 @@ import { SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { multipartBoundary } from "./body.js";
 import { Refusal } from "./errors.js";
-import { fileReply, sitemapXmlReply, SITEMAP_PROLOGUE } from "./file-replies.js";
+import {
+  fileReply,
+  sitemapXmlReply,
+  SITEMAP_INDEX_PROLOGUE,
+  SITEMAP_PROLOGUE,
+} from "./file-replies.js";
 import {
   artifactIconHtml,
   html,
+  isPageReply,
   pageBodyWith,
   pageReply,
   scriptAsset,
@@ -353,16 +364,19 @@ import { searchAndItemCss } from "./public-search-css.js";
 import {
   aboutPanel,
   detailsPanel,
-  itemAside,
+  citationSource,
+  citationsPanel,
   itemFacts,
   itemKind,
   itemNoun,
-  itemStory,
   itemTabLabels,
-  itemTabs,
+  itemTabbed,
+  rightsPanel,
+  subjectsPanel,
   IN_PERSON_STYLE,
   inPersonHtml,
   relationKey,
+  type ItemPanel,
   type ItemRelations,
 } from "./public-item-parts.js";
 import {
@@ -470,6 +484,8 @@ export interface Look {
   };
   /** The footer's links to the site's live legal pages (T-088d, D-170). */
   readonly legal?: readonly DrawnLink[];
+  /** A live page is at "How to read our records" (S-426): the footer and item pages link to it. */
+  readonly reading?: true;
   /** Visitors may sign in on the site (T-172c): its footer links to their page. */
   readonly visitorSignIn?: true;
   /**
@@ -643,38 +659,82 @@ function blocksHtml(blocks: readonly DrawnBlock[] | undefined): SafeHtml | strin
 export const MAX_BELOW_PICTURE_TRIES = 12;
 
 /**
- * The stored header and footer checked by core once per stored document
- * (S-398: the notice, the item tabs and the drawn header and footer each
- * checked it, three times a request).
+ * What may be drawn of a site's stored pages, header and footer (S-551,
+ * D-761): the parts that passed core's full check, kept by the stored object
+ * itself. `letIn` puts a part here, either because its mark says these very
+ * contents passed today's checks, or because the full check, loaded then and
+ * only then, accepted it. Everything below draws from `passedPart` alone, so
+ * a stored part nobody checked is never drawn: it reads as refused.
  */
-const checkedHeaderFooters = new WeakMap<object, ReturnType<typeof validateSiteHeaderFooter>>();
-function checkedHeaderFooter(
-  stored: PublicSiteLook,
-): ReturnType<typeof validateSiteHeaderFooter> | undefined {
-  const document: unknown = stored.headerFooter;
-  if (document === null || document === undefined) return undefined;
-  if (typeof document !== "object") return validateSiteHeaderFooter(document);
-  let checked = checkedHeaderFooters.get(document);
-  if (checked === undefined) {
-    checked = validateSiteHeaderFooter(document);
-    checkedHeaderFooters.set(document, checked);
+/** `value` is undefined for a part core refused. */
+const passedParts = new WeakMap<object, { readonly kind: SitePartKind; readonly value: unknown }>();
+
+/** Lets a stored part in if it is marked or passes the full check now. */
+async function letIn(
+  kind: SitePartKind,
+  stored: unknown,
+  passed: ReadonlySet<string> | undefined,
+): Promise<void> {
+  if (typeof stored !== "object" || stored === null || passedParts.has(stored)) return;
+  if (sitePartPassed(kind, stored, passed)) {
+    passedParts.set(stored, { kind, value: stored });
+    return;
   }
-  return checked;
+  const { checkSitePart } = await import("@oculus/core/site-checks");
+  const checked = checkSitePart(kind, stored);
+  // A refusal is kept too, so a look kept between visits isn't checked again.
+  passedParts.set(stored, { kind, value: checked.ok ? checked.value : undefined });
+}
+
+interface PassedPart {
+  readonly page: SitePage;
+  readonly global: GlobalBlock;
+  readonly exhibit: Exhibit;
+  readonly header_footer: SiteHeaderFooter;
+}
+
+/** A stored part as it may be drawn; undefined when it was refused, or never checked. */
+function passedPart<K extends SitePartKind>(kind: K, stored: unknown): PassedPart[K] | undefined {
+  if (typeof stored !== "object" || stored === null) return undefined;
+  const part = passedParts.get(stored);
+  return part?.kind === kind ? (part.value as PassedPart[K] | undefined) : undefined;
+}
+
+/** A site's look made ready to draw: its header and footer let in, and what draws them loaded. */
+export async function readyLook(stored: PublicSiteLook): Promise<void> {
+  await letIn("header_footer", stored.headerFooter, stored.passed);
+  const checked = checkedHeaderFooter(stored);
+  if (checked === undefined) return;
+  const parts = [checked.header, checked.footer];
+  if (parts.some((p) => p.blueprint !== undefined)) await loadBlueprintEngine();
+  if (parts.some((p) => p.layout !== undefined)) await loadLayoutEngine();
+}
+
+/** A site's page made ready to draw: it, its global blocks and exhibit let in, and what draws it loaded. */
+export async function readyPage(found: PublicSitePage): Promise<void> {
+  await letIn("page", found.page, found.passed);
+  for (const global of Object.values(found.globals)) await letIn("global", global, found.passed);
+  await letIn("exhibit", found.exhibit?.exhibit, found.passed);
+  const page = passedPart("page", found.page);
+  if (page?.blueprint !== undefined) await loadBlueprintEngine();
+  if (page?.layout !== undefined) await loadLayoutEngine();
+}
+
+/** The header and footer that may be drawn; none when there are none or core refuses them. */
+function checkedHeaderFooter(stored: PublicSiteLook): SiteHeaderFooter | undefined {
+  return passedPart("header_footer", stored.headerFooter);
 }
 
 /** The notice's text while it runs at `now`; none when core refuses the document. */
 function noticeOf(stored: PublicSiteLook, now: number): string | undefined {
   const checked = checkedHeaderFooter(stored);
-  if (checked === undefined) return undefined;
-  if (!checked.ok || !noticeRunning(checked.value.notice, now)) return undefined;
-  return checked.value.notice?.text;
+  if (checked === undefined || !noticeRunning(checked.notice, now)) return undefined;
+  return checked.notice?.text;
 }
 
 /** The item page's tab labels as the site renamed them (S-213); none when core refuses the document. */
 function itemTabsOf(stored: PublicSiteLook): ItemTabLabels | undefined {
-  const checked = checkedHeaderFooter(stored);
-  if (checked === undefined) return undefined;
-  return checked.ok ? checked.value.itemTabs : undefined;
+  return checkedHeaderFooter(stored)?.itemTabs;
 }
 
 /**
@@ -693,20 +753,15 @@ function legalOf(stored: PublicSiteLook): readonly DrawnLink[] {
 function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
   const checked = checkedHeaderFooter(stored);
   if (checked === undefined) return undefined;
-  if (!checked.ok) return undefined;
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
-  const header = checked.value.header.layout;
-  const footer = checked.value.footer.layout;
-  const { blueprint: headerElements } = checked.value.header;
-  const { blueprint: footerElements } = checked.value.footer;
+  const header = checked.header.layout;
+  const footer = checked.footer.layout;
+  const { blueprint: headerElements } = checked.header;
+  const { blueprint: footerElements } = checked.footer;
   return Object.freeze({
-    header: Object.freeze(
-      checked.value.header.blocks.map((b) => drawnBlock(b, records, addresses)),
-    ),
-    footer: Object.freeze(
-      checked.value.footer.blocks.map((b) => drawnBlock(b, records, addresses)),
-    ),
+    header: Object.freeze(checked.header.blocks.map((b) => drawnBlock(b, records, addresses))),
+    footer: Object.freeze(checked.footer.blocks.map((b) => drawnBlock(b, records, addresses))),
     ...(header === undefined &&
     footer === undefined &&
     headerElements === undefined &&
@@ -950,6 +1005,8 @@ export function sitemapXml(
   origin: string,
   pages: readonly { readonly address: string; readonly day?: string | undefined }[],
   records: readonly { readonly id: string; readonly day?: string | null | undefined }[],
+  /** A later part of a big site's (S-440c): its records only, the home page is in the first. */
+  recordsOnly = false,
 ): string {
   const seen = new Set<string>();
   const pageUrls = pages
@@ -957,7 +1014,7 @@ export function sitemapXml(
     .sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0))
     .map((p) => ({ loc: `${origin}${p.address}`, day: p.day }));
   const urls = [
-    { loc: `${origin}/`, day: undefined as string | null | undefined },
+    ...(recordsOnly ? [] : [{ loc: `${origin}/`, day: undefined as string | null | undefined }]),
     ...pageUrls,
     ...records
       .filter((r) => isRecordId(r.id))
@@ -969,6 +1026,49 @@ export function sitemapXml(
       : `<url><loc>${xmlText(loc)}</loc></url>`,
   );
   return `${SITEMAP_PROLOGUE}\n${body.join("\n")}${body.length === 0 ? "" : "\n"}</urlset>\n`;
+}
+
+const sumOf = (counts: ReadonlyMap<string, number>): number =>
+  [...counts.values()].reduce((sum, n) => sum + n, 0);
+
+/** What one part of a big site's sitemap aims to hold: small enough for the web server to keep (4 MB). */
+export const SITEMAP_PART_URLS = 20_000;
+
+/**
+ * The parts a big site's records are listed in (S-440c), from how many
+ * start with each three characters: neighbouring groups gathered until a
+ * part would pass `most`. Together they are every ID there can be, so a
+ * record published since is in one of them, and in one only.
+ */
+export function sitemapParts(
+  counts: ReadonlyMap<string, number>,
+  most: number,
+): readonly SitemapRange[] {
+  const parts: { from: string; to: string }[] = [];
+  let held = 0;
+  for (let n = 0; n < 4096; n++) {
+    const start = n.toString(16).padStart(3, "0");
+    const more = counts.get(start) ?? 0;
+    const last = parts.at(-1);
+    if (last === undefined || (held > 0 && more > 0 && held + more > most)) {
+      parts.push({ from: start, to: start });
+      held = more;
+    } else {
+      last.to = start;
+      held += more;
+    }
+  }
+  return parts;
+}
+
+/** The index naming a big site's parts (S-440c): `/sitemap.xml?part=1` its pages, the rest its records. */
+export function sitemapIndexXml(origin: string, parts: number): string {
+  const body = Array.from(
+    { length: parts },
+    (_, n) =>
+      `<sitemap><loc>${xmlText(`${origin}/sitemap.xml?part=${String(n + 1)}`)}</loc></sitemap>\n`,
+  ).join("");
+  return `${SITEMAP_INDEX_PROLOGUE}\n${body}</sitemapindex>\n`;
 }
 
 /** The longest description a page gives (D-169's limit for the site's own). */
@@ -1013,6 +1113,9 @@ export function lookOf(
     ...(notice === undefined ? {} : { notice }),
     ...(itemTabs === undefined ? {} : { itemTabs }),
     ...(legal.length === 0 ? {} : { legal }),
+    ...(Object.values(stored.pageAddresses ?? {}).includes(READING_PAGE_ADDRESS)
+      ? { reading: true as const }
+      : {}),
     ...(stored.visitorSignIn === true ? { visitorSignIn: true as const } : {}),
     search: searchOf(stored),
     // On unless the site turned it off (T-108, D-218).
@@ -1167,8 +1270,9 @@ export function siteCss(look: Look): string {
     `.page-feature figcaption span{display:block;color:${color(c.muted)};font-size:0.9rem}`,
     `.page-items,.page-tree,.page-facets{margin:${unit(1.25)} 0}`,
     // The theme blocks (T-086a).
-    `.page-decades,.page-filmstrip,.page-departures,.page-postcard,.page-map,.page-collections,.page-institution{margin:${unit(1.25)} 0}`,
+    `.page-decades,.page-filmstrip,.page-departures,.page-postcard,.page-map,.page-collections,.page-institution,.page-people{margin:${unit(1.25)} 0}`,
     // A holding institution's details (S-492): label above value, in a column.
+    `.people-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.people-cards a,.people-cards span{display:block}.people-cards img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-bottom:${unit(0.5)}}.person-page>img{display:block;width:100%;max-width:20rem;height:auto}`,
     `.institution-details{margin:0;display:grid;gap:${unit(0.75)}}.institution-details dt{font-weight:600}.institution-details dd{margin:0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
     `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}`,
@@ -1184,6 +1288,7 @@ export function siteCss(look: Look): string {
     ...SPACER_SIZES.map((n) => `.spacer-${n}{height:${unit(SPACER_REM[n] ?? 1)}}`),
     `.page-divider{border:0;border-top:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};margin:${unit(1.5)} 0}`,
     `.page-gallery{margin:${unit(1.25)} 0}.gallery{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:${unit(1)}}.gallery figure{margin:0}.gallery img{display:block;width:100%;height:auto}.gallery figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    `.item-recording{margin:${unit(1)} 0}.item-recording :is(audio,video){display:block;width:100%;max-width:48rem}.item-recording video{max-height:80vh;background:#000000}.item-transcript{max-width:48rem}.item-transcript summary{cursor:pointer;font-weight:700;padding:${unit(0.5)} 0}`,
     `.page-video{margin:${unit(1.25)} 0}.page-video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;margin-top:${unit(0.5)}}`,
     `.page-video summary,.page-accordion summary,.page-tabs summary{cursor:pointer;font-weight:700;padding:${unit(0.5)} 0}`,
     `.page-accordion details,.page-tabs details{border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)}}`,
@@ -1249,6 +1354,10 @@ export function siteCss(look: Look): string {
     ".zoom-layer{position:absolute;inset:0}",
     ".zoom-tools{position:absolute;right:8px;bottom:8px;z-index:3;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}",
     "@media (prefers-reduced-motion:no-preference){.zoom-tile{transition:opacity .15s}}",
+    // The larger picture over the dimmed page (S-625): /site/zoom.js's dialog.
+    `.zoom-overlay{box-sizing:border-box;width:min(96vw,110rem);height:94vh;height:94dvh;max-width:none;max-height:none;padding:0;overflow:hidden;color:${color(c.text)};background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}.zoom-overlay[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}.zoom-overlay::backdrop{background:rgba(0,0,0,.75)}html:has(.zoom-overlay[open]){overflow:hidden}`,
+    `.overlay-bar{display:flex;align-items:center;justify-content:space-between;gap:${unit(0.5)};padding:4px 6px;border-bottom:1px solid ${color(c.border)}}.overlay-close{margin-left:auto}.overlay-bar .pic-steps[hidden]{display:none}.overlay-count{min-width:44px;text-align:center;font-size:0.9rem}`,
+    ".overlay-stage{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;min-height:0;overflow:hidden}.overlay-stage>.zoom-view{display:block;height:100%;border:0;border-radius:0}.overlay-stage>.zoom-view:focus-visible{outline-offset:-3px}.overlay-stage>.overlay-plain{width:100%;height:100%;object-fit:contain}",
     // Several pictures in one viewer (John, 2026-12-07): small pictures in one scrolling row.
     `.gallery-pager{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:${unit(0.5)}}.gallery-pager[hidden]{display:none}`,
     `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:nowrap;gap:${unit(0.5)};overflow-x:auto;justify-content:flex-start;min-width:0}.gallery-thumbs li{flex:none}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:3rem;max-width:6rem;object-fit:cover}`,
@@ -1293,6 +1402,7 @@ export function siteCss(look: Look): string {
     `@media (min-width:48rem){.site-nav .sub-menu{position:absolute;top:100%;left:0;z-index:20;min-width:14rem;padding:${unit(0.75)};background:${color(c.headerBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}.site-footer .site-nav .sub-menu{position:static;background:none;border:0}}`,
     "@media (hover:hover) and (min-width:48rem){.site-header .site-nav .has-sub:hover details::details-content{content-visibility:visible;display:block}}",
     `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
+    `.site-footer .reading-link{font-size:0.85rem}.item-reading-link{margin:${unit(1.5)} 0}`,
     // "Powered by Oculus" (T-108): the footer's own colours, like the legal links.
     `.site-footer .powered-by{margin:${unit(0.5)} 0 0;font-size:0.85rem}`,
     `.page-links{padding-left:1.25rem}`,
@@ -1398,7 +1508,7 @@ export function siteCss(look: Look): string {
     `.site-header-built{display:block}.site-header-built .builder-page{width:100%}.site-footer-built .builder-page{width:100%}`,
     `.site-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center}.site-search input{font:inherit;padding:${unit(0.4)};border:1px solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)}}.site-search button{font:inherit;padding:${unit(0.4)} ${unit(0.9)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)}}`,
     ...[look.headerFooter?.built?.header, look.headerFooter?.built?.footer].flatMap((built) =>
-      built === undefined ? [] : [layoutCss(built, styleThemeOf(look))],
+      built === undefined ? [] : [layoutEngine().layoutCss(built, styleThemeOf(look))],
     ),
   ].join("\n");
 }
@@ -1733,7 +1843,7 @@ export function layout(
                       ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
                     </div>`
             }
-            ${nav("Legal", look.legal)}
+            ${nav("Legal", look.legal)} ${readingLinkHtml(look, "reading-link")}
             ${
               look.visitorSignIn === true
                 ? nav(pt(look.language, "public.account.title"), [
@@ -1799,8 +1909,18 @@ export interface PageCollections {
   readonly random?: ReadonlyMap<number, readonly HomeCard[]>;
   /** Each holding institution block's record (S-492), by record ID: read only when the page has one. */
   readonly institutions?: ReadonlyMap<string, PageInstitution>;
+  /** Each record whose files a page shows (T-200d3), by record ID, and what draws them. */
+  readonly recordFiles?: {
+    readonly records: ReadonlyMap<string, PageRecordFiles>;
+    readonly draw: typeof recordFilesHtml;
+  };
   /** The records maps (S-494): one view for each setting of "Use linked places" the page's blocks use. */
   readonly recordMaps?: PageRecordMaps;
+  /** The site's listed people (T-201), with the module that draws them: read only when a block shows them. */
+  readonly people?: {
+    readonly data: SitePeople;
+    readonly draw: typeof personnelBlockHtml;
+  };
 }
 
 /** A page's records maps, read and laid out (S-494, D-639); drawn by the module that read them. */
@@ -1810,12 +1930,29 @@ export interface PageRecordMaps {
   readonly draw: typeof recordMapHtml;
 }
 
+/** A public record's files on a page (T-200d3): all of them, and its recordings when they play there. */
+export interface PageRecordFiles {
+  readonly id: string;
+  readonly title: string;
+  readonly files: readonly {
+    readonly id: string;
+    /** On this host. */
+    readonly url: string;
+    readonly size: number;
+    readonly mediaType: string;
+  }[];
+  readonly recordings: readonly RecordingShown[];
+}
+
 /** A holding institution's title and visiting details from its public output (S-492). */
 export interface PageInstitution {
   readonly id: string;
   readonly title: string;
   readonly details: Readonly<Partial<Record<InstitutionKey, string>>>;
 }
+
+/** The most records whose files one page shows (T-200d3). */
+export const MAX_PAGE_RECORD_FILES = 12;
 
 /** The most holding institution blocks read for one page (S-492). */
 export const MAX_PAGE_INSTITUTIONS = 4;
@@ -2107,7 +2244,7 @@ export const MAX_PAGE_FEATURES = 12;
 export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): PageBlock[] {
   const blocksOf = globalBlocksOf(found);
   // A builder page's widgets count as its blocks (T-131d), in reading order.
-  return pageBlocks(page).flatMap((block) =>
+  return blocksOfPage(page).flatMap((block) =>
     block.type === "global" ? [...blocksOf(block.globalId)] : [block],
   );
 }
@@ -2321,7 +2458,7 @@ export function pageStyles(layout: PageLayout, look: Look): { css: string; versi
   }
   let styles = byLook.get(look);
   if (styles === undefined) {
-    const css = layoutCss(layout, styleThemeOf(look));
+    const css = layoutEngine().layoutCss(layout, styleThemeOf(look));
     styles = { css, version: assetVersion(css) };
     byLook.set(look, styles);
   }
@@ -2353,23 +2490,20 @@ export function builderLayoutHtml(
   return html`<div class="builder-page">${layout.sections.map(node)}</div>`;
 }
 
-/** A global block's blocks by ID, each checked once by core; none for one refused or missing. */
+/** A global block's blocks by ID; none for one refused or missing. */
 function globalBlocksOf(found: PublicSitePage): (id: string) => readonly PageBlock[] {
-  const checked = new Map<string, readonly PageBlock[] | undefined>();
+  const known = new Map<string, readonly PageBlock[]>();
   return (id) => {
-    if (!checked.has(id)) {
+    let blocks = known.get(id);
+    if (blocks === undefined) {
       const stored = Object.hasOwn(found.globals, id) ? found.globals[id] : undefined;
-      const global = stored === undefined ? undefined : validateGlobalBlock(stored);
-      checked.set(
-        id,
-        global?.ok === true && global.value.id === id
-          ? // A form is never drawn from a global block (S-399): its seal
-            // and its post belong to the page that holds it.
-            global.value.blocks.filter((b) => b.type !== "form")
-          : undefined,
-      );
+      const global = passedPart("global", stored);
+      // A form is never drawn from a global block (S-399): its seal
+      // and its post belong to the page that holds it.
+      blocks = global?.id === id ? global.blocks.filter((b) => b.type !== "form") : [];
+      known.set(id, blocks);
     }
-    return checked.get(id) ?? [];
+    return blocks;
   };
 }
 
@@ -2391,13 +2525,36 @@ function blueprintEngine(): typeof import("./public-blueprint.js") {
   return engine;
 }
 
-/** Whether a stored header or footer is one of Blueprint's editor. */
-function hasBlueprintPart(stored: PublicSiteLook): boolean {
-  const checked = checkedHeaderFooter(stored);
-  return (
-    checked?.ok === true &&
-    (checked.value.header.blueprint !== undefined || checked.value.footer.blueprint !== undefined)
-  );
+/** What lays out and styles pages of the first page builder (T-131), loaded the first time a site has one (S-551). */
+let layouts:
+  | (Pick<typeof import("@oculus/core/builder"), "layoutBlocks"> &
+      Pick<typeof import("@oculus/core/builder-styles"), "layoutCss">)
+  | undefined;
+export async function loadLayoutEngine(): Promise<void> {
+  if (layouts !== undefined) return;
+  const { layoutBlocks } = await import("@oculus/core/builder");
+  const { layoutCss } = await import("@oculus/core/builder-styles");
+  layouts = { layoutBlocks, layoutCss };
+}
+function layoutEngine(): NonNullable<typeof layouts> {
+  if (layouts === undefined) throw new Error("the page builder's layout engine isn't loaded");
+  return layouts;
+}
+
+/** A page's blocks, as core's `pageBlocks` lists them, with only what this page needs loaded. */
+function blocksOfPage(page: SitePage): readonly SitePageBlock[] {
+  if (page.blueprint !== undefined) {
+    return blueprintEngine()
+      .elementBlocks(page.blueprint.elements)
+      .map((b) => b.block);
+  }
+  return page.layout === undefined ? page.blocks : layoutEngine().layoutBlocks(page.layout);
+}
+
+/** The page's form block (at most one, T-088h1), if it has one. */
+function formOfPage(page: SitePage): Extract<PageBlock, { readonly type: "form" }> | undefined {
+  for (const block of blocksOfPage(page)) if (block.type === "form") return block;
+  return undefined;
 }
 
 export function sitePage(
@@ -2410,6 +2567,8 @@ export function sitePage(
   form?: FormState,
   status: 200 | 422 | 429 = 200,
   closed: ReadonlySet<string> = new Set(),
+  /** The site's address, such as https://archive.example.org, for links that share the page. */
+  origin?: string,
 ): PageReply {
   const records = new Set(found.publicRecords);
   const draw = (block: PageBlock, index: number) => {
@@ -2468,7 +2627,7 @@ export function sitePage(
               : html`<a href="${href}"
                   ><img
                     src="/site/images/${image.recordId}/${image.fileId}"
-                    alt="${block.description}"
+                    alt="${block.description || entry.title}"
                 /></a>`
           }
           <figcaption>
@@ -2581,7 +2740,7 @@ export function sitePage(
               : html`<a href="${href}"
                   ><img
                     src="/site/images/${image.recordId}/${image.fileId}"
-                    alt="${block.description}"
+                    alt="${block.description || entry.title}"
                 /></a>`
           }
           <figcaption>
@@ -2603,6 +2762,19 @@ export function sitePage(
               address: maps.address,
               ...(look.language === undefined ? {} : { language: look.language }),
             });
+      }
+      case "personnel":
+        return collections.people === undefined
+          ? ""
+          : collections.people.draw(block, collections.people.data);
+      case "recordfiles": {
+        // Shown only while the record is public on the site (D-080).
+        const files = records.has(block.recordId)
+          ? collections.recordFiles?.records.get(block.recordId)
+          : undefined;
+        return files === undefined
+          ? ""
+          : (collections.recordFiles?.draw(block, files, index, look.language) ?? "");
       }
       case "institution":
         // Shown only while the record is public on the site (D-080).
@@ -2662,6 +2834,11 @@ export function sitePage(
           const blocks = own.get(element.id);
           return blocks === undefined ? undefined : html`${blocks.map((one) => one())}`;
         },
+        ...(origin === undefined
+          ? {}
+          : { page: { url: `${origin}${page.address}`, title: page.title } }),
+        here: { title: page.title, address: page.address },
+        ...(found.pages === undefined ? {} : { pages: found.pages }),
       })}
     </div>`;
   };
@@ -2735,7 +2912,13 @@ export function sitePage(
       ...(isBuilderPage(page) ? { editInBuilder: true } : {}),
       ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
       // A video (T-131n) plays in a frame from YouTube's or Vimeo's privacy-enhanced address.
-      ...(blocks.some((b) => b.toString().includes('class="page-video"')) ? { videos: true } : {}),
+      ...([...blocks, popup].some((b) => b.toString().includes('class="page-video"'))
+        ? { videos: true }
+        : {}),
+      // A recording (T-200d3) plays this host's own file, as on its item's page.
+      ...([...blocks, popup].some((b) => b.toString().includes('class="item-recording"'))
+        ? { recordings: true }
+        : {}),
       // A search box's advanced panel (S-196) loads /site/search.js.
       ...(blocks.some((b) => b.toString().includes('class="advanced-search"'))
         ? { script: true }
@@ -2778,9 +2961,8 @@ function exhibitHtml(
 ): { top: SafeHtml | string; bottom: SafeHtml | string } {
   const none = { top: "", bottom: "" };
   if (found.exhibit === undefined) return none;
-  const checked = validateExhibit(found.exhibit.exhibit);
-  if (!checked.ok) return none;
-  const exhibit = checked.value;
+  const exhibit = passedPart("exhibit", found.exhibit.exhibit);
+  if (exhibit === undefined) return none;
   // Only addresses core would accept become links (never `javascript:` and the like).
   const parts = found.exhibit.parts.filter((p) => isPageAddress(p.address));
   const cover = parts.find((p) => p.id === exhibit.coverPageId);
@@ -2890,6 +3072,18 @@ export function newsAddressOf(url: string | undefined): NewsAddress | undefined 
   const item = parts[1] ?? "";
   if (parts[0] === "news") return isNewsSlug(item) ? { kind: "post", slug: item } : undefined;
   return isRecordId(item) ? { kind: "event", id: item } : undefined;
+}
+
+/** A news or events address back as its path, without its page (S-626). */
+export function newsPath(asked: NewsAddress): string {
+  switch (asked.kind) {
+    case "post":
+      return `/news/${asked.slug}`;
+    case "event":
+      return `/events/${asked.id}`;
+    default:
+      return `/${asked.kind}`;
+  }
 }
 
 /** A post's day, written out ("1 December 2026"). */
@@ -3379,7 +3573,7 @@ export const MAX_LOGO_STREAMS = 16;
 export const MAX_SITE_IMAGE_STREAMS = 32;
 
 /** "14 KB", "3.1 MB": a file's size for people. */
-function sizeText(bytes: number): string {
+export function sizeText(bytes: number): string {
   if (bytes < 1024) return `${String(bytes)} bytes`;
   const units = ["KB", "MB", "GB", "TB"];
   let value = bytes / 1024;
@@ -3392,7 +3586,7 @@ function sizeText(bytes: number): string {
 }
 
 /** What kind of file it is, in words, by its sniffed type. */
-function kindText(mediaType: string): string {
+export function kindText(mediaType: string): string {
   if (mediaType.startsWith("image/")) return `${mediaType.slice(6).toUpperCase()} image`;
   if (mediaType === "application/pdf") return "PDF";
   if (mediaType.startsWith("audio/")) return "Audio";
@@ -3715,6 +3909,8 @@ export interface RecordingTrackShown {
 /** One of the collection's own recordings on its public item page (T-141e1, D-523). */
 export interface RecordingShown {
   readonly fileId: string;
+  /** The record the file belongs to, when it isn't the page's own: one of its scans (T-200d3). */
+  readonly recordId?: string;
   /** The sniffed type, one of the service's `PLAY_TYPES`. */
   readonly mediaType: string;
   readonly tracks: readonly RecordingTrackShown[];
@@ -3736,46 +3932,56 @@ export function recordingsHtml(
 ): SafeHtml | "" {
   if (recordings.length === 0) return "";
   const lang = look.language;
-  const base = (fileId: string): string => `/records/${recordId}/files/${fileId}`;
   return html`<section class="item-recordings" aria-labelledby="item-recordings">
     <h2 id="item-recordings">${pt(lang, "public.item.recordings")}</h2>
-    ${recordings.map((r, n) => {
-      const firstCaptions = r.tracks.find((t) => t.kind === "captions")?.id;
-      const tracks = r.tracks.map(
-        (t) =>
-          html`<track
-            kind="${t.kind}"
-            src="${base(r.fileId)}/tracks/${t.id}"
-            label="${t.label}"
-            ${t.language === "" ? "" : html`srclang="${t.language}"`}
-            ${t.id === firstCaptions ? "default" : ""}
-          />`,
-      );
-      const name = pt(lang, "public.item.recording_n", { n: n + 1 });
-      const fallback = html`<a href="${base(r.fileId)}" download
-        >${pt(lang, "public.item.recording_download")}</a
-      >`;
-      const player = r.mediaType.startsWith("video/")
-        ? html`<video controls preload="none" src="${base(r.fileId)}/play" aria-label="${name}">
-            ${tracks}${fallback}
-          </video>`
-        : html`<audio controls preload="none" src="${base(r.fileId)}/play" aria-label="${name}">
-            ${tracks}${fallback}
-          </audio>`;
-      return html`<figure class="item-recording">
-        ${player}
-        <figcaption>${name}</figcaption>
-        ${
-          r.transcript.length === 0
-            ? ""
-            : html`<details class="item-transcript">
-                <summary>${pt(lang, "public.item.transcript")}</summary>
-                ${r.transcript.map((line) => html`<p>${line}</p>`)}
-              </details>`
-        }
-      </figure>`;
-    })}
+    ${recordingPlayers(lang, recordId, recordings, (n) => pt(lang, "public.item.recording_n", { n }))}
   </section>`;
+}
+
+/** Each recording's player and transcript, named by `nameOf` its number (from 1). */
+export function recordingPlayers(
+  lang: string | undefined,
+  recordId: string,
+  recordings: readonly RecordingShown[],
+  nameOf: (n: number) => string,
+): readonly SafeHtml[] {
+  return recordings.map((r, n) => {
+    const base = `/records/${r.recordId ?? recordId}/files/${r.fileId}`;
+    const firstCaptions = r.tracks.find((t) => t.kind === "captions")?.id;
+    const tracks = r.tracks.map(
+      (t) =>
+        html`<track
+          kind="${t.kind}"
+          src="${base}/tracks/${t.id}"
+          label="${t.label}"
+          ${t.language === "" ? "" : html`srclang="${t.language}"`}
+          ${t.id === firstCaptions ? "default" : ""}
+        />`,
+    );
+    const name = nameOf(n + 1);
+    const fallback = html`<a href="${base}" download
+      >${pt(lang, "public.item.recording_download")}</a
+    >`;
+    const player = r.mediaType.startsWith("video/")
+      ? html`<video controls preload="none" src="${base}/play" aria-label="${name}">
+          ${tracks}${fallback}
+        </video>`
+      : html`<audio controls preload="none" src="${base}/play" aria-label="${name}">
+          ${tracks}${fallback}
+        </audio>`;
+    return html`<figure class="item-recording">
+      ${player}
+      <figcaption>${name}</figcaption>
+      ${
+        r.transcript.length === 0
+          ? ""
+          : html`<details class="item-transcript">
+              <summary>${pt(lang, "public.item.transcript")}</summary>
+              ${r.transcript.map((line) => html`<p>${line}</p>`)}
+            </details>`
+      }
+    </figure>`;
+  });
 }
 
 /**
@@ -3846,6 +4052,11 @@ export function communityRecordsHtml(
             <strong>${pt(lang, `public.voices.by.${v.voice}`, { who: v.credit })}</strong
             >${v.author === "" || v.author === v.credit ? "" : html`<br />${pt(lang, "public.voices.author", { who: v.author })}`}
           </p>
+          ${
+            v.membersOnly === true
+              ? html`<p class="muted">${pt(lang, "public.voices.members_only")}</p>`
+              : ""
+          }
           <div lang="${own}">
             ${v.description
               .split(/\n{2,}/)
@@ -4047,6 +4258,7 @@ export function itemPage(
     readonly save?: boolean;
     readonly newspaper?: SafeHtml;
   },
+  now = Date.now(),
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -4065,12 +4277,14 @@ export function itemPage(
     several && view.book !== undefined
       ? bookHtml(look.language, title, view)
       : several
-        ? html`${picturesOf(look.language, title, view)}
+        ? html`<div class="item-pictures">
+            ${picturesOf(look.language, title, view)}
             <p class="book-link">
               <a href="/records/${view.recordId}?book=1"
                 >${pt(look.language, "public.book.read")}</a
               >
-            </p>`
+            </p>
+          </div>`
         : picturesOf(look.language, title, view);
   const pictures =
     shownPicture === "" && view.inPerson === true
@@ -4109,14 +4323,13 @@ export function itemPage(
             return [[relationKey(r.term, r.index - before), r.label] as const];
           }),
         );
-  // Both tabs' panels are drawn; the one not asked for is hidden until the
-  // script switches to it (John, 2026-12-07).
+  // Every tab's panel is drawn; the ones not asked for are hidden until the
+  // script switches to them (John, 2026-12-07).
   const details = detailsPanel({
     dc,
     ...(relations === undefined ? {} : { relations }),
     recordId: view.recordId,
-    siteName: look.siteName,
-    ...(ownUrl === undefined ? {} : { url: ownUrl }),
+    contact,
     ...(view.partOf === undefined ? {} : { partOf: view.partOf }),
     files: view.files.map((f) => ({
       url: f.url,
@@ -4134,8 +4347,21 @@ export function itemPage(
     language: look.language,
   });
   const about = html`${aboutPanel(dc, noun, contact, look.language, relations)}${exhibitionHistoryHtml(look, exhibitions)}`;
-  const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
-  const tabLabels = itemTabLabels(noun, look.itemTabs);
+  // The day it is read, for the citations; the script sets the visitor's own.
+  const today = new Date(now).toISOString().slice(0, 10);
+  const subjects = subjectsPanel(dc, relations);
+  const rights = rightsPanel(dc, relations);
+  const panels: readonly ItemPanel[] = [
+    { tab: "about", body: about },
+    // An empty tab is left out, never shown blank (S-625).
+    ...(subjects === "" ? [] : [{ tab: "subjects" as const, body: subjects }]),
+    ...(rights === "" ? [] : [{ tab: "rights" as const, body: rights }]),
+    {
+      tab: "citations",
+      body: citationsPanel(citationSource(dc, look.siteName, ownUrl, today), look.language),
+    },
+    { tab: "details", body: details },
+  ];
   const hasScript = true;
   return pageReply(
     200,
@@ -4175,46 +4401,17 @@ export function itemPage(
             ${extras?.save === true ? saveLinkHtml(look.language, view.recordId) : ""}
           </div>
         </div>
-        ${
-          // The description under the picture and across the page (John,
-          // 2026-12-09, S-432), its "Label: value" lines as tiles.
-          story === "" ? "" : html`<div class="item-story">${story}</div>`
-        }
         ${culturalLabelsHtml(look, view.culturalLabels)}
         ${communityRecordsHtml(look, view.communityRecords)}
         ${recordingsHtml(look, view.recordId, recordings)}
-        <div class="item-lower">
-          <div class="item-tabbed" id="item-tab">
-            ${itemTabs(view.recordId, tab, noun, look.itemTabs)}
-            <section
-              class="tab-panel"
-              id="item-panel-about"
-              data-panel="about"
-              aria-labelledby="item-heading-about"
-              ${tab === "about" ? "" : "hidden"}
-            >
-              <h2 class="visually-hidden" id="item-heading-about">${tabLabels.about}</h2>
-              ${about}
-            </section>
-            <section
-              class="tab-panel"
-              id="item-panel-details"
-              data-panel="details"
-              aria-labelledby="item-heading-details"
-              ${tab === "details" ? "" : "hidden"}
-            >
-              <h2 class="visually-hidden" id="item-heading-details">${tabLabels.details}</h2>
-              ${details}
-            </section>
-          </div>
-          ${itemAside(dc, contact, look.language)}
-        </div>
+        ${itemTabbed(view.recordId, tab, panels, itemTabLabels(noun, look.itemTabs, look.language))}
         ${pageTextsHtml(view, look.language)} ${extras?.newspaper ?? ""}
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
         ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
         ${extras?.transcribe === true ? transcribeLinkHtml(look.language, view.recordId) : ""}
         ${extras?.messages === true ? messageLinkHtml(look.language, view.recordId) : ""}
+        ${readingLinkHtml(look, "item-reading-link")}
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
           (view.wordHits !== undefined && view.wordHits.hits.length > 0)
@@ -4243,6 +4440,15 @@ function saveLinkHtml(language: string | undefined, recordId: string): SafeHtml 
       >${pt(language, "public.lists.save_link")}</a
     >
   </p>`;
+}
+
+/** "How to read our records" (S-426), while the site has that page live. */
+function readingLinkHtml(look: Look, name: string): SafeHtml | "" {
+  return look.reading === true
+    ? html`<p class="${name}">
+        <a href="${READING_PAGE_ADDRESS}">${pt(look.language, "public.reading.link")}</a>
+      </p>`
+    : "";
 }
 
 /** "Help transcribe this item" (T-140c): one link to its pages, which work with scripts off. */
@@ -4593,6 +4799,14 @@ function picturesOf(
     "data-w-zoom-close": pt(language, "public.image.zoom_close"),
     "data-w-zoomed": pt(language, "public.image.zoomed", { percent: "{percent}" }),
     "data-w-help": pt(language, "public.image.zoom_help", { title: "{title}" }),
+    "data-w-larger": pt(language, "public.image.larger"),
+    "data-w-close-larger": pt(language, "public.image.close"),
+    ...(several
+      ? {
+          "data-w-previous": pt(language, "public.image.previous"),
+          "data-w-next": pt(language, "public.image.next"),
+        }
+      : {}),
     "data-w-status": pt(language, "public.image.status", { n: "{n}", total: "{total}" }),
   };
   const wordAttributes = html`${Object.entries(words).map(
@@ -5800,6 +6014,8 @@ export interface PublicPageOptions {
    * only.
    */
   readonly shownRecords?: (origin: string) => readonly string[] | null | undefined;
+  /** The most addresses one sitemap holds before it is cut into parts, and a part's (S-440c); smaller for tests. */
+  readonly sitemapLimits?: { readonly whole: number; readonly part: number };
   /**
    * Forms on the site's pages (T-088h2, D-173): the service's
    * `receivePublicSubmission`; without it forms are left out of pages.
@@ -5853,6 +6069,18 @@ export interface PublicPageOptions {
    */
   readonly deliverVisitorCode?: (message: VisitorCodeMailInput) => Promise<void>;
   /**
+   * Visitors' sign-in with Google or Microsoft (S-655): the keyring their
+   * details are sealed with, and a site's own address as visitors reach it,
+   * from its origin here (a path site's is under the admin's host). Left out, no
+   * site offers either.
+   */
+  readonly visitorProviders?: {
+    readonly keyring: SecretKeyring;
+    readonly addressOf: (origin: string) => string | undefined;
+    /** Reaches the providers (tests give a made-up one). */
+    readonly fetch?: typeof fetch;
+  };
+  /**
    * The online deed of gift form (T-067c1): the service's form operations,
    * run as `system:deed-form`. Left out, no form is served.
    */
@@ -5895,6 +6123,10 @@ const VISITOR_ROUTES: readonly (readonly ["GET" | "POST", string, VisitorPage])[
   ["GET", "/site/account/groups/:groupId", "group"],
   ["POST", "/site/account/groups/:groupId/add", "addMember"],
   ["POST", "/site/account/groups/:groupId/remove", "removeMember"],
+  // With a Google or Microsoft account (S-655, D-801); each comes back to an address of its own.
+  ["POST", "/site/account/provider/:provider", "providerStart"],
+  ["GET", "/site/account/provider/:provider/callback", "providerCallback"],
+  ["POST", "/site/account/provider/:provider/remove", "providerRemove"],
   // Their favourites and saved lists (visitor-list-pages.ts, T-172e, D-667).
   ["GET", "/site/account/lists", "lists"],
   ["POST", "/site/account/lists", "makeList"],
@@ -6086,6 +6318,8 @@ export function publicPages(options: PublicPageOptions): {
     readonly url?: string;
     /** The Cookie header (T-088g2: the popups a visitor has closed). */
     readonly cookie?: string;
+    /** For counting the page (S-626): a request without it isn't counted. */
+    readonly visit?: UsageRequest;
   }) => Promise<PageReply | undefined>;
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
@@ -6099,6 +6333,10 @@ export function publicPages(options: PublicPageOptions): {
     page: PageReply,
   ) => string;
 } {
+  const { whole: sitemapWhole, part: sitemapPart } = options.sitemapLimits ?? {
+    whole: MAX_SITEMAP_URLS,
+    part: SITEMAP_PART_URLS,
+  };
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
   const limiter =
     options.limiter ??
@@ -6197,7 +6435,7 @@ export function publicPages(options: PublicPageOptions): {
         .offered) {
         await loadPublicWords(language);
       }
-      if (hasBlueprintPart(look)) await loadBlueprintEngine();
+      await readyLook(look);
     }
     return look;
   };
@@ -6640,17 +6878,29 @@ export function publicPages(options: PublicPageOptions): {
   // exhibitions are. A failure shows the players without tracks, never an error.
   const recordingsOf = async (
     site: PublicSite,
-    view: PublicItemView,
+    view: Pick<PublicItemView, "recordId" | "files">,
     language: string,
   ): Promise<readonly RecordingShown[]> => {
     const played = view.files.filter((f) => PLAY_TYPES.has(f.mediaType));
     if (played.length === 0 || !isRecordId(view.recordId)) return [];
     const { MAX_PAGE_RECORDINGS, readFileTrack, readTracksOfFiles } =
       await import("@oculus/db/on-demand");
-    const shown = played.slice(0, MAX_PAGE_RECORDINGS);
-    const plain = shown.map((f) =>
-      Object.freeze({ fileId: f.id, mediaType: f.mediaType, tracks: [], transcript: [] }),
-    );
+    // A scan's recording is kept, and played, under the scan's own record
+    // (T-200d3), which is in the address the item route made for it.
+    const shown = played.slice(0, MAX_PAGE_RECORDINGS).map((f) => {
+      const owner = /\/records\/([^/]+)\/files\//.exec(f.url)?.[1];
+      return {
+        id: f.id,
+        mediaType: f.mediaType,
+        owner: isRecordId(owner) ? owner : (view.recordId as RecordId),
+      };
+    });
+    const placed = (f: (typeof shown)[number]) => ({
+      fileId: f.id,
+      mediaType: f.mediaType,
+      ...(f.owner === view.recordId ? {} : { recordId: f.owner }),
+    });
+    const plain = shown.map((f) => Object.freeze({ ...placed(f), tracks: [], transcript: [] }));
     const listDb = options.listDb;
     if (listDb === undefined) return plain;
     try {
@@ -6660,13 +6910,11 @@ export function publicPages(options: PublicPageOptions): {
           sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
         );
         const org = site.organizationId;
-        const recordId = view.recordId as RecordId;
-        const tracks = await readTracksOfFiles(
-          tx,
-          org,
-          recordId,
-          shown.map((f) => f.id),
-        );
+        const tracks = [];
+        for (const owner of new Set(shown.map((f) => f.owner))) {
+          const ids = shown.filter((f) => f.owner === owner).map((f) => f.id);
+          tracks.push(...(await readTracksOfFiles(tx, org, owner, ids)));
+        }
         const out: RecordingShown[] = [];
         for (const f of shown) {
           const own = tracks
@@ -6692,7 +6940,7 @@ export function publicPages(options: PublicPageOptions): {
           }
           let transcript: readonly string[] = [];
           if (captions !== undefined) {
-            const stored = await readFileTrack(tx, org, recordId, f.id, captions.id);
+            const stored = await readFileTrack(tx, org, f.owner, f.id, captions.id);
             const read = stored === undefined ? undefined : readWebVtt(stored.vtt);
             if (read?.ok === true) {
               // At most MAX_TRANSCRIPT_CHARACTERS on the page (review): the
@@ -6709,9 +6957,7 @@ export function publicPages(options: PublicPageOptions): {
               transcript = lines;
             }
           }
-          out.push(
-            Object.freeze({ fileId: f.id, mediaType: f.mediaType, tracks: own, transcript }),
-          );
+          out.push(Object.freeze({ ...placed(f), tracks: own, transcript }));
         }
         return out;
       });
@@ -6808,6 +7054,52 @@ export function publicPages(options: PublicPageOptions): {
    * blocks (the browse page's list, `listDb`). A block whose read fails or
    * is refused for load shows nothing; the rest of the page is still drawn.
    */
+  /**
+   * A record's files as its own page lists them (T-200d3): its own, or for an
+   * item with none, its published scans' (S-182), each scan read through the
+   * public reader first. Its recordings with their tracks when they are to
+   * play. Undefined when it isn't public or has none.
+   */
+  const recordFilesOf = async (
+    site: PublicSite,
+    id: string,
+    play: boolean,
+    language: string,
+  ): Promise<PageRecordFiles | undefined> => {
+    const stored = options.files;
+    if (stored === undefined || !isRecordId(id)) return undefined;
+    const entry = await entryOf(site, id);
+    if (entry === undefined) return undefined;
+    const files: { id: string; url: string; size: number; mediaType: string }[] = [];
+    const add = (owner: string, list: readonly PublicFile[]) => {
+      for (const f of list)
+        files.push({
+          id: f.id,
+          url: `/records/${owner}/files/${f.id}`,
+          size: f.size,
+          mediaType: f.mediaType,
+        });
+    };
+    add(id, await publicFilesOf(site, id, stored.scanLimitBytes, true));
+    if (files.length === 0 && options.listDb !== undefined) {
+      for (const scan of await listScanCandidates(
+        options.listDb,
+        site.organizationId,
+        site.siteId,
+        id,
+        MAX_PAGE_RECORD_FILES,
+      ))
+        add(scan, await publicFilesOf(site, scan, stored.scanLimitBytes));
+    }
+    if (files.length === 0) return undefined;
+    return {
+      id,
+      title: entry.title,
+      files,
+      recordings: play ? await recordingsOf(site, { recordId: id, files }, language) : [],
+    };
+  };
+
   const pageCollections = async (
     site: PublicSite,
     page: SitePage,
@@ -6872,13 +7164,29 @@ export function publicPages(options: PublicPageOptions): {
         ),
       ),
     ].slice(0, MAX_PAGE_INSTITUTIONS);
+    // Records whose files the page shows (T-200d3): recordings, or all to download.
+    const fileBlocks = blocks.flatMap((b) =>
+      b.type === "recordfiles" && records.has(b.recordId) ? [b] : [],
+    );
+    const fileRecordIds = [...new Set(fileBlocks.map((b) => b.recordId))].slice(
+      0,
+      MAX_PAGE_RECORD_FILES,
+    );
     // The records maps (S-494): one read for each "Use linked places" setting used.
     const recordMapKinds = [
       ...new Set(blocks.flatMap((b) => (b.type === "recordmap" ? [b.linkedPlaces === true] : []))),
     ];
+    // The site's people (T-201): a failure leaves them out, never the page.
+    const wantsPeople = blocks.some((b) => b.type === "personnel");
+    const people = wantsPeople ? await sitePeople(site) : undefined;
+    const withPeople =
+      people === undefined || people === "unavailable"
+        ? {}
+        : { people: { data: people.data, draw: people.module.personnelBlockHtml } };
     if (
       recordMapKinds.length === 0 &&
       institutionIds.length === 0 &&
+      fileRecordIds.length === 0 &&
       wanted.length === 0 &&
       recentCount === 0 &&
       !wantsFacets &&
@@ -6889,7 +7197,7 @@ export function publicPages(options: PublicPageOptions): {
       placeIds.length === 0 &&
       randomBlocks.length === 0
     ) {
-      return NO_COLLECTIONS;
+      return wantsPeople ? { ...NO_COLLECTIONS, ...withPeople } : NO_COLLECTIONS;
     }
     const featured = new Map<string, BrowseEntry>();
     const recent: HomeCard[] = [];
@@ -6899,6 +7207,7 @@ export function publicPages(options: PublicPageOptions): {
     const units = new Map<number, PageUnit>();
     const frames = new Map<string, PageFrame>();
     const institutions = new Map<string, PageInstitution>();
+    const recordFiles = new Map<string, PageRecordFiles>();
     let map: PageMap | undefined;
     // Each grid or tree takes its own read slot, as the unit's own page does.
     for (const { b, index } of unitBlocks) {
@@ -6962,7 +7271,7 @@ export function publicPages(options: PublicPageOptions): {
         }
       }
     }
-    if (!slots.take()) return { featured, recent, units, random };
+    if (!slots.take()) return { featured, recent, units, random, ...withPeople };
     try {
       // Each frame read as its own page reads it, with its first image the
       // public file rules serve; one without either is left out.
@@ -6993,6 +7302,11 @@ export function publicPages(options: PublicPageOptions): {
           title: title ?? "Untitled",
           details: result.value.institution,
         });
+      }
+      for (const id of fileRecordIds) {
+        const played = fileBlocks.some((b) => b.recordId === id && b.show === "play");
+        const shown = await recordFilesOf(site, id, played, look.language ?? "en");
+        if (shown !== undefined) recordFiles.set(id, shown);
       }
       const listDb = options.listDb;
       if (recentCount > 0 && listDb !== undefined) {
@@ -7056,6 +7370,15 @@ export function publicPages(options: PublicPageOptions): {
     } finally {
       slots.give();
     }
+    const drawnFiles =
+      recordFiles.size === 0
+        ? {}
+        : {
+            recordFiles: {
+              records: recordFiles,
+              draw: (await import("./public-record-files.js")).recordFilesHtml,
+            },
+          };
     const recordMaps =
       recordMapKinds.length === 0
         ? undefined
@@ -7071,6 +7394,8 @@ export function publicPages(options: PublicPageOptions): {
       ...(decades === undefined ? {} : { decades }),
       ...(collectionCards === undefined ? {} : { collectionCards }),
       ...(institutions.size === 0 ? {} : { institutions }),
+      ...drawnFiles,
+      ...withPeople,
       random,
     };
   };
@@ -7448,6 +7773,17 @@ export function publicPages(options: PublicPageOptions): {
      * card's entry, `entryOf`): its output isn't read again (S-398).
      */
     readAlready = false,
+  ): Promise<readonly PublicFile[]> =>
+    (await publicFilesOf(site, recordId, scanLimitBytes, readAlready)).filter((f) =>
+      MANIFEST_IMAGE_TYPES.has(f.mediaType),
+    );
+
+  /** Every file of the record the public may have on the site, by the same rules. */
+  const publicFilesOf = async (
+    site: PublicSite,
+    recordId: string,
+    scanLimitBytes: number | undefined,
+    readAlready = false,
   ): Promise<readonly PublicFile[]> => {
     if (!isRecordId(recordId)) return [];
     if (!readAlready) {
@@ -7467,9 +7803,7 @@ export function publicPages(options: PublicPageOptions): {
       recordId,
       timeLimit,
     );
-    return listed.filter(
-      (f) => MANIFEST_IMAGE_TYPES.has(f.mediaType) && publicFileServed(f, scanLimitBytes),
-    );
+    return listed.filter((f) => publicFileServed(f, scanLimitBytes));
   };
 
   /**
@@ -7751,6 +8085,80 @@ export function publicPages(options: PublicPageOptions): {
   };
 
   /**
+   * The site's listed people (T-201, D-730) as the public reader gives them,
+   * with the photos it may serve now; "unavailable" when busy or it fails.
+   */
+  const sitePeople = async (site: PublicSite) => {
+    if (!slots.take()) return "unavailable" as const;
+    try {
+      const [module, core, onDemand] = await Promise.all([
+        import("./public-personnel.js"),
+        import("@oculus/core/personnel"),
+        import("@oculus/db/on-demand"),
+      ]);
+      const stored = await options.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        return onDemand.readPublicPersonnel(tx, site.organizationId, site.siteId);
+      });
+      const { types, people } = core.publicPeopleOf(stored);
+      const photos = new Map<string, PersonPhoto>();
+      const wanted = people.flatMap((p) => (p.photoMediaId === undefined ? [] : [p.photoMediaId]));
+      if (options.files !== undefined) {
+        for (const id of [...new Set(wanted)].slice(0, module.MAX_PERSONNEL_PHOTOS)) {
+          const image = await readPublicSiteMedia(
+            options.db,
+            site.organizationId,
+            site.siteId,
+            id,
+            timeLimit,
+          );
+          if (image === undefined || !imageServed(image)) continue;
+          photos.set(id, {
+            src: `/site/media/${id}?v=${String(image.version)}`,
+            alt: image.description,
+            width: image.width,
+            height: image.height,
+          });
+        }
+      }
+      return { module, data: { types, people, photos } };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicPeople",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+      return "unavailable" as const;
+    } finally {
+      slots.give();
+    }
+  };
+
+  /** `/profiles` or one person's page there (T-201); undefined when there is none. */
+  const profilesPage = async (
+    site: PublicSite,
+    look: Look,
+    slug: string | undefined,
+  ): Promise<PageReply | undefined | "unavailable"> => {
+    const found = await sitePeople(site);
+    if (found === "unavailable") return found;
+    const person = slug === undefined ? undefined : found.data.people.find((p) => p.slug === slug);
+    const drawn =
+      slug === undefined
+        ? found.module.peoplePageHtml(found.data, look.language)
+        : person === undefined
+          ? undefined
+          : found.module.profilePageHtml(person, found.data, look.language);
+    return drawn === undefined ? undefined : pageReply(200, layout(look, drawn));
+  };
+
+  /**
    * A news or events page (T-088j2): published posts and events only, each
    * checked by core again (one core refuses is left out of a list, and its
    * own address is the page-not-found page). `undefined`: nothing there.
@@ -7855,10 +8263,7 @@ export function publicPages(options: PublicPageOptions): {
         address,
         timeLimit,
       );
-      const stored = found?.page;
-      if (typeof stored === "object" && stored !== null && Object.hasOwn(stored, "blueprint")) {
-        await loadBlueprintEngine();
-      }
+      if (found !== undefined) await readyPage(found);
       return found;
     } catch (error) {
       log({
@@ -8475,8 +8880,26 @@ export function publicPages(options: PublicPageOptions): {
       const accessDb = options.accessDb;
       if (accessDb === undefined || stored.visitorSignIn !== true) return notFoundPage(look);
       const token = request.cookies[OCULUS_COOKIES.visitorSession];
+      const providers = options.visitorProviders;
+      const address = providers?.addressOf(site.origin);
       return (await import("./visitor-pages.js")).visitorPage(
         {
+          ...(providers === undefined || address === undefined
+            ? {}
+            : {
+                providers: {
+                  keyring: providers.keyring,
+                  address,
+                  failed: (code: string) => {
+                    log({
+                      event: "provider_sign_in_failed",
+                      operation: "visitorProviderSignIn",
+                      code,
+                    });
+                  },
+                  ...(providers.fetch === undefined ? {} : { fetch: providers.fetch }),
+                },
+              }),
           site,
           look,
           db: accessDb,
@@ -8517,9 +8940,9 @@ export function publicPages(options: PublicPageOptions): {
     }
     const found = await readPage(site, address);
     if (found === "unavailable") throw new Refusal(503, "unavailable");
-    const checked = found === undefined ? undefined : validateSitePage(found.page);
-    const page = checked?.ok === true && checked.value.id === pageId ? checked.value : undefined;
-    const block = page === undefined ? undefined : pageForm(page);
+    const checked = passedPart("page", found?.page);
+    const page = checked?.id === pageId ? checked : undefined;
+    const block = page === undefined ? undefined : formOfPage(page);
     if (found === undefined || page === undefined || block === undefined) {
       return notFoundPage(look);
     }
@@ -8581,6 +9004,7 @@ export function publicPages(options: PublicPageOptions): {
         { token: seal.seal(site.siteId, page.id, now), fields, problems },
         drawn ? status : 429,
         closedPopups(request.cookies[OCULUS_COOKIES.popups]),
+        site.origin,
       );
     };
     // The honeypot: a person never fills it in.
@@ -8676,13 +9100,11 @@ export function publicPages(options: PublicPageOptions): {
     const lookPart = { colors: look.colors, fonts: look.fonts };
     if (input.part !== "page") {
       const empty = { blocks: [] };
-      const checked = validateSiteHeaderFooter({
-        header: empty,
-        footer: empty,
-        [input.part]: { blocks: [], blueprint },
-      });
-      if (!checked.ok) return "refused";
-      const drawn = checked.value[input.part].blueprint;
+      const draft = { header: empty, footer: empty, [input.part]: { blocks: [], blueprint } };
+      await letIn("header_footer", draft, undefined);
+      const checked = passedPart("header_footer", draft);
+      if (checked === undefined) return "refused";
+      const drawn = checked[input.part].blueprint;
       const own = Object.freeze({
         ...look,
         headerFooter: {
@@ -8704,41 +9126,55 @@ export function publicPages(options: PublicPageOptions): {
         origin,
       };
     }
-    const page = validateSitePage({
+    const draft = {
       id: PREVIEW_ID,
       // Never shown: only its widgets are taken from the page.
       title: "1",
       address: "/preview",
       blocks: [],
       blueprint,
-    });
-    if (!page.ok) return "refused";
+    };
+    await letIn("page", draft, undefined);
+    const page = passedPart("page", draft);
+    if (page === undefined) return "refused";
     const globals: Record<string, unknown> = {};
     for (const one of input.globals) {
-      const checked = validateGlobalBlock(one);
-      if (checked.ok) globals[checked.value.id] = checked.value;
+      await letIn("global", one, undefined);
+      const global = passedPart("global", one);
+      if (global !== undefined) globals[global.id] = one;
     }
     const publicRecords: string[] = [];
-    for (const id of [...recordsNamed([page.value, globals])].slice(0, MAX_PREVIEW_RECORDS)) {
+    for (const id of [...recordsNamed([page, globals])].slice(0, MAX_PREVIEW_RECORDS)) {
       if ((await entryOf(site, id)) !== undefined) publicRecords.push(id);
     }
     const found: PublicSitePage = {
-      page: page.value,
+      page: draft,
       globals,
       pageAddresses: stored.pageAddresses ?? {},
       publicRecords,
     };
-    const images = await pageImages(site, page.value, found);
-    const media = await pageMedia(site, page.value, found);
+    const images = await pageImages(site, page, found);
+    const media = await pageMedia(site, page, found);
     if (images === "unavailable" || media === "unavailable") return undefined;
-    const collections = await pageCollections(site, page.value, found, look);
-    const reply = sitePage(look, page.value, found, images, media, collections, { token: "" });
+    const collections = await pageCollections(site, page, found, look);
+    const reply = sitePage(
+      look,
+      page,
+      found,
+      images,
+      media,
+      collections,
+      { token: "" },
+      200,
+      new Set(),
+      site.origin,
+    );
     return { html: reply.body, css: siteCss(look), look: lookPart, baseSize, origin };
   };
 
   return {
     preview,
-    routes: [
+    routes: countedRoutes([
       {
         // The edit bar (T-087a, D-166): a pass from the admin becomes the
         // bar's cookie on this host, then on to the page asked for.
@@ -8797,9 +9233,16 @@ export function publicPages(options: PublicPageOptions): {
           // where there is no listing connection.
           let records: readonly string[];
           const listDb = options.listDb;
+          const own = 1 + new Set(Object.values(stored.pageAddresses ?? {})).size;
           if (listDb !== undefined) {
             if (!slots.take()) throw new Refusal(503, "busy");
             try {
+              // Too many for one file: the text format has no index, so the
+              // XML one takes over (S-440c).
+              const counts = await countSitemapRecords(listDb, site.organizationId, site.siteId, {
+                ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+              });
+              if (own + sumOf(counts) > sitemapWhole) return redirectReply("/sitemap.xml");
               records = await listSitemapRecords(listDb, site.organizationId, site.siteId, {
                 ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
               });
@@ -8815,6 +9258,7 @@ export function publicPages(options: PublicPageOptions): {
             }
           } else {
             records = options.shownRecords?.(site.origin) ?? [];
+            if (own + records.length > sitemapWhole) return redirectReply("/sitemap.xml");
           }
           // S-440b: the web server may keep it with the cards (taken away
           // with them by any change, and by the cron run within the hour),
@@ -8836,7 +9280,11 @@ export function publicPages(options: PublicPageOptions): {
         // The site's XML sitemap (S-440d, D-564): the same addresses, each
         // with the day its public page last changed, as the background pass
         // stored it (day only, in the organization's time zone). The same
-        // rules as /sitemap.txt; robots.txt names this one.
+        // rules as /sitemap.txt; robots.txt names this one. Past one file's
+        // 50,000 addresses it is the index of its parts instead (S-440c):
+        // `?part=1` the site's pages, the others its records by ID. An
+        // address with a part there isn't is not found, so only as many
+        // parts as there are can ever be asked for or kept.
         method: "GET",
         path: "/sitemap.xml",
         handler: async (request) => {
@@ -8844,18 +9292,51 @@ export function publicPages(options: PublicPageOptions): {
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           if (searchOf(stored).indexing === "ask_not") throw new Refusal(404, "not_found");
-          let records: readonly { readonly id: string; readonly day?: string | null }[];
+          const asked = request.query.part;
+          if (
+            asked !== undefined &&
+            !(typeof asked === "string" && /^[1-9][0-9]{0,3}$/.test(asked))
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          const part = asked === undefined ? undefined : Number(asked);
+          const own = 1 + new Set(Object.values(stored.pageAddresses ?? {})).size;
+          let records: readonly { readonly id: string; readonly day?: string | null }[] = [];
           let pageDays: Readonly<Record<string, string>> = {};
+          /** The part's records, or how many parts there are: only on a site too big for one file. */
+          let range: SitemapRange | undefined;
+          let index: number | undefined;
+          const place = (counts: ReadonlyMap<string, number>): void => {
+            if (own + sumOf(counts) <= sitemapWhole) {
+              if (part !== undefined) throw new Refusal(404, "not_found");
+              return;
+            }
+            const parts = sitemapParts(counts, sitemapPart);
+            if (part === undefined) index = parts.length + 1;
+            else if (part > 1) {
+              range = parts[part - 2];
+              if (range === undefined) throw new Refusal(404, "not_found");
+            }
+          };
           const listDb = options.listDb;
           if (listDb !== undefined) {
             if (!slots.take()) throw new Refusal(503, "busy");
             try {
-              const listed = await listSitemapDays(listDb, site.organizationId, site.siteId, {
-                ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
-              });
-              records = listed.records;
-              pageDays = listed.pageDays;
+              const timeLimit =
+                options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
+              place(await countSitemapRecords(listDb, site.organizationId, site.siteId, timeLimit));
+              if (index === undefined) {
+                const listed = await listSitemapDays(listDb, site.organizationId, site.siteId, {
+                  ...timeLimit,
+                  // The pages' own part lists no record: one is the least that can be asked for.
+                  ...(part === 1 ? { limit: 1 } : {}),
+                  ...(range === undefined ? {} : { range }),
+                });
+                records = part === 1 ? [] : listed.records;
+                pageDays = listed.pageDays;
+              }
             } catch (error) {
+              if (error instanceof Refusal) throw error;
               log({
                 event: "service_error",
                 operation: "sitemapRecords",
@@ -8866,7 +9347,19 @@ export function publicPages(options: PublicPageOptions): {
               slots.give();
             }
           } else {
-            records = (options.shownRecords?.(site.origin) ?? []).map((id) => ({ id }));
+            const shown = options.shownRecords?.(site.origin) ?? [];
+            const counts = new Map<string, number>();
+            for (const id of shown) {
+              counts.set(id.slice(0, 3), (counts.get(id.slice(0, 3)) ?? 0) + 1);
+            }
+            place(counts);
+            const { from, to } = range ?? { from: "000", to: "fff" };
+            records =
+              part === 1
+                ? []
+                : shown
+                    .filter((id) => id.slice(0, 3) >= from && id.slice(0, 3) <= to)
+                    .map((id) => ({ id }));
           }
           const cardCopy =
             options.cardCopies === true &&
@@ -8878,7 +9371,13 @@ export function publicPages(options: PublicPageOptions): {
             address,
             day: Object.hasOwn(pageDays, id) ? pageDays[id] : undefined,
           }));
-          return sitemapXmlReply(sitemapXml(site.origin, pages, records), { cardCopy });
+          const xml =
+            index !== undefined
+              ? sitemapIndexXml(site.origin, index)
+              : range !== undefined
+                ? sitemapXml(site.origin, [], records, true)
+                : sitemapXml(site.origin, pages, records);
+          return sitemapXmlReply(xml, { cardCopy });
         },
       },
       {
@@ -9032,30 +9531,24 @@ export function publicPages(options: PublicPageOptions): {
           }
           const found = await readPage(site, address);
           if (found === "unavailable") throw new Refusal(503, "unavailable");
-          const checked = found === undefined ? undefined : validateSitePage(found.page);
-          if (
-            found !== undefined &&
-            checked?.ok === true &&
-            checked.value.id === pageId &&
-            checked.value.blueprint !== undefined
-          ) {
+          const checked = passedPart("page", found?.page);
+          if (found !== undefined && checked?.id === pageId && checked.blueprint !== undefined) {
             // Its background pictures only as the page itself may show them now.
-            const images = await pageImages(site, checked.value, found);
-            const media = await pageMedia(site, checked.value, found);
+            const images = await pageImages(site, checked, found);
+            const media = await pageMedia(site, checked, found);
             if (images === "unavailable" || media === "unavailable") {
               throw new Refusal(503, "unavailable");
             }
             const records = new Set(found.publicRecords);
             reply.type("text/css; charset=utf-8");
-            return blueprintEngine().blueprintPageCss(checked.value.blueprint.elements, {
+            return blueprintEngine().blueprintPageCss(checked.blueprint.elements, {
               href: (l) => hrefOf(l, records, found.pageAddresses),
               images,
               media,
               records,
             });
           }
-          const layoutOf =
-            checked?.ok === true && checked.value.id === pageId ? checked.value.layout : undefined;
+          const layoutOf = checked?.id === pageId ? checked.layout : undefined;
           if (layoutOf === undefined) throw new Refusal(404, "not_found");
           reply.type("text/css; charset=utf-8");
           return pageStyles(layoutOf, siteLook(stored, logoServed(stored), now())).css;
@@ -9809,19 +10302,27 @@ export function publicPages(options: PublicPageOptions): {
           // The items a community's own description finds (T-174, D-661): read
           // now, never kept, and part of the key of every answer that is
           // kept, so one withdrawn or hidden leaves the counts at once too.
-          const describedWith = async (s: SearchState): Promise<readonly string[]> =>
+          // A signed-in visitor's groups find by what they may read (S-658):
+          // only this read is made as them, so what is kept by their list
+          // answers nobody whose own list differs.
+          const visitorSession = request.cookies[OCULUS_COOKIES.visitorSession];
+          const describedFor = async (
+            s: SearchState,
+            as: string | undefined,
+          ): Promise<readonly string[]> =>
             s.part === undefined
-              ? recordsDescribedWith(
-                  listDb,
-                  site.organizationId,
-                  site.siteId,
-                  searchWordsOf(s),
-                  timeLimit,
-                )
+              ? recordsDescribedWith(listDb, site.organizationId, site.siteId, searchWordsOf(s), {
+                  ...timeLimit,
+                  ...(as === undefined ? {} : { visitorSession: as }),
+                })
               : [];
+          const describedWith = (s: SearchState) => describedFor(s, visitorSession);
           if (!slots.take()) throw new Refusal(503, "busy");
           const entries: ResultEntry[] = [];
           let described: readonly string[];
+          // Whether some were found only by what this visitor's groups may
+          // read: such a search isn't counted (D-658).
+          let membersOnly = false;
           let more: boolean;
           let total: number | undefined;
           let facets: SearchFacets | undefined;
@@ -9829,6 +10330,10 @@ export function publicPages(options: PublicPageOptions): {
             // IDs only from the index, a page and one more; each then read
             // as its own page reads it.
             described = await describedWith(state);
+            if (visitorSession !== undefined && described.length > 0) {
+              const anyones = new Set(await describedFor(state, undefined));
+              membersOnly = described.some((id) => !anyones.has(id));
+            }
             const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, words, {
               described,
               limit: RESULTS_PAGE_SIZE + 1,
@@ -9970,7 +10475,7 @@ export function publicPages(options: PublicPageOptions): {
           }
           sortFields ??= await readSortFields();
           // A search's first page counted (T-151), never who searched.
-          if (state.page === 1) {
+          if (state.page === 1 && !membersOnly) {
             options.usage?.count(
               request,
               {
@@ -10521,7 +11026,7 @@ export function publicPages(options: PublicPageOptions): {
         path: "/deed-of-gift/link/files/:fileId",
         handler: dropFile,
       },
-    ],
+    ]),
     hooks: {
       async item(site, view) {
         const stored = await read(site);
@@ -10592,6 +11097,7 @@ export function publicPages(options: PublicPageOptions): {
             save: look.visitorSignIn === true && view.sharedFrom === undefined,
             ...(newspaper === undefined ? {} : { newspaper }),
           },
+          now(),
         );
       },
       async notFound(site) {
@@ -10621,82 +11127,151 @@ export function publicPages(options: PublicPageOptions): {
       );
     },
     async notFoundPage(request) {
-      // The home page (D-222) answers every GET of `/` as a page, whatever
-      // the request accepts, as D-109's fixed home page did.
-      const wantsHtml = wantsPage(request.accept) || addressOf(request.url) === HOME_PAGE_ADDRESS;
+      const drawn = await answerPage(request);
       const site = siteAt(request.protocol, request.host);
-      if (site === undefined) return undefined;
-      // Braked like every public read; past it, the plain JSON 404.
-      if (!limiter.take(clientKey(request.ip), "public")) return undefined;
-      // Data, not a page: only an old link's redirect (T-088a), else the JSON 404.
-      if (!wantsHtml) {
-        const moved = await redirectFor(site, request.url);
-        return moved === "unavailable" ? undefined : moved;
+      // The home page, the site's own pages and its news (S-626), only where
+      // one is there: a visitor's made-up address is never kept.
+      if (site !== undefined && request.visit !== undefined && isShownPage(drawn)) {
+        const news = newsAddressOf(request.url);
+        const later = news !== undefined && "page" in news && news.page > 1;
+        const address = news === undefined ? addressOf(request.url) : newsPath(news);
+        if (address !== undefined && !later) countPage(request.visit, site, address);
       }
-      const stored = await read(site);
-      // The site's name can't be read: the plain JSON 404 rather than a half page.
-      if (stored === undefined) return undefined;
-      const look = siteLook(stored, logoServed(stored), now());
-      // The site's news and events (T-088j2, D-176)?
-      const news = newsAddressOf(request.url);
-      if (news !== undefined) {
-        const drawn = await newsPage(site, look, news);
-        if (drawn === "unavailable") return undefined;
-        return drawn ?? notFoundPage(look);
-      }
-      // One of the site's own pages (T-084d3, D-161)?
-      const address = addressOf(request.url);
-      // Only the home page draws icons (its banner): the drawings load then (S-243).
-      if (address === HOME_PAGE_ADDRESS) await loadArtifactIconDrawings();
-      if (address !== undefined) {
-        const found = await readPage(site, address);
-        if (found === "unavailable") return undefined;
-        if (found !== undefined) {
-          const page = validateSitePage(found.page);
-          // A stored page core refuses is never drawn as it is.
-          if (page.ok && page.value.address === address) {
-            const images = await pageImages(site, page.value, found);
-            if (images === "unavailable") return undefined;
-            const media = await pageMedia(site, page.value, found);
-            if (media === "unavailable") return undefined;
-            const collections = await pageCollections(
-              site,
-              page.value,
-              found,
-              look,
-              // Its records maps' filters and page (S-494): from the address asked for.
-              Object.fromEntries(
-                new URLSearchParams(/\?([^#]*)/.exec(request.url ?? "")?.[1] ?? "").entries(),
-              ),
-            );
-            const form =
-              forms !== undefined && pageForm(page.value) !== undefined
-                ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
-                : undefined;
-            return sitePage(
-              look,
-              page.value,
-              found,
-              images,
-              media,
-              collections,
-              form,
-              200,
-              closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
-            );
-          }
-        }
-      }
-      // The home page with no live page at `/` (D-222): the site's own
-      // welcome in its theme, never a page-not-found.
-      if (address === HOME_PAGE_ADDRESS)
-        return defaultHomePage(look, await homeContent(site, look));
-      // An old link the site redirects (T-088a, D-167): after its own pages.
-      const moved = await redirectFor(site, request.url);
-      if (moved === "unavailable") return undefined;
-      return moved ?? notFoundPage(look);
+      return drawn;
     },
   };
+
+  async function answerPage(
+    request: Parameters<ReturnType<typeof publicPages>["notFoundPage"]>[0],
+  ): Promise<PageReply | undefined> {
+    // The home page (D-222) answers every GET of `/` as a page, whatever
+    // the request accepts, as D-109's fixed home page did.
+    const wantsHtml = wantsPage(request.accept) || addressOf(request.url) === HOME_PAGE_ADDRESS;
+    const site = siteAt(request.protocol, request.host);
+    if (site === undefined) return undefined;
+    // Braked like every public read; past it, the plain JSON 404.
+    if (!limiter.take(clientKey(request.ip), "public")) return undefined;
+    // Data, not a page: only an old link's redirect (T-088a), else the JSON 404.
+    if (!wantsHtml) {
+      const moved = await redirectFor(site, request.url);
+      return moved === "unavailable" ? undefined : moved;
+    }
+    const stored = await read(site);
+    // The site's name can't be read: the plain JSON 404 rather than a half page.
+    if (stored === undefined) return undefined;
+    const look = siteLook(stored, logoServed(stored), now());
+    // The site's news and events (T-088j2, D-176)?
+    const news = newsAddressOf(request.url);
+    if (news !== undefined) {
+      const drawn = await newsPage(site, look, news);
+      if (drawn === "unavailable") return undefined;
+      return drawn ?? notFoundPage(look);
+    }
+    // One of the site's own pages (T-084d3, D-161)?
+    const address = addressOf(request.url);
+    // Only the home page draws icons (its banner): the drawings load then (S-243).
+    if (address === HOME_PAGE_ADDRESS) await loadArtifactIconDrawings();
+    if (address !== undefined) {
+      const found = await readPage(site, address);
+      if (found === "unavailable") return undefined;
+      if (found !== undefined) {
+        const page = passedPart("page", found.page);
+        // A stored page core refuses is never drawn as it is.
+        if (page?.address === address) {
+          const images = await pageImages(site, page, found);
+          if (images === "unavailable") return undefined;
+          const media = await pageMedia(site, page, found);
+          if (media === "unavailable") return undefined;
+          const collections = await pageCollections(
+            site,
+            page,
+            found,
+            look,
+            // Its records maps' filters and page (S-494): from the address asked for.
+            Object.fromEntries(
+              new URLSearchParams(/\?([^#]*)/.exec(request.url ?? "")?.[1] ?? "").entries(),
+            ),
+          );
+          const form =
+            forms !== undefined && formOfPage(page) !== undefined
+              ? { token: seal.seal(site.siteId, page.id, formClock()) }
+              : undefined;
+          return sitePage(
+            look,
+            page,
+            found,
+            images,
+            media,
+            collections,
+            form,
+            200,
+            closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
+            site.origin,
+          );
+        }
+      }
+    }
+    // The home page with no live page at `/` (D-222): the site's own
+    // welcome in its theme, never a page-not-found.
+    if (address === HOME_PAGE_ADDRESS) return defaultHomePage(look, await homeContent(site, look));
+    // An old link the site redirects (T-088a, D-167): after its own pages.
+    const moved = await redirectFor(site, request.url);
+    if (moved === "unavailable") return undefined;
+    if (moved !== undefined) return moved;
+    // The site's people (T-201): after its own pages and redirects, so one of
+    // its own at `/profiles` stays what it was.
+    const profile = /^\/profiles(?:\/([a-z0-9-]{1,80}))?\/?(?:[?#]|$)/.exec(request.url ?? "");
+    if (profile !== null) {
+      const drawn = await profilesPage(site, look, profile[1]);
+      if (drawn === "unavailable") return undefined;
+      if (drawn !== undefined) return drawn;
+    }
+    return notFoundPage(look);
+  }
+
+  /** Counts a page drawn for a visitor by its address (S-626): how many, never who. */
+  function countPage(request: UsageRequest, site: PublicSite, address: string): void {
+    options.usage?.count(
+      request,
+      { organizationId: site.organizationId, siteId: site.siteId, kind: "page", subject: address },
+      site.origin,
+    );
+  }
+
+  /** The routes, a list page's counted when its first page is drawn (S-626; paging isn't a new visit). */
+  function countedRoutes(routes: OculusRoute[]): OculusRoute[] {
+    if (options.usage === undefined) return routes;
+    return routes.map((route) =>
+      route.method !== "GET" || !COUNTED_LISTS.has(route.path)
+        ? route
+        : {
+            ...route,
+            handler: async (request, reply) => {
+              const answer: unknown = await route.handler(request, reply);
+              const page = request.query.page;
+              if (isShownPage(answer) && (page === undefined || page === "1")) {
+                countPage(request, siteOf(request), route.path);
+              }
+              return answer;
+            },
+          },
+    );
+  }
+}
+
+/** The lists a site draws at fixed addresses, counted as pages (S-626). */
+const COUNTED_LISTS: ReadonlySet<string> = new Set([
+  "/browse",
+  "/people",
+  "/places",
+  "/books",
+  "/dictionary",
+  "/portal",
+]);
+
+/** A page that was found and drawn: not a redirect, a page-not-found or a sign-in. */
+function isShownPage(answer: unknown): answer is PageReply {
+  return isPageReply(answer) && answer.status === 200 && answer.location === undefined;
 }
 
 // ---------------------------------------------------------------------------

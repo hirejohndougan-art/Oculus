@@ -55,3 +55,9 @@ Open an **archival unit** and find the **Finding aid (EAD)** panel. Two links: *
 **This is the staff copy.** It contains staff-only values, each marked internal, and drafts, and its header says so. **Don't publish it as it is.** The files are also **not yet ready to submit to TARO**: the agency and country codes it asks for aren't filled in. A public export for visitors exists on the server but nothing links to it yet.
 
 A very large export may be refused (at most 2,000 units), and you can download six a minute.
+
+## People and organizations as EAC-CPF, with what they did
+
+A person's, family's or organization's record downloads as EAC-CPF, the authority-record companion to EAD. The file also tells the functions they carried out: every **Function (ISDF)** record that names them under **Carried out by** goes out with its name, dates and description. The public file tells only published functions, and only their public details.
+
+To bring a file in, open **Authorities** and choose **Import an EAC-CPF file**, then **Check the file**. If it describes functions, they are listed. Tick **Also make a draft record for each function** to keep their dates and descriptions as records of their own, linked to the new one. Left unticked, only their names are kept. A function that is already here by that name is never made twice or changed.

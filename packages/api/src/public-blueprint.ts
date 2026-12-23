@@ -23,6 +23,7 @@ import {
   type BlueprintPage,
   type CssSite,
   type PageElement,
+  type PageName,
   type PictureValue,
   type Settings,
   type WidgetElement,
@@ -84,6 +85,11 @@ export interface DrawOwn {
     content: Parameters<Parameters<typeof drawBlueprint>[1]["richText"]>[0],
   ) => SafeHtml;
   readonly own: (element: WidgetElement, settings: Settings) => SafeHtml | undefined;
+  /** The page's whole address and title, where it can be shared. */
+  readonly page?: { readonly url: string; readonly title: string };
+  /** Where it is on the site, and the site's live pages, for a trail and a list of them. */
+  readonly here?: PageName;
+  readonly pages?: readonly PageName[];
 }
 
 /** The elements' markup. */
@@ -98,6 +104,11 @@ export function blueprintHtml(
     link: shown.href,
     picture: (p) => pictureOf(p, shown),
     richText: (content) => draw.richText(content).toString(),
+    name: look.siteName,
+    ...(draw.page === undefined ? {} : { page: draw.page }),
+    ...(draw.here === undefined ? {} : { here: draw.here }),
+    ...(draw.pages === undefined ? {} : { pages: draw.pages }),
+    year: new Date().getFullYear(),
     search: { action: "/search", name: "q", value: "" },
     own: (element, settings) => draw.own(element, settings)?.toString(),
     words: {
@@ -105,6 +116,57 @@ export function blueprintHtml(
       search: pt(look.language, "public.search.submit"),
       link: pt(look.language, "public.blueprint.link"),
       addButtons: "",
+      finished: pt(look.language, "public.blueprint.finished"),
+      currentStep: pt(look.language, "public.blueprint.current_step"),
+      rated: (rating, most) => pt(look.language, "public.blueprint.rated", { rating, most }),
+      onNetwork: (name, network) =>
+        pt(look.language, "public.blueprint.on_network", { name, network }),
+      email: pt(look.language, "public.blueprint.email"),
+      phone: pt(look.language, "public.blueprint.phone"),
+      website: pt(look.language, "public.blueprint.website"),
+      originalPrice: pt(look.language, "public.blueprint.original_price"),
+      salePrice: pt(look.language, "public.blueprint.sale_price"),
+      notIncluded: pt(look.language, "public.blueprint.not_included"),
+      included: pt(look.language, "public.blueprint.included"),
+      leftOut: pt(look.language, "public.blueprint.left_out"),
+      comparison: pt(look.language, "public.blueprint.comparison"),
+      outOf: (score, most) => pt(look.language, "public.blueprint.out_of", { score, most }),
+      time: pt(look.language, "public.blueprint.time"),
+      cost: pt(look.language, "public.blueprint.cost"),
+      hours: (count) => pt(look.language, "public.blueprint.hours", { count }),
+      minutes: (count) => pt(look.language, "public.blueprint.minutes", { count }),
+      progress: pt(look.language, "public.blueprint.progress"),
+      ofMost: (most) => pt(look.language, "public.blueprint.of_most", { most }),
+      valueOf: (value, most, percent) =>
+        pt(look.language, "public.blueprint.value_of", { value, most, percent }),
+      item: (number) => pt(look.language, "public.blueprint.item", { number }),
+      tabs: pt(look.language, "public.blueprint.tabs"),
+      table: pt(look.language, "public.blueprint.table"),
+      announcement: pt(look.language, "public.blueprint.announcement"),
+      moreInformation: pt(look.language, "public.blueprint.more_information"),
+      timeline: pt(look.language, "public.blueprint.timeline"),
+      choose: pt(look.language, "public.blueprint.choose"),
+      readMore: pt(look.language, "public.blueprint.read_more"),
+      readLess: pt(look.language, "public.blueprint.read_less"),
+      compare: pt(look.language, "public.blueprint.compare"),
+      beforeShown: (percent) => pt(look.language, "public.blueprint.before_shown", { percent }),
+      previous: pt(look.language, "public.blueprint.previous"),
+      next: pt(look.language, "public.blueprint.next"),
+      slides: pt(look.language, "public.blueprint.slides"),
+      contents: pt(look.language, "public.blueprint.contents"),
+      slideOf: (number, total) => pt(look.language, "public.blueprint.slide_of", { number, total }),
+      shareOn: (network) => pt(look.language, "public.blueprint.share_on", { network }),
+      picture: pt(look.language, "public.blueprint.picture"),
+      home: pt(look.language, "public.blueprint.home"),
+      breadcrumbs: pt(look.language, "public.blueprint.breadcrumbs"),
+      siteName: "",
+      thisPage: "",
+      noPages: "",
+      noFigures: "",
+      chart: (what) => pt(look.language, "public.blueprint.chart", { what }),
+      figures: pt(look.language, "public.blueprint.figures"),
+      other: pt(look.language, "public.blueprint.other"),
+      backToTop: pt(look.language, "public.blueprint.back_to_top"),
       widget: () => "",
     },
   });

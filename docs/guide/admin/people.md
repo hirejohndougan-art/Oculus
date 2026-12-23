@@ -26,6 +26,8 @@ A system manager can make another from the person's page (**System manager** pan
 
 Under **People**, **Invite someone** (system manager only) sends an invitation to an email address. Oculus must be able to send email first ([email settings](settings.md#email)); until then the screen says so. The link works for 1 to 14 days (7 unless you choose), goes only to that address, and you never see it. The person chooses their own password when they accept it, and sets up two-step sign-in.
 
+**Add a team member** (Guided wizards) sends the role with the invitation: choose their job, the site and, if you like, one part of the catalog, and they have that role as soon as they join. If the role can't be given by then (you are no longer a system manager, or that part of the catalog is gone), they join without one and you give it from their page.
+
 A new person has **no role**: they can sign in but see nothing until someone gives them one.
 
 Changes to people (an invitation, a role given or removed, an account disabled) ask for your password or a code again unless you gave one recently.

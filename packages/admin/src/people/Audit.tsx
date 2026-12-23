@@ -192,10 +192,46 @@ export function fileHoldText(entry: Extract<AuditEntry, { type: "file_hold" }>):
   }
 }
 
+/**
+ * A recording's track change (S-361), or what was asked and decided of one
+ * held for approval (S-523).
+ */
+export function trackText(entry: Extract<AuditEntry, { type: "track" }>): string {
+  const kind =
+    {
+      captions: "captions",
+      subtitles: "subtitles",
+      descriptions: "descriptions",
+      chapters: "chapters",
+    }[entry.trackKind] ?? "track";
+  const which = `the ${kind} “${entry.label}”${entry.language === "" ? "" : ` (${entry.language})`}`;
+  const held = {
+    asked_add: "admin.people.audit.track_asked_add",
+    asked_replace: "admin.people.audit.track_asked_replace",
+    asked_remove: "admin.people.audit.track_asked_remove",
+    approved: "admin.people.audit.track_approved",
+    rejected: "admin.people.audit.track_rejected",
+    withdrawn: "admin.people.audit.track_withdrawn",
+    closed: "admin.people.audit.track_closed",
+  } as const;
+  if (Object.hasOwn(held, entry.kind)) {
+    return t(held[entry.kind as keyof typeof held], {
+      track: which,
+      record: recordName(entry.title),
+    });
+  }
+  const verb = entry.kind === "added" ? "Added" : entry.kind === "replaced" ? "Changed" : "Removed";
+  const tail = entry.kind === "removed_with_file" ? ", with its file," : "";
+  return `${verb} ${which}${tail} ${entry.kind === "added" ? "to" : "of"} a recording on ${recordName(entry.title)}`;
+}
+
 function definitionText(
   entry: Extract<AuditEntry, { type: "definition" }>,
   sites: ReadonlyMap<string, string>,
 ): string {
+  if (entry.action === "deleted") {
+    return t("audit.pack_removed", { name: entry.name ?? entry.key ?? "" });
+  }
   const verb =
     entry.subject === "theme"
       ? entry.action === "created"
@@ -310,6 +346,12 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   }
   if (entry.type === "record_labels") return recordLabelsText(entry);
   if (entry.type === "community_record") return communityRecordText(entry);
+  if (entry.type === "personnel") {
+    return t(`audit.personnel.${entry.action}`, {
+      name: entry.name,
+      site: sites.get(entry.siteId) ?? t("audit.a_site"),
+    });
+  }
   if (entry.type === "site_rights_choices") {
     const site = sites.get(entry.siteId) ?? "a site";
     const n = entry.hiddenCount;
@@ -343,24 +385,18 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     return `${entry.kind === "removed" ? "Removed a file from" : "Attached a file to"} ${recordName(entry.title)} (${String(kb)} KB)`;
   }
   if (entry.type === "file_hold") return fileHoldText(entry);
-  if (entry.type === "track") {
-    const kind =
-      {
-        captions: "captions",
-        subtitles: "subtitles",
-        descriptions: "descriptions",
-        chapters: "chapters",
-      }[entry.trackKind] ?? "track";
-    const which = `the ${kind} “${entry.label}”${entry.language === "" ? "" : ` (${entry.language})`}`;
-    const verb =
-      entry.kind === "added" ? "Added" : entry.kind === "replaced" ? "Changed" : "Removed";
-    const tail = entry.kind === "removed_with_file" ? ", with its file," : "";
-    return `${verb} ${which}${tail} ${entry.kind === "added" ? "to" : "of"} a recording on ${recordName(entry.title)}`;
-  }
+  if (entry.type === "track") return trackText(entry);
   if (entry.type === "sign_in_picture") {
     return t(`audit.sign_in_picture.${entry.kind}`, { record: recordName(entry.title) });
   }
   if (entry.type === "page_text") return pageTextText(entry);
+  if (entry.type === "page_text_all") {
+    return t(entry.all ? "audit.page_text_all.everywhere" : "audit.page_text_all.site", {
+      count: entry.files,
+      site: entry.site ?? t("audit.page_text_all.gone"),
+      stopped: entry.stopped ? "yes" : "no",
+    });
+  }
   if (entry.type === "hidden_asset") {
     return t(entry.hidden ? "audit.hidden_asset.hidden" : "audit.hidden_asset.shown", {
       record: recordName(entry.title),
@@ -414,6 +450,18 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     if (entry.kind === "automatic_updates_off") return "Turned automatic updates off";
     // "Check my setup" (S-418, D-563): who asked and when, never the address.
     if (entry.kind === "setup_test_mail") return "Sent a test message from Check my setup";
+    // The database owner's sign-in kept on the server (S-599, D-751).
+    if (
+      entry.kind === "owner_sign_in_saved" ||
+      entry.kind === "owner_sign_in_used" ||
+      entry.kind === "owner_sign_in_forgotten"
+    ) {
+      return t(
+        entry.kind === "owner_sign_in_forgotten" && entry.actor === "automatic"
+          ? "audit.owner_sign_in_forgotten_automatic"
+          : `audit.${entry.kind}`,
+      );
+    }
     // Scheduled backups (T-130, D-284).
     if (entry.kind === "backups_changed")
       return "Changed backups (the schedule, or a backup asked for)";
@@ -445,7 +493,11 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     entry.role === null
       ? ""
       : `: ${grantText({ role: entry.role, siteId: entry.siteId, scope: entry.scope }, sites)}`;
-  return `${EVENTS[entry.kind] ?? entry.kind} ${subject}${role}`;
+  const what =
+    entry.kind === "provider_account_untied"
+      ? t("admin.people.audit.provider_untied")
+      : (EVENTS[entry.kind] ?? entry.kind);
+  return `${what} ${subject}${role}`;
 }
 
 /** A line's own key: each kind's ID, with the step for shares and the version for records and accessions. */

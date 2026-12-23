@@ -4,6 +4,7 @@
  */
 export { elementBlocks, pictureBlock, type ElementBlock } from "./blocks.js";
 export { convertLayout, type ConvertTheme } from "./convert.js";
+export { presetElements, type PresetElements, type PresetNode } from "./presets.js";
 export {
   DEVICE_QUERIES,
   blueprintCss,
@@ -36,6 +37,8 @@ export {
   settingBlock,
 } from "./oculus-widgets.js";
 export { ICONS } from "./art.js";
+export { spotName } from "./draw-parts.js";
+export type { PageName } from "./draw-parts.js";
 export { DEVICES, type BlueprintDevice } from "./settings.js";
 export { filled, widgetNameOf, widgetSettings } from "./settings.js";
 export type * from "./types.js";

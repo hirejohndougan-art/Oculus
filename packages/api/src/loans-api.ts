@@ -24,6 +24,15 @@
  *   of one item and the loan's link to it, in one save. `201`, the loan's
  *   new `ETag`, and `{ move, loan, fitWarning }` (the warning never stops
  *   the move).
+ * - `POST /api/loans/:id/renewals` `{ renewal }` with `If-Match`: renews it
+ *   as a new loan that continues it (T-076b2b). `201`, the new loan as read,
+ *   its `ETag` and `Location`. The loan in the address isn't edited.
+ * - `POST /api/loans/:id/extensions` `{ extension }` with `If-Match`: a loan
+ *   out's later end date, with another `loan_out` move for each item away
+ *   (T-076b3). `201`, `{ loan, moves }` and the loan's new `ETag`.
+ * - `GET /api/loans/:id/items/:recordId/accessions`: `{ accessions }`, the
+ *   accessions naming that borrowed item, to mark it kept by one: for people
+ *   with Donor relations who may change the loan.
  * - `GET /api/records/:id/condition-checks`: `{ checks, fitToday }`.
  * - `POST /api/records/:id/condition-checks` `{ check }`: a check of that
  *   record (the record comes from the address; a `recordId` in the body is
@@ -45,6 +54,7 @@ import {
   ifMatchVersion,
   objectBody,
   onlyKeys,
+  queryText,
   recentSignIn,
   refused,
   type ApiLogRecord,
@@ -158,6 +168,53 @@ export function loanApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.status(201).header("etag", tag(result.value.loan.version));
         return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/loans/:id/renewals",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["renewal"], reply);
+        if (extra) return extra;
+        const result = await service.renewLoan(context, loanId(request), body.renewal, {
+          expectedVersion,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply
+          .status(201)
+          .header("etag", tag(result.value.version))
+          .header("location", `/api/loans/${result.value.loan.id}`);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/loans/:id/extensions",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["extension"], reply);
+        if (extra) return extra;
+        const result = await service.extendLoan(context, loanId(request), body.extension, {
+          expectedVersion,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201).header("etag", tag(result.value.loan.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/loans/:id/items/:recordId/accessions",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.loanKeepChoices(
+          context,
+          loanId(request),
+          request.params.recordId ?? "",
+        );
+        return result.ok ? { accessions: result.value } : refused(result, reply, log);
       }),
     },
     {
@@ -706,6 +763,13 @@ export function collectionEventApiRoutes(shared: Shared): OculusRoute[] {
  * - `DELETE /api/records/:id/files/:fileId/tracks/:trackId`: removed (`204`).
  * - `GET /api/records/:id/files/:fileId/tracks/:trackId/vtt`: the track as
  *   `text/vtt`, for a `<track>` (`vttReply`).
+ *
+ * On a public recording while the approval step is on (S-523), a change is
+ * held instead: `202` and `{ held }`. `GET /api/track-holds` (`?after=`,
+ * `?file=`) lists the waiting ones the person may see, `GET
+ * /api/track-holds/:holdId/vtt` gives one's proposed text, and `POST
+ * /api/track-holds/:holdId/approve`, `/reject` (the publish permission) and
+ * `/withdraw` (whoever asked) decide it.
  */
 export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
@@ -722,7 +786,52 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
     return { track };
   };
   const base = "/api/records/:id/files/:fileId/tracks";
+  const held = <T>(reply: OculusReply, value: T): T => {
+    reply.status(202);
+    return value;
+  };
+  const queried = (request: OculusRequest, name: string): string | undefined => {
+    const value = request.query[name];
+    if (value !== undefined && typeof value !== "string") throw new Refusal(400, "bad_query");
+    return value;
+  };
   return [
+    {
+      method: "GET",
+      path: "/api/track-holds",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = queried(request, "after");
+        const fileId = queried(request, "file");
+        const result = await service.listTrackHolds(context, {
+          ...(after === undefined ? {} : { after }),
+          ...(fileId === undefined ? {} : { fileId }),
+        });
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/track-holds/:holdId/vtt",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.trackHoldText(context, request.params.holdId ?? "");
+        return result.ok ? vttReply(result.value.vtt) : refused(result, reply, log);
+      }),
+    },
+    ...(["approve", "reject", "withdraw"] as const).map((move): OculusRoute => ({
+      method: "POST",
+      path: `/api/track-holds/:holdId/${move}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const id = request.params.holdId ?? "";
+        const result =
+          move === "approve"
+            ? await service.approveTrackHold(context, id)
+            : move === "reject"
+              ? await service.rejectTrackHold(context, id)
+              : await service.withdrawTrackHold(context, id);
+        return result.ok ? { hold: result.value } : refused(result, reply, log);
+      }),
+    })),
     {
       method: "GET",
       path: base,
@@ -744,6 +853,7 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
           got.track,
         );
         if (!result.ok) return refused(result, reply, log);
+        if ("held" in result.value) return held(reply, result.value);
         reply.status(201);
         return { track: result.value };
       }),
@@ -760,7 +870,8 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
           request.params.trackId ?? "",
           got.track,
         );
-        return result.ok ? { track: result.value } : refused(result, reply, log);
+        if (!result.ok) return refused(result, reply, log);
+        return "held" in result.value ? held(reply, result.value) : { track: result.value };
       }),
     },
     {
@@ -773,6 +884,7 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
           request.params.trackId ?? "",
         );
         if (!result.ok) return refused(result, reply, log);
+        if ("held" in result.value) return held(reply, result.value);
         reply.status(204);
         return undefined;
       }),
@@ -791,6 +903,8 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
     },
   ];
 }
+
+type PaceEnv = Readonly<Record<string, string | undefined>>;
 
 /**
  * The text on a file's pages over HTTP (T-117a, D-384; service:
@@ -816,9 +930,27 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
  * - `POST /api/records/:id/text/read` `{}`: "Read the text of every file
  *   here" (S-624, D-625; 202, `{ queued, left }`): the unread files, at
  *   most 50 a press, noted for the background job.
+ * - `GET /api/system/page-text?site=` and `POST /api/system/page-text/read`
+ *   `{ siteId?, stopped? }` (S-619, D-721; system managers): how the text of
+ *   every file stands (`read`, `waiting`, `unread`, `stopped`, `notClean`,
+ *   `stoppedFiles`), with `pace`, how many files the background job reads
+ *   and how often in minutes; and "Read the text of every file not read
+ *   yet" (202, the same and `queued`).
  */
-export function fileTextApiRoutes(shared: Shared): OculusRoute[] {
+export function fileTextApiRoutes(
+  shared: Shared & { readonly servingMode?: string | undefined; readonly env?: PaceEnv },
+): OculusRoute[] {
   const { service, log, signedIn } = shared;
+  /** The background job's usual pace: a pass each minute on a port, else each cron run. */
+  async function pace(): Promise<{ readonly files: number; readonly minutes: number }> {
+    const [{ OCR_PER_PASS }, { cronEveryMinutes }] = await Promise.all([
+      import("./ocr-pass.js"),
+      import("./host-check.js"),
+    ]);
+    const cron = shared.servingMode === "one-request";
+    const minutes = cron ? cronEveryMinutes(shared.env ?? {}) : 1;
+    return { files: OCR_PER_PASS, minutes };
+  }
   const ids = (request: OculusRequest) =>
     [request.params.id ?? "", request.params.fileId ?? ""] as const;
   // A page in the address is a whole number from 1; anything else is no page (404).
@@ -871,6 +1003,24 @@ export function fileTextApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.status(202);
         return { reading: result.value };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/page-text",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.textBacklog(context, queryText(request, "site"));
+        return result.ok ? { ...result.value, pace: await pace() } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/page-text/read",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.readEveryText(context, objectBody(request));
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(202);
+        return { ...result.value, pace: await pace() };
       }),
     },
     {

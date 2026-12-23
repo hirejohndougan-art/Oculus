@@ -539,6 +539,9 @@ export type FileStoreWarning =
 /** Why the files folder can't be used with this database (`bindFileStore`). */
 export type FileStoreProblem = "no_store" | "other_install" | "marker_missing" | "not_empty";
 
+/** The largest side of `fileLargeImage`, in pixels. */
+export const LARGE_IMAGE_SIDE = 2_000;
+
 export interface FileOperations {
   /** Asked before an upload is read; see the module header. */
   mayAttachFile(
@@ -646,6 +649,17 @@ export interface FileOperations {
     fileId: string,
     size: ThumbnailSize,
     options?: ThumbnailOptions,
+  ): Promise<ServiceResult<{ readonly jpeg: Uint8Array }>>;
+  /**
+   * One image file made again as a JPEG of at most `LARGE_IMAGE_SIDE` pixels
+   * a side (T-176b2), for a reader outside Oculus: enough to study, and
+   * without what the original carries inside it (the camera, the place, the
+   * day). The same checks as any read; the decoder's own queue and limits.
+   */
+  fileLargeImage(
+    context: ServiceContext,
+    recordId: RecordId,
+    fileId: string,
   ): Promise<ServiceResult<{ readonly jpeg: Uint8Array }>>;
   /**
    * Ties the files folder to this database (review B1): the first time, an
@@ -2498,6 +2512,32 @@ export function fileOperations(
       const open = await store.openContent(organizationId, file.sha256, file.size);
       if (open === undefined) return missingCopy();
       return { ok: true, value: Object.freeze({ file, open }) };
+    },
+
+    async fileLargeImage(context, recordId, fileId) {
+      if (store === undefined) return NO_STORE;
+      // As a thumbnail's read, so the file's adjustments come with it.
+      const found = await readable(context, "fileThumbnail", recordId, fileId);
+      if (!found.ok) return found;
+      const { file, organizationId, adjust } = found.value;
+      if (!thumbnailsEnabled || !THUMBNAIL_TYPES.has(file.mediaType)) return noThumbnail();
+      renderer ??= createThumbnailRenderer();
+      const { iiifImage } = await import("./iiif-images.js");
+      const made = await iiifImage(
+        store,
+        renderer,
+        {
+          organizationId,
+          sha256: file.sha256,
+          size: file.size,
+          mediaType: file.mediaType,
+          largestSide: LARGE_IMAGE_SIDE,
+          ...(adjust === undefined ? {} : { adjust }),
+        },
+        { region: "full", size: "max", rotation: "0", quality: "default", format: "jpg" },
+      );
+      if (made.ok) return { ok: true, value: { jpeg: made.value.jpeg } };
+      return made.problem === "busy" ? busy() : noThumbnail();
     },
 
     async fileThumbnail(context, recordId, fileId, size, options = {}) {

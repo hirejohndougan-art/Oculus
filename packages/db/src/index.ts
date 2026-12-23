@@ -94,6 +94,7 @@ export type {
 } from "./record-versions.js";
 export { restoreVersion, restoreReason, MAX_DESCENDANTS_WALKED } from "./record-restore.js";
 export {
+  beginManyRecords,
   recordCheckIssues,
   fixedMessages,
   linkedIds,
@@ -116,6 +117,8 @@ export {
   WORD_TEMPLATE_KEY,
   listSitemapRecords,
   listSitemapDays,
+  countSitemapRecords,
+  type SitemapRange,
   writeSitemapDays,
   type SitemapRecord,
   MAX_SITEMAP_RECORDS,
@@ -377,6 +380,7 @@ export type {
   InvitationRequest,
   InvitationMessage,
   InvitationDelivery,
+  InvitedRole,
   InvitationOptions,
   CreatedInvitation,
   InvitationAcceptance,
@@ -545,6 +549,7 @@ export type {
 } from "./lost-code.js";
 export type {
   ListedSignInProvider,
+  ProviderAccount,
   OpenedSignInProvider,
   ProviderSignInRefused,
   ProviderWriteResult,
@@ -827,6 +832,7 @@ export {
   onAgreedLoan,
   onOpenExhibition,
   readAccessionRecordsMap,
+  readAccessionsNaming,
   readConditionChecks,
   readLoanHistory,
   readLoans,
@@ -836,6 +842,7 @@ export type { LoanSaveOutcome, StoredLoan, StoredLoanVersion } from "./loans.js"
 export {
   SYSTEM_EVENT_KINDS,
   SYSTEM_EVENT_TABLE_PRIVILEGES,
+  insertOwnerSignInEvent,
   insertSystemEvent,
 } from "./system-events.js";
 export type {
@@ -967,8 +974,10 @@ export {
   listPendingChanges,
   pendingRequestTooLarge,
   readPendingChange,
+  SYNC_REPLACED,
+  syncCopyRejected,
 } from "./pending-changes.js";
-export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+export type { PendingChange, PendingChangeState, PendingSyncCopy } from "./pending-changes.js";
 export {
   FILE_HOLD_TABLE_PRIVILEGES,
   MAX_FILE_HOLD_LIST,
@@ -1031,7 +1040,7 @@ export {
   underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
 export type { EadImportEntry, EadImportListed, NewEadImport } from "./ead-imports.js";
-export { readPublicSiteLook } from "./public-look.js";
+export { readPublicSiteLook, sitePartMark, sitePartPassed } from "./public-look.js";
 export type { PublicSiteLook } from "./public-look.js";
 export {
   MAX_CONTENTS_PAGE,
@@ -1185,6 +1194,8 @@ export {
   readLinkedDeedFormSource,
   revokeDeedFormLink,
   useDeedFormLink,
+  accessionOfLinkedSubmission,
+  markDeedFormLinkOpened,
 } from "./deed-form-links.js";
 export type { DeedFormLink, LinkedDeedFormSource } from "./deed-form-links.js";
 export {

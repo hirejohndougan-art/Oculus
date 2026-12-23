@@ -15,8 +15,10 @@ import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
 import styles from "./People.module.css";
 import { t } from "../i18n";
+import { ProviderAccounts } from "./ProviderAccounts";
 import { useReauthenticated } from "./Reauth";
 import { Confirm, PEOPLE_KEY, grantText, siteNames, useRoles } from "./shared";
+import { MarkPersonLazy } from "../sitepeople/lazy";
 import { when, type Grant, type PersonDetail } from "./types";
 
 type Open =
@@ -297,6 +299,10 @@ export function Person() {
         ) : null}
       </section>
 
+      {grantSites.length === 0 ? null : (
+        <MarkPersonLazy userId={person.userId} name={person.displayName} sites={grantSites} />
+      )}
+
       {rights.manageAccounts && secondStep !== undefined ? (
         <section className={styles.panel} aria-labelledby="two-step-title">
           <h2 id="two-step-title" className={styles.panelTitle}>
@@ -515,6 +521,10 @@ export function Person() {
             </Confirm>
           ) : null}
         </section>
+      ) : null}
+
+      {rights.manageAccounts ? (
+        <ProviderAccounts key={person.userId} path={path} act={act} isBusy={busy} />
       ) : null}
 
       {me.systemAdmin && rights.manageAccounts && person.nameOnly !== true ? (

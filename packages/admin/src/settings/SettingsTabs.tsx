@@ -1,6 +1,6 @@
 /**
- * System settings' tabs in five categories, each with its pages as a row of
- * smaller sub-tabs (S-562, John's option B, D-540). Every page keeps its own
+ * System settings' tabs in six categories, each with its pages as a row of
+ * smaller sub-tabs (S-562, John's option B, D-540; six since D-781). Every page keeps its own
  * address; a category's tab opens its first page. Both rows follow the ARIA
  * tab pattern: one tab of a row is in the Tab order, the arrow keys (and
  * Home and End) move along the row, Enter or Space opens the tab. The page
@@ -27,7 +27,7 @@ export interface SettingsCategory {
   readonly pages: readonly SettingsPage[];
 }
 
-/** The five categories and their pages, in order (S-562). */
+/** The six categories and their pages, in order (S-562, S-594). */
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: "records",
@@ -66,6 +66,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       },
       { path: "sign-in", label: () => t("admin.settings.settings.sign_in_rules") },
       { path: "api-keys", label: () => t("admin.settings.settings.api_keys") },
+      // Keys for other installs, and the links to them (S-495); System has its seven pages.
+      { path: "sync-links", label: () => t("settings.tab.sync_links") },
       { path: "claude", label: () => t("admin.settings.settings.claude") },
       // Beside custom roles, which hold the NAGPRA permissions (T-171b3).
       { path: "nagpra", label: () => t("nagpra.settings.tab") },
@@ -79,6 +81,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "portal", label: () => t("settings.tab.portal") },
       { path: "maps", label: () => t("admin.settings.settings.maps") },
       { path: "finding-aids", label: () => t("admin.settings.settings.finding_aids") },
+      // Beside finding aids, which are printed with them; Files and System are full (S-127d, D-840).
+      { path: "printed-fonts", label: () => t("printed_fonts.tab") },
       { path: "omeka-import", label: () => t("omeka_import.tab") },
       { path: "newspaper-import", label: () => t("newspaper_import.tab") },
     ],
@@ -89,9 +93,18 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     pages: [
       { path: "files", label: () => t("admin.settings.settings.virus_scanning") },
       { path: "removed-files", label: () => t("admin.settings.settings.removed_files") },
+      { path: "page-text", label: () => t("settings.tab.page_text") },
+      { path: "bags", label: () => t("preservation.bags.tab") },
+    ],
+  },
+  {
+    // Split from Files, which was full (S-594, D-781).
+    id: "preservation",
+    label: () => t("settings.category.preservation"),
+    pages: [
       { path: "preservation", label: () => t("preservation.formats.tab") },
       { path: "fixity", label: () => t("preservation.fixity.tab") },
-      { path: "bags", label: () => t("preservation.bags.tab") },
+      { path: "offsite", label: () => t("offsite.tab") },
       { path: "archivematica", label: () => t("preservation.archivematica.tab") },
     ],
   },

@@ -394,6 +394,61 @@ export async function deleteRecord(
         ),
       );
     }
+    // Recurring care (S-555, D-670): its tasks and their history are kept.
+    const [cared] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.care_tasks
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS found`);
+    if (cared?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_care_tasks",
+          "Recurring care is recorded for this record. It is kept for good, so the record is kept too.",
+        ),
+      );
+    }
+    // Damage and loss (S-628, D-673): an incident that ever named it is kept.
+    const [hurt] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.incident_objects
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS found`);
+    if (hurt?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_incidents",
+          "A damage or loss incident names this record. It is kept for good, so the record is kept too.",
+        ),
+      );
+    }
+    // Rights records (S-629, D-710): one that ever named it, as an object or a party, is kept.
+    const [righted] = await db.rows<{ found: boolean }>(sql`
+      SELECT (EXISTS (SELECT 1 FROM public.rights_record_objects
+                      WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid)
+              OR EXISTS (SELECT 1 FROM public.rights_records
+                         WHERE organization_id = ${org}::uuid AND party_id = ${recordId}::uuid)
+             ) AS found`);
+    if (righted?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_rights_records",
+          "A rights record names this record. It is kept for good, so the record is kept too.",
+        ),
+      );
+    }
+    // Reproduction requests (S-630, D-711): what one ever named is kept.
+    const [copied] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.reproduction_request_records
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS found`);
+    if (copied?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_reproduction_requests",
+          "A request for copies names this record. It is kept for good, so the record is kept too.",
+        ),
+      );
+    }
     // Conservation treatments (T-170a, D-466): kept for good, so the record
     // is too; naming no treatment.
     const [treated] = await db.rows<{ found: boolean }>(sql`

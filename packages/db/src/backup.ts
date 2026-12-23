@@ -1591,6 +1591,7 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
       invitations: boolean;
       enrolments: boolean;
       visitors: boolean;
+      visitor_states: boolean;
     }>(sql`
       SELECT EXISTS (
                SELECT 1 FROM pg_catalog.pg_attribute
@@ -1602,7 +1603,9 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
              pg_catalog.to_regclass('public.invitations') IS NOT NULL AS invitations,
              pg_catalog.to_regclass('public.second_step_enrolment_tokens') IS NOT NULL
                AS enrolments,
-             pg_catalog.to_regclass('public.visitor_sessions') IS NOT NULL AS visitors`);
+             pg_catalog.to_regclass('public.visitor_sessions') IS NOT NULL AS visitors,
+             pg_catalog.to_regclass('public.visitor_provider_states') IS NOT NULL
+               AS visitor_states`);
     if (has === undefined) throw new Error("the catalog query returned no row");
     await session.control("BEGIN");
     // Sessions first, so they are counted (moving an account's
@@ -1613,6 +1616,8 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
       await session.execute(sql`DELETE FROM public.visitor_sessions`);
       await session.execute(sql`DELETE FROM public.visitor_sign_in_codes`);
     }
+    // And sign-ins with Google or Microsoft under way (S-655).
+    if (has.visitor_states) await session.execute(sql`DELETE FROM public.visitor_provider_states`);
     // Forward only, to the database's clock (0010's trigger checks both):
     // a session copied in later, from before now, still doesn't count.
     const accounts = has.valid_after

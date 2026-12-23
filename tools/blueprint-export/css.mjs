@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { stillSelector } from "../../packages/core/src/blueprint/golden.fixtures.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = join(process.argv[2] ?? "", "src/css/frontend");
@@ -22,23 +23,115 @@ const FILES = [
   "widgets/search-form",
   "widgets/text-editor",
   "widgets/divider",
+  "widgets/icon-box",
+  "widgets/image-box",
+  "widgets/blockquote",
+  "widgets/testimonial",
+  "widgets/team-member",
+  "widgets/process-steps",
+  "widgets/price-list",
+  "widgets/dual-heading",
+  "widgets/rating",
+  "widgets/social-icons",
+  "widgets/price-table",
+  "widgets/call-to-action",
+  "widgets/hover-card",
+  "widgets/review-box",
+  "widgets/comparison-table",
+  "widgets/how-to",
+  "widgets/copyright",
+  "widgets/image-swap",
+  "widgets/accordion",
+  "widgets/toggle",
+  "widgets/alert",
+  "widgets/progress-bar",
+  "widgets/progress-ring",
+  "widgets/counter",
+  "widgets/stats-grid",
+  "widgets/tabs",
+  "widgets/flip-box",
+  "widgets/tooltip",
+  "widgets/business-hours",
+  "widgets/data-table",
+  "widgets/progress-tracker",
+  "widgets/notification-bar",
+  "widgets/timeline",
+  "widgets/content-toggle",
+  "widgets/content-reveal",
+  "widgets/image-accordion",
+  "widgets/before-after",
+  "widgets/hotspot",
+  "widgets/gallery",
+  "widgets/carousel",
+  "widgets/image-carousel",
+  "widgets/testimonial-carousel",
+  "widgets/logo-carousel",
+  "widgets/slides",
+  "widgets/table-of-contents",
+  "widgets/share-buttons",
+  "widgets/device-mockup",
+  "widgets/scrolling-image",
+  "widgets/site-title",
+  "widgets/breadcrumbs",
+  "widgets/sitemap",
+  "widgets/chart",
+  "widgets/text-path",
+  "widgets/back-to-top",
 ];
 
-/** The classes draw.ts can write: whole, or the start of a family. */
-const drawn = readFileSync(join(target, "draw.ts"), "utf8");
+/** The classes the drawing files can write: whole, or the start of a family. */
+const drawn = [
+  "draw.ts",
+  "draw-parts.ts",
+  "draw-content.ts",
+  "draw-promotion.ts",
+  "draw-tables.ts",
+  "draw-still.ts",
+  "draw-pressed.ts",
+  "draw-chosen.ts",
+  "draw-scroll.ts",
+  "draw-shown.ts",
+  "draw-site.ts",
+  "draw-chart.ts",
+  "draw-paths.ts",
+]
+  .map((f) => readFileSync(join(target, f), "utf8"))
+  .join("\n");
 const whole = new Set(drawn.match(/bpb-[a-zA-Z0-9_-]+/g));
 const families = [...whole].filter((c) => c.endsWith("-"));
 const HOVERS = ["grow", "shrink", "float", "sink"];
 const NEVER =
   /^(bpb-canvas|bpb-is-canvas|bpb-con--video|bpb-sticky-|bpb-button-wrap|bpb-search-overlay|bpb-search--live|bpb-search__(result|live))/;
 const kept = (name) => {
-  if (name === "screen-reader-text" || name === "bpb") return true;
+  if (
+    [
+      "screen-reader-text",
+      "bpb",
+      "is-done",
+      "is-current",
+      "is-upcoming",
+      "is-empty",
+      "is-full",
+      "is-partial",
+      "is-featured",
+      "is-odd",
+      "is-even",
+    ].includes(name)
+  )
+    return true;
   if (NEVER.test(name) || !name.startsWith("bpb-")) return false;
   if (name.startsWith("bpb-hover-")) return HOVERS.includes(name.slice(10));
   return whole.has(name) || families.some((f) => f !== "bpb-" && name.startsWith(f));
 };
 const wanted = (selector) => {
-  const classes = selector.match(/\.[a-zA-Z_][\w-]*/g) ?? [];
+  // Oculus puts what a tooltip says beside it in its own way (site-css.ts).
+  if (
+    /bpb-tooltip--(top|bottom|left|right|arrow)|\.is-stacked|bpb-hotspot__(spot--|tip::)|mobile-list .bpb-hotspot__tip|__arrow[^,]* svg|is-in-view/.test(
+      selector,
+    )
+  )
+    return false;
+  const classes = stillSelector(selector).match(/\.[a-zA-Z_][\w-]*/g) ?? [];
   if (/^html|leaflet|\[class\*=/.test(selector)) return /^\[class\*="bpb-hover-"/.test(selector);
   // A rule for "has a menu in it" only matters once a menu of Blueprint's own is drawn.
   return (
@@ -73,6 +166,19 @@ function patterns(body, selector) {
   });
 }
 
+/** A list of selectors, cut at its commas but not at those inside brackets. */
+function splitList(head) {
+  const parts = [""];
+  let depth = 0;
+  for (const c of head) {
+    if (c === "(") depth += 1;
+    else if (c === ")") depth -= 1;
+    if (c === "," && depth === 0) parts.push("");
+    else parts[parts.length - 1] += c;
+  }
+  return parts;
+}
+
 function rules(css) {
   const out = [];
   for (const [head, body] of blocks(css)) {
@@ -83,8 +189,8 @@ function rules(css) {
         .replace("(max-width: 1024px)", "(max-width:63.99rem)");
       if (inner.length > 0) out.push(`${squash(query)}{${inner.join("")}}`);
     } else if (!head.startsWith("@")) {
-      const selectors = head.split(/,(?![^(]*\))/).map(squash);
-      const own = selectors.filter(wanted);
+      const selectors = splitList(head).map(squash);
+      const own = selectors.filter(wanted).map(stillSelector);
       if (own.length > 0) out.push(`${own.join(",")}{${squash(patterns(body, head))}}`);
     }
   }

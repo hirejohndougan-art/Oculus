@@ -22,10 +22,87 @@ Deleting a file from a record doesn't remove it from disk at once. **Clean up re
 - **Backups.** A full backup lists a checksum for each file. A restore checks every file against that list, and every original against its own name, before it changes anything. A damaged backup is refused.
 - **Uploads.** Each upload is stored under its own checksum.
 
-## What is not built yet
+## Bags for an offsite copy or another preservation system
 
-Oculus does not yet re-read every stored file on a schedule and compare it with its checksum ("fixity checking"), identify formats or report formats at risk. Those are planned (roadmap T-144; a research report and eight questions for the project's owner are in `docs/reports/2026-12-08-digital-preservation.md`). Until then:
+A bag is one file holding records, their files and their preservation history in the BagIt format. System managers make them:
+
+- **Settings, then Bags:** everything the public sees on one site, or, while full bags are on, every record and file. A site's bag also holds the records it shows from your other sites and those other organizations have shared into it, with their scans; `shared-from.json` beside each shared one names the site and organization it belongs to.
+- **A record's own page, under "Make a bag":** that record and its files. On an archival unit you can also choose the unit with everything filed under it; its finding aid (EAD 2002) goes in as `ead.xml`, the public one in a public bag and the staff one in a full bag. If the finding aid can't be made, the bag is made without it and `ead.json` says why.
+
+The background job makes the bag within a few minutes. Download it from Settings, then Bags, within 14 days.
+
+Each record's folder holds its Dublin Core (`dc.xml`), its files, their preservation history (`premis.xml`) and a METS file (`mets.xml`) that names all of them with their sizes and checksums. The bag has a METS and a PREMIS file of its own.
+
+**Checking a bag.** Press **Check this bag** beside a finished one. The background job reads all of it and says whether every file is there and unchanged, and whether the METS and PREMIS files follow their standards. To check a bag you downloaded, on any computer with Oculus's folder and Node:
+
+```
+npm run bag:check -- the-bag.tar
+```
+
+It works on a `.tar` file or an unpacked folder, on bags other programs made too, and needs no database. Join a bag downloaded in parts first.
+
+## Off-site copies
+
+**System settings › Preservation › Off-site copies** copies every original to storage your organization has somewhere else: Backblaze B2, Wasabi, Amazon S3 or any other S3-compatible service. It is off until a system manager turns it on.
+
+1. Open an account with the service and make a private bucket.
+2. Make an access key that may read, write, list and delete in that bucket only.
+3. Enter the address (the service's, then the bucket, then a folder if you like), the region, the key's ID and its secret. The secret is kept encrypted with the server's secret key and never shown again.
+4. Press **Check the storage**, tick **Copy every file to this storage** and save.
+
+- The background job sends files a few at a time, the smallest first. A large file goes in parts, over as many runs as it needs.
+- Each copy is checked as it arrives, and noted in the file's preservation history. After 90 days the storage is asked about it again; a copy that is gone is sent again.
+- **Nothing is deleted there by itself.** Withdrawing a record or removing a file here leaves its copy. The screen lists what is kept only off-site, and a system manager can delete it.
+- A file the virus scan found infected, or whose copy here failed its fixity check, isn't sent.
+- Finished bags are sent too if you tick that. They stay there after the 14 days they are kept here.
+- To get files back, copy the organization's folder from the bucket into the files folder: the layout is the same.
+- After restoring Oculus on another server, the storage says it belongs to another copy of Oculus. Tick the box the screen then shows, once the old server is no longer used.
+
+This is apart from the server's second storage location (`OCULUS_SECOND_COPY_DIR` or `OCULUS_SECOND_COPY_BUCKET`), which whoever runs the server sets for every organization on it, and which lets go of a file after it is purged here.
+
+## Formats at risk, and checking copies
+
+**File formats at risk.** **System settings › File formats** counts your stored files by format and says which formats are at risk (few programs will open them in years to come). Below the counts:
+
+- **Files at risk or not identified** lists every such file with its record, and saves the whole list as a CSV, so you know what to convert or replace first.
+- **What each format counts as** holds Oculus's own starting list, with the reason for each class. A system manager can change a format's class and say why, and can go back to Oculus's at any time. It changes no file.
+
+**Copies to keep and to look at.** By itself Oculus makes one kind of copy: a plain TIFF of an image whose format is at risk. In **What each format counts as**, **Copies** changes that for a format:
+
+- a **preservation copy** to keep: a TIFF of a picture, or a PDF/A of a PDF or an office document;
+- an **access copy**, smaller, to look at or send: JPEG or WebP, at most 2,400 pixels a side.
+
+The background job makes them a few at a time, never while someone uploads. The original never changes. Each copy is on the file's **History**, with the program that made it, its version and the copy's checksum. A TIFF isn't made when it would lose something, such as 16-bit colour. Oculus keeps a PDF/A only if the file says it is one, but it doesn't check every rule of PDF/A. Some copies need a program on the server; name its full path in `oculus.env`:
+
+| Setting | Program | Makes |
+| --- | --- | --- |
+| `OCULUS_GHOSTSCRIPT` | Ghostscript | PDF/A from PDFs |
+| `OCULUS_LIBREOFFICE` | LibreOffice (`soffice`) | PDF/A from Word, Excel, PowerPoint, OpenDocument and RTF files |
+| `OCULUS_CWEBP` | cwebp (part of WebP) | WebP access copies |
+
+**Checking the TIFFs.** If JHOVE, a program that knows the TIFF standard, is on the server, name its full path as `OCULUS_JHOVE` in `oculus.env`. The background job then checks each preservation TIFF Oculus makes, and those it made before. What JHOVE said is on the file's **History**, and a TIFF it calls not valid goes on the Problems list. JHOVE needs Java.
+
+**Technical details.** The background job reads each file's technical details: an image's size, colour and bit depth, a PDF's page count, a recording's length and codecs, and what a camera, scanner or person wrote inside the file (EXIF, IPTC and XMP). See them on a file's **History**. Files added before this are read a few at a time until all are done. Nothing has to be installed. If the server has these programs, name their full paths in `oculus.env` and Oculus asks them too:
+
+| Setting | Program | Adds |
+| --- | --- | --- |
+| `OCULUS_EXIFTOOL` | ExifTool | more of what is written inside images and PDFs |
+| `OCULUS_FFPROBE` | ffprobe (part of FFmpeg) | more recording formats, frame rates and exact lengths |
+| `OCULUS_GHOSTSCRIPT` | Ghostscript | page counts of PDFs Oculus can't read itself |
+
+Oculus also re-reads stored files in the background and compares them with their checksums (**System settings › Fixity**). As well as that:
 
 - Keep full backups, at least one away from the server, and test a restore ([Backups and restoring](backups-and-restoring.md)).
 - Once a year compare a copy of the files folder against the live one with your own tools (for example, a checksum listing of each folder, compared). Any difference in a file's content is a problem to look into before the next backup replaces the good copy.
 - Use a file system or storage service that checks and repairs its own data (a RAID with scrubbing, ZFS, or a host's managed storage).
+
+## Page text
+
+**System settings › Files › Page text** shows how much of the words on scanned pages and in PDFs has been read by machine: read, waiting, not read yet, and stopped, with why.
+
+A file is read soon after it is added. Files added before Oculus could read pages, or whose reading stopped, wait until someone asks. **Read the text of every file not read yet** asks for all of them, on every site or one. It says first how many files that is and about how long the background job needs. Tick **Also try the files that stopped again** after something changed that could help, such as a new language installed on the server.
+
+- The background job reads a few files at a time, so the server stays quick. A page someone adds or asks for by itself is read before the rest.
+- A page a person has written or checked is never changed.
+- A file a virus scan hasn't found clean is left out until it has.
+- Each request is in the change log. One press asks for at most 20,000 files; press again for more.

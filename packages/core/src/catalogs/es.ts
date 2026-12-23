@@ -69,6 +69,14 @@ export const ES: MessageCatalog = Object.freeze({
     "Ese código no ha funcionado. Compruebe los números o pida un código nuevo.",
   "public.account.problem.too_many":
     "Ha habido demasiados intentos desde aquí. Inténtelo de nuevo más tarde.",
+  "public.account.problem.provider":
+    "No se ha podido iniciar sesión así. Google o Microsoft deben haber comprobado que el correo electrónico es suyo. También puede iniciar sesión con un código por correo.",
+  "public.account.provider_title": "O use una cuenta que ya tenga",
+  "public.account.provider_help":
+    "Así este sitio solo conoce su correo electrónico, nunca su contraseña.",
+  "public.account.provider_with": "Iniciar sesión con {provider}",
+  "public.account.provider_tied": "Ha iniciado sesión aquí con su cuenta de {provider}.",
+  "public.account.provider_untie": "Desvincular su cuenta de {provider}",
   "public.account.problem.already": "Esa dirección ya está en el grupo.",
   "public.account.problem.full": "Este grupo ya tiene todos los miembros que puede tener.",
   "public.lists.title": "Sus favoritos y listas",
@@ -145,6 +153,51 @@ export const ES: MessageCatalog = Object.freeze({
   "public.close": "Cerrar",
   "public.blueprint.link": "Abrir el enlace",
   "public.blueprint.new_tab": "(se abre en una pestaña nueva)",
+  "public.blueprint.finished": "Terminado:",
+  "public.blueprint.current_step": "Paso actual:",
+  "public.blueprint.rated": "Puntuación: {rating} de {most}",
+  "public.blueprint.on_network": "{name} en {network}",
+  "public.blueprint.email": "Correo electrónico",
+  "public.blueprint.phone": "Teléfono",
+  "public.blueprint.website": "Sitio web",
+  "public.blueprint.original_price": "Precio original:",
+  "public.blueprint.sale_price": "Precio rebajado:",
+  "public.blueprint.not_included": "(no incluido)",
+  "public.blueprint.included": "Incluido",
+  "public.blueprint.left_out": "No incluido",
+  "public.blueprint.comparison": "Tabla comparativa",
+  "public.blueprint.out_of": "{score} de {most}",
+  "public.blueprint.time": "Tiempo",
+  "public.blueprint.cost": "Costo",
+  "public.blueprint.hours": "{count} h",
+  "public.blueprint.minutes": "{count} min",
+  "public.blueprint.progress": "Progreso",
+  "public.blueprint.of_most": "de {most}",
+  "public.blueprint.value_of": "{value} de {most} ({percent} %)",
+  "public.blueprint.item": "Elemento {number}",
+  "public.blueprint.tabs": "Pestañas",
+  "public.blueprint.table": "Tabla",
+  "public.blueprint.announcement": "Aviso",
+  "public.blueprint.more_information": "Más información",
+  "public.blueprint.timeline": "Cronología",
+  "public.blueprint.choose": "Elija qué mostrar",
+  "public.blueprint.read_more": "Leer más",
+  "public.blueprint.read_less": "Leer menos",
+  "public.blueprint.compare": "Comparar las imágenes de antes y después",
+  "public.blueprint.before_shown": "Se muestra el {percent} % de la imagen de antes",
+  "public.blueprint.previous": "Anterior",
+  "public.blueprint.next": "Siguiente",
+  "public.blueprint.slides": "Diapositivas",
+  "public.blueprint.contents": "Índice",
+  "public.blueprint.slide_of": "{number} de {total}",
+  "public.blueprint.share_on": "Compartir en {network}",
+  "public.blueprint.picture": "Imagen",
+  "public.blueprint.home": "Inicio",
+  "public.blueprint.breadcrumbs": "Ruta de navegación",
+  "public.blueprint.chart": "Gráfico: {what}",
+  "public.blueprint.figures": "Las cifras en una tabla",
+  "public.blueprint.other": "Otros",
+  "public.blueprint.back_to_top": "Volver arriba",
   "public.builder.play_video": "Ver el vídeo: {title}",
   "public.builder.transcript": "Subtítulos y transcripción",
   "public.image.previous": "Imagen anterior",
@@ -196,6 +249,25 @@ export const ES: MessageCatalog = Object.freeze({
   "public.embed.new_tab": "Los enlaces se abren en su propio sitio, en una pestaña nueva.",
   // A unit's MARC record and printable finding aid (S-237, T-152d), and an
   // object's exhibition history (S-274); drafted by N14, for the review too.
+  "public.item.tab_subjects": "Temas",
+  "public.item.tab_rights": "Derechos",
+  "public.item.tab_citations": "Citas",
+  "public.item.cite_intro":
+    "Cite este objeto en un trabajo o proyecto. Copie el estilo que le pida su docente o editorial.",
+  "public.item.cite_apa": "APA (7.ª edición)",
+  "public.item.cite_mla": "MLA (9.ª edición)",
+  "public.item.cite_check":
+    "Hecha a partir del registro de catálogo de este objeto. Compruébela con su guía de estilo antes de entregarla.",
+  // The styles' own English words, the same in every language.
+  "public.item.apa_retrieved": "Retrieved",
+  "public.item.apa_from": "from",
+  "public.item.mla_accessed": "Accessed",
+  "public.item.copy_apa": "Copiar la cita APA",
+  "public.item.copy_mla": "Copiar la cita MLA",
+  "public.item.copied": "Copiada.",
+  "public.item.copy_failed": "Seleccione el texto para copiarlo.",
+  "public.image.larger": "Imagen ampliada",
+  "public.image.close": "Cerrar la imagen ampliada",
   "public.item.marc": "Registro MARC (MARCXML)",
   "public.item.mods": "Registro MODS (MODS 3.8)",
   "public.item.print_finding_aid": "Imprimir este instrumento de descripción (PDF)",
@@ -219,6 +291,8 @@ export const ES: MessageCatalog = Object.freeze({
   "public.voices.by.family": "De la familia: {who}",
   "public.voices.by.person": "De {who}",
   "public.voices.author": "Escrito por {who}",
+  "public.voices.members_only":
+    "Se le muestra como miembro de un grupo. Los demás visitantes no pueden ver esta descripción.",
   "public.voices.dates": "Fechas",
   "public.voices.names": "Nombres",
   "public.voices.form.heading": "Describa este objeto con sus propias palabras",
@@ -269,6 +343,9 @@ export const ES: MessageCatalog = Object.freeze({
   "public.voices.form.problem.again": "No se pudo enviar. Inténtelo de nuevo.",
   // The admin's sign-in, frame and spreadsheet screens (T-139b).
   "common.loading": "Cargando…",
+  "common.screen_not_loaded":
+    "No se pudo cargar esta página. Puede que se haya cortado la conexión o que Oculus se acabe de actualizar.",
+  "common.load_again": "Volver a cargar",
   "common.save": "Guardar",
   "common.cancel": "Cancelar",
   "common.back": "Atrás",
@@ -466,6 +543,15 @@ export const ES: MessageCatalog = Object.freeze({
     "Demasiados registros para un solo mapa: elija un tipo o una década.",
   "public.recordmap.unchecked":
     "Algunos registros ubicados solo por un lugar que nombran aún no aparecen en este mapa.",
+  "public.people.title": "Nuestro equipo",
+  "public.people.all": "Todas las personas",
+  "public.people.years": "Años de servicio",
+  "public.people.since_year": "Desde {year}",
+  "public.people.until_year": "Hasta {year}",
+  "public.people.expertise": "Áreas de trabajo",
+  "public.people.email": "Correo electrónico",
+  "public.people.phone": "Teléfono",
+  "public.people.website": "Sitio web",
   "public.block.browse_all": "Explorar toda la colección",
   "public.block.see_all_in": "Ver todo en {title}",
   "public.block.date": "Fecha",
@@ -711,4 +797,56 @@ export const ES: MessageCatalog = Object.freeze({
     "Las personas que transcribieron páginas de las colecciones de {site}. ¡Gracias!",
   "public.transcribe.volunteers_none": "Todavía no hay voluntarios en la lista.",
   "public.transcribe.volunteer_pages": "{count, plural, one {# página} other {# páginas}}",
+  "public.reading.link": "Cómo leer nuestros registros",
+  // "How to read our records" (S-426): the page's wording.
+  "reading_admin.lead":
+    "Una página que explica los signos de sus registros: corchetes, signos de interrogación, encabezamientos de tema y más. Puede editarla. Mientras esté publicada en {address}, el pie de cada página y la página de cada objeto enlazan con ella.",
+  "reading_admin.there": "Este sitio la tiene, en {address}.",
+  "reading_admin.add": "Añadir esta página",
+  "reading_page.title": "Cómo leer nuestros registros",
+  "reading_page.intro":
+    "Nuestros registros siguen el estilo que usan muchas bibliotecas y archivos, así que algunos signos y palabras pueden ser nuevos para usted. Esta página explica qué significan.",
+  "reading_page.brackets_title": "Corchetes",
+  "reading_page.brackets_1":
+    "Las palabras entre corchetes las añadieron las personas que describen nuestra colección. No están escritas en el objeto.",
+  "reading_page.brackets_2":
+    "Un título entre corchetes, como [Niños en un muelle], es un título atribuido: el objeto no tenía ninguno, así que escribimos uno que dice qué es. Un título sin corchetes se copió del objeto.",
+  "reading_page.brackets_3":
+    "Una fecha entre corchetes, como [1925], no está en el objeto. Se dedujo de otra cosa, como un coche, un letrero o una carta. La descripción suele decir de qué.",
+  "reading_page.dates_title": "Fechas",
+  "reading_page.dates_1":
+    "Un signo de interrogación, o la palabra «uncertain» (incierto), significa probablemente: 1925? es probablemente 1925, pero no estamos seguros.",
+  "reading_page.dates_2": "«About 1925» (hacia 1925) significa cerca de ese año.",
+  "reading_page.dates_3":
+    "Dos años, como «1920 to 1929» o [entre 1920 y 1929], indican que el objeto se hizo en algún momento de esos años, o durante todos ellos. «1925 or earlier» (1925 o antes) significa no después de 1925.",
+  "reading_page.dates_4":
+    "Un registro sin fecha es uno que no hemos podido fechar. Lo dejamos vacío en lugar de adivinar.",
+  "reading_page.creator_title": "Creador y donante",
+  "reading_page.creator_1":
+    "El creador es la persona u organización que hizo el objeto: su fotógrafo, autor, artista o cartógrafo. [Photographer unknown] (fotógrafo desconocido) significa que no sabemos quién fue.",
+  "reading_page.creator_2":
+    "El donante es quien nos dio el objeto. Solo se nombra al donante como creador cuando también hizo el objeto.",
+  "reading_page.type_title": "Tipo y formato",
+  "reading_page.type_1":
+    "El tipo, o género, es la clase de cosa que es, como retratos de grupo, cartas o mapas.",
+  "reading_page.type_2":
+    "El formato, o soporte, dice de qué está hecho el original y cuántos hay. «1 photographic print : b&w» es una fotografía en blanco y negro sobre papel. «2 slides : color» son dos diapositivas en color.",
+  "reading_page.subjects_title": "Temas",
+  "reading_page.subjects_1":
+    "Los temas dicen qué muestra un objeto o de qué trata. Cuando hay uno adecuado, usamos un encabezamiento de la Biblioteca del Congreso de Estados Unidos (Library of Congress Subject Headings), una lista que comparten bibliotecas de todo el mundo, para que las mismas palabras encuentren las mismas cosas.",
+  "reading_page.subjects_2":
+    "Dos guiones (--) unen un encabezamiento con las palabras que lo precisan, como un lugar o unos años. «Bridges--Ohio--1920-1930» significa puentes en Ohio en la década de 1920.",
+  "reading_page.subjects_3":
+    "Las personas aparecen con el apellido primero y, cuando tenemos una fuente, con los años en que nacieron y murieron: «Example, Mary, 1880-1950».",
+  "reading_page.identifiers_title": "Identificadores",
+  "reading_page.identifiers_1":
+    "El identificador es el número propio del objeto en nuestra colección. Indíquelo cuando nos pregunte por un objeto, pida una copia o lo cite.",
+  "reading_page.rights_title": "Derechos",
+  "reading_page.rights_1":
+    "La declaración de derechos dice qué se sabe sobre los derechos de autor y cómo puede usar el objeto. Muchas enlazan con una página de rightsstatements.org o creativecommons.org que las explica por completo.",
+  "reading_page.rights_2":
+    "Si un registro no tiene declaración de derechos, o no está seguro de lo que permite, pregúntenos antes de usar el objeto.",
+  "reading_page.help_title": "¿Puede ayudarnos?",
+  "reading_page.help_1":
+    "Si conoce un nombre, una fecha o un lugar que nosotros no sabemos, cuéntenoslo. Muchos de nuestros mejores registros empezaron con un visitante que reconoció a alguien.",
 });

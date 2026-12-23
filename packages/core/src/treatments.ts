@@ -23,7 +23,8 @@
  * started), `materials`, `methods`, `beforePhotos` and `afterPhotos` (up
  * to `MAX_TREATMENT_PHOTOS` digital asset record IDs each, each once),
  * `cost` (`{ amount, currency }`, decimal text, never a float),
- * `recommendations`, `recallOn` (S-634: the day to look at it again) and
+ * `recommendations`, `recallOn` (S-634: the day to look at it again),
+ * `careTaskId` (the care task that wrote it, set only by the service) and
  * `note`. No day but `recallOn` may be after `today`.
  *
  * STAFF ONLY: a treatment says what is damaged and what was spent on it.
@@ -101,6 +102,13 @@ export interface Treatment {
    * treatment of the record answers it.
    */
   readonly recallOn?: string;
+  /**
+   * The care task whose finished work this records (S-555), set only by the
+   * service. One person who may publish signs such a treatment off alone
+   * (S-634, D-694); every other treatment is approved by someone other
+   * than its proposer.
+   */
+  readonly careTaskId?: string;
   readonly note?: string;
 }
 
@@ -123,6 +131,7 @@ const KEYS = [
   "cost",
   "recommendations",
   "recallOn",
+  "careTaskId",
   "note",
 ] as const;
 
@@ -276,6 +285,9 @@ export function validateTreatment(input: unknown, today: string): Validated<Trea
     if (!isUserId(d.proposedBy)) {
       issues.add(["proposedBy"], "invalid_user", "proposedBy is the user who proposed it.");
     }
+    if (d.careTaskId !== undefined && !isRecordId(d.careTaskId)) {
+      issues.add(["careTaskId"], "invalid_id", "careTaskId is the care task that wrote it.");
+    }
     if (d.proposal === undefined) {
       issues.add(["proposal"], "required", "Say what its condition is and what is proposed.");
     }
@@ -404,7 +416,8 @@ export function treatmentChange(before: Treatment, after: Treatment): Issue[] {
     after.organizationId !== before.organizationId ||
     after.recordId !== before.recordId ||
     after.proposedBy !== before.proposedBy ||
-    after.proposedOn !== before.proposedOn
+    after.proposedOn !== before.proposedOn ||
+    after.careTaskId !== before.careTaskId
   ) {
     issues.add(["recordId"], "fixed", "What was treated, who proposed it and when don't change.");
   }

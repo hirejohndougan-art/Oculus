@@ -107,6 +107,42 @@ describe("bundleCgi", () => {
   });
 });
 
+describe("bundleCgi and the TypeScript settings", () => {
+  it("bundles a package's built files, not the sources tsconfig paths name", async () => {
+    // packages/api/tsconfig.json sends "@oculus/service" to its sources for the
+    // type checker. In the bundle those lost their own file's address (S-593).
+    const root = join(dir, "paths");
+    const api = join(root, "packages", "api");
+    const pkg = join(root, "node_modules", "@oculus", "service");
+    mkdirSync(join(api, "dist"), { recursive: true });
+    mkdirSync(join(root, "packages", "service", "src"), { recursive: true });
+    mkdirSync(join(pkg, "dist"), { recursive: true });
+    writeFileSync(
+      join(api, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: { paths: { "@oculus/service": ["../service/src/index.ts"] } },
+      }),
+    );
+    writeFileSync(
+      join(root, "packages", "service", "src", "index.ts"),
+      'export const here = "SOURCE " + import.meta.url;\n',
+    );
+    writeFileSync(
+      join(pkg, "package.json"),
+      JSON.stringify({ name: "@oculus/service", type: "module", main: "./dist/index.js" }),
+    );
+    writeFileSync(join(pkg, "dist", "index.js"), "export const here = import.meta.url;\n");
+    writeFileSync(
+      join(api, "dist", "cgi.js"),
+      'import { here } from "@oculus/service";\nconsole.log(here);\n',
+    );
+    const outfile = join(api, "dist", "cgi.bundle.js");
+    await bundleCgi({ entry: join(api, "dist", "cgi.js"), outfile });
+    const run = spawnSync(process.execPath, [outfile], { encoding: "utf8" });
+    expect(run.stdout.trim()).toBe(pathToFileURL(join(pkg, "dist", "index.js")).href);
+  });
+});
+
 describe("the always-running app's bundle (S-268 part b)", () => {
   it("sits beside cgi.bundle.js, so every pinned path means the same file", () => {
     expect(dirname(ALWAYS_ON_OUTFILE)).toBe(dirname(OUTFILE));

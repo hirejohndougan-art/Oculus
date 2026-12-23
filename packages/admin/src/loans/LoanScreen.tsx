@@ -6,16 +6,17 @@
  * borrower, valuation, insurance, terms or notes and says so. Only the
  * server decides what a person may do: a refusal is shown in words.
  */
-import { LoanStepsLazy } from "./lazy";
+import { LoanItemActionsLazy, LoanStepsLazy } from "./lazy";
 import { LoanPoliciesLazy } from "../conservation/lazy";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { ApiError, problemText } from "../api";
 import { dayText } from "../accessions/model";
 import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
+import { Said } from "./focus";
 import { PhasePill, LOANS_NOT_PERMITTED } from "./Loans";
 import {
   RESTRICTED_NOTE,
@@ -27,6 +28,8 @@ import {
   type LoanItem,
   loanForSave,
   type LoanItemState,
+  type LoanView,
+  type OnSaid,
 } from "./model";
 import {
   LOANS_KEY,
@@ -36,6 +39,7 @@ import {
   saveLoan,
   useLoan,
   useLoanHistory,
+  useLoans,
   useRecordTitles,
 } from "./queries";
 import { t } from "../i18n";
@@ -102,8 +106,44 @@ function itemText(state: LoanItemState, direction: string): string {
   return direction === "out" ? "Not sent yet" : "Not arrived yet";
 }
 
+/** The loan that continues `recordId`'s item of loan `id`, among those the person may see. */
+export function continuedBy(
+  known: readonly LoanView[] | undefined,
+  id: string,
+  recordId: string,
+): string | null {
+  return (
+    known?.find((v) =>
+      v.loan.items.some((i) => i.recordId === recordId && i.continuesLoanId === id),
+    )?.loan.id ?? null
+  );
+}
+
+/**
+ * The loan before or after this one, by number and linked when it is in the
+ * person's own loan book; else only that there is an earlier one.
+ */
+function OtherLoan(props: {
+  readonly known: readonly LoanView[] | undefined;
+  readonly id: string | null;
+  readonly words: "continues" | "continued";
+}) {
+  const number = props.known?.find((v) => v.loan.id === props.id)?.loan.number;
+  if (number === undefined || props.id === null) {
+    return props.words === "continues" ? (
+      <>{t("admin.loans.loan_screen.continues_unseen")}</>
+    ) : null;
+  }
+  return (
+    <TextLink href={`/loans/${props.id}`}>
+      {t(`admin.loans.loan_screen.${props.words}`, { number })}
+    </TextLink>
+  );
+}
+
 export function LoanScreen() {
   const { loanId = "" } = useParams();
+  const book = useLoans();
   const loan = useLoan(loanId);
   const [showHistory, setShowHistory] = useState(false);
   const history = useLoanHistory(loanId, showHistory);
@@ -115,9 +155,21 @@ export function LoanScreen() {
   const [asked, setAsked] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // What was just saved, on the loan it was saved on: a renewal opens the new one.
+  const [said, setSaid] = useState<{ readonly loanId: string; readonly text: string }>();
+  const onSaid: OnSaid = (id, text) => {
+    setSaid({ loanId: id, text });
+  };
+  // Asking first swaps the button for its answers, so the focus goes with it.
+  const answer = useRef<string | null>(null);
+  useEffect(() => {
+    const id = asked ?? answer.current;
+    if (id !== null) document.getElementById(`never-${id}`)?.focus();
+    answer.current = asked;
+  }, [asked]);
   const queries = useQueryClient();
 
-  async function mark(recordId: string) {
+  async function mark(recordId: string, name: string) {
     if (detail === undefined) return;
     setBusy(true);
     setProblem(null);
@@ -134,6 +186,7 @@ export function LoanScreen() {
         queries.invalidateQueries({ queryKey: LOANS_KEY }),
         queries.invalidateQueries({ queryKey: OVERDUE_KEY }),
       ]);
+      onSaid(loanId, t(`admin.loans.said.never_${detail.loan.direction}`, { name }));
     } catch (error) {
       setProblem(
         error instanceof ApiError && error.status === 412
@@ -175,6 +228,7 @@ export function LoanScreen() {
         </div>
         <TextLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</TextLink>
       </div>
+      <Said>{said?.loanId === loanId ? said.text : ""}</Said>
       {detail.restricted ? <Note tone="blue">{RESTRICTED_NOTE}</Note> : null}
       {detail.state.problems.length > 0 ? (
         <Note tone="amber">
@@ -182,7 +236,13 @@ export function LoanScreen() {
         </Note>
       ) : null}
       <Summary detail={detail} names={titles} />
-      {manages ? <LoanStepsLazy key={detail.version} detail={detail} /> : null}
+      {manages ? (
+        <LoanStepsLazy
+          key={`${loanId} ${String(detail.version)}`}
+          detail={detail}
+          onSaid={onSaid}
+        />
+      ) : null}
       {/* The insurance policies naming it (T-170d2), for people with Finances for them. */}
       <LoanPoliciesLazy loanId={whole.id} />
       {detail.fitWarnings.length > 0 ? (
@@ -208,7 +268,7 @@ export function LoanScreen() {
       )}
       <h2 className={styles.sectionTitle}>{t("admin.loans.loan_screen.items")}</h2>
       <div className={styles.tableWrap}>
-        <table className={styles.table}>
+        <table className={`${styles.table} ${styles.cardTable}`}>
           <caption>{t("admin.loans.loan_screen.items_on_this_loan_and")}</caption>
           <thead>
             <tr>
@@ -223,7 +283,11 @@ export function LoanScreen() {
               const theirs = whole.items.find((i) => i.recordId === item.recordId)?.lenderNumber;
               const name = titles.get(item.recordId) ?? NOT_THERE;
               const never = whole.direction === "out" ? "never sent" : "never received";
-              const canMark = manages && item.settledBy === null && item.started === null;
+              const canMark =
+                manages &&
+                item.settledBy === null &&
+                item.started === null &&
+                item.continues === null;
               return (
                 <tr key={item.recordId}>
                   <td>
@@ -234,8 +298,17 @@ export function LoanScreen() {
                       </div>
                     )}
                   </td>
-                  <td>
+                  <td data-label={t("admin.loans.loan_screen.where_it_stands")}>
                     {itemText(item, whole.direction)}
+                    {item.settledBy !== "renewed" ? null : (
+                      <div className={styles.meta}>
+                        <OtherLoan
+                          known={book.data?.loans}
+                          id={continuedBy(book.data?.loans, whole.id, item.recordId)}
+                          words="continued"
+                        />
+                      </div>
+                    )}
                     {item.movedSince ? (
                       <div className={styles.meta}>
                         {t("admin.loans.loan_screen.it_moved_again_after_its")}
@@ -247,20 +320,32 @@ export function LoanScreen() {
                       </div>
                     ) : null}
                   </td>
-                  <td>
-                    {item.started === null
-                      ? t("admin.loans.loan_screen.none_yet")
-                      : dayText(item.started.movedOn)}
+                  <td data-label={t("admin.loans.loan_screen.moves")}>
+                    {item.continues !== null ? (
+                      <OtherLoan known={book.data?.loans} id={item.continues} words="continues" />
+                    ) : item.started === null ? (
+                      t("admin.loans.loan_screen.none_yet")
+                    ) : (
+                      dayText(item.started.movedOn)
+                    )}
                     {item.ended === null ? "" : `, then ${dayText(item.ended.movedOn)}`}
                   </td>
                   {manages ? (
-                    <td>
+                    <td className={styles.cardActions}>
+                      <LoanItemActionsLazy
+                        key={detail.version}
+                        detail={detail}
+                        item={item}
+                        name={name}
+                        onSaid={onSaid}
+                      />
                       {!canMark ? null : asked === item.recordId ? (
                         <div className={styles.actions}>
                           <Button
+                            id={`never-${item.recordId}`}
                             variant="secondary"
                             isDisabled={busy}
-                            onPress={() => void mark(item.recordId)}
+                            onPress={() => void mark(item.recordId, name)}
                           >
                             {`Yes, mark ${name} as ${never}`}
                           </Button>
@@ -275,6 +360,7 @@ export function LoanScreen() {
                         </div>
                       ) : (
                         <Button
+                          id={`never-${item.recordId}`}
                           variant="link"
                           onPress={() => {
                             setAsked(item.recordId);

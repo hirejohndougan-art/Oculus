@@ -36,7 +36,7 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { contentSearchPage } from "./iiif.js";
 import { pageWordsFromTsv, withWords, type OcrResult } from "./ocr.js";
 import { readWantedTexts } from "./ocr-pass.js";
-import { publicApiRoutes, type PublicItemView } from "./public-api.js";
+import { publicApiRoutes, sharedHits, type PublicItemView } from "./public-api.js";
 import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
 import { checkPublicSites } from "./public-sites.js";
 import { buildServer } from "./server.js";
@@ -334,7 +334,10 @@ describe("searching inside a published item (T-157b)", () => {
     ]);
     // Another site, and an unknown record: nothing.
     expect(
-      await readPublicWordHits(reader, w.a, w.a2, ids.ledger as never, "ferry", { maxHits: 10 }),
+      await readPublicWordHits(reader, w.a, w.a2, ids.ledger as never, "ferry", {
+        files: [ids.page ?? ""],
+        maxHits: 10,
+      }),
     ).toEqual([]);
     expect((await get(`/iiif/${ids.photo ?? ""}/search?q=ferry`)).statusCode).toBe(404);
   });
@@ -446,6 +449,79 @@ describe("searching inside a published item (T-157b)", () => {
     expect(marked).toContain("/site/tags.js");
     const none = itemPage(look, { ...view, wordHits: { query: "ferry", hits: [] } }).body;
     expect(none).toContain("No place on the pictures is marked for “ferry”.");
+  });
+
+  it("finds words on every picture, whatever a long file stored first holds (S-618)", async () => {
+    const pictures = await makeAs(w, w.a, w.a1, asset("An invented ferry album"));
+    // Stored first: a long PDF and a busy picture, each with more hits than are answered.
+    const insert = async (n: number, mediaType: string): Promise<string> => {
+      const [file] = await w.db.rows<{ id: string }>(sql`
+        INSERT INTO public.stored_files (id, organization_id, record_id, sha256, byte_size,
+                                         media_type, original_name, created_by, created_at)
+        SELECT gen_random_uuid(), organization_id, ${pictures}::uuid,
+               md5(${`a${String(n)}`}) || md5(${`b${String(n)}`}), byte_size, ${mediaType},
+               ${`invented-${String(n)}`}, created_by, created_at + make_interval(secs => ${n})
+        FROM public.stored_files WHERE id = ${ids.page ?? ""}::uuid RETURNING id::text`);
+      return file?.id ?? "";
+    };
+    const read = async (file: string, page: number, words: number): Promise<void> => {
+      const text = Array.from({ length: words }, () => "Lantern").join(" ");
+      await w.db.execute(sql`
+        INSERT INTO public.file_texts (organization_id, file_id, page, text, source, languages, engine,
+                                       confidence, saved_by, public)
+        SELECT organization_id, ${file}::uuid, ${page}, ${text}, 'machine', 'eng', 'tesseract 5',
+               90, saved_by, true
+        FROM public.file_texts WHERE file_id = ${ids.page ?? ""}::uuid`);
+      await saveFileTextWords(w.db, {
+        organizationId: w.a,
+        fileId: file,
+        page,
+        width: 1000,
+        height: 1000,
+        boxes: Array.from({ length: words }, (_, k) => `${String(k % 900)} 5 9 9 Lantern`).join(
+          "\n",
+        ),
+      });
+    };
+    const pdf = await insert(1, "application/pdf");
+    for (let page = 1; page <= 3; page++) await read(pdf, page, 300);
+    const busy = await insert(2, "image/jpeg");
+    await read(busy, 1, 900);
+    // An image of several pages: only the first is a picture.
+    await read(busy, 2, 1);
+    const last = await insert(3, "image/jpeg");
+    await read(last, 1, 2);
+    const hitsOf = (files: readonly string[], maxHits = 500) =>
+      readPublicWordHits(reader, w.a, w.a1, pictures as never, "lantern", { files, maxHits });
+    // A draft: nothing, whoever's files are named.
+    expect(await hitsOf([busy, last])).toEqual([]);
+    const has = async () =>
+      (await recordsWithPublicWordHits(reader, w.a, w.a1, [pictures], "lantern")).has(pictures);
+    expect(await has()).toBe(false);
+    await publishAs(w, w.a, pictures);
+    const found = await hitsOf([busy, last]);
+    expect(found.length).toBe(500);
+    expect(found.filter((h) => h.fileId === last).length).toBe(2);
+    expect(found.every((h) => h.page === 1 && h.fileId !== pdf)).toBe(true);
+    // In file and reading order still.
+    expect(found.slice(-2).map((h) => h.fileId)).toEqual([last, last]);
+    expect((await hitsOf([busy, last], 2)).map((h) => h.fileId)).toEqual([busy, last]);
+    expect(await hitsOf([])).toEqual([]);
+    // Another record's file named here is never answered.
+    expect(await hitsOf([ids.page ?? ""])).toEqual([]);
+    // The search's "has the words" looks at pictures too, not at the PDF alone.
+    expect(await has()).toBe(true);
+    await w.db.execute(sql`UPDATE public.file_texts SET public = false
+      WHERE file_id IN (${busy}::uuid, ${last}::uuid)`);
+    expect(await hitsOf([busy, last])).toEqual([]);
+    expect(await has()).toBe(false);
+  });
+
+  it("shares an item's marked words out among its scans (S-618)", () => {
+    const hits = ["a", "a", "a", "a", "b", "c", "c"].map((fileId, n) => ({ fileId, n }));
+    expect(sharedHits(hits, 10)).toBe(hits);
+    expect(sharedHits(hits, 4).map((h) => h.n)).toEqual([0, 1, 4, 5]);
+    expect(sharedHits(hits, 2).map((h) => h.n)).toEqual([0, 4]);
   });
 
   it("uses no boxes once a person has corrected the page's text", async () => {

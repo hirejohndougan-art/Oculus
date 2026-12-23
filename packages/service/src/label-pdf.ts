@@ -30,7 +30,15 @@ import {
 } from "pdf-lib";
 import { encode as encodeQr } from "uqr";
 import { CODE128_QUIET_ZONE, code128Widths } from "./code128.js";
-import { drawRun, type Face, facesFor, finishFonts, runsOf, widthOf } from "./deed-pdf.js";
+import {
+  CJK_FONTS_MISSING,
+  drawRun,
+  type Face,
+  facesFor,
+  finishFonts,
+  runsOf,
+  widthOf,
+} from "./deed-pdf.js";
 
 const INCH = 72;
 
@@ -245,6 +253,15 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
       at += widthOf(face, run.text, size);
     }
   };
+
+  // Letters with no font installed (S-127d): said once, in the first sheet's
+  // top margin (half an inch on every stock), so no label carries it.
+  if (faces.cjkFontsMissing) {
+    CJK_FONTS_MISSING.split(/(?<=installed\.) /).forEach((line, i) => {
+      const y = sheet.pageHeight - (0.25 + i * 0.12) * INCH;
+      write(line, 0.25 * INCH, y, 6, faces.regular);
+    });
+  }
 
   for (const label of labels) {
     if (slot === perSheet) {

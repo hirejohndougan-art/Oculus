@@ -204,6 +204,9 @@ describe("vendored WebAssembly (S-057, D-125)", () => {
       join("packages", "core", "vendor", "mods", "mods-3-8.xsd"),
       join("packages", "core", "vendor", "premis", "premis-v3-0.xsd"),
       join("packages", "service", "vendor", "libwebp", "webp_dec.wasm"),
+      join("packages", "service", "vendor", "schemas", "mets.xsd"),
+      join("packages", "service", "vendor", "schemas", "premis-v3-0.xsd"),
+      join("packages", "service", "vendor", "schemas", "xlink-attributes.xsd"),
     ]);
     expect(checkVendored(root)).toEqual([]);
   });

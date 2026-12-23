@@ -2462,6 +2462,40 @@ describe("legal pages in the Pages tab (T-088d)", () => {
   });
 });
 
+describe("How to read our records in the Pages tab (S-426)", () => {
+  it("adds the page with its wording once, for the person to edit", async () => {
+    let put: Sent | undefined;
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return [
+          200,
+          {
+            pages: { pages: sent.body, version: 1, basedOn: 1, changedAt: "2026-12-23T10:00:00Z" },
+          },
+        ];
+      },
+    });
+    renderAt(`${DESIGN}/pages`);
+    const reading = await screen.findByRole("region", { name: "How to read our records" });
+    await userEvent.click(within(reading).getByRole("button", { name: "Add this page" }));
+    expect(within(reading).queryByRole("button", { name: "Add this page" })).toBeNull();
+    expect(
+      within(reading).getByText("This site has it, at /how-to-read-our-records."),
+    ).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ }).value).toBe(
+      "How to read our records",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    const sent = put?.body as { pages: { address: string; blueprint?: unknown }[] };
+    expect(sent.pages.map((p) => p.address)).toEqual(["/how-to-read-our-records"]);
+    expect(JSON.stringify(sent.pages[0]?.blueprint)).toContain("[Children on a pier]");
+  });
+});
+
 describe("the legal pages' starter wording in the Pages tab (T-102)", () => {
   const VISIT = {
     id: "2e5a7c9b-1d3f-4b6a-8c0e-4f6a8b0c2d4e",
@@ -3098,5 +3132,83 @@ describe("packs and the directory (T-123b, T-123c)", () => {
     });
     expect(await screen.findByText("Version 1.0.0, 2 presets")).toBeTruthy();
     expect(await screen.findByText("Installed, this version.")).toBeTruthy();
+  });
+
+  it("lets a site's manager choose the packs its page builder offers (S-520)", async () => {
+    const packs = (offered: boolean) => [
+      {
+        key: "visitor-basics",
+        name: "Visitor <basics>",
+        version: "1.0.0",
+        count: 2,
+        offered,
+        presets: [],
+      },
+      {
+        key: "schools",
+        name: "School visits",
+        version: "1.0.0",
+        count: 1,
+        offered: true,
+        presets: [],
+      },
+    ];
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      [`GET /api/sites/${SITE_1}/packs`]: [200, { packs: packs(false) }],
+      [`PUT /api/sites/${SITE_1}/packs`]: [200, { packs: packs(true) }],
+    });
+    renderAt(`${DESIGN}/themes`);
+    const box = await screen.findByRole("checkbox", { name: "Visitor <basics>" });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "School visits" }).checked).toBe(
+      true,
+    );
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole("button", { name: "Save what the builder offers" }));
+    expect(await screen.findByText(/The page builder offers these packs/)).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      offered: ["schools", "visitor-basics"],
+    });
+    // Installing is a system manager's.
+    expect(screen.queryByRole("button", { name: "Install a pack from a file" })).toBeNull();
+  });
+
+  it("removes a pack after asking, one it can't read too (S-519)", async () => {
+    let packs: unknown[] = [
+      {
+        pack: { key: "visitor-basics", name: "Visitor basics", version: "1.0.0", presets: [{}] },
+        revision: 3,
+      },
+      { key: "old-pack", unreadable: true, revision: 1 },
+    ];
+    const sent = fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      "GET /api/themes/starters": [200, { starters: [] }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      "GET /api/packs": () => [200, { packs }] as Reply,
+      "DELETE /api/packs/visitor-basics": () => {
+        packs = packs.slice(1);
+        return [200, { removed: true }] as Reply;
+      },
+    });
+    renderAt(`${DESIGN}/themes`);
+    expect(await screen.findByRole("button", { name: "Remove old-pack" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Remove Visitor basics" }));
+    expect(screen.getByText(/Pages that already use its sections keep them/)).toBeTruthy();
+    expect(sent.some((x) => x.method === "DELETE")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Remove the pack" }));
+    expect(await screen.findByText("Visitor basics is removed.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "DELETE")?.headers["if-match"]).toBe('"v3"');
+    expect(screen.queryByRole("button", { name: "Remove Visitor basics" })).toBeNull();
   });
 });
