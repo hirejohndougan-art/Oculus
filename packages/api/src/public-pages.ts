@@ -46,7 +46,7 @@
  *   sends every file as an attachment); only raster images the file
  *   replies allow inline, under the same checks, and 404 otherwise.
  * - **The header and footer** (T-084f2, D-161), read with the look and
- *   checked by core again: the header's blocks under the site's name, the
+ *   trusted by its mark or checked by core again (S-551): the header's blocks under the site's name, the
  *   footer's above its menu, on every page; links as the menus' (a record
  *   not public on the site, or a page not live, left out). A stored header
  *   and footer core refuses are drawn as none.

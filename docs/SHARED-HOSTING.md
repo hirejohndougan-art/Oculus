@@ -32,7 +32,7 @@ John, 2026-12-04: "this whole program should be able to run on hosting like site
 | The admin's first load of CSS, gzipped | 10 KB | 12 KB |
 | Time to load the one-file server (`cgi.bundle.js`), as a multiple of a yardstick's time on the same machine | 1.27 to 1.40 (320 to 350 ms on the build machine) | 1.7 |
 | Size of each one-file bundle | 15.5 MB | 18 MB |
-| Oculus's modules loaded at start-up when the bundle isn't used (the fallback) | 340 | 340 |
+| Oculus's modules loaded at start-up when the bundle isn't used (the fallback) | 332 | 332 |
 | Packages loaded only when used | pdf-lib, @pdf-lib/fontkit, nodemailer, saxes, bidi-js, regenerator-runtime | never at start-up |
 
 The load time is compared with a made-up module of a fixed size, timed on the same machine just before it (`scripts/load-time.mjs`, D-760), so a slow or busy computer doesn't fail the check and a fast one doesn't hide a slower server. The module count stays a budget while hosts can fall back to the unbundled files (S-560). The budgets are in `scripts/check-budgets.mjs`.

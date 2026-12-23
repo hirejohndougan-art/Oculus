@@ -259,6 +259,7 @@ const ALL_TABLES = [
   "site_advanced_design_events",
   "site_advanced_designs",
   "site_builder_templates",
+  "site_checks",
   "site_design_drafts",
   "site_design_publications",
   "site_events",

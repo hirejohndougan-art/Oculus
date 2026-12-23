@@ -6439,3 +6439,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** `npm run budgets` times `cgi.bundle.js`, what the hosts run (S-268), next to a fixed made-up module loaded the same way on the same machine, and fails over 1.7 times it (measured 1.27 to 1.46, with the processors idle or kept busy). A result over the budget is measured up to twice more before it counts. Each bundle is also held to 18 MB (15.5 today), and must be there and current.
 - **Kept:** the module count as a budget (340), because index.php and always-on.js still fall back to the unbundled files (S-560). When that path is dropped, the count becomes a printed fact.
 - **Rejected:** a limit in milliseconds (D-273's reason: it fails at random on a slow or busy machine).
+
+## D-761: The public site trusts a stored page by a mark of the exact contents that passed the checks (S-551; 2026-12-23, chat L10; migration 0770)
+- **Choice.** After a publish, `site_checks` keeps one SHA-256 per part (page, global block, exhibit, header and footer) of its exact contents, its kind and the checks' version. A visit hashes the very value it is about to draw; with its mark, it is drawn; without, `@oculus/core/site-checks` is loaded and the full check decides, as before. Everything drawn comes from a table only those two ways fill, so a part nobody checked reads as refused.
+- **The version** is a hash of the checks' own code (`npm run site-checks:version` writes it, a test fails while it is out of date), so a changed rule can't be forgotten. After an update the background job checks and marks what is live; until then visits check in full.
+- **A part is marked only if** the check gives it back exactly as stored, so a trusted page is always what the check would have given.
+- **Rejected:** a mark on the site_pages row itself (a re-mark would be a new version and clash with an edit in progress); a keyed mark (whoever can write these tables can publish).

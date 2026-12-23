@@ -72,7 +72,10 @@ export const BUDGETS = {
   // (T-131) adds 8 modules that core's page check needs on every page read
   // (builder-layout, builder-blocks, rich-text and their browser-safe
   // helpers), so they can't wait for import(); 338 measured with main.
-  startupModules: 340,
+  // Lowered to 332, as measured (S-551, 2026-12-23): a published page is
+  // trusted by the mark of the check it passed, so those modules, Blueprint's
+  // and the checks of pages, headers and footers wait for import() again.
+  startupModules: 332,
   // S-550 (2026-12-23): each one-file bundle (cgi.bundle.js, always-on.bundle.js)
   // measured 15.5 MB, everything loaded when used included, since one file
   // holds it all; Node reads the whole file at every start.
@@ -104,6 +107,13 @@ export const LOAD_WHEN_USED = [
   "bidi-js",
   "regenerator-runtime",
 ];
+
+/**
+ * Core's modules only a full check of a page, header or footer needs, or the
+ * drawing of a built one (S-551, D-761): never at start-up.
+ */
+export const CHECKS_WHEN_USED =
+  /[\\/]core[\\/]dist[\\/](?:site-checks|site-pages|site-header-footer|builder-layout|builder-styles|builder-block-check|rich-text|blueprint[\\/][a-z-]+)\.js$/;
 
 /** The artifact icons' drawings, a file of their own (D-294). */
 const ICON_DRAWINGS = /^artifact-icon-drawings[-.]/;
@@ -258,6 +268,11 @@ export function checkBudgets(root, budgets = BUDGETS) {
         `${basename(file)} is loaded by every request in one-request mode: load the artifact icons' drawings with import() (loadArtifactIconDrawings in @oculus/core).`,
       );
     }
+  }
+  for (const file of [...graph.own].filter((f) => CHECKS_WHEN_USED.test(f))) {
+    problems.push(
+      `${basename(file)} is loaded by every request in one-request mode: load the site checks with import("@oculus/core/site-checks") (S-551).`,
+    );
   }
   if (graph.own.size > budgets.startupModules) {
     problems.push(

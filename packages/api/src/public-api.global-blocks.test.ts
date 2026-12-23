@@ -23,7 +23,7 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
-import { pageBlocksWithGlobals } from "./public-pages.js";
+import { pageBlocksWithGlobals, readyPage } from "./public-pages.js";
 import { actorOf, makeObject, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
 
 const ADMIN = "http://localhost";
@@ -303,7 +303,7 @@ describe("collection blocks inside a global block (S-177)", () => {
 });
 
 describe("a form stored in a global block (S-399)", () => {
-  it("is left out where the global block is drawn; the page's own form stays", () => {
+  it("is left out where the global block is drawn; the page's own form stays", async () => {
     const page = {
       id: VISIT,
       title: "Visit",
@@ -325,6 +325,7 @@ describe("a form stored in a global block (S-399)", () => {
         },
       },
     } as unknown as PublicSitePage;
+    await readyPage(found);
     expect(pageBlocksWithGlobals(page, found).map((b) => b.type)).toEqual(["form", "text"]);
   });
 });

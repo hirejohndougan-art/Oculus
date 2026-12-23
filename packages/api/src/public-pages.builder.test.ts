@@ -5,7 +5,18 @@
 import { describe, expect, it } from "vitest";
 import { newRecordId, type SitePage } from "@oculus/core";
 import { validateSitePage } from "@oculus/core/site-checks";
-import { DEFAULT_LOOK, PAGE_STYLES_PATH, pageStyles, sitePage, type Look } from "./public-pages.js";
+import {
+  DEFAULT_LOOK,
+  PAGE_STYLES_PATH,
+  pageStyles,
+  sitePage,
+  type Look,
+  loadLayoutEngine,
+  readyPage,
+} from "./public-pages.js";
+
+// Loaded with a site's first built page (S-551); drawn here without one.
+await loadLayoutEngine();
 
 const look: Look = { ...DEFAULT_LOOK, siteName: "Invented Archive", logo: undefined };
 
@@ -77,7 +88,8 @@ const found = {
   publicRecords: [],
 };
 
-describe("a builder page on the public site", () => {
+describe("a builder page on the public site", async () => {
+  await readyPage(found);
   const reply = sitePage(look, built, found);
 
   it("draws its sections, columns, boxes and widgets in reading order, text escaped", () => {
