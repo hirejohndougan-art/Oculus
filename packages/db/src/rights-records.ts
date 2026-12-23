@@ -110,13 +110,13 @@ export async function listRightsRecords(
     readonly active?: boolean;
   },
 ): Promise<readonly StoredRightsRecord[]> {
-  const { sites, recordId, ids } = filter;
+  const { sites, recordId } = filter;
+  const ids = filter.ids?.filter((i) => isRecordId(i));
   if (!isOrganizationId(organizationId)) return Object.freeze([]);
   if (sites !== "all" && (sites.length === 0 || !sites.every((s) => isRecordId(s)))) {
     return Object.freeze([]);
   }
   if (recordId !== undefined && !isRecordId(recordId)) return Object.freeze([]);
-  if (ids?.every((i) => isRecordId(i)) === false) return Object.freeze([]);
   const rows = await db.rows<Row>(sql`
     SELECT ${COLUMNS}
     FROM (

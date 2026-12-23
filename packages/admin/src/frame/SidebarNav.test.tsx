@@ -110,7 +110,7 @@ describe("the sidebar in folding groups", () => {
     });
     const collection = heading(nav, /^Collection/);
     expect(collection.getAttribute("aria-expanded")).toBe("true");
-    expect(collection.textContent).toContain("9 pages");
+    expect(collection.textContent).toContain("10 pages");
     expect(
       within(nav).getByRole("link", { name: "Item records" }).getAttribute("aria-current"),
     ).toBe("page");

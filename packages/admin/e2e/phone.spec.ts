@@ -64,6 +64,7 @@ const SITE_ROUTES = [
   "care",
   "emergency",
   "incidents",
+  "rights",
 ];
 
 /** The organization's screens. */
