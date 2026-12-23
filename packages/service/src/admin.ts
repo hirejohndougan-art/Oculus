@@ -50,6 +50,7 @@ import {
   validateEadSettings,
   type Access,
   type OrganizationId,
+  type RecordId,
   type RoleGrant,
   type Site,
   type SiteId,
@@ -338,6 +339,83 @@ async function seenBy(
 ): Promise<boolean> {
   if (access.systemManager) return true;
   return holdsRoleOn(await memberGrants(tx, org, userId), managedSites(access));
+}
+
+/**
+ * Checks the role an invitation is to give (S-473) as `grantRoleIn` checks a
+ * grant, before there is a person to give it to: that the inviter may give
+ * it on that site now, and that the role, the site and the unit are there.
+ * The database checks again when the invitation is accepted.
+ */
+export async function checkInvitedRole(
+  tx: Queryable,
+  who: Who,
+  request: unknown,
+): Promise<ServiceResult<{ role: string; siteId: SiteId | null; scope: RecordId | null }>> {
+  const org = who.organizationId;
+  if (
+    !hasOnly(request, ["role", "siteId", "scope"]) ||
+    !Object.hasOwn(request as object, "siteId") ||
+    !Object.hasOwn(request as object, "scope")
+  ) {
+    return refusal(
+      ["grant"],
+      "invalid_request",
+      "The role to give is role, siteId (or null for every site) and scope (or null for the whole catalog).",
+    );
+  }
+  const role = own(request, "role");
+  const siteId = own(request, "siteId");
+  const scope = own(request, "scope");
+  if (siteId !== null && !isSiteId(siteId)) {
+    return refusal(["grant", "siteId"], "invalid_id", "A site ID is a lowercase version 4 UUID.");
+  }
+  if (scope !== null && !isRecordId(scope)) {
+    return refusal(["grant", "scope"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+  }
+  const access = await readAccess(tx, org, who.actor);
+  if (!access.ok) return access;
+  if (!mayManage(access.value, "", [], siteId)) return notPermitted();
+  const holds =
+    typeof role === "string" && (isBuiltInRole(role) || isCustomRoleKey(role))
+      ? await roleHolds(tx, org, role)
+      : undefined;
+  if (typeof role !== "string" || holds === undefined) {
+    return refusal(
+      ["grant", "role"],
+      "unknown_role",
+      `A role is one of ${BUILT_IN_ROLES.join(", ")}, or one of the organization's own.`,
+    );
+  }
+  if (!mayManage(access.value, role, holds, siteId)) return notPermitted();
+  if ((role === "site_manager" || holds.includes("site.people")) && scope !== null) {
+    return refusal(
+      ["grant", "scope"],
+      "whole_catalog_only",
+      "A role that manages people manages a whole site, never one collection.",
+    );
+  }
+  if (siteId !== null && (await readSite(tx, org, siteId)) === undefined) {
+    return refusal(["grant", "siteId"], "unknown_site", UNKNOWN_SITE);
+  }
+  if (scope !== null) {
+    const place = await readRecordPlace(tx, org, scope);
+    const onSite =
+      place !== undefined && (siteId === null ? place.siteId !== null : place.siteId === siteId);
+    // Only system managers invite, and they may view every record; anyone
+    // else is told nothing about the unit.
+    if (!onSite || !access.value.systemManager) {
+      return refusal(["grant", "scope"], "unknown_record", "The organization has no such record.");
+    }
+    if (place.kind !== "archival_unit") {
+      return refusal(
+        ["grant", "scope"],
+        "not_a_unit",
+        "A role is granted for a fonds, series, collection, file or item.",
+      );
+    }
+  }
+  return { ok: true, value: Object.freeze({ role, siteId, scope }) };
 }
 
 /** Grants a role in the caller's transaction (`grantRole`'s rules; the people service adds its log). */

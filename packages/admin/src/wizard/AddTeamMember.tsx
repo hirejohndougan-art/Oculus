@@ -10,9 +10,10 @@
  * again in the same form the people screens use, then they choose Save
  * again. No password of the new person is ever set or shown.
  *
- * A person invited by email joins first; the role is given once they have,
- * from their page under People (the invitation carries no role), and the
- * wizard says so. The wizard keeps a draft of its answers, as every wizard
+ * An invitation carries the role (S-473): the server checks it as it checks
+ * any grant, and gives it, as from the person who invited them, when they
+ * accept. If it can't be given by then (the inviter has left, say) they join
+ * without one, and it is given from their page under People. The wizard keeps a draft of its answers, as every wizard
  * does: an address typed into an unfinished wizard is kept for its owner
  * only, and can be deleted from "Unfinished wizards".
  */
@@ -24,11 +25,12 @@ import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { CatalogPicker } from "../accessions/CatalogPicker";
+import { inviteProblem } from "../people/inviteProblem";
 import { Reauth } from "../people/Reauth";
 import { usePeople, useRoles, siteNames } from "../people/shared";
 import { PERMISSION_NAMES, ROLE_NAMES, type RoleEntry } from "../people/types";
 import { Wizard } from "./Wizard";
-import type { WizardStep } from "./model";
+import { WizardProblem, type WizardStep } from "./model";
 
 export const ADD_TEAM_MEMBER = "add-team-member";
 
@@ -208,16 +210,24 @@ export function AddTeamMember(props: {
     try {
       if (a.mode === "email") {
         const sent = await api<{ email: string }>("/api/invitations", {
-          body: { email: a.email.trim(), expiresInDays: 7 },
+          body: {
+            email: a.email.trim(),
+            expiresInDays: 7,
+            grant: {
+              role: job.role,
+              siteId: a.siteId === "*" ? null : a.siteId,
+              scope: memberScope(a, notSure),
+            },
+          },
         });
         return {
-          title: `the invitation to ${sent.email}. Once they have joined, give them the ${
+          title: `the invitation to ${sent.email}. They get the ${
             ROLE_NAMES[job.role] ?? job.role
           } role${
             memberScope(a, notSure) === null
               ? ""
               : ` (limited to ${a.scopeLabel || "the part you chose"})`
-          } from their page under People`,
+          } when they join`,
           href: "/people",
         };
       }
@@ -238,6 +248,7 @@ export function AddTeamMember(props: {
         setConfirmed(false);
         throw new ApiError(error.status, "reauthentication_asked", {});
       }
+      if (a.mode === "email") throw new WizardProblem(inviteProblem(error), { cause: error });
       throw error;
     }
   }
@@ -381,7 +392,6 @@ export function AddTeamMember(props: {
                     />
                   </>
                 ) : null}
-                {a.mode === "email" ? <p>{t("wizard.team.part_after_joining")}</p> : null}
               </>
             );
           }

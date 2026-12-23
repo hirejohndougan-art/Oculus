@@ -144,6 +144,7 @@ const ALL_TABLES = [
   "intakes",
   "inventories",
   "inventory_entries",
+  "invitation_roles",
   "invitations",
   "item_message_alerts",
   "item_message_file_events",

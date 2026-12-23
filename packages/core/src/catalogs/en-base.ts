@@ -689,8 +689,6 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "wizard.team.reach": "How much of the catalog?",
   "wizard.team.limited_to": "Limited to:",
   "wizard.team.find_part": "Find the fonds, series or collection",
-  "wizard.team.part_after_joining":
-    "An invitation carries no role, so this limit is given with the role once they have joined.",
   "wizard.team.site": "Site",
   "wizard.team.back_to_people": "Back to people",
   "auth.skip": "Skip to main content",
