@@ -6483,3 +6483,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **A signature** (`movement_signatures`, insert only) is drawn or typed as on the online deed (D-147, D-150), in front of staff, at the version and terms shown. It keeps the terms and a SHA-256 of the receipt's lines and terms, so a later change of either says the signature was for something else. Signing an intake dates its receipt.
 - **Authorised first:** an exit for a while, like one for good, can't be marked as having left without who authorised it, nor authorised after it left. Asked when it first leaves, so exits stored before still read.
 - **Returns due** within two weeks, or late, are listed, and reminders go to those with `donors.edit` there: owners and receivers are donor data.
+
+## D-714 — The Library of Congress as a second place to look a book up, over HTTPS (S-484, amending D-476; 2026-12-23, chat L5)
+
+- **An HTTPS address exists:** the Library's own SRU guidelines (loc.gov/standards/z3950/lcserver.html, updated 2026-04-30) give `https://lx2.loc.gov/sru/lcdb` beside the old port 210, so D-299's HTTPS-only rule stays as it is.
+- **Asked** by `/api/book-lookup?source=loc` under D-476's switch, limits and log: SRU 1.1, `bath.isbn` (13 and 10 digits) or one quoted `dc.title`, MARCXML, at most 10 records. The XML reader and MARC load only then. A title result carries its whole book, as old ones have no ISBN.
+- **Not checked live:** the build machine can't reach that host. Look one book up after the update.

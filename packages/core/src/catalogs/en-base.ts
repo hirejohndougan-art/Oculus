@@ -1391,7 +1391,10 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // Copy cataloguing a book (T-149b, D-476).
   "books.lookup_title": "Look up this book",
   "books.lookup_lead":
-    "Find the book in Open Library by its ISBN or title, check what it found, and fill the form from it. Nothing is saved until you save the record.",
+    "Fill the form from Open Library or the Library of Congress. Only the ISBN or title you type is sent. Nothing is saved until you save.",
+  "books.lookup_source": "Where to look",
+  "books.lookup_source.openlibrary": "Open Library",
+  "books.lookup_source.loc": "Library of Congress",
   "books.lookup_isbn": "ISBN",
   "books.lookup_by_isbn": "Look up the ISBN",
   "books.lookup_words": "Title words",
@@ -1404,7 +1407,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "books.lookup_replace": "Replace what is filled in already",
   "books.lookup_fill": "Fill the form",
   "books.lookup_filled": "The form is filled in. Check it, then save.",
-  "books.lookup_not_found": "Open Library has no book with that ISBN. Type the details yourself.",
+  "books.lookup_not_found":
+    "No book with that ISBN was found there. Try the other place to look, or type the details yourself.",
   "books.lookup_invalid": "That isn't a valid ISBN. Check its digits.",
   "books.lookup_unavailable":
     "The look-up can't be reached right now. Type the details yourself, or try again later.",
