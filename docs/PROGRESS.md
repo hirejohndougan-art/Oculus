@@ -4,7 +4,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
-## 2026-12-23 06:20 CT · Chat L4 (public item pages and statistics, merge held)
+## 2026-12-23 05:25 CT · Chat L4 (public item pages and statistics, merge held)
 
 - Held: S-618 (0710), S-440c (D-700), S-626 (0711) and S-523 (0712, D-701); S-625 was built here too and John's chat has since merged it. All five merged together in a throwaway branch: 1,513 tests of the parts they touch, types, build, budgets and the first 15 browser tests pass (the browser run was stopped there by its time limit). Merging them clashes only on neighbouring lines and the fingerprint files: run `npm run db:fingerprints` after.
 - Left out: S-440c's check of the two live sitemaps, after a deploy.
