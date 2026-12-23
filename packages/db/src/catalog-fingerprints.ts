@@ -2940,4 +2940,16 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     types: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     sequences: "2e4c00105a30717ddaefbe391143d1ff0ff74eabe73b4ed3e52b52426ce5ef66",
   },
+  "0655_nagpra_requests.sql": {
+    file: "defa4117a1099dae836ed9210db8601bc52fdd8392d8ad8682d66b18d77829c9",
+    tables: "092cb94cc22de2052eb08bf5e30f5a9d4b71e3d67684299d1b6f40c0d146372b",
+    columns: "0e5e94aa34bf008e08be3c5a06a203c725714739263441d63ddc7964dc718f89",
+    constraints: "faf485f6edc24a420147983f11d18b58c3ca6d5e6e277225a96fdee9e32d81c4",
+    indexes: "a3d25bfbb973b7daf31b0a69630ead8af640f1e6d610d3ee40638dc3e4e26275",
+    views: "30a1ec5fd0f62350c77743fc2031db4281aa5957952c231555c46107752fa4df",
+    functions: "6b94ae211f7e13a6dd3e4572b2e2ed941c14f300f84e887299016023445e0198",
+    triggers: "ce994186364e326caf1410d63aeab2c162fa5de6146a729f9dee1d20cf12cc06",
+    types: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    sequences: "2e4c00105a30717ddaefbe391143d1ff0ff74eabe73b4ed3e52b52426ce5ef66",
+  },
 };

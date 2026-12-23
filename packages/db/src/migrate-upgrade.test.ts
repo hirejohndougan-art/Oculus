@@ -284,6 +284,9 @@ const COVERED = [
   // starter_key, NULL for every stored row, with checks a person's report
   // passes. The table is 0327's, after the seed's schema: a test of its own below.
   "0635_organization_reports.sql",
+  // 0655 (T-171e) rewrites it again with the notice's days and the
+  // repatriation requests, wider: every action the narrower check let in passes.
+  "0655_nagpra_requests.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

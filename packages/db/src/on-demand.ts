@@ -652,6 +652,21 @@ export {
   type StoredNagpraConsultation,
   type StoredNagpraParty,
 } from "./nagpra-consultations.js";
+// NAGPRA repatriation requests (T-171e, D-655; migration 0655).
+export {
+  MAX_NAGPRA_REQUESTS,
+  insertNagpraRequest,
+  insertNagpraStep,
+  lockNagpraRequests,
+  readNagpraRequests,
+  setNagpraNoticeDays,
+  takeBackNagpraStep,
+  touchNagpraRequest,
+  updateNagpraRequest,
+  type NagpraRequestFields,
+  type StoredNagpraRequest,
+  type StoredNagpraStep,
+} from "./nagpra-requests.js";
 // Consultation letters and files (T-171d2, D-635; migration 0627).
 export {
   MAX_NAGPRA_CONSULTATION_FILES,

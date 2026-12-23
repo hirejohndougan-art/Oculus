@@ -73,7 +73,14 @@ export const EXIT_STATUSES = ["planned", "done", "returned", "cancelled"] as con
 export type ExitStatus = (typeof EXIT_STATUSES)[number];
 
 /** Why it leaves for good. */
-export const PERMANENT_EXIT_REASONS = ["return_to_owner", "transfer", "disposal", "sale"] as const;
+export const PERMANENT_EXIT_REASONS = [
+  "return_to_owner",
+  "transfer",
+  "disposal",
+  "sale",
+  // Made only by a NAGPRA repatriation request's transfer (T-171e, D-655).
+  "repatriation",
+] as const;
 /** Why it leaves for a while: only these may give `returnBy`. */
 export const TEMPORARY_EXIT_REASONS = ["conservation", "photography", "research", "other"] as const;
 export const EXIT_REASONS = [...PERMANENT_EXIT_REASONS, ...TEMPORARY_EXIT_REASONS] as const;

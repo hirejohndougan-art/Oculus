@@ -155,6 +155,17 @@ export function isConsentDay(value: unknown): value is string {
   return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
 }
 
+/** Text as sent, checked and normalized; "" for none (shared with nagpra-requests.ts). */
+export function nagpraText(
+  v: unknown,
+  path: (string | number)[],
+  max: number,
+  issues: Issue[],
+  oneLine: boolean,
+): string {
+  return plain(v, path, max, issues, oneLine);
+}
+
 function plain(
   v: unknown,
   path: (string | number)[],
@@ -508,13 +519,26 @@ export function nagpraDueDay(
   situation: NagpraSituation,
   situationOn: string | null,
 ): string {
+  return nextFederalBusinessDay(nagpraDeadlineDay(kind, situation, situationOn));
+}
+
+/**
+ * The deadline's own day, before 10.1(f) moves it past a weekend or Federal
+ * holiday: a request that comes before a summary's deadline is dated that day
+ * (10.9(d)(1), T-171e).
+ */
+export function nagpraDeadlineDay(
+  kind: NagpraDocumentKind,
+  situation: NagpraSituation,
+  situationOn: string | null,
+): string {
   if (situation === "submitted_before_2024") {
     if (kind !== "inventory") throw new TypeError("only an inventory");
-    return nextFederalBusinessDay(NAGPRA_PRE_2024_INVENTORY_DUE);
+    return NAGPRA_PRE_2024_INVENTORY_DUE;
   }
   const months = DEADLINE_MONTHS[kind][situation];
   if (months === undefined || situationOn === null) throw new TypeError("no deadline");
-  return nextFederalBusinessDay(addMonths(situationOn, months));
+  return addMonths(situationOn, months);
 }
 
 /** The notice of inventory completion's deadline: 6 months after the inventory is completed (10.10(e)). */
@@ -835,6 +859,8 @@ export interface NagpraNoticeSource {
   readonly institution: string;
   /** Who to write to: a name, address, phone and email, as staff give it. */
   readonly contact: string;
+  /** Who it is repatriated to (10.9(f)(2)(iii), T-171e); left out: staff fill it in. */
+  readonly requestors?: string;
 }
 
 /** What staff still have to write is marked like this in a draft. */
@@ -917,8 +943,8 @@ export function draftNoticeOfInventoryCompletion(source: NagpraNoticeSource): st
 }
 
 /**
- * A draft of the notice of intended repatriation (43 CFR 10.9(e) for a
- * summary's objects, 10.10 for an inventory's) for staff to edit, as above.
+ * A draft of the notice of intended repatriation (43 CFR 10.9(f)) for staff
+ * to edit, as above.
  */
 export function draftNoticeOfIntendedRepatriation(source: NagpraNoticeSource): string {
   const totals = totalsOf(source);
@@ -930,7 +956,7 @@ export function draftNoticeOfIntendedRepatriation(source: NagpraNoticeSource): s
     `Notice of Intended Repatriation: ${filled(source.institution)}`,
     "",
     "SUMMARY",
-    `${filled(source.institution)} intends to repatriate ${what} listed in "${filled(source.title)}" to ${NAGPRA_DRAFT_GAP}.`,
+    `${filled(source.institution)} intends to repatriate ${what} listed in "${filled(source.title)}" to ${filled(source.requestors ?? "")}.`,
     "",
     "ABSTRACT OF INFORMATION AVAILABLE",
     filled(source.description),

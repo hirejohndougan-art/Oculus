@@ -222,6 +222,7 @@ import type { CulturalProtocolOperations } from "./cultural-protocols.js";
 import type { CulturalLabelOperations } from "./cultural-labels.js";
 import type { NagpraOperations } from "./nagpra.js";
 import type { NagpraDocumentOperations } from "./nagpra-documents.js";
+import type { NagpraRequestOperations } from "./nagpra-requests.js";
 import type { TranscriptionOperations } from "./transcriptions.js";
 import type { ItemMessageOperations } from "./item-messages.js";
 import type { SubmissionDraftOperations } from "./submission-drafts.js";
@@ -1067,6 +1068,7 @@ export interface RecordService
     CulturalLabelOperations,
     NagpraOperations,
     NagpraDocumentOperations,
+    NagpraRequestOperations,
     TranscriptionOperations,
     ItemMessageOperations,
     SubmissionDraftOperations,
@@ -7407,6 +7409,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "recordNagpraConsultation",
         "updateNagpraConsultation",
         "nagpraDocumentHistory",
+      ],
+    ),
+    // NAGPRA repatriation requests (T-171e, D-655).
+    ...onDemand<NagpraRequestOperations>(
+      async () => (await import("./nagpra-requests.js")).nagpraRequestOperations(run),
+      [
+        "setNagpraNotice",
+        "recordNagpraRequest",
+        "updateNagpraRequest",
+        "recordNagpraStep",
+        "takeBackNagpraStep",
+        "recordNagpraTransfer",
       ],
     ),
     // An organization's own sign-in pictures (T-124k, D-409).

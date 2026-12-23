@@ -129,6 +129,8 @@ const CONFIG = {
       ["transfer", "Transfer"],
       ["disposal", "Disposal"],
       ["sale", "Sale"],
+      // Made only by a NAGPRA repatriation request (T-171e).
+      ["repatriation", "Repatriation (NAGPRA)"],
       ["conservation", "Conservation off site"],
       ["photography", "Photography"],
       ["research", "Research"],
@@ -624,7 +626,12 @@ function MovementForm(props: {
         <Choice
           label={t("admin.movements.movements.reason")}
           value={draft.reason}
-          options={c.reasons.map(([k, v]) => ({ id: k, label: v }))}
+          options={c.reasons
+            .filter(([k]) =>
+              // A repatriation keeps its reason; nothing else is given it here.
+              draft.reason === "repatriation" ? k === "repatriation" : k !== "repatriation",
+            )
+            .map(([k, v]) => ({ id: k, label: v }))}
           onChange={(reason) => {
             set({ reason });
           }}

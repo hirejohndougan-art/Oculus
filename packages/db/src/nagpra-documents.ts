@@ -46,6 +46,10 @@ export interface StoredNagpraDocument extends NagpraDocumentFields {
   readonly id: string;
   readonly siteId: SiteId;
   readonly kind: "summary" | "inventory";
+  /** An inventory's notice of inventory completion (T-171e, 0655): submitted, returned, published. */
+  readonly noticeSubmittedOn: string | null;
+  readonly noticeReturnedOn: string | null;
+  readonly noticePublishedOn: string | null;
   readonly version: number;
   readonly createdBy: string;
   readonly createdAt: string;
@@ -118,6 +122,9 @@ interface DocumentRow {
   hazards: string;
   other: string;
   completed_on: string | null;
+  notice_submitted_on: string | null;
+  notice_returned_on: string | null;
+  notice_published_on: string | null;
   version: number;
   created_by: string;
   created_at: string;
@@ -133,7 +140,10 @@ function documentSelect(where: ReturnType<typeof sql>, tail: ReturnType<typeof s
            to_char(d.situation_on, 'YYYY-MM-DD') AS situation_on,
            to_char(d.due_on, 'YYYY-MM-DD') AS due_on, d.due_source,
            d.description, d.location, d.acquisition, d.hazards, d.other,
-           to_char(d.completed_on, 'YYYY-MM-DD') AS completed_on, d.version,
+           to_char(d.completed_on, 'YYYY-MM-DD') AS completed_on,
+           to_char(d.notice_submitted_on, 'YYYY-MM-DD') AS notice_submitted_on,
+           to_char(d.notice_returned_on, 'YYYY-MM-DD') AS notice_returned_on,
+           to_char(d.notice_published_on, 'YYYY-MM-DD') AS notice_published_on, d.version,
            d.created_by::text AS created_by,
            to_char(d.created_at AT TIME ZONE 'UTC', ${ISO}) AS created_at,
            d.changed_by::text AS changed_by,
@@ -164,6 +174,9 @@ function documentOf(r: DocumentRow): StoredNagpraDocument {
     hazards: r.hazards,
     other: r.other,
     completedOn: r.completed_on,
+    noticeSubmittedOn: r.notice_submitted_on,
+    noticeReturnedOn: r.notice_returned_on,
+    noticePublishedOn: r.notice_published_on,
     version: r.version,
     createdBy: r.created_by,
     createdAt: r.created_at,
@@ -533,7 +546,12 @@ export async function logNagpraDocumentEvent(
     | "consultation_recorded"
     | "consultation_changed"
     | "consultation_file_added"
-    | "consultation_file_removed",
+    | "consultation_file_removed"
+    | "notice_changed"
+    | "request_recorded"
+    | "request_changed"
+    | "request_step_recorded"
+    | "request_step_taken_back",
   detail: Readonly<Record<string, unknown>>,
   actor: UserId,
 ): Promise<void> {

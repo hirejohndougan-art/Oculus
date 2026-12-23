@@ -150,6 +150,8 @@ const ALL_TABLES = [
   "nagpra_document_items",
   "nagpra_document_parties",
   "nagpra_documents",
+  "nagpra_request_steps",
+  "nagpra_requests",
   "nomenclature_loads",
   "nomenclature_terms",
   "oai_datestamps",

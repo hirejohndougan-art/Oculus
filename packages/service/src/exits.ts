@@ -24,6 +24,13 @@
  * stored ones are kept (a reader sees only the moves of records they may
  * see).
  *
+ * **Repatriations** (T-171e, D-655). An exit of reason `repatriation` is made
+ * by a NAGPRA repatriation request's transfer, never here, and can be told
+ * apart as one: it is seen only with `nagpra.view` on its site as well, and
+ * changed only with `nagpra.edit`; its number, method, day authorised and
+ * notes may be corrected here, everything else is the request's. Someone
+ * without `nagpra.view` is told there is no such exit.
+ *
  * STAFF ONLY: nothing here is ever public. Exits are never deleted.
  */
 import {
@@ -182,6 +189,22 @@ function sitesWith(access: Access, permission: RolePermission): "all" | readonly
   return [...sites];
 }
 
+/** What a repatriation's request decided of its exit, whatever its keys' order (T-171e). */
+function requestsOwn(exit: ObjectExit): string {
+  const free = ["number", "method", "authorisedOn", "notes", "moves"];
+  const sorted = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(sorted)
+      : typeof v === "object" && v !== null
+        ? Object.entries(v)
+            .sort(([x], [y]) => (x < y ? -1 : 1))
+            .map(([k, w]) => [k, sorted(w)])
+        : v;
+  return JSON.stringify(
+    sorted(Object.fromEntries(Object.entries(exit).filter(([k]) => !free.includes(k)))),
+  );
+}
+
 /** A list of moves' links compared whatever its keys' order; anything else never matches one. */
 function movesKey(moves: unknown): string {
   if (moves === undefined) return "none";
@@ -217,6 +240,19 @@ export function exitOperations(run: Runner): ExitOperations {
     permission: "donors.view" | "donors.edit",
     siteId: string,
   ): boolean => access.systemManager || holdsForWholeCatalog(access, permission, siteId as SiteId);
+
+  /** `may` for one exit: a repatriation also takes the NAGPRA permission (T-171e). */
+  const mayExit = (
+    access: Access,
+    permission: "donors.view" | "donors.edit",
+    exit: ObjectExit,
+  ): boolean =>
+    may(access, permission, exit.siteId) &&
+    (exit.reason !== "repatriation" ||
+      access.systemManager ||
+      (holdsForWholeCatalog(access, "nagpra.view", exit.siteId) &&
+        (permission === "donors.view" ||
+          holdsForWholeCatalog(access, "nagpra.edit", exit.siteId))));
 
   async function today(tx: Queryable, org: OrganizationId): Promise<string> {
     const [row] = await tx.rows<{ today: string | null }>(
@@ -394,7 +430,7 @@ export function exitOperations(run: Runner): ExitOperations {
         const out: ExitView[] = [];
         for (const stored of await readExits(tx, who.organizationId, sites)) {
           const exit = readStored(stored);
-          if (exit !== undefined) {
+          if (exit !== undefined && mayExit(got.access, "donors.view", exit)) {
             out.push(await viewOf(tx, who.organizationId, got.access, exit, stored, day));
           }
         }
@@ -410,7 +446,7 @@ export function exitOperations(run: Runner): ExitOperations {
         const stored = await readExit(tx, who.organizationId, exitId);
         const exit = stored === undefined ? undefined : readStored(stored);
         if (stored === undefined || exit === undefined) return UNKNOWN();
-        if (!may(got.access, "donors.view", exit.siteId)) return UNKNOWN();
+        if (!mayExit(got.access, "donors.view", exit)) return UNKNOWN();
         return {
           ok: true,
           value: await viewOf(
@@ -447,8 +483,8 @@ export function exitOperations(run: Runner): ExitOperations {
           const stored = await readExit(tx, org, exitId);
           before = stored === undefined ? undefined : readStored(stored);
           if (stored === undefined || before === undefined) return UNKNOWN();
-          if (!may(got.access, "donors.view", before.siteId)) return UNKNOWN();
-          if (!may(got.access, "donors.edit", before.siteId)) return NOT_PERMITTED();
+          if (!mayExit(got.access, "donors.view", before)) return UNKNOWN();
+          if (!mayExit(got.access, "donors.edit", before)) return NOT_PERMITTED();
           if (stored.version !== expected) return CONFLICT();
         } else if ((await countExits(tx, org)) >= MAX_EXITS) {
           return refusal(
@@ -521,6 +557,16 @@ export function exitOperations(run: Runner): ExitOperations {
         const next = candidate.value;
         if (!may(got.access, "donors.edit", next.siteId)) {
           return refusal(["exit", "siteId"], "not_permitted", NOT_PERMITTED_MESSAGE);
+        }
+        // A repatriation is its request's (T-171e): not begun, ended or remade here.
+        if (before?.reason === "repatriation" || next.reason === "repatriation") {
+          if (before === undefined || requestsOwn(before) !== requestsOwn(next)) {
+            return refusal(
+              ["exit", "reason"],
+              "from_request",
+              "A repatriation is recorded from its NAGPRA request: here only its number, method, day authorised and notes change.",
+            );
+          }
         }
         // Once objects moved, what the moves were made from stays (review of
         // T-168b2): a reason for good or for a while stays so, and the day it
@@ -677,6 +723,7 @@ export function exitOperations(run: Runner): ExitOperations {
             }),
           );
         }
+        if (!mayExit(got.access, "donors.view", now)) return UNKNOWN();
         // Every site any version was received by must be one the person may read.
         for (const site of new Set([now.siteId, ...versions.map((v) => v.exit.siteId)])) {
           if (!may(got.access, "donors.view", site)) return UNKNOWN();
@@ -705,7 +752,7 @@ export function exitOperations(run: Runner): ExitOperations {
         const out: ExitView[] = [];
         for (const stored of await exitsOfRecord(tx, org, recordId)) {
           const exit = readStored(stored);
-          if (exit !== undefined && may(got.access, "donors.view", exit.siteId)) {
+          if (exit !== undefined && mayExit(got.access, "donors.view", exit)) {
             out.push(await viewOf(tx, org, got.access, exit, stored, day));
           }
         }
@@ -742,8 +789,8 @@ export function exitOperations(run: Runner): ExitOperations {
         const stored = await readExit(tx, org, exitId);
         const exit = stored === undefined ? undefined : readStored(stored);
         if (stored === undefined || exit === undefined) return UNKNOWN();
-        if (!may(got.access, "donors.view", exit.siteId)) return UNKNOWN();
-        if (!may(got.access, "donors.edit", exit.siteId)) return NOT_PERMITTED();
+        if (!mayExit(got.access, "donors.view", exit)) return UNKNOWN();
+        if (!mayExit(got.access, "donors.edit", exit)) return NOT_PERMITTED();
         if (stored.version !== expected) return CONFLICT();
         const recordId = field("recordId");
         // The object: one the person may see, and move (`records.edit` on its home site).

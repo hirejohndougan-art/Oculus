@@ -509,6 +509,13 @@ export const NAGPRA_ROUTES = Object.freeze([
   { method: "DELETE", path: "/api/nagpra/documents/:id/parties/:recordId" },
   { method: "POST", path: "/api/nagpra/documents/:id/consultations" },
   { method: "PUT", path: "/api/nagpra/documents/:id/consultations/:consultationId" },
+  // Its notice's days and its repatriation requests (T-171e, D-655).
+  { method: "PUT", path: "/api/nagpra/documents/:id/notice" },
+  { method: "POST", path: "/api/nagpra/documents/:id/requests" },
+  { method: "PUT", path: "/api/nagpra/documents/:id/requests/:requestId" },
+  { method: "POST", path: "/api/nagpra/documents/:id/requests/:requestId/steps" },
+  { method: "POST", path: "/api/nagpra/documents/:id/requests/:requestId/steps/:stepId/take-back" },
+  { method: "POST", path: "/api/nagpra/documents/:id/requests/:requestId/transfer" },
 ] as const);
 
 /** NAGPRA consultation files (T-171d2): listed with the server's upload limit (nagpra-api.ts `nagpraFileRoutes`). */
@@ -1403,6 +1410,8 @@ export function refused(
         (i.code === "unknown_track" && onPath(i, "trackId")) ||
         // A NAGPRA summary or inventory out of sight and a missing one alike (T-171c1).
         (i.code === "unknown_document" && onPath(i, "id")) ||
+        // A repatriation request that isn't that summary's or inventory's (T-171e).
+        (i.code === "unknown_request" && onPath(i, "requestId")) ||
         // A page with no text, or no such page, as any missing thing (T-117a).
         (i.code === "no_text" && onPath(i, "page")),
     )

@@ -5,9 +5,16 @@
  */
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, problemText } from "../api";
+import { ApiError, api, problemText } from "../api";
 import { Note } from "../components/ui";
+import { issuesIn } from "../records/model";
 import { documentKey, documentPath, documentsKey, historyKey, type DocumentView } from "./queries";
+
+/** The server's own words for what it refused (a day too early, a reason needed), else the general ones. */
+export function refusalText(error: unknown): string {
+  const said = error instanceof ApiError ? issuesIn(error.body).map((i) => i.message) : [];
+  return said.length === 0 ? problemText(error) : [...new Set(said)].join(" ");
+}
 
 export function useSave(id: string) {
   const queries = useQueryClient();
@@ -26,7 +33,7 @@ export function useSave(id: string) {
       await queries.invalidateQueries({ queryKey: historyKey(id) });
       return true;
     } catch (error) {
-      setProblem(problemText(error));
+      setProblem(refusalText(error));
       return false;
     } finally {
       setBusy(false);

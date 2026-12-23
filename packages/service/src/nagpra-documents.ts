@@ -43,7 +43,6 @@ import {
   nagpraResponseDue,
   validateNagpraConsultation,
   nagpraReminder,
-  noticeOfCompletionDue,
   validateNagpraDocument,
   validateNagpraDocumentItem,
   validateNagpraExtension,
@@ -53,6 +52,7 @@ import {
   type NagpraReminder,
   type NagpraSituation,
 } from "@oculus/core/nagpra";
+import { nagpraNoticeDue } from "@oculus/core/nagpra-requests";
 import { lockRecord, sql, type Queryable } from "@oculus/db";
 import {
   MAX_NAGPRA_CONSULTATIONS,
@@ -83,6 +83,7 @@ import {
   readNagpraEnabled,
   readNagpraExtensions,
   readNagpraMark,
+  readNagpraRequests,
   saveNagpraDocumentItem,
   touchNagpraDocument,
   updateNagpraDocument,
@@ -95,15 +96,21 @@ import {
 import { readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import { organizationToday } from "./nagpra.js";
+import {
+  requestViews,
+  requestsSummary,
+  type NagpraRequestView,
+  type NagpraRequestsSummary,
+} from "./nagpra-request-views.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** A summary or inventory as listed. */
-export interface NagpraDocumentSummary extends StoredNagpraDocument {
+export interface NagpraDocumentSummary extends StoredNagpraDocument, NagpraRequestsSummary {
   /** The deadline core works out from the situation (shown when staff set another). */
   readonly workedOutDue: string;
   /** Not completed and its deadline has passed (on the organization's today). */
   readonly overdue: boolean;
-  /** An inventory's notice of inventory completion, due 6 months after completion; else null. */
+  /** When an inventory's notice of inventory completion is due (6 months after completion, 14 days after a return: 10.10(e)); null once sent. */
   readonly noticeDue: string | null;
   /** The reminder ahead of its deadline on the organization's day (T-171c2): none once completed. */
   readonly reminder: NagpraReminder | null;
@@ -120,6 +127,8 @@ export interface NagpraDocumentView extends NagpraDocumentSummary {
   readonly parties: readonly StoredNagpraParty[];
   /** Its record of consultation (T-171d1), newest first. */
   readonly consultations: readonly NagpraConsultationView[];
+  /** Its repatriation requests (T-171e), oldest first. */
+  readonly requests: readonly NagpraRequestView[];
   /** Whether the person may change it (`nagpra.edit` for the site's whole catalog, tools on). */
   readonly canChange: boolean;
 }
@@ -233,7 +242,7 @@ export interface NagpraDocumentOperations {
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
-function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
+export function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
   return { ok: false, issues: [issue(path, code, message)] };
 }
 
@@ -253,7 +262,7 @@ const CLOCK_LATER = (): ServiceRefusal =>
     "clock_later",
     "The day the clock started is no later than today.",
   );
-const STALE = (): ServiceRefusal =>
+export const STALE = (): ServiceRefusal =>
   refusal(
     ["expectedVersion"],
     "version_conflict",
@@ -275,7 +284,7 @@ function mayEdit(access: Access, site: SiteId): boolean {
   );
 }
 
-function prefixed(issues: ServiceRefusal["issues"], key: string): ServiceRefusal {
+export function prefixed(issues: ServiceRefusal["issues"], key: string): ServiceRefusal {
   return { ok: false, issues: issues.map((i) => ({ ...i, path: [key, ...i.path] })) };
 }
 
@@ -287,10 +296,18 @@ function workedOut(doc: {
   return nagpraDueDay(doc.kind, doc.situation as NagpraSituation, doc.situationOn);
 }
 
-function summaryOf(doc: StoredNagpraDocument, today: string): NagpraDocumentSummary {
+function summaryOf(
+  doc: StoredNagpraDocument,
+  today: string,
+  requests: readonly NagpraRequestView[],
+): NagpraDocumentSummary {
   const noticeDue =
-    doc.kind === "inventory" && doc.completedOn !== null
-      ? noticeOfCompletionDue(doc.completedOn)
+    doc.kind === "inventory"
+      ? nagpraNoticeDue(doc.completedOn, {
+          submittedOn: doc.noticeSubmittedOn,
+          returnedOn: doc.noticeReturnedOn,
+          publishedOn: doc.noticePublishedOn,
+        })
       : null;
   return Object.freeze({
     ...doc,
@@ -299,11 +316,12 @@ function summaryOf(doc: StoredNagpraDocument, today: string): NagpraDocumentSumm
     noticeDue,
     reminder: nagpraReminder(doc.dueOn, today, doc.completedOn !== null),
     noticeReminder: noticeDue === null ? null : nagpraReminder(noticeDue, today),
+    ...requestsSummary(requests, today),
   });
 }
 
 /** The document if the person may see it (and, for `write`, change it), locked for a change. */
-async function found(
+export async function found(
   tx: Queryable,
   who: { organizationId: OrganizationId; actor: string },
   id: unknown,
@@ -365,49 +383,67 @@ export async function reachNagpraConsultation(
   return { ok: true, doc: got.doc, consultation, userId: got.userId };
 }
 
-export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations {
-  async function full(
-    tx: Queryable,
-    org: OrganizationId,
-    doc: StoredNagpraDocument,
-    canChange: boolean,
-  ): Promise<NagpraDocumentView> {
-    const today = await organizationToday(tx, org);
-    const entries = await readNagpraDocumentItems(tx, org, doc.id);
-    const extensions = await readNagpraExtensions(tx, org, doc.id);
-    const parties = await readNagpraParties(tx, org, doc.id);
-    const stored = await readNagpraConsultations(tx, org, doc.id);
-    const files = await readNagpraConsultationFiles(
-      tx,
-      org,
-      stored.map((c) => c.id),
-    );
-    const consultations = stored.map((c) =>
-      Object.freeze({
-        ...c,
-        files: Object.freeze(files.get(c.id) ?? []),
-        responseOverdue:
-          c.outcome === "pending" && c.responseDueOn !== null && c.responseDueOn < today,
-      }),
-    );
-    let individuals = 0;
-    let objects = 0;
-    for (const e of entries) {
-      individuals += e.individuals ?? 0;
-      objects += e.objects;
-    }
-    return Object.freeze({
-      ...summaryOf(doc, today),
-      today,
-      entries,
-      totals: Object.freeze({ individuals, objects }),
-      extensions,
-      parties,
-      consultations: Object.freeze(consultations),
-      canChange,
-    });
+/** A summary or inventory with everything kept with it, as staff see it. */
+export async function nagpraDocumentView(
+  tx: Queryable,
+  org: OrganizationId,
+  doc: StoredNagpraDocument,
+  canChange: boolean,
+): Promise<NagpraDocumentView> {
+  const today = await organizationToday(tx, org);
+  const entries = await readNagpraDocumentItems(tx, org, doc.id);
+  const extensions = await readNagpraExtensions(tx, org, doc.id);
+  const parties = await readNagpraParties(tx, org, doc.id);
+  const stored = await readNagpraConsultations(tx, org, doc.id);
+  const files = await readNagpraConsultationFiles(
+    tx,
+    org,
+    stored.map((c) => c.id),
+  );
+  const consultations = stored.map((c) =>
+    Object.freeze({
+      ...c,
+      files: Object.freeze(files.get(c.id) ?? []),
+      responseOverdue:
+        c.outcome === "pending" && c.responseDueOn !== null && c.responseDueOn < today,
+    }),
+  );
+  const requests = requestViews(await readNagpraRequests(tx, org, [doc.siteId]), doc.id, today);
+  let individuals = 0;
+  let objects = 0;
+  for (const e of entries) {
+    individuals += e.individuals ?? 0;
+    objects += e.objects;
   }
+  return Object.freeze({
+    ...summaryOf(doc, today, requests),
+    today,
+    entries,
+    totals: Object.freeze({ individuals, objects }),
+    extensions,
+    parties,
+    consultations: Object.freeze(consultations),
+    requests,
+    canChange,
+  });
+}
 
+/** Whether any of the document's requests is as `test` says. */
+async function requested(
+  tx: Queryable,
+  org: OrganizationId,
+  doc: StoredNagpraDocument,
+  test: (request: {
+    readonly records: readonly string[];
+    readonly parties: readonly string[];
+  }) => boolean,
+): Promise<boolean> {
+  return (await readNagpraRequests(tx, org, [doc.siteId])).some(
+    (q) => q.documentId === doc.id && test(q),
+  );
+}
+
+export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations {
   /** A checked consultation's stored fields: its parties the document's own, no day to come, its answer's due day counted. */
   async function consultationFields(
     tx: Queryable,
@@ -515,11 +551,14 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         const today = await organizationToday(tx, who.organizationId);
         const docs = await listNagpraDocuments(tx, who.organizationId, seen);
         const enabled = await readNagpraEnabled(tx, who.organizationId);
+        const requests = await readNagpraRequests(tx, who.organizationId, seen);
         return {
           ok: true,
           value: Object.freeze({
             today,
-            documents: Object.freeze(docs.map((d) => summaryOf(d, today))),
+            documents: Object.freeze(
+              docs.map((d) => summaryOf(d, today, requestViews(requests, d.id, today))),
+            ),
             canCreateOn: Object.freeze(
               enabled ? all.filter((site) => mayEdit(access.value, site)) : [],
             ),
@@ -534,7 +573,12 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         if (!got.ok) return got;
         return {
           ok: true,
-          value: await full(tx, who.organizationId, got.doc, got.edits && got.enabled),
+          value: await nagpraDocumentView(
+            tx,
+            who.organizationId,
+            got.doc,
+            got.edits && got.enabled,
+          ),
         };
       });
     },
@@ -612,7 +656,7 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         );
         const stored = await readNagpraDocument(tx, who.organizationId, id);
         if (stored === undefined) return NO_DOCUMENT();
-        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+        return { ok: true, value: await nagpraDocumentView(tx, who.organizationId, stored, true) };
       });
     },
 
@@ -668,6 +712,17 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
           ...due,
           completedOn: completedOn === undefined ? got.doc.completedOn : completedOn,
         };
+        // The notice of inventory completion comes after the inventory (10.10(e), T-171e).
+        if (
+          got.doc.noticeSubmittedOn !== null &&
+          (fields.completedOn === null || fields.completedOn > got.doc.noticeSubmittedOn)
+        ) {
+          return refusal(
+            ["completedOn"],
+            "notice_submitted",
+            `Its notice of inventory completion was submitted on ${got.doc.noticeSubmittedOn}: it was completed by then.`,
+          );
+        }
         const changed: Record<string, unknown> = {};
         for (const key of Object.keys(fields) as (keyof NagpraDocumentFields)[]) {
           if (fields[key] !== got.doc[key]) changed[key] = fields[key];
@@ -689,7 +744,7 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         }
         const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
         if (stored === undefined) return NO_DOCUMENT();
-        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+        return { ok: true, value: await nagpraDocumentView(tx, who.organizationId, stored, true) };
       });
     },
 
@@ -751,7 +806,7 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         }
         const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
         if (stored === undefined) return NO_DOCUMENT();
-        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+        return { ok: true, value: await nagpraDocumentView(tx, who.organizationId, stored, true) };
       });
     },
 
@@ -762,6 +817,13 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         }
         const got = await found(tx, who, id, "write");
         if (!got.ok) return got;
+        if (await requested(tx, who.organizationId, got.doc, (q) => q.records.includes(recordId))) {
+          return refusal(
+            ["recordId"],
+            "item_requested",
+            "A repatriation request asks for this record: its entry stays.",
+          );
+        }
         if (!(await deleteNagpraDocumentItem(tx, who.organizationId, got.doc.id, recordId))) {
           return refusal(["recordId"], "not_listed", "This record isn't listed in it.");
         }
@@ -776,7 +838,7 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         );
         const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
         if (stored === undefined) return NO_DOCUMENT();
-        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+        return { ok: true, value: await nagpraDocumentView(tx, who.organizationId, stored, true) };
       });
     },
 
@@ -844,7 +906,7 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         );
         const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
         if (stored === undefined) return NO_DOCUMENT();
-        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+        return { ok: true, value: await nagpraDocumentView(tx, who.organizationId, stored, true) };
       });
     },
 
@@ -947,7 +1009,7 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         );
         const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
         if (stored === undefined) return NO_DOCUMENT();
-        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+        return { ok: true, value: await nagpraDocumentView(tx, who.organizationId, stored, true) };
       });
     },
 
@@ -1006,7 +1068,7 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         }
         const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
         if (stored === undefined) return NO_DOCUMENT();
-        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+        return { ok: true, value: await nagpraDocumentView(tx, who.organizationId, stored, true) };
       });
     },
 
@@ -1025,6 +1087,13 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
             "A consultation names this party: the record of consultation keeps it.",
           );
         }
+        if (await requested(tx, who.organizationId, got.doc, (q) => q.parties.includes(recordId))) {
+          return refusal(
+            ["recordId"],
+            "party_requested",
+            "This party made a repatriation request: it stays.",
+          );
+        }
         if (!(await deleteNagpraParty(tx, who.organizationId, got.doc.id, recordId))) {
           return refusal(["recordId"], "not_a_party", "This record isn't a consulting party here.");
         }
@@ -1039,7 +1108,7 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         );
         const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
         if (stored === undefined) return NO_DOCUMENT();
-        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+        return { ok: true, value: await nagpraDocumentView(tx, who.organizationId, stored, true) };
       });
     },
 
@@ -1087,7 +1156,7 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         );
         const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
         if (stored === undefined) return NO_DOCUMENT();
-        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+        return { ok: true, value: await nagpraDocumentView(tx, who.organizationId, stored, true) };
       });
     },
 
@@ -1161,7 +1230,7 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         }
         const stored = await readNagpraDocument(tx, who.organizationId, got.doc.id);
         if (stored === undefined) return NO_DOCUMENT();
-        return { ok: true, value: await full(tx, who.organizationId, stored, true) };
+        return { ok: true, value: await nagpraDocumentView(tx, who.organizationId, stored, true) };
       });
     },
 

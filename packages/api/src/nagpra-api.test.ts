@@ -396,3 +396,115 @@ describe("consultation letters over HTTP (T-171d2)", () => {
     }
   });
 });
+
+describe("repatriation requests over HTTP (T-171e)", () => {
+  it("run from the notice to the transfer for a system manager, and are hidden from everyone else", async () => {
+    await call("PUT", "/api/nagpra/settings", "root", { enabled: true });
+    const template = await insertTemplateVersion(w.db, {
+      key: "t-agent-171e",
+      organizationId: w.a,
+      label: "t-agent-171e",
+      appliesTo: ["agent"],
+      fields: [
+        {
+          key: "description",
+          label: "description",
+          kind: "text",
+          required: false,
+          repeatable: false,
+          visibility: "public",
+          inherited: false,
+        },
+      ],
+    });
+    if (!template.ok) throw new Error(JSON.stringify(template.issues));
+    const at = { organizationId: w.a, actor: `user:${w.root}`, siteId: w.a1 };
+    const tribe = await w.service.createRecord(at, {
+      kind: "agent",
+      agentType: "organization",
+      title: "Invented Tribe of the Shore",
+      templateKey: "t-agent-171e",
+      fields: {},
+    });
+    const lot = await w.service.createRecord(at, {
+      kind: "archival_unit",
+      level: "item",
+      title: "Invented lot 9",
+      templateKey: "t-unit",
+      fields: {},
+    });
+    if (!tribe.ok || !lot.ok) throw new Error("not made");
+    const lotId = lot.value.record.id;
+    await call("PUT", `/api/records/${lotId}/nagpra`, "root", {
+      mark: { category: "human_remains" },
+    });
+    const document = {
+      title: "Invented shore inventory",
+      situation: "acquired",
+      situationOn: "2025-03-03",
+    };
+    const made = await call("POST", "/api/nagpra/documents", "root", {
+      siteId: w.a1,
+      kind: "inventory",
+      document,
+    });
+    const path = `/api/nagpra/documents/${String(made.json.id)}`;
+    await call("PUT", `${path}/items/${lotId}`, "root", { item: { individuals: 1 } });
+    const party = await call("PUT", `${path}/parties/${tribe.value.record.id}`, "root", {
+      kind: "indian_tribe",
+    });
+    const completed = await call("PUT", path, "root", {
+      expectedVersion: party.json.version,
+      document,
+      completedOn: "2026-01-05",
+    });
+    const noticed = await call("PUT", `${path}/notice`, "root", {
+      expectedVersion: completed.json.version,
+      notice: { submittedOn: "2026-01-12", publishedOn: "2026-02-02" },
+    });
+    expect(noticed.status).toBe(200);
+    const request = {
+      request: { receivedOn: "2026-03-02", parties: [tribe.value.record.id], records: [lotId] },
+    };
+    for (const name of ["cataloger", "reader", "stranger"]) {
+      expect((await call("POST", `${path}/requests`, name, request)).status).toBe(404);
+    }
+    expect((await call("POST", `${path}/requests`, "root", { ...request, x: 1 })).status).toBe(422);
+    const asked = await call("POST", `${path}/requests`, "root", request);
+    expect(asked.status).toBe(201);
+    const [first] = asked.json.requests as { id: string; version: number }[];
+    const one = `${path}/requests/${first?.id ?? ""}`;
+    const early = await call("POST", `${one}/steps`, "root", {
+      expectedVersion: 1,
+      step: { kind: "answer", outcome: "meets", doneOn: "2026-03-03" },
+    });
+    expect(early.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(early.json)).toContain("No earlier than 2026-03-04");
+    for (const [version, step] of [
+      [1, { kind: "answer", outcome: "meets", doneOn: "2026-04-01" }],
+      [2, { kind: "statement", doneOn: "2026-05-01" }],
+    ] as const) {
+      expect(
+        (await call("POST", `${one}/steps`, "root", { expectedVersion: version, step })).status,
+      ).toBe(201);
+    }
+    expect((await call("PUT", one, "root", { expectedVersion: 1, ...request })).status).toBe(412);
+    const out = await call("POST", `${one}/transfer`, "root", {
+      expectedVersion: 3,
+      transfer: { doneOn: "2026-05-20", number: "EX-171E", authorisedBy: "Invented Director" },
+    });
+    expect(out.status).toBe(201);
+    const [after] = out.json.requests as { status: string; steps: { id: string }[] }[];
+    expect(after?.status).toBe("repatriated");
+    const last = after?.steps.at(-1)?.id ?? "";
+    const back = await call("POST", `${one}/steps/${last}/take-back`, "root", {
+      expectedVersion: 4,
+      reason: "Invented mistake",
+    });
+    expect(back.status).toBe(200);
+    expect(
+      (await call("PUT", `${path}/requests/${lotId}`, "root", { expectedVersion: 1, ...request }))
+        .status,
+    ).toBe(404);
+  });
+});
