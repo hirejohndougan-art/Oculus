@@ -79,6 +79,11 @@ export async function bundleCgi({ entry = ENTRY, outfile = OUTFILE } = {}) {
     logLevel: "warning",
     metafile: true,
     plugins: [pinPlugin(entry, dirname(outfile))],
+    // Not packages/api/tsconfig.json: its paths send "@oculus/service" and the rest to
+    // their TypeScript sources, which the plugin above doesn't pin, so files kept
+    // beside those packages (fonts, the WebP decoder, schemas) were looked for in the
+    // wrong folder. Without it each package is its built files, as everywhere else.
+    tsconfigRaw: {},
     // Bundled CommonJS packages call require() for Node's own modules.
     banner: {
       js: "import { createRequire as __oculusCreateRequire } from 'node:module';\nconst require = __oculusCreateRequire(import.meta.url);",

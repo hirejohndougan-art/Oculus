@@ -495,6 +495,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   file_format_waits: ["INSERT", "UPDATE", "DELETE"],
   // The organization's own risk marks on formats (S-590, 0780).
   format_risk_marks: ["INSERT", "UPDATE", "DELETE"],
+  // What JHOVE said of each preservation copy (S-538, 0784): checked again
+  // when it gave no verdict, dropped with the copy.
+  preservation_copy_validations: ["INSERT", "UPDATE", "DELETE"],
   // What is made from each format (S-592, 0782).
   normalization_rules: ["INSERT", "UPDATE", "DELETE"],
   // Technical metadata (S-591, 0781): a result per content, read again and

@@ -9,7 +9,8 @@
  *   that found the copy right (`file_fixity.last_ok_at`, kept through later
  *   failures);
  * - format identification, replication, migration, validation:
- *   `file_preservation_events`.
+ *   `file_preservation_events`; a validation of the preservation copy made
+ *   from it (S-538), too.
  *
  * Attaches of the same content to other records, accessions or sites are
  * left out: the person asking may not be allowed to know of them. The rest
@@ -66,7 +67,7 @@ export interface HistoryEvent {
     readonly version: string | null;
     readonly risk: string;
   } | null;
-  /** A migration's preservation copy (its SHA-256). */
+  /** A migration's preservation copy, or the copy a validation checked (its SHA-256). */
   readonly relatedSha256: string | null;
   readonly note: string | null;
 }
@@ -238,7 +239,16 @@ export async function fileHistory(
              NULL, p.format_puid, p.format_name, p.format_version, p.format_risk,
              p.related_sha256, p.note
       FROM public.file_preservation_events p
-      WHERE p.organization_id = ${org} AND p.sha256 = ${sha})
+      WHERE p.organization_id = ${org} AND p.sha256 = ${sha}
+      UNION ALL
+      -- A check of the copy made from it (S-538): shown here, naming the copy.
+      SELECT 'event:' || p.id::text, p.event_type, p.occurred_at, p.outcome, p.agent, NULL, NULL,
+             NULL, NULL, NULL, NULL, NULL, p.sha256, p.note
+      FROM public.file_preservation_events p
+      JOIN public.preservation_copies c
+        ON c.organization_id = p.organization_id AND c.sha256 = p.sha256
+      WHERE p.organization_id = ${org} AND c.source_sha256 = ${sha} AND p.sha256 <> ${sha}
+        AND p.event_type = 'validation')
     SELECT ev.id, ev.type, to_char(ev.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at, ev.outcome,
            ev.agent, u.display_name AS agent_name, ev.code, ev.location, ev.signature,
            ev.format_puid, ev.format_name, ev.format_version, ev.format_risk,

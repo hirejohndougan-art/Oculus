@@ -23,6 +23,7 @@
 import { createHash, type Hash } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import { lstat, open, readFile, readdir, type FileHandle } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseXml } from "@oculus/core";
@@ -574,7 +575,10 @@ async function schemaProblems(
   documents: readonly { readonly path: string; readonly xml: string }[],
 ): Promise<BagProblem[]> {
   if (documents.length === 0) return [];
-  const { validateXML } = await import("xmllint-wasm");
+  // Loaded from its own folder, never bundled: it starts a worker from a file beside it.
+  const { validateXML } = createRequire(import.meta.url)(
+    "xmllint-wasm",
+  ) as typeof import("xmllint-wasm");
   const name = kind === "mets" ? "mets.xsd" : "premis-v3-0.xsd";
   const schema = await readFile(join(SCHEMAS, name), "utf8");
   const result = await validateXML({

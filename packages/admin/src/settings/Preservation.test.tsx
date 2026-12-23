@@ -344,6 +344,8 @@ describe("Settings › File formats", () => {
           documents: 1,
           access: 2,
           otherBytes: 2 * 1024 * 1024,
+          validated: 4,
+          notValid: 1,
           waiting: { ...REPORT.copies.waiting, no_tool: 3, tool_failed: 0 },
         },
       },
@@ -353,6 +355,10 @@ describe("Settings › File formats", () => {
       await screen.findByText(
         /Also made: 1 PDF\/A copy and 2 access copies \(2\.0 MB\)\. 3 wait for a program/,
       ),
+    ).toBeTruthy();
+    // What JHOVE said of the TIFFs (S-538).
+    expect(
+      screen.getByText(/checked 4 TIFFs and found 1 not valid: see the Problems list\./),
     ).toBeTruthy();
   });
 });

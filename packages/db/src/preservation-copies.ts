@@ -409,6 +409,9 @@ export interface PreservationCopySummary {
   readonly documents: number;
   readonly access: number;
   readonly otherBytes: number;
+  /** TIFFs the operator's JHOVE has checked, and those it calls not valid (S-538). */
+  readonly validated: number;
+  readonly notValid: number;
   readonly waiting: Readonly<Record<PreservationCopyWaitReason, number>>;
 }
 
@@ -429,6 +432,11 @@ export async function preservationCopySummary(
            count(*) FILTER (WHERE role = 'access') AS access,
            sum(byte_size) FILTER (WHERE media_type <> 'image/tiff') AS other_bytes
     FROM public.preservation_copies
+    WHERE organization_id = ${organizationId}::uuid`);
+  const checked = await db.rows<{ validated: string | number; not_valid: string | number }>(sql`
+    SELECT count(*) FILTER (WHERE verdict <> 'not_checked') AS validated,
+           count(*) FILTER (WHERE verdict IN ('not_valid', 'not_well_formed')) AS not_valid
+    FROM public.preservation_copy_validations
     WHERE organization_id = ${organizationId}::uuid`);
   const waits = await db.rows<{ reason: string; n: string | number }>(sql`
     SELECT w.reason, count(*) AS n FROM public.preservation_copy_waits w
@@ -457,6 +465,8 @@ export async function preservationCopySummary(
     documents: Number(made[0]?.documents ?? 0),
     access: Number(made[0]?.access ?? 0),
     otherBytes: Number(made[0]?.other_bytes ?? 0),
+    validated: Number(checked[0]?.validated ?? 0),
+    notValid: Number(checked[0]?.not_valid ?? 0),
     waiting: Object.freeze(waiting),
   });
 }

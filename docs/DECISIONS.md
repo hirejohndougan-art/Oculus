@@ -6533,6 +6533,41 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Marks hold for a level that only rises** (when the newest thing came, or how bad it is): cleared or read stays so until it gets worse or happens again. Snoozing ends at 8:00 on the person's own clock. Urgent ones are never cleared or turned off.
 - **The count is kept 5 minutes** beside a hash of the access it was counted with, so a page load reads one small row and a changed role counts again at once.
 - **Rejected:** a row for each person and notification (thousands of rows a night, and stale after every role change); live pushing (one-request hosting has no open connections).
+
+## D-770 — Format risk: the organization's marks are read over the identified class, never written into it (S-590; 2026-12-23, chat L11; builds on D-543, D-546)
+
+- **Keyed by PRONOM identifier, else media type** (`format_risk_marks`, 0780), with a reason, who and when. Oculus's starting list and its reasons live in core (`format-registry.ts`); its classes are the identifier's own, so the two can't disagree.
+- **Read over, not into.** `file_formats.risk` stays as identified, and every reader (the report, the file's panel, the preservation copies' queue) asks for `COUNTED_RISK`. A change counts at once for every file, and taking a mark away brings Oculus's class back without identifying anything again.
+- **A file that wasn't identified has no format to mark.**
+
+## D-771 — Technical metadata: Oculus's own readers first, an operator's programs laid over them (S-591; 2026-12-23, chat L11; builds on D-113, D-543)
+
+- **One structured result a content** (`file_technical_metadata`, 0781): image, document, recording, what is written in the file (EXIF, IPTC, XMP), and what couldn't be read, by code. It goes with the content's last file: people's words and places are in it.
+- **Built-in readers always; exiftool, ffprobe and Ghostscript only when their full path is set** (`OCULUS_EXIFTOOL`, `OCULUS_FFPROBE`, `OCULUS_GHOSTSCRIPT`), as separate programs by D-113's rules, reading the stored copy from a read-only descriptor: no copy, no path, no name. ffprobe is kept to plain containers and that one file.
+- **A row says which readers were tried,** so files are read again only when the server gains one.
+- The recording reader moved from the admin to core, so a browser and the server read a recording the same way.
+
+## D-772 — Normalization rules: one rule a format, copies kept beside the original by role (S-592; 2026-12-23, chat L11; amends D-546)
+
+- **A rule names a preservation copy (none, TIFF, PDF/A) and an access copy (none, JPEG, WebP)** by the registry's key (`normalization_rules`, 0782). No rule means what D-546 decided: a TIFF of an image whose format counts as at risk, nothing else.
+- **`preservation_copies` holds both, by `role`.** Every file job already reads that table, so access copies are counted, scanned, checked and purged with no new kind of file. A rule changed to another kind replaces the copy; a rule taken away keeps it.
+- **Programs only as D-113 allows, by full path:** Ghostscript and LibreOffice for PDF/A, cwebp for WebP; TIFF and JPEG are Oculus's own. Without the program a file waits (`no_tool`) and is tried when it is set up. LibreOffice runs with macros, links and the network off.
+- **A PDF/A is kept only if it says it is one,** and its history says nobody checked it against PDF/A's rules. **Access copies are staff only** until a later task decides otherwise.
+
+## D-773 — Bags: METS beside each record and for the whole bag, and a check that needs only the bag (S-593; 2026-12-23, chat L11; amends D-547)
+
+- **METS points, it holds nothing:** `data/<id>/mets.xml` names the record's Dublin Core, JSON, finding aid, PREMIS and files with size and SHA-256; the bag's own `mets.xml` names every record's, and its `premis.xml` says what the bag is. The last two are tag files, so payloads and older bags read as before; the profile (now 1.1) allows them.
+- **Every record in a bag has Dublin Core.** In a full bag, one that isn't public gets a staff version from its template's mapping.
+- **The check reads the tar itself,** unpacks nothing and asks the database nothing, so the same code serves the Bags screen (by the background job, going on where it stopped: `bag_checks`, 0783) and `npm run bag:check` on any computer.
+- **`xmllint-wasm` (libxml2, MIT) is now a run-time dependency,** loaded only by a check, with the METS (CC0) and PREMIS schemas kept in `packages/service/vendor/schemas`. The Library of Congress's xlink.xsd is no longer served, so Oculus has its own of the attributes METS uses.
+- Bags of a collection or of every record were already built in resumable steps (D-547); nothing changed there.
+
+## D-774 — JHOVE checks the preservation TIFFs when the operator has it (S-538; 2026-12-23, chat L11; builds on D-113, D-545, D-546)
+
+- **`OCULUS_JHOVE`, a full path,** turns it on; the background job gives each preservation TIFF to JHOVE's TIFF module from a private copy, new ones first, then those made before. TIFF only: Oculus wrote those bytes itself, so a fault is one Oculus can mend. A PDF/A comes from another program, and JHOVE's PDF module isn't a PDF/A check.
+- **The verdict is an event of the copy** (PREMIS `validation`, its status, profile and first errors), shown in the original's history too, naming the copy. `preservation_copy_validations` (0784) holds the latest, so nothing is checked twice.
+- **Not valid goes on the Problems list,** by organization and never by file; the copy stays. No verdict (JHOVE failed) is no problem: it is tried again later.
+
 ## D-731 — A pack's preset is remade from widgets the builder can edit; a site offers no pack until its manager chooses it (S-520; 2026-12-23, chat L7; builds on D-283, D-518, D-634)
 - **Remade, not kept whole.** Packs are written in T-131's widgets, and Blueprint's editor holds one it has no panel for as a block nobody can change. So accordions, tabs, galleries, icon lists, banners, featured items and postcards come in as headings, text, pictures and buttons (core `blueprint/presets.ts`). One waiting for a record or video no panel can choose leaves its preset out of the Library, never half of it. A widget `convertLayout` gains a match for is then kept as it is.
 - **Empty pictures are left out, not saved empty.** The draft saves at once and the accessibility check asks for the description of the picture chosen; the pack's placeholder description is dropped. This replaces D-518's failing draft.

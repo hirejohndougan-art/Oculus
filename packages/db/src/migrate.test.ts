@@ -207,6 +207,7 @@ const ALL_TABLES = [
   "portal_sites",
   "preservation_copies",
   "preservation_copy_events",
+  "preservation_copy_validations",
   "preservation_copy_waits",
   "public_search_documents",
   "public_subject_counts",

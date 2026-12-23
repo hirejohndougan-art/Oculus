@@ -178,12 +178,17 @@ export function bugReportLink(problem: Problem): {
           "",
           "A fixity check (T-144b2): which stored files failed or are overdue, and when each was last found unchanged, are on Settings › Fixity checks of the organization named. A failed check is usually about the stored copies (the disk, a backup restore, a move), not a bug in Oculus.",
         ]
-      : problem.source === "check"
+      : problem.source === "check" && problem.place.startsWith("preservation copy: ")
         ? [
             "",
-            "A failed check: what Oculus found and how to fix it are on System settings › Health (not copied here, since they can name the host).",
+            "JHOVE (S-538) says a TIFF Oculus made as a preservation copy isn't valid: a fault in how Oculus writes it, for that kind of image. What JHOVE said is in the file's history. The original is unharmed.",
           ]
-        : []),
+        : problem.source === "check"
+          ? [
+              "",
+              "A failed check: what Oculus found and how to fix it are on System settings › Health (not copied here, since they can name the host).",
+            ]
+          : []),
     "",
     "Code locations:",
     ...(problem.frames.length === 0

@@ -104,6 +104,10 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     columns:
       "attempts failure generation leased_until next_attempt_at organization_id quarantined_at released_at rescan_requested_at scanned_at sha256 signature state updated_at",
   },
+  preservation_copy_validations: {
+    why: "what JHOVE said of a preservation copy (S-538, D-774), not a copy",
+    columns: "attempts checked_at organization_id retry_at sha256 validator verdict",
+  },
   preservation_copy_waits: {
     why: "an original waiting for its preservation copy (T-144b4, D-546), not a copy",
     columns: "attempts copier noted_at organization_id reason retry_at role source_sha256 target",

@@ -292,6 +292,10 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
+  // 0782 (S-592) adds a role to preservation_copies and their waits, and what
+  // a wait was tried as: `preservation` and `tiff` for every stored row. The
+  // tables are 0574's, after the seed's schema: a test of its own below.
+  "0782_normalization_rules.sql",
   "0811_visitor_providers.sql",
   // 0812 (T-176c) adds report_shares.allow_reply, false for every stored
   // link. The table is 0691's, after the seed's schema: a test of its own below.
@@ -2437,6 +2441,47 @@ describe("upgrading a database that holds data", () => {
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0812_report_share_replies.sql");
     expect(await rows()).toEqual([{ row: { ...before?.row, allow_reply: false } }]);
+  });
+
+  it("keeps preservation copies and their waits through 0782, all as TIFF masters", async () => {
+    const { db, url } = await migratedTo("0782");
+    const org = randomUUID();
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    // The stored files themselves aren't what this checks.
+    await db.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      await q.execute(sql`
+        INSERT INTO public.preservation_copies
+          (organization_id, source_sha256, sha256, byte_size, media_type, width, height,
+           made_with, made_by)
+        VALUES (${org}::uuid, ${"a".repeat(64)}, ${"b".repeat(64)}, 1234, 'image/tiff', 40, 30,
+                'Oculus TIFF copier 1', 'system:preservation')`);
+      for (const [digit, reason] of ["unsupported", "too_large", "no_room"].entries())
+        await q.execute(sql`
+          INSERT INTO public.preservation_copy_waits
+            (organization_id, source_sha256, reason, copier, retry_at)
+          VALUES (${org}::uuid, ${String(digit).repeat(64)}, ${reason}, 'Oculus TIFF copier 1',
+                  clock_timestamp())`);
+    });
+    interface Row { row: Record<string, unknown> }
+    const copies = () =>
+      db.rows<Row>(sql`SELECT to_jsonb(c) AS row FROM public.preservation_copies c`);
+    const waits = () =>
+      db.rows<Row>(
+        sql`SELECT to_jsonb(w) AS row FROM public.preservation_copy_waits w ORDER BY source_sha256`,
+      );
+    const [copiesBefore, waitsBefore] = [await copies(), await waits()];
+    expect([copiesBefore.length, waitsBefore.length]).toEqual([1, 3]);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0782_normalization_rules.sql");
+    expect(await copies()).toEqual(
+      copiesBefore.map(({ row }) => ({ row: { ...row, role: "preservation" } })),
+    );
+    expect(await waits()).toEqual(
+      waitsBefore.map(({ row }) => ({ row: { ...row, role: "preservation", target: "tiff" } })),
+    );
   });
 
   it("keeps notes of files to read through 0822, none of them backlog", async () => {
