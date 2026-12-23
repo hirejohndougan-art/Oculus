@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0682_emergency_plans.sql";
+export const CATALOG_DETAIL_MIGRATION = "0683_incidents.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -117,6 +117,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_adjustments: "c63ff0967ea0f591",
     image_rights: "0d9d0c4c919148cd",
     image_rights_events: "fa67ced86b8b151c",
+    incident_objects: "f2a5a81d4935daad",
+    incident_reports: "a496db678772a37d",
+    incidents: "819b0a687e686d6c",
     insurance_policies: "42288e5fe65c2a8b",
     intake_records: "1bde6bcf38369a2a",
     intake_versions: "1d78d3ebcd35ac3e",
@@ -424,6 +427,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_adjustments: "fceea6de6e201c21",
     image_rights: "7db0db471f14c23a",
     image_rights_events: "79b73fafaaf384e2",
+    incident_objects: "15b1ac656d0e7da9",
+    incident_reports: "154f976a60a68aba",
+    incidents: "03cf73d929dbaadb",
     insurance_policies: "795db0899bfc0529",
     intake_records: "44e09892ec00c891",
     intake_versions: "e554474a79bd3124",
@@ -728,6 +734,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_adjustments: "91b2f1fc36753d65",
     image_rights: "97751acd0e7c6564",
     image_rights_events: "a61ea1cbb6f71eb8",
+    incident_objects: "13ced8c520ed0e7e",
+    incident_reports: "44c475337cb15d65",
+    incidents: "1590b0eee533bdd6",
     insurance_policies: "350f69e8a5ef36c5",
     intake_records: "0378e317a4b95e12",
     intake_versions: "e63fd7e7c887c3f1",
@@ -1030,6 +1039,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_adjustments: "39fbfb90d1e0676d",
     image_rights: "178597b8ea6abbf5",
     image_rights_events: "04f8456ad3a96d7c",
+    incident_objects: "6609cc8005109053",
+    incident_reports: "270db91dce643027",
+    incidents: "676861d785fbc96c",
     insurance_policies: "9198d79a53a7a8d0",
     intake_records: "60603edf5b75c545",
     intake_versions: "ca7866b71b24b25a",
@@ -1327,6 +1339,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_rights_events_append_only: "8a87092c2335b0ca",
     image_rights_events_check_new: "2e2c316e40a880bf",
     image_rights_for: "89d4bb4ec156765b",
+    incidents_guard: "acdd8f9a59624732",
     insurance_policies_guard: "f56511a590eded41",
     intakes_after: "3990f9c36b015448",
     intakes_guard: "31078ed50131e3b6",
@@ -1696,6 +1709,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_adjustments: "72a6b2c3ca8afddd",
     image_rights: "d6380ecfac5285c9",
     image_rights_events: "50122af3534b5a62",
+    incident_objects: "3eb4548c887c6e4d",
+    incident_reports: "f439602342e7a1c2",
+    incidents: "6a64c527ec596cc9",
     insurance_policies: "2c95b7706661f3fa",
     intakes: "dec0b5a812ebc174",
     inventories: "30eddc9dbc6d02ce",

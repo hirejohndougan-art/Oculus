@@ -261,6 +261,60 @@ export async function readableSites(
   return rows.map((r) => r.id).filter((id) => mayViewSite(access, id));
 }
 
+/**
+ * Writes a condition check of a record the person may edit (D-118's rules),
+ * in their name unless `checkedBy` gives another; its ID, or why not.
+ */
+export async function writeConditionCheck(
+  tx: Queryable,
+  org: OrganizationId,
+  userId: string,
+  recordId: string,
+  given: {
+    readonly condition: unknown;
+    readonly reason: "routine" | "damage";
+    readonly checkedOn: unknown;
+    readonly checkedBy?: string;
+    readonly fitToMove?: unknown;
+    readonly note: string;
+  },
+): Promise<{ readonly ok: true; readonly id: string } | ServiceRefusal> {
+  const [person] = await tx.rows<{ name: string }>(
+    sql`SELECT display_name AS name FROM public.users WHERE id = ${userId}::uuid`,
+  );
+  await lockStorage(tx, org);
+  const now = new Date(await storageNow(tx));
+  const made = createConditionCheck(
+    {
+      organizationId: org,
+      recordId,
+      checkedOn: given.checkedOn,
+      checkedBy: given.checkedBy ?? (person?.name ?? "").trim().slice(0, 200),
+      condition: given.condition,
+      reason: given.reason,
+      ...(given.fitToMove === undefined ? {} : { fitToMove: given.fitToMove }),
+      ...(given.note === "" ? {} : { note: given.note }),
+    } as never,
+    now,
+  );
+  if (!made.ok) return { ok: false, issues: made.issues };
+  const log = indexConditionChecks(org, await readConditionChecks(tx, org));
+  if (!log.ok) {
+    return refusal(["checks"], "unreadable_checks", "The stored checks can't be read now.");
+  }
+  const next = withConditionCheck(log.value, made.value, now);
+  if (!next.ok) return { ok: false, issues: next.issues };
+  const saved = await insertConditionCheck(
+    tx,
+    org,
+    made.value.id,
+    made.value,
+    userId,
+    made.value.recordedAt,
+  );
+  return saved.ok ? { ok: true, id: made.value.id } : UNKNOWN_RECORD();
+}
+
 const DONE_KEYS = ["doneOn", "note", "condition", "treatment"];
 
 export function careTaskOperations(run: SiteRunner): CareTaskOperations {
@@ -367,49 +421,6 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
         : await viewsOf(tx, org, who, [stored], await organizationDay(tx, org));
     if (view === undefined) throw new Error("A care task doesn't read back.");
     return { ok: true, value: view };
-  }
-
-  /** Writes a routine condition check of the record (D-118's rules), its ID or why not. */
-  async function checkOf(
-    tx: Queryable,
-    org: OrganizationId,
-    userId: string,
-    recordId: string,
-    given: { condition: unknown; doneOn: string; note: string },
-  ): Promise<{ ok: true; id: string } | ServiceRefusal> {
-    const [person] = await tx.rows<{ name: string }>(
-      sql`SELECT display_name AS name FROM public.users WHERE id = ${userId}::uuid`,
-    );
-    await lockStorage(tx, org);
-    const now = new Date(await storageNow(tx));
-    const made = createConditionCheck(
-      {
-        organizationId: org,
-        recordId,
-        checkedOn: given.doneOn,
-        checkedBy: (person?.name ?? "").trim().slice(0, 200),
-        condition: given.condition,
-        reason: "routine",
-        ...(given.note === "" ? {} : { note: given.note }),
-      } as never,
-      now,
-    );
-    if (!made.ok) return { ok: false, issues: made.issues };
-    const log = indexConditionChecks(org, await readConditionChecks(tx, org));
-    if (!log.ok) {
-      return refusal(["checks"], "unreadable_checks", "The stored checks can't be read now.");
-    }
-    const next = withConditionCheck(log.value, made.value, now);
-    if (!next.ok) return { ok: false, issues: next.issues };
-    const saved = await insertConditionCheck(
-      tx,
-      org,
-      made.value.id,
-      made.value,
-      userId,
-      made.value.recordedAt,
-    );
-    return saved.ok ? { ok: true, id: made.value.id } : UNKNOWN_RECORD();
   }
 
   /** Writes a finished treatment of the record, through its steps (D-466), its ID or why not. */
@@ -701,9 +712,10 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
         let conditionCheckId: string | null = null;
         let treatmentId: string | null = null;
         if (task.recordId !== null && condition !== undefined) {
-          const made = await checkOf(tx, org, found.userId, task.recordId, {
+          const made = await writeConditionCheck(tx, org, found.userId, task.recordId, {
             condition,
-            doneOn,
+            reason: "routine",
+            checkedOn: doneOn,
             note: note === "" ? task.what : `${task.what}\n${note}`.slice(0, MAX_CARE_TEXT),
           });
           if (!made.ok) return made;

@@ -453,6 +453,18 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
+/** Damage and loss's routes (S-628, D-673), their module loaded on first use. */
+export const INCIDENT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/incidents" },
+  { method: "POST", path: "/api/incidents" },
+  { method: "GET", path: "/api/incidents/:id" },
+  { method: "PUT", path: "/api/incidents/:id" },
+  { method: "POST", path: "/api/incidents/:id/reports" },
+  { method: "GET", path: "/api/incidents/:id/report.pdf" },
+  { method: "GET", path: "/api/incidents/:id/objects/:recordId/description" },
+  { method: "POST", path: "/api/incidents/:id/objects/:recordId/description.pdf" },
+] as const);
+
 /** Emergency planning's routes (S-627, D-672), their module loaded on first use. */
 export const EMERGENCY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sites/:id/emergency-plan" },
@@ -4016,6 +4028,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
+    ),
+    // Damage and loss (S-628, D-673).
+    ...lazyRoutes(INCIDENT_ROUTES, async () =>
+      (await import("./incidents-api.js")).incidentApiRoutes({ service, log, signedIn }),
     ),
     // Emergency planning (S-627, D-672).
     ...lazyRoutes(EMERGENCY_ROUTES, async () =>

@@ -38,6 +38,7 @@
       "@oculus/core/map-points": ["../core/src/map-points.ts"],
       "@oculus/core/collection-use": ["../core/src/collection-use.ts"],
       "@oculus/core/care-tasks": ["../core/src/care-tasks.ts"],
+      "@oculus/core/incidents": ["../core/src/incidents.ts"],
       "@oculus/core/emergency": ["../core/src/emergency.ts"],
       "@oculus/core/nagpra": ["../core/src/nagpra.ts"],
       "@oculus/core/nagpra-requests": ["../core/src/nagpra-requests.ts"],

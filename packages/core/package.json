@@ -52,6 +52,10 @@
       "types": "./dist/emergency.d.ts",
       "import": "./dist/emergency.js"
     },
+    "./incidents": {
+      "types": "./dist/incidents.d.ts",
+      "import": "./dist/incidents.js"
+    },
     "./collection-use": {
       "types": "./dist/collection-use.d.ts",
       "import": "./dist/collection-use.js"

@@ -104,6 +104,9 @@ export default defineConfig({
       "@oculus/core/emergency": fileURLToPath(
         new URL("./packages/core/src/emergency.ts", import.meta.url),
       ),
+      "@oculus/core/incidents": fileURLToPath(
+        new URL("./packages/core/src/incidents.ts", import.meta.url),
+      ),
       "@oculus/core/collection-use": fileURLToPath(
         new URL("./packages/core/src/collection-use.ts", import.meta.url),
       ),

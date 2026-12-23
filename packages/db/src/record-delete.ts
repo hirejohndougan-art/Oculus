@@ -398,6 +398,19 @@ export async function deleteRecord(
         ),
       );
     }
+    // Damage and loss (S-628, D-673): an incident that ever named it is kept.
+    const [hurt] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.incident_objects
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS found`);
+    if (hurt?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_incidents",
+          "A damage or loss incident names this record. It is kept for good, so the record is kept too.",
+        ),
+      );
+    }
     // Conservation treatments (T-170a, D-466): kept for good, so the record
     // is too; naming no treatment.
     const [treated] = await db.rows<{ found: boolean }>(sql`

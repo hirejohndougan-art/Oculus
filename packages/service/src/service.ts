@@ -242,6 +242,7 @@ import type { AssessmentOperations } from "./assessments.js";
 import type { CareNeedsOperations } from "./care-needs.js";
 import type { CareTaskOperations } from "./care-tasks.js";
 import type { EmergencyOperations } from "./emergency.js";
+import type { IncidentOperations } from "./incidents.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
@@ -1100,6 +1101,7 @@ export interface RecordService
     CareNeedsOperations,
     CareTaskOperations,
     EmergencyOperations,
+    IncidentOperations,
     CollectionUseOperations,
     TreatmentOperations,
     SystemSetupOperations,
@@ -7668,6 +7670,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "emergencyListPdf",
         "salvagePriority",
         "setSalvagePriority",
+      ],
+    ),
+    // Damage and loss (S-628, D-673).
+    ...onDemand<IncidentOperations>(
+      async () => (await import("./incidents.js")).incidentOperations(run),
+      [
+        "listIncidents",
+        "readIncident",
+        "addIncident",
+        "changeIncident",
+        "addIncidentReport",
+        "objectDescription",
+        "objectDescriptionPdf",
+        "incidentPdf",
       ],
     ),
     // Uses of the collection (S-616, D-649).

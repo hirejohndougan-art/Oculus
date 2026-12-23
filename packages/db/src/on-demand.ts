@@ -1007,3 +1007,14 @@ export {
   writeSalvage,
 } from "./emergency.js";
 export type { SalvageTarget } from "./emergency.js";
+// Damage and loss incidents (S-628, D-673; migration 0683).
+export {
+  insertIncident,
+  insertIncidentReport,
+  listIncidents,
+  readDescribedRecord,
+  readIncidentReports,
+  readIncidentVersions,
+  readLoansInOf,
+} from "./incidents.js";
+export type { StoredIncident } from "./incidents.js";

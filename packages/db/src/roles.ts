@@ -395,6 +395,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Emergency plans (S-627, D-672, 0682): each save a new version; salvage priorities come and go.
   emergency_plans: ["INSERT"],
   salvage_priorities: ["INSERT", "UPDATE", "DELETE"],
+  // Damage and loss (S-628, D-673, 0683): each save a new version, only ever added.
+  incidents: ["INSERT"],
+  incident_objects: ["INSERT"],
+  incident_reports: ["INSERT"],
   // Uses of the collection (S-616, D-649, 0645): changed, never deleted (0645's guard).
   collection_uses: ["INSERT", "UPDATE"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
