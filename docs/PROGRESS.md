@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23, chat L7: four tasks built and held
+
+T-201 (people named on the public site), S-519 (removing a pack), S-520 (a site offers packs, and inserting a preset) and S-521 (signing the directory). Nothing merged. All four merged together in a throwaway branch: 6,266 tests of the parts they touch, types, build and budgets; the three failures it found were fixed on their branches and those tests run again. They clash only on neighbouring DECISIONS.md entries and the generated fingerprints. The audit log's paging, which stuck after a community-record, label, protocol or visitor-provider line, is fixed on T-201's branch. The full gate was not run: it is the check run's. T-200 was left to John's Blueprint chat. Filed: S-727.
+
 ## 2026-12-23, chat L6: five tasks built and held
 
 S-554 (moving a PastPerfect database in), S-619 (reading the text of every page image and PDF), S-602 (import folders, and one import at a time), S-539 (bags from a record's screen, finding aids and shared records in bags) and S-501 (the kind stored with each datestamp). Nothing merged; each stands alone on main, with its own tests, type check, lint and, for all five, build and budgets passing. Migrations 0730 to 0732: run `npm run db:fingerprints` once they are together. The five were not tested together and the full gate was not run, as the rules leave it to the check run. PastPerfect was tested on invented files only. Filed: S-717.
