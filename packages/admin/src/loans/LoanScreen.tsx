@@ -6,7 +6,7 @@
  * borrower, valuation, insurance, terms or notes and says so. Only the
  * server decides what a person may do: a refusal is shown in words.
  */
-import { LoanStepsLazy } from "./lazy";
+import { LoanItemActionsLazy, LoanStepsLazy } from "./lazy";
 import { LoanPoliciesLazy } from "../conservation/lazy";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -223,7 +223,11 @@ export function LoanScreen() {
               const theirs = whole.items.find((i) => i.recordId === item.recordId)?.lenderNumber;
               const name = titles.get(item.recordId) ?? NOT_THERE;
               const never = whole.direction === "out" ? "never sent" : "never received";
-              const canMark = manages && item.settledBy === null && item.started === null;
+              const canMark =
+                manages &&
+                item.settledBy === null &&
+                item.started === null &&
+                item.continues === null;
               return (
                 <tr key={item.recordId}>
                   <td>
@@ -248,13 +252,25 @@ export function LoanScreen() {
                     ) : null}
                   </td>
                   <td>
-                    {item.started === null
-                      ? t("admin.loans.loan_screen.none_yet")
-                      : dayText(item.started.movedOn)}
+                    {item.continues !== null ? (
+                      <TextLink href={`/loans/${item.continues}`}>
+                        {t("admin.loans.loan_screen.continues")}
+                      </TextLink>
+                    ) : item.started === null ? (
+                      t("admin.loans.loan_screen.none_yet")
+                    ) : (
+                      dayText(item.started.movedOn)
+                    )}
                     {item.ended === null ? "" : `, then ${dayText(item.ended.movedOn)}`}
                   </td>
                   {manages ? (
                     <td>
+                      <LoanItemActionsLazy
+                        key={detail.version}
+                        detail={detail}
+                        item={item}
+                        name={name}
+                      />
                       {!canMark ? null : asked === item.recordId ? (
                         <div className={styles.actions}>
                           <Button
