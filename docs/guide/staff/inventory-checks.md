@@ -24,6 +24,14 @@ Records that belong to another site, are out on loan or away from the organizati
 
 A barcode scanner that types like a keyboard works in the scan box. So does typing the number by hand.
 
+### On a phone
+
+On a phone the place you are standing in and the scan box come first, and the lists are folded below: tap one to open it.
+
+- **Scan with the camera** reads a barcode or a QR code from Oculus's labels. Scan the shelf or box first to say where you are, then each item in it. Oculus says what it marked, and buzzes if the phone can.
+- The camera stops when you choose **Stop the camera**, leave the page or switch to another app. No picture is kept or sent.
+- Not every browser can do this. Chrome on an Android phone can. Safari on an iPhone can't yet: type the number there, or pair a small Bluetooth scanner.
+
 ## Finishing
 
 Choose **Finish**, read what will happen, and confirm.
@@ -46,5 +54,3 @@ A record that an inventory found missing stays flagged until a later storage mov
 - The record's own screen says **Missing since** the day it was missed. It names the inventory that missed it, with a link, and the place it should be in.
 - The site's record list shows **Missing since …** beside its status.
 - **Flagged missing**, on the Inventory checks page, lists every missing record at the site.
-
-Not in Oculus yet: scanning with a phone's camera, and a phone layout made for marking items.

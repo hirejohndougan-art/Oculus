@@ -4622,6 +4622,19 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "inventory.skipped":
     "Records left off because they belong to another site, are away from the organization, or can't be seen: {count}.",
   "inventory.mark_found": "Mark items found",
+  "inventory.place_first": "Choose the place you are standing in first, or scan its barcode.",
+  "inventory.said_found": "Found in place: {what}.",
+  "inventory.said_elsewhere": "Found: {what}. Storage has it in {expected}.",
+  "inventory.said_place": "You are at {place}.",
+  "inventory.camera_start": "Scan with the camera",
+  "inventory.camera_stop": "Stop the camera",
+  "inventory.camera_picture": "What the camera sees",
+  "inventory.camera_help":
+    "Hold a barcode or QR code in front of the camera. Scan a place to say where you are, then each item in it.",
+  "inventory.camera_refused":
+    "The camera can't be used: allow it for this site in the browser's settings, or type the number.",
+  "inventory.camera_none":
+    "This browser can't read barcodes with the camera (Chrome on an Android phone can). Type the number, or use a scanner.",
   "inventory.where_are_you": "The place you are standing in",
   "inventory.scan_form": "Scan an item",
   "inventory.scan_label":
