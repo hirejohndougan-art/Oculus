@@ -37,6 +37,12 @@
  * **Updating (`planSheetUpdate`, `sheetRecordChanges`).** Rows read for
  * records already here, found by ID number: an empty cell leaves its field
  * alone, and the changes are worked out against the record as stored.
+ *
+ * **For the guided import (T-186).** What each column holds and might fill
+ * (`sheetColumns`), the names to match and what each was matched to
+ * (`sheetNames`), the person's own answers for them (`readSheetChoices`),
+ * the first records as they will look (`sheetRowPreview`), and every problem
+ * with the column it is in (`SheetProblem`).
  */
 import { isPlainObject, issue, withoutBadText, type Issue, type Validated } from "./issues.js";
 import { newRecordId } from "./record-id.js";
@@ -303,7 +309,10 @@ export const MAX_SHEET_MATCH_TEXTS = 1000;
  * when more than one record answers to it.
  */
 export type SheetMatch =
-  { readonly value: Readonly<Record<string, unknown>> } | { readonly ambiguous: true };
+  | { readonly value: Readonly<Record<string, unknown>> }
+  | { readonly ambiguous: true }
+  /** The person said to leave this name out (T-186): the cell's other names stay. */
+  | { readonly leaveOut: true };
 /** Per field key, the matches found, keyed by `sheetMatchKey` of the cell's text. */
 export type SheetMatches = Readonly<Record<string, ReadonlyMap<string, SheetMatch>>>;
 
@@ -395,6 +404,15 @@ export interface SheetNumber {
   readonly value: string;
 }
 
+/** One thing wrong with a row, and where in the spreadsheet to fix it (T-186). */
+export interface SheetProblem {
+  readonly message: string;
+  /** What it is about: a mapping target (`title`, a field key, `record:number` …), or `record`. */
+  readonly about: string;
+  /** The heading of the column that fills it; missing when no column does. */
+  readonly column?: string;
+}
+
 export interface SpreadsheetRowPlan {
   /** The row's number in the spreadsheet (1 is the heading row). */
   readonly row: number;
@@ -402,6 +420,8 @@ export interface SpreadsheetRowPlan {
   readonly title: string;
   /** Plain-words problems; empty when the row would be made. */
   readonly problems: readonly string[];
+  /** The same problems, each with the column it is in. */
+  readonly details: readonly SheetProblem[];
   /** The checked draft, present only when the row would be made. */
   readonly record?: CatalogRecord;
   /** The record's own position, saved after it (S-493b), when its columns give one. */
@@ -593,7 +613,7 @@ function matchedCell(
       problem: `"${shown(part)}" in ${label}: more than one record has that name or ID number; write its record ID instead.`,
     };
   }
-  if (found !== undefined) return { value: found.value };
+  if (found !== undefined) return "leaveOut" in found ? {} : { value: found.value };
   switch (field.kind) {
     case "controlled_term":
       return takesLocalTerms(field)
@@ -644,9 +664,10 @@ function cellValue(
   for (const part of parts) {
     const r = one(part);
     if (r.problem !== undefined) return r;
-    values.push(r.value);
+    if (r.value !== undefined) values.push(r.value);
   }
-  return { value: values };
+  // Every name in it left out: the cell says nothing.
+  return values.length === 0 && parts.length > 0 ? {} : { value: values };
 }
 
 interface Columns {
@@ -760,7 +781,25 @@ interface RowRead {
   readonly number?: SheetNumber;
   readonly files: readonly string[];
   readonly container?: string;
-  readonly problems: readonly string[];
+  readonly problems: readonly SheetProblem[];
+}
+
+/** Makes a problem with the column its target is in. */
+type Tell = (about: string, message: string) => SheetProblem;
+
+function teller(header: readonly string[], columns: ReadonlyMap<number, string>): Tell {
+  const headings = new Map([...columns].map(([i, target]) => [target, header[i]]));
+  return (about, message) => {
+    const column = headings.get(about);
+    return Object.freeze({ message, about, ...(column === undefined ? {} : { column }) });
+  };
+}
+
+/** What a record check's problem is about: the field it names, the title, or the record. */
+export function sheetIssueAbout(problem: Issue): string {
+  const [first, second] = problem.path;
+  if (first === "title") return "title";
+  return first === "fields" && typeof second === "string" ? second : "record";
 }
 
 function readRow(
@@ -768,8 +807,15 @@ function readRow(
   columns: ReadonlyMap<number, string>,
   template: FieldTemplate,
   matches: SheetMatches | undefined,
+  tell: Tell,
 ): RowRead {
-  const problems: string[] = [];
+  const problems: SheetProblem[] = [];
+  const telling = <T>(about: string, work: (said: string[]) => T): T => {
+    const said: string[] = [];
+    const got = work(said);
+    problems.push(...said.map((message) => tell(about, message)));
+    return got;
+  };
   const fields: Record<string, unknown> = {};
   const where: Record<string, string> = {};
   let title = "";
@@ -787,16 +833,16 @@ function readRow(
     const field = ownField(template, target);
     if (field === undefined) continue;
     const got = cellValue(field, text, matches);
-    if (got.problem !== undefined) problems.push(got.problem);
+    if (got.problem !== undefined) problems.push(tell(target, got.problem));
     else if (got.value !== undefined) fields[target] = got.value;
   }
-  const position = rowPosition(where, problems);
+  const position = telling(SHEET_POSITION_TARGETS.latitude, (said) => rowPosition(where, said));
   const number = ownNumber(where[SHEET_ROW_TARGETS.number] ?? "");
-  const files = fileNames(where[SHEET_ROW_TARGETS.files] ?? "", problems);
-  const container = rowContainer(
-    where[SHEET_ROW_TARGETS.box] ?? "",
-    where[SHEET_ROW_TARGETS.folder] ?? "",
-    problems,
+  const files = telling(SHEET_ROW_TARGETS.files, (said) =>
+    fileNames(where[SHEET_ROW_TARGETS.files] ?? "", said),
+  );
+  const container = telling(SHEET_ROW_TARGETS.box, (said) =>
+    rowContainer(where[SHEET_ROW_TARGETS.box] ?? "", where[SHEET_ROW_TARGETS.folder] ?? "", said),
   );
   return {
     title,
@@ -918,6 +964,7 @@ export function planSpreadsheetImport(
   const read = readColumns(table, template, kind, mapping, "title");
   if (!read.ok) return read;
   const { columns, skipped } = read.value;
+  const tell = teller(table.header, columns);
   const numbers = numberReader(options.numberTypes ?? []);
   const numberRows = new Map<string, number>();
 
@@ -928,23 +975,26 @@ export function planSpreadsheetImport(
   let created = 0;
   table.rows.forEach((cells, r) => {
     const rowNumber = table.rowNumbers[r] ?? r + 2;
-    const got = readRow(cells, columns, template, options.matches);
+    const got = readRow(cells, columns, template, options.matches, tell);
     const { title, fields, position, files, container } = got;
     const problems = [...got.problems];
-    if (title === "") problems.push("The title is empty.");
+    if (title === "") problems.push(tell("title", "The title is empty."));
     // Its numbers: its own, then the ones its ID number fields show, which
     // the record must hold (D-038), each once.
     const own: Required<SheetNumber>[] = [];
-    const listed = [
-      ...(got.number === undefined ? [] : [numbers(got.number)]),
+    const listed: { readonly about: string; readonly n: Required<SheetNumber> | string }[] = [
+      ...(got.number === undefined
+        ? []
+        : [{ about: SHEET_ROW_TARGETS.number, n: numbers(got.number) }]),
       ...template.fields
         .filter((f) => f.kind === "identifier" && Object.hasOwn(fields, f.key))
-        .flatMap((f) => [fields[f.key]].flat())
-        .map((n) => n as Required<SheetNumber>),
+        .flatMap((f) =>
+          [fields[f.key]].flat().map((n) => ({ about: f.key, n: n as Required<SheetNumber> })),
+        ),
     ];
-    for (const n of listed) {
+    for (const { about, n } of listed) {
       if (typeof n === "string") {
-        problems.push(n);
+        problems.push(tell(about, n));
         continue;
       }
       const key = identifierKey(n.value);
@@ -956,10 +1006,15 @@ export function planSpreadsheetImport(
       const before = numberRows.get(same);
       const taken = options.numbersInUse?.get(key);
       if (before !== undefined) {
-        problems.push(`Row ${String(before)} has the ID number "${shown(n.value)}" too.`);
+        problems.push(
+          tell(about, `Row ${String(before)} has the ID number "${shown(n.value)}" too.`),
+        );
       } else if (taken !== undefined) {
         problems.push(
-          `The ID number "${shown(n.value)}" is already on a record here: ${shown(taken)}. To change that record, choose to update records.`,
+          tell(
+            about,
+            `The ID number "${shown(n.value)}" is already on a record here: ${shown(taken)}. To change that record, choose to update records.`,
+          ),
         );
       }
       if (before === undefined) numberRows.set(same, rowNumber);
@@ -983,7 +1038,7 @@ export function planSpreadsheetImport(
         ),
       });
       if (!built.ok) {
-        for (const p of built.issues) problems.push(p.message);
+        for (const p of built.issues) problems.push(tell(sheetIssueAbout(p), p.message));
       } else {
         const found = checkRecordAgainstTemplate(built.value, template, {
           // The service checks identifiers, places and the records a link
@@ -991,7 +1046,7 @@ export function planSpreadsheetImport(
           checkers: { identifier: () => [], place: () => [], record_link: () => [] },
           allowMissingInherited: kind === "archival_unit",
         });
-        for (const p of found) problems.push(p.message);
+        for (const p of found) problems.push(tell(sheetIssueAbout(p), p.message));
         if (found.length === 0) record = built.value;
       }
     }
@@ -1006,7 +1061,8 @@ export function planSpreadsheetImport(
         row: rowNumber,
         status: record === undefined ? ("refused" as const) : ("create" as const),
         title,
-        problems: Object.freeze(problems),
+        problems: Object.freeze(problems.map((p) => p.message)),
+        details: Object.freeze(problems),
         ...(record === undefined ? {} : { record }),
         ...(record === undefined || position === undefined ? {} : { position }),
         ...(record === undefined || own.length === 0 ? {} : { numbers: Object.freeze(own) }),
@@ -1085,6 +1141,8 @@ export interface SheetUpdateRow {
   readonly files: readonly string[];
   readonly container?: string;
   readonly problems: readonly string[];
+  /** The same problems, each with the column it is in. */
+  readonly details: readonly SheetProblem[];
 }
 
 export interface SheetUpdatePlan {
@@ -1118,6 +1176,7 @@ export function planSheetUpdate(
   if (!read.ok) return read;
   const { columns, skipped } = read.value;
   const at = [...columns].find(([, target]) => target === SHEET_ROW_TARGETS.number)?.[0] ?? -1;
+  const tell = teller(table.header, columns);
   const firstRow = new Map<string, number>();
   const out: SheetUpdateRow[] = [];
   table.rows.forEach((cells, r) => {
@@ -1127,11 +1186,18 @@ export function planSheetUpdate(
     const before = key === "" ? undefined : firstRow.get(key);
     if (key !== "" && before === undefined) firstRow.set(key, row);
     if (rows !== undefined && !rows.has(row)) return;
-    const got = readRow(cells, columns, template, options.matches);
+    const got = readRow(cells, columns, template, options.matches, tell);
     const problems = [...got.problems];
-    if (number === undefined) problems.unshift("The ID number is empty.");
+    if (number === undefined) {
+      problems.unshift(tell(SHEET_ROW_TARGETS.number, "The ID number is empty."));
+    }
     if (before !== undefined) {
-      problems.unshift(`Row ${String(before)} names the same record: keep one row for each.`);
+      problems.unshift(
+        tell(
+          SHEET_ROW_TARGETS.number,
+          `Row ${String(before)} names the same record: keep one row for each.`,
+        ),
+      );
     }
     out.push(
       Object.freeze({
@@ -1142,7 +1208,8 @@ export function planSheetUpdate(
         files: got.files,
         ...(got.position === undefined ? {} : { position: got.position }),
         ...(got.container === undefined ? {} : { container: got.container }),
-        problems: Object.freeze(problems),
+        problems: Object.freeze(problems.map((p) => p.message)),
+        details: Object.freeze(problems),
       }),
     );
   });
@@ -1454,4 +1521,270 @@ export function templateSheetHeading(template: FieldTemplate): string {
     cells.push(f.repeatable ? `${f.label} (values between |)` : f.label);
   }
   return `${cells.map(csvCell).join(",")}\n`;
+}
+
+// ---------------------------------------------------------------------------
+// The guided import (T-186)
+
+/** One column as the guided import shows it. */
+export interface SheetColumn {
+  readonly heading: string;
+  /** The first different things it holds, cut to a line. */
+  readonly samples: readonly string[];
+  /** What it fills by its heading (`suggestSheetMapping`). */
+  readonly target?: string;
+  /** What it may fill, when the heading only comes close: asked, never taken. */
+  readonly guess?: string;
+}
+
+/** Headings people often use for the columns that say something of the whole record. */
+const USUAL_HEADINGS: readonly (readonly [target: string, headings: readonly string[]])[] = [
+  ["title", ["name", "object name", "item name", "item title", "object title", "record title"]],
+  [
+    SHEET_ROW_TARGETS.number,
+    [
+      "id",
+      "identifier",
+      "accession number",
+      "accession no",
+      "object id",
+      "object number",
+      "item number",
+      "catalog number",
+      "catalogue number",
+      "reference number",
+    ],
+  ],
+  [SHEET_ROW_TARGETS.files, ["file", "image", "images", "image file", "photo", "photos", "media"]],
+  [SHEET_ROW_TARGETS.box, ["box number", "box no", "container"]],
+  [SHEET_ROW_TARGETS.folder, ["folder number", "folder no"]],
+];
+
+const SMALL_WORDS: ReadonlySet<string> = new Set(["a", "an", "and", "by", "in", "of", "or", "the"]);
+
+/** A heading's words, without small words or a plural s. */
+function headingWords(text: string): readonly string[] {
+  const words = text
+    .replace(REPEAT_NOTE, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w !== "" && !SMALL_WORDS.has(w));
+  return [...new Set(words.map((w) => (/[^s]s$/.test(w) && w.length > 3 ? w.slice(0, -1) : w)))];
+}
+
+/** How close two headings are: 1 the same words, 0 when neither holds all of the other's. */
+function closeness(a: readonly string[], b: readonly string[]): number {
+  if (a.length === 0 || b.length === 0) return 0;
+  const both = a.filter((w) => b.includes(w)).length;
+  return both === Math.min(a.length, b.length) ? both / Math.max(a.length, b.length) : 0;
+}
+
+/**
+ * The columns with a few of their cells, what each fills by its heading,
+ * and for the rest a guess: the one field whose label, key or standard
+ * element is closest (none when two are as close), or the whole-record
+ * column people usually head that way. A guess is only ever a suggestion.
+ */
+export function sheetColumns(
+  table: SheetTable,
+  template: FieldTemplate,
+  mode: "create" | "update" = "create",
+): readonly SheetColumn[] {
+  const mapping = suggestSheetMapping(table.header, template, mode);
+  const taken = new Set(Object.values(mapping));
+  const fields = importableFields(template).map((f) => ({
+    target: f.key,
+    names: [f.label, f.key, ...(f.standards ?? []).map((s) => s.element)].map(headingWords),
+  }));
+  const guessed = new Set<string>();
+  const guessFor = (heading: string): string | undefined => {
+    const words = headingWords(heading);
+    const plain = heading.trim().toLowerCase();
+    const usual = USUAL_HEADINGS.find(([, headings]) => headings.includes(plain))?.[0];
+    const scored = fields
+      .filter((f) => !taken.has(f.target) && !guessed.has(f.target))
+      .map((f) => ({
+        target: f.target,
+        score: Math.max(...f.names.map((n) => closeness(words, n))),
+      }))
+      .filter((f) => f.score >= 1 / 3);
+    const best = Math.max(0, ...scored.map((f) => f.score));
+    const top = scored.filter((f) => f.score === best);
+    const free = usual !== undefined && !taken.has(usual) && !guessed.has(usual);
+    if (free && best < 1) return usual;
+    return top.length === 1 ? top[0]?.target : undefined;
+  };
+  return Object.freeze(
+    table.header.map((heading, i) => {
+      const samples = new Set<string>();
+      for (const cells of table.rows) {
+        const text = shown((cells[i] ?? "").trim());
+        if (text !== "") samples.add(text);
+        if (samples.size === 3) break;
+      }
+      const target = Object.hasOwn(mapping, heading) ? mapping[heading] : undefined;
+      const guess = target === undefined ? guessFor(heading) : undefined;
+      if (guess !== undefined) guessed.add(guess);
+      return Object.freeze({
+        heading,
+        samples: Object.freeze([...samples]),
+        ...(target === undefined ? {} : { target }),
+        ...(guess === undefined ? {} : { guess }),
+      });
+    }),
+  );
+}
+
+/** One different name in a term, place or record-link column, and what it was matched to. */
+export interface SheetNameUse {
+  readonly field: string;
+  /** As first written. */
+  readonly name: string;
+  /** The first rows it is in, at most 5, and how many rows in all. */
+  readonly rows: readonly number[];
+  readonly count: number;
+  /**
+   * `matched` (`value` says to what), `several` records answer to it, `new`
+   * (kept as a term or place of its own), or `none`: refused as it stands.
+   */
+  readonly state: "matched" | "several" | "new" | "none";
+  readonly value?: Readonly<Record<string, unknown>>;
+}
+
+/** Every name `sheetMatchNeeds` looks up, with its rows and what `matches` says of it. */
+export function sheetNames(
+  table: SheetTable,
+  template: FieldTemplate,
+  mapping: Readonly<Record<string, string>>,
+  matches: SheetMatches,
+): readonly SheetNameUse[] {
+  return Object.freeze(
+    sheetMatchNeeds(table, template, mapping).flatMap((need) => {
+      const field = ownField(template, need.field);
+      const at = table.header.findIndex(
+        (h) => Object.hasOwn(mapping, h) && mapping[h] === need.field,
+      );
+      if (field === undefined) return [];
+      const rowsOf = new Map<string, number[]>();
+      table.rows.forEach((cells, r) => {
+        const cell = cells[at] ?? "";
+        const keys = new Set((field.repeatable ? cell.split("|") : [cell]).map(sheetMatchKey));
+        for (const key of keys) {
+          const rows = rowsOf.get(key) ?? [];
+          rows.push(table.rowNumbers[r] ?? r + 2);
+          rowsOf.set(key, rows);
+        }
+      });
+      return need.texts.map((name): SheetNameUse => {
+        const key = sheetMatchKey(name);
+        const found = Object.hasOwn(matches, need.field)
+          ? matches[need.field]?.get(key)
+          : undefined;
+        const rows = rowsOf.get(key) ?? [];
+        const value = found !== undefined && "value" in found ? found.value : undefined;
+        return Object.freeze({
+          field: need.field,
+          name,
+          rows: Object.freeze(rows.slice(0, 5)),
+          count: rows.length,
+          state:
+            value !== undefined
+              ? "matched"
+              : found !== undefined && "ambiguous" in found
+                ? "several"
+                : matchedCell(field, name, undefined).problem === undefined
+                  ? "new"
+                  : "none",
+          ...(value === undefined ? {} : { value }),
+        });
+      });
+    }),
+  );
+}
+
+const CHOICE_KEYS: ReadonlySet<string> = new Set(["label", "uri", "vocabulary", "recordId"]);
+
+/**
+ * The person's own answers for names in the spreadsheet (T-186), as sent:
+ * `{ field: [[name, value or null], …] }`, null to leave the name out. Only
+ * their shape is checked here; what a value may be is checked with its
+ * record, as one typed by hand is. Never throws.
+ */
+export function readSheetChoices(input: unknown, template: FieldTemplate): Validated<SheetMatches> {
+  const bad = fail(
+    "invalid_choices",
+    "Answers for names are { field: [[name, value or null], …] }, for term, place and record-link fields.",
+  );
+  if (!isPlainObject(input)) return bad;
+  const choices: Record<string, ReadonlyMap<string, SheetMatch>> = Object.create(null) as Record<
+    string,
+    ReadonlyMap<string, SheetMatch>
+  >;
+  let total = 0;
+  for (const [key, list] of Object.entries(input)) {
+    const field = ownField(template, key);
+    if (field === undefined || !isMatchedKind(field.kind) || !Array.isArray(list)) return bad;
+    total += list.length;
+    if (total > MAX_SHEET_MATCH_TEXTS) return bad;
+    const answers = new Map<string, SheetMatch>();
+    for (const entry of list as unknown[]) {
+      if (!Array.isArray(entry) || entry.length !== 2) return bad;
+      const [name, value] = entry as readonly unknown[];
+      if (typeof name !== "string" || name.length > SHEET_LIMITS.maxCellChars) return bad;
+      const nameKey = sheetMatchKey(name);
+      if (nameKey === "") return bad;
+      if (value === null) {
+        answers.set(nameKey, Object.freeze({ leaveOut: true } as const));
+        continue;
+      }
+      if (
+        !isPlainObject(value) ||
+        Object.entries(value).some(
+          ([k, v]) => !CHOICE_KEYS.has(k) || typeof v !== "string" || v.length > 2000,
+        )
+      ) {
+        return bad;
+      }
+      answers.set(nameKey, Object.freeze({ value: Object.freeze({ ...value }) }));
+    }
+    choices[key] = answers;
+  }
+  return { ok: true, value: Object.freeze(choices) };
+}
+
+/** One new record as it will look: its title and each field that holds something, in words. */
+export interface SheetRowPreview {
+  readonly row: number;
+  readonly title: string;
+  readonly fields: readonly {
+    readonly field: string;
+    readonly label: string;
+    readonly text: string;
+  }[];
+  readonly numbers?: readonly string[];
+  readonly files?: readonly string[];
+  readonly container?: string;
+  readonly position?: SheetRowPosition;
+}
+
+/** A row that would be made, as it will look, its fields in the template's order; undefined for a refused one. */
+export function sheetRowPreview(
+  row: SpreadsheetRowPlan,
+  template: FieldTemplate,
+): SheetRowPreview | undefined {
+  const { record } = row;
+  if (record === undefined) return undefined;
+  const fields = template.fields.flatMap((f) => {
+    const text = Object.hasOwn(record.fields, f.key) ? changeText(f, record.fields[f.key]) : "";
+    return text === "" ? [] : [Object.freeze({ field: f.key, label: f.label, text })];
+  });
+  return Object.freeze({
+    row: row.row,
+    title: record.title,
+    fields: Object.freeze(fields),
+    ...(row.numbers === undefined ? {} : { numbers: row.numbers.map((n) => n.value) }),
+    ...(row.files === undefined ? {} : { files: row.files }),
+    ...(row.container === undefined ? {} : { container: row.container }),
+    ...(row.position === undefined ? {} : { position: row.position }),
+  });
 }

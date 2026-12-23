@@ -127,6 +127,132 @@ describe("spreadsheet import routes (T-116)", () => {
     expect(ok(await w.service.recordPosition(at, rope)).position).toBeNull();
   });
 
+  it("reads a file's columns for the guided import, saving nothing (T-186)", async () => {
+    const before = await titles();
+    const got = await call(
+      "POST",
+      "/api/spreadsheet-imports/columns?template=t-object",
+      "cataloger",
+      "Name,Note\nInvented jug,Glazed.\n",
+    );
+    expect(got.status).toBe(200);
+    expect(got.json).toEqual({
+      columns: [
+        { heading: "Name", samples: ["Invented jug"], guess: "title" },
+        { heading: "Note", samples: ["Glazed."], target: "note" },
+      ],
+      rowCount: 1,
+    });
+    const bad = "/api/spreadsheet-imports/columns?template=t-object&mode=other";
+    expect((await call("POST", bad, "cataloger", CSV)).status).toBe(400);
+    expect(await titles()).toEqual(before);
+  });
+
+  it("lists names, then takes the person's answers sent before the file (T-186)", async () => {
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-guided",
+        organizationId: w.a,
+        label: "Guided",
+        appliesTo: ["object"],
+        fields: [
+          field("maker", "record_link", { recordKinds: ["object"] }),
+          field("genre", "controlled_term", { vocabularies: ["lcgft"] }),
+        ],
+      }),
+    );
+    const target = (await makeObject(w, w.a, w.a1, "Invented loom")).id;
+    const columns = { Title: "title", Maker: "maker", Genre: "genre" };
+    const q = `template=t-guided&kind=object&mapping=${encodeURIComponent(JSON.stringify(columns))}`;
+    const csv = "Title,Maker,Genre\nInvented cloth,The loom,Cloths\nInvented thread,The loom,\n";
+    const names = await call("POST", `/api/spreadsheet-imports/names?${q}`, "cataloger", csv);
+    expect(names.status).toBe(200);
+    expect(names.json).toEqual({
+      names: [
+        { field: "maker", name: "The loom", rows: [2, 3], count: 2, state: "none" },
+        { field: "genre", name: "Cloths", rows: [2], count: 1, state: "none" },
+      ],
+      cut: false,
+    });
+    expect(
+      (await call("POST", "/api/spreadsheet-imports/names?template=t-guided", "cataloger", csv))
+        .status,
+    ).toBe(400);
+
+    const answers = Buffer.from(
+      JSON.stringify({
+        maker: [["The loom", { recordId: target, label: "Invented loom" }]],
+        genre: [["Cloths", null]],
+      }),
+    );
+    const sent = Buffer.concat([answers, Buffer.from(csv)]);
+    const withAnswers = `${q}&answers=${String(answers.length)}`;
+    const refusedWithout = await call(
+      "POST",
+      `/api/spreadsheet-imports/plan?${q}`,
+      "cataloger",
+      csv,
+    );
+    expect(refusedWithout.json).toMatchObject({ wouldCreate: 0, refused: 2, preview: [] });
+    const plan = await call(
+      "POST",
+      `/api/spreadsheet-imports/plan?${withAnswers}`,
+      "cataloger",
+      sent,
+    );
+    expect(plan.json).toMatchObject({
+      wouldCreate: 2,
+      refused: 0,
+      limit: 500,
+      preview: [
+        {
+          row: 2,
+          title: "Invented cloth",
+          fields: [{ field: "maker", text: "Invented loom" }],
+        },
+        { row: 3, title: "Invented thread" },
+      ],
+    });
+    const saved = await call("POST", `/api/spreadsheet-imports?${withAnswers}`, "cataloger", sent);
+    expect(saved.status).toBe(201);
+    const [first] = saved.json.rows as { recordId: RecordId }[];
+    const at = { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 };
+    expect(ok(await w.service.readRecord(at, first?.recordId as RecordId)).record.fields).toEqual({
+      maker: { recordId: target, label: "Invented loom" },
+    });
+    // The same file is known again whatever the answers before it were.
+    const again = await call("POST", `/api/spreadsheet-imports/plan?${q}`, "cataloger", csv);
+    expect(again.json.alreadySaved).toMatchObject({ created: 2 });
+  });
+
+  it("refuses answers that can't be read, name another field or point to no record (T-186)", async () => {
+    const send = async (answers: string, length = Buffer.byteLength(answers)) =>
+      call(
+        "POST",
+        `/api/spreadsheet-imports/plan?template=t-guided&kind=object&answers=${String(length)}`,
+        "cataloger",
+        `${answers}Title,Maker\nInvented rag,Nobody\n`,
+      );
+    expect((await send("{nope")).status).toBe(400);
+    expect((await send("{}", 5000)).status).toBe(400);
+    expect((await send("{}", 600 * 1024)).status).toBe(400);
+    const other = await send('{"title":[["a",null]]}');
+    expect(other.status).toBe(422);
+    expect(other.json.issues).toMatchObject([{ code: "invalid_choices" }]);
+    // A made-up record ID passes the check but never the save.
+    const ghost = JSON.stringify({
+      maker: [["Nobody", { recordId: "9f0c2f0e-0000-4000-8000-00000000000f", label: "Ghost" }]],
+    });
+    const saved = await call(
+      "POST",
+      `/api/spreadsheet-imports?template=t-guided&kind=object&answers=${String(ghost.length)}`,
+      "cataloger",
+      `${ghost}Title,Maker\nInvented rag,Nobody\n`,
+    );
+    expect(saved.json).toMatchObject({ created: 0 });
+    expect(await titles()).not.toContain("Invented rag");
+  });
+
   it("lists the same routes as its module", () => {
     const loaded = spreadsheetImportApiRoutes({
       service: w.service,

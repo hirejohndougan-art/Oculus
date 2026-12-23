@@ -348,8 +348,22 @@ export const MODS_ROUTES = Object.freeze([
 /** Spreadsheet import's routes (T-116), uploads of at most 8 MiB, their module loaded on first use. */
 export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/spreadsheet-imports/template" },
-  { method: "POST", path: "/api/spreadsheet-imports/plan", upload: { maxBytes: 8 * 1024 * 1024 } },
-  { method: "POST", path: "/api/spreadsheet-imports", upload: { maxBytes: 8 * 1024 * 1024 } },
+  {
+    method: "POST",
+    path: "/api/spreadsheet-imports/columns",
+    upload: { maxBytes: 8 * 1024 * 1024 },
+  },
+  { method: "POST", path: "/api/spreadsheet-imports/names", upload: { maxBytes: 8 * 1024 * 1024 } },
+  {
+    method: "POST",
+    path: "/api/spreadsheet-imports/plan",
+    upload: { maxBytes: (8 * 1024 + 512) * 1024 },
+  },
+  {
+    method: "POST",
+    path: "/api/spreadsheet-imports",
+    upload: { maxBytes: (8 * 1024 + 512) * 1024 },
+  },
   { method: "GET", path: "/api/spreadsheet-imports/mappings" },
   { method: "PUT", path: "/api/spreadsheet-imports/mappings/:id" },
   { method: "DELETE", path: "/api/spreadsheet-imports/mappings/:id" },
@@ -357,12 +371,12 @@ export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
   {
     method: "POST",
     path: "/api/spreadsheet-imports/updates/plan",
-    upload: { maxBytes: 8 * 1024 * 1024 },
+    upload: { maxBytes: (8 * 1024 + 512) * 1024 },
   },
   {
     method: "POST",
     path: "/api/spreadsheet-imports/updates",
-    upload: { maxBytes: 8 * 1024 * 1024 },
+    upload: { maxBytes: (8 * 1024 + 512) * 1024 },
   },
   { method: "POST", path: "/api/spreadsheet-imports/updates/:id/undo" },
 ] as const);
