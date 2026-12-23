@@ -1855,3 +1855,108 @@ describe("the home page at / (D-222)", () => {
     expect(after.body).toContain("Search the collection");
   });
 });
+
+// Usage statistics of a site's pages that aren't an item's (S-626): counted
+// by address through the whole server, only where a page is, never who.
+describe("usage statistics of the home page, browse and the site's own pages (S-626)", () => {
+  it("counts each by its address without its query, and never an address that isn't a page", async () => {
+    await publishDesign(
+      { pages: [{ id: ABOUT, title: "About <us> & more", address: "/about", blocks: [] }] },
+      undefined,
+    );
+    const env = {
+      NODE_ENV: "development",
+      OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+      OCULUS_ADMIN_ORIGIN: ADMIN,
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+      OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      OCULUS_FILES_DIR: filesDir,
+      OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
+    };
+    const visits = async (
+      paths: readonly (readonly [string, Record<string, string>?])[],
+      more: Record<string, string> = {},
+    ): Promise<Record<string, number>> => {
+      await w.db.execute(sql`DELETE FROM public.usage_counts`);
+      const server = await buildAdminServer({
+        db: w.db,
+        publicDb: reader,
+        env: { ...env, ...more },
+        adminFiles: loadAdminFiles(dir),
+        log: () => undefined,
+      });
+      for (const [url, headers = {}] of paths) {
+        const method = headers.method === "HEAD" ? "HEAD" : "GET";
+        await server.inject({
+          method,
+          url,
+          headers: {
+            host: "127.0.0.1",
+            accept: BROWSER,
+            "user-agent": "Mozilla/5.0 (X11; Linux x86_64) InventedBrowser/1.0",
+            ...headers,
+          },
+        });
+      }
+      // What is counted is written as the server closes.
+      await server.close();
+      const rows = await w.db.rows<{ kind: string; subject: string; count: string }>(sql`
+        SELECT kind, subject, count::text AS count FROM public.usage_counts
+        WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid`);
+      return Object.fromEntries(rows.map((r) => [`${r.kind} ${r.subject}`, Number(r.count)]));
+    };
+    expect(
+      await visits([
+        ["/", { referer: "https://www.news.example/story?id=secret" }],
+        ["/?from=a-private-link"],
+        ["/about"],
+        ["/About/?q=typed"],
+        ["/browse"],
+        ["/browse?page=1"],
+        ["/news"],
+        // Not pages that are there: nothing a visitor typed is kept.
+        ["/no-such-page"],
+        ["/my-own-secret-words"],
+        ["/news/no-such-post"],
+        ["/browse?page=999"],
+        // Not visitors.
+        ["/about", { "user-agent": "Googlebot/2.1" }],
+        ["/about", { "sec-purpose": "prefetch" }],
+        ["/about", { method: "HEAD" }],
+        ["/about", { accept: "application/json" }],
+        // Another host of this server isn't the site.
+        ["/", { host: "localhost" }],
+      ]),
+    ).toEqual({
+      "page /": 2,
+      "page /about": 2,
+      "page /browse": 2,
+      "page /news": 1,
+      "referrer news.example": 1,
+    });
+    const day = new Date().toISOString().slice(0, 10);
+    const asked = { siteId: w.a1, from: day, to: day, unit: "day" };
+    const report = ok(
+      await w.service.usageStatistics({ organizationId: w.a, actor: actorOf(w.root) }, asked),
+    );
+    expect(report.totals).toMatchObject({ pages: 7, views: 0 });
+    expect(report.periods).toEqual([expect.objectContaining({ period: day, pages: 7 })]);
+    expect(report.topPages).toEqual([
+      { address: "/", title: null, count: 2 },
+      { address: "/about", title: "About <us> & more", count: 2 },
+      { address: "/browse", title: null, count: 2 },
+      { address: "/news", title: null, count: 1 },
+    ]);
+    const { usageCsv } = await import("./staff-api.js");
+    expect(usageCsv(report)).toContain('"Most viewed pages","Address","Views"');
+    expect(usageCsv(report)).toContain('"About <us> & more","/about","2"');
+    // Another organization's or a cataloger's answer: as a missing site.
+    const other = await w.service.usageStatistics(
+      { organizationId: w.a, actor: actorOf(w.cataloger) },
+      asked,
+    );
+    expect(other.ok).toBe(false);
+    // Turned off for the install: nothing at all.
+    expect(await visits([["/"], ["/about"]], { OCULUS_USAGE_STATISTICS: "off" })).toEqual({});
+  });
+});

@@ -5748,7 +5748,9 @@ export function usageCsv(report: {
     searches: number;
     emptySearches: number;
     scans: number;
+    pages: number;
   }[];
+  readonly topPages: readonly { address: string; title: string | null; count: number }[];
   readonly topItems: readonly { recordId: string; title: string | null; count: number }[];
   readonly topDownloads: readonly { recordId: string; title: string | null; count: number }[];
   readonly topScans: readonly { recordId: string; title: string | null; count: number }[];
@@ -5767,10 +5769,14 @@ export function usageCsv(report: {
     "Searches",
     "Searches that found nothing",
     "Label scans",
+    "Other page views",
   );
   for (const p of report.periods) {
-    row(p.period, p.views, p.downloads, p.searches, p.emptySearches, p.scans);
+    row(p.period, p.views, p.downloads, p.searches, p.emptySearches, p.scans, p.pages);
   }
+  lines.push("");
+  row("Most viewed pages", "Address", "Views");
+  for (const t of report.topPages) row(t.title, t.address, t.count);
   lines.push("");
   row("Most viewed items", "Record ID", "Views");
   for (const t of report.topItems) row(t.title, t.recordId, t.count);
