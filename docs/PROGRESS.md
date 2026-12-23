@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 18:45 CT · T-116 chat (one task, merge held)
+
+- Held, not merged: the rest of T-116, spreadsheet import (autopilot/T-116-rest, from main 91399b8bf): updating records found by ID number with every change shown first and a stored undo, saved columns, files named in the sheet added to their records, boxes and folders from columns, and new records' own ID numbers (D-646, migration 0640). Also fixed there: rows filling an ID number field were refused at the save. Typecheck, lint, Prettier, i18n, build, budgets, 321 touched tests and one browser test pass; the full gate is the check run's.
+
 ## 2026-12-22 18:36 CT · S-616 chat (one task, merge held)
 
 - Held, not merged: S-616, use of collections (autopilot/S-616, from main 326d9be92): the `collection_uses` table (migration 0645, D-649), its service and `/api/collection-uses` routes, the admin's Use of collections screen (month calendar, list, record and change a use, yearly counts with a CSV download) and a Book a visit button on research requests; a person a use names isn't merged away. 125 touched tests and all 1,494 admin tests pass; typecheck, lint, i18n, build and budgets pass. Full gate left to the check run.
