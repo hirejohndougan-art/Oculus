@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 18:36 CT · S-616 chat (one task, merge held)
+
+- Held, not merged: S-616, use of collections (autopilot/S-616, from main 326d9be92): the `collection_uses` table (migration 0645, D-649), its service and `/api/collection-uses` routes, the admin's Use of collections screen (month calendar, list, record and change a use, yearly counts with a CSV download) and a Book a visit button on research requests; a person a use names isn't merged away. 125 touched tests and all 1,494 admin tests pass; typecheck, lint, i18n, build and budgets pass. Full gate left to the check run.
+
 ## 2026-12-22 18:27 CT · S-475 chat (one task, merge held)
 
 - Held, not merged: S-475, the wizard leftovers (autopilot/S-475, from main): the guided move and guided deaccession wizards, condition checks on object entry and exit, photos, the receipt and the deed hand-off in Log a donation, and the copyright question and phone and paper preview in the deed form wizard (new route GET /api/deed-templates/starters/:key; no decision, no migration). Typecheck, lint, Prettier, i18n, build, budgets and 1,529 touched tests pass; the full gate is the check run's.
