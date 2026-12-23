@@ -1163,7 +1163,10 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           : fileReplies.has(request)
             ? FILE_SECURITY_HEADERS
             : pageReplies.has(request)
-              ? pageSecurityHeaders(pageReplies.get(request))
+              ? pageSecurityHeaders(
+                  pageReplies.get(request),
+                  typeof payload === "string" ? payload : undefined,
+                )
               : scriptReplies.has(request)
                 ? SCRIPT_SECURITY_HEADERS
                 : SECURITY_HEADERS);

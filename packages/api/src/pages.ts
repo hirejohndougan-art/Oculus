@@ -156,6 +156,7 @@ export interface PageReply {
    * The page has a form posted without a script (T-176c). A browser sends
    * `Origin: null` with a form from a `no-referrer` page, which the Origin
    * check (origin.ts) refuses, so this page's Referer stays on this host.
+   * `pageReply` sets it for every page whose markup has a POST form (S-677).
    */
   readonly posts?: true;
   /**
@@ -229,6 +230,18 @@ export function pageBodyWith(page: PageReply, bar?: SafeHtml): string {
   );
 }
 
+/**
+ * A form posted with POST in a page's markup (S-677): `<form …method="post"…>`,
+ * any case, quoted or not. Only Oculus's own markup can hold `<form`, since
+ * values put into a page are escaped (`<` included).
+ */
+const POST_FORM = /<form\b[^>]*\bmethod\s*=\s*["']?post\b/i;
+
+/** Whether page markup holds a form posted with POST (S-677). */
+export function hasPostForm(markup: string): boolean {
+  return POST_FORM.test(markup);
+}
+
 const HTTPS_ORIGIN =
   /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/;
 
@@ -236,9 +249,15 @@ const HTTPS_ORIGIN =
  * The headers a page is sent with: `PAGE_SECURITY_HEADERS`, except that a
  * page with an `imageOrigin` may load images from that origin too and sends
  * only the site's origin as the Referer to it (a tile provider such as
- * OpenStreetMap asks for one). Nothing else is loosened.
+ * OpenStreetMap asks for one), and a page with a POST form (`posts`, or one
+ * in `sent`, the body as sent with the edit bar) sends its Referer, and so
+ * its Origin, to this host only (`same-origin`, S-677). Nothing else is
+ * loosened.
  */
-export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Record<string, string>> {
+export function pageSecurityHeaders(
+  page: PageReply | undefined,
+  sent?: string,
+): Readonly<Record<string, string>> {
   // A page with this server's own script (T-067c2a) starts from its headers.
   const scripted = page?.script === true ? PAGE_SCRIPT_SECURITY_HEADERS : PAGE_SECURITY_HEADERS;
   // A page with a video (T-131n, D-513) may frame the two players' fixed origins, nothing else.
@@ -257,8 +276,11 @@ export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Recor
           "content-security-policy": `${base["content-security-policy"] ?? ""}; media-src 'self'`,
         })
       : base;
-  const posting: Readonly<Record<string, string>> =
-    page?.posts === true ? Object.freeze({ ...played, "referrer-policy": "same-origin" }) : played;
+  // A page with a POST form (S-677), the edit bar's added on sending (`sent`) included.
+  const posts = page?.posts === true || (sent !== undefined && hasPostForm(sent));
+  const posting: Readonly<Record<string, string>> = posts
+    ? Object.freeze({ ...played, "referrer-policy": "same-origin" })
+    : played;
   // An embed page (T-167, D-493) may be framed by its site and the websites it lists, no others.
   const ancestors = page?.frameAncestors;
   const framed: Readonly<Record<string, string>> =
@@ -360,7 +382,7 @@ export function pageReply(
     ...(options.script === true ? { script: true as const } : {}),
     ...(options.videos === true ? { videos: true as const } : {}),
     ...(options.recordings === true ? { recordings: true as const } : {}),
-    ...(options.posts === true ? { posts: true as const } : {}),
+    ...(options.posts === true || hasPostForm(body) ? { posts: true as const } : {}),
     ...(ancestors === undefined ? {} : { frameAncestors: Object.freeze([...ancestors]) }),
   });
   made.add(reply);
