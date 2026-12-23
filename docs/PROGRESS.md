@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 21:30 CT · Merge of the eight held tasks (chat with John)
+
+- On main: S-493b part 2, S-489, S-475, S-616, T-116 (the rest), T-171e, T-174, T-172c. Every gate step passes (ESLint one package at a time): 12,164 tests (one per-minute-limit test failed in the full run and passed alone), build, budgets (admin 548 of 570 KB; start-up 340 of 340, at the limit), 18 browser tests. Fixed while merging: two file names of S-616 that clash on Windows, and the order T-116's browser test runs in. No review yet.
+
 ## 2026-12-22 20:15 CT · T-172c chat (one task, merge held)
 
 - Held, not merged: T-172c, visitor accounts and group membership (D-658, migration 0660; autopilot/T-172c, from main 5e620bacf). Typecheck, lint, Prettier, i18n, build, budgets (admin 547 of 570 KB; start-up 340 of 340) and the whole test suite pass: 11,998 in one run, the other 2 when run again (one failed only under load, one needed its made-up request to carry cookies). The full gate on the branches together is the check run's; the security review comes after the build.
