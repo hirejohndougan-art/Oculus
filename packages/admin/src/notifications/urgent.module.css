@@ -1,0 +1,36 @@
+/* The banner of urgent notifications above every screen (T-202d). */
+.banner {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--note-amber-border);
+  border-radius: var(--radius-control);
+  background: var(--note-amber-bg);
+  color: var(--note-amber-text);
+  font: 0.875rem / 1.5 var(--font-body);
+}
+.banner p {
+  margin: 0;
+}
+.one + .one {
+  padding-top: 8px;
+  border-top: 1px solid var(--note-amber-border);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.actions a,
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--link);
+  font: 600 var(--size-small) var(--font-body);
+  text-decoration: underline;
+  cursor: pointer;
+}

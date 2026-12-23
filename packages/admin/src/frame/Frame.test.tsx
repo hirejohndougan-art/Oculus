@@ -191,19 +191,47 @@ describe("the frame", () => {
   });
 
   it("tells the person when someone typed wrong two-step codes for their account (D-085)", async () => {
-    fakeServer({
-      "GET /api/me": [
-        200,
-        { ...me([A1]), secondStepAlerts: { recent: 3, lastAt: "2026-11-20T10:00:00.000Z" } },
-      ],
+    // An urgent notification: the banner has it on every screen (T-202d).
+    const alert = {
+      key: "sign_in_alert:own",
+      kind: "sign_in_alert",
+      group: "security",
+      level: 1,
+      at: "2026-11-20T10:00:00.000Z",
+      link: "/two-step",
+      count: 3,
+      urgent: true,
+      read: true,
+      snoozedUntil: null,
+      cleared: false,
+    };
+    let urgent = [alert];
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/notifications/count": () => [200, { unread: 0, urgent }],
+      "POST /api/notifications/changes": () => {
+        urgent = [];
+        return [200, { undo: [] }];
+      },
     });
     renderAt("/");
     expect(
       await screen.findByText(/typed wrong two-step codes for your account 3 times/),
     ).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Look at it: Someone typed/ })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^Snooze: Someone typed/ }));
+    await waitFor(() => {
+      expect(screen.queryByText(/wrong two-step codes/)).toBeNull();
+    });
+    expect(sent.find((r) => r.path === "/api/notifications/changes")?.body).toMatchObject({
+      action: "snooze",
+      until: "tomorrow",
+      items: [{ key: "sign_in_alert:own" }],
+    });
     cleanup();
     fakeServer({
-      "GET /api/me": [200, { ...me([A1]), secondStepAlerts: { recent: 0, lastAt: null } }],
+      "GET /api/me": [200, me([A1])],
+      "GET /api/notifications/count": [200, { unread: 0, urgent: [] }],
     });
     renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
@@ -377,14 +405,33 @@ describe("the settings button by the account's name (John, 2026-12-07)", () => {
 });
 
 describe('offering "Check my setup" (T-189b)', () => {
-  it("offers the check to a system manager until the setup is finished", async () => {
-    fakeServer({ "GET /api/me": [200, { ...me([A1]), systemAdmin: true, setupUnfinished: true }] });
+  it("offers the check in the bell, not above every screen (T-202d)", async () => {
+    const setup = {
+      key: "setup_unfinished:all",
+      kind: "setup_unfinished",
+      group: "system",
+      level: 0,
+      at: null,
+      link: "/settings/setup",
+      urgent: false,
+      read: false,
+      snoozedUntil: null,
+      cleared: false,
+    };
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true, setupUnfinished: true }],
+      "GET /api/notifications/count": [200, { unread: 1, urgent: [] }],
+      "GET /api/notifications": [
+        200,
+        { notifications: [setup], unread: 1, urgent: [], muted: [], missing: [] },
+      ],
+    });
     renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
-    expect(screen.getByText("Your system setup isn’t finished yet.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Check my setup" }).getAttribute("href")).toBe(
-      "/settings/setup",
-    );
+    expect(screen.queryByText(/system setup isn.t finished/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Notifications, 1 unread" }));
+    const link = await screen.findByRole("link", { name: /Your system setup isn't finished yet/ });
+    expect(link.getAttribute("href")).toBe("/settings/setup");
   });
 
   it("says nothing once it is finished", async () => {
@@ -393,6 +440,6 @@ describe('offering "Check my setup" (T-189b)', () => {
     });
     renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
-    expect(screen.queryByText("Your system setup isn’t finished yet.")).toBeNull();
+    expect(screen.queryByText(/system setup isn.t finished/)).toBeNull();
   });
 });

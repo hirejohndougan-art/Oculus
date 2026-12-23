@@ -11,6 +11,17 @@ import { useNotificationCount } from "./data";
 import styles from "./bell.module.css";
 
 const Panel = lazy(() => import("./Panel"));
+const UrgentBanner = lazy(() => import("./Urgent"));
+
+/** What is urgent, above every screen; nothing at all otherwise (T-202d). */
+export function UrgentNotifications() {
+  const urgent = useNotificationCount().data?.urgent ?? [];
+  return urgent.length === 0 ? null : (
+    <Suspense fallback={null}>
+      <UrgentBanner urgent={urgent} />
+    </Suspense>
+  );
+}
 
 export function NotificationBell() {
   const unread = useNotificationCount().data?.unread;

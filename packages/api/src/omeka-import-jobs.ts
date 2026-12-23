@@ -233,7 +233,9 @@ export interface OmekaReadInput {
   readonly downloadFiles?: unknown;
 }
 
-export type OmekaImportService = OmekaPortService & Pick<RecordService, "myAccess">;
+export type OmekaImportService = OmekaPortService &
+  Pick<RecordService, "myAccess"> &
+  Partial<Pick<RecordService, "noteImport">>;
 
 export interface OmekaImportsOptions {
   /** `OCULUS_OMEKA_DIR`; undefined when not set up (every step then `not_configured`). */
@@ -433,7 +435,13 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
     return undefined;
   };
 
-  const start = (organizationId: string, kind: OmekaJobKind, work: (job: Job) => Promise<void>) => {
+  const start = (
+    organizationId: string,
+    kind: OmekaJobKind,
+    work: (job: Job) => Promise<void>,
+    /** Who hears how it ended, unless it was stopped (T-202d). */
+    tell?: ServiceContext,
+  ) => {
     const job: Job = {
       kind,
       state: "running",
@@ -454,6 +462,11 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
         job.code = "internal_error";
       }
       job.finishedAt = now().toISOString();
+      if (tell !== undefined && job.state !== "stopped") {
+        await service
+          .noteImport?.(tell, { what: "omeka", ok: job.state === "done" })
+          .catch(() => undefined);
+      }
     })();
   };
 
@@ -680,34 +693,39 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
         files: options.files,
         snapshotDir: join(dir.value, SNAPSHOT),
       });
-      start(org, "import", async (job) => {
-        job.total = plan.collections.length + plan.items.length + plan.assets.length;
-        const result = await runOmekaImport(plan, port, {
-          templateKey,
-          basePath: omekaBasePath(loaded.manifest.source),
-          siteSlugs: loaded.sites.map((s) => s.slug),
-          signal: job.controller.signal,
-          onProgress: (done, total) => {
-            job.done = done;
-            job.total = total;
-          },
-        });
-        const report: OmekaImportRunReport = {
-          format: "oculus-omeka-import-report",
-          source: loaded.manifest.source,
-          startedAt: job.startedAt,
-          finishedAt: now().toISOString(),
-          plan: plan.report,
-          result,
-        };
-        await writeWhole(join(dir.value, REPORT), JSON.stringify(report, null, 2));
-        job.code = result.prepareFailed ?? result.redirectsFailed ?? null;
-        job.state = result.stopped
-          ? "stopped"
-          : result.prepareFailed === undefined
-            ? "done"
-            : "failed";
-      });
+      start(
+        org,
+        "import",
+        async (job) => {
+          job.total = plan.collections.length + plan.items.length + plan.assets.length;
+          const result = await runOmekaImport(plan, port, {
+            templateKey,
+            basePath: omekaBasePath(loaded.manifest.source),
+            siteSlugs: loaded.sites.map((s) => s.slug),
+            signal: job.controller.signal,
+            onProgress: (done, total) => {
+              job.done = done;
+              job.total = total;
+            },
+          });
+          const report: OmekaImportRunReport = {
+            format: "oculus-omeka-import-report",
+            source: loaded.manifest.source,
+            startedAt: job.startedAt,
+            finishedAt: now().toISOString(),
+            plan: plan.report,
+            result,
+          };
+          await writeWhole(join(dir.value, REPORT), JSON.stringify(report, null, 2));
+          job.code = result.prepareFailed ?? result.redirectsFailed ?? null;
+          job.state = result.stopped
+            ? "stopped"
+            : result.prepareFailed === undefined
+              ? "done"
+              : "failed";
+        },
+        context,
+      );
       return { ok: true, value: await statusOf(org, dir.value) };
     },
 

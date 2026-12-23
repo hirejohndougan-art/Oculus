@@ -12,6 +12,7 @@
 import {
   holdsAnywhere,
   permits,
+  worksOnSite,
   type Access,
   type OrganizationId,
   type Permission,
@@ -20,19 +21,51 @@ import {
   type UserId,
 } from "@oculus/core";
 import type { NotificationFact, NotificationKind } from "@oculus/core/notifications";
-import { organizationSiteIds, readSignedInPerson, type Queryable } from "@oculus/db";
 import {
+  lastScheduledAt,
+  listBackupRuns,
+  organizationSetupUnfinished,
+  organizationSiteIds,
+  readBackupSettings,
+  readSignedInPerson,
+  type BackupRun,
+  type Queryable,
+  type SavedBackupSettings,
+} from "@oculus/db";
+import {
+  decidedChanges,
+  failingContents,
+  finishedBags,
+  newItemMessagesBySite,
   newSubmissionsBySite,
+  openProblems,
   plainRecordTitles,
   recentNotificationEvents,
+  sitesWithWaitingWork,
+  unreadTexts,
   type SiteWaiting,
 } from "@oculus/db/on-demand";
-import { RecordAccess, readAccess } from "./access.js";
+import { RecordAccess, notPermitted, readAccess } from "./access.js";
 import type { SiteRunner } from "./authorities.js";
 import type { RecordService, ServiceContext, ServiceResult } from "./service.js";
 
 /** The operations the sources read through. */
-export type NotificationReader = Pick<RecordService, "reviewQueue" | "overdueLoans">;
+export type NotificationReader = Pick<
+  RecordService,
+  | "reviewQueue"
+  | "listPendingChanges"
+  | "listTranscriptions"
+  | "waitingCommunityRecords"
+  | "listDeedSubmissions"
+  | "overdueLoans"
+  | "overdueReturns"
+  | "policiesDue"
+  | "listInventories"
+  | "missingRecords"
+  | "membershipsDue"
+  | "listNagpraDocuments"
+  | "listSyncLinks"
+>;
 
 export interface SourceInput {
   readonly context: ServiceContext;
@@ -87,6 +120,26 @@ export function daysPast(day: string, today: string): number {
   return Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000);
 }
 
+/** A day as an instant, for its place in the list. */
+const dayStart = (day: string): string => `${day}T00:00:00.000Z`;
+
+/** `items` by key, each with its newest time; keys in the order they came. */
+function grouped<T>(
+  items: readonly T[],
+  key: (item: T) => string,
+  at: (item: T) => string,
+): readonly { readonly key: string; readonly items: readonly T[]; readonly newest: string }[] {
+  const groups = new Map<string, { key: string; items: T[]; newest: string }>();
+  for (const item of items) {
+    const k = key(item);
+    const group = groups.get(k) ?? { key: k, items: [], newest: at(item) };
+    group.items.push(item);
+    if (at(item) > group.newest) group.newest = at(item);
+    groups.set(k, group);
+  }
+  return [...groups.values()];
+}
+
 /** The sites on which the person holds `permission` for the site itself. */
 async function sitesWith(
   tx: Queryable,
@@ -123,22 +176,16 @@ const reviewQueue: NotificationSource = {
   async find({ context, read }) {
     const queue = await read.reviewQueue(context, { limit: 100 });
     return from(queue, ({ records, next }) => {
-      const sites = new Map<string, { count: number; newest: string }>();
-      for (const r of records) {
-        // A record on no site is only a system manager's, and has no review page.
-        if (r.siteId === null) continue;
-        const seen = sites.get(r.siteId);
-        sites.set(r.siteId, {
-          count: (seen?.count ?? 0) + 1,
-          newest: seen !== undefined && seen.newest > r.updatedAt ? seen.newest : r.updatedAt,
-        });
-      }
+      // A record on no site is only a system manager's, and has no review page.
+      const sites = grouped(
+        records.filter((r) => r.siteId !== null),
+        (r) => r.siteId ?? "",
+        (r) => r.updatedAt,
+      ).map((g) => ({ siteId: g.key, count: g.items.length, newest: g.newest }));
       return {
-        facts: waiting(
-          "records_to_review",
-          [...sites].map(([siteId, s]) => ({ siteId, ...s })),
-          (siteId) => `/sites/${siteId}/review`,
-        ).map((f) => (next === undefined ? f : { ...f, more: true })),
+        facts: waiting("records_to_review", sites, (siteId) => `/sites/${siteId}/review`).map(
+          (f) => (next === undefined ? f : { ...f, more: true }),
+        ),
         ...(next === undefined ? {} : { capped: true }),
       };
     });
@@ -161,6 +208,154 @@ const submissions: NotificationSource = {
   },
 };
 
+/** Proposed changes of published records, for those who may publish them; never one's own. */
+const proposals: NotificationSource = {
+  kinds: ["changes_to_review"],
+  may: (access) => holdsAnywhere(access, "records.publish"),
+  async find({ context, read, run, userId }) {
+    const page = await read.listPendingChanges(context);
+    if (!page.ok) return from(page, () => []);
+    const others = page.value.changes.filter((c) => c.proposedBy !== userId && c.siteId !== null);
+    if (others.length === 0) return NOTHING;
+    // The list is also for those who may only edit; approving is for publishers.
+    const mine = await run("notifications", context, async (tx, who) => {
+      const access = await readAccess(tx, who.organizationId, who.actor);
+      if (!access.ok) return access;
+      const checker = new RecordAccess(tx, who.organizationId, access.value, "read");
+      const ids = [...new Set(others.map((c) => c.recordId as RecordId))];
+      return { ok: true, value: await checker.allowedAmongUnlocked(ids, ["records.publish"]) };
+    });
+    const more = page.value.next !== null;
+    return from(mine, (publishable) => ({
+      facts: grouped(
+        others.filter((c) => publishable.has(c.recordId as RecordId)),
+        (c) => c.siteId ?? "",
+        (c) => c.proposedAt,
+      ).map((g) => ({
+        kind: "changes_to_review" as const,
+        id: g.key,
+        level: levelOf(g.newest),
+        at: g.newest,
+        siteId: g.key,
+        count: g.items.length,
+        ...(more ? { more } : {}),
+        link: `/sites/${g.key}/review`,
+      })),
+      ...(more ? { capped: true } : {}),
+    }));
+  },
+};
+
+const itemMessages: NotificationSource = {
+  kinds: ["item_messages"],
+  async find({ context, run }) {
+    const found = await run("notifications", context, async (tx, who) => {
+      const access = await readAccess(tx, who.organizationId, who.actor);
+      if (!access.ok) return access;
+      const { mayReadItemMessages } = await import("./item-messages.js");
+      const readable: SiteWaiting[] = [];
+      for (const site of await newItemMessagesBySite(tx, who.organizationId, "all")) {
+        if (
+          await mayReadItemMessages(
+            tx,
+            who.organizationId,
+            { value: access.value, userId: access.userId },
+            site.siteId as SiteId,
+          )
+        ) {
+          readable.push(site);
+        }
+      }
+      return { ok: true, value: readable };
+    });
+    return from(found, (sites) =>
+      waiting("item_messages", sites, (siteId) => `/sites/${siteId}/item-messages`).map((f, i) =>
+        sites[i]?.urgent === true ? { ...f, detail: "urgent" } : f,
+      ),
+    );
+  },
+};
+
+/** Lists kept site by site: only the sites where something waits are read. */
+const siteLists: NotificationSource = {
+  kinds: ["transcriptions_to_check", "community_records_waiting", "deeds_to_check"],
+  async find({ context, read, run }) {
+    const found = await run("notifications", context, async (tx, who) => ({
+      ok: true,
+      value: await sitesWithWaitingWork(tx, who.organizationId),
+    }));
+    if (!found.ok) return from(found, () => []);
+    const facts: NotificationFact[] = [];
+    const add = (more: SourceFound | undefined): boolean => {
+      facts.push(...(more?.facts ?? []));
+      return more !== undefined;
+    };
+    let whole = true;
+    for (const siteId of found.value.transcriptions) {
+      const list = await read.listTranscriptions(context, siteId, { state: "pending" });
+      whole =
+        add(
+          from(list, (pages) =>
+            one("transcriptions_to_check", siteId, pages, (t) => t.receivedAt, "transcriptions"),
+          ),
+        ) && whole;
+    }
+    for (const siteId of found.value.communityRecords) {
+      const list = await read.waitingCommunityRecords(context, siteId);
+      whole =
+        add(
+          from(list, (records) =>
+            one("community_records_waiting", siteId, records, (r) => r.changedAt, "review"),
+          ),
+        ) && whole;
+    }
+    if (found.value.deeds) {
+      whole =
+        add(
+          from(await read.listDeedSubmissions(context), (forms) => {
+            const waitingForms = forms.filter((f) => f.state === "waiting_review");
+            const [g] = grouped(
+              waitingForms,
+              () => "all",
+              (f) => f.signedAt,
+            );
+            return g === undefined
+              ? []
+              : [
+                  {
+                    kind: "deeds_to_check",
+                    id: "all",
+                    level: levelOf(g.newest),
+                    at: g.newest,
+                    count: g.items.length,
+                    link: "/signed-forms",
+                  },
+                ];
+          }),
+        ) && whole;
+    }
+    return whole ? { facts } : { facts, capped: true };
+  },
+};
+
+function one<T>(
+  kind: NotificationKind,
+  siteId: string,
+  items: readonly T[],
+  at: (item: T) => string,
+  page: string,
+): NotificationFact[] {
+  return grouped(items, () => siteId, at).map((g) => ({
+    kind,
+    id: siteId,
+    level: levelOf(g.newest),
+    at: g.newest,
+    siteId,
+    count: g.items.length,
+    link: `/sites/${siteId}/${page}`,
+  }));
+}
+
 const loans: NotificationSource = {
   kinds: ["loan_overdue"],
   may: (access) => holdsAnywhere(access, "records.view"),
@@ -171,7 +366,7 @@ const loans: NotificationSource = {
         id: `${loan.id}:${loan.endOn}`,
         // Worse every 30 days it stays out.
         level: Math.max(0, Math.floor(daysPast(loan.endOn, today) / 30)),
-        at: `${loan.endOn}T00:00:00.000Z`,
+        at: dayStart(loan.endOn),
         on: loan.endOn,
         name: loan.number,
         link: `/loans/${loan.id}`,
@@ -180,68 +375,433 @@ const loans: NotificationSource = {
   },
 };
 
-/** What happened to the person's own work, as the events kept for them. */
+const storage: NotificationSource = {
+  kinds: ["storage_overdue"],
+  may: (access) => holdsAnywhere(access, "records.edit"),
+  async find({ context, read }) {
+    return from(await read.overdueReturns(context), (late) => {
+      const days = late.flatMap((w) => (w.expectedReturnOn === null ? [] : [w.expectedReturnOn]));
+      const newest = days.sort().at(-1);
+      return newest === undefined
+        ? []
+        : [
+            {
+              kind: "storage_overdue",
+              id: "all",
+              level: levelOf(newest),
+              at: dayStart(newest),
+              count: late.length,
+              link: "/storage/shelf-report",
+            },
+          ];
+    });
+  },
+};
+
+/** How far ahead an ending is told: as the insurance and membership screens do. */
+const ENDING_DAYS = 30;
+
+const policies: NotificationSource = {
+  kinds: ["policy_ending"],
+  async find({ context, read, today }) {
+    return from(await read.policiesDue(context, ENDING_DAYS), (due) =>
+      due.map(({ policy }) => ({
+        kind: "policy_ending" as const,
+        id: `${policy.id}:${policy.endsOn}`,
+        // Told again in its last week.
+        level: daysPast(policy.endsOn, today) >= -7 ? 1 : 0,
+        at: null,
+        on: policy.endsOn,
+        link: "/donors/insurance",
+      })),
+    );
+  },
+};
+
+const memberships: NotificationSource = {
+  kinds: ["memberships_ending"],
+  may: (access) => holdsAnywhere(access, "donors.view"),
+  async find({ context, read }) {
+    return from(await read.membershipsDue(context, ENDING_DAYS), (due) => {
+      const newest = due
+        .map((d) => d.membership.expiresOn)
+        .filter((day) => day !== undefined)
+        .sort()
+        .at(-1);
+      return newest === undefined
+        ? []
+        : [
+            {
+              kind: "memberships_ending",
+              id: "all",
+              level: levelOf(newest),
+              at: null,
+              count: due.length,
+              link: "/donors/giving",
+            },
+          ];
+    });
+  },
+};
+
+/** An inventory check still open this many days after it was started. */
+const INVENTORY_DAYS = 14;
+
+const inventories: NotificationSource = {
+  kinds: ["inventory_open", "records_missing"],
+  may: (access) => holdsAnywhere(access, "records.edit"),
+  async find({ context, read, now }) {
+    const open = from(await read.listInventories(context), (all) =>
+      all
+        .filter(
+          (i) =>
+            i.state === "open" &&
+            now.getTime() - Date.parse(i.startedAt) > INVENTORY_DAYS * 86_400_000,
+        )
+        .map((i) => ({
+          kind: "inventory_open" as const,
+          id: i.id,
+          level: 0,
+          at: i.startedAt,
+          siteId: i.siteId,
+          name: i.name,
+          link: `/sites/${i.siteId}/inventories/${i.id}`,
+        })),
+    );
+    const missing = from(await read.missingRecords(context), (records) =>
+      grouped(
+        records,
+        (r) => r.siteId,
+        (r) => r.since,
+      ).map((g) => ({
+        kind: "records_missing" as const,
+        id: g.key,
+        level: levelOf(g.newest),
+        at: g.newest,
+        siteId: g.key,
+        count: g.items.length,
+        link: `/sites/${g.key}/inventories`,
+      })),
+    );
+    if (open === undefined || missing === undefined) return undefined;
+    return {
+      facts: [...open.facts, ...missing.facts],
+      ...(open.capped === true || missing.capped === true ? { capped: true } : {}),
+    };
+  },
+};
+
+const NAGPRA_LEVEL = { within_90_days: 0, within_30_days: 1, overdue: 2 } as const;
+
+/** NAGPRA's due days: the day and what is due, never a title, a people or a request's words. */
+const nagpra: NotificationSource = {
+  kinds: ["nagpra_due"],
+  may: (access) => holdsAnywhere(access, "nagpra.view"),
+  async find({ context, read }) {
+    return from(await read.listNagpraDocuments(context), ({ documents }) =>
+      documents.flatMap((d) =>
+        (
+          [
+            [d.kind, d.dueOn, d.reminder],
+            ["notice", d.noticeDue, d.noticeReminder],
+            ["request", d.requestDueOn, d.requestReminder],
+          ] as const
+        ).flatMap(([detail, on, reminder]) =>
+          on === null || reminder === null
+            ? []
+            : [
+                {
+                  kind: "nagpra_due" as const,
+                  id: `${d.id}:${detail}:${on}`,
+                  level: NAGPRA_LEVEL[reminder],
+                  at: reminder === "overdue" ? dayStart(on) : null,
+                  on,
+                  siteId: d.siteId,
+                  detail: reminder === "overdue" ? `${detail}_late` : detail,
+                  link: `/nagpra/documents/${d.id}`,
+                },
+              ],
+        ),
+      ),
+    );
+  },
+};
+
+/** What happened to the person's own work: the events kept for them, and their own changes and files. */
 const ownWork: NotificationSource = {
-  kinds: ["record_sent_back", "records_published"],
+  kinds: [
+    "record_sent_back",
+    "records_published",
+    "changes_approved",
+    "change_turned_down",
+    "import_finished",
+    "import_failed",
+    "export_ready",
+    "export_failed",
+    "text_read",
+    "text_not_read",
+  ],
   async find({ context, run }) {
     const found = await run("notifications", context, async (tx, who) => {
-      const access = await readAccess(tx, who.organizationId, who.actor);
+      const org = who.organizationId;
+      const access = await readAccess(tx, org, who.actor);
       if (!access.ok) return access;
-      const events = await recentNotificationEvents(tx, who.organizationId, access.userId);
-      const ids = [...new Set(events.flatMap((e) => (e.recordId === null ? [] : [e.recordId])))];
-      const seen = await new RecordAccess(
-        tx,
-        who.organizationId,
-        access.value,
-        "read",
-      ).allowedAmongUnlocked(ids as RecordId[], []);
-      const titles = await plainRecordTitles(tx, who.organizationId, [...seen]);
+      const events = await recentNotificationEvents(tx, org, access.userId);
+      const changes = await decidedChanges(tx, org, access.userId);
+      const unread = await unreadTexts(tx, org, access.userId);
+      // Bags are system managers' (bags.ts).
+      const bags = access.value.systemManager ? await finishedBags(tx, org, access.userId) : [];
+      const ids = new Set<string>();
+      for (const e of [...events, ...changes, ...unread])
+        if (e.recordId !== null) ids.add(e.recordId);
+      const seen = await new RecordAccess(tx, org, access.value, "read").allowedAmongUnlocked(
+        [...ids] as RecordId[],
+        [],
+      );
+      const titles = await plainRecordTitles(tx, org, [...seen]);
+      const visible = (recordId: string | null) =>
+        recordId !== null && seen.has(recordId as RecordId);
       return {
         ok: true,
-        value: events
-          .filter((e) => e.recordId !== null && seen.has(e.recordId as RecordId))
-          .map((e) => ({ ...e, title: titles.get(e.recordId ?? "") })),
+        value: {
+          titles,
+          bags,
+          records: events.filter((e) => visible(e.recordId)),
+          // An import names no record: its site, or the whole organization.
+          imports: events.filter(
+            (e) =>
+              e.recordId === null &&
+              (e.siteId === null
+                ? access.value.systemManager
+                : worksOnSite(access.value, e.siteId as SiteId)),
+          ),
+          changes: changes.filter((c) => visible(c.recordId)),
+          unread: unread.filter((u) => visible(u.recordId)),
+        },
       };
     });
-    return from(found, (events) => {
-      const facts = new Map<string, NotificationFact>();
-      // Newest first: the first of each key is the newest.
-      for (const e of events) {
-        const recordId = e.recordId ?? "";
-        const base = {
-          level: levelOf(e.at),
-          at: e.at,
-          link: e.siteId === null ? "/" : `/sites/${e.siteId}/records/${recordId}`,
-          ...(e.siteId === null ? {} : { siteId: e.siteId }),
-          ...(e.title === undefined ? {} : { name: e.title }),
+    return from(found, ({ titles, bags, records, imports, changes, unread }) => {
+      const about = (r: { recordId: string | null; siteId: string | null; at: string }) => {
+        const name = titles.get(r.recordId ?? "");
+        return {
+          level: levelOf(r.at),
+          at: r.at,
+          link: r.siteId === null ? "/" : `/sites/${r.siteId}/records/${r.recordId ?? ""}`,
+          ...(r.siteId === null ? {} : { siteId: r.siteId }),
+          ...(name === undefined ? {} : { name }),
         };
-        if (e.kind === "record_sent_back") {
-          // Sent again, or published since: nothing is left to do.
-          if (e.recordState !== "draft") continue;
-          if (!facts.has(`b${recordId}`)) {
-            facts.set(`b${recordId}`, { kind: "record_sent_back", id: recordId, ...base });
-          }
-        } else if (e.kind === "records_published") {
-          // One a day for each site, so a batch published at once is one line.
-          const id = `${e.siteId ?? "none"}:${e.at.slice(0, 10)}`;
-          const before = facts.get(`p${id}`);
-          if (before === undefined) {
-            facts.set(`p${id}`, { kind: "records_published", id, count: 1, ...base });
-          } else {
-            facts.set(`p${id}`, {
-              kind: "records_published",
-              id,
-              level: before.level,
-              at: before.at,
-              ...(e.siteId === null ? {} : { siteId: e.siteId }),
-              count: (before.count ?? 1) + 1,
-              link: e.siteId === null ? "/" : `/sites/${e.siteId}`,
-            });
-          }
-        }
+      };
+      /** One line for each site and day, so a batch done at once is one line. */
+      const daily = (
+        kind: NotificationKind,
+        items: readonly { recordId: string | null; siteId: string | null; at: string }[],
+      ): NotificationFact[] =>
+        grouped(
+          items,
+          (i) => `${i.siteId ?? "none"}:${i.at.slice(0, 10)}`,
+          (i) => i.at,
+        ).map((g) => {
+          const [first] = g.items;
+          const only = new Set(g.items.map((i) => i.recordId)).size === 1;
+          return {
+            kind,
+            id: g.key,
+            count: g.items.length,
+            ...(only && first !== undefined
+              ? about(first)
+              : {
+                  link: first?.siteId == null ? "/" : `/sites/${first.siteId}`,
+                  ...(first?.siteId == null ? {} : { siteId: first.siteId }),
+                }),
+            level: levelOf(g.newest),
+            at: g.newest,
+          };
+        });
+      const sentBack = new Map<string, NotificationFact>();
+      for (const e of records) {
+        // Sent again, or published since: nothing is left to do. Newest first.
+        if (e.kind !== "record_sent_back" || e.recordState !== "draft") continue;
+        const id = e.recordId ?? "";
+        if (!sentBack.has(id)) sentBack.set(id, { kind: "record_sent_back", id, ...about(e) });
       }
-      return [...facts.values()];
+      const [newestUnread] = unread;
+      return [
+        ...sentBack.values(),
+        ...daily(
+          "records_published",
+          records.filter((e) => e.kind === "records_published"),
+        ),
+        ...daily(
+          "text_read",
+          records.filter((e) => e.kind === "text_read"),
+        ),
+        ...daily(
+          "changes_approved",
+          changes.filter((c) => c.state === "approved"),
+        ),
+        ...changes
+          .filter((c) => c.state !== "approved")
+          .map((c) => ({
+            kind: "change_turned_down" as const,
+            id: c.id,
+            detail: c.state,
+            ...about(c),
+          })),
+        ...imports.flatMap((e) =>
+          e.kind === "import_finished" || e.kind === "import_failed"
+            ? [
+                {
+                  kind: e.kind,
+                  id: String(levelOf(e.at)),
+                  level: levelOf(e.at),
+                  at: e.at,
+                  ...(e.siteId === null ? {} : { siteId: e.siteId }),
+                  ...(e.detail === null ? {} : { detail: e.detail }),
+                  ...(e.amount === null ? {} : { count: e.amount }),
+                  link:
+                    e.detail === "ead"
+                      ? e.siteId === null
+                        ? "/"
+                        : `/sites/${e.siteId}/collections`
+                      : `/settings/${e.detail ?? "omeka"}-import`,
+                } as const,
+              ]
+            : [],
+        ),
+        ...bags.map((b) => ({
+          kind: b.done ? ("export_ready" as const) : ("export_failed" as const),
+          id: b.id,
+          level: levelOf(b.at),
+          at: b.at,
+          link: "/settings/bags",
+        })),
+        ...(newestUnread === undefined
+          ? []
+          : [
+              {
+                kind: "text_not_read" as const,
+                id: "all",
+                ...about(newestUnread),
+                count: unread.length,
+              },
+            ]),
+      ];
     });
+  },
+};
+
+/** What a system manager looks after, for the whole install. */
+const system: NotificationSource = {
+  kinds: ["backup_failed", "files_failed_check", "problems_open", "setup_unfinished"],
+  may: (access) => access.systemManager,
+  async find({ context, run, now }) {
+    const found = await run("notifications", context, async (tx, who) => {
+      const org = who.organizationId;
+      const access = await readAccess(tx, org, who.actor);
+      if (!access.ok) return access;
+      if (!access.value.systemManager) return notPermitted();
+      const settings = await readBackupSettings(tx);
+      const runs = await listBackupRuns(tx, 20);
+      return {
+        ok: true,
+        value: {
+          backup: backupTrouble(settings, runs, now),
+          failing: await failingContents(tx, org),
+          problems: await openProblems(tx),
+          setup: await organizationSetupUnfinished(tx, org),
+        },
+      };
+    });
+    return from(found, ({ backup, failing, problems, setup }) => {
+      const checked = failing
+        .map((f) => f.checkedAt)
+        .sort()
+        .at(-1);
+      const facts: NotificationFact[] = [];
+      if (backup !== undefined) facts.push(backup);
+      if (checked !== undefined) {
+        facts.push({
+          kind: "files_failed_check",
+          id: "all",
+          level: levelOf(checked),
+          at: checked,
+          count: failing.length,
+          link: "/settings/fixity",
+        });
+      }
+      if (problems !== undefined) {
+        facts.push({
+          kind: "problems_open",
+          id: "all",
+          level: levelOf(problems.newest),
+          at: problems.newest,
+          count: problems.count,
+          link: "/settings/problems",
+        });
+      }
+      if (setup) {
+        facts.push({
+          kind: "setup_unfinished",
+          id: "all",
+          level: 0,
+          at: null,
+          link: "/settings/setup",
+        });
+      }
+      return facts;
+    });
+  },
+};
+
+/** A due backup this late, with no run for it, never ran. */
+const BACKUP_LATE_MS = 2 * 3_600_000;
+
+/** The last backup failed, or the one due didn't run; nothing once a good one has finished. */
+export function backupTrouble(
+  settings: SavedBackupSettings,
+  runs: readonly BackupRun[],
+  now: Date,
+): NotificationFact | undefined {
+  const fact = (detail: string, at: Date): NotificationFact => ({
+    kind: "backup_failed",
+    id: "last",
+    level: at.getTime(),
+    at: at.toISOString(),
+    detail,
+    link: "/settings/backups",
+  });
+  // Newest first.
+  const last = runs.find((r) => r.outcome !== undefined);
+  if (last?.outcome === "failed" || last?.outcome === "interrupted") {
+    return fact("failed", last.finishedAt ?? last.startedAt);
+  }
+  if (!settings.enabled) return undefined;
+  const due = lastScheduledAt(settings, now);
+  if (due === undefined || now.getTime() - due.getTime() < BACKUP_LATE_MS) return undefined;
+  // A time before the schedule was saved was never due (0301).
+  if (due <= settings.changedAt) return undefined;
+  return runs.some((r) => r.startedAt >= due) ? undefined : fact("missed", due);
+}
+
+const sync: NotificationSource = {
+  kinds: ["sync_trouble"],
+  may: (access) => access.systemManager,
+  async find({ context, read }) {
+    return from(await read.listSyncLinks(context), (links) =>
+      links
+        .filter((l) => l.conflicts > 0 || (l.enabled && l.lastOutcome === "failed"))
+        .map((l) => ({
+          kind: "sync_trouble" as const,
+          id: l.id,
+          // Worse with every conflict more; the newest run says nothing new.
+          level: l.conflicts + (l.lastOutcome === "failed" ? 1 : 0),
+          at: l.lastRunAt,
+          name: l.name,
+          count: l.conflicts,
+          detail: l.conflicts > 0 ? "conflicts" : "failed",
+          link: "/settings/sync-conflicts",
+        })),
+    );
   },
 };
 
@@ -272,7 +832,17 @@ export const accountSource: NotificationSource = {
 
 export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze([
   reviewQueue,
+  proposals,
   submissions,
+  itemMessages,
+  siteLists,
   loans,
+  storage,
+  policies,
+  inventories,
+  memberships,
+  nagpra,
   ownWork,
+  system,
+  sync,
 ]);

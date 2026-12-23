@@ -4096,7 +4096,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ),
     // Staff notifications (T-202, D-820).
     ...lazyRoutes(NOTIFICATION_ROUTES, async () =>
-      (await import("./notifications-api.js")).notificationApiRoutes({ service, log, signedIn }),
+      (await import("./notifications-api.js")).notificationApiRoutes({
+        service,
+        log,
+        signedIn,
+        ...(options.updates === undefined ? {} : { updates: options.updates }),
+      }),
     ),
     // Unfinished wizards (T-179, D-385).
     ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>

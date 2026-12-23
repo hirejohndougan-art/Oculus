@@ -21,8 +21,12 @@ export function timeText(iso: string): string {
 }
 
 export function notificationText(n: StaffNotification): string {
-  const key = `notifications.kind.${n.kind}`;
-  return t(n.detail === undefined ? key : `${key}.${n.detail}`, {
+  // The words this had above every screen (D-085), which are translated already.
+  if (n.kind === "sign_in_alert") {
+    return t("frame.second_step_alert", { recent: n.count ?? 1, last: "" });
+  }
+  return t(`notifications.kind.${n.kind}`, {
+    detail: n.detail,
     count: n.count ?? 1,
     more: n.more === true ? "yes" : "no",
     named: n.name === undefined ? "no" : "yes",

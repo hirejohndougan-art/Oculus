@@ -933,7 +933,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.frame.site_lock.open_site": "Open site",
   "admin.frame.site_selector.choose_a_site": "Choose a site",
   "admin.frame.site_selector.site": "Site",
-  "admin.frame.update_notice.go_to_updates": "Go to Updates",
   "admin.frame.update_notice.close_this_notice": "Close this notice",
   "admin.frame.update_notice.it_changes_the_database_it":
     "It changes the database. It has been downloaded and checked, and is ready to install with npm run release -- install on the server.",
@@ -6137,15 +6136,69 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.group.work": "Your work",
   "notifications.group.system": "System",
   "notifications.group.security": "Security",
+  "notifications.banner": "Urgent",
+  "notifications.look": "Look at it",
+  "notifications.look_at": "Look at it: {what}",
+  "notifications.snooze_tomorrow": "Snooze until tomorrow",
+  // What each kind says: no donor, no visitor, no NAGPRA or protocol detail.
   "notifications.kind.records_to_review":
     "{count, plural, one {# record is} other {#{more, select, yes {+} other {}} records are}} waiting for review",
+  "notifications.kind.changes_to_review":
+    "{count, plural, one {# change of a published record is} other {#{more, select, yes {+} other {}} changes of published records are}} waiting for approval",
   "notifications.kind.public_submissions":
     "{count, plural, one {# new message} other {# new messages}} from the public site's forms",
+  "notifications.kind.item_messages":
+    "{count, plural, one {# new message about an item} other {# new messages about items}}{detail, select, urgent {, about something harmful or private: look soon} other {}}",
+  "notifications.kind.transcriptions_to_check":
+    "{count, plural, one {# page typed up by a volunteer is} other {# pages typed up by volunteers are}} waiting to be checked",
+  "notifications.kind.community_records_waiting":
+    "{count, plural, one {# community record is} other {# community records are}} waiting for review",
+  "notifications.kind.deeds_to_check":
+    "{count, plural, one {# signed deed form is} other {# signed deed forms are}} waiting to be checked",
   "notifications.kind.loan_overdue": "Loan {name} is overdue: it was due back {on}",
+  "notifications.kind.storage_overdue":
+    "{count, plural, one {# item hasn't} other {# items haven't}} come back to storage by the day set",
+  "notifications.kind.policy_ending": "An insurance policy ends {on}",
+  "notifications.kind.inventory_open": 'The inventory check "{name}" is still open',
+  "notifications.kind.records_missing":
+    "{count, plural, one {# item is} other {# items are}} missing after an inventory check",
+  "notifications.kind.memberships_ending":
+    "{count, plural, one {# membership ends} other {# memberships end}} in the next 30 days",
+  "notifications.kind.nagpra_due":
+    "{detail, select, summary {A NAGPRA summary is due {on}} summary_late {A NAGPRA summary is overdue: it was due {on}} inventory {A NAGPRA inventory is due {on}} inventory_late {A NAGPRA inventory is overdue: it was due {on}} notice {A NAGPRA notice is due {on}} notice_late {A NAGPRA notice is overdue: it was due {on}} request_late {A step on a NAGPRA request is overdue: it was due {on}} other {A step on a NAGPRA request is due {on}}}",
   "notifications.kind.record_sent_back":
     '{named, select, yes {"{name}" was} other {A record of yours was}} sent back to you to finish',
   "notifications.kind.records_published":
-    '{count, plural, one {{named, select, yes {"{name}"} other {A record}}, which you sent for review, was published} other {# records you sent for review were published}}',
-  "notifications.kind.sign_in_alert":
-    'Someone typed wrong two-step codes for your account {count, plural, one {once} other {# times}} in the last 30 days. If it wasn\'t you, your password may be known to someone else: sign out, choose a new password with "Forgot your password?" and tell your system manager.',
+    '{named, select, yes {"{name}", which you sent for review, was published} other {{count, plural, one {A record you sent for review was} other {# records you sent for review were}} published}}',
+  "notifications.kind.changes_approved":
+    '{named, select, yes {Your change of "{name}" was approved} other {{count, plural, one {A change of yours was} other {# changes of yours were}} approved}}',
+  "notifications.kind.change_turned_down":
+    'Your change of {named, select, yes {"{name}"} other {a record}} {detail, select, closed {was closed, because the record changed meanwhile} other {was turned down}}',
+  "notifications.kind.import_finished":
+    "{detail, select, ead {Your finding aid import finished: {count, plural, one {# record} other {# records}} made} omeka {Your Omeka import finished} other {Your newspaper import finished}}",
+  "notifications.kind.import_failed":
+    "{detail, select, ead {Your finding aid import failed, and nothing was made} omeka {Your Omeka import didn't finish} other {Your newspaper import didn't finish}}",
+  "notifications.kind.export_ready": "The bag of files you asked for is ready to download",
+  "notifications.kind.export_failed": "The bag of files you asked for couldn't be made",
+  "notifications.kind.text_read":
+    'The text you asked to be read is ready{named, select, yes {: "{name}"} other {{count, plural, one {} other {, for # files}}}}',
+  "notifications.kind.text_not_read":
+    "The text of {count, plural, one {a file} other {# files}} you asked for couldn't be read",
+  "notifications.kind.backup_failed":
+    "{detail, select, missed {The last scheduled backup didn't run} other {The last backup failed}}. Until one works, new records have no fresh copy.",
+  "notifications.kind.update_job_stopped":
+    "{detail, select, never_run {The update job has never run} unreadable {The update job's status can't be read} other {The update job has stopped}}, so this site doesn't update itself.",
+  "notifications.kind.files_failed_check":
+    "{count, plural, one {# stored file copy has} other {# stored file copies have}} failed its check",
+  "notifications.kind.update_available": "Oculus {name} is available",
+  "notifications.kind.update_waiting":
+    "An update with database changes is waiting for you to install it",
+  "notifications.kind.update_failed":
+    "The update to {name} didn't finish; the site stays on its version",
+  "notifications.kind.update_installed": "Oculus was updated to {name}",
+  "notifications.kind.sync_trouble":
+    '{detail, select, conflicts {The sync link "{name}" has {count, plural, one {# record} other {# records}} changed on both sides} other {The sync link "{name}" failed on its last run}}',
+  "notifications.kind.problems_open":
+    "Oculus found {count, plural, one {# problem} other {# problems}} in itself",
+  "notifications.kind.setup_unfinished": "Your system setup isn't finished yet: check my setup",
 });

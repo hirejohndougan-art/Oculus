@@ -39,8 +39,7 @@ import { usePublicAccess } from "../sitesettings/SiteSettings";
 import { SignInSettings } from "../settings/Settings";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
-import { UpdateNotice } from "./UpdateNotice";
-import { NotificationBell } from "../notifications/Bell";
+import { NotificationBell, UrgentNotifications } from "../notifications/Bell";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
 import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
@@ -643,27 +642,8 @@ export function Frame() {
           </MenuTrigger>
         </header>
         <main id="main" className={styles.content} tabIndex={-1}>
-          {/* A newer Oculus, for system managers only (T-106c). */}
-          {person.systemAdmin ? <UpdateNotice /> : null}
-          {/* "Check my setup", offered until a system manager finishes it (T-189b). */}
-          {person.setupUnfinished === true && location.pathname !== "/settings/setup" ? (
-            <Note tone="blue">
-              {t("setup.offer")} <Link to="/settings/setup">{t("setup.offer_link")}</Link>
-            </Note>
-          ) : null}
-          {person.secondStepAlerts !== undefined && person.secondStepAlerts.recent > 0 ? (
-            <Note tone="amber">
-              {t("frame.second_step_alert", {
-                recent: person.secondStepAlerts.recent,
-                last:
-                  person.secondStepAlerts.lastAt === null
-                    ? ""
-                    : t("frame.second_step_alert_last", {
-                        when: new Date(person.secondStepAlerts.lastAt).toLocaleString(),
-                      }),
-              })}
-            </Note>
-          ) : null}
+          {/* Only what is urgent (T-202d); the bell has everything else. */}
+          <UrgentNotifications />
           <div aria-live="polite">
             {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
             {status?.retry === undefined ? null : (

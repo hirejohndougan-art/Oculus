@@ -38,12 +38,42 @@ export interface NotificationKindRule {
 export const NOTIFICATION_KINDS = Object.freeze({
   // Needs your review.
   records_to_review: { group: "review", sort: "condition" },
+  changes_to_review: { group: "review", sort: "condition" },
   public_submissions: { group: "review", sort: "condition" },
+  item_messages: { group: "review", sort: "condition" },
+  transcriptions_to_check: { group: "review", sort: "condition" },
+  community_records_waiting: { group: "review", sort: "condition" },
+  deeds_to_check: { group: "review", sort: "condition" },
   // Due and overdue.
   loan_overdue: { group: "due", sort: "condition" },
+  storage_overdue: { group: "due", sort: "condition" },
+  policy_ending: { group: "due", sort: "condition" },
+  inventory_open: { group: "due", sort: "condition" },
+  records_missing: { group: "due", sort: "condition" },
+  memberships_ending: { group: "due", sort: "condition" },
+  nagpra_due: { group: "due", sort: "condition" },
   // Your work.
   record_sent_back: { group: "work", sort: "condition" },
   records_published: { group: "work", sort: "event" },
+  changes_approved: { group: "work", sort: "event" },
+  change_turned_down: { group: "work", sort: "event" },
+  import_finished: { group: "work", sort: "event" },
+  import_failed: { group: "work", sort: "event" },
+  export_ready: { group: "work", sort: "event" },
+  export_failed: { group: "work", sort: "event" },
+  text_read: { group: "work", sort: "event" },
+  text_not_read: { group: "work", sort: "condition" },
+  // System: system managers only.
+  backup_failed: { group: "system", sort: "condition", urgent: true },
+  update_job_stopped: { group: "system", sort: "condition", urgent: true },
+  files_failed_check: { group: "system", sort: "condition" },
+  update_available: { group: "system", sort: "condition" },
+  update_waiting: { group: "system", sort: "condition" },
+  update_failed: { group: "system", sort: "condition" },
+  update_installed: { group: "system", sort: "event" },
+  sync_trouble: { group: "system", sort: "condition" },
+  problems_open: { group: "system", sort: "condition" },
+  setup_unfinished: { group: "system", sort: "condition" },
   // Security.
   sign_in_alert: { group: "security", sort: "condition", urgent: true },
 } as const satisfies Readonly<Record<string, NotificationKindRule>>);
@@ -86,7 +116,7 @@ export interface NotificationFact {
   readonly name?: string;
   /** The day it is due, `YYYY-MM-DD`. */
   readonly on?: string;
-  /** A fixed code that picks other words (`notifications.kind.<kind>.<detail>`). */
+  /** A fixed code the words choose by (`{detail, select, …}`). */
   readonly detail?: string;
 }
 

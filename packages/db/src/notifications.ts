@@ -22,7 +22,8 @@ import {
 } from "@oculus/core/notifications";
 import { deleteInBatches, type CleanupBatches } from "./batched-delete.js";
 import type { Queryable } from "./client.js";
-import { sql } from "./sql.js";
+import { FILE_TEXT_ATTEMPTS } from "./file-texts.js";
+import { sql, type Sql } from "./sql.js";
 
 const STAMP = `YYYY-MM-DD"T"HH24:MI:SS.MS"Z"`;
 /** Marks nobody has touched for this long go. */
@@ -160,6 +161,7 @@ export interface SiteWaiting {
   readonly siteId: string;
   readonly count: number;
   readonly newest: string;
+  readonly urgent?: boolean;
 }
 
 /** New public submissions by site, on `sites` (`"all"`: every site). */
@@ -168,15 +170,195 @@ export async function newSubmissionsBySite(
   organizationId: OrganizationId,
   sites: "all" | readonly string[],
 ): Promise<readonly SiteWaiting[]> {
+  return bySite(
+    db,
+    sites,
+    (here) => sql`
+      SELECT s.site_id::text AS site_id, count(*)::int AS n, false AS urgent,
+             to_char(max(s.received_at) AT TIME ZONE 'UTC', ${STAMP}) AS newest
+      FROM public.public_submissions s
+      WHERE s.organization_id = ${organizationId}::uuid AND s.status = 'new' AND ${here}
+      GROUP BY s.site_id ORDER BY s.site_id`,
+  );
+}
+
+/** New messages about items by site; `urgent` when one of them is (harmful content, privacy). */
+export async function newItemMessagesBySite(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sites: "all" | readonly string[],
+): Promise<readonly SiteWaiting[]> {
+  return bySite(
+    db,
+    sites,
+    (here) => sql`
+      SELECT s.site_id::text AS site_id, count(*)::int AS n, bool_or(s.urgent) AS urgent,
+             to_char(max(s.received_at) AT TIME ZONE 'UTC', ${STAMP}) AS newest
+      FROM public.item_messages s
+      WHERE s.organization_id = ${organizationId}::uuid AND s.state = 'new' AND ${here}
+      GROUP BY s.site_id ORDER BY s.site_id`,
+  );
+}
+
+async function bySite(
+  db: Queryable,
+  sites: "all" | readonly string[],
+  query: (here: Sql) => Sql,
+): Promise<readonly SiteWaiting[]> {
   if (sites !== "all" && !sites.every((s) => isSiteId(s))) throw new TypeError("not site IDs");
-  const rows = await db.rows<{ site_id: string; n: number; newest: string }>(sql`
-    SELECT s.site_id::text AS site_id, count(*)::int AS n,
-           to_char(max(s.received_at) AT TIME ZONE 'UTC', ${STAMP}) AS newest
-    FROM public.public_submissions s
-    WHERE s.organization_id = ${organizationId}::uuid AND s.status = 'new'
-      AND (${sites === "all"} OR s.site_id = ANY(${sites === "all" ? [] : sites}::uuid[]))
-    GROUP BY s.site_id ORDER BY s.site_id`);
-  return rows.map((r) => Object.freeze({ siteId: r.site_id, count: r.n, newest: r.newest }));
+  if (sites.length === 0) return [];
+  const rows = await db.rows<{ site_id: string; n: number; urgent: boolean; newest: string }>(
+    query(sites === "all" ? sql`true` : sql`s.site_id = ANY(${sites}::uuid[])`),
+  );
+  return rows.map((r) =>
+    Object.freeze({ siteId: r.site_id, count: r.n, newest: r.newest, urgent: r.urgent }),
+  );
+}
+
+/**
+ * Where anything waits on the lists that are read site by site, so a site
+ * with nothing costs no read: transcriptions to check and community
+ * records in review by site, and whether any signed form waits. Which of
+ * them the person may read is the lists' own check.
+ */
+export async function sitesWithWaitingWork(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<{
+  readonly transcriptions: readonly string[];
+  readonly communityRecords: readonly string[];
+  readonly deeds: boolean;
+}> {
+  const rows = await db.rows<{ kind: string; site_id: string | null }>(sql`
+    SELECT DISTINCT 'transcriptions' AS kind, t.site_id::text AS site_id
+    FROM public.transcriptions t
+    WHERE t.organization_id = ${organizationId}::uuid AND t.state = 'pending'
+    UNION ALL
+    SELECT DISTINCT 'community', r.site_id::text
+    FROM public.community_records c
+    JOIN public.records r ON r.organization_id = c.organization_id AND r.id = c.record_id
+    WHERE c.organization_id = ${organizationId}::uuid AND c.state = 'review'
+    UNION ALL
+    SELECT 'deeds', NULL WHERE EXISTS (
+      SELECT 1 FROM public.deed_submissions d
+      WHERE d.organization_id = ${organizationId}::uuid AND d.state = 'waiting_review')`);
+  const of = (kind: string) =>
+    rows.flatMap((r) => (r.kind === kind && r.site_id !== null ? [r.site_id] : []));
+  return Object.freeze({
+    transcriptions: of("transcriptions"),
+    communityRecords: of("community"),
+    deeds: rows.some((r) => r.kind === "deeds"),
+  });
+}
+
+/** What became of the person's own proposed changes in the last `NOTIFICATION_DAYS`, newest first. */
+export async function decidedChanges(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+): Promise<
+  readonly {
+    readonly id: string;
+    readonly recordId: string;
+    readonly siteId: string | null;
+    readonly state: "approved" | "rejected" | "closed";
+    readonly at: string;
+  }[]
+> {
+  const rows = await db.rows<{
+    id: string;
+    record_id: string;
+    site_id: string | null;
+    state: "approved" | "rejected" | "closed";
+    at: string;
+  }>(sql`
+    SELECT p.id::text AS id, p.record_id::text AS record_id, r.site_id::text AS site_id, p.state,
+           to_char(p.decided_at AT TIME ZONE 'UTC', ${STAMP}) AS at
+    FROM public.pending_record_changes p
+    JOIN public.records r ON r.organization_id = p.organization_id AND r.id = p.record_id
+    WHERE p.organization_id = ${organizationId}::uuid
+      AND p.state IN ('approved', 'rejected', 'closed')
+      AND p.proposed_by = ${userId}::uuid AND p.decided_by IS DISTINCT FROM p.proposed_by
+      AND p.decided_at > clock_timestamp() - make_interval(days => ${NOTIFICATION_DAYS})
+    ORDER BY p.decided_at DESC LIMIT ${MAX_NOTIFICATION_EVENTS}`);
+  return rows.map((r) =>
+    Object.freeze({
+      id: r.id,
+      recordId: r.record_id,
+      siteId: r.site_id,
+      state: r.state,
+      at: r.at,
+    }),
+  );
+}
+
+/** Files whose text the person asked to be read and that couldn't be, newest first. */
+export async function unreadTexts(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+): Promise<
+  readonly { readonly recordId: string; readonly siteId: string | null; readonly at: string }[]
+> {
+  const rows = await db.rows<{ record_id: string; site_id: string | null; at: string }>(sql`
+    SELECT f.record_id::text AS record_id, r.site_id::text AS site_id,
+           to_char(coalesce(w.tried_at, w.requested_at) AT TIME ZONE 'UTC', ${STAMP}) AS at
+    FROM public.file_text_wanted w
+    JOIN public.stored_files f ON f.organization_id = w.organization_id AND f.id = w.file_id
+    JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
+    WHERE w.organization_id = ${organizationId}::uuid AND w.requested_by = ${`user:${userId}`}
+      AND (w.problem IN ('too_large', 'unreadable', 'no_language')
+           OR (w.problem IS NOT NULL AND w.attempts >= ${FILE_TEXT_ATTEMPTS}))
+    ORDER BY coalesce(w.tried_at, w.requested_at) DESC LIMIT ${MAX_NOTIFICATION_EVENTS}`);
+  return rows.map((r) => Object.freeze({ recordId: r.record_id, siteId: r.site_id, at: r.at }));
+}
+
+/** Tells the person who asked for a file's text that it was read; nobody for one Oculus asked for. */
+export async function tellTextRead(
+  db: Queryable,
+  want: {
+    readonly organizationId: OrganizationId;
+    readonly recordId: RecordId;
+    readonly requestedBy: string;
+  },
+): Promise<void> {
+  if (!want.requestedBy.startsWith("user:")) return;
+  await db.execute(sql`
+    INSERT INTO public.notification_events (organization_id, user_id, kind, site_id, record_id)
+    SELECT r.organization_id, u.id, 'text_read', r.site_id, r.id
+    FROM public.records r JOIN public.users u ON 'user:' || u.id::text = ${want.requestedBy}
+    WHERE r.organization_id = ${want.organizationId}::uuid AND r.id = ${want.recordId}::uuid`);
+}
+
+/** The person's own bags finished in the last `NOTIFICATION_DAYS`, newest first. */
+export async function finishedBags(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+): Promise<readonly { readonly id: string; readonly done: boolean; readonly at: string }[]> {
+  const rows = await db.rows<{ id: string; done: boolean; at: string }>(sql`
+    SELECT b.id::text AS id, b.state = 'done' AS done,
+           to_char(coalesce(b.finished_at, b.claimed_at, b.asked_at) AT TIME ZONE 'UTC',
+                   ${STAMP}) AS at
+    FROM public.bag_exports b
+    WHERE b.organization_id = ${organizationId}::uuid AND b.asked_by = ${`user:${userId}`}
+      AND b.state IN ('done', 'failed')
+      AND coalesce(b.finished_at, b.claimed_at, b.asked_at)
+          > clock_timestamp() - make_interval(days => ${NOTIFICATION_DAYS})
+    ORDER BY at DESC, b.id LIMIT 50`);
+  return rows.map((r) => Object.freeze({ id: r.id, done: r.done, at: r.at }));
+}
+
+/** How many problems are open, and when the newest was first seen (T-107d's list). */
+export async function openProblems(
+  db: Queryable,
+): Promise<{ readonly count: number; readonly newest: string } | undefined> {
+  const [row] = await db.rows<{ n: number; newest: string | null }>(sql`
+    SELECT count(*)::int AS n, to_char(max(first_seen) AT TIME ZONE 'UTC', ${STAMP}) AS newest
+    FROM public.system_problems WHERE state = 'open'`);
+  return row === undefined || row.newest === null
+    ? undefined
+    : Object.freeze({ count: row.n, newest: row.newest });
 }
 
 /** One person's marks, by key. */

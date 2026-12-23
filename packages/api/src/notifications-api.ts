@@ -15,8 +15,8 @@
  *   `{ undo }`, which `{ action: "undo", undo }` puts back.
  * - `PUT /api/notifications/choices` `{ muted }`: the groups turned off.
  */
-import type { NotificationFact } from "@oculus/core/notifications";
 import type { RecordService } from "@oculus/service";
+import { UPDATE_KINDS, updateFacts, type NotificationUpdates } from "./notification-updates.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
@@ -29,14 +29,16 @@ interface Shared {
     unsafe: boolean,
     handler: Handler,
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
-  /** What only the server knows, for the system manager `userId`. */
-  readonly system?: (userId: string) => Promise<readonly NotificationFact[]>;
+  /** Where the updates and their job stand, for system managers. */
+  readonly updates?: NotificationUpdates;
 }
 
 export function notificationApiRoutes(shared: Shared): OculusRoute[] {
-  const { service, log, signedIn, system } = shared;
+  const { service, log, signedIn, updates } = shared;
   const options = (userId: string) =>
-    system === undefined ? {} : { system: () => system(userId) };
+    updates === undefined
+      ? {}
+      : { system: () => updateFacts(updates, userId), systemKinds: UPDATE_KINDS };
   return [
     {
       method: "GET",

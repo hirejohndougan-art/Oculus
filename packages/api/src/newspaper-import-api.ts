@@ -104,7 +104,9 @@ type Outcome<T> = { ok: true; value: T } | { ok: false; status: number; code: st
 
 export interface NewspaperImportsOptions {
   readonly root: string | undefined;
-  readonly service: NewspaperImportService & Pick<RecordService, "myAccess">;
+  readonly service: NewspaperImportService &
+    Pick<RecordService, "myAccess"> &
+    Partial<Pick<RecordService, "noteImport">>;
   readonly files: Pick<FileStore, "receive" | "discard">;
   readonly now?: () => Date;
   /** Where a job's unexpected failure is noted (its class and code only). */
@@ -310,6 +312,12 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
           options.log?.(error);
         }
         job.finishedAt = now().toISOString();
+        // Whoever started it hears how it ended, unless it was stopped (T-202d).
+        if (job.state !== "stopped") {
+          await service
+            .noteImport?.({ ...context, siteId }, { what: "newspaper", ok: job.state === "done" })
+            .catch(() => undefined);
+        }
       })();
       return { ok: true, value: await statusOf(context, dir.value) };
     },

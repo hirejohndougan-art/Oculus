@@ -1,16 +1,16 @@
 /**
  * The notice of a newer Oculus for system managers (T-106c, D-207, D-209):
- * shown above every screen when the server found a newer release signed
+ * shown on the Updates tab, where the bell's notification leads (T-202d,
+ * D-820; it was above every screen before), when the server found a newer release signed
  * by a trusted key. Nobody else asks for it (and the server refuses them).
  * The release notes come from the signed manifest and are shown as plain
  * text, never as HTML or Markdown. "Hide this notice" hides that version
  * for this person; a newer one shows again.
  *
  * S-330: on shared hosting, an update asked for in the Updates tab that has
- * finished (installed or failed) is announced here too, to each system
- * manager the next time they use the admin, until they close it.
+ * finished (installed or failed) is announced here and in the bell, to each
+ * system manager, until they close it.
  */
-import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Button } from "../components/ui";
@@ -81,11 +81,10 @@ function InstallResult(props: { readonly install: InstallNotice }) {
       <p>
         {i.state === "updated"
           ? `It finished ${when(i.at)}.`
-          : `It stopped ${when(i.at)} while ${FAILED_STEP[i.step ?? ""] ?? "updating"}, so the site stays on its version.${i.backup === null ? "" : ` The database was backed up first, in ${i.backup}.`} The Updates tab has the details.`}{" "}
+          : `It stopped ${when(i.at)} while ${FAILED_STEP[i.step ?? ""] ?? "updating"}, so the site stays on its version.${i.backup === null ? "" : ` The database was backed up first, in ${i.backup}.`}`}{" "}
         Only system managers see this.
       </p>
       <div className={styles.updateActions}>
-        <Link to="/settings/updates">{t("admin.frame.update_notice.go_to_updates")}</Link>
         <Button variant="secondary" onPress={() => void close()}>
           {t("admin.frame.update_notice.close_this_notice")}
         </Button>
@@ -155,7 +154,6 @@ export function UpdateNotice() {
           </p>
         ) : null}
         <div className={styles.updateActions}>
-          <Link to="/settings/updates">{t("admin.frame.update_notice.go_to_updates")}</Link>
           <Button variant="secondary" onPress={() => void hide(n.version)}>
             {t("admin.frame.update_notice.hide_this_notice")}
           </Button>

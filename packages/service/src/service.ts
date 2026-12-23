@@ -7708,7 +7708,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<NotificationOperations>(
       async () =>
         (await import("./notifications.js")).notificationOperations(run, () => composed, clock),
-      ["notificationCount", "listNotifications", "changeNotifications", "chooseNotifications"],
+      [
+        "notificationCount",
+        "listNotifications",
+        "changeNotifications",
+        "chooseNotifications",
+        "noteImport",
+      ],
     ),
     // Spreadsheet import's saved columns and its updates (T-116, D-646).
     ...onDemand<SpreadsheetImportOperations>(
@@ -7938,7 +7944,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         );
       });
       if (!who.ok) return who;
-      return eadJobs.start(who.value, (hooks) => importEadChecked(context, checked.value, hooks));
+      return eadJobs.start(who.value, async (hooks) => {
+        const done = await importEadChecked(context, checked.value, hooks);
+        // Whoever started it hears how it ended, unless they stopped it (T-202d).
+        if (done.ok || !done.issues.some((i) => i.code === "cancelled")) {
+          await composed.noteImport(context, {
+            what: "ead",
+            ok: done.ok,
+            ...(done.ok ? { made: done.value.created } : {}),
+          });
+        }
+        return done;
+      });
     },
 
     async eadImportJob(context, jobId) {

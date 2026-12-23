@@ -33,12 +33,14 @@ import {
   snoozeUntil,
   type NotificationFact,
   type NotificationGroup,
+  type NotificationKind,
   type NotificationMarks,
   type StaffNotification,
 } from "@oculus/core/notifications";
 import { organizationDay, readOrganizationTimeZone, sql } from "@oculus/db";
 import {
   dropNotificationMarks,
+  insertNotificationEvent,
   noteNotificationChange,
   readNotificationMarks,
   readNotificationPerson,
@@ -87,6 +89,8 @@ export interface NotificationOptions {
    * managers only, never for anyone else.
    */
   readonly system?: () => Promise<readonly NotificationFact[]>;
+  /** The kinds `system` answers, so one it no longer names is over. */
+  readonly systemKinds?: readonly NotificationKind[];
 }
 
 export interface NotificationOperations {
@@ -114,7 +118,17 @@ export interface NotificationOperations {
     context: ServiceContext,
     choices: unknown,
   ): Promise<ServiceResult<{ readonly muted: readonly NotificationGroup[] }>>;
+  /**
+   * Tells the person who started an import, and only them, how it ended.
+   * For the server's own import jobs; no route calls it.
+   */
+  noteImport(
+    context: unknown,
+    ended: { readonly what: ImportKind; readonly ok: boolean; readonly made?: number },
+  ): Promise<ServiceResult<null>>;
 }
+
+export type ImportKind = "ead" | "omeka" | "newspaper";
 
 function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
   return { ok: false, issues: [issue(path, code, message)] };
@@ -198,6 +212,7 @@ export function notificationOperations(
     if (access?.systemManager === true && options.system !== undefined) {
       try {
         facts.push(...(await options.system()));
+        for (const kind of options.systemKinds ?? []) whole.add(kind);
       } catch {
         missing.add("system");
       }
@@ -391,6 +406,23 @@ export function notificationOperations(
         await saveNotificationMarks(tx, who.organizationId, userId, next);
         await noteNotificationChange(tx, who.organizationId, userId);
         return { ok: true, value: Object.freeze({ undo: Object.freeze(undo) }) };
+      });
+    },
+
+    noteImport(context, ended) {
+      return run("notifications", context, async (tx, who) => {
+        const userId = actorUser(who.actor);
+        if (userId === undefined) return notPermitted();
+        await insertNotificationEvent(tx, who.organizationId, {
+          kind: ended.ok ? "import_finished" : "import_failed",
+          userId,
+          siteId: who.siteId,
+          detail: ended.what,
+          ...(ended.made === undefined ? {} : { amount: ended.made }),
+        });
+        // Said on the next page, not when the kept count runs out.
+        await noteNotificationChange(tx, who.organizationId, userId);
+        return { ok: true, value: null };
       });
     },
 
