@@ -17,6 +17,7 @@ declare const styles: {
   readonly head: string;
   readonly list: string;
   readonly none: string;
+  readonly pageTop: string;
   readonly panel: string;
   readonly pick: string;
   readonly pickOne: string;

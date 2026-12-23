@@ -93,6 +93,8 @@ describe("the bell", () => {
     renderAt(`/sites/${SITE_1}`);
     const panel = await openBell();
     const review = await within(panel).findByRole("region", { name: "Needs your review" });
+    // The group with something urgent comes first.
+    expect(within(panel).getAllByRole("heading", { level: 3 })[0]?.textContent).toBe("Security");
     expect(within(review).getAllByRole("listitem")).toHaveLength(2);
     expect(within(review).getByText(/Invented second site/)).toBeTruthy();
     const link = within(panel).getByRole("link", { name: /Loan LO-2026-003 is overdue/ });

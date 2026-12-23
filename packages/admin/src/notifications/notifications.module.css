@@ -17,7 +17,8 @@
   flex: 1;
   font-size: var(--size-card-title);
 }
-.title:focus {
+.title:focus,
+.pageTop:focus {
   outline: none;
 }
 .said {
@@ -93,6 +94,7 @@
 }
 .text {
   display: block;
+  padding: 3px 0;
   color: var(--text);
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -118,6 +120,10 @@
   margin: 2px 0 0;
   font-size: var(--size-caption);
   color: var(--text-muted);
+}
+.quiet a {
+  display: inline-block;
+  padding: 4px 0;
 }
 .actions {
   display: flex;

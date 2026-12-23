@@ -3,11 +3,7 @@
  * Its own chunk, loaded when the bell is first opened.
  */
 import { useRef } from "react";
-import {
-  NOTIFICATION_GROUPS,
-  isActiveNotification,
-  type StaffNotification,
-} from "@oculus/core/notifications";
+import { isActiveNotification, type StaffNotification } from "@oculus/core/notifications";
 import { Link } from "react-router";
 import { problemText } from "../api";
 import { t } from "../i18n";
@@ -17,6 +13,7 @@ import { useNotifications } from "./data";
 import { NotificationRow } from "./Row";
 import { useNotificationActions } from "./useActions";
 import styles from "./notifications.module.css";
+import { groupsOf } from "./words";
 
 /** How many of a group the panel shows. */
 export const SHOWN_PER_GROUP = 5;
@@ -78,9 +75,7 @@ export default function Panel(props: { readonly onClose: () => void }) {
             {active.length === 0 ? (
               <p className={styles.none}>{t("notifications.none")}</p>
             ) : (
-              NOTIFICATION_GROUPS.map((group) => {
-                const all = active.filter((n) => n.group === group);
-                if (all.length === 0) return null;
+              groupsOf(active).map(({ group, items: all }) => {
                 const clearable = all.filter((n) => !n.urgent);
                 const name = t(`notifications.group.${group}`);
                 return (

@@ -6140,6 +6140,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.look": "Look at it",
   "notifications.look_at": "Look at it: {what}",
   "notifications.snooze_tomorrow": "Snooze until tomorrow",
+  "notifications.snooze_tomorrow_one": "Snooze until tomorrow: {what}",
   // What each kind says: no donor, no visitor, no NAGPRA or protocol detail.
   "notifications.kind.records_to_review":
     "{count, plural, one {# record is} other {#{more, select, yes {+} other {}} records are}} waiting for review",

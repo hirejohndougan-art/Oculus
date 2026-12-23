@@ -1,11 +1,11 @@
 /**
  * The notice of a newer Oculus for system managers (T-106c, D-207, D-209):
  * shown on the Updates tab, where the bell's notification leads (T-202d,
- * D-820; it was above every screen before), when the server found a newer release signed
- * by a trusted key. Nobody else asks for it (and the server refuses them).
- * The release notes come from the signed manifest and are shown as plain
- * text, never as HTML or Markdown. "Hide this notice" hides that version
- * for this person; a newer one shows again.
+ * D-820; it was above every screen before), when the server found a newer
+ * release signed by a trusted key. Nobody else asks for it (and the server
+ * refuses them). The tab itself shows the release's notes, as plain text.
+ * "Hide this notice" hides that version for this person; a newer one shows
+ * again.
  *
  * S-330: on shared hosting, an update asked for in the Updates tab that has
  * finished (installed or failed) is announced here and in the bell, to each
@@ -135,7 +135,6 @@ export function UpdateNotice() {
           {n.publishedAt === null ? "" : `, published ${when(n.publishedAt)}`}. Only system managers
           see this.
         </p>
-        {n.notes === "" ? null : <p className={styles.updateNotes}>{n.notes}</p>}
         <p>
           {n.changesDatabase
             ? ready

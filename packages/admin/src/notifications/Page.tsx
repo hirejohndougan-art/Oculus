@@ -23,7 +23,7 @@ import { LIST_KEY, useNotifications } from "./data";
 import { NotificationRow, SnoozeChoices } from "./Row";
 import { useNotificationActions } from "./useActions";
 import styles from "./notifications.module.css";
-import { notificationText } from "./words";
+import { groupsOf, notificationText } from "./words";
 
 /** How many of a group are shown at first, and added by "Show more". */
 export const PAGE = 20;
@@ -111,10 +111,7 @@ export default function NotificationsPage() {
       ),
     [all, view, group, site, wanted],
   );
-  const groups = NOTIFICATION_GROUPS.map((g) => ({
-    group: g,
-    items: found.filter((n) => n.group === g),
-  })).filter((g) => g.items.length > 0);
+  const groups = groupsOf(found);
   // Only what is on the screen is ever done at once.
   const onScreen = groups.flatMap((g) =>
     shut.has(g.group) ? [] : g.items.slice(0, shown[g.group] ?? PAGE),
@@ -133,7 +130,7 @@ export default function NotificationsPage() {
   return (
     <>
       <div>
-        <h1 ref={top} tabIndex={-1} className={`${frame.pageTitle} ${styles.title}`}>
+        <h1 ref={top} tabIndex={-1} className={`${frame.pageTitle} ${styles.pageTop}`}>
           {t("notifications.title")}
         </h1>
         <p className={frame.lead}>{t("notifications.lead")}</p>

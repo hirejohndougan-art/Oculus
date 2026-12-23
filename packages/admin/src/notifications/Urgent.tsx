@@ -44,7 +44,7 @@ export default function UrgentBanner(props: { readonly urgent: readonly StaffNot
               <button
                 type="button"
                 disabled={busy}
-                aria-label={t("notifications.snooze_one", { what: text })}
+                aria-label={t("notifications.snooze_tomorrow_one", { what: text })}
                 onClick={() => void snooze(n)}
               >
                 {t("notifications.snooze_tomorrow")}

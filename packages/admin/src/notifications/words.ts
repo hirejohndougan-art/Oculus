@@ -1,5 +1,9 @@
 /** What a notification says (T-202b): its kind's words, filled with what the server sent. */
-import type { StaffNotification } from "@oculus/core/notifications";
+import {
+  NOTIFICATION_GROUPS,
+  type NotificationGroup,
+  type StaffNotification,
+} from "@oculus/core/notifications";
 import { adminLanguage, t } from "../i18n";
 
 /** A day (`YYYY-MM-DD`) in the person's language, whatever their time zone. */
@@ -33,4 +37,16 @@ export function notificationText(n: StaffNotification): string {
     name: n.name,
     on: n.on === undefined ? undefined : dayText(n.on),
   });
+}
+
+/** The groups that hold any of `items`, in their usual order but one with something urgent first. */
+export function groupsOf(
+  items: readonly StaffNotification[],
+): readonly { readonly group: NotificationGroup; readonly items: readonly StaffNotification[] }[] {
+  const groups = NOTIFICATION_GROUPS.map((group) => ({
+    group,
+    items: items.filter((n) => n.group === group),
+  })).filter((g) => g.items.length > 0);
+  const pressing = (g: (typeof groups)[number]) => g.items.some((n) => n.urgent);
+  return [...groups.filter(pressing), ...groups.filter((g) => !pressing(g))];
 }

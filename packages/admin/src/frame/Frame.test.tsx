@@ -219,7 +219,9 @@ describe("the frame", () => {
       await screen.findByText(/typed wrong two-step codes for your account 3 times/),
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: /^Look at it: Someone typed/ })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /^Snooze: Someone typed/ }));
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Snooze until tomorrow: Someone typed/ }),
+    );
     await waitFor(() => {
       expect(screen.queryByText(/wrong two-step codes/)).toBeNull();
     });

@@ -4,7 +4,7 @@
  * Snooze opens its choices in place, so they work the same with a finger, a
  * mouse or the keyboard; Escape shuts them before it shuts the panel.
  */
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   SNOOZE_CHOICES,
@@ -22,11 +22,20 @@ export function SnoozeChoices(props: {
 }) {
   const id = useId();
   const [day, setDay] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  // Opened near the panel's lower edge, all of its choices still show.
+  useEffect(() => {
+    // (jsdom, where the tests run, can't scroll.)
+    if (box.current !== null && "scrollIntoView" in box.current) {
+      box.current.scrollIntoView({ block: "nearest" });
+    }
+  }, []);
   const now = new Date();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const onDay = snoozeUntil(day, now, zone);
   return (
     <div
+      ref={box}
       className={styles.snooze}
       role="group"
       aria-label={t("notifications.snooze_until")}
