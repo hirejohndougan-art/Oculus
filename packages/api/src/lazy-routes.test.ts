@@ -17,6 +17,7 @@ import { syncApiRoutes } from "./sync-api.js";
 import { syncLinkApiRoutes } from "./sync-links-api.js";
 import { portalApiRoutes } from "./portal-api.js";
 import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
+import { notificationApiRoutes } from "./notifications-api.js";
 import { workStageApiRoutes } from "./work-stages-api.js";
 import { photoTagApiRoutes } from "./photo-tags-api.js";
 import { itemMessageApiRoutes } from "./item-messages-api.js";
@@ -49,6 +50,7 @@ import {
   SYNC_ROUTES,
   TREATMENT_ROUTES,
   WIZARD_DRAFT_ROUTES,
+  NOTIFICATION_ROUTES,
   WORK_STAGE_ROUTES,
   PHOTO_TAG_ROUTES,
   ITEM_MESSAGE_ROUTES,
@@ -81,6 +83,7 @@ describe("lazy routes", () => {
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
       [INVENTORY_ROUTES, inventoryApiRoutes(shared)],
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
+      [NOTIFICATION_ROUTES, notificationApiRoutes(shared)],
       [WORK_STAGE_ROUTES, workStageApiRoutes(shared)],
       [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],
       [ITEM_MESSAGE_ROUTES, itemMessageApiRoutes(shared)],

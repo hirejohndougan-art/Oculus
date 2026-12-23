@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0675_visitor_lists.sql";
+export const CATALOG_DETAIL_MIGRATION = "0830_notifications.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -145,6 +145,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     nagpra_requests: "50cbaed46086630e",
     nomenclature_loads: "35241c1e67b39a75",
     nomenclature_terms: "b6441e970f1bd213",
+    notification_events: "b56dd05ec6acc800",
+    notification_marks: "cfdadd6b05dd8e90",
+    notification_people: "bfe26f505a089195",
     oai_datestamps: "e6cc4aa3b70196a8",
     object_valuations: "c54fc3ed6dcd3ccc",
     oculus_migrations: "d563bbe8fb3aa02d",
@@ -448,6 +451,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     nagpra_requests: "3e9bc231d3a30157",
     nomenclature_loads: "fb5df116f1bd07f3",
     nomenclature_terms: "6304cd461c3ef8ca",
+    notification_events: "6696ec3201b96d1f",
+    notification_marks: "61939e9a11816e6b",
+    notification_people: "54ee893f611bd7f6",
     oai_datestamps: "234b13968d826b3c",
     object_valuations: "26111c4b5326eeb2",
     oculus_migrations: "bffa7cb922c44de4",
@@ -748,6 +754,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     nagpra_requests: "9c40d8fa53a78afc",
     nomenclature_loads: "0938f47edf3b8fef",
     nomenclature_terms: "472932a931efc21b",
+    notification_events: "2f5ef139fe2d90b6",
+    notification_marks: "7897f62167064730",
+    notification_people: "c6ba53b7577d328d",
     oai_datestamps: "7697161f1a48205e",
     object_valuations: "044568d5269487c0",
     oculus_migrations: "9effc43660157764",
@@ -1046,6 +1055,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     nagpra_requests: "79ec1a4a22e12595",
     nomenclature_loads: "4fdaee1cd06c1ca3",
     nomenclature_terms: "cba7d80ffb2204ee",
+    notification_events: "e5c2c33d10615c34",
+    notification_marks: "d32bd60d0a54b515",
+    notification_people: "a13f6abc1cc661d1",
     oai_datestamps: "f0d971b04023bcf8",
     object_valuations: "25765a38ebcd7f32",
     oculus_migrations: "610ebcfb11ecfc43",

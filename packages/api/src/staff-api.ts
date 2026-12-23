@@ -593,6 +593,14 @@ export const TREATMENT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/policy-reminders" },
 ] as const);
 
+/** Staff notifications' routes (T-202a), their module loaded on first use. */
+export const NOTIFICATION_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/notifications" },
+  { method: "GET", path: "/api/notifications/count" },
+  { method: "POST", path: "/api/notifications/changes" },
+  { method: "PUT", path: "/api/notifications/choices" },
+] as const);
+
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
 export const WIZARD_DRAFT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/wizard-drafts" },
@@ -4085,6 +4093,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         remind: options.insurance?.remind,
       }),
+    ),
+    // Staff notifications (T-202, D-820).
+    ...lazyRoutes(NOTIFICATION_ROUTES, async () =>
+      (await import("./notifications-api.js")).notificationApiRoutes({ service, log, signedIn }),
     ),
     // Unfinished wizards (T-179, D-385).
     ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>

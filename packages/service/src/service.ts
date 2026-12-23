@@ -235,6 +235,7 @@ import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { InventoryOperations } from "./inventories.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
+import type { NotificationOperations } from "./notifications.js";
 import type { SpreadsheetImportOperations } from "./spreadsheet-imports.js";
 import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
@@ -1090,6 +1091,7 @@ export interface RecordService
     RecordSetOperations,
     InventoryOperations,
     WizardDraftOperations,
+    NotificationOperations,
     SpreadsheetImportOperations,
     WorkStageOperations,
     PhotoTagOperations,
@@ -3006,6 +3008,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               };
             }
           }
+        }
+        if (action === "publish" || action === "return_to_draft") {
+          // Whoever sent it for review hears what became of it (T-202, D-820).
+          const { tellSubmitter } = await import("@oculus/db/on-demand");
+          const told = action === "publish" ? "records_published" : "record_sent_back";
+          await tellSubmitter(tx, org, recordId, told, who.actor);
         }
         const version = changed.value;
         return {
@@ -7695,6 +7703,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<WizardDraftOperations>(
       async () => (await import("./wizard-drafts.js")).wizardDraftOperations(run),
       ["listWizardDrafts", "readWizardDraft", "saveWizardDraft", "deleteWizardDraft"],
+    ),
+    // Staff notifications (T-202, D-820): read through the composed operations' own checks.
+    ...onDemand<NotificationOperations>(
+      async () =>
+        (await import("./notifications.js")).notificationOperations(run, () => composed, clock),
+      ["notificationCount", "listNotifications", "changeNotifications", "chooseNotifications"],
     ),
     // Spreadsheet import's saved columns and its updates (T-116, D-646).
     ...onDemand<SpreadsheetImportOperations>(

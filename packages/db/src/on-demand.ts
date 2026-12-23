@@ -994,3 +994,23 @@ export {
   useOfRequest,
 } from "./collection-uses.js";
 export type { CollectionUseFields, CountedUse, StoredCollectionUse } from "./collection-uses.js";
+// Staff notifications (T-202a, D-820; migration 0830).
+export {
+  MAX_NOTIFICATION_EVENTS,
+  deleteOldNotifications,
+  dropNotificationMarks,
+  insertNotificationEvent,
+  newSubmissionsBySite,
+  noteNotificationChange,
+  plainRecordTitles,
+  readNotificationMarks,
+  readNotificationPerson,
+  recentNotificationEvents,
+  saveNotificationCount,
+  saveNotificationMarks,
+  tellSubmitter,
+  type NotificationEventInput,
+  type NotificationPerson,
+  type SiteWaiting,
+  type StoredNotificationEvent,
+} from "./notifications.js";

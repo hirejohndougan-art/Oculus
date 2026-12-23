@@ -6354,3 +6354,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Hidden means gone:** every page reads each record again as that visitor (D-658's `asVisitor`), so one hidden from them is left out at once and nothing says so. Its ID stays, so a seasonal record, or one after a return to the group, comes back.
 - **The item page's link is the same for everyone,** so the page never shows who is asking; the item's ID, never an address, is carried through the sign-in.
 - **Rejected:** deleting the row when a record is hidden (a season would empty lists); counts beside lists (they would tell of hidden records). *Left:* an item shared in from another site is saved on its home site.
+
+## D-820 — Staff notifications: worked out when read, only the person's own marks kept (T-202a; 2026-12-23, chat L16)
+
+- **Worked out, not copied:** a notification comes from the thing itself, through the operation its own screen uses, each time someone asks. So a lost role or a fixed problem takes it away at once, and no second copy of anything can fall out of step or leak. Only what no table says is stored (0830's `notification_events`: one person's record sent back or published; kept 30 days, IDs only).
+- **Marks hold for a level that only rises** (when the newest thing came, or how bad it is): cleared or read stays so until it gets worse or happens again. Snoozing ends at 8:00 on the person's own clock. Urgent ones are never cleared or turned off.
+- **The count is kept 5 minutes** beside a hash of the access it was counted with, so a page load reads one small row and a changed role counts again at once.
+- **Rejected:** a row for each person and notification (thousands of rows a night, and stale after every role change); live pushing (one-request hosting has no open connections).
