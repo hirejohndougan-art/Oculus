@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 4:45 PM CT · Chat L19 (follow-ups): four tasks held, one already done
+
+- Held: S-677 (public forms posted by a real browser), S-747 (the reading room forgets old names as the writer), S-817 (five more kinds in the bell), S-837 (bold CJK fonts on printed forms). S-797 was already on main (S-445). Follow-ups S-847 (storage alerts in the bell) and S-848 (below). No migrations or decisions taken.
+- The four branches gated together on a local throwaway branch from main 4e8c614a2: ESLint one package at a time (the whole tree ran out of memory), types, 13,221 tests passed and 1 failed, build, budgets (start-up 332 of 332, admin first load 265 KB), 22 browser tests, audit and licenses passed. The one failure, scripts/guide-paths.test.mjs, is main's since S-550: it fails whenever nothing is built and passes after a build (S-848).
+
 ## 2026-12-23 4:25 PM CT · Chat L13 (languages): five tasks held
 
 - S-465, S-466, S-467, S-468 and S-469, stacked: `autopilot/S-469` at be1e6bd14 holds all five. Types, lint, formatting, i18n, build and budgets passed; the admin's 1,791 tests, the server's, core's and database's (10,584) and all 23 browser tests too. The full gate wasn't run (left to the check run), nor the branches with today's main: a trial merge conflicts in seven files, mostly words moved to the catalog.
