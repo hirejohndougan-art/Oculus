@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   escapeHtml,
+  hasPostForm,
   html,
   isPageReply,
   PAGE_SECURITY_HEADERS,
@@ -169,5 +170,48 @@ describe("embed pages' framing (T-167, D-493)", () => {
         frameAncestors: ["https://x.org; script-src *"],
       }),
     ).toBe(PAGE_SECURITY_HEADERS);
+  });
+});
+
+describe("pages with a form posted without a script (S-677)", () => {
+  const doc = (inner: SafeHtml) => html`<!doctype html><title>t</title>${inner}`;
+
+  it("send their Referer, and so their Origin, to this host only", () => {
+    for (const form of [
+      html`<form method="post" action="/site/unlock"><button>Open</button></form>`,
+      html`<form class="site-form panel" method="post" action="/site/forms/x"></form>`,
+      html`<form method="POST" action="/site/transcribe"></form>`,
+    ]) {
+      const page = pageReply(200, doc(form));
+      expect(page.posts).toBe(true);
+      expect(pageSecurityHeaders(page)["referrer-policy"]).toBe("same-origin");
+    }
+  });
+
+  it("keep no-referrer without one, a search form sent with GET included", () => {
+    for (const inner of [
+      html`<p>No form here, nor method="post".</p>`,
+      html`<form class="site-search" action="/search" method="get" role="search"></form>`,
+      html`<p>${'<form method="post">'}</p>`,
+    ]) {
+      const page = pageReply(200, doc(inner));
+      expect(page.posts).toBeUndefined();
+      expect(pageSecurityHeaders(page)["referrer-policy"]).toBe("no-referrer");
+    }
+  });
+
+  it("count the edit bar's form added as the page is sent", () => {
+    const page = pageReply(200, doc(html`<p>A site page.</p>`));
+    expect(pageSecurityHeaders(page)["referrer-policy"]).toBe("no-referrer");
+    const sent = `${page.body}<form method="post" action="/site/editor/leave"></form>`;
+    expect(pageSecurityHeaders(page, sent)["referrer-policy"]).toBe("same-origin");
+    expect(hasPostForm(sent)).toBe(true);
+  });
+
+  it("keep a map page's strict-origin, which sends the Origin too", () => {
+    const page = pageReply(200, doc(html`<form method="post" action="/x"></form>`), {
+      imageOrigin: "https://tile.openstreetmap.org",
+    });
+    expect(pageSecurityHeaders(page)["referrer-policy"]).toBe("strict-origin");
   });
 });

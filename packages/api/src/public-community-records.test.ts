@@ -486,9 +486,12 @@ describe("an invited community's own description (T-174)", () => {
     expect(page.body).toContain("invites The Invented Webb family to describe an item");
     expect(page.body).toContain("About: An invented clay jar");
     expect(page.body).toContain("about the jar.");
-    // The answer isn't kept by a browser or proxy, and the address never leaves in a referrer.
+    // The answer isn't kept by a browser or proxy, and the address never leaves
+    // this host in a referrer: `same-origin` (S-677) sends it only back here,
+    // where the request for it was already seen, so the form's post carries
+    // its real Origin instead of the `null` a browser sends under no-referrer.
     expect(page.headers["cache-control"]).toBe("no-store");
-    expect(page.headers["referrer-policy"]).toBe("no-referrer");
+    expect(page.headers["referrer-policy"]).toBe("same-origin");
 
     // Without their agreement, or with a problem, nothing is sent and the link stays open.
     const unagreed = await post("/site/community-record", { ...FORM, t: token, agree: "" });
