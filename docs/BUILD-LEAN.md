@@ -21,6 +21,7 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L13 | Languages | S-465, S-466, S-467, S-468, S-469 | 0800 to 0809 | D-790 to D-799 | S-787 to S-796 | 12:20 PM |
 | L14 | Visitor sign-in (added 2026-12-23 00:14 CT; John: "Yes, tonight"; two tasks) | S-658, S-655 | 0810 to 0819 | D-800 to D-809 | S-797 to S-806 | 12:50 AM |
 | L15 | Library of Congress style (added 2026-12-23 00:19 CT; John: "Schedule s-426"; one task) | S-426 | 0820 to 0829 | D-810 to D-819 | S-807 to S-816 | 3:50 AM |
+| L16 | Notification bell (added 2026-12-23 00:37 CT; John: "add that to the build now"; one task in four parts) | T-202a, T-202b, T-202c, T-202d | 0830 to 0839 | D-820 to D-829 | S-817 to S-826 | 2:50 AM |
 
 Notes for each chat:
 
@@ -39,6 +40,7 @@ Notes for each chat:
 - **L13:** S-467 builds on S-465 and S-466. S-469: proposals are exported as a file, not kept in the database.
 - **L14:** S-655 reuses T-156's provider code; chat L8 changes that code later the same day, so keep shared changes small. Made-up provider and keys only.
 - **L15:** two halves. Code: the "How to read our records" page as a default for every site, on `autopilot/S-426`, held. Records: read only, and write proposals for John to approve one collection at a time; no live record changes. S-426 stays `[~]` until he has approved them, so for the check run it counts as finished once the code half is held.
+- **L16:** all four parts on one branch, `autopilot/T-202`, one held line per part. Build from main; other chats' held features (care schedules, storage alerts) join the registry after the merge: list them as one follow-up. Keep changes to `Frame.tsx` small.
 
 Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
 
