@@ -6434,3 +6434,11 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-841 — A large finding aid's units are made faster, and the cap rises to 60,000 (S-122; 2026-12-23, chat L18; amends D-142 and D-197)
+
+- **All or nothing stays** (D-197): one transaction, the same checks and triggers, any refusal rolls it all back.
+- **What a unit no longer does again.** The import takes the locks every save takes (arrangement, template, identifier and relationship types) once, keeps what they protect until it ends, and knows the units it made, which nobody else can see (`beginManyRecords`, `ManyRecords`). A test compares every stored column with the same units saved one by one. *Rejected:* a second, batched way to make units (two sets of checks to keep equal).
+- **What grew with the file.** Trigger statements planned while the tables were small read all the organization's records for each new one. They are planned again as the import grows, and 0850 rewrites three to go by index; ordinary saves gain too.
+- **Measured** (one machine, a writer over a local socket, nine files a series), before and after: 1,001 units 11 and 4 ms each; 24,991 units 44 and 4 ms (18.4 and 1.7 minutes of lock). 60,001 units: 3.8 minutes, or 7.5 with a number on every unit.
+- **The cap** is where the lock lasts about the five minutes D-197 accepted, and less than half of what 25,000 units really took. EAD's own 100,000 would hold it for six to thirteen; past the cap, split the file.

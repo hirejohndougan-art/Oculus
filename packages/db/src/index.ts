@@ -94,6 +94,7 @@ export type {
 } from "./record-versions.js";
 export { restoreVersion, restoreReason, MAX_DESCENDANTS_WALKED } from "./record-restore.js";
 export {
+  beginManyRecords,
   recordCheckIssues,
   fixedMessages,
   linkedIds,

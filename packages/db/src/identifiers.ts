@@ -58,6 +58,7 @@ import {
   type RecordIdentifiers,
   type Validated,
 } from "@oculus/core";
+import { allOrNothing, manyRecords } from "./catalog.js";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -115,9 +116,13 @@ async function inSavepoint<T>(
     throw error;
   }
   try {
-    const [level] = await db.rows<{ level: string }>(
-      sql`SELECT current_setting('transaction_isolation') AS level`,
-    );
+    // Known in a transaction making many records: its arrangement lock is
+    // refused under any other level.
+    const [level] = allOrNothing(db)
+      ? [{ level: "read committed" }]
+      : await db.rows<{ level: string }>(
+          sql`SELECT current_setting('transaction_isolation') AS level`,
+        );
     const value = level?.level === "read committed" ? await work() : notReadCommitted<T>();
     await db.execute(sql`RELEASE SAVEPOINT oculus_identifiers`);
     return { done: true, value };
@@ -390,14 +395,20 @@ export async function saveRecordIdentifiers(
   const org = ownValue(input, "organizationId");
   if (!isOrganizationId(org)) return validateRecordIdentifiers(input, []);
   const result = await inSavepoint(db, async (): Promise<Validated<RecordIdentifiers>> => {
-    const types = await loadTypes(db, org, true);
+    const many = manyRecords(db, org);
+    const types = many?.identifierTypes ?? (await loadTypes(db, org, true));
     if (!types.ok) return types;
     const valid = validateRecordIdentifiers(input, types.value);
     if (!valid.ok) return valid;
     const set = valid.value;
+    // A record this transaction is making (S-122): there, seen by nobody
+    // else, and holding nothing to take away.
+    const fresh = many !== undefined && many.making === set.recordId;
     // One save of a record's identifiers at a time; a no-key lock doesn't
     // block foreign key checks against the record.
-    const [record] = await db.rows(sql`
+    const [record] = fresh
+      ? [true]
+      : await db.rows(sql`
       SELECT 1 FROM public.records
       WHERE organization_id = ${org}::uuid AND id = ${set.recordId}::uuid
       FOR NO KEY UPDATE`);
@@ -406,8 +417,10 @@ export async function saveRecordIdentifiers(
     }
     const where = sql`organization_id = ${org}::uuid AND record_id = ${set.recordId}::uuid`;
     // The value rows point at holdings; they are this record's alone.
-    await db.execute(sql`DELETE FROM public.record_identifiers WHERE ${where}`);
-    await db.execute(sql`DELETE FROM public.former_identifiers WHERE ${where}`);
+    if (!fresh) {
+      await db.execute(sql`DELETE FROM public.record_identifiers WHERE ${where}`);
+      await db.execute(sql`DELETE FROM public.former_identifiers WHERE ${where}`);
+    }
 
     const holdings = new Map<string, { type: string; key: string; current: boolean }>();
     const hold = (type: string, key: string, current: boolean): void => {
@@ -451,12 +464,14 @@ export async function saveRecordIdentifiers(
           DO UPDATE SET current = EXCLUDED.current
           WHERE identifier_holdings.current IS DISTINCT FROM EXCLUDED.current`);
     }
-    await db.execute(sql`
+    if (!fresh) {
+      await db.execute(sql`
       DELETE FROM public.identifier_holdings h
       WHERE h.organization_id = ${org}::uuid AND h.record_id = ${set.recordId}::uuid
         AND NOT EXISTS (
           SELECT 1 FROM unnest(${heldTypes}::text[], ${heldKeys}::text[]) AS kept(type_key, key)
           WHERE kept.type_key = h.type_key AND kept.key = h.key)`);
+    }
     if (set.current.length > 0) {
       await db.execute(sql`
         INSERT INTO public.record_identifiers

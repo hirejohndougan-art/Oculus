@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0811_visitor_providers.sql";
+export const CATALOG_DETAIL_MIGRATION = "0850_write_checks_by_index.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -1508,8 +1508,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_copies_guard: "1925b3f6a429c94a",
     rebuild_search_documents: "0e61c3c7227c17a4",
     record_care_needs_guard: "70a198667e033b49",
-    record_identifier_snapshot: "a8b9c67dc122e37c",
-    record_identifier_type_snapshot: "46e707dc78cea6c1",
+    record_identifier_snapshot: "de283c6064d1d345",
+    record_identifier_type_snapshot: "4e7369f1675cc7b6",
     record_identifiers_require_version: "f0711b696a555fd5",
     record_label_events_append_only: "55a477b06234ab05",
     record_label_events_check_new: "ffeae1df80ce5e1b",
@@ -1557,7 +1557,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_no_truncate: "370d40641747f0ea",
     records_not_deaccessioned: "872b81dfcb47492c",
     records_not_deleted: "a7d5c05f25dd482d",
-    records_not_under_deaccessioned: "2cfcc587860a35fd",
+    records_not_under_deaccessioned: "2c3a5b5575f1a787",
     records_require_version: "fd11353fa8cde6c6",
     records_version_step: "3a47f637e0e0fbce",
     relationship_types_guard: "f922287527656139",
