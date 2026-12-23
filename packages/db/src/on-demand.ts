@@ -605,6 +605,24 @@ export {
   type SignedInVisitor,
   type VisitorGroupMember,
 } from "./visitor-accounts.js";
+// Visitors' favourites and saved lists (T-172e, D-667; migration 0675).
+export {
+  FAVOURITES,
+  MAX_VISITOR_LISTS,
+  MAX_VISITOR_LIST_NAME,
+  MAX_VISITOR_LIST_RECORDS,
+  addToVisitorList,
+  deleteVisitorList,
+  makeVisitorList,
+  readVisitorList,
+  readVisitorLists,
+  removeFromVisitorList,
+  renameVisitorList,
+  visitorListName,
+  visitorListRecords,
+  type VisitorList,
+  type VisitorListOwner,
+} from "./visitor-lists.js";
 // TK and BC Labels and Notices on records (T-173a; migration 0572).
 export {
   CULTURAL_LABEL_TABLE_PRIVILEGES,
