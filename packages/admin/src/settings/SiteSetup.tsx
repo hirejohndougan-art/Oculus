@@ -181,6 +181,7 @@ export function SiteSetup(props: { readonly siteId?: string } = {}) {
       await queries.invalidateQueries({ queryKey: PROFILES_KEY });
       await queries.invalidateQueries({ queryKey: ["templates"] });
       await queries.invalidateQueries({ queryKey: ["record-types"] });
+      await queries.invalidateQueries({ queryKey: ["saved-reports"] });
     },
   });
   const saveAccess = useMutation({

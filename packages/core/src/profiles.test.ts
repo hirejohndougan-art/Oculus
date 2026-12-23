@@ -14,10 +14,13 @@ import {
   planProfiles,
   profileStatuses,
   profilesAreConsistent,
+  STARTER_REPORTS,
   STARTER_STAGE_SETS,
+  starterReport,
   starterStageSet,
   type ProfileHoldings,
 } from "./profiles.js";
+import { unknownReportColumns, validateReportDefinition } from "./report.js";
 import { validateStageSet } from "./work-stages.js";
 
 const NONE: ProfileHoldings = { templateKeys: new Set(), recordTypes: new Map() };
@@ -256,5 +259,79 @@ describe("starter stage sets (S-483)", () => {
       ok: true,
       plan: { stageSets: [], keptStageSets: [] },
     });
+  });
+});
+
+describe("ready-made reports (S-489)", () => {
+  it("are valid, named once, and fit their profile's own record types and forms", () => {
+    expect(new Set(STARTER_REPORTS.map((r) => r.key)).size).toBe(STARTER_REPORTS.length);
+    const used = COLLECTION_PROFILES.flatMap((p) => p.reports);
+    expect([...used].sort()).toEqual(STARTER_REPORTS.map((r) => r.key).sort());
+    for (const profile of COLLECTION_PROFILES) {
+      expect(profile.reports.length, profile.key).toBeGreaterThan(0);
+      for (const key of profile.reports) {
+        const starter = starterReport(key);
+        expect(starter, key).toBeDefined();
+        if (starter === undefined) continue;
+        expect(key).toMatch(/^[a-z][a-z0-9-]{0,63}$/);
+        const valid = validateReportDefinition(starter.definition);
+        expect(valid.ok, key).toBe(true);
+        const type = profile.recordTypes.find((t) => t.key === starter.definition.recordType);
+        const fields = STANDARD_PRESETS.find((p) => p.key === type?.templateKey)?.fields ?? [];
+        expect(unknownReportColumns(starter.definition, fields), key).toEqual([]);
+      }
+    }
+    expect(starterReport("nope")).toBeUndefined();
+  });
+
+  it("are planned with the profile, kept when the organization has them", () => {
+    const keys = (have: ProfileHoldings) => {
+      const r = planProfiles(["natural-history"], have);
+      return r.ok
+        ? {
+            add: r.plan.reports.map((x) => x.key),
+            kept: r.plan.keptReports,
+            unfit: r.plan.unfitReports,
+          }
+        : undefined;
+    };
+    expect(keys(NONE)).toEqual({
+      add: ["specimens-by-family", "type-specimens"],
+      kept: [],
+      unfit: [],
+    });
+    expect(keys({ ...NONE, starterReports: new Set(["type-specimens"]) })).toEqual({
+      add: ["specimens-by-family"],
+      kept: ["type-specimens"],
+      unfit: [],
+    });
+  });
+
+  it("are left out when the organization's own form lacks a field they name", () => {
+    const plan = (have: ProfileHoldings) => {
+      const r = planProfiles(["natural-history"], have);
+      return r.ok ? [r.plan.reports.map((x) => x.key), r.plan.unfitReports] : undefined;
+    };
+    const all = ["family", "scientific_name", "common_name", "object_number", "collecting_date"];
+    // Its specimens use a form of its own.
+    expect(
+      plan({
+        templateKeys: new Set(["my-own"]),
+        recordTypes: new Map([["specimen", "my-own"]]),
+        templateFields: new Map([["my-own", new Set(all)]]),
+      }),
+    ).toEqual([["specimens-by-family"], ["type-specimens"]]);
+    // It took a field out of the built-in form.
+    expect(
+      plan({
+        templateKeys: new Set(["natural-history-specimen"]),
+        recordTypes: new Map(),
+        templateFields: new Map([["natural-history-specimen", new Set(["family"])]]),
+      }),
+    ).toEqual([[], ["specimens-by-family", "type-specimens"]]);
+    // A form this module knows nothing of: nothing is assumed.
+    expect(plan({ templateKeys: new Set(), recordTypes: new Map([["specimen", "gone"]]) })).toEqual(
+      [[], ["specimens-by-family", "type-specimens"]],
+    );
   });
 });

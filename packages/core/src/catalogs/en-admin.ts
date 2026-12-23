@@ -1755,6 +1755,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.reports.reports.none_yet_build_one_below": "None yet. Build one below and save it.",
   "admin.reports.reports.yours": " · yours",
   "admin.reports.reports.yours_shared": " · yours, shared",
+  "admin.reports.reports.organizations": " · for the whole organization",
+  "admin.reports.reports.keep_for_organization": "Keep it for the whole organization",
+  "admin.reports.reports.keep_for_organization_help":
+    "All staff who can view records see it, on every site. Those who manage the templates can change or delete it.",
+  "admin.reports.reports.saved_for_organization": "Saved for the whole organization.",
   "admin.reports.reports.shared_with_you": " · shared with you",
   "admin.reports.reports.build_a_report": "Build a report",
   "admin.reports.reports.records_of_the_type": "Records of the type",
@@ -4837,9 +4842,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.profiles.tab": "Collection profiles",
   "admin.settings.profiles.title": "Collection profiles",
   "admin.settings.profiles.intro":
-    "A profile is a ready-made set of templates and record types for one kind of collection. Choose as many as you like. Adding a profile only adds: your own templates, record types and records are never changed or removed, so you can add another later.",
+    "A profile is a ready-made set of templates, record types and reports for one kind of collection. Choose as many as you like. Adding a profile only adds: your own templates, record types and records are never changed or removed, so you can add another later.",
   "admin.settings.profiles.default": "(the usual choice for a historical society)",
   "admin.settings.profiles.record_types": "Record types: {types}.",
+  "admin.settings.profiles.reports": "Reports for all staff: {reports}.",
+  "admin.settings.profiles.report_has": "{name} (you have it)",
+  "admin.settings.profiles.done_reports":
+    "{count, plural, one {# report} other {# reports}} added to the Reports page.",
+  "admin.settings.profiles.unfit_reports":
+    "{count, plural, one {# report was} other {# reports were}} left out: your own form doesn't have every field {count, plural, one {it uses} other {they use}}.",
   "admin.settings.profiles.stage_set": "Working stages: {label} ({stages}).",
   "admin.settings.profiles.stage_set_kept":
     "Working stages: {label} ({stages}), not added: this kind of record has working stages already.",

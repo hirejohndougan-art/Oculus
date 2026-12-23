@@ -424,6 +424,7 @@ function lazySavedReports(run: SiteRunner): SavedReportOperations {
     listSavedReports: async (context) => (await ops()).listSavedReports(context),
     readSavedReport: async (context, id) => (await ops()).readSavedReport(context, id),
     saveReport: async (context, id, input) => (await ops()).saveReport(context, id, input),
+    addStarterReport: async (context, report) => (await ops()).addStarterReport(context, report),
     deleteReport: async (context, id, expectedVersion) =>
       (await ops()).deleteReport(context, id, expectedVersion),
   };

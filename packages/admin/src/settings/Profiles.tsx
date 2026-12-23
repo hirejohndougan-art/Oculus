@@ -3,7 +3,7 @@
  * ready-made starter sets by kind of collection (local history, fine art,
  * anthropology and archaeology, natural history, a small library). Each is
  * a set of templates and record types; choosing one adds what the
- * organization lacks and changes or removes nothing, so a second profile can
+ * organization lacks (its ready-made reports among it, S-489) and changes or removes nothing, so a second profile can
  * be added beside the first at any time and no record is touched. The server
  * decides everything and wants a recent sign-in; this screen shows its
  * answers. Fetched when opened (ProfilesLazy.tsx).
@@ -35,6 +35,13 @@ export interface ProfileRow {
     /** The organization has a stage set for its kind already: it isn't added. */
     readonly kindHasSet: boolean;
   }[];
+  /** The ready-made reports it brings (S-489); older servers send none. */
+  readonly reports?: readonly {
+    readonly key: string;
+    readonly name: string;
+    /** The organization has it already. */
+    readonly has: boolean;
+  }[];
 }
 
 export interface ProfilesView {
@@ -49,6 +56,9 @@ export interface ProfilesApplied {
   readonly keptRecordTypes: readonly { readonly key: string; readonly different: boolean }[];
   /** Starter stage sets added (S-483); older servers send none. */
   readonly createdStageSets?: readonly string[];
+  /** Ready-made reports added, and those left out for a missing field (S-489). */
+  readonly createdReports?: readonly string[];
+  readonly unfitReports?: readonly string[];
 }
 
 const STATE_KEYS: Readonly<Record<ProfileState, string>> = {
@@ -124,6 +134,7 @@ export function Profiles() {
           await queries.invalidateQueries({ queryKey: PROFILES_KEY });
           await queries.invalidateQueries({ queryKey: ["templates"] });
           await queries.invalidateQueries({ queryKey: ["record-types"] });
+          await queries.invalidateQueries({ queryKey: ["saved-reports"] });
         } catch (error) {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
           setProblem(problemText(error));
@@ -161,6 +172,17 @@ export function Profiles() {
                 types: p.recordTypes.map((r) => r.label).join(", "),
               })}
             </p>
+            {(p.reports ?? []).length === 0 ? null : (
+              <p className={styles.muted}>
+                {t("admin.settings.profiles.reports", {
+                  reports: (p.reports ?? [])
+                    .map((r) =>
+                      r.has ? t("admin.settings.profiles.report_has", { name: r.name }) : r.name,
+                    )
+                    .join(", "),
+                })}
+              </p>
+            )}
             {(p.stageSets ?? []).map((set) => (
               <p key={set.key} className={styles.muted}>
                 {t(
@@ -200,6 +222,16 @@ export function Profiles() {
           {(done.createdStageSets ?? []).length > 0
             ? ` ${t("admin.settings.profiles.done_stage_sets", {
                 count: (done.createdStageSets ?? []).length,
+              })}`
+            : ""}
+          {(done.createdReports ?? []).length > 0
+            ? ` ${t("admin.settings.profiles.done_reports", {
+                count: (done.createdReports ?? []).length,
+              })}`
+            : ""}
+          {(done.unfitReports ?? []).length > 0
+            ? ` ${t("admin.settings.profiles.unfit_reports", {
+                count: (done.unfitReports ?? []).length,
               })}`
             : ""}
         </Note>

@@ -2,6 +2,8 @@
  * Reports (T-143c; D-296, D-326): build a report over one record type (the
  * columns, a few filters, sorting and grouping), run it, download it as CSV,
  * and keep it under a name, for oneself or shared with this site's staff.
+ * Those who manage the organization's templates may keep one for the whole
+ * organization (S-489, D-643); a collection profile brings such reports.
  * A report may instead list accessions, donors, loans, storage containers,
  * this site's current assessments or memberships (T-143d, D-465), each read
  * on the server through its own screen's read, so it shows only what that
@@ -151,7 +153,12 @@ interface SavedReport {
   readonly version: number;
   readonly mine: boolean;
   readonly sharedSiteId: string | null;
+  /** The organization's own, and whether this person may change it (S-489); older servers send neither. */
+  readonly organization?: boolean;
+  readonly mayChange?: boolean;
 }
+
+const changeable = (report: SavedReport) => report.mayChange ?? report.mine;
 
 function Check(props: {
   readonly label: string;
@@ -175,8 +182,10 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
   const templates = useTemplates(siteId);
   const saved = useQuery({
     queryKey: ["saved-reports", siteId],
-    queryFn: async () =>
-      (await api<{ reports: SavedReport[] }>("/api/reports/saved", { site: siteId })).reports,
+    queryFn: () =>
+      api<{ reports: SavedReport[]; mayKeepForOrganization?: boolean }>("/api/reports/saved", {
+        site: siteId,
+      }),
   });
   const [recordType, setRecordType] = useState("");
   const [columns, setColumns] = useState<readonly string[]>(["title"]);
@@ -192,6 +201,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [shared, setShared] = useState(false);
+  const [organization, setOrganization] = useState(false);
   const [opened, setOpened] = useState<SavedReport>();
   const [note, setNote] = useState<string>();
 
@@ -214,6 +224,10 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
           .map((f) => ({ key: f.key, label: f.label })),
       ];
   const ready = other || recordType !== "";
+  const mayKeep = saved.data?.mayKeepForOrganization === true;
+  // Saving changes the opened report only while it stays whose it is; else it makes a new one.
+  const keepsOpened =
+    opened !== undefined && changeable(opened) && (opened.organization === true) === organization;
 
   const definition = (): Definition => ({
     ...(source === "records" ? {} : { source }),
@@ -239,6 +253,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
     setGroupBy(d.groupBy ?? "");
     setName(report.name);
     setShared(report.sharedSiteId !== null);
+    setOrganization(report.organization === true && changeable(report));
     setOpened(report);
     setResult(undefined);
     setNote(undefined);
@@ -286,20 +301,27 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
 
   const save = (asCopy: boolean) =>
     attempt(async () => {
-      const mine = opened !== undefined && opened.mine && !asCopy;
-      const id = mine ? opened.id : crypto.randomUUID();
+      const over = keepsOpened && !asCopy;
+      const id = over ? opened.id : crypto.randomUUID();
       const reply = await api<{ report: SavedReport }>(`/api/reports/saved/${id}`, {
         method: "PUT",
         site: siteId,
         body: {
           name: name.trim(),
           definition: definition(),
-          shared,
-          expectedVersion: mine ? opened.version : 0,
+          shared: shared && !organization,
+          ...(organization ? { organization } : {}),
+          expectedVersion: over ? opened.version : 0,
         },
       });
       setOpened(reply.report);
-      setNote(shared ? `Saved, and shared with ${props.siteName}'s staff.` : "Saved for you only.");
+      setNote(
+        organization
+          ? t("admin.reports.reports.saved_for_organization")
+          : shared
+            ? `Saved, and shared with ${props.siteName}'s staff.`
+            : "Saved for you only.",
+      );
       await queries.invalidateQueries({ queryKey: ["saved-reports", siteId] });
     });
 
@@ -336,11 +358,11 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
           ) : (
             <Note tone="amber">{problemText(saved.error)}</Note>
           )
-        ) : saved.data.length === 0 ? (
+        ) : saved.data.reports.length === 0 ? (
           <p className={styles.meta}>{t("admin.reports.reports.none_yet_build_one_below")}</p>
         ) : (
           <ul aria-label={t("admin.reports.reports.saved_reports")}>
-            {saved.data.map((r) => (
+            {saved.data.reports.map((r) => (
               <li key={r.id}>
                 <Button
                   variant="link"
@@ -351,13 +373,15 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                   Open {r.name}
                 </Button>
                 <span className={styles.meta}>
-                  {r.mine
-                    ? r.sharedSiteId === null
-                      ? t("admin.reports.reports.yours")
-                      : t("admin.reports.reports.yours_shared")
-                    : t("admin.reports.reports.shared_with_you")}
+                  {r.organization === true
+                    ? t("admin.reports.reports.organizations")
+                    : r.mine
+                      ? r.sharedSiteId === null
+                        ? t("admin.reports.reports.yours")
+                        : t("admin.reports.reports.yours_shared")
+                      : t("admin.reports.reports.shared_with_you")}
                 </span>
-                {r.mine ? (
+                {changeable(r) ? (
                   <>
                     {" "}
                     <Button
@@ -568,23 +592,37 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                   onChange={setName}
                   maxLength={200}
                 />
-                <Check
-                  label={`Share with ${props.siteName}'s staff`}
-                  isSelected={shared}
-                  onChange={setShared}
-                />
+                {organization ? null : (
+                  <Check
+                    label={`Share with ${props.siteName}'s staff`}
+                    isSelected={shared}
+                    onChange={setShared}
+                  />
+                )}
+                {mayKeep ? (
+                  <Check
+                    label={t("admin.reports.reports.keep_for_organization")}
+                    isSelected={organization}
+                    onChange={setOrganization}
+                  />
+                ) : null}
               </div>
+              {organization ? (
+                <p className={styles.meta}>
+                  {t("admin.reports.reports.keep_for_organization_help")}
+                </p>
+              ) : null}
               <p className={styles.meta}>{t("admin.reports.reports.others_it_is_shared_with")}</p>
               <Button
                 variant="secondary"
                 isDisabled={busy || name.trim() === "" || columns.length === 0}
                 onPress={() => void save(false)}
               >
-                {opened?.mine === true
+                {keepsOpened
                   ? t("admin.reports.reports.save_changes")
                   : t("admin.reports.reports.save_the_report")}
               </Button>
-              {opened?.mine === true ? (
+              {keepsOpened ? (
                 <>
                   {" "}
                   <Button variant="link" isDisabled={busy} onPress={() => void save(true)}>
