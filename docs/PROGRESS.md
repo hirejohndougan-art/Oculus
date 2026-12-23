@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 4:25 PM CT · Chat L13 (languages): five tasks held
+
+- S-465, S-466, S-467, S-468 and S-469, stacked: `autopilot/S-469` at be1e6bd14 holds all five. Types, lint, formatting, i18n, build and budgets passed; the admin's 1,791 tests, the server's, core's and database's (10,584) and all 23 browser tests too. The full gate wasn't run (left to the check run), nor the branches with today's main: a trial merge conflicts in seven files, mostly words moved to the catalog.
+- **For the merge:** es.test.ts fails for any English word without its Spanish, so words other chats added since need a line in es-admin.ts (or es.ts for `public.` and `mail.` words, which must also be in en-base.ts).
+- The Spanish is Claude's draft and isn't offered to anyone until a fluent speaker has read it. `pastperfect-import.test.ts` fails now and then: it looks for "125" in a record whose random ID can hold it.
+
 ## 2026-12-23 14:37 CT · Merge of 12 held tasks (chat with John)
 
 - On main: S-551 to S-553, S-590 to S-593, S-538, S-537, S-594, T-200d3, T-200e. Lint (in groups, for memory), types, build, budgets (admin first load 265 KB, was 559), 22 browser tests, audit and licenses passed. The whole suite ran once: 13,200 passed and 5 failed, each since fixed or passing alone; baseline 13,205. Three of the five were one 30-second timeout under load in service.test.ts (54 of 54 alone). Fixed in the merge: a pack's video no longer goes in with a player's address and no video, and the panel says when a video or record is still to choose; the checks version. No review yet.
