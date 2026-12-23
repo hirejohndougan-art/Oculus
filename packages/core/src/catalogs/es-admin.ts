@@ -13952,11 +13952,14 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{count, plural, =0 {Descargar los textos aceptados} one {Descargar # texto aceptado} other {Descargar # textos aceptados}}",
   "admin.accessions.accession_form.authority": "Autorización y financiación",
   "admin.accessions.accession_form.authorised_by": "Autorizado por",
-  "admin.accessions.accession_form.authorised_by_help": "La persona o el comité que aceptó incorporarlo.",
+  "admin.accessions.accession_form.authorised_by_help":
+    "La persona o el comité que aceptó incorporarlo.",
   "admin.accessions.accession_form.authorised_on": "Autorizado el",
   "admin.accessions.accession_form.funding": "Financiación",
-  "admin.accessions.accession_form.funding_help": "De dónde vino el dinero: un fondo, una subvención, un donante. No incluya importes.",
-  "admin.accessions.printouts.no_deaccessions": "No se pudieron leer las bajas, así que la última columna está vacía.",
+  "admin.accessions.accession_form.funding_help":
+    "De dónde vino el dinero: un fondo, una subvención, un donante. No incluya importes.",
+  "admin.accessions.printouts.no_deaccessions":
+    "No se pudieron leer las bajas, así que la última columna está vacía.",
   "admin.accessions.printout_data.deaccessioned": "Dado de baja",
   "admin.storage.container.environment": "Ambiente",
   "admin.storage.container.security": "Seguridad",
@@ -13969,21 +13972,26 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.loans.assess.find_place": "Buscar el lugar entre sus lugares",
   "admin.loans.assess.take_off": "Quitarlo",
   "admin.loans.assess.borrower": "Sobre el prestatario",
-  "admin.loans.assess.borrower_help": "Quiénes son y cómo fueron los préstamos anteriores que se les hicieron.",
+  "admin.loans.assess.borrower_help":
+    "Quiénes son y cómo fueron los préstamos anteriores que se les hicieron.",
   "admin.loans.assess.venue": "Sobre el lugar",
   "admin.loans.assess.venue_help": "El edificio, la sala y quién puede llegar hasta el objeto.",
   "admin.loans.assess.facilities": "Sus instalaciones",
-  "admin.loans.assess.facilities_help": "Temperatura y humedad, luz, vitrinas, cerraduras, alarmas y protección contra incendios.",
+  "admin.loans.assess.facilities_help":
+    "Temperatura y humedad, luz, vitrinas, cerraduras, alarmas y protección contra incendios.",
   "admin.loans.assess.by": "Evaluado por",
   "admin.loans.assess.on": "Evaluado el",
   "admin.loans.assess.unseen": "Un registro que no puede abrir",
   "admin.storage.storage.environment": "Ambiente",
-  "admin.storage.storage.environment_help": "Temperatura, humedad, luz y cómo se vigilan. Lo que hay dentro lo comparte.",
+  "admin.storage.storage.environment_help":
+    "Temperatura, humedad, luz y cómo se vigilan. Lo que hay dentro lo comparte.",
   "admin.storage.storage.security": "Seguridad",
-  "admin.storage.storage.security_help": "Cerraduras, alarmas y quién tiene la llave. Solo para el personal.",
+  "admin.storage.storage.security_help":
+    "Cerraduras, alarmas y quién tiene la llave. Solo para el personal.",
   "admin.storage.storage_panel.authorised_by": ", traslado autorizado por {name}",
   "admin.wizard.move.authorised_by": "Autorizado por",
-  "admin.wizard.move.authorised_help": "Quién dijo que se podía trasladar. Se conserva con el traslado de cada objeto, no con el de una caja.",
+  "admin.wizard.move.authorised_help":
+    "Quién dijo que se podía trasladar. Se conserva con el traslado de cada objeto, no con el de una caja.",
   "bookings.title": "Ya reservado en estos días",
   "bookings.lead": "Puede guardar de todos modos. Consulte antes con quien hizo la otra reserva.",
   "bookings.line": "{object}: {what}, {days}",
@@ -13995,7 +14003,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "bookings.open": "desde el {from}, sin fecha de fin todavía",
   "bookings.unchecked": "Oculus no pudo comprobar si ya están reservados.",
   "care_due.title": "Pendientes de una nueva revisión",
-  "care_due.lead": "Objetos cuyo tratamiento indicaba volver a revisarlos, y objetos pendientes de una nueva valoración. Un tratamiento o una valoración más reciente saca al objeto de la lista.",
+  "care_due.lead":
+    "Objetos cuyo tratamiento indicaba volver a revisarlos, y objetos pendientes de una nueva valoración. Un tratamiento o una valoración más reciente saca al objeto de la lista.",
   "care_due.within": "Que vencen en",
   "care_due.within_past": "Ya vencidos",
   "care_due.within_days": "{count, plural, one {# día} other {# días}}",
@@ -14010,11 +14019,13 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "care_due.valuations": "Objetos que hay que volver a valorar",
   "care_due.valuations_none": "No hay valoraciones pendientes.",
   "care_due.last_valued": "Última valoración",
-  "care_due.more": "Hay más pendientes de los que caben en una lista; se muestran los más próximos.",
+  "care_due.more":
+    "Hay más pendientes de los que caben en una lista; se muestran los más próximos.",
   "care_due.not_permitted": "Para ver esto necesita poder ver los registros de un sitio.",
   "conservation.treatment.recall": "Volver a revisarlo el",
   "conservation.treatment.recall_on": "Volver a revisarlo el (AAAA-MM-DD, si hace falta)",
-  "conservation.treatment.someone_else": "Usted propuso este tratamiento, así que lo aprueba otra persona que pueda publicar el registro.",
+  "conservation.treatment.someone_else":
+    "Usted propuso este tratamiento, así que lo aprueba otra persona que pueda publicar el registro.",
   "conservation.valuation.revalue_on": "Volver a valorarlo el (AAAA-MM-DD, si se sabe)",
   "conservation.valuation.revalue": "Debe volver a valorarse el {on}",
 });
