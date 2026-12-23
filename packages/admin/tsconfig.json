@@ -82,6 +82,7 @@
       "@oculus/core/sync-plan": ["../core/src/sync-plan.ts"],
       "@oculus/core/i18n": ["../core/src/i18n.ts"],
       "@oculus/core/file-formats": ["../core/src/file-formats.ts"],
+      "@oculus/core/format-registry": ["../core/src/format-registry.ts"],
       "@oculus/core/premis": ["../core/src/premis.ts"],
       "@oculus/core/bagit": ["../core/src/bagit.ts"],
       "@oculus/core/archivematica": ["../core/src/archivematica.ts"],

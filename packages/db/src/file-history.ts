@@ -20,6 +20,7 @@
 import { isOrganizationId, isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
 import { archivematicaLinksOf, type ArchivematicaLink } from "./archivematica.js";
 import type { Queryable } from "./client.js";
+import { COUNTED_RISK } from "./file-formats.js";
 import { sql } from "./sql.js";
 import { storedFileById, type StoredFile } from "./stored-files.js";
 
@@ -165,8 +166,9 @@ export async function fileHistory(
     identifier: string;
     identified_at: string;
   }>(sql`
-    SELECT puid, name, version, media_type, risk, identifier, to_char(identified_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS identified_at
-    FROM public.file_formats WHERE organization_id = ${org} AND sha256 = ${sha}`);
+    SELECT ff.puid, ff.name, ff.version, ff.media_type, ${COUNTED_RISK} AS risk, ff.identifier,
+           to_char(ff.identified_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS identified_at
+    FROM public.file_formats ff WHERE ff.organization_id = ${org} AND ff.sha256 = ${sha}`);
   const fixities = await db.rows<{
     location: string;
     outcome: string;

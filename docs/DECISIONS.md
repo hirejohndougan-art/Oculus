@@ -6610,3 +6610,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** `en-admin.ts` and `en-base.ts` stay whole, each key once. A build step of ours (`packages/admin/words-plugin.ts`) reads which file shows which key, gives every key to one part (the first load's, or the beginning a screen's keys share), and has each file import its parts. Other languages follow the same parts, fetched only for their readers.
 - **Rejected:** cutting the catalogs into files by hand (every new key would have to be put in the right one, and translators, the server and the checks want one catalog).
 - **If a key can't be seen being used,** `words.test.ts` fails; in the browser the key shows, the console says so, and the whole catalog is fetched once.
+
+## D-770 — Format risk: the organization's marks are read over the identified class, never written into it (S-590; 2026-12-23, chat L11; builds on D-543, D-546)
+
+- **Keyed by PRONOM identifier, else media type** (`format_risk_marks`, 0780), with a reason, who and when. Oculus's starting list and its reasons live in core (`format-registry.ts`); its classes are the identifier's own, so the two can't disagree.
+- **Read over, not into.** `file_formats.risk` stays as identified, and every reader (the report, the file's panel, the preservation copies' queue) asks for `COUNTED_RISK`. A change counts at once for every file, and taking a mark away brings Oculus's class back without identifying anything again.
+- **A file that wasn't identified has no format to mark.**
