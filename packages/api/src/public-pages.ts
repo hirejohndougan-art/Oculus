@@ -1298,7 +1298,7 @@ export function siteCss(look: Look): string {
     `.editor-bar a:focus-visible,.editor-bar button:focus-visible{outline:3px solid ${color(c.onAccent)};outline-offset:2px}`,
     // Forms on a site's pages (T-088h2): the theme's checked input colours.
     // Other people's descriptions of an item (T-174), side by side where there is room.
-    `.voices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:${unit(1)};align-items:start}.voice h3{margin-top:0}.voice{overflow-wrap:anywhere}`,
+    `.voices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:${unit(1)};align-items:start;margin-bottom:${unit(1.5)}}.voice h3{margin-top:0}.voice{overflow-wrap:anywhere}`,
     `.site-form{margin:${unit(1.25)} 0}.form-field{margin:0 0 ${unit(1)}}`,
     `.form-field label{display:block;font-weight:700;margin-bottom:${unit(0.25)}}`,
     `.form-field input,.form-field textarea{box-sizing:border-box;width:100%;max-width:40rem;font:inherit;color:${color(c.text)};background:${color(c.inputBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)}}`,
