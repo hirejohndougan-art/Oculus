@@ -292,6 +292,10 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
+  // 0760 (S-497) forgets sync_failures counted as `review_required` (their
+  // copies are tried again, now to be proposed) and keeps every other. The
+  // table is 0494's, after the seed's schema: a test of its own below.
+  "0760_sync_reviews.sql",
   "0811_visitor_providers.sql",
 ];
 
@@ -2321,6 +2325,37 @@ describe("upgrading a database that holds data", () => {
     expect(await opened(open)).toBe(1);
     await expect(opened(open)).rejects.toMatchObject({ code: "23000" });
     await expect(opened(revoked)).rejects.toMatchObject({ code: "23000" });
+  });
+
+  it("forgets only the sync failures that were refusals for review, through 0760", async () => {
+    const { db, url } = await migratedTo("0702");
+    const [org, person, set, key, link] = Array.from({ length: 5 }, () => randomUUID());
+    const [refused, other] = [randomUUID(), randomUUID()];
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+      VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+    await db.execute(sql`
+      INSERT INTO public.sync_keys (organization_id, id, name, set_id, key_hash, hint, created_by)
+      VALUES (${org}::uuid, ${key}::uuid, 'Another install', ${set}::uuid, ${"a".repeat(64)},
+              'abcd', ${person}::uuid)`);
+    await db.execute(sql`
+      INSERT INTO public.sync_links
+        (organization_id, id, name, base_url, remote_key_box, remote_key_hint, sync_key_id,
+         direction, every_minutes, created_by)
+      VALUES (${org}::uuid, ${link}::uuid, 'Another install', 'https://there.example.org',
+              ${Buffer.alloc(80, 1)}, 'abcd', ${key}::uuid, 'both', 60, ${person}::uuid)`);
+    await db.execute(sql`
+      INSERT INTO public.sync_failures (organization_id, link_id, record_id, failures, code)
+      VALUES (${org}::uuid, ${link}::uuid, ${refused}::uuid, 3, 'review_required'),
+             (${org}::uuid, ${link}::uuid, ${other}::uuid, 2, 'files_missing')`);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0760_sync_reviews.sql");
+    expect(
+      await db.rows(sql`SELECT record_id::text AS id, failures, code FROM public.sync_failures`),
+    ).toEqual([{ id: other, failures: 2, code: "files_missing" }]);
   });
 
   it("names every later migration that changes an existing table", () => {
