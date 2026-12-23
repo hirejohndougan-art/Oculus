@@ -430,7 +430,7 @@ describe("the public search index's functions (T-080d2)", () => {
       },
     );
     expect(both.text).toBe("Depot\nRailroads\nEstación");
-    expect([both.parts.title, both.sortTitle]).toEqual(["Depot\nEstación", "depot"]);
+    expect([both.parts?.title, both.sortTitle]).toEqual(["Depot\nEstación", "depot"]);
     const doc = publicSearchDocument({
       title: ["An invented title"],
       type: ["Image"],
