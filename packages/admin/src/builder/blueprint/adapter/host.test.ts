@@ -346,7 +346,6 @@ describe("the packs a site offers (S-520)", () => {
       note: string;
       elements: readonly object[];
     }[];
-    // The film needs a video nobody could choose here.
     expect(presets.map((p) => [p.id, p.category, p.note])).toEqual([
       [
         "visitor-basics/plan",
@@ -354,6 +353,7 @@ describe("the packs a site offers (S-520)", () => {
         "A button. Its link goes to the home page until you change it.",
       ],
       ["visitor-basics/front", "Visitor basics", "Choose its picture after inserting it."],
+      ["visitor-basics/film", "Visitor basics", "Choose its video after inserting it."],
     ]);
 
     // Inserted, each saves with the page as an ordinary part of it.

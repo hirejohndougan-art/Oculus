@@ -23,6 +23,10 @@ export interface PresetElements {
   readonly elements: readonly PageElement[];
   /** Pictures to choose. */
   readonly pictures: number;
+  /** Records to choose (a collection's items, a map's places). */
+  readonly records: number;
+  /** Videos to choose. */
+  readonly videos: number;
   /** Links that go to the home page until someone says where. */
   readonly links: number;
 }
@@ -115,6 +119,12 @@ function waits(value: unknown): boolean {
   );
 }
 
+/** What `convertLayout` writes for a video still to choose. */
+const NO_VIDEO: ReadonlySet<string> = new Set([
+  "https://www.youtube.com/watch?v=",
+  "https://vimeo.com/",
+]);
+
 const PLAIN: ConvertTheme = { spacing: 1, corner: 4, borderWidth: 1 };
 
 export function presetElements(
@@ -184,6 +194,8 @@ export function presetElements(
   if (missing.length > 0) return undefined;
 
   let pictures = 0;
+  let records = 0;
+  let videos = 0;
   let links = 0;
   /** A setting without its empty addresses: a picture or link to choose is left out whole. */
   const filled = (value: unknown): unknown => {
@@ -191,12 +203,20 @@ export function presetElements(
     if (typeof value !== "object" || value === null) return value;
     const { type, link } = value as { readonly type?: unknown; readonly link?: unknown };
     if (type === "home") links += 1;
-    if (typeof link === "object" && link !== null && waits(link)) return undefined;
+    if (typeof link === "object" && link !== null && waits(link)) {
+      records += 1;
+      return undefined;
+    }
     const out: Record<string, unknown> = {};
     for (const [key, v] of Object.entries(value)) {
       if ((key === "recordId" || key === "mediaId") && v === "") {
         pictures += 1;
         return undefined;
+      }
+      // A video's address with no video in it (convert.ts writes the two players' own).
+      if (key === "address" && typeof v === "string" && NO_VIDEO.has(v)) {
+        videos += 1;
+        continue;
       }
       const next = filled(v);
       if (next !== undefined) out[key] = next;
@@ -210,5 +230,5 @@ export function presetElements(
       ...(element.elType === "widget" ? {} : { elements: element.elements.map(clean) }),
     }) as PageElement;
   const elements = convertLayout(layout, theme).elements.map(clean);
-  return { elements, pictures, links };
+  return { elements, pictures, records, videos, links };
 }

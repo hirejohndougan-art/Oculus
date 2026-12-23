@@ -310,6 +310,8 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
         const note = [
           ...(preset.description === undefined ? [] : [preset.description]),
           ...(made.pictures > 0 ? [t("builder.bp.preset_pictures", { count: made.pictures })] : []),
+          ...(made.records > 0 ? [t("builder.bp.preset_records", { count: made.records })] : []),
+          ...(made.videos > 0 ? [t("builder.bp.preset_videos", { count: made.videos })] : []),
           ...(made.links > 0 ? [t("builder.bp.preset_links", { count: made.links })] : []),
         ];
         offered.push({

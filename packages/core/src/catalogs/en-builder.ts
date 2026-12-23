@@ -97,6 +97,10 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.template_gone": "That template isn't there any more.",
   "builder.bp.preset_pictures":
     "{count, plural, one {Choose its picture} other {Choose its # pictures}} after inserting it.",
+  "builder.bp.preset_records":
+    "{count, plural, one {Choose its record} other {Choose its # records}} after inserting it.",
+  "builder.bp.preset_videos":
+    "{count, plural, one {Choose its video} other {Choose its # videos}} after inserting it.",
   "builder.bp.preset_links":
     "{count, plural, one {Its link goes} other {Its # links go}} to the home page until you change {count, plural, one {it} other {them}}.",
   "builder.bp.not_here": "Oculus's page builder doesn't have this.",

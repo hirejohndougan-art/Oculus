@@ -107,6 +107,12 @@ describe("a preset inserted", () => {
     expect(made("button")).toMatchObject({ pictures: 0, links: 1 });
     expect(made("hero")).toMatchObject({ pictures: 1, links: 1 });
     expect(made("gallery")).toMatchObject({ pictures: 2, links: 0 });
+    // A video starts with no address rather than a player's with no video in it.
+    const film = made("video");
+    expect(film).toMatchObject({ videos: 1, pictures: 0 });
+    expect(JSON.stringify(film.elements)).not.toContain("youtube.com");
+    expect(made("items")).toMatchObject({ records: 1, pictures: 0 });
+    expect(made("map")).toMatchObject({ records: 1 });
   });
 
   it("takes apart what the editor has no panel for, keeping every word", () => {
