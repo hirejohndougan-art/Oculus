@@ -6,6 +6,12 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 - T-172e · visitors' favourites and saved lists · autopilot/T-172e · d96c91cdf · built on main 40226dd5c · D-667, migration 0675 · tests passed 549
 - T-186 · the spreadsheet import wizard · autopilot/T-186 · 109620d8c · built on main 40226dd5c (holds all of T-116) · no decision or migration · tests passed 6,369, plus its browser test
+- S-555 · recurring care schedules · autopilot/S-555 · 136d39fa5 · built on main 30aba3e1b (migration 0680, D-670) · tests passed 639
+- S-632 · condition checks with schedules and requirements (holds T-076b4, the record page's condition checks and fit-to-move answer) · autopilot/S-632 · 0baa3fe9c · built on autopilot/S-555 (migration 0681, D-671) · tests passed 585
+- S-627 · emergency planning for collections · autopilot/S-627 · 1fd87874c · built on autopilot/S-632 (migration 0682, D-672) · tests passed 577
+- S-658 · signed-in group members see community records under their own protocol · autopilot/S-658 · ddda77ed6 · built on main 8e8d3a57c (migration 0810, D-800) · tests passed 343
+- S-628 · damage and loss incidents · autopilot/S-628 · 9e924c3be · built on autopilot/S-627 (migration 0683, D-673) · tests passed 595
+- S-624 · inventory checks on a phone · autopilot/S-624-phone · f668dab17 · built on main a72fefda8 (no decision or migration) · tests passed 79
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
