@@ -7,7 +7,7 @@ The bell at the top of every page, beside the settings cog, gathers everything O
 Choose the bell. The most recent notifications show in groups:
 
 - **Needs your review**: records and changes waiting for approval, messages from the public site, messages about items, pages volunteers typed up, community records and signed deed forms.
-- **Due and overdue**: loans, items not back in storage, insurance policies, inventory checks left open, items missing after one, memberships ending soon, and NAGPRA days.
+- **Due and overdue**: loans, condition checks and care that repeats, items not back in storage, insurance policies, inventory checks left open, items missing after one, memberships ending soon, and NAGPRA days.
 - **Your work**: a record sent back to you, records and changes of yours that were approved, and imports, exports and text reading that finished or failed.
 - **System** (system managers): backups, updates, stored files that failed their check, sync links, problems Oculus found in itself, and an unfinished setup.
 - **Security**: wrong two-step codes typed for your account.

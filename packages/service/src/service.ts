@@ -240,6 +240,10 @@ import type { SpreadsheetImportOperations } from "./spreadsheet-imports.js";
 import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
+import type { CareNeedsOperations } from "./care-needs.js";
+import type { CareTaskOperations } from "./care-tasks.js";
+import type { EmergencyOperations } from "./emergency.js";
+import type { IncidentOperations } from "./incidents.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
@@ -1096,6 +1100,10 @@ export interface RecordService
     WorkStageOperations,
     PhotoTagOperations,
     AssessmentOperations,
+    CareNeedsOperations,
+    CareTaskOperations,
+    EmergencyOperations,
+    IncidentOperations,
     CollectionUseOperations,
     TreatmentOperations,
     SystemSetupOperations,
@@ -7641,6 +7649,50 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<AssessmentOperations>(
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
+    ),
+    // Recurring care (S-555, D-670).
+    ...onDemand<CareTaskOperations>(
+      async () => (await import("./care-tasks.js")).careTaskOperations(run),
+      [
+        "listCareTasks",
+        "readCareTask",
+        "addCareTask",
+        "changeCareTask",
+        "careTaskDone",
+        "careStaff",
+        "careReminderPlan",
+        "recordCareReminders",
+      ],
+    ),
+    // What records need, and their planned condition checks (S-632, D-671).
+    ...onDemand<CareNeedsOperations>(
+      async () => (await import("./care-needs.js")).careNeedsOperations(run),
+      ["careNeeds", "saveCareNeeds", "plannedChecks"],
+    ),
+    // Emergency plans and what is saved first (S-627, D-672).
+    ...onDemand<EmergencyOperations>(
+      async () => (await import("./emergency.js")).emergencyOperations(run),
+      [
+        "emergencyPlan",
+        "saveEmergencyPlan",
+        "emergencyListPdf",
+        "salvagePriority",
+        "setSalvagePriority",
+      ],
+    ),
+    // Damage and loss (S-628, D-673).
+    ...onDemand<IncidentOperations>(
+      async () => (await import("./incidents.js")).incidentOperations(run),
+      [
+        "listIncidents",
+        "readIncident",
+        "addIncident",
+        "changeIncident",
+        "addIncidentReport",
+        "objectDescription",
+        "objectDescriptionPdf",
+        "incidentPdf",
+      ],
     ),
     // Uses of the collection (S-616, D-649).
     ...onDemand<CollectionUseOperations>(

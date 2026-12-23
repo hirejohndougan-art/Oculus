@@ -46,6 +46,8 @@ export const NOTIFICATION_KINDS = Object.freeze({
   deeds_to_check: { group: "review", sort: "condition" },
   // Due and overdue.
   loan_overdue: { group: "due", sort: "condition" },
+  condition_checks_due: { group: "due", sort: "condition" },
+  care_due: { group: "due", sort: "condition" },
   storage_overdue: { group: "due", sort: "condition" },
   policy_ending: { group: "due", sort: "condition" },
   inventory_open: { group: "due", sort: "condition" },

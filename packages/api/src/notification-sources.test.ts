@@ -221,6 +221,27 @@ describe("due and overdue", () => {
     expect(await whoHears("loan_overdue")).toEqual([]);
   });
 
+  it("tells who may do them of care and condition checks due, one naming someone to them", async () => {
+    const saddle = await makeObject(w, w.a, w.a1, "An invented saddle");
+    const task = { recordId: saddle.id, instructions: "", everyMonths: 6, assigneeId: null };
+    ok(await w.service.addCareTask(as(w.root), { ...task, what: "Dust it", nextDue: daysOn(5) }));
+    ok(
+      await w.service.addCareTask(as(w.root), {
+        ...task,
+        what: "Oil it",
+        nextDue: daysOn(5),
+        assigneeId: w.cataloger,
+      }),
+    );
+    ok(await w.service.addCareTask(as(w.root), { ...task, what: "Later", nextDue: daysOn(90) }));
+    const hears = await whoHears("care_due");
+    expect(hears).toEqual(expect.arrayContaining([w.root, w.manager, w.cataloger]));
+    for (const user of [w.reader, w.other, w.donor]) expect(hears).not.toContain(user);
+    expect(await told(w.manager, "care_due")).toMatchObject([{ count: 1, siteId: w.a1 }]);
+    expect(await told(w.cataloger, "care_due")).toMatchObject([{ count: 2 }]);
+    expect(await whoHears("condition_checks_due")).toEqual([]);
+  });
+
   it("tells only people with Finances that a policy ends", async () => {
     const vase = await makeObject(w, w.a, w.a1, "An invented vase");
     ok(

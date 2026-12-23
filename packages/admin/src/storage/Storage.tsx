@@ -12,6 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
+import { CareDueLazy } from "../care/lazy";
 import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
@@ -88,6 +89,7 @@ export function StorageScreen() {
         ) : null
       ) : (
         <>
+          <CareDueLazy />
           <BarcodeFinder />
           <SetLabels />
           <h2 className={styles.sectionTitle}>{t("admin.storage.storage.locations")}</h2>

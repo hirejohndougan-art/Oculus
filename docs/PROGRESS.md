@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 03:45 CT · Merge of chat L1's five tasks (chat with John)
+
+- On main: S-555 recurring care (0680), S-632 condition checks with schedules, holding T-076b4 (0681), S-627 emergency planning (0682), S-628 damage and loss (0683), S-624 inventory checks on a phone. Every gate step passes, run one at a time for memory: 12,289 tests, build, budgets (admin 549 of 570 KB; start-up 340 of 340, at the limit), browser tests, audit, licenses. One test failed in the full run (a word's key not in the catalog's style); fixed, and it passes with the screens it touches. No review yet.
+
 ## 2026-12-23 02:05 CT · Chat L1 (five tasks, merge held)
 
 - Built and held, one on the other: S-555 recurring care (0680, D-670), S-632 condition checks with schedules and requirements, holding T-076b4 (0681, D-671), S-627 emergency planning (0682, D-672), S-628 damage and loss (0683, D-673); and S-624 inventory checks on a phone, from main. All five merge together without conflict; the full gate is the check run's. Filed: S-667.

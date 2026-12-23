@@ -20,6 +20,7 @@ import {
   type SiteId,
   type UserId,
 } from "@oculus/core";
+import { CARE_SOON_DAYS } from "@oculus/core/care-tasks";
 import type { NotificationFact, NotificationKind } from "@oculus/core/notifications";
 import {
   lastScheduledAt,
@@ -59,6 +60,8 @@ export type NotificationReader = Pick<
   | "listDeedSubmissions"
   | "overdueLoans"
   | "overdueReturns"
+  | "plannedChecks"
+  | "listCareTasks"
   | "policiesDue"
   | "listInventories"
   | "missingRecords"
@@ -395,6 +398,60 @@ const storage: NotificationSource = {
             },
           ];
     });
+  },
+};
+
+/** The day something fell due soon, or passed its day: the newest is how bad it is. */
+function turnedOn(due: string, state: string | null): string {
+  const days = state === "overdue" ? 1 : -CARE_SOON_DAYS;
+  return new Date(Date.parse(due) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Planned condition checks and recurring care, due soon or late, for those who may do them. */
+const care: NotificationSource = {
+  kinds: ["condition_checks_due", "care_due"],
+  may: (access) => holdsAnywhere(access, "records.edit"),
+  async find({ context, read }) {
+    const facts = <T extends { readonly siteId: string; readonly state: string | null }>(
+      kind: NotificationKind,
+      items: readonly T[],
+      day: (item: T) => string,
+    ): NotificationFact[] =>
+      grouped(
+        items,
+        (i) => i.siteId,
+        (i) => turnedOn(day(i), i.state),
+      ).map((g) => ({
+        kind,
+        id: g.key,
+        level: levelOf(g.newest),
+        at: dayStart(g.newest),
+        siteId: g.key,
+        count: g.items.length,
+        ...(g.items.some((i) => i.state === "overdue") ? { detail: "late" } : {}),
+        link: `/sites/${g.key}/care`,
+      }));
+    const checks = from(await read.plannedChecks(context, { due: true }), (due) =>
+      facts(
+        "condition_checks_due",
+        due.filter((c) => c.mayEdit && c.siteId !== ""),
+        (c) => c.nextCheckOn,
+      ),
+    );
+    const tasks = from(await read.listCareTasks(context, { due: true }), (list) => ({
+      facts: facts(
+        "care_due",
+        // One that names somebody else is theirs to do.
+        list.tasks.filter((c) => c.mayEdit && (c.assigneeId === null || c.mine)),
+        (c) => c.nextDue,
+      ),
+      ...(list.more ? { capped: true } : {}),
+    }));
+    if (checks === undefined || tasks === undefined) return undefined;
+    return {
+      facts: [...checks.facts, ...tasks.facts],
+      ...(checks.capped === true || tasks.capped === true ? { capped: true } : {}),
+    };
   },
 };
 
@@ -837,6 +894,7 @@ export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze
   itemMessages,
   siteLists,
   loans,
+  care,
   storage,
   policies,
   inventories,

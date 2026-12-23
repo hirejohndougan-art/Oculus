@@ -377,6 +377,20 @@ export function Frame() {
           label: t("frame.nav.inventories"),
           icon: "barcode-label",
         }),
+        // Recurring care (S-555); the server says who reads it.
+        ...link(viewer, { to: `${site}/care`, label: t("frame.nav.care"), icon: "hourglass" }),
+        // The emergency plan (S-627), by the same rule.
+        ...link(viewer, {
+          to: `${site}/emergency`,
+          label: t("frame.nav.emergency"),
+          icon: "thermometer",
+        }),
+        // Damage and loss (S-628), by the same rule.
+        ...link(viewer, {
+          to: `${site}/incidents`,
+          label: t("frame.nav.incidents"),
+          icon: "magnifier",
+        }),
       ],
     },
     { id: "administration", label: t("frame.nav.group.administration"), links: adminLinks },

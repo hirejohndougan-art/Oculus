@@ -470,3 +470,4 @@ export type {
   RecordPositionOperations,
   RecordPositionView,
 } from "./record-positions.js";
+export type { IncidentPictures } from "./incidents.js";

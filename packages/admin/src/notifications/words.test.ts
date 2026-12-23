@@ -14,6 +14,8 @@ import { notificationText } from "./words";
 
 const DETAILS: Readonly<Record<string, readonly string[]>> = {
   item_messages: ["urgent"],
+  condition_checks_due: ["late"],
+  care_due: ["late"],
   nagpra_due: [
     "summary",
     "summary_late",
