@@ -15,7 +15,7 @@
  */
 import { Suspense, lazy, type ComponentType, type ReactNode } from "react";
 import { Button, Note } from "./components/ui";
-import { t } from "./i18n";
+import { screenWordsReady, t } from "./i18n";
 
 /** How long to wait before asking a second time. */
 const AGAIN_MS = 400;
@@ -45,13 +45,19 @@ function NotLoaded() {
 async function fetchScreen<P extends object>(
   load: () => Promise<ComponentType<P>>,
 ): Promise<{ default: ComponentType<P> }> {
+  const ready = async () => {
+    const screen = await load();
+    // Its words in the person's language too (S-553), so it isn't first drawn in English.
+    await screenWordsReady();
+    return { default: screen };
+  };
   try {
-    return { default: await load() };
+    return await ready();
   } catch {
     await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
   }
   try {
-    return { default: await load() };
+    return await ready();
   } catch {
     return { default: NotLoaded };
   }
