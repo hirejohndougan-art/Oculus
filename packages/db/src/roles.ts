@@ -410,6 +410,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Emergency plans (S-627, D-672, 0682): each save a new version; salvage priorities come and go.
   emergency_plans: ["INSERT"],
   salvage_priorities: ["INSERT", "UPDATE", "DELETE"],
+  // The people a site names in public (T-201, D-730, 0740), their groups and the change log.
+  personnel_types: ["INSERT", "UPDATE"],
+  personnel_profiles: ["INSERT", "UPDATE", "DELETE"],
+  personnel_events: ["INSERT"],
   // Damage and loss (S-628, D-673, 0683): each save a new version, only ever added.
   incidents: ["INSERT"],
   incident_objects: ["INSERT"],
@@ -1295,6 +1299,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_news_post(uuid, uuid, text)",
   "public.public_site_events(uuid, uuid, timestamp with time zone, integer, integer)",
   "public.public_site_event(uuid, uuid, uuid)",
+  // T-201 (D-730): a site's listed people, only the fields each has turned on.
+  "public.public_site_personnel(uuid, uuid)",
   // T-195a (D-471): the public tags on a record's photos, and the photos a person is tagged in.
   "public.public_photo_tags(uuid, uuid, uuid)",
   "public.public_photos_of_person(uuid, uuid, uuid, integer, integer)",

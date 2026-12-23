@@ -39,6 +39,12 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
   }),
   "browse-by-decade": content("Browse by decade", HEADING),
   "collections-list": content("Collections", HEADING),
+  "people-list": content("People", HEADING, {
+    name: "group",
+    type: "text",
+    label: "Which group",
+    description: "A group's name, such as Archivists. Leave empty for everyone, by group.",
+  }),
   "site-form": content(
     "Form",
     {
@@ -140,6 +146,7 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
   own("recently-added", "Recently Added", "clock", ["new", "latest", "records", "items"]),
   own("browse-by-decade", "Browse by Decade", "calendar", ["years", "dates", "timeline"]),
   own("collections-list", "Collections List", "grid", ["collections", "fonds", "browse"]),
+  own("people-list", "People", "users", ["archivists", "volunteers", "staff", "board", "team"]),
   own("site-form", "Form", "form", ["contact", "research request", "donation offer"]),
   own("site-search", "Site Search", "search", ["find", "advanced search", "box"]),
   own("site-logo", "Logo and Site Name", "home", ["brand", "header"], false),
@@ -171,6 +178,12 @@ export function ownBlock(widgetType: string, s: Settings): SitePageBlock | undef
       return { type: "decades", ...headingOf(s) };
     case "collections-list":
       return { type: "collections", ...headingOf(s) };
+    case "people-list":
+      return {
+        type: "personnel",
+        ...headingOf(s),
+        ...(text(s.group) ? { group: text(s.group) } : {}),
+      };
     case "site-form":
       return {
         type: "form",

@@ -441,6 +441,22 @@ export type AuditEntry =
       readonly title: string | null;
     }
   | {
+      /**
+       * A site's public people changed (T-201, D-730; 0740's log): someone
+       * marked, changed, shown, hidden or unmarked, by the name their
+       * profile had then, or the site's groups or order changed.
+       */
+      readonly type: "personnel";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action:
+        "marked" | "changed" | "listed" | "unlisted" | "unmarked" | "groups" | "order";
+      readonly name: string;
+      readonly siteId: string;
+    }
+  | {
       /** A site's rights choices changed (T-112): how many it now hides. */
       readonly type: "site_rights_choices";
       readonly at: string;

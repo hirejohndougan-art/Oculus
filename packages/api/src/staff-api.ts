@@ -480,6 +480,18 @@ export const INCIDENT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/incidents/:id/objects/:recordId/description.pdf" },
 ] as const);
 
+/** The people a site names in public (T-201, D-730), their module loaded on first use. */
+export const PERSONNEL_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sites/:id/personnel" },
+  { method: "POST", path: "/api/sites/:id/personnel" },
+  { method: "PUT", path: "/api/sites/:id/personnel/:profileId" },
+  { method: "DELETE", path: "/api/sites/:id/personnel/:profileId" },
+  { method: "PUT", path: "/api/sites/:id/personnel-types" },
+  { method: "PUT", path: "/api/sites/:id/personnel-order" },
+  { method: "GET", path: "/api/me/profiles" },
+  { method: "PUT", path: "/api/me/profiles/:siteId" },
+] as const);
+
 /** Emergency planning's routes (S-627, D-672), their module loaded on first use. */
 export const EMERGENCY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sites/:id/emergency-plan" },
@@ -1540,6 +1552,8 @@ export function refused(
         // Another site's news post or event and a missing one alike (T-088j1).
         (i.code === "unknown_post" && onPath(i, "postId")) ||
         (i.code === "unknown_event" && onPath(i, "eventId")) ||
+        // Another site's profile and a missing one alike (T-201).
+        (i.code === "unknown_profile" && onPath(i, "profileId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
         (i.code === "unknown_site" && onPath(i, "targetSiteId")) ||
@@ -4106,6 +4120,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Damage and loss (S-628, D-673).
     ...lazyRoutes(INCIDENT_ROUTES, async () =>
       (await import("./incidents-api.js")).incidentApiRoutes({ service, log, signedIn }),
+    ),
+    // The people a site names in public (T-201, D-730).
+    ...lazyRoutes(PERSONNEL_ROUTES, async () =>
+      (await import("./personnel-api.js")).personnelApiRoutes({ service, log, signedIn }),
     ),
     // Emergency planning (S-627, D-672).
     ...lazyRoutes(EMERGENCY_ROUTES, async () =>

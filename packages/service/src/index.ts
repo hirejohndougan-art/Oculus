@@ -481,3 +481,9 @@ export type {
   RecordPositionView,
 } from "./record-positions.js";
 export type { IncidentPictures } from "./incidents.js";
+export type {
+  OwnPersonnelProfile,
+  PersonnelOperations,
+  PersonnelProfileView,
+  SitePersonnelView,
+} from "./personnel.js";

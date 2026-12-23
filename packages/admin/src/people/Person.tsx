@@ -17,6 +17,7 @@ import styles from "./People.module.css";
 import { t } from "../i18n";
 import { useReauthenticated } from "./Reauth";
 import { Confirm, PEOPLE_KEY, grantText, siteNames, useRoles } from "./shared";
+import { MarkPersonLazy } from "../sitepeople/lazy";
 import { when, type Grant, type PersonDetail } from "./types";
 
 type Open =
@@ -296,6 +297,10 @@ export function Person() {
           </form>
         ) : null}
       </section>
+
+      {grantSites.length === 0 ? null : (
+        <MarkPersonLazy userId={person.userId} name={person.displayName} sites={grantSites} />
+      )}
 
       {rights.manageAccounts && secondStep !== undefined ? (
         <section className={styles.panel} aria-labelledby="two-step-title">

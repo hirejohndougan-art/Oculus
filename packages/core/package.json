@@ -52,6 +52,10 @@
       "types": "./dist/care-tasks.d.ts",
       "import": "./dist/care-tasks.js"
     },
+    "./personnel": {
+      "types": "./dist/personnel.d.ts",
+      "import": "./dist/personnel.js"
+    },
     "./emergency": {
       "types": "./dist/emergency.d.ts",
       "import": "./dist/emergency.js"

@@ -1070,6 +1070,22 @@ export type AuditEntry =
     }
   | {
       /**
+       * A site's public people changed (T-201, D-730; 0740's log): someone
+       * marked, changed, shown, hidden or unmarked, by the name their
+       * profile had then, or the site's groups or order changed.
+       */
+      readonly type: "personnel";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action:
+        "marked" | "changed" | "listed" | "unlisted" | "unmarked" | "groups" | "order";
+      readonly name: string;
+      readonly siteId: string;
+    }
+  | {
+      /**
        * A site's rights choices changed: which rights statements and
        * licenses its editors are offered (T-112, D-223). For
        * whole-organization viewers only.
@@ -1232,7 +1248,7 @@ export interface AuditPage {
  * `sl`: a site's languages changed, T-139a4b).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:sl[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:ad[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:(?:w|sl|rc|ad|cp|cr|lb|pn|vg|vp)[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1276,6 +1292,16 @@ const CULTURAL_PROTOCOL_ACTIONS = [
   "provider_removed",
   "provider_on",
   "provider_off",
+] as const;
+
+const PERSONNEL_EVENTS = [
+  "marked",
+  "changed",
+  "listed",
+  "unlisted",
+  "unmarked",
+  "groups",
+  "order",
 ] as const;
 
 const COMMUNITY_RECORD_EVENTS = [
@@ -1325,6 +1351,7 @@ interface AuditRow {
     | "cultural_protocol"
     | "record_labels"
     | "community_record"
+    | "personnel"
     | "custom_role";
   at: string;
   position: string;
@@ -1463,6 +1490,15 @@ function auditEntryOf(
         credit: r.title ?? "",
         recordId: r.record_id ?? "",
         title: r.role,
+      });
+    case "personnel":
+      return Object.freeze({
+        type: "personnel" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        action: PERSONNEL_EVENTS.find((e) => e === r.kind) ?? "changed",
+        name: r.title ?? "",
+        siteId: r.site_id ?? "",
       });
     case "site_rights_choices":
       return Object.freeze({
@@ -2440,6 +2476,22 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR v.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR v.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR v.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A site's public people (T-201, D-730; 0740), for whole-organization
+      -- viewers: the profile's name then travels in title.
+      SELECT 'personnel', n.recorded_at, 'pn' || n.id::text, 'user:' || n.actor_id::text,
+             NULL, NULL, NULL, n.name, NULL, NULL, NULL, NULL,
+             n.id::text, n.action, NULL, NULL,
+             n.site_id::text, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL
+      FROM public.personnel_events n
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND n.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR n.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR n.recorded_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR n.recorded_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

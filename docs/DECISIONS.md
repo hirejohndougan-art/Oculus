@@ -6434,3 +6434,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-730 — People a site names in public: profiles apart from accounts, each field public only when turned on, worked out in the database (T-201; 2026-12-23, chat L7; builds on D-080, D-133, D-171)
+- **Apart from accounts and roles.** A profile (0740) belongs to one site and may be linked to an account, so its person can keep it, but nothing is copied from the account and no permission check reads a profile. Marking someone lists their name and group; the eight other fields start off.
+- **The rule is in the database.** `public_site_personnel` returns listed people and only the fields each `show` names, so no page, block or later caller can leak one. The address comes from the name now, so an old name leaves with its address.
+- **Pages.** `/profiles` and `/profiles/<name>` exist on every site after its own pages, so an existing page or redirect there wins; a "People" block shows everyone or one group, and the starter site's Archivists page holds it. Neither address is put in the sitemap.
+- **Limits.** A photo is one of the site's own images, which have public addresses of their own (D-171) whether or not a profile shows them.

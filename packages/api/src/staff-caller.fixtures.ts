@@ -42,6 +42,8 @@ export interface StaffCaller<J = unknown> {
     url: string,
     as: PersonName,
     body?: unknown,
+    /** Such as `If-Match`. */
+    headers?: Readonly<Record<string, string>>,
   ): Promise<StaffReply<J>>;
   close(): Promise<void>;
 }
@@ -124,7 +126,7 @@ export async function makeStaffCaller<J = unknown>(
       );
       return asset;
     },
-    async call(method, url, as, body) {
+    async call(method, url, as, body, headers = {}) {
       const { token, site } = sessions.get(as) ?? { token: "", site: "" };
       const res = await app.inject({
         method,
@@ -135,6 +137,7 @@ export async function makeStaffCaller<J = unknown>(
           cookie: `${OCULUS_COOKIES.session}=${token}`,
           [CSRF_HEADER]: csrfTokenFor(token) ?? "",
           ...(body === undefined ? {} : { "content-type": "application/json" }),
+          ...headers,
         },
         ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
       });

@@ -31,6 +31,7 @@
       "@oculus/core/care-tasks": ["../core/src/care-tasks.ts"],
       "@oculus/core/incidents": ["../core/src/incidents.ts"],
       "@oculus/core/emergency": ["../core/src/emergency.ts"],
+      "@oculus/core/personnel": ["../core/src/personnel.ts"],
       "@oculus/core/documentation": ["../core/src/documentation.ts"],
       "@oculus/core/treatments": ["../core/src/treatments.ts"],
       "@oculus/core/report-shares": ["../core/src/report-shares.ts"],
