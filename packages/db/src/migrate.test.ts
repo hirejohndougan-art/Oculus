@@ -338,6 +338,7 @@ const ALL_TABLES = [
   "sync_links",
   "sync_partial_copies",
   "sync_resolutions",
+  "sync_reviews",
   "system_events",
   "system_manager_grant_requests",
   "system_manager_grants",

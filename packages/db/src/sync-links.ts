@@ -553,6 +553,70 @@ export async function retrySyncFailure(
   );
 }
 
+/** A copy the receiving side holds for review, or was rejected there (S-497, D-750, 0760). */
+export interface SyncReview {
+  readonly id: RecordId;
+  /** Where it is reviewed. */
+  readonly side: "here" | "there";
+  /** `busy`: another change of the record waits for review there first. */
+  readonly state: "waiting" | "rejected" | "busy";
+  /** What each side held when it was asked. */
+  readonly localHash: string;
+  readonly remoteHash: string;
+  readonly firstAt: string;
+}
+
+/** The link's copies held for review, the longest unasked first. */
+export async function readSyncReviews(
+  db: Queryable,
+  organizationId: OrganizationId,
+  linkId: string,
+): Promise<readonly SyncReview[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(linkId)) return Object.freeze([]);
+  const rows = await db.rows<SyncReview>(sql`
+    SELECT record_id::text AS id, side, state, local_hash AS "localHash",
+           remote_hash AS "remoteHash", ${STAMP(sql`first_at`)} AS "firstAt"
+    FROM public.sync_reviews
+    WHERE organization_id = ${organizationId}::uuid AND link_id = ${linkId}::uuid
+    ORDER BY asked_at, record_id`);
+  return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
+}
+
+/**
+ * Notes the copies this run asked about and forgets those named in `gone`
+ * (copied, or no longer what either side holds). A copy already noted with
+ * the same two versions keeps when it first waited.
+ */
+export async function writeSyncReviews(
+  db: Queryable,
+  organizationId: OrganizationId,
+  linkId: string,
+  noted: readonly Omit<SyncReview, "firstAt">[],
+  gone: readonly string[],
+): Promise<void> {
+  const forget = gone.filter((id) => !noted.some((n) => n.id === id));
+  if (forget.length > 0) {
+    await db.execute(sql`
+      DELETE FROM public.sync_reviews
+      WHERE organization_id = ${organizationId}::uuid AND link_id = ${linkId}::uuid
+        AND record_id = ANY(${forget}::uuid[])`);
+  }
+  if (noted.length === 0) return;
+  await db.execute(sql`
+    INSERT INTO public.sync_reviews
+      (organization_id, link_id, record_id, side, state, local_hash, remote_hash)
+    SELECT ${organizationId}::uuid, ${linkId}::uuid, n.id, n.side, n.state, n.lh, n.rh
+    FROM unnest(${noted.map((n) => n.id)}::uuid[], ${noted.map((n) => n.side)}::text[],
+                ${noted.map((n) => n.state)}::text[], ${noted.map((n) => n.localHash)}::text[],
+                ${noted.map((n) => n.remoteHash)}::text[]) AS n(id, side, state, lh, rh)
+    ON CONFLICT (organization_id, link_id, record_id) DO UPDATE SET
+      first_at = CASE WHEN sync_reviews.local_hash = EXCLUDED.local_hash
+                       AND sync_reviews.remote_hash = EXCLUDED.remote_hash
+                      THEN sync_reviews.first_at ELSE clock_timestamp() END,
+      side = EXCLUDED.side, state = EXCLUDED.state, local_hash = EXCLUDED.local_hash,
+      remote_hash = EXCLUDED.remote_hash, asked_at = clock_timestamp()`);
+}
+
 /** A copy left part-way while its files arrive (T-162c4a, D-490, 0552). */
 export interface SyncPartialCopy {
   readonly id: RecordId;

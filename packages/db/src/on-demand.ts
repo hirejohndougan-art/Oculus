@@ -469,6 +469,7 @@ export {
   listSyncFailures,
   readSyncLinkSecret,
   readSyncResolutions,
+  readSyncReviews,
   retrySyncFailure,
   deleteSyncLink,
   finishSyncRun,
@@ -489,6 +490,7 @@ export {
   updateSyncLink,
   writeSyncAgreed,
   writeSyncPartials,
+  writeSyncReviews,
 } from "./sync-links.js";
 export type {
   ClaimedSyncLink,
@@ -498,6 +500,7 @@ export type {
   SyncLinkRow,
   SyncPartialCopy,
   SyncResolution,
+  SyncReview,
   SyncTerm,
 } from "./sync-links.js";
 // A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.

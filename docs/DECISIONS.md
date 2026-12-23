@@ -6577,3 +6577,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 - `npm run reseal-secrets` (and the desktop's) now seals the staff's single sign-on secrets again, and the visitors' Google and Microsoft ones, which had the same gap: it said the old key could go while they still needed it. Both come from one list (`reseal-more.ts`), so a new kind of secret is one entry there. S-496 added the sync links' keys and, with the same gap, the two Archivematica keys.
 - A secret counts as "still under the old key" only if a given key really opens it; any other is named for a system manager to paste again, and doesn't stop the old key going.
+## D-750 — A sync's copy the receiving organization reviews is proposed there, not refused (S-497; 2026-12-23, chat L9; changes D-365's "Rejected", builds on D-140, D-488, D-492)
+
+- **Proposed** in the ordinary review queue, as the key's maker and naming the other install ("Copied from … (sync)", kept in the change log whatever the approver writes). One waits per record: the same copy is never proposed twice, a newer one from the same install replaces it, and another person's proposal is never touched (the copy waits behind it).
+- **Not a failure, and not agreed** until both sides hold the same: approval makes them so. The link remembers it in `sync_reviews` (0760) and asks again about at most 20 a run, so a long queue never fills a run.
+- **Rejected, neither side is overwritten:** the two versions are shown on Sync conflicts, where only the version of the side that rejected can be kept. The same version is not proposed again; a changed one is.
+- **Between installs:** the PUT route answers `409 review_required` with `review`; an older install counts a failed copy, as before.
+- **Left out:** the files of an asset, which keep their own hold (S-082); an asset whose content and files both change is a conflict once its content is approved.

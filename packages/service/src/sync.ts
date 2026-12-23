@@ -30,6 +30,7 @@ import {
   readStoredRecords,
   readWorkflowState,
   sql,
+  type PendingSyncCopy,
   type Queryable,
 } from "@oculus/db";
 import {
@@ -133,6 +134,23 @@ export interface SyncWriters {
     recordId: RecordId,
   ): Promise<ServiceRefusal | undefined>;
   /**
+   * Proposes a copy the approval step holds (S-497, D-750), as its proposer
+   * would: `waiting` once it waits (now or already), replacing an older copy
+   * from the same install; `busy` behind someone else's change of the
+   * record; `rejected` when this very copy was rejected at this version.
+   */
+  propose(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    recordId: RecordId,
+    copy: {
+      readonly draft: unknown;
+      readonly baseVersion: number;
+      readonly reason: string;
+      readonly sync: PendingSyncCopy;
+    },
+  ): Promise<ServiceResult<SyncReviewState>>;
+  /**
    * Puts a record deleted here back, as a draft (S-583): the Deleted list's
    * restore (D-586), refused past the days or once its deletion is final.
    */
@@ -143,6 +161,9 @@ export interface SyncWriters {
     reason: string,
   ): Promise<ServiceResult<{ readonly version: number }>>;
 }
+
+/** Where a copy the receiving organization reviews stands there (S-497). */
+export type SyncReviewState = "waiting" | "rejected" | "busy";
 
 /** One file as a sync carries it (T-162c4a, D-490): core's `SyncFile`. */
 export interface SyncFileEntry {
@@ -167,9 +188,14 @@ export interface SyncApplied {
    * the caller makes the ordinary withdrawal (undone by publishing again);
    * `kept`: a deletion of a record not published here, which changes nothing;
    * `restored`: a record deleted here and restored there, put back here
-   * as a draft and the copy saved over it (S-583, D-590).
+   * as a draft and the copy saved over it (S-583, D-590);
+   * `review`: nothing changed, since the organization here reviews such
+   * changes: the copy is proposed for review, `review` saying how it stands
+   * (S-497, D-750).
    */
-  readonly applied: "created" | "updated" | "unchanged" | "withdraw" | "kept" | "restored";
+  readonly applied:
+    "created" | "updated" | "unchanged" | "withdraw" | "kept" | "restored" | "review";
+  readonly review?: SyncReviewState;
   /** The record's version here now. */
   readonly version: number;
   /**
@@ -429,6 +455,9 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
       readonly terms: readonly SyncTerm[];
       readonly files: readonly SyncFileEntry[];
       readonly restored: boolean;
+      /** The other install's name and the key's set, kept with a proposed copy (S-497). */
+      readonly from: string;
+      readonly setId: string;
     },
   ): Promise<ServiceResult<SyncApplied>> {
     if (writers === undefined) throw new Error("applying a copy needs the service's writers");
@@ -443,6 +472,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
     // a peer naming a site could move a record with none onto it).
     delete draft.siteId;
     if (place.siteId !== null) draft.siteId = place.siteId;
+    await tx.execute(sql`SAVEPOINT oculus_sync_copy`);
     const saved = await writers.update(
       tx,
       { organizationId: org, actor: who.actor, siteId: place.siteId },
@@ -454,10 +484,41 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
     await addTerms(tx, org, recordId, copy.terms);
     if (saved.value.changed) {
       // A change that reaches the public waits for review where the
-      // organization reviews them: refused here, as a person's save is.
+      // organization reviews them (S-497, D-750): the save, tried and found
+      // good, is undone and proposed instead, as a person would propose it.
       const held = await writers.heldForReview(tx, org, recordId);
-      if (held !== undefined) return held;
+      if (held !== undefined) {
+        if (copy.restored) return held;
+        await tx.execute(sql`ROLLBACK TO SAVEPOINT oculus_sync_copy`);
+        const { syncHash, TOMBSTONE_HASH } = await core();
+        const proposed = await writers.propose(tx, who, recordId, {
+          draft,
+          baseVersion: version,
+          reason: copy.reason,
+          sync: {
+            from: copy.from,
+            setId: copy.setId,
+            hash: syncHash(content),
+            terms: copy.terms,
+          },
+        });
+        if (!proposed.ok) return proposed;
+        const now = (await entriesOf(tx, org, [recordId])).get(recordId);
+        return {
+          ok: true,
+          value: Object.freeze({
+            id: recordId,
+            applied: "review",
+            review: proposed.value,
+            version: now?.entry.version ?? version,
+            hash: now?.entry.hash ?? TOMBSTONE_HASH,
+            missingFiles: Object.freeze([]),
+            extraFiles: Object.freeze([]),
+          }),
+        };
+      }
     }
+    await tx.execute(sql`RELEASE SAVEPOINT oculus_sync_copy`);
     return {
       ok: true,
       value: Object.freeze({
@@ -669,6 +730,8 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           terms,
           files,
           restored,
+          from: name,
+          setId: set.set.id,
         });
       });
     },
@@ -856,6 +919,19 @@ async function addTerms(
 ): Promise<void> {
   if (terms.length === 0) return;
   await addSyncTerms(tx, org, terms, await readRecordTermKeys(tx, org, recordId));
+}
+
+/**
+ * The stored terms a proposed copy brought, once it is approved (S-497):
+ * checked again as they were when the copy arrived.
+ */
+export async function addProposedTerms(
+  tx: Queryable,
+  org: OrganizationId,
+  recordId: RecordId,
+  given: readonly unknown[],
+): Promise<void> {
+  await addTerms(tx, org, recordId, readTerms(given) ?? []);
 }
 
 /** Core's sync module, its own entry point (loaded with this one, D-273). */

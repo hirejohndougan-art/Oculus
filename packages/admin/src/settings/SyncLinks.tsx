@@ -127,13 +127,17 @@ function lastRun(link: SyncLinkView): string {
     });
   }
   const count = (name: string) => (typeof report[name] === "number" ? report[name] : 0);
-  return t(link.lastOutcome === "more" ? "sync.links.run_more" : "sync.links.run_done", {
+  const done = t(link.lastOutcome === "more" ? "sync.links.run_more" : "sync.links.run_done", {
     time,
     pulled: String(count("pulled")),
     pushed: String(count("pushed")),
     conflicts: String(count("conflicts")),
     failed: String(count("failed")),
   });
+  const reviewing = count("reviewing");
+  return reviewing === 0
+    ? done
+    : `${done} ${t("sync.links.run_reviewing", { count: String(reviewing) })}`;
 }
 
 /** What went wrong, in the server's own words where it gives some. */
