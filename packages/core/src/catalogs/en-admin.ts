@@ -6138,7 +6138,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "incidents.summary": "What happened, in a line",
   "incidents.happened_on": "Day it happened or was found (YYYY-MM-DD)",
   "incidents.reported_by": "Reported by",
-  "incidents.howFound": "How it was found",
+  "incidents.how_found": "How it was found",
   "incidents.cause": "Cause",
   "incidents.done": "What was done",
   "incidents.lessons": "What was learned",

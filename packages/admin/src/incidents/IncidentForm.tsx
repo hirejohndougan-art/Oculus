@@ -28,6 +28,13 @@ import {
 } from "./incident-words";
 
 const TEXTS = ["howFound", "cause", "done", "lessons"] as const;
+/** Each text's catalog key: keys are lower case with underscores. */
+const TEXT_LABELS = {
+  howFound: "incidents.how_found",
+  cause: "incidents.cause",
+  done: "incidents.done",
+  lessons: "incidents.lessons",
+} as const;
 
 export function IncidentForm(props: {
   readonly siteId: string;
@@ -167,7 +174,7 @@ export function IncidentForm(props: {
       {TEXTS.map((key) => (
         <TextInput
           key={key}
-          label={t(`incidents.${key}`)}
+          label={t(TEXT_LABELS[key])}
           value={form[key]}
           onChange={(value) => {
             set({ [key]: value });
