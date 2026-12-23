@@ -1712,6 +1712,57 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.record_editor.it_disappears_from_the_catalog":
     "It disappears from the catalog. Its history is kept, but only a system manager can see it.",
   "admin.records.record_editor.add_many_records_below_this": "Add many records below this one",
+  // Caption changes of a public recording waiting for approval (S-523).
+  "admin.records.track_holds.title": "Caption changes waiting for approval",
+  "admin.records.track_holds.lead":
+    "Captions, subtitles, descriptions and chapters changed on published recordings. The public site keeps showing the ones it has until a change is approved.",
+  "admin.records.track_holds.more":
+    "More changes are waiting than this page shows. Decide these first.",
+  "admin.records.track_holds.kind_captions": "captions",
+  "admin.records.track_holds.kind_subtitles": "subtitles",
+  "admin.records.track_holds.kind_descriptions": "audio descriptions",
+  "admin.records.track_holds.kind_chapters": "chapters",
+  "admin.records.track_holds.track": "{kind} “{label}”",
+  "admin.records.track_holds.track_in": "{kind} “{label}” ({language})",
+  "admin.records.track_holds.asked_add": "Add {track} to {file}. Asked {when}.",
+  "admin.records.track_holds.asked_replace": "Change {track} on {file}. Asked {when}.",
+  "admin.records.track_holds.asked_remove": "Remove {track} from {file}. Asked {when}.",
+  "admin.records.track_holds.show_words": "Show the proposed words",
+  "admin.records.track_holds.hide_words": "Hide the proposed words",
+  "admin.records.track_holds.proposed_words": "Proposed words",
+  "admin.records.track_holds.approve": "Approve",
+  "admin.records.track_holds.reject": "Reject",
+  "admin.records.track_holds.withdraw": "Take back",
+  "admin.records.track_holds.approve_named": "Approve {track}",
+  "admin.records.track_holds.reject_named": "Reject {track}",
+  "admin.records.track_holds.withdraw_named": "Take back {track}",
+  "admin.records.track_holds.done_approve":
+    "Approved: {track}. The public site shows the change now.",
+  "admin.records.track_holds.done_reject": "Rejected: {track}. The public site stays as it was.",
+  "admin.records.track_holds.done_withdraw":
+    "Taken back: {track}. The public site stays as it was.",
+  "admin.records.track_holds.someone_decides":
+    "Someone who may publish this record approves or rejects it.",
+  "admin.records.track_holds.not_permitted":
+    "You don't have permission to approve or reject this change.",
+  "admin.records.track_holds.not_waiting":
+    "This is no longer waiting: it was decided, or its recording is gone.",
+  "admin.records.track_holds.held_add":
+    "{label} is waiting for approval. The public site shows it once it is approved.",
+  "admin.records.track_holds.held_remove":
+    "Removing {label} is waiting for approval. The public site shows it until then.",
+  "admin.people.audit.track_asked_add":
+    "Added {track} to a recording on {record}, held for approval",
+  "admin.people.audit.track_asked_replace":
+    "Changed {track} of a recording on {record}, held for approval",
+  "admin.people.audit.track_asked_remove":
+    "Asked to remove {track} of a recording on {record}, held for approval",
+  "admin.people.audit.track_approved": "Approved the change of {track} of a recording on {record}",
+  "admin.people.audit.track_rejected": "Rejected the change of {track} of a recording on {record}",
+  "admin.people.audit.track_withdrawn":
+    "Took back the change of {track} of a recording on {record}",
+  "admin.people.audit.track_closed":
+    "Closed the waiting change of {track}: the recording was taken off {record}",
   "admin.records.recording_player.link_to_this_moment": "Link to this moment",
   "admin.records.recording_player.close_the_player": "Close the player",
   "admin.records.recording_player.chapters": "Chapters",

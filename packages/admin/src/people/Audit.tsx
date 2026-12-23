@@ -192,6 +192,39 @@ export function fileHoldText(entry: Extract<AuditEntry, { type: "file_hold" }>):
   }
 }
 
+/**
+ * A recording's track change (S-361), or what was asked and decided of one
+ * held for approval (S-523).
+ */
+export function trackText(entry: Extract<AuditEntry, { type: "track" }>): string {
+  const kind =
+    {
+      captions: "captions",
+      subtitles: "subtitles",
+      descriptions: "descriptions",
+      chapters: "chapters",
+    }[entry.trackKind] ?? "track";
+  const which = `the ${kind} “${entry.label}”${entry.language === "" ? "" : ` (${entry.language})`}`;
+  const held = {
+    asked_add: "admin.people.audit.track_asked_add",
+    asked_replace: "admin.people.audit.track_asked_replace",
+    asked_remove: "admin.people.audit.track_asked_remove",
+    approved: "admin.people.audit.track_approved",
+    rejected: "admin.people.audit.track_rejected",
+    withdrawn: "admin.people.audit.track_withdrawn",
+    closed: "admin.people.audit.track_closed",
+  } as const;
+  if (Object.hasOwn(held, entry.kind)) {
+    return t(held[entry.kind as keyof typeof held], {
+      track: which,
+      record: recordName(entry.title),
+    });
+  }
+  const verb = entry.kind === "added" ? "Added" : entry.kind === "replaced" ? "Changed" : "Removed";
+  const tail = entry.kind === "removed_with_file" ? ", with its file," : "";
+  return `${verb} ${which}${tail} ${entry.kind === "added" ? "to" : "of"} a recording on ${recordName(entry.title)}`;
+}
+
 function definitionText(
   entry: Extract<AuditEntry, { type: "definition" }>,
   sites: ReadonlyMap<string, string>,
@@ -343,35 +376,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     return `${entry.kind === "removed" ? "Removed a file from" : "Attached a file to"} ${recordName(entry.title)} (${String(kb)} KB)`;
   }
   if (entry.type === "file_hold") return fileHoldText(entry);
-  if (entry.type === "track") {
-    const kind =
-      {
-        captions: "captions",
-        subtitles: "subtitles",
-        descriptions: "descriptions",
-        chapters: "chapters",
-      }[entry.trackKind] ?? "track";
-    const which = `the ${kind} “${entry.label}”${entry.language === "" ? "" : ` (${entry.language})`}`;
-    const held = {
-      asked_add: "admin.people.audit.track_asked_add",
-      asked_replace: "admin.people.audit.track_asked_replace",
-      asked_remove: "admin.people.audit.track_asked_remove",
-      approved: "admin.people.audit.track_approved",
-      rejected: "admin.people.audit.track_rejected",
-      withdrawn: "admin.people.audit.track_withdrawn",
-      closed: "admin.people.audit.track_closed",
-    } as const;
-    if (Object.hasOwn(held, entry.kind)) {
-      return t(held[entry.kind as keyof typeof held], {
-        track: which,
-        record: recordName(entry.title),
-      });
-    }
-    const verb =
-      entry.kind === "added" ? "Added" : entry.kind === "replaced" ? "Changed" : "Removed";
-    const tail = entry.kind === "removed_with_file" ? ", with its file," : "";
-    return `${verb} ${which}${tail} ${entry.kind === "added" ? "to" : "of"} a recording on ${recordName(entry.title)}`;
-  }
+  if (entry.type === "track") return trackText(entry);
   if (entry.type === "sign_in_picture") {
     return t(`audit.sign_in_picture.${entry.kind}`, { record: recordName(entry.title) });
   }
