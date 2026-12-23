@@ -2156,7 +2156,7 @@ export interface ReauthenticationInput {
 /** How long a fresh sign-in at the provider waits for Oculus's own code (S-442). */
 const PROVIDER_CONFIRMATION_SECONDS = 5 * 60;
 
-/** The unused, recent sign-in at its own provider, still on, of `sessionId` (0750). */
+/** The unused, recent sign-in at its own provider, still on, of `sessionId` (0834). */
 function providerConfirmation(sessionId: SessionId) {
   return sql`FROM public.sign_in_provider_reentries c
     JOIN public.sessions cs ON cs.id = c.session_id AND cs.signed_in_with = c.provider_id

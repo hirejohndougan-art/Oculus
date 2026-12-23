@@ -553,7 +553,7 @@ export async function retrySyncFailure(
   );
 }
 
-/** A copy the receiving side holds for review, or was rejected there (S-497, D-750, 0760). */
+/** A copy the receiving side holds for review, or was rejected there (S-497, D-750, 0837). */
 export interface SyncReview {
   readonly id: RecordId;
   /** Where it is reviewed. */

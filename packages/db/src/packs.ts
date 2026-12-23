@@ -117,7 +117,7 @@ export async function writePack(
 }
 
 /**
- * Removes the installed pack `key` still at `revision` (0741 logs it, with
+ * Removes the installed pack `key` still at `revision` (0832 logs it, with
  * the transaction's actor); false when it has been installed again since.
  */
 export async function deletePack(db: Queryable, key: string, revision: number): Promise<boolean> {
@@ -139,7 +139,7 @@ export interface StoredSitePack {
   readonly pack: unknown;
 }
 
-/** Every installed pack, by name, and whether the site's builder offers it (S-520, 0742). */
+/** Every installed pack, by name, and whether the site's builder offers it (S-520, 0833). */
 export async function listSitePacks(
   db: Queryable,
   organizationId: OrganizationId,

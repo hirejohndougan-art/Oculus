@@ -1,5 +1,5 @@
 // The saved database owner's sign-in in the change log (S-599, D-751,
-// migration 0761): saved, used and forgotten by a system manager, or
+// migration 0838): saved, used and forgotten by a system manager, or
 // forgotten by the update job itself; nothing else fits those kinds, and
 // the kinds before them are as they were. Everything is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

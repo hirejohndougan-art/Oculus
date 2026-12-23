@@ -282,9 +282,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // a `sub` means nothing under another issuer or (Entra ID) another client.
   sign_in_provider_accounts: ["INSERT", "DELETE"],
   sign_in_provider_events: ["INSERT"],
-  // S-442 (0750): made at the provider's answer, deleted when used.
+  // S-442 (0834): made at the provider's answer, deleted when used.
   sign_in_provider_reentries: ["INSERT", "DELETE"],
-  // S-443 (0751): what each issuer publishes, kept about an hour.
+  // S-443 (0835): what each issuer publishes, kept about an hour.
   sign_in_provider_documents: ["INSERT", "UPDATE", "DELETE"],
   // T-139a4b (0592, D-611): a site's languages, made at the first change,
   // then changed, never deleted; its change log, insert only. Written here,
@@ -392,7 +392,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   sync_partial_copies: ["INSERT", "UPDATE", "DELETE"],
   // A person's choice settling a conflict (T-162d, D-492, 0571).
   sync_resolutions: ["INSERT", "UPDATE", "DELETE"],
-  // Copies waiting for the receiving side's review (S-497, 0760).
+  // Copies waiting for the receiving side's review (S-497, 0837).
   sync_reviews: ["INSERT", "UPDATE", "DELETE"],
   // Sites an organization puts in the install's portal (T-161, D-489, 0495):
   // joined by INSERT, left by DELETE.
@@ -632,9 +632,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   themes: ["INSERT", "UPDATE"],
   site_themes: ["INSERT", "UPDATE"],
   // Installed packs (T-123b, D-283): installed, installed again and removed
-  // (S-519, 0741 logs each removal).
+  // (S-519, 0832 logs each removal).
   packs: ["INSERT", "UPDATE", "DELETE"],
-  // Which of them a site's builder offers (S-520, 0742): chosen and unchosen.
+  // Which of them a site's builder offers (S-520, 0833): chosen and unchosen.
   site_packs: ["INSERT", "DELETE"],
   // A site's design drafts (T-084b, D-149): saved and deleted; their log
   // insert only.

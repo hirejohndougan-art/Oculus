@@ -82,7 +82,7 @@ export interface Transfer {
   readonly finishedAt: string | null;
   readonly failure: string | null;
   readonly leaseToken: string | null;
-  /** Its file is in the organization's own transfer folder, not the shared one (S-540, 0762). */
+  /** Its file is in the organization's own transfer folder, not the shared one (S-540, 0839). */
   readonly ownFolder: boolean;
 }
 

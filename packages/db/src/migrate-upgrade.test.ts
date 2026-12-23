@@ -292,28 +292,6 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
-  // 0741 (S-519) lets definition_events hold a removed pack's `deleted`,
-  // wider: every action the narrower check let in passes.
-  "0741_packs_removed.sql",
-  // 0750 (S-442) adds sessions.signed_in_with and a started provider
-  // sign-in's session, NULL for every stored row, and rewrites a session's
-  // check of its times, wider. A test of its own below.
-  "0750_provider_reentry.sql",
-  // 0752 (S-444) rewrites people_events' and sign_in_provider_events' kind
-  // checks with an untied account, wider: every kind the narrower ones let
-  // in passes (the seed's people events, 0321's comment above).
-  "0752_provider_untied.sql",
-  // 0760 (S-497) forgets sync_failures counted as `review_required` (their
-  // copies are tried again, now to be proposed) and keeps every other. The
-  // table is 0494's, after the seed's schema: a test of its own below.
-  "0760_sync_reviews.sql",
-  // 0761 (S-599) rewrites system_events' checks again with the saved owner's
-  // sign-in, wider: every stored event passes them.
-  "0761_owner_sign_in_log.sql",
-  // 0762 (S-540) adds archivematica_transfers.own_folder, false (the shared
-  // folder) for every stored transfer. The table is 0581's, after the seed's
-  // schema: a test of its own below.
-  "0762_archivematica_own_folders.sql",
   "0811_visitor_providers.sql",
   // 0812 (T-176c) adds report_shares.allow_reply, false for every stored
   // link. The table is 0691's, after the seed's schema: a test of its own below.
@@ -330,6 +308,28 @@ const COVERED = [
   // 0823 (S-501) adds oai_datestamps.kind, filled from each row's record: a
   // test of its own below (the table is 0037's, after the seed's schema).
   "0823_kind_of_each_shown_record.sql",
+  // 0832 (S-519) lets definition_events hold a removed pack's `deleted`,
+  // wider: every action the narrower check let in passes.
+  "0832_packs_removed.sql",
+  // 0834 (S-442) adds sessions.signed_in_with and a started provider
+  // sign-in's session, NULL for every stored row, and rewrites a session's
+  // check of its times, wider. A test of its own below.
+  "0834_provider_reentry.sql",
+  // 0836 (S-444) rewrites people_events' and sign_in_provider_events' kind
+  // checks with an untied account, wider: every kind the narrower ones let
+  // in passes (the seed's people events, 0321's comment above).
+  "0836_provider_untied.sql",
+  // 0837 (S-497) forgets sync_failures counted as `review_required` (their
+  // copies are tried again, now to be proposed) and keeps every other. The
+  // table is 0494's, after the seed's schema: a test of its own below.
+  "0837_sync_reviews.sql",
+  // 0838 (S-599) rewrites system_events' checks again with the saved owner's
+  // sign-in, wider: every stored event passes them.
+  "0838_owner_sign_in_log.sql",
+  // 0839 (S-540) adds archivematica_transfers.own_folder, false (the shared
+  // folder) for every stored transfer. The table is 0581's, after the seed's
+  // schema: a test of its own below.
+  "0839_archivematica_own_folders.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2465,7 +2465,7 @@ describe("upgrading a database that holds data", () => {
     expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, backlog: false } })));
   });
 
-  it("keeps sign-ins under way through 0750, as sign-ins with the password", async () => {
+  it("keeps sign-ins under way through 0834, as sign-ins with the password", async () => {
     const { db, url } = await migratedTo("0702");
     const [person, session, provider] = Array.from({ length: 3 }, () => randomUUID());
     await db.transaction(async (q) => {
@@ -2504,7 +2504,7 @@ describe("upgrading a database that holds data", () => {
     expect(before.sessions).toHaveLength(1);
     expect(before.states).toHaveLength(1);
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0750_provider_reentry.sql");
+    expect(result.applied).toContain("0834_provider_reentry.sql");
     expect(await rows()).toEqual({
       sessions: before.sessions.map(({ row }) => ({ row: { ...row, signed_in_with: null } })),
       states: before.states.map(({ row }) => ({ row: { ...row, session_id: null } })),
@@ -2521,7 +2521,7 @@ describe("upgrading a database that holds data", () => {
     ).rejects.toMatchObject({ constraint: "sessions_new_pending" });
   });
 
-  it("forgets only the sync failures that were refusals for review, through 0760", async () => {
+  it("forgets only the sync failures that were refusals for review, through 0837", async () => {
     const { db, url } = await migratedTo("0702");
     const [org, person, set, key, link] = Array.from({ length: 5 }, () => randomUUID());
     const [refused, other] = [randomUUID(), randomUUID()];
@@ -2546,13 +2546,13 @@ describe("upgrading a database that holds data", () => {
       VALUES (${org}::uuid, ${link}::uuid, ${refused}::uuid, 3, 'review_required'),
              (${org}::uuid, ${link}::uuid, ${other}::uuid, 2, 'files_missing')`);
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0760_sync_reviews.sql");
+    expect(result.applied).toContain("0837_sync_reviews.sql");
     expect(
       await db.rows(sql`SELECT record_id::text AS id, failures, code FROM public.sync_failures`),
     ).toEqual([{ id: other, failures: 2, code: "files_missing" }]);
   });
 
-  it("keeps Archivematica transfers through 0762, each in the shared folder it was made in", async () => {
+  it("keeps Archivematica transfers through 0839, each in the shared folder it was made in", async () => {
     const { db, url } = await migratedTo("0702");
     const [org, bag, transfer] = Array.from({ length: 3 }, () => randomUUID());
     const by = `user:${randomUUID()}`;
@@ -2574,7 +2574,7 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
     expect(before).toHaveLength(1);
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0762_archivematica_own_folders.sql");
+    expect(result.applied).toContain("0839_archivematica_own_folders.sql");
     expect(await rows()).toEqual(before.map(({ row }) => ({ row: { ...row, own_folder: false } })));
   });
 

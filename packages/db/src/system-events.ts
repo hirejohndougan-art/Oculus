@@ -38,7 +38,7 @@ export const SYSTEM_EVENT_KINDS = Object.freeze([
   "backup_downloaded",
   // S-418 (D-563): a "Check my setup" test message, who asked and when (migration 0591).
   "setup_test_mail",
-  // S-599 (D-751): the database owner's sign-in kept on the server (migration 0761).
+  // S-599 (D-751): the database owner's sign-in kept on the server (migration 0838).
   "owner_sign_in_saved",
   "owner_sign_in_used",
   "owner_sign_in_forgotten",

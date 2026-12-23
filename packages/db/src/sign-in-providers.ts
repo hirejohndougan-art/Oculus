@@ -759,7 +759,7 @@ export async function untieProviderAccount(
 }
 
 // ---------------------------------------------------------------------------
-// What an issuer publishes, kept about an hour (S-443, 0751)
+// What an issuer publishes, kept about an hour (S-443, 0835)
 
 /** An issuer's kept addresses and keys; each `undefined` when not kept or too old. */
 export interface KeptProviderDocuments {

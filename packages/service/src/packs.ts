@@ -8,7 +8,7 @@
  * it and in the change log. Removing one (S-519) takes the same right and
  * is logged too; it changes no page. Listing installed packs takes the same
  * right. A site's managers (`site.settings` on it) choose which of them
- * their page builder offers and read those (S-520, 0742); the builder copies
+ * their page builder offers and read those (S-520, 0833); the builder copies
  * a preset into a page's draft, which is checked as any draft is.
  */
 import { createHash } from "node:crypto";
