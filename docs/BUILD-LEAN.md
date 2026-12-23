@@ -2,7 +2,7 @@
 
 # FIVE TASKS PER CHAT: the build-later and future list (John, 2026-12-22 17:45 CT: "Schedule them all to be worked on by chats that take 5 items until the list is equally divided by chats and they all hold merging")
 
-The 65 tasks below are **build-now by John's request**, even though their roadmap lines say BUILD LATER or OPTIONAL and most are in `ROADMAP-LATER.md`. This overrides "never built by a run", "Skip BUILD LATER / OPTIONAL" and "one scheduled builder at a time" for these tasks only. DEFERRED, PAUSED and AFTER THE BUILD tasks stay out. Each chat starts once on December 23 (Central time). **The merge stays on hold.**
+The 65 tasks below are **build-now by John's request**, even though their roadmap lines say BUILD LATER or OPTIONAL and most are in `ROADMAP-LATER.md`. This overrides "never built by a run", "Skip BUILD LATER / OPTIONAL" and "one scheduled builder at a time" for these tasks only. DEFERRED and PAUSED tasks stay out, except the eight in L17 and L18, whose holds John lifted on 2026-12-23 00:36 CT ("schedule everything to build"). AFTER THE BUILD tasks stay out. Each chat starts once on December 23 (Central time). **The merge stays on hold.**
 
 | Chat | Theme | Tasks, in order | Migrations | Decisions | Follow-ups | Starts |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -22,6 +22,8 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L14 | Visitor sign-in (added 2026-12-23 00:14 CT; John: "Yes, tonight"; two tasks) | S-658, S-655 | 0810 to 0819 | D-800 to D-809 | S-797 to S-806 | 12:50 AM |
 | L15 | Library of Congress style (added 2026-12-23 00:19 CT; John: "Schedule s-426"; one task) | S-426 | 0820 to 0829 | D-810 to D-819 | S-807 to S-816 | 3:50 AM |
 | L16 | Notification bell (added 2026-12-23 00:37 CT; John: "add that to the build now"; one task in four parts) | T-202a, T-202b, T-202c, T-202d | 0830 to 0839 | D-820 to D-829 | S-817 to S-826 | 2:50 AM |
+| L17 | Loans: the remaining screens (added 2026-12-23 00:39 CT) | T-076b4, T-076b2b, T-076b3, S-129 | 0840 to 0849 | D-830 to D-839 | S-827 to S-836 | 6:50 AM |
+| L18 | Finding aids, Omeka file and printing (added 2026-12-23 00:39 CT) | S-127d, S-121, S-122, S-525 | 0850 to 0859 | D-840 to D-849 | S-837 to S-846 | 4:50 AM |
 
 Notes for each chat:
 
@@ -41,6 +43,8 @@ Notes for each chat:
 - **L14:** S-655 reuses T-156's provider code; chat L8 changes that code later the same day, so keep shared changes small. Made-up provider and keys only.
 - **L15:** two halves. Code: the "How to read our records" page as a default for every site, on `autopilot/S-426`, held. Records: read only, and write proposals for John to approve one collection at a time; no live record changes. S-426 stays `[~]` until he has approved them, so for the check run it counts as finished once the code half is held.
 - **L16:** all four parts on one branch, `autopilot/T-202`, one held line per part. Build from main; other chats' held features (care schedules, storage alerts) join the registry after the merge: list them as one follow-up. Keep changes to `Frame.tsx` small.
+- **L17:** T-076b4 may overlap `autopilot/S-632` (L1), and T-076b2b and T-076b3 may overlap `autopilot/S-472` and `autopilot/S-474` (L3): look there first, and build on them where they share code. S-129 last, over all the loan screens.
+- **L18:** S-127d was built once (commit 2251ef3a) and then reverted on main: bring it back from that commit, fit it to today's main and test it. Fonts stay an optional download, never in the repository. S-122: all or nothing stays; measure before raising the cap. S-525: made-up snapshots only.
 
 Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
 
