@@ -50,6 +50,7 @@ export type {
   RoleRequest,
   SitePublicPath,
 } from "./admin.js";
+export type { CommunityInvitationForm, CommunityRecordsView } from "./community-records.js";
 export { ADOPT_QUIET_MS, FILE_LEASE_RENEW_MS } from "./files.js";
 export { hostKey } from "./lease-lock.js";
 export {

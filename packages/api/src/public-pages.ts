@@ -3811,13 +3811,19 @@ export function communityRecordsHtml(
     <p class="muted">${pt(lang, "public.voices.about", { site: look.siteName })}</p>
     <div class="voices">
       ${voices.map((v) => {
-        const own = v.language === null ? "" : html` lang="${v.language}"`;
-        return html`<article class="voice panel" id="voice-${v.id}" aria-labelledby="voice-title-${v.id}">
-          <h3 id="voice-title-${v.id}"${own}>${v.title}</h3>
+        // None given: the page's own, as it would be read anyway.
+        const own = v.language ?? lang ?? "en";
+        return html`<article
+          class="voice panel"
+          id="voice-${v.id}"
+          aria-labelledby="voice-title-${v.id}"
+        >
+          <h3 id="voice-title-${v.id}" lang="${own}">${v.title}</h3>
           <p class="voice-by">
-            <strong>${pt(lang, `public.voices.by.${v.voice}`, { who: v.credit })}</strong>${v.author === "" || v.author === v.credit ? "" : html`<br />${pt(lang, "public.voices.author", { who: v.author })}`}
+            <strong>${pt(lang, `public.voices.by.${v.voice}`, { who: v.credit })}</strong
+            >${v.author === "" || v.author === v.credit ? "" : html`<br />${pt(lang, "public.voices.author", { who: v.author })}`}
           </p>
-          <div${own}>
+          <div lang="${own}">
             ${v.description
               .split(/\n{2,}/)
               .filter((p) => p.trim() !== "")
@@ -3832,12 +3838,17 @@ export function communityRecordsHtml(
             v.dates === "" && v.names.length === 0
               ? ""
               : html`<dl>
-                  ${v.dates === "" ? "" : html`<dt>${pt(lang, "public.voices.dates")}</dt><dd${own}>${v.dates}</dd>`}
+                  ${
+                    v.dates === ""
+                      ? ""
+                      : html`<dt>${pt(lang, "public.voices.dates")}</dt>
+                          <dd lang="${own}">${v.dates}</dd>`
+                  }
                   ${
                     v.names.length === 0
                       ? ""
                       : html`<dt>${pt(lang, "public.voices.names")}</dt>
-                          ${v.names.map((n) => html`<dd${own}>${n}</dd>`)}`
+                          ${v.names.map((n) => html`<dd lang="${own}">${n}</dd>`)}`
                   }
                 </dl>`
           }

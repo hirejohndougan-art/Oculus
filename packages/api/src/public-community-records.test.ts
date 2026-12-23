@@ -228,7 +228,7 @@ beforeAll(async () => {
     ),
   );
   const make = (title: string, note: string) =>
-    makeAs(w, w.a, w.a1, objectDraft(title, { rights: { uri: INC }, note }));
+    makeAs(w, w.a, w.a1, objectDraft(title, { rights: { uri: INC }, note })) as Promise<RecordId>;
   basket = await make("An invented woven basket", "A basket. Museum words.");
   other = await make("An invented clay jar", "A jar, not a basket.");
   draft = await make("An invented hidden drum", "Never published.");

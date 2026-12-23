@@ -129,6 +129,9 @@ const ImageRightsPanel = lazy(() =>
 const CulturalLabelsPanel = lazy(() =>
   import("./CulturalLabelsPanel").then((m) => ({ default: m.CulturalLabelsPanel })),
 );
+const CommunityRecordsPanel = lazy(() =>
+  import("./CommunityRecordsPanel").then((m) => ({ default: m.CommunityRecordsPanel })),
+);
 const NagpraPanel = lazy(() => import("./NagpraPanel").then((m) => ({ default: m.NagpraPanel })));
 const CulturalProtocolPanel = lazy(() =>
   import("./CulturalProtocolPanel").then((m) => ({ default: m.CulturalProtocolPanel })),
@@ -1945,6 +1948,17 @@ function Editor(props: EditorProps) {
             <Suspense fallback={null}>
               <CulturalProtocolPanel
                 key={`${reply.record.id}-protocol`}
+                siteId={siteId}
+                recordId={reply.record.id}
+              />
+            </Suspense>
+          ) : null}
+
+          {/* Other people's descriptions of it (T-174, D-661): the server says who may change them. */}
+          {reply !== undefined ? (
+            <Suspense fallback={null}>
+              <CommunityRecordsPanel
+                key={`${reply.record.id}-voices`}
                 siteId={siteId}
                 recordId={reply.record.id}
               />
