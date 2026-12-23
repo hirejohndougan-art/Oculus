@@ -12,7 +12,7 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L4 | Public item pages and statistics | S-625, S-618, S-440c, S-626, S-523 | 0710 to 0719 | D-700 to D-709 | S-697 to S-706 | 3:20 AM |
 | L5 | Rights, copies and signatures | S-629, S-630, S-631, S-614, S-484 | 0720 to 0729 | D-710 to D-719 | S-707 to S-716 | 4:20 AM |
 | L6 | Imports, page text and bags | S-554, S-619, S-602, S-539, S-501 | 0730 to 0739 | D-720 to D-729 | S-717 to S-726 | 5:20 AM |
-| L7 | Profiles, packs and widgets | T-201, S-519, S-520, S-521, T-200 | 0740 to 0749 | D-730 to D-739 | S-727 to S-736 | 6:20 AM |
+| L7 | Profiles and packs (T-200 taken off, 2026-12-23 03:26 CT) | T-201, S-519, S-520, S-521 | 0740 to 0749 | D-730 to D-739 | S-727 to S-736 | 6:20 AM |
 | L8 | Single sign-on and key changes | S-442, S-443, S-444, S-445, S-496 | 0750 to 0759 | D-740 to D-749 | S-737 to S-746 | 7:20 AM |
 | L9 | Sync, warnings and Archivematica | S-495, S-497, T-127, S-599, S-540 | 0760 to 0769 | D-750 to D-759 | S-747 to S-756 | 8:20 AM |
 | L10 | Speed | S-550, S-551, S-552, S-553, S-421b | 0770 to 0779 | D-760 to D-769 | S-757 to S-766 | 9:20 AM |
@@ -33,7 +33,7 @@ Notes for each chat:
 - **L4:** S-440c: skip its check of the live sitemaps; that comes after a deploy.
 - **L5:** S-614 builds on `autopilot/S-616` and S-630. S-484: keep the HTTPS-only rule; if there is no HTTPS address, mark it (needs John).
 - **L6:** S-554 builds on `autopilot/T-116-rest`; made-up fixtures only, never real donor data. S-501 here is "Store the record's kind on `oai_datestamps`" (the finished S-501 is another task): branch `autopilot/S-501-kind`. John asked for it now, so its "only if needed" is met.
-- **L7:** S-521: test keys only; the real signing key is John's. T-200 last: attach hirejohndougan-art/blueprint (read), build its groups in the order listed, push after each group; what is left when you stop stays listed on its line.
+- **L7:** S-521: test keys only; the real signing key is John's. **T-200 and T-167c are not yours or the check run's:** John gave everything that needs the Blueprint repository to his Blueprint chat (2026-12-23 03:26 CT); branch `autopilot/T-200`. Skip both, whatever your own instructions list.
 - **L8:** S-496 builds on S-445 (both change `reseal-secrets`).
 - **L9:** S-540: build the transfer folder and resend warning; the check against a real Archivematica needs a test install, so leave that part (needs John).
 - **L10:** S-553 builds on S-552. Never raise a budget. S-421b: measure on a local stand-in for the shared host and say so.
