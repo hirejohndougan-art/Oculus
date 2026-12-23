@@ -196,6 +196,9 @@ function definitionText(
   entry: Extract<AuditEntry, { type: "definition" }>,
   sites: ReadonlyMap<string, string>,
 ): string {
+  if (entry.action === "deleted") {
+    return t("audit.pack_removed", { name: entry.name ?? entry.key ?? "" });
+  }
   const verb =
     entry.subject === "theme"
       ? entry.action === "created"

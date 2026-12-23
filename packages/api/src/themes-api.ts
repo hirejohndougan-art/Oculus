@@ -23,6 +23,9 @@
  *   sha256, revision, warnings }`. System managers with a recent sign-in.
  * - `PUT /api/packs/:key` `{ file }` with `If-Match: "v<revision>"`: installs
  *   a new version of the pack `key` (the file's own key must be the same).
+ * - `DELETE /api/packs/:key` with `If-Match: "v<revision>"` (S-519): removes
+ *   an installed pack. System managers with a recent sign-in. No page
+ *   changes: presets are copied into pages.
  * - `GET /api/sites/:id/theme`: the site's settings (`{ settings: null }`
  *   before it has chosen a theme), with `ETag: "v<version>"`.
  * - The live settings are never saved directly (S-399, D-400: the old
@@ -396,6 +399,26 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           return refused(result, reply, log);
         }
         reply.header("etag", `"v${String(result.value.revision)}"`);
+        return result.value;
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/packs/:key",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const revision = ifMatchVersion(request);
+        recentSignIn(session);
+        if (!session.systemAdmin) throw new Refusal(403, "not_permitted");
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.removePack(context, request.params.key ?? "", {
+          expectedRevision: revision,
+        });
+        if (!result.ok) {
+          if (result.issues.some((i) => i.code === "unknown_pack")) {
+            throw new Refusal(404, "not_found");
+          }
+          return refused(result, reply, log);
+        }
         return result.value;
       }),
     },

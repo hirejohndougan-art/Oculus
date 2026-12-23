@@ -292,6 +292,9 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
+  // 0741 (S-519) lets definition_events hold a removed pack's `deleted`,
+  // wider: every action the narrower check let in passes.
+  "0741_packs_removed.sql",
   "0811_visitor_providers.sql",
 ];
 

@@ -15,7 +15,14 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes, type ApiLogRecord } from "./staff-api.js";
 import { sql } from "@oculus/db";
-import { fullSession, makeWorld, staleReauth, type World } from "./staff-api.fixtures.js";
+import {
+  actorOf,
+  fullSession,
+  makeWorld,
+  ok,
+  staleReauth,
+  type World,
+} from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 import { AddOnDirectory } from "./directory.js";
 import { GitHubReleases, type HttpGet } from "./update-github.js";
@@ -335,5 +342,84 @@ describe("installing from the directory (T-123c)", () => {
     expect(rows).toEqual([
       { version: "2.0.0", sha256: createHash("sha256").update(file).digest("hex") },
     ]);
+  });
+});
+
+describe("removing a pack (S-519)", () => {
+  const at = "/api/packs/visitor-basics";
+  const revision = async () =>
+    (await w.db.rows<{ revision: number }>(sql`SELECT revision FROM public.packs`))[0]?.revision;
+  const tag = (n: number) => ({ "if-match": `"v${String(n)}"` });
+
+  it("is a system manager's with a recent sign-in, from the revision read", async () => {
+    const now = (await revision()) ?? 0;
+    expect(now).toBeGreaterThan(1);
+    for (const as of ["manager", "cataloger"]) {
+      expect((await call("DELETE", at, { as, headers: tag(now) })).status).toBe(403);
+    }
+    const stale = await call("DELETE", at, { as: "staleRoot", headers: tag(now) });
+    expect([stale.status, stale.json]).toEqual([403, { error: "reauthentication_required" }]);
+    expect((await call("DELETE", at, { as: "root" })).status).toBe(428);
+    expect((await call("DELETE", at, { as: "root", headers: tag(now - 1) })).status).toBe(412);
+    const none = await call("DELETE", "/api/packs/no-such-pack", { as: "root", headers: tag(1) });
+    expect(none.status).toBe(404);
+    expect(await count()).toBe(1);
+  });
+
+  it("leaves every page as it is, is logged with who and what, and the pack can come back", async () => {
+    // A page holding a copy of the preset.
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const preset = (JSON.parse(packFile()) as { presets: { node: unknown }[] }).presets[0]?.node;
+    ok(
+      await w.service.saveSitePagesDraft(
+        as,
+        w.a1,
+        {
+          pages: [
+            {
+              id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+              title: "Visit",
+              address: "/visit",
+              blocks: [],
+              layout: { sections: [preset] },
+            },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const page = async () =>
+      JSON.stringify(ok(await w.service.readSiteDesignDraft(as, w.a1)).pages);
+    const before = await page();
+    expect(before).toContain("Visit the reading room");
+
+    const now = (await revision()) ?? 0;
+    const gone = await call("DELETE", at, { as: "root", headers: tag(now) });
+    expect([gone.status, gone.json]).toEqual([200, { removed: true }]);
+    expect((await call("GET", "/api/packs", { as: "root" })).json).toEqual({ packs: [] });
+    expect(await page()).toBe(before);
+
+    const [event] = await w.db.rows<{ actor: string; before: unknown; after: unknown }>(sql`
+      SELECT actor, before, after FROM public.definition_events
+      WHERE subject = 'pack' AND action = 'deleted'`);
+    expect(event).toMatchObject({
+      actor: `user:${w.root}`,
+      before: { key: "visitor-basics", name: "Visitor basics", version: "2.0.0", revision: now },
+      after: {},
+    });
+    expect(event?.before).not.toHaveProperty("pack");
+    const line = ok(await w.service.auditTrail(as, { limit: 5 })).entries.find(
+      (e) => e.type === "definition" && e.action === "deleted",
+    );
+    expect(line).toMatchObject({ subject: "pack", name: "Visitor basics", changes: [] });
+    // Nothing but a pack can be logged as deleted.
+    await expect(
+      w.db.execute(sql`
+        INSERT INTO public.definition_events (subject, subject_key, action, before, after)
+        VALUES ('theme', 'reading-room', 'deleted', '{}'::jsonb, '{}'::jsonb)`),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    const back = await call("POST", "/api/packs", { as: "root", body: { file: packFile() } });
+    expect([back.status, back.json.revision]).toEqual([201, 1]);
   });
 });

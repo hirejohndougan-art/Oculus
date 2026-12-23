@@ -115,3 +115,15 @@ export async function writePack(
   }
   return { ok: true, value: Object.freeze({ revision: row.revision }) };
 }
+
+/**
+ * Removes the installed pack `key` still at `revision` (0741 logs it, with
+ * the transaction's actor); false when it has been installed again since.
+ */
+export async function deletePack(db: Queryable, key: string, revision: number): Promise<boolean> {
+  if (!PACK_KEY.test(key)) return false;
+  const gone = await db.execute(
+    sql`DELETE FROM public.packs WHERE key = ${key} AND revision = ${revision}`,
+  );
+  return gone === 1;
+}

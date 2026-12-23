@@ -3099,4 +3099,37 @@ describe("packs and the directory (T-123b, T-123c)", () => {
     expect(await screen.findByText("Version 1.0.0, 2 presets")).toBeTruthy();
     expect(await screen.findByText("Installed, this version.")).toBeTruthy();
   });
+
+  it("removes a pack after asking, one it can't read too (S-519)", async () => {
+    let packs: unknown[] = [
+      {
+        pack: { key: "visitor-basics", name: "Visitor basics", version: "1.0.0", presets: [{}] },
+        revision: 3,
+      },
+      { key: "old-pack", unreadable: true, revision: 1 },
+    ];
+    const sent = fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      "GET /api/themes/starters": [200, { starters: [] }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      "GET /api/packs": () => [200, { packs }] as Reply,
+      "DELETE /api/packs/visitor-basics": () => {
+        packs = packs.slice(1);
+        return [200, { removed: true }] as Reply;
+      },
+    });
+    renderAt(`${DESIGN}/themes`);
+    expect(await screen.findByRole("button", { name: "Remove old-pack" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Remove Visitor basics" }));
+    expect(screen.getByText(/Pages that already use its sections keep them/)).toBeTruthy();
+    expect(sent.some((x) => x.method === "DELETE")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Remove the pack" }));
+    expect(await screen.findByText("Visitor basics is removed.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "DELETE")?.headers["if-match"]).toBe('"v3"');
+    expect(screen.queryByRole("button", { name: "Remove Visitor basics" })).toBeNull();
+  });
 });
