@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23, chat L17: the loan screens (merge held)
+
+- Held, one stack ending at autopilot/S-129: T-076b2b (an item's next move, kept by an accession, renewing a loan in), T-076b3 (extending and renewing a loan out, D-830) and S-129 (a browser accessibility check of every loan screen). T-076b4 was skipped: it is on main with S-632.
+- The gate's steps were run on the whole stack one at a time, because ESLint over the whole tree ran out of memory here; the changed files lint clean. 12,484 unit tests and all 21 browser tests pass.
+- S-634 (held) also changes core and service `loans.ts`: join both sides at the merge.
+
 ## 2026-12-23 08:25 CT · Check run 2026-12-23 6 CT (end note)
 
 - Tested held lines 11 to 30 (batches 2 and 3, T-167c and T-200 left to the Blueprint chat) together from main: full gate on a throwaway, ESLint per package; 12,704 tests passing after fixes, build, budgets, e2e (one sign-in step flaky under load, passed alone), audit and licenses passed. Fixed on their branches: S-523's trigger-list test, S-554's stored-content sort, S-630's copy.* keys (also on S-614 and S-631), S-127d's reserved path name. Left failing: S-634's proposer rule against main's care tasks (needs John). No chat stopped.
