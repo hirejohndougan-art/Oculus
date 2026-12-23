@@ -4,7 +4,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
-None (the eight held on 2026-12-22 are merged, below).
+- T-172e · visitors' favourites and saved lists · autopilot/T-172e · d96c91cdf · built on main 40226dd5c · D-667, migration 0675 · tests passed 549
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
