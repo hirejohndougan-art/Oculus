@@ -3514,13 +3514,21 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const expectedVersion = ifMatchVersion(request);
         let reason: unknown;
+        let dropNumbers: unknown;
         if (request.body !== undefined) {
           const body = objectBody(request);
-          const extra = onlyKeys(body, ["reason"], reply);
+          // `dropNumbers: true` (S-717): its numbers go with it, and come
+          // back if it is restored.
+          const extra = onlyKeys(body, ["reason", "dropNumbers"], reply);
           if (extra) return extra;
           reason = body.reason;
+          dropNumbers = body.dropNumbers;
         }
-        const deleteOptions = { expectedVersion, ...(reason === undefined ? {} : { reason }) };
+        const deleteOptions = {
+          expectedVersion,
+          ...(reason === undefined ? {} : { reason }),
+          ...(dropNumbers === undefined ? {} : { dropNumbers }),
+        };
         const result = await service.deleteRecord(
           context,
           recordId(request),

@@ -23,12 +23,19 @@
  * cultural protocol or a hidden flag never needs putting back: a record
  * holding one isn't deleted (record-delete.ts, D-586).
  *
+ * **Its numbers (S-717).** A record holding numbers is deleted only with
+ * them (the service's `dropNumbers`: an import's undo, or a person who
+ * confirmed it), so the version before its deletion holds them; they are
+ * saved again with the row, and the restore version shows them. A number
+ * another record took since refuses the restore (`number_taken`), as do
+ * numbers today's types refuse (`numbers_changed`). Numbers taken off
+ * through an identifier save before the deletion stay off.
+ *
  * **What a deletion never took, so needs nothing here.** A record is
  * deleted only once nothing needs it (record-delete.ts): no units filed
- * under it, no scans of it, no files, no numbers, no links to it, no role
- * grants. Files and numbers removed before its deletion went their own way
- * (S-052's purge for files, D-061 for numbers) and are added again like
- * any file or number. Shares, site showings and the other rows a deletion
+ * under it, no scans of it, no files, no links to it, no role grants.
+ * Files removed before its deletion went their own way (S-052's purge)
+ * and are added again like any file. Shares, site showings and the other rows a deletion
  * ends through their foreign keys are not brought back (D-586).
  *
  * **Refused, storing nothing:** a record that is not in the Deleted list
@@ -370,9 +377,14 @@ export async function restoreDeletedRecord(
         ${JSON.stringify(r.fields)}::jsonb, ${r.createdAt}::timestamptz,
         ${r.updatedAt}::timestamptz, ${version}, 'draft'
       )`);
-    // Today's checks, with the row back (its identifier fields are read
-    // against the numbers it holds: none, since a record holding numbers is
-    // never deleted). A refusal rolls the row back with the savepoint.
+    // Its numbers back (S-717): a record deleted with its numbers (an
+    // import's undo, or a person who confirmed it) held them in the version
+    // before its deletion. Each must still be free.
+    const numbers = await putNumbersBack(db, org, recordId, deletion.version);
+    if (!numbers.ok) return numbers;
+    // Today's checks, with the row and its numbers back (its identifier
+    // fields are read against the numbers it holds). A refusal rolls the row
+    // and the numbers back with the savepoint.
     const problems: Issue[] = await recordCheckIssues(db, candidate, undefined, {
       messages: "fixed",
       identifierFields: true,
@@ -404,6 +416,70 @@ export async function restoreDeletedRecord(
       }),
     };
   });
+}
+
+const NUMBER_TAKEN =
+  "One of this record's numbers was given to another record after it was deleted. Take the number off that record first, then restore this one.";
+const NUMBERS_CHANGED =
+  "This record's numbers don't pass today's identifier rules (a type was changed or removed since). Fix the identifier types first, then restore it.";
+
+/** A version's `identifiers` snapshot (0123) as an identifier save's lists. */
+export function numbersOfSnapshot(snapshot: unknown): {
+  readonly current: readonly { type: string; value: string; primary: boolean }[];
+  readonly former: readonly { type: string; value: string; retiredAt?: string; note?: string }[];
+} {
+  const current: { type: string; value: string; primary: boolean }[] = [];
+  const former: { type: string; value: string; retiredAt?: string; note?: string }[] = [];
+  if (typeof snapshot !== "object" || snapshot === null || Array.isArray(snapshot)) {
+    return { current, former };
+  }
+  for (const type of Object.keys(snapshot).sort()) {
+    const held = (snapshot as Record<string, unknown>)[type];
+    if (typeof held !== "object" || held === null) continue;
+    const { current: now, former: before } = held as { current?: unknown; former?: unknown };
+    for (const item of Array.isArray(now) ? (now as unknown[]) : []) {
+      const { value, primary } = (item ?? {}) as { value?: unknown; primary?: unknown };
+      if (typeof value === "string") current.push({ type, value, primary: primary === true });
+    }
+    for (const item of Array.isArray(before) ? (before as unknown[]) : []) {
+      const { value, retiredAt, note } = (item ?? {}) as Record<string, unknown>;
+      if (typeof value !== "string") continue;
+      former.push({
+        type,
+        value,
+        ...(typeof retiredAt === "string" ? { retiredAt } : {}),
+        ...(typeof note === "string" ? { note } : {}),
+      });
+    }
+  }
+  return { current, former };
+}
+
+/**
+ * The numbers the record held in the version before its deletion, saved
+ * again (S-717). None to put back (taken off before the deletion, or held
+ * before versions kept numbers, 0123) is nothing to do. Refused with a fixed
+ * message, never quoting a number: `number_taken` when another record holds
+ * one now, `numbers_changed` when they no longer pass the types' rules.
+ */
+async function putNumbersBack(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  deletionVersion: number,
+): Promise<Validated<number>> {
+  const [before] = await db.rows<{ identifiers: unknown }>(sql`
+    SELECT identifiers FROM public.record_versions
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+      AND version = ${deletionVersion - 1}`);
+  const { current, former } = numbersOfSnapshot(before?.identifiers);
+  if (current.length === 0 && former.length === 0) return { ok: true, value: 0 };
+  const { saveRecordIdentifiers } = await import("./identifiers.js");
+  const saved = await saveRecordIdentifiers(db, { organizationId, recordId, current, former });
+  if (saved.ok) return { ok: true, value: current.length + former.length };
+  return saved.issues.some((i) => i.code === "not_unique")
+    ? refused(["identifiers"], "number_taken", NUMBER_TAKEN)
+    : refused(["identifiers"], "numbers_changed", NUMBERS_CHANGED);
 }
 
 /**

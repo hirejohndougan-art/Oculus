@@ -2033,6 +2033,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.record_editor.delete_this_record_2": "Delete this record?",
   "admin.records.record_editor.it_disappears_from_the_catalog":
     "It disappears from the catalog. Its history is kept, but only a system manager can see it.",
+  // A record that holds ID numbers, deleted with them (S-717).
+  "admin.records.record_editor.delete_with_numbers_title": "Delete it with its ID numbers?",
+  "admin.records.record_editor.delete_with_numbers_confirm": "Delete it and its numbers",
+  "admin.records.record_editor.delete_with_numbers_lead":
+    "This record holds ID numbers. They go with it, and are free for other records meanwhile. Restoring it from the Deleted list gives them back, if no other record has taken one.",
   "admin.records.record_editor.add_many_records_below_this": "Add many records below this one",
   // Caption changes of a public recording waiting for approval (S-523).
   "admin.records.track_holds.title": "Caption changes waiting for approval",

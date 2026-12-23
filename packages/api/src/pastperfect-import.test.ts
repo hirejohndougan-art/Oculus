@@ -403,9 +403,10 @@ describe("PastPerfect import", () => {
     // It is in the Deleted list, for the days a deletion can be undone.
     const deleted = ok(await w.service.listDeletedRecords(ctx()));
     expect(deleted.records.map((r) => r.recordId)).toContain(kettle);
-    // Its number went with it, so bringing the files in again is the way back (S-717).
+    // Its number went with it, and a restore would bring it back (S-717);
+    // here the files come in again instead.
     const back = await w.service.restoreDeletedRecord(ctx(), kettle, { check: true });
-    expect(back).toMatchObject({ ok: false });
+    expect(back).toMatchObject({ ok: true, value: { checked: true } });
     const next = await send("/api/pastperfect-imports/plan", files);
     expect(next.json.importId).not.toBe(id);
     const again = await runStage(next.json.importId, "records", files);
