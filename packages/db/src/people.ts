@@ -1003,7 +1003,14 @@ export type AuditEntry =
         | "protocol_changed"
         | "protocol_removed"
         | "record_set"
-        | "record_cleared";
+        | "record_cleared"
+        // Visitors' sign-in and a group's members (T-172c, 0660's log).
+        | "sign_in_on"
+        | "sign_in_off"
+        | "member_added"
+        | "member_removed"
+        | "steward_made"
+        | "steward_ended";
       readonly name: string;
       readonly siteId: string | null;
       /** The record put under it or taken off, with its title now (null once deleted). */
@@ -1224,6 +1231,12 @@ const CULTURAL_PROTOCOL_ACTIONS = [
   "protocol_removed",
   "record_set",
   "record_cleared",
+  "sign_in_on",
+  "sign_in_off",
+  "member_added",
+  "member_removed",
+  "steward_made",
+  "steward_ended",
 ] as const;
 
 interface AuditRow {
@@ -2251,6 +2264,24 @@ export async function readAuditTrail(
                        AND (${filter.recordId ?? null}::uuid IS NULL
                             OR e.record_id = ${filter.recordId ?? null}::uuid)
              END)
+        AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- The public's sign-in turned on or off, and visitor groups' members
+      -- (T-172c, 0660): as a group's own lines. A steward's change, or a
+      -- member's leaving, is a visitor's: no person on the staff, and no
+      -- address (a member is named only on the group's own screen).
+      SELECT 'cultural_protocol', e.occurred_at, 'vg' || e.id::text,
+             coalesce('user:' || e.actor_id::text, 'visitor'),
+             NULL, NULL, NULL, e.group_name, NULL, NULL, NULL, NULL,
+             e.id::text, e.action, NULL, NULL, e.site_id::text, NULL, NULL, NULL, NULL,
+             NULL, NULL, NULL
+      FROM public.visitor_group_events e
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND e.organization_id = ${organizationId}::uuid
         AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)

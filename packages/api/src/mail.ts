@@ -84,8 +84,10 @@ import {
   renderUpdateRolledBack,
   renderSystemManagerNotice,
   renderItemMessages,
+  renderVisitorCode,
   renderSetupTest,
   type ItemMessagesMailInput,
+  type VisitorCodeMailInput,
   type SetupTestMailInput,
   type SystemManagerNoticeMailInput,
   renderUpdateJobStopped,
@@ -397,6 +399,8 @@ export interface Mailer {
   readonly deliverSetupTest: (message: SetupTestMailInput) => Promise<void>;
   /** To a site's managers when messages from the public arrive (T-196c3): no message text. */
   readonly deliverItemMessages: (message: ItemMessagesMailInput) => Promise<void>;
+  /** A visitor's code for signing in to a public site (T-172c, D-658): queued, never awaited. */
+  readonly deliverVisitorCode: (message: VisitorCodeMailInput) => Promise<void>;
   /** A donor's one-time deed form link (T-067d2). */
   /** A membership renewal reminder (T-142g2): a notice, no token. */
   readonly deliverMembershipReminder: (message: MembershipReminderMailInput) => Promise<void>;
@@ -493,6 +497,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("setup_test", undefined, () => renderSetupTest(message, origin)),
     deliverItemMessages: (message) =>
       hand("item_messages", undefined, () => renderItemMessages(message, origin)),
+    deliverVisitorCode: (message) =>
+      hand("visitor_code", undefined, () => renderVisitorCode(message)),
     realSender: isRealSender(options.transport.sender),
     outbox,
     close: () => outbox.close(),

@@ -553,6 +553,8 @@ export function detailsPanel(input: {
   readonly language?: string | undefined;
   /** Its public links' relationship labels (T-155b3b). */
   readonly relations?: ItemRelations;
+  /** Shown to a signed-in visitor's groups only (T-172c): the formats other systems read stay public ones. */
+  readonly membersOnly?: true;
 }): SafeHtml {
   const { dc, recordId, language } = input;
   const extra: SafeHtml[] = [];
@@ -583,7 +585,13 @@ export function detailsPanel(input: {
     <h3 id="cite">${pt(language, "public.item.cite")}</h3>
     <p class="citation" id="citation-text">${citation}</p>
     <p data-copy="citation-text"></p>
-    <h3>${pt(language, "public.item.other_systems")}</h3>
+    ${input.membersOnly === true ? "" : otherSystems(input)}`;
+}
+
+/** The record for other systems: its finding aid, manifest and export formats. */
+function otherSystems(input: Parameters<typeof detailsPanel>[0]): SafeHtml {
+  const { recordId, language } = input;
+  return html`<h3>${pt(language, "public.item.other_systems")}</h3>
     ${
       input.ead && input.printLabel !== undefined
         ? html`<p class="print-finding-aid">

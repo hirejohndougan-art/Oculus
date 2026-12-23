@@ -448,6 +448,13 @@ export const PROTOCOL_ROUTES = Object.freeze([
   { method: "DELETE", path: "/api/sites/:id/cultural-protocols/:protocolId" },
   { method: "GET", path: "/api/records/:id/cultural-protocol" },
   { method: "PUT", path: "/api/records/:id/cultural-protocol" },
+  // The public's sign-in and the groups' members (T-172c, D-658).
+  { method: "GET", path: "/api/sites/:id/visitor-sign-in" },
+  { method: "PUT", path: "/api/sites/:id/visitor-sign-in" },
+  { method: "GET", path: "/api/sites/:id/visitor-groups/:groupId/members" },
+  { method: "POST", path: "/api/sites/:id/visitor-groups/:groupId/members" },
+  { method: "PUT", path: "/api/sites/:id/visitor-groups/:groupId/members/:visitorId" },
+  { method: "DELETE", path: "/api/sites/:id/visitor-groups/:groupId/members/:visitorId" },
 ] as const);
 
 /** TK and BC Labels' routes (T-173d), their module loaded on first use. */
@@ -3929,7 +3936,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ),
     // Visitor groups and cultural protocols (T-172d, D-507).
     ...lazyRoutes(PROTOCOL_ROUTES, async () =>
-      (await import("./protocols-api.js")).protocolApiRoutes({ service, log, signedIn }),
+      (await import("./protocols-api.js")).protocolApiRoutes({
+        service,
+        log,
+        signedIn,
+        visitorMail: options.mailAvailable === true,
+      }),
     ),
     // TK and BC Labels on records (T-173d).
     ...lazyRoutes(LABEL_ROUTES, async () =>

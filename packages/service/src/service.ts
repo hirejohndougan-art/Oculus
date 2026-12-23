@@ -220,6 +220,7 @@ import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { SignInProviderOperations } from "./sign-in-providers.js";
 import type { CulturalProtocolOperations } from "./cultural-protocols.js";
 import type { CulturalLabelOperations } from "./cultural-labels.js";
+import type { VisitorMemberOperations } from "./visitor-members.js";
 import type { NagpraOperations } from "./nagpra.js";
 import type { NagpraDocumentOperations } from "./nagpra-documents.js";
 import type { TranscriptionOperations } from "./transcriptions.js";
@@ -1062,6 +1063,7 @@ export interface RecordService
     SignInProviderOperations,
     CulturalProtocolOperations,
     CulturalLabelOperations,
+    VisitorMemberOperations,
     NagpraOperations,
     NagpraDocumentOperations,
     TranscriptionOperations,
@@ -7352,6 +7354,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "removeCulturalProtocol",
         "recordProtocol",
         "setRecordProtocol",
+      ],
+    ),
+    // The public's sign-in and visitor groups' members (T-172c, D-658).
+    ...onDemand<VisitorMemberOperations>(
+      async () => (await import("./visitor-members.js")).visitorMemberOperations(run),
+      [
+        "visitorSignIn",
+        "setVisitorSignIn",
+        "listVisitorGroupMembers",
+        "addVisitorGroupMember",
+        "changeVisitorGroupMember",
+        "removeVisitorGroupMember",
       ],
     ),
     // TK and BC Labels and Notices on records (T-173a).

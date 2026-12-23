@@ -21,7 +21,17 @@
  *   was put under it, and `canSet` and `canChange`.
  * - `PUT` there `{ protocolId }` (`null` takes it off): the same reply.
  *
- * STAFF ONLY. Every value in a reply is data: nothing here is rendered as
+ * Visitors (T-172c, D-658; service: visitor-members.ts), the site's managers
+ * only, as its groups:
+ * - `GET /api/sites/:id/visitor-sign-in`: `{ on, email }`: whether the
+ *   public may sign in on the site, and whether this server can email the
+ *   codes it takes. `PUT` there `{ on }`: the same reply.
+ * - `GET /api/sites/:id/visitor-groups/:groupId/members`: `{ members }`.
+ *   `POST` there `{ email }` adds one; `PUT …/members/:visitorId`
+ *   `{ steward }` makes them a steward of the group or ends it; `DELETE`
+ *   that address takes them out. Each answers `{ members }`.
+ *
+ * STAFF ONLY: a visitor's own sign-in opens none of these. Every value in a reply is data: nothing here is rendered as
  * markup.
  */
 import type { RecordService } from "@oculus/service";
@@ -38,6 +48,8 @@ interface Shared {
     unsafe: boolean,
     handler: Handler,
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
+  /** Whether visitors' codes can be emailed from this server (T-172c). */
+  readonly visitorMail?: boolean;
 }
 
 /**
@@ -56,6 +68,7 @@ function notThere(
 
 const SITE = ["unknown_site"] as const;
 const GROUP = ["unknown_site", "unknown_group"] as const;
+const MEMBER = ["unknown_site", "unknown_group", "unknown_member"] as const;
 const PROTOCOL = ["unknown_site", "unknown_protocol"] as const;
 
 function noBody(request: OculusRequest): void {
@@ -64,7 +77,10 @@ function noBody(request: OculusRequest): void {
 
 export function protocolApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
+  const email = shared.visitorMail === true;
   const site = (request: OculusRequest) => request.params.id ?? "";
+  const group = (request: OculusRequest) => request.params.groupId ?? "";
+  const visitor = (request: OculusRequest) => request.params.visitorId ?? "";
   return [
     {
       method: "GET",
@@ -209,6 +225,106 @@ export function protocolApiRoutes(shared: Shared): OculusRoute[] {
         });
         if (!result.ok) return refused(result, reply, log);
         return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/visitor-sign-in",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.visitorSignIn(context, site(request));
+        if (!result.ok) {
+          notThere(result, SITE);
+          return refused(result, reply, log);
+        }
+        return { on: result.value.on, email };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/visitor-sign-in",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["on"], reply);
+        if (extra) return extra;
+        const result = await service.setVisitorSignIn(context, site(request), { on: body.on });
+        if (!result.ok) {
+          notThere(result, SITE);
+          return refused(result, reply, log);
+        }
+        return { on: result.value.on, email };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/visitor-groups/:groupId/members",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listVisitorGroupMembers(
+          context,
+          site(request),
+          group(request),
+        );
+        if (!result.ok) {
+          notThere(result, GROUP);
+          return refused(result, reply, log);
+        }
+        return { members: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/visitor-groups/:groupId/members",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["email"], reply);
+        if (extra) return extra;
+        const result = await service.addVisitorGroupMember(context, site(request), group(request), {
+          email: body.email,
+        });
+        if (!result.ok) {
+          notThere(result, GROUP);
+          return refused(result, reply, log);
+        }
+        reply.status(201);
+        return { members: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/visitor-groups/:groupId/members/:visitorId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["steward"], reply);
+        if (extra) return extra;
+        const result = await service.changeVisitorGroupMember(
+          context,
+          site(request),
+          group(request),
+          visitor(request),
+          { steward: body.steward },
+        );
+        if (!result.ok) {
+          notThere(result, MEMBER);
+          return refused(result, reply, log);
+        }
+        return { members: result.value };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/visitor-groups/:groupId/members/:visitorId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        noBody(request);
+        const result = await service.removeVisitorGroupMember(
+          context,
+          site(request),
+          group(request),
+          visitor(request),
+        );
+        if (!result.ok) {
+          notThere(result, MEMBER);
+          return refused(result, reply, log);
+        }
+        return { members: result.value };
       }),
     },
   ];

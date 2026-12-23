@@ -570,6 +570,29 @@ export {
   type StoredRecordProtocol,
   type StoredVisitorGroup,
 } from "./cultural-protocols.js";
+// Visitor accounts and group membership (T-172c, D-658; migration 0660).
+export {
+  MAX_GROUP_MEMBERS,
+  VISITOR_CODE_SECONDS,
+  VISITOR_SESSION_SECONDS,
+  addGroupMember,
+  asGroupSteward,
+  decoyVisitorToken,
+  deleteEndedVisitorSignIns,
+  deleteOwnVisitorAccount,
+  endVisitorSession,
+  finishVisitorCode,
+  listGroupMembers,
+  readSignedInVisitor,
+  readVisitorSignIn,
+  removeGroupMember,
+  startVisitorCode,
+  visitorRecordCandidates,
+  writeGroupSteward,
+  writeVisitorSignIn,
+  type SignedInVisitor,
+  type VisitorGroupMember,
+} from "./visitor-accounts.js";
 // TK and BC Labels and Notices on records (T-173a; migration 0572).
 export {
   CULTURAL_LABEL_TABLE_PRIVILEGES,

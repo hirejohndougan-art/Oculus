@@ -14,8 +14,10 @@
  * day stays the day D-008 stored. Sessions use UTC, ISO dates and ISO 8601
  * intervals so that text is the same on every server.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import pg from "pg";
-import { isSql, type Sql } from "./sql.js";
+import { isSql, sql, type Sql } from "./sql.js";
 import { resolveConnection } from "./backup-connection.js";
 import { passwordFromEnvironment, type PasswordLookup } from "./password-file.js";
 
@@ -448,6 +450,82 @@ export function openDatabase(connectionString: string, options: DatabaseOptions 
     async close(): Promise<void> {
       await pool.end();
     },
+  };
+}
+
+/** The session's hash of the visitor whose request is being read for (T-172c), if any. */
+const readingVisitor = new AsyncLocalStorage<string | undefined>();
+const VISITOR_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/** A visitor's session token as the database keeps it, and as the reads name it (T-172c, 0660). */
+export function hashVisitorSession(token: string): string {
+  return createHash("sha256").update(`visitor-session:${token}`).digest("hex");
+}
+
+/**
+ * Runs `work` with its reads through a `visitorReads` pool made as the
+ * visitor signed in with this token (their cookie's), or, for `undefined`
+ * or anything that isn't a token, as anyone. The token is not checked here:
+ * the database does, at each read. Only what one visitor is then shown may be
+ * read inside it: anything kept for other visitors (a site's look, a cached
+ * file) is read inside `asAnyone`.
+ */
+export function asVisitor<T>(token: string | undefined, work: () => T): T {
+  const hash =
+    token !== undefined && VISITOR_TOKEN.test(token) ? hashVisitorSession(token) : undefined;
+  return readingVisitor.run(hash, work);
+}
+
+/** Runs `work` with its reads made as someone not signed in, whoever is asking. */
+export function asAnyone<T>(work: () => T): T {
+  return readingVisitor.run(undefined, work);
+}
+
+/**
+ * The public reader's pool, whose transactions inside `asVisitor` name the
+ * visitor's session (`oculus.visitor_session`) for that transaction only:
+ * 0660's `visitor_sees_protocol` checks it and lets them past the protocols
+ * their groups allow. Outside `asVisitor` it is the pool as it was.
+ */
+export function visitorReads(db: Database): Database {
+  const transaction = <T>(work: (tx: Queryable) => Promise<T>): Promise<T> => {
+    const hash = readingVisitor.getStore();
+    if (hash === undefined) return db.transaction(work);
+    return db.transaction((tx) => {
+      let named: Promise<unknown> | undefined;
+      // Before the first statement, but after a SET TRANSACTION, which
+      // PostgreSQL takes only while nothing has been read. Forgotten when
+      // the transaction ends, however it ends.
+      const ready = async (query: Sql): Promise<void> => {
+        if (named === undefined && /^\s*SET TRANSACTION\b/.test(query.text)) return;
+        named ??= tx.execute(
+          sql`SELECT pg_catalog.set_config('oculus.visitor_session', ${hash}, true)`,
+        );
+        await named;
+      };
+      return work({
+        async rows<R extends Row = Row>(query: Sql): Promise<R[]> {
+          await ready(query);
+          return tx.rows<R>(query);
+        },
+        async execute(query: Sql): Promise<number> {
+          await ready(query);
+          return tx.execute(query);
+        },
+      });
+    });
+  };
+  return {
+    transaction,
+    rows: <R extends Row = Row>(query: Sql): Promise<R[]> =>
+      readingVisitor.getStore() === undefined
+        ? db.rows<R>(query)
+        : transaction((tx) => tx.rows<R>(query)),
+    execute: (query) =>
+      readingVisitor.getStore() === undefined
+        ? db.execute(query)
+        : transaction((tx) => tx.execute(query)),
+    close: () => db.close(),
   };
 }
 

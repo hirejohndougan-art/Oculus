@@ -1590,6 +1590,7 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
       resets: boolean;
       invitations: boolean;
       enrolments: boolean;
+      visitors: boolean;
     }>(sql`
       SELECT EXISTS (
                SELECT 1 FROM pg_catalog.pg_attribute
@@ -1600,12 +1601,18 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
              pg_catalog.to_regclass('public.password_resets') IS NOT NULL AS resets,
              pg_catalog.to_regclass('public.invitations') IS NOT NULL AS invitations,
              pg_catalog.to_regclass('public.second_step_enrolment_tokens') IS NOT NULL
-               AS enrolments`);
+               AS enrolments,
+             pg_catalog.to_regclass('public.visitor_sessions') IS NOT NULL AS visitors`);
     if (has === undefined) throw new Error("the catalog query returned no row");
     await session.control("BEGIN");
     // Sessions first, so they are counted (moving an account's
     // sessions_valid_after ends its sessions too, by 0010's trigger).
     const sessions = has.sessions ? await session.execute(sql`DELETE FROM public.sessions`) : 0;
+    // Visitors of the public sites too (T-172c), and the codes sent to them.
+    if (has.visitors) {
+      await session.execute(sql`DELETE FROM public.visitor_sessions`);
+      await session.execute(sql`DELETE FROM public.visitor_sign_in_codes`);
+    }
     // Forward only, to the database's clock (0010's trigger checks both):
     // a session copied in later, from before now, still doesn't count.
     const accounts = has.valid_after
