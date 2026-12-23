@@ -216,8 +216,9 @@ describe("spreadsheet import routes (T-116)", () => {
     const saved = await call("POST", `/api/spreadsheet-imports?${withAnswers}`, "cataloger", sent);
     expect(saved.status).toBe(201);
     const [first] = saved.json.rows as { recordId: RecordId }[];
+    if (first === undefined) throw new Error("two rows");
     const at = { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 };
-    expect(ok(await w.service.readRecord(at, first?.recordId as RecordId)).record.fields).toEqual({
+    expect(ok(await w.service.readRecord(at, first.recordId)).record.fields).toEqual({
       maker: { recordId: target, label: "Invented loom" },
     });
     // The same file is known again whatever the answers before it were.

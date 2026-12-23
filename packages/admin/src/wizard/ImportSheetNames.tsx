@@ -26,7 +26,7 @@ import {
   termSource,
   type TermSuggestions,
 } from "./PlainTerm";
-import { choiceOf, choose, closeLabels, rowsText, type NameUse } from "./importSheet";
+import { choiceOf, choose, closeLabels, rowsText, type NameUse } from "./sheetAnswers";
 
 export interface NamesReply {
   readonly names: readonly NameUse[];

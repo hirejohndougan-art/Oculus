@@ -66,7 +66,7 @@ import {
   withTemplate,
   type SheetAnswers,
   type SheetColumn,
-} from "./importSheet";
+} from "./sheetAnswers";
 import { WizardProblem } from "./model";
 
 export const IMPORT_SHEET = "import-spreadsheet";

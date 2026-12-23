@@ -23,7 +23,7 @@ import {
   sheetSteps,
   sourceOf,
   type SheetAnswers,
-} from "./importSheet";
+} from "./sheetAnswers";
 
 afterEach(() => {
   cleanup();
@@ -147,20 +147,23 @@ function server(routes: Record<string, Answer> = {}) {
     ...routes,
   };
   return fakeServer(
-    new Proxy({} as Record<string, () => Reply>, {
-      get(_, key) {
-        const [method, address = ""] = String(key).split(" ");
-        const path = address.split("?")[0] ?? "";
-        if (path.startsWith("/api/wizard-drafts/") && method === "PUT") {
-          return () => [200, { draft: { version: ++version } }] as const;
-        }
-        if (path.startsWith("/api/wizard-drafts/") && method === "DELETE") return () => [200, {}];
-        const found = all[`${method ?? ""} ${path}`];
-        return found === undefined
-          ? undefined
-          : () => (typeof found === "function" ? found(address) : found);
+    new Proxy(
+      {},
+      {
+        get(_, key) {
+          const [method, address = ""] = String(key).split(" ");
+          const path = address.split("?")[0] ?? "";
+          if (path.startsWith("/api/wizard-drafts/") && method === "PUT") {
+            return () => [200, { draft: { version: ++version } }] as const;
+          }
+          if (path.startsWith("/api/wizard-drafts/") && method === "DELETE") return () => [200, {}];
+          const found = all[`${method ?? ""} ${path}`];
+          return found === undefined
+            ? undefined
+            : () => (typeof found === "function" ? found(address) : found);
+        },
       },
-    }),
+    ),
   );
 }
 
