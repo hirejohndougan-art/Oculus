@@ -69,9 +69,10 @@ async function imageOf(
 ): Promise<PDFImage | undefined> {
   if (picture === undefined) return undefined;
   try {
-    return picture.format === "png"
-      ? await doc.embedPng(picture.bytes)
-      : await doc.embedJpg(picture.bytes);
+    // A copy: pdf-lib reads a JPEG from the start of its whole buffer, and a
+    // small file read by Node is a slice of a shared one.
+    const bytes = Uint8Array.from(picture.bytes);
+    return picture.format === "png" ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
   } catch {
     // Not a picture pdf-lib reads: its words stand alone.
     return undefined;

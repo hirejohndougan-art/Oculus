@@ -385,6 +385,12 @@ export function Frame() {
           label: t("frame.nav.emergency"),
           icon: "thermometer",
         }),
+        // Damage and loss (S-628), by the same rule.
+        ...link(viewer, {
+          to: `${site}/incidents`,
+          label: t("frame.nav.incidents"),
+          icon: "magnifier",
+        }),
       ],
     },
     { id: "administration", label: t("frame.nav.group.administration"), links: adminLinks },

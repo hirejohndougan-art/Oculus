@@ -6364,3 +6364,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **The plan** (`emergency_plans`, migration 0682) is one document a site, each save a version, read and changed by the site's whole-catalog viewers and editors. Risks carry a likelihood, an effect and what is done; contacts are typed here, not taken from agent records, so the plan reads whole on paper.
 - **Salvage priority** (`salvage_priorities`, 1 to 3 and a note) is the present one only, on a record (its home site's editors) or a storage place (anyone who may change storage, D-115). A record is listed under the place it is in now, with its hazards and handling (D-671); what is out of the building comes last.
 - **Without the network:** a PDF made on request, dated, to print and carry. *Rejected:* an offline copy kept by the admin's service worker: it would leave where the valuables are, and staff's phone numbers, in any browser once signed in.
+
+## D-673 — Damage and loss: an incident kept as versions, told people tracked, condition reports tied to it, an Object ID description printed but not kept (S-628; 2026-12-23, chat L1)
+
+- **An incident** (`incidents`, migration 0683) is one site's, each save a version, never deleted; a record it ever named is kept. It is read and changed by the site's whole-catalog viewers and editors, and an object of another site is listed without its title to someone who can't see it.
+- **Told:** each owner, lender, insurer or police force is a row with the day they were told; an incident closes only when all of them were. The lender of an object on a loan in is offered only to someone who may edit every record the loan names (D-196).
+- **Condition reports** are ordinary condition checks (reason `damage`), tied by `incident_reports` with their pictures, so the record's own history and fit-to-move answer have them.
+- **For the police:** a PDF under Object ID's ten headings, first filled from the record's fields and changed before printing; what is typed is not stored, only the object's own pictures can go in it. *Left out:* sending it anywhere; staff do.

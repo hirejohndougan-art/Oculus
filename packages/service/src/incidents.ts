@@ -600,7 +600,7 @@ export function incidentOperations(run: SiteRunner): IncidentOperations {
             incidentId: at.now.id,
             conditionCheckId: made.id,
             recordId: record.recordId,
-            photos: photos as string[],
+            photos: photos,
           },
           at.userId,
         );
