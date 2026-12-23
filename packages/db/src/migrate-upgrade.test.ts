@@ -292,6 +292,10 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
+  // 0762 (S-540) adds archivematica_transfers.own_folder, false (the shared
+  // folder) for every stored transfer. The table is 0581's, after the seed's
+  // schema: a test of its own below.
+  "0762_archivematica_own_folders.sql",
   "0811_visitor_providers.sql",
 ];
 
@@ -2321,6 +2325,32 @@ describe("upgrading a database that holds data", () => {
     expect(await opened(open)).toBe(1);
     await expect(opened(open)).rejects.toMatchObject({ code: "23000" });
     await expect(opened(revoked)).rejects.toMatchObject({ code: "23000" });
+  });
+
+  it("keeps Archivematica transfers through 0762, each in the shared folder it was made in", async () => {
+    const { db, url } = await migratedTo("0702");
+    const [org, bag, transfer] = Array.from({ length: 3 }, () => randomUUID());
+    const by = `user:${randomUUID()}`;
+    const name = "oculus-bag-20261215T103000Z-0a1b2c3d";
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.bag_exports (organization_id, id, scope, contents, name, asked_by)
+      VALUES (${org}::uuid, ${bag}::uuid, 'site', 'full', ${name}, ${by})`);
+    await db.execute(sql`
+      INSERT INTO public.archivematica_transfers
+        (organization_id, id, bag_id, bag_name, contents, asked_by)
+      VALUES (${org}::uuid, ${transfer}::uuid, ${bag}::uuid, ${name}, 'full', ${by})`);
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(t) AS row FROM public.archivematica_transfers t`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(1);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0762_archivematica_own_folders.sql");
+    expect(await rows()).toEqual(before.map(({ row }) => ({ row: { ...row, own_folder: false } })));
   });
 
   it("names every later migration that changes an existing table", () => {

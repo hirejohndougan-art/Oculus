@@ -70,6 +70,9 @@ import {
 import type { Database, Queryable, SecretKeyring } from "@oculus/db";
 import {
   askForTransfer,
+  earlierSends,
+  organizationsWithArchivematica,
+  type EarlierSend,
   claimTransfer,
   clearSendTried,
   commitTransferStep,
@@ -180,8 +183,15 @@ export interface ArchivematicaClient {
 }
 
 export interface ArchivematicaPassOptions {
-  /** The transfer folder Archivematica reads (undefined: none can be copied). */
-  readonly dir: () => string | undefined;
+  /**
+   * The transfer folder Archivematica reads (undefined: none can be copied):
+   * the organization's own when its transfer was asked for there (S-540), else
+   * the shared one, where each organization has a folder inside.
+   */
+  readonly dir: (transfer: {
+    readonly organizationId: OrganizationId;
+    readonly ownFolder: boolean;
+  }) => string | undefined;
   /** The bag folder (D-547's `bags/` in the backup folder). */
   readonly bagDir: () => string | undefined;
   readonly client: ArchivematicaClient;
@@ -207,6 +217,19 @@ export interface ArchivematicaPassResult {
 export interface ArchivematicaSettingsView extends ArchivematicaSettings {
   /** The operator set a usable transfer folder. */
   readonly folderSet: boolean;
+  /**
+   * Another organization with Archivematica on uses the same transfer folder
+   * (S-540): its Archivematica could read this one's bags, so none is sent.
+   */
+  readonly folderShared: boolean;
+}
+
+/** How a bag is sent (S-540). */
+export interface SendBagChoices {
+  /** Send it though it was sent before (Archivematica then keeps a second package). */
+  readonly again?: boolean;
+  /** Whether an organization has a transfer folder of its own (default: none has). */
+  readonly ownFolder?: (organizationId: string) => boolean;
 }
 
 export interface ArchivematicaSettingsInput {
@@ -249,6 +272,7 @@ export interface ArchivematicaOperations {
   archivematicaSettings(
     context: unknown,
     folderSet: boolean,
+    ownFolder?: SendBagChoices["ownFolder"],
   ): Promise<ServiceResult<ArchivematicaSettingsView>>;
   /**
    * Saves them when `version` is the one saved now; the keys sealed.
@@ -260,12 +284,20 @@ export interface ArchivematicaOperations {
     keyring: SecretKeyring,
     hostAllowed: (url: string) => boolean,
   ): Promise<ServiceResult<ArchivematicaSettings>>;
-  /** Asks for a finished bag to be sent. System managers only. */
+  /**
+   * Asks for a finished bag to be sent. Refused as `already_sent` when it was
+   * sent before, unless `again`, and as `folder_shared` while another
+   * organization's Archivematica reads the same folder (S-540). System
+   * managers only.
+   */
   sendBagToArchivematica(
     context: unknown,
     bagId: unknown,
     twoStep: boolean,
+    choices?: SendBagChoices,
   ): Promise<ServiceResult<TransferView>>;
+  /** The bags sent before, or that may have been (S-540). System managers only. */
+  listBagsSentBefore(context: unknown): Promise<ServiceResult<readonly EarlierSend[]>>;
   /** The organization's transfers, newest first. System managers only. */
   listArchivematicaTransfers(context: unknown): Promise<ServiceResult<readonly TransferView[]>>;
   /** One pass of the background job (no context: it runs as `ARCHIVEMATICA_ACTOR`). */
@@ -322,9 +354,15 @@ export function transferFileName(
 /** The path Archivematica finds the transfer file at, inside its transfer source location. */
 export function transferRelativePath(
   locationPath: string,
-  t: { readonly organizationId: string; readonly bagName: string; readonly id: string },
+  t: {
+    readonly organizationId: string;
+    readonly bagName: string;
+    readonly id: string;
+    /** In the organization's own folder (S-540): straight in it, nothing of others beside. */
+    readonly ownFolder?: boolean;
+  },
 ): string {
-  return [locationPath, t.organizationId, transferFileName(t, true)]
+  return [locationPath, t.ownFolder === true ? "" : t.organizationId, transferFileName(t, true)]
     .filter((p) => p !== "")
     .join("/");
 }
@@ -457,13 +495,24 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
   const sealContext = (organizationId: string, which: "dashboard" | "storage"): string =>
     `archivematica:${organizationId}:${which}`;
 
-  /** The organization's folder in the transfer folder, made when missing; never a link. */
-  async function orgFolder(dir: string, organizationId: string): Promise<string> {
-    const path = join(dir, organizationId);
-    try {
-      await mkdir(path, { mode: 0o750 });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw writeFailure(error);
+  interface Place {
+    readonly organizationId: OrganizationId;
+    readonly ownFolder: boolean;
+  }
+
+  /**
+   * Where the organization's transfer files go: its own folder as it is
+   * (S-540; the operator made it), or its folder in the shared one, made when
+   * missing; never a link.
+   */
+  async function orgFolder(dir: string, t: Place): Promise<string> {
+    const path = t.ownFolder ? dir : join(dir, t.organizationId);
+    if (!t.ownFolder) {
+      try {
+        await mkdir(path, { mode: 0o750 });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw writeFailure(error);
+      }
     }
     const stat = await lstat(path).catch(() => undefined);
     if (stat === undefined || stat.isSymbolicLink() || !stat.isDirectory()) {
@@ -479,10 +528,10 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
   /** Deletes the transfer's file (finished or not) from the transfer folder. */
   async function removeTransferFile(
     dir: string | undefined,
-    t: { organizationId: OrganizationId; bagName: string; id: string },
+    t: Place & { bagName: string; id: string },
   ): Promise<void> {
     if (dir === undefined) return;
-    const folder = join(dir, t.organizationId);
+    const folder = t.ownFolder ? dir : join(dir, t.organizationId);
     await removeQuietly(join(folder, transferFileName(t, false)));
     await removeQuietly(join(folder, transferFileName(t, true)));
   }
@@ -493,13 +542,28 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
    */
   async function removeAndMark(
     dir: string | undefined,
-    t: { organizationId: OrganizationId; id: string; bagName: string },
+    t: Place & { id: string; bagName: string },
   ): Promise<void> {
     // Without the folder now (a passing problem), nothing is marked: the
     // next pass tries again.
     if (dir === undefined) return;
     await removeTransferFile(dir, t);
     await markTransferFileRemoved(db, t.organizationId, t.id);
+  }
+
+  /**
+   * Whether another organization with Archivematica on would use the same
+   * transfer folder (S-540): neither has one of its own.
+   */
+  async function folderShared(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    ownFolder: (organizationId: string) => boolean,
+  ): Promise<boolean> {
+    if (ownFolder(organizationId)) return false;
+    return (await organizationsWithArchivematica(tx)).some(
+      (other) => other !== organizationId && !ownFolder(other),
+    );
   }
 
   /** What one step of the pass decided. */
@@ -510,12 +574,13 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
     | { readonly kind: "finished" };
 
   return {
-    async archivematicaSettings(context, folderSet) {
+    async archivematicaSettings(context, folderSet, ownFolder = () => false) {
       return managed("archivematicaSettings", context, async (tx, who) => ({
         ok: true,
         value: Object.freeze({
           ...(await readArchivematicaSettings(tx, who.organizationId)),
           folderSet,
+          folderShared: await folderShared(tx, who.organizationId, ownFolder),
         }),
       }));
     },
@@ -676,7 +741,7 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
       });
     },
 
-    async sendBagToArchivematica(context, bagId, twoStep) {
+    async sendBagToArchivematica(context, bagId, twoStep, choices = {}) {
       return managed("sendBagToArchivematica", context, async (tx, who) => {
         const settings = await readArchivematicaSettings(tx, who.organizationId);
         if (!settings.enabled) {
@@ -702,6 +767,25 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
             );
           }
         }
+        const ownFolder = choices.ownFolder ?? (() => false);
+        if (await folderShared(tx, who.organizationId, ownFolder)) {
+          return refusal(
+            "",
+            "folder_shared",
+            "Another organization's Archivematica reads the same transfer folder, so it could read this organization's bags. The server's operator gives each organization its own.",
+          );
+        }
+        // Archivematica would keep a second package of the same bag.
+        if (choices.again !== true) {
+          const [earlier] = await earlierSends(tx, who.organizationId, bag.id);
+          if (earlier !== undefined) {
+            return refusal(
+              "again",
+              "already_sent",
+              "This bag was sent before: Archivematica would keep a second package of it. Confirm to send it again.",
+            );
+          }
+        }
         const id = randomUUID();
         const asked = await askForTransfer(tx, {
           organizationId: who.organizationId,
@@ -710,6 +794,7 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
           bagName: bag.name,
           contents: bag.contents,
           askedBy: who.actor,
+          ownFolder: ownFolder(who.organizationId),
         });
         if (asked === "busy") {
           return refusal(
@@ -720,6 +805,13 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
         }
         return { ok: true, value: view(asked) };
       });
+    },
+
+    async listBagsSentBefore(context) {
+      return managed("listBagsSentBefore", context, async (tx, who) => ({
+        ok: true,
+        value: await earlierSends(tx, who.organizationId),
+      }));
     },
 
     async listArchivematicaTransfers(context) {
@@ -753,7 +845,7 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
         if (bag?.state !== "done" || bag.bytes === null || bagDir === undefined) {
           return { kind: "fail", code: "bag_gone" };
         }
-        const folder = await orgFolder(dir, t.organizationId);
+        const folder = await orgFolder(dir, t);
         const tar = await open(
           join(bagDir, `${bag.name}.tar`),
           fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW,
@@ -1158,7 +1250,7 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
         if (!(await renewTransferLease(db, t))) throw new Lost();
         if (!(await finishLinked(db, t, links, dip, DIP_DAYS))) throw new Lost();
         linked++;
-        await removeAndMark(options.dir(), t);
+        await removeAndMark(options.dir(t), t);
         return { kind: "finished" };
       }
 
@@ -1236,7 +1328,7 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
               );
               for (;;) {
                 if (t.state === "copying") {
-                  const dir = options.dir();
+                  const dir = options.dir(t);
                   next =
                     dir === undefined
                       ? { kind: "fail", code: "folder_unusable" }
@@ -1304,7 +1396,7 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
             failed++;
             // Before any send its file goes at once; after one, it is kept
             // 14 days (Archivematica may still be copying it).
-            if (!triedToSend) await removeAndMark(options.dir(), t);
+            if (!triedToSend) await removeAndMark(options.dir(t), t);
           }
         } else if (next.kind === "later") {
           await releaseTransfer(db, t, next.seconds, next.progressed);
@@ -1315,7 +1407,7 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
       // Transfer files no transfer needs any longer.
       if (left() >= MIN_LEFT_MS && !aborted()) {
         for (const gone of await transferFilesToRemove(db)) {
-          await removeAndMark(options.dir(), gone);
+          await removeAndMark(options.dir(gone), gone);
         }
       }
       return { looked, sent, linked, failed };

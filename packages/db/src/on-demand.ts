@@ -964,6 +964,8 @@ export {
   TRANSFER_LEASE_SECONDS,
   archivematicaLinksOf,
   askForTransfer,
+  earlierSends,
+  organizationsWithArchivematica,
   claimTransfer,
   clearSendTried,
   commitTransferStep,
@@ -993,6 +995,7 @@ export {
 } from "./archivematica.js";
 export type {
   ArchivematicaConnection,
+  EarlierSend,
   ArchivematicaEventKind,
   ArchivematicaLink,
   ArchivematicaSettings,
