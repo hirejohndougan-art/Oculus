@@ -216,6 +216,17 @@ export async function readSignedInPerson(
 }
 
 /**
+ * The admin language of the person whose account has this address (S-467),
+ * for the emails sent to them; null when they follow their browser, are
+ * disabled, or there is no such account.
+ */
+export async function languageOfAddress(db: Queryable, email: string): Promise<string | null> {
+  const rows = await db.rows<{ language: string | null }>(sql`
+    SELECT language FROM public.users WHERE email = ${email} AND disabled_at IS NULL`);
+  return rows[0]?.language ?? null;
+}
+
+/**
  * Keeps a person's own language in the admin (T-139a4, D-406): a tag the
  * caller has checked is one Oculus has a catalog for, or null to follow the
  * browser. False when the account is missing or disabled.

@@ -6,13 +6,15 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EN_BUILDER } from "@oculus/core/builder-words";
-import { EN_BASE, loadCatalog, loadEnglishAdmin } from "@oculus/core/i18n";
+import { loadEnglishAdmin, loadWholeCatalog } from "@oculus/core/all-words";
+import { EN_BASE } from "@oculus/core/i18n";
 import { EN_READING } from "@oculus/core/reading-words";
 import ts from "typescript";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   FIRST,
   keysAskedFor,
+  languageGroups,
   partName,
   planWords,
   readFile,
@@ -61,8 +63,8 @@ describe("the parts of the words (S-553)", () => {
   it("finds every key the admin should show", () => {
     const listed = (key: string) =>
       NOT_SHOWN.some((n) => (n.endsWith("*") ? key.startsWith(n.slice(0, -1)) : key === n));
-    // The public sites' words are in the same catalog and never the admin's.
-    expect(plan.unused.filter((k) => !k.startsWith("public.") && !listed(k))).toEqual([]);
+    // The public sites' words and the emails' are in the same catalog and never the admin's.
+    expect(plan.unused.filter((k) => !/^(?:public|mail)\./.test(k) && !listed(k))).toEqual([]);
   });
 
   it("has words for every key a screen asks for", () => {
@@ -119,6 +121,15 @@ describe("the parts of the words (S-553)", () => {
     expect(plan.parts.get(FIRST)?.length).toBeLessThan(600);
   });
 
+  it("keeps another language's words in a few files, each part in one (S-467)", async () => {
+    const spanish = (await loadWholeCatalog("es")) ?? {};
+    const groups = languageGroups(plan, spanish);
+    expect([...groups.keys()].sort()).toEqual([...plan.parts.keys()].sort());
+    expect(groups.get(FIRST)).toBe(FIRST);
+    expect([...groups].filter(([, group]) => group === FIRST)).toHaveLength(1);
+    expect(new Set(groups.values()).size).toBeLessThan(15);
+  });
+
   it("reads keys written whole, in tables and in templates, not in types' files", () => {
     const some: Words = { "a.one": "1", "a.two": "2", "b.x.y": "3", "b.x.z": "4", "c.d": "5" };
     const { keys } = readFile(
@@ -171,7 +182,7 @@ describe("t() in the built admin, where words come by screen (S-553)", () => {
   });
 
   it("fetches another language's words part by part, only once it is chosen", async () => {
-    const spanish = (await loadCatalog("es")) ?? {};
+    const spanish = (await loadWholeCatalog("es")) ?? {};
     const { addScreenWords, applyAdminLanguage, loadAdminCatalog, screenWordsReady, t } =
       await built();
     const first = vi.fn(() => Promise.resolve({ "common.save": spanish["common.save"] ?? "" }));

@@ -40,7 +40,7 @@ import { EN_READING } from "@oculus/core/reading-words";
 import { EMPTY_BUILT, builtFromBlocks } from "../builder/pages";
 import type { RichBlock, RichRun } from "../builder/richtext";
 import { api, problemText } from "../api";
-import { addEnglishWords, t } from "../i18n";
+import { LATE_WORDS, addScreenWords, t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import type { ListedRecord } from "../records/model";
@@ -88,7 +88,7 @@ import {
   type SitePagesView,
 } from "./types";
 
-addEnglishWords(EN_READING);
+addScreenWords(EN_READING, LATE_WORDS);
 
 export type BlockType = SitePageBlock["type"];
 

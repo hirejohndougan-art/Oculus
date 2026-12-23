@@ -83,6 +83,12 @@ export default defineConfig({
       "@oculus/core/premis": fileURLToPath(
         new URL("./packages/core/src/premis.ts", import.meta.url),
       ),
+      "@oculus/core/all-words": fileURLToPath(
+        new URL("./packages/core/src/all-words.ts", import.meta.url),
+      ),
+      "@oculus/core/late-words-es": fileURLToPath(
+        new URL("./packages/core/src/catalogs/es-late.ts", import.meta.url),
+      ),
       "@oculus/core/i18n": fileURLToPath(new URL("./packages/core/src/i18n.ts", import.meta.url)),
       // Collection assessments (T-134, D-405): loaded only with their routes.
       "@oculus/core/assessments": fileURLToPath(

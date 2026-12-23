@@ -104,6 +104,7 @@ import {
   type MailKind,
   type RenderedMail,
 } from "./mail-messages.js";
+import { loadPublicWords } from "./public-words.js";
 import {
   createOutbox,
   isRealSender,
@@ -437,10 +438,22 @@ export interface Mailer {
    * invitation and reset links instead of showing them.
    */
   readonly realSender: boolean;
+  /**
+   * How to learn the admin language of the person at an address (S-467), so
+   * their emails are in it. Set once by the server, which has the database;
+   * until then, and for anyone unknown or slow to look up, English.
+   */
+  readonly writeIn: (languageOf: LanguageOfAddress) => void;
   readonly outbox: MailOutbox;
   /** Stops the outbox (drops what is waiting, aborts sends in progress). */
   close(): Promise<void>;
 }
+
+/** The language of the person at an address, or null for English. */
+export type LanguageOfAddress = (email: string) => Promise<string | null>;
+
+/** The longest an email waits to learn its reader's language; then it goes in English. */
+export const MAIL_LANGUAGE_WAIT_MS = 2_000;
 
 export interface MailerOptions {
   readonly transport: MailTransport;
@@ -457,12 +470,43 @@ export function createMailer(options: MailerOptions): Mailer {
   const { log } = options;
   const outbox = createOutbox({ ...options.outbox, transport: options.transport, log });
 
-  /** Builds and queues; rejects (never throws) if it can't. Nothing waits for the mail server. */
-  const hand = (kind: MailKind, signal: AbortSignal | undefined, render: () => RenderedMail) => {
+  let languageOf: LanguageOfAddress | undefined;
+  /** The reader's language: English when there is nothing to say otherwise, soon enough. */
+  const languageFor = async (email: string | undefined): Promise<string | undefined> => {
+    if (email === undefined || languageOf === undefined) return undefined;
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(resolve, MAIL_LANGUAGE_WAIT_MS, null);
+    });
     try {
+      return (await Promise.race([languageOf(email), late])) ?? undefined;
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  /**
+   * Builds and queues; rejects (never throws) if it can't. Nothing waits for
+   * the mail server. `reader` is the address of a person with an account,
+   * whose language the email is written in.
+   */
+  const hand = async (
+    kind: MailKind,
+    signal: AbortSignal | undefined,
+    render: (language?: string) => RenderedMail,
+    reader?: string,
+  ): Promise<void> => {
+    const checkAsked = () => {
       if (signal?.aborted === true) throw new MailRefusedError("aborted");
-      outbox.enqueue(render());
-      return Promise.resolve();
+    };
+    try {
+      checkAsked();
+      const language = await languageFor(reader);
+      await loadPublicWords(language);
+      checkAsked();
+      outbox.enqueue(render(language));
     } catch (error) {
       if (error instanceof MailContentError) {
         try {
@@ -472,23 +516,41 @@ export function createMailer(options: MailerOptions): Mailer {
         }
       }
       // A fixed error: the caller drops it unread anyway (D-078).
-      return Promise.reject(
-        error instanceof MailContentError || error instanceof MailRefusedError
-          ? error
-          : new Error("The message was not queued."),
-      );
+      throw error instanceof MailContentError || error instanceof MailRefusedError
+        ? error
+        : new Error("The message was not queued.");
     }
   };
 
   return Object.freeze({
     deliverReset: (message, signal) =>
-      hand("password_reset", signal, () => renderPasswordReset(message, origin)),
+      hand(
+        "password_reset",
+        signal,
+        (language) => renderPasswordReset(message, origin, language),
+        message.email,
+      ),
     deliverEnrolment: (message) =>
-      hand("two_step_setup", undefined, () => renderTwoStepSetup(message, origin)),
+      hand(
+        "two_step_setup",
+        undefined,
+        (language) => renderTwoStepSetup(message, origin, language),
+        message.email,
+      ),
     deliverTwoStepCode: (message) =>
-      hand("two_step_code", undefined, () => renderTwoStepCode(message, origin)),
+      hand(
+        "two_step_code",
+        undefined,
+        (language) => renderTwoStepCode(message, origin, language),
+        message.email,
+      ),
     deliverInvitation: (message, signal) =>
-      hand("invitation", signal, () => renderInvitation(message, origin)),
+      hand(
+        "invitation",
+        signal,
+        (language) => renderInvitation(message, origin, language),
+        message.email,
+      ),
     deliverCommunityInvitation: (message, signal) =>
       hand("community_invitation", signal, () =>
         renderCommunityInvitation(message, options.production),
@@ -496,39 +558,113 @@ export function createMailer(options: MailerOptions): Mailer {
     deliverDeedFormLink: (message, signal) =>
       hand("deed_form_link", signal, () => renderDeedFormLink(message, options.production)),
     deliverPasswordChanged: (message) =>
-      hand("password_changed", undefined, () => renderPasswordChanged(message, origin)),
+      hand(
+        "password_changed",
+        undefined,
+        (language) => renderPasswordChanged(message, origin, language),
+        message.email,
+      ),
     deliverTwoStepChanged: (message) =>
-      hand("two_step_changed", undefined, () => renderTwoStepChanged(message, origin)),
+      hand(
+        "two_step_changed",
+        undefined,
+        (language) => renderTwoStepChanged(message, origin, language),
+        message.email,
+      ),
     deliverAlert: (message) =>
-      hand("two_step_alert", undefined, () => renderSecondStepAlert(message, origin)),
+      hand(
+        "two_step_alert",
+        undefined,
+        (language) => renderSecondStepAlert(message, origin, language),
+        message.email,
+      ),
     deliverLostCodeLink: (message) =>
-      hand("two_step_lost_code", undefined, () => renderLostCodeLink(message, origin)),
+      hand(
+        "two_step_lost_code",
+        undefined,
+        (language) => renderLostCodeLink(message, origin, language),
+        message.email,
+      ),
     deliverLostCodeReset: (message) =>
-      hand("two_step_reset_by_link", undefined, () => renderLostCodeReset(message, origin)),
+      hand(
+        "two_step_reset_by_link",
+        undefined,
+        (language) => renderLostCodeReset(message, origin, language),
+        message.email,
+      ),
     deliverDeedCopy: (message) => hand("deed_copy", undefined, () => renderDeedCopy(message)),
     deliverMembershipReminder: (message) =>
       hand("membership_reminder", undefined, () => renderMembershipReminder(message)),
     deliverCareReminder: (message) =>
-      hand("care_reminder", undefined, () => renderCareReminder(message, origin)),
+      hand(
+        "care_reminder",
+        undefined,
+        (language) => renderCareReminder(message, origin, language),
+        message.email,
+      ),
     deliverDateReminder: (message) =>
-      hand("date_reminder", undefined, () => renderDateReminder(message, origin)),
+      hand(
+        "date_reminder",
+        undefined,
+        (language) => renderDateReminder(message, origin, language),
+        message.email,
+      ),
     deliverPolicyReminder: (message) =>
-      hand("policy_reminder", undefined, () => renderPolicyReminder(message, origin)),
+      hand(
+        "policy_reminder",
+        undefined,
+        (language) => renderPolicyReminder(message, origin, language),
+        message.email,
+      ),
     deliverLoanReminder: (message) =>
-      hand("loan_reminder", undefined, () => renderLoanReminder(message, origin)),
+      hand(
+        "loan_reminder",
+        undefined,
+        (language) => renderLoanReminder(message, origin, language),
+        message.email,
+      ),
     deliverUpdateRolledBack: (message) =>
-      hand("update_rolled_back", undefined, () => renderUpdateRolledBack(message, origin)),
+      hand(
+        "update_rolled_back",
+        undefined,
+        (language) => renderUpdateRolledBack(message, origin, language),
+        message.email,
+      ),
     deliverSystemManagerNotice: (message) =>
-      hand("system_manager_notice", undefined, () => renderSystemManagerNotice(message, origin)),
+      hand(
+        "system_manager_notice",
+        undefined,
+        (language) => renderSystemManagerNotice(message, origin, language),
+        message.email,
+      ),
     deliverUpdateJobStopped: (message) =>
-      hand("update_job_stopped", undefined, () => renderUpdateJobStopped(message, origin)),
+      hand(
+        "update_job_stopped",
+        undefined,
+        (language) => renderUpdateJobStopped(message, origin, language),
+        message.email,
+      ),
     deliverSetupTest: (message) =>
-      hand("setup_test", undefined, () => renderSetupTest(message, origin)),
+      hand(
+        "setup_test",
+        undefined,
+        (language) => renderSetupTest(message, origin, language),
+        message.email,
+      ),
     deliverItemMessages: (message) =>
-      hand("item_messages", undefined, () => renderItemMessages(message, origin)),
+      hand(
+        "item_messages",
+        undefined,
+        (language) => renderItemMessages(message, origin, language),
+        message.email,
+      ),
     deliverVisitorCode: (message) =>
-      hand("visitor_code", undefined, () => renderVisitorCode(message)),
+      // In the language of the page they asked on (S-467).
+      hand("visitor_code", undefined, () => renderVisitorCode(message, message.language)),
     realSender: isRealSender(options.transport.sender),
+    writeIn: (ask) => {
+      languageOf = ask;
+    },
     outbox,
     close: () => outbox.close(),
   } satisfies Mailer);

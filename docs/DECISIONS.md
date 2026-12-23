@@ -6610,3 +6610,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** `i18n-literals.json` lists no admin file, `--write` can't add one, and the check reads tables, helpers and messages in `.ts` files too. Names that are the same everywhere (typefaces, codecs) and text saved in records are listed in the check itself.
 - **Words are read when shown**, never while a file loads: the person's language isn't there yet (`words.test.ts` fails for one).
 - **Kept in English on purpose:** the starter wording of a site's legal pages (a site's own text) and the reason saved with a linked name.
+
+## D-791: A person's emails follow their admin language, and the server holds only the words it writes (S-467; 2026-12-23, chat L13; builds on D-085, D-406, D-762)
+- **Emails.** The mailer asks the database for the language of the account at the address, for 2 seconds at most, and writes in English when it can't know. Donors, members and people invited without an account get English; a visitor's sign-in code follows the page they asked on.
+- **Two sets of words.** `@oculus/core/i18n` has the public pages' and the emails'; `@oculus/core/all-words` adds the staff admin's, for the admin's build only. The server's one-file bundle lost 0.8 MB.
+- **Spanish stays a draft.** Nobody is offered it until a fluent speaker has read it, except on a test install with `OCULUS_PUBLIC_DRAFT_LANGUAGES=on`, where a person may choose it for themselves.

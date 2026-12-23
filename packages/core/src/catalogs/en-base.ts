@@ -2303,4 +2303,177 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "insurance.policy.version": "Version {version}, saved {when}: ends {ends}",
   "insurance.policy.versions_hidden":
     "{count, plural, one {# earlier version names} other {# earlier versions name}} records you hold no Finances for.",
+  // Emails to staff and visitors (S-467), written on the server.
+  "mail.reset.subject": "Reset your Oculus password",
+  "mail.reset.self":
+    "Someone asked to reset the password of the Oculus account that uses this email address. If it was you, open this link to choose a new password:",
+  "mail.reset.admin":
+    "An Oculus system administrator sent you this link to choose a new password for your account:",
+  "mail.reset.once":
+    "The link works once and stops working at {when}. Choosing a new password signs you out everywhere; your two-step sign-in stays as it is.",
+  "mail.reset.ignore_self":
+    "If you didn't ask for this, ignore this email: your password stays the same.",
+  "mail.reset.ignore_admin":
+    "If you didn't expect this, ignore this email and tell your administrator.",
+  "mail.setup.subject": "Your Oculus set-up code",
+  "mail.setup.lead":
+    "An Oculus system administrator reset the two-step sign-in of your account. Sign in with your password; when Oculus asks for the set-up code from this email, enter this code:",
+  "mail.setup.once":
+    "The code works once and stops working at {when}. Then you set up two-step sign-in again. Sign in here:",
+  "mail.setup.unexpected":
+    "If you didn't expect this, tell your administrator. Nobody from Oculus will ask you for this code.",
+  "mail.code.for_sign_in": "This is your two-step sign-in code to finish signing in to Oculus:",
+  "mail.code.for_reauth":
+    "This is your two-step sign-in code to confirm it's you before a change in Oculus:",
+  "mail.code.for_recovery_codes":
+    "This is your two-step sign-in code to make new recovery codes in Oculus:",
+  "mail.code.for_admin_reset":
+    "This is your two-step sign-in code to reset someone's two-step sign-in in Oculus:",
+  "mail.code.for_move":
+    "This is your two-step sign-in code to start using an authenticator app for Oculus instead of emailed codes:",
+  "mail.code.for_enrol":
+    "This is your two-step sign-in code to set up two-step sign-in for your Oculus account:",
+  "mail.code.subject": "Your Oculus code",
+  "mail.code.once":
+    "It works once, only on the screen that asked for it, and stops working at {when} (10 minutes).",
+  "mail.code.never":
+    "Nobody from your organization or from Oculus will ever ask you for this code. If you didn't just sign in or ask for it, someone may know your password: change it, and tell your administrator.",
+  "mail.visitor.subject": "Your code for {site}",
+  "mail.visitor.lead": "This is your code for signing in to {site}:",
+  "mail.visitor.once":
+    "Type it on the page that asked for it. It works once, only in the browser where you asked for it, and stops working at {when} (10 minutes).",
+  "mail.visitor.never":
+    "Never give this code to anyone. If you didn't ask for it, ignore this email: nobody can sign in without the code.",
+  "mail.invitation.subject": "You're invited to Oculus",
+  "mail.invitation.lead":
+    "You've been invited to join {organization} in Oculus, its collections system. Open this link to accept and choose your password:",
+  "mail.invitation.once":
+    "The link works once, only for this email address, and stops working at {when}.",
+  "mail.invitation.ignore": "If you weren't expecting this, ignore this email.",
+  "mail.two_step.set_up_subject": "Two-step sign-in was set up for your Oculus account",
+  "mail.two_step.set_up":
+    "At {when}, two-step sign-in was set up for the Oculus account that uses this email address, from a signed-in session. From now on it signs in with its password and a code, and every other session of the account was signed out.",
+  "mail.nothing_more": "If that was you, there is nothing more to do. Sign in here:",
+  "mail.two_step.not_you":
+    "If it wasn't you, tell your administrator at once: they can reset your two-step sign-in.",
+  "mail.two_step.app_subject": "Your Oculus two-step sign-in now uses an authenticator app",
+  "mail.two_step.app":
+    "At {when}, the Oculus account that uses this email address started using an authenticator app for two-step sign-in. Emailed codes and the old recovery codes no longer work for it, and every other session of the account was signed out.",
+  "mail.lost_code.subject": "Start your Oculus two-step sign-in over",
+  "mail.lost_code.lead":
+    "Someone signed in to the Oculus account that uses this email address with its password and said they lost their two-step sign-in code. If it was you, open this link to set up two-step sign-in again (you type your password again if that browser isn't waiting for your code):",
+  "mail.lost_code.once":
+    "The link works once and stops working at {when}. Opening it stops your old authenticator app or emailed codes and your recovery codes from working, and signs you out everywhere else.",
+  "mail.lost_code.not_you":
+    "If it wasn't you, don't open the link: someone knows your password. Choose a new password and tell your administrator.",
+  "mail.lost_reset.subject": "Your Oculus two-step sign-in was reset",
+  "mail.lost_reset.person":
+    "At {when}, the two-step sign-in of the Oculus account that uses this email address was reset by the link emailed to it, after its password was typed. The old authenticator app or emailed codes and the old recovery codes no longer work, and every other session of the account was signed out.",
+  "mail.lost_reset.was_you": "If that was you, finish setting up two-step sign-in. Sign in here:",
+  "mail.lost_reset.not_you":
+    "If it wasn't you, someone knows your password and can read your email: choose a new password, secure your email account, and tell your administrator at once.",
+  "mail.lost_reset.admin_subject": "Oculus: a two-step sign-in was reset by email link",
+  "mail.lost_reset.admin":
+    'At {when}, {person} reset their own two-step sign-in with the "Lost your code?" link emailed to them, after typing their password. Their old codes and recovery codes no longer work and their other sessions were signed out; they are setting up again.',
+  "mail.lost_reset.admin_check":
+    "If that wasn't expected, confirm with them another way. If it wasn't them, end their sessions and reset their password and two-step sign-in. Resetting by email can be turned off in System settings, Sign-in rules.",
+  "mail.rolled_back.subject": "Oculus went back to the previous version after an automatic update",
+  "mail.rolled_back.what":
+    "At {when}, Oculus {version}, installed by an automatic update, didn't start cleanly, so the server went back to {to}, the version it ran before. Nothing in the database was changed by that update.",
+  "mail.rolled_back.next":
+    "Automatic updates won't install {version} again; they wait for the next release. The Updates tab in System settings shows the history, and the server's log says what went wrong.",
+  "mail.job_stopped.stale":
+    "The update job hasn't run since {when}, so this Oculus site has stopped updating itself.",
+  "mail.job_stopped.never":
+    "The update job hasn't run yet, so this Oculus site doesn't update itself.",
+  "mail.job_stopped.unreadable":
+    "The update job's status file can't be read, so this Oculus site can't tell whether it updates itself.",
+  "mail.job_stopped.subject": "Oculus is no longer updating itself",
+  "mail.job_stopped.fix":
+    "Check the host's scheduled jobs (on SiteGround: Site Tools > Devs > Cron Jobs) for `bash ~/oculus-app/deploy/siteground/update.sh --when-due` every 5 minutes, and read ~/oculus-update.log.",
+  "mail.job_stopped.daily":
+    "The Problems screen shows the same check. This email comes once a day while it fails.",
+  "mail.changed.subject": "Your Oculus password was changed",
+  "mail.changed.what":
+    "The password of the Oculus account that uses this email address was changed with a reset link at {when}, and every session of the account was signed out.",
+  "mail.changed.not_you":
+    "If it wasn't you, tell your administrator at once: someone who can read your email may have changed it.",
+  "mail.alert.subject": "Someone may know your Oculus password",
+  "mail.alert.what":
+    "Someone has been entering wrong two-step sign-in codes for your Oculus account ({failures, plural, one {# wrong code} other {# wrong codes}} by {when}). Codes are asked for only after the right password, so whoever it is probably knows your password. Your two-step sign-in has kept them out.",
+  "mail.alert.not_you":
+    'If it wasn\'t you, choose a new password now: open the sign-in page and use "Forgot your password?".',
+  "mail.alert.was_you":
+    "If it was you mistyping codes, you can ignore this email. Your system administrators have been told too. Oculus sends at most one such email a day.",
+  "mail.alert.line":
+    "{address}: {failures, plural, one {# wrong code} other {# wrong codes}} by {when}",
+  "mail.alert.admin_subject": "Oculus: someone is guessing two-step codes",
+  "mail.alert.admin":
+    "Someone has been entering wrong two-step sign-in codes for {count, plural, one {this Oculus account} other {these # Oculus accounts}}. Codes are asked for only after the right password, so those passwords are probably known to someone else. Two-step sign-in has kept them out.",
+  "mail.alert.more": "And {more} more.",
+  "mail.alert.admin_check":
+    "Confirm with each person another way. If it wasn't them, end their sessions and have them choose a new password. They have been told too, and each person's page shows their recent alerts.",
+  "mail.alert.daily": "Oculus sends at most one such email a day about each person.",
+  "mail.manager.made_subject": "Someone was made an Oculus system manager",
+  "mail.manager.made":
+    "At {when}, {by} made {subject} a system manager. A system manager manages every organization, person and setting on the server.",
+  "mail.manager.asked_subject": "A system manager asked to make someone a system manager",
+  "mail.manager.asked":
+    "At {when}, {by} asked to make {subject} a system manager. Nothing changes until another system manager confirms it from {subject}'s page in People, within seven days.",
+  "mail.manager.removal_subject": "A system manager asked to remove a system manager",
+  "mail.manager.removal":
+    "At {when}, {by} asked to {action, select, disable {disable the account of {subject}} other {stop {subject} being a system manager}}. Nothing changes until another system manager confirms it from {subject}'s page in People, within seven days.",
+  "mail.manager.check":
+    "If you didn't expect this, check it with the other system managers, and cancel an open request from the person's page in People.",
+  "mail.test.subject": "Oculus can send email",
+  "mail.test.what":
+    'You asked Oculus to send this test message at {when}, from "Check my setup". It arrived, so Oculus can send sign-in codes, invitations, password resets and notices.',
+  "mail.test.not_you": "If you didn't ask for it, tell the other system managers.",
+  "mail.policy.line": "{insurer}, policy {number}: ends on {endsOn}.",
+  "mail.policy.lead":
+    "{count, plural, one {An insurance policy of {organization} is due for renewal:} other {These insurance policies of {organization} are due for renewal:}}",
+  "mail.policy.last":
+    "Sign in to Oculus to see the policies (Donors, then Insurance). You were sent this because you may read them.",
+  "mail.policy.subject":
+    "{count, plural, one {An insurance policy is due for renewal} other {Insurance policies are due for renewal}}",
+  "mail.loan.lead":
+    "{count, plural, one {A loan of {organization} is due back:} other {These loans of {organization} are due back:}}",
+  "mail.loan.last":
+    "Sign in to Oculus to see the loans (Loans, then Due back soon). You were sent this because you may change them.",
+  "mail.loan.subject": "{count, plural, one {A loan is due back} other {Loans are due back}}",
+  "mail.loan.out":
+    "Loan out {number}: {owed, plural, one {# item} other {# items}} due back here by {endOn}.",
+  "mail.loan.in":
+    "Loan in {number}: {owed, plural, one {# item} other {# items}} due back to the lender by {endOn}.",
+  "mail.care.subject": "Collections care is due",
+  "mail.care.lead": "Collections care of {organization} is due:",
+  "mail.care.last":
+    "Sign in to Oculus to see it and mark it done (Storage, then Care schedule). You were sent this because it names you, or because you may do it.",
+  "mail.rights.subject": "Rights or licenses are ending",
+  "mail.rights.lead":
+    "Rights, permissions or licenses recorded by {organization} end soon, or have ended:",
+  "mail.rights.last":
+    "Sign in to Oculus to renew them or mark them ended (Rights and licenses). You were sent this because you may change them.",
+  "mail.returns.subject": "Things are due back",
+  "mail.returns.lead": "Things left with {organization}, or sent out, are due back:",
+  "mail.returns.last":
+    "Sign in to Oculus to arrange each return, or to agree another day (Donors, then Intakes or Exits). You were sent this because you may change them.",
+  "mail.messages.kind_privacy": "Privacy or takedown request",
+  "mail.messages.kind_harmful": "Harmful or offensive content",
+  "mail.messages.kind_wrong": "Something is wrong",
+  "mail.messages.kind_broken": "Broken image or link",
+  "mail.messages.kind_know_more": "Knows more about it",
+  "mail.messages.untitled": "Untitled item",
+  "mail.messages.lead":
+    "{total, plural, one {A visitor sent a message about an item on {site}.} other {Visitors sent # messages about items on {site}.}}",
+  "mail.messages.urgent":
+    "{urgent, plural, one {One of them is urgent} other {# of them are urgent}} (harmful content, or a privacy or takedown request). From the message you can take the item off the public sites while you look into it.",
+  "mail.messages.about": "About: {items}{more, plural, =0 {} other {; and # more}}.",
+  "mail.messages.where":
+    "What they wrote and who they are are only on the site's Item messages screen:",
+  "mail.messages.off":
+    "This email holds no message and no sender's details. A site manager can turn these emails off on that screen.",
+  "mail.messages.subject":
+    "{urgent, plural, =0 {New messages from the public on {site}} other {Urgent: a report from the public on {site}}}",
+  "mail.when": "{time} UTC on {day} {month} {year}",
 });

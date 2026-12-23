@@ -5,7 +5,7 @@
 // page is told a hidden asset stands for the record. Every record invented.
 import { describe, expect, it } from "vitest";
 import { isArtifactIconId } from "@oculus/core";
-import { EN } from "@oculus/core/i18n";
+import { EN_BASE as EN } from "@oculus/core/i18n";
 import {
   IN_PERSON_HREF,
   IN_PERSON_ICONS,

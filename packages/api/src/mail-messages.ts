@@ -31,7 +31,7 @@
  *   person is invited to, which the inviter chose.
  */
 import { normalizeEmail } from "@oculus/core";
-import { CRON_FIX } from "./update-git-status.js";
+import { monthName, pt } from "./public-words.js";
 
 /** Which message: also the log's `operation` (never the address or token). */
 export type MailKind =
@@ -219,27 +219,35 @@ export function escapeHtml(text: string): string {
     .replaceAll("'", "&#39;");
 }
 
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
+/** Gives an email's words in the reader's language (S-467), and that language. */
+interface MailSay {
+  (key: string, values?: Readonly<Record<string, string | number>>): string;
+  readonly language: string;
+  /** `17:35 UTC on 24 November 2026`, in the language. */
+  readonly when: (at: number) => string;
+}
+
+/**
+ * An email's words. `loadPublicWords` (public-words.ts) must have loaded the
+ * language's catalog; the mailer does it before it builds a message.
+ */
+function mailSay(language = "en"): MailSay {
+  const say = (key: string, values?: Readonly<Record<string, string | number>>) =>
+    pt(language, key, values);
+  return Object.assign(say, { language, when: (at: number) => expiryText(at, language) });
+}
 
 /** `17:35 UTC on 24 November 2026`: the time zone said, since the server's isn't the reader's. */
-export function expiryText(at: number): string {
+export function expiryText(at: number, language?: string): string {
   const d = new Date(at);
   const hh = String(d.getUTCHours()).padStart(2, "0");
   const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${hh}:${mm} UTC on ${String(d.getUTCDate())} ${MONTHS[d.getUTCMonth()] ?? ""} ${String(d.getUTCFullYear())}`;
+  return pt(language, "mail.when", {
+    time: `${hh}:${mm}`,
+    day: String(d.getUTCDate()),
+    month: monthName(d.getUTCMonth() + 1, language),
+    year: String(d.getUTCFullYear()),
+  });
 }
 
 /** A paragraph: plain text, or a link shown as its own address. */
@@ -252,6 +260,7 @@ function build(
   parts: readonly Part[],
   secrets: readonly string[],
   notAfter: number,
+  language = "en",
 ): RenderedMail {
   checkHeaderValue(subject);
   const text = `${parts.map((p) => ("link" in p ? p.link : p.text)).join("\n\n")}\n`;
@@ -263,7 +272,7 @@ function build(
     )
     .join("\n");
   const html =
-    `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n` +
+    `<!DOCTYPE html>\n<html lang="${escapeHtml(language)}">\n<head>\n<meta charset="utf-8">\n` +
     `<title>${escapeHtml(subject)}</title>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
   return Object.freeze({
     kind,
@@ -358,36 +367,37 @@ export interface PasswordResetMailInput {
 }
 
 /** The reset link (D-078): `<origin>/reset#<token>`. */
-export function renderPasswordReset(input: PasswordResetMailInput, origin: string): RenderedMail {
+export function renderPasswordReset(
+  input: PasswordResetMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   const token = checkToken(input.token);
   const at = checkExpiry(input.expiresAt);
   const by: unknown = input.requestedBy;
   if (by !== "self" && by !== "system_admin") throw new MailContentError("bad_value");
   const link = `${origin}/reset#${token}`;
-  const opening =
-    by === "self"
-      ? "Someone asked to reset the password of the Oculus account that uses this email address. If it was you, open this link to choose a new password:"
-      : "An Oculus system administrator sent you this link to choose a new password for your account:";
+  const opening = by === "self" ? say("mail.reset.self") : say("mail.reset.admin");
   return build(
     "password_reset",
     to,
-    "Reset your Oculus password",
+    say("mail.reset.subject"),
     [
       { text: opening },
       { link },
       {
-        text: `The link works once and stops working at ${expiryText(at)}. Choosing a new password signs you out everywhere; your two-step sign-in stays as it is.`,
+        text: say("mail.reset.once", { when: when(at) }),
       },
       {
-        text:
-          by === "self"
-            ? "If you didn't ask for this, ignore this email: your password stays the same."
-            : "If you didn't expect this, ignore this email and tell your administrator.",
+        text: by === "self" ? say("mail.reset.ignore_self") : say("mail.reset.ignore_admin"),
       },
     ],
     [token],
     at,
+    say.language,
   );
 }
 
@@ -403,29 +413,36 @@ export interface TwoStepSetupMailInput {
  * D-081). The set-up screen asks for it, so it is shown as text to copy,
  * never put in a URL; the link is only to the sign-in page.
  */
-export function renderTwoStepSetup(input: TwoStepSetupMailInput, origin: string): RenderedMail {
+export function renderTwoStepSetup(
+  input: TwoStepSetupMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   const token = checkToken(input.token);
   const at = checkExpiry(input.expiresAt);
   return build(
     "two_step_setup",
     to,
-    "Your Oculus set-up code",
+    say("mail.setup.subject"),
     [
       {
-        text: "An Oculus system administrator reset the two-step sign-in of your account. Sign in with your password; when Oculus asks for the set-up code from this email, enter this code:",
+        text: say("mail.setup.lead"),
       },
       { text: token },
       {
-        text: `The code works once and stops working at ${expiryText(at)}. Then you set up two-step sign-in again. Sign in here:`,
+        text: say("mail.setup.once", { when: when(at) }),
       },
       { link: `${origin}/sign-in` },
       {
-        text: "If you didn't expect this, tell your administrator. Nobody from Oculus will ask you for this code.",
+        text: say("mail.setup.unexpected"),
       },
     ],
     [token],
     at,
+    say.language,
   );
 }
 
@@ -440,47 +457,53 @@ export interface TwoStepCodeMailInput {
 
 const EMAIL_CODE = /^[0-9]{6}$/;
 
-/** What each purpose's code is for, in the message. */
-const CODE_PURPOSES: Readonly<Record<TwoStepCodeMailInput["purpose"], string>> = {
-  sign_in: "to finish signing in to Oculus",
-  reauth: "to confirm it's you before a change in Oculus",
-  recovery_codes: "to make new recovery codes in Oculus",
-  admin_reset: "to reset someone's two-step sign-in in Oculus",
-  move: "to start using an authenticator app for Oculus instead of emailed codes",
-  enrol: "to set up two-step sign-in for your Oculus account",
-};
+/** What a code may be for (`mail.code.for_*` says each). */
+const CODE_PURPOSES: ReadonlySet<string> = new Set([
+  "sign_in",
+  "reauth",
+  "recovery_codes",
+  "admin_reset",
+  "move",
+  "enrol",
+] satisfies TwoStepCodeMailInput["purpose"][]);
 
 /**
  * An emailed two-step code (T-104b, D-215): what it is, what it is for, how
  * long it lasts, and that nobody from the organization will ask for it. The
  * code is shown as text to type, never put in a link.
  */
-export function renderTwoStepCode(input: TwoStepCodeMailInput, origin: string): RenderedMail {
+export function renderTwoStepCode(
+  input: TwoStepCodeMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   if (typeof input.code !== "string" || !EMAIL_CODE.test(input.code)) {
     throw new MailContentError("bad_token");
   }
   const code = input.code;
   const at = checkExpiry(input.expiresAt);
-  const purpose = CODE_PURPOSES[input.purpose] as string | undefined;
-  if (purpose === undefined) throw new MailContentError("bad_token");
+  if (!CODE_PURPOSES.has(input.purpose)) throw new MailContentError("bad_token");
   return build(
     "two_step_code",
     to,
-    "Your Oculus code",
+    say("mail.code.subject"),
     [
-      { text: `This is your two-step sign-in code ${purpose}:` },
+      { text: say(`mail.code.for_${input.purpose}`) },
       { text: code },
       {
-        text: `It works once, only on the screen that asked for it, and stops working at ${expiryText(at)} (10 minutes).`,
+        text: say("mail.code.once", { when: when(at) }),
       },
       {
-        text: "Nobody from your organization or from Oculus will ever ask you for this code. If you didn't just sign in or ask for it, someone may know your password: change it, and tell your administrator.",
+        text: say("mail.code.never"),
       },
       { link: `${origin}/sign-in` },
     ],
     [code],
     at,
+    say.language,
   );
 }
 
@@ -493,6 +516,8 @@ export interface VisitorCodeMailInput {
   readonly expiresAt: string;
   /** The public site they are signing in to. */
   readonly siteName: string;
+  /** The language of the page they asked on (S-467); English when left out. */
+  readonly language?: string;
 }
 
 const VISITOR_CODE = /^[0-9]{8}$/;
@@ -502,7 +527,9 @@ const VISITOR_CODE = /^[0-9]{8}$/;
  * message for every address, whoever asked. It holds no link, so no one
  * learns to follow one, and never names the staff's side of Oculus.
  */
-export function renderVisitorCode(input: VisitorCodeMailInput): RenderedMail {
+export function renderVisitorCode(input: VisitorCodeMailInput, language?: string): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   if (typeof input.code !== "string" || !VISITOR_CODE.test(input.code)) {
     throw new MailContentError("bad_token");
@@ -513,19 +540,20 @@ export function renderVisitorCode(input: VisitorCodeMailInput): RenderedMail {
   return build(
     "visitor_code",
     to,
-    `Your code for ${site}`,
+    say("mail.visitor.subject", { site }),
     [
-      { text: `This is your code for signing in to ${site}:` },
+      { text: say("mail.visitor.lead", { site }) },
       { text: shown },
       {
-        text: `Type it on the page that asked for it. It works once, only in the browser where you asked for it, and stops working at ${expiryText(at)} (10 minutes).`,
+        text: say("mail.visitor.once", { when: when(at) }),
       },
       {
-        text: `Never give this code to anyone. If you didn't ask for it, ignore this email: nobody can sign in without the code.`,
+        text: say("mail.visitor.never"),
       },
     ],
     [input.code, shown],
     at,
+    say.language,
   );
 }
 
@@ -538,7 +566,13 @@ export interface InvitationMailInput {
 }
 
 /** An invitation (D-068): `<origin>/invitation#<token>`. */
-export function renderInvitation(input: InvitationMailInput, origin: string): RenderedMail {
+export function renderInvitation(
+  input: InvitationMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   const token = checkToken(input.token);
   const at = checkExpiry(input.expiresAt);
@@ -546,19 +580,20 @@ export function renderInvitation(input: InvitationMailInput, origin: string): Re
   return build(
     "invitation",
     to,
-    "You're invited to Oculus",
+    say("mail.invitation.subject"),
     [
       {
-        text: `You've been invited to join ${organization} in Oculus, its collections system. Open this link to accept and choose your password:`,
+        text: say("mail.invitation.lead", { organization }),
       },
       { link: `${origin}/invitation#${token}` },
       {
-        text: `The link works once, only for this email address, and stops working at ${expiryText(at)}.`,
+        text: say("mail.invitation.once", { when: when(at) }),
       },
-      { text: "If you weren't expecting this, ignore this email." },
+      { text: say("mail.invitation.ignore") },
     ],
     [token],
     at,
+    say.language,
   );
 }
 
@@ -654,7 +689,13 @@ export interface TwoStepChangedMailInput {
  * The notice after someone moved from emailed codes to an authenticator app
  * (T-104d, D-220): no code and no link but the sign-in page.
  */
-export function renderTwoStepChanged(input: TwoStepChangedMailInput, origin: string): RenderedMail {
+export function renderTwoStepChanged(
+  input: TwoStepChangedMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   const at = checkExpiry(input.changedAt);
   if (input.change === "set_up") {
@@ -662,37 +703,39 @@ export function renderTwoStepChanged(input: TwoStepChangedMailInput, origin: str
     return build(
       "two_step_changed",
       to,
-      "Two-step sign-in was set up for your Oculus account",
+      say("mail.two_step.set_up_subject"),
       [
         {
-          text: `At ${expiryText(at)}, two-step sign-in was set up for the Oculus account that uses this email address, from a signed-in session. From now on it signs in with its password and a code, and every other session of the account was signed out.`,
+          text: say("mail.two_step.set_up", { when: when(at) }),
         },
-        { text: "If that was you, there is nothing more to do. Sign in here:" },
+        { text: say("mail.nothing_more") },
         { link: `${origin}/sign-in` },
         {
-          text: "If it wasn't you, tell your administrator at once: they can reset your two-step sign-in.",
+          text: say("mail.two_step.not_you"),
         },
       ],
       [],
       at + NOTICE_LIFE_MS,
+      say.language,
     );
   }
   return build(
     "two_step_changed",
     to,
-    "Your Oculus two-step sign-in now uses an authenticator app",
+    say("mail.two_step.app_subject"),
     [
       {
-        text: `At ${expiryText(at)}, the Oculus account that uses this email address started using an authenticator app for two-step sign-in. Emailed codes and the old recovery codes no longer work for it, and every other session of the account was signed out.`,
+        text: say("mail.two_step.app", { when: when(at) }),
       },
-      { text: "If that was you, there is nothing more to do. Sign in here:" },
+      { text: say("mail.nothing_more") },
       { link: `${origin}/sign-in` },
       {
-        text: "If it wasn't you, tell your administrator at once: they can reset your two-step sign-in.",
+        text: say("mail.two_step.not_you"),
       },
     ],
     [],
     at + NOTICE_LIFE_MS,
+    say.language,
   );
 }
 
@@ -708,28 +751,35 @@ export interface LostCodeLinkMailInput {
  * sign-in over, to the account's own address. The token is in the fragment,
  * as a password reset's (D-081); the subject holds nothing about it.
  */
-export function renderLostCodeLink(input: LostCodeLinkMailInput, origin: string): RenderedMail {
+export function renderLostCodeLink(
+  input: LostCodeLinkMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   const token = checkToken(input.token);
   const at = checkExpiry(input.expiresAt);
   return build(
     "two_step_lost_code",
     to,
-    "Start your Oculus two-step sign-in over",
+    say("mail.lost_code.subject"),
     [
       {
-        text: "Someone signed in to the Oculus account that uses this email address with its password and said they lost their two-step sign-in code. If it was you, open this link to set up two-step sign-in again (you type your password again if that browser isn't waiting for your code):",
+        text: say("mail.lost_code.lead"),
       },
       { link: `${origin}/lost-code#${token}` },
       {
-        text: `The link works once and stops working at ${expiryText(at)}. Opening it stops your old authenticator app or emailed codes and your recovery codes from working, and signs you out everywhere else.`,
+        text: say("mail.lost_code.once", { when: when(at) }),
       },
       {
-        text: "If it wasn't you, don't open the link: someone knows your password. Choose a new password and tell your administrator.",
+        text: say("mail.lost_code.not_you"),
       },
     ],
     [token],
     at,
+    say.language,
   );
 }
 
@@ -748,26 +798,33 @@ export type LostCodeResetMailInput =
  * person, and to each other system manager (naming the account by address
  * only). No token; the only link is the sign-in page.
  */
-export function renderLostCodeReset(input: LostCodeResetMailInput, origin: string): RenderedMail {
+export function renderLostCodeReset(
+  input: LostCodeResetMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   const at = checkExpiry(input.at);
   if (input.to === "person") {
     return build(
       "two_step_reset_by_link",
       to,
-      "Your Oculus two-step sign-in was reset",
+      say("mail.lost_reset.subject"),
       [
         {
-          text: `At ${expiryText(at)}, the two-step sign-in of the Oculus account that uses this email address was reset by the link emailed to it, after its password was typed. The old authenticator app or emailed codes and the old recovery codes no longer work, and every other session of the account was signed out.`,
+          text: say("mail.lost_reset.person", { when: when(at) }),
         },
-        { text: "If that was you, finish setting up two-step sign-in. Sign in here:" },
+        { text: say("mail.lost_reset.was_you") },
         { link: `${origin}/sign-in` },
         {
-          text: "If it wasn't you, someone knows your password and can read your email: choose a new password, secure your email account, and tell your administrator at once.",
+          text: say("mail.lost_reset.not_you"),
         },
       ],
       [],
       at + NOTICE_LIFE_MS,
+      say.language,
     );
   }
   if ((input.to as unknown) !== "system_admin") throw new MailContentError("bad_value");
@@ -775,18 +832,19 @@ export function renderLostCodeReset(input: LostCodeResetMailInput, origin: strin
   return build(
     "two_step_reset_by_link",
     to,
-    "Oculus: a two-step sign-in was reset by email link",
+    say("mail.lost_reset.admin_subject"),
     [
       {
-        text: `At ${expiryText(at)}, ${person} reset their own two-step sign-in with the "Lost your code?" link emailed to them, after typing their password. Their old codes and recovery codes no longer work and their other sessions were signed out; they are setting up again.`,
+        text: say("mail.lost_reset.admin", { when: when(at), person }),
       },
       {
-        text: "If that wasn't expected, confirm with them another way. If it wasn't them, end their sessions and reset their password and two-step sign-in. Resetting by email can be turned off in System settings, Sign-in rules.",
+        text: say("mail.lost_reset.admin_check"),
       },
       { link: `${origin}/sign-in` },
     ],
     [],
     at + NOTICE_LIFE_MS,
+    say.language,
   );
 }
 
@@ -812,7 +870,10 @@ const VERSION_TEXT = /^\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?$/;
 export function renderUpdateRolledBack(
   input: UpdateRolledBackMailInput,
   origin: string,
+  language?: string,
 ): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   const at = checkExpiry(input.at);
   if (!VERSION_TEXT.test(input.version) || !VERSION_TEXT.test(input.to)) {
@@ -821,18 +882,23 @@ export function renderUpdateRolledBack(
   return build(
     "update_rolled_back",
     to,
-    "Oculus went back to the previous version after an automatic update",
+    say("mail.rolled_back.subject"),
     [
       {
-        text: `At ${expiryText(at)}, Oculus ${input.version}, installed by an automatic update, didn't start cleanly, so the server went back to ${input.to}, the version it ran before. Nothing in the database was changed by that update.`,
+        text: say("mail.rolled_back.what", {
+          when: when(at),
+          version: input.version,
+          to: input.to,
+        }),
       },
       {
-        text: `Automatic updates won't install ${input.version} again; they wait for the next release. The Updates tab in System settings shows the history, and the server's log says what went wrong.`,
+        text: say("mail.rolled_back.next", { version: input.version }),
       },
       { link: `${origin}/sign-in` },
     ],
     [],
     at + NOTICE_LIFE_MS,
+    say.language,
   );
 }
 
@@ -853,32 +919,35 @@ export interface UpdateJobStoppedMailInput {
 export function renderUpdateJobStopped(
   input: UpdateJobStoppedMailInput,
   origin: string,
+  language?: string,
 ): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   let what: string;
   if (input.reason === "stale") {
     const last = checkExpiry(input.lastRun);
-    what = `The update job hasn't run since ${expiryText(last)}, so this Oculus site has stopped updating itself.`;
+    what = say("mail.job_stopped.stale", { when: when(last) });
   } else if (input.reason === "never_run") {
-    what = "The update job hasn't run yet, so this Oculus site doesn't update itself.";
+    what = say("mail.job_stopped.never");
   } else {
-    what =
-      "The update job's status file can't be read, so this Oculus site can't tell whether it updates itself.";
+    what = say("mail.job_stopped.unreadable");
   }
   return build(
     "update_job_stopped",
     to,
-    "Oculus is no longer updating itself",
+    say("mail.job_stopped.subject"),
     [
       { text: what },
-      { text: CRON_FIX },
+      { text: say("mail.job_stopped.fix") },
       {
-        text: "The Problems screen shows the same check. This email comes once a day while it fails.",
+        text: say("mail.job_stopped.daily"),
       },
       { link: `${origin}/sign-in` },
     ],
     [],
     Date.now() + NOTICE_LIFE_MS,
+    say.language,
   );
 }
 
@@ -895,25 +964,29 @@ export interface PasswordChangedMailInput {
 export function renderPasswordChanged(
   input: PasswordChangedMailInput,
   origin: string,
+  language?: string,
 ): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   const at = checkExpiry(input.changedAt);
   return build(
     "password_changed",
     to,
-    "Your Oculus password was changed",
+    say("mail.changed.subject"),
     [
       {
-        text: `The password of the Oculus account that uses this email address was changed with a reset link at ${expiryText(at)}, and every session of the account was signed out.`,
+        text: say("mail.changed.what", { when: when(at) }),
       },
-      { text: "If that was you, there is nothing more to do. Sign in here:" },
+      { text: say("mail.nothing_more") },
       { link: `${origin}/sign-in` },
       {
-        text: "If it wasn't you, tell your administrator at once: someone who can read your email may have changed it.",
+        text: say("mail.changed.not_you"),
       },
     ],
     [],
     at + NOTICE_LIFE_MS,
+    say.language,
   );
 }
 
@@ -954,10 +1027,6 @@ function codesTime(codesAt: unknown, at: number): number {
   return codesAt === undefined ? at : Math.min(checkExpiry(codesAt), at);
 }
 
-function codesText(failures: number): string {
-  return failures === 1 ? "1 wrong code" : `${String(failures)} wrong codes`;
-}
-
 /**
  * "Someone is guessing your two-step codes" (D-077): to the person, or one
  * summary to a system admin listing the people by address only (never the
@@ -967,7 +1036,10 @@ function codesText(failures: number): string {
 export function renderSecondStepAlert(
   input: SecondStepAlertMailInput,
   origin: string,
+  language?: string,
 ): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   if (input.to === "person") {
     const failures = checkCount(input.failures);
@@ -976,21 +1048,22 @@ export function renderSecondStepAlert(
     return build(
       "two_step_alert",
       to,
-      "Someone may know your Oculus password",
+      say("mail.alert.subject"),
       [
         {
-          text: `Someone has been entering wrong two-step sign-in codes for your Oculus account (${codesText(failures)} by ${expiryText(codesAt)}). Codes are asked for only after the right password, so whoever it is probably knows your password. Your two-step sign-in has kept them out.`,
+          text: say("mail.alert.what", { failures, when: when(codesAt) }),
         },
         {
-          text: 'If it wasn\'t you, choose a new password now: open the sign-in page and use "Forgot your password?".',
+          text: say("mail.alert.not_you"),
         },
         { link: `${origin}/sign-in` },
         {
-          text: "If it was you mistyping codes, you can ignore this email. Your system administrators have been told too. Oculus sends at most one such email a day.",
+          text: say("mail.alert.was_you"),
         },
       ],
       [],
       at + NOTICE_LIFE_MS,
+      say.language,
     );
   }
   if ((input.to as unknown) !== "system_admin") throw new MailContentError("bad_value");
@@ -1014,27 +1087,28 @@ export function renderSecondStepAlert(
     const at = checkExpiry(p.at);
     newest = Math.max(newest, at);
     const codesAt = codesTime(p.codesAt, at);
-    return { text: `${address}: ${codesText(failures)} by ${expiryText(codesAt)}` };
+    return { text: say("mail.alert.line", { address, failures, when: when(codesAt) }) };
   });
   const count = people.length + more;
   return build(
     "two_step_alert",
     to,
-    "Oculus: someone is guessing two-step codes",
+    say("mail.alert.admin_subject"),
     [
       {
-        text: `Someone has been entering wrong two-step sign-in codes for ${count === 1 ? "this Oculus account" : `these ${String(count)} Oculus accounts`}. Codes are asked for only after the right password, so those passwords are probably known to someone else. Two-step sign-in has kept them out.`,
+        text: say("mail.alert.admin", { count }),
       },
       ...lines,
-      ...(more > 0 ? [{ text: `And ${String(more)} more.` }] : []),
+      ...(more > 0 ? [{ text: say("mail.alert.more", { more }) }] : []),
       {
-        text: "Confirm with each person another way. If it wasn't them, end their sessions and have them choose a new password. They have been told too, and each person's page shows their recent alerts.",
+        text: say("mail.alert.admin_check"),
       },
       { link: `${origin}/sign-in` },
-      { text: "Oculus sends at most one such email a day about each person." },
+      { text: say("mail.alert.daily") },
     ],
     [],
     newest + NOTICE_LIFE_MS,
+    say.language,
   );
 }
 
@@ -1120,7 +1194,12 @@ export interface PolicyReminderMailInput {
  * then the sender's own words as plain paragraphs, then a link to sign in.
  * No cover, objects or loans. Control characters refused.
  */
-export function renderPolicyReminder(input: PolicyReminderMailInput, origin: string): RenderedMail {
+export function renderPolicyReminder(
+  input: PolicyReminderMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
   const to = checkAddress(input.email);
   const organization = checkName(input.organizationName);
   const list: unknown = input.policies;
@@ -1133,14 +1212,11 @@ export function renderPolicyReminder(input: PolicyReminderMailInput, origin: str
     if (typeof p.endsOn !== "string" || !DAY.test(p.endsOn)) {
       throw new MailContentError("bad_value");
     }
-    return { text: `${insurer}, policy ${number}: ends on ${p.endsOn}.` };
+    return { text: say("mail.policy.line", { insurer, number, endsOn: p.endsOn }) };
   });
-  const one = lines.length === 1;
   const parts: Part[] = [
     {
-      text: one
-        ? `An insurance policy of ${organization} is due for renewal:`
-        : `These insurance policies of ${organization} are due for renewal:`,
+      text: say("mail.policy.lead", { count: lines.length, organization }),
     },
     ...lines,
   ];
@@ -1156,16 +1232,17 @@ export function renderPolicyReminder(input: PolicyReminderMailInput, origin: str
     }
   }
   parts.push({
-    text: "Sign in to Oculus to see the policies (Donors, then Insurance). You were sent this because you may read them.",
+    text: say("mail.policy.last"),
   });
   parts.push({ link: `${origin}/sign-in` });
   return build(
     "policy_reminder",
     to,
-    one ? "An insurance policy is due for renewal" : "Insurance policies are due for renewal",
+    say("mail.policy.subject", { count: lines.length }),
     parts,
     [],
     Date.now() + 7 * 24 * 60 * 60 * 1000,
+    say.language,
   );
 }
 
@@ -1197,12 +1274,10 @@ function careLine(value: unknown): string {
   return text.length > 200 ? `${text.slice(0, 199)}…` : text;
 }
 
-/** What a list of dates is about: its subject, first line and closing words. */
+/** What a list of dates is about: its subject, first line and closing words are `mail.<about>.*`. */
 interface DueWords {
   readonly kind: "care_reminder" | "date_reminder";
-  readonly subject: string;
-  readonly first: (organization: string) => string;
-  readonly last: string;
+  readonly about: "care" | "rights" | "returns";
 }
 
 /**
@@ -1210,7 +1285,13 @@ interface DueWords {
  * the sender's own words as plain paragraphs, then a link to sign in.
  * Control characters refused.
  */
-function renderDue(input: CareReminderMailInput, origin: string, words: DueWords): RenderedMail {
+function renderDue(
+  input: CareReminderMailInput,
+  origin: string,
+  words: DueWords,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
   const to = checkAddress(input.email);
   const organization = checkName(input.organizationName);
   const list: unknown = input.lines;
@@ -1218,7 +1299,7 @@ function renderDue(input: CareReminderMailInput, origin: string, words: DueWords
     throw new MailContentError("bad_value");
   }
   const parts: Part[] = [
-    { text: words.first(organization) },
+    { text: say(`mail.${words.about}.lead`, { organization }) },
     ...input.lines.map((l) => {
       if (typeof l.dueOn !== "string" || !DAY.test(l.dueOn)) {
         throw new MailContentError("bad_value");
@@ -1237,45 +1318,52 @@ function renderDue(input: CareReminderMailInput, origin: string, words: DueWords
       parts.push({ text });
     }
   }
-  parts.push({ text: words.last });
+  parts.push({ text: say(`mail.${words.about}.last`) });
   parts.push({ link: `${origin}/sign-in` });
-  return build(words.kind, to, words.subject, parts, [], Date.now() + 7 * 24 * 60 * 60 * 1000);
+  return build(
+    words.kind,
+    to,
+    say(`mail.${words.about}.subject`),
+    parts,
+    [],
+    Date.now() + 7 * 24 * 60 * 60 * 1000,
+    say.language,
+  );
 }
 
 /** Collections care that is due (S-555), to one member of staff who may do it. */
-export function renderCareReminder(input: CareReminderMailInput, origin: string): RenderedMail {
-  return renderDue(input, origin, {
-    kind: "care_reminder",
-    subject: "Collections care is due",
-    first: (organization) => `Collections care of ${organization} is due:`,
-    last: "Sign in to Oculus to see it and mark it done (Storage, then Care schedule). You were sent this because it names you, or because you may do it.",
-  });
+export function renderCareReminder(
+  input: CareReminderMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  return renderDue(
+    input,
+    origin,
+    {
+      kind: "care_reminder",
+      about: "care",
+    },
+    language,
+  );
 }
 
 /** Other dates staff are reminded of, by what they are about (S-629). */
-export const DATE_REMINDERS = Object.freeze({
-  rights: {
-    subject: "Rights or licenses are ending",
-    first: (organization: string) =>
-      `Rights, permissions or licenses recorded by ${organization} end soon, or have ended:`,
-    last: "Sign in to Oculus to renew them or mark them ended (Rights and licenses). You were sent this because you may change them.",
-  },
-  returns: {
-    subject: "Things are due back",
-    first: (organization: string) => `Things left with ${organization}, or sent out, are due back:`,
-    last: "Sign in to Oculus to arrange each return, or to agree another day (Donors, then Intakes or Exits). You were sent this because you may change them.",
-  },
-});
+export const DATE_REMINDERS = Object.freeze(["rights", "returns"] as const);
 
 /** What `renderDateReminder` needs (S-629, D-710). */
 export interface DateReminderMailInput extends CareReminderMailInput {
-  readonly about: keyof typeof DATE_REMINDERS;
+  readonly about: (typeof DATE_REMINDERS)[number];
 }
 
 /** Dates coming up, or gone by, to one member of staff who may act on them (S-629). */
-export function renderDateReminder(input: DateReminderMailInput, origin: string): RenderedMail {
-  if (!Object.hasOwn(DATE_REMINDERS, input.about)) throw new MailContentError("bad_value");
-  return renderDue(input, origin, { kind: "date_reminder", ...DATE_REMINDERS[input.about] });
+export function renderDateReminder(
+  input: DateReminderMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  if (!DATE_REMINDERS.includes(input.about)) throw new MailContentError("bad_value");
+  return renderDue(input, origin, { kind: "date_reminder", about: input.about }, language);
 }
 
 /** The most loans one staff reminder lists (S-472). */
@@ -1306,7 +1394,12 @@ export interface LoanReminderMailInput {
  * lent or borrowed, a value or an item's name (D-196). Control characters
  * refused.
  */
-export function renderLoanReminder(input: LoanReminderMailInput, origin: string): RenderedMail {
+export function renderLoanReminder(
+  input: LoanReminderMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
   const to = checkAddress(input.email);
   const organization = checkName(input.organizationName);
   const list: unknown = input.loans;
@@ -1317,20 +1410,17 @@ export function renderLoanReminder(input: LoanReminderMailInput, origin: string)
     const number = checkName(l.number);
     if (typeof l.endOn !== "string" || !DAY.test(l.endOn)) throw new MailContentError("bad_value");
     if (!Number.isSafeInteger(l.owed) || l.owed < 1) throw new MailContentError("bad_value");
-    const items = `${String(l.owed)} ${l.owed === 1 ? "item" : "items"}`;
     return {
-      text:
-        l.direction === "out"
-          ? `Loan out ${number}: ${items} due back here by ${l.endOn}.`
-          : `Loan in ${number}: ${items} due back to the lender by ${l.endOn}.`,
+      text: say(l.direction === "out" ? "mail.loan.out" : "mail.loan.in", {
+        number,
+        owed: l.owed,
+        endOn: l.endOn,
+      }),
     };
   });
-  const one = lines.length === 1;
   const parts: Part[] = [
     {
-      text: one
-        ? `A loan of ${organization} is due back:`
-        : `These loans of ${organization} are due back:`,
+      text: say("mail.loan.lead", { count: lines.length, organization }),
     },
     ...lines,
   ];
@@ -1346,16 +1436,17 @@ export function renderLoanReminder(input: LoanReminderMailInput, origin: string)
     }
   }
   parts.push({
-    text: "Sign in to Oculus to see the loans (Loans, then Due back soon). You were sent this because you may change them.",
+    text: say("mail.loan.last"),
   });
   parts.push({ link: `${origin}/sign-in` });
   return build(
     "loan_reminder",
     to,
-    one ? "A loan is due back" : "Loans are due back",
+    say("mail.loan.subject", { count: lines.length }),
     parts,
     [],
     Date.now() + 7 * 24 * 60 * 60 * 1000,
+    say.language,
   );
 }
 
@@ -1382,7 +1473,10 @@ export interface SystemManagerNoticeMailInput {
 export function renderSystemManagerNotice(
   input: SystemManagerNoticeMailInput,
   origin: string,
+  language?: string,
 ): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   const at = checkExpiry(input.at);
   const subject = checkName(input.subjectName);
@@ -1390,14 +1484,19 @@ export function renderSystemManagerNotice(
   let title: string;
   let what: string;
   if (input.what === "made") {
-    title = "Someone was made an Oculus system manager";
-    what = `At ${expiryText(at)}, ${by} made ${subject} a system manager. A system manager manages every organization, person and setting on the server.`;
+    title = say("mail.manager.made_subject");
+    what = say("mail.manager.made", { when: when(at), by, subject });
   } else if (input.what === "grant_asked") {
-    title = "A system manager asked to make someone a system manager";
-    what = `At ${expiryText(at)}, ${by} asked to make ${subject} a system manager. Nothing changes until another system manager confirms it from ${subject}'s page in People, within seven days.`;
+    title = say("mail.manager.asked_subject");
+    what = say("mail.manager.asked", { when: when(at), by, subject });
   } else {
-    title = "A system manager asked to remove a system manager";
-    what = `At ${expiryText(at)}, ${by} asked to ${input.action === "disable" ? "disable the account of" : "stop"} ${subject}${input.action === "disable" ? "" : " being a system manager"}. Nothing changes until another system manager confirms it from ${subject}'s page in People, within seven days.`;
+    title = say("mail.manager.removal_subject");
+    what = say("mail.manager.removal", {
+      when: when(at),
+      by,
+      subject,
+      action: input.action ?? "demote",
+    });
   }
   return build(
     "system_manager_notice",
@@ -1406,12 +1505,13 @@ export function renderSystemManagerNotice(
     [
       { text: what },
       {
-        text: "If you didn't expect this, check it with the other system managers, and cancel an open request from the person's page in People.",
+        text: say("mail.manager.check"),
       },
       { link: `${origin}/sign-in` },
     ],
     [],
     at + NOTICE_LIFE_MS,
+    say.language,
   );
 }
 
@@ -1427,22 +1527,29 @@ export interface SetupTestMailInput {
  * "Check my setup"'s test message (T-189, D-407): sent only to the system
  * manager who asked, fixed words only, so it carries nothing anyone typed.
  */
-export function renderSetupTest(input: SetupTestMailInput, origin: string): RenderedMail {
+export function renderSetupTest(
+  input: SetupTestMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const { when } = say;
   const to = checkAddress(input.email);
   const at = checkExpiry(input.at);
   return build(
     "setup_test",
     to,
-    "Oculus can send email",
+    say("mail.test.subject"),
     [
       {
-        text: `You asked Oculus to send this test message at ${expiryText(at)}, from "Check my setup". It arrived, so Oculus can send sign-in codes, invitations, password resets and notices.`,
+        text: say("mail.test.what", { when: when(at) }),
       },
-      { text: "If you didn't ask for it, tell the other system managers." },
+      { text: say("mail.test.not_you") },
       { link: `${origin}/sign-in` },
     ],
     [],
     at + NOTICE_LIFE_MS,
+    say.language,
   );
 }
 
@@ -1464,12 +1571,12 @@ export interface ItemMessagesMailInput {
 
 export type ItemMessageMailKind = "know_more" | "wrong" | "broken" | "harmful" | "privacy";
 
-const ITEM_MESSAGE_KIND_WORDS: readonly (readonly [ItemMessageMailKind, string])[] = [
-  ["privacy", "Privacy or takedown request"],
-  ["harmful", "Harmful or offensive content"],
-  ["wrong", "Something is wrong"],
-  ["broken", "Broken image or link"],
-  ["know_more", "Knows more about it"],
+const ITEM_MESSAGE_KINDS: readonly ItemMessageMailKind[] = [
+  "privacy",
+  "harmful",
+  "wrong",
+  "broken",
+  "know_more",
 ];
 
 const SITE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -1477,13 +1584,13 @@ const MAX_TITLE_IN_MAIL = 120;
 const MAX_ITEMS_IN_MAIL = 10;
 
 /** An item's title as the email names it: one line, no controls, shortened. */
-function titleInMail(value: unknown): string {
+function titleInMail(value: unknown, say: MailSay): string {
   if (typeof value !== "string") throw new MailContentError("bad_value");
   const flat = value
     .replace(new RegExp(TEXT_REFUSED.source, "gu"), " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (flat === "") return "Untitled item";
+  if (flat === "") return say("mail.messages.untitled");
   return flat.length > MAX_TITLE_IN_MAIL ? `${flat.slice(0, MAX_TITLE_IN_MAIL - 1)}…` : flat;
 }
 
@@ -1500,7 +1607,12 @@ function countOf(value: unknown): number {
  * messages screen. Never a message's text or a sender's details (D-474's
  * T-196c3 bullet): those are only on that screen.
  */
-export function renderItemMessages(input: ItemMessagesMailInput, origin: string): RenderedMail {
+export function renderItemMessages(
+  input: ItemMessagesMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
   const to = checkAddress(input.email);
   const site = checkName(input.siteName);
   if (typeof input.siteId !== "string" || !SITE_ID.test(input.siteId)) {
@@ -1508,47 +1620,43 @@ export function renderItemMessages(input: ItemMessagesMailInput, origin: string)
   }
   const urgent = countOf(input.urgent);
   const itemCount = countOf(input.itemCount);
-  const counted = ITEM_MESSAGE_KIND_WORDS.map(
-    ([kind, words]) => [words, countOf(input.kinds[kind] ?? 0)] as const,
+  const counted = ITEM_MESSAGE_KINDS.map(
+    (kind) => [say(`mail.messages.kind_${kind}`), countOf(input.kinds[kind] ?? 0)] as const,
   ).filter(([, n]) => n > 0);
   const total = counted.reduce((sum, [, n]) => sum + n, 0);
   if (total === 0 || urgent > total || !Array.isArray(input.items)) {
     throw new MailContentError("bad_value");
   }
-  const named = input.items.slice(0, MAX_ITEMS_IN_MAIL).map(titleInMail);
+  const named = input.items.slice(0, MAX_ITEMS_IN_MAIL).map((title) => titleInMail(title, say));
   const more = Math.max(0, itemCount - named.length);
   const parts: Part[] = [
     {
-      text:
-        total === 1
-          ? `A visitor sent a message about an item on ${site}.`
-          : `Visitors sent ${String(total)} messages about items on ${site}.`,
+      text: say("mail.messages.lead", { total, site }),
     },
     { text: counted.map(([words, n]) => `${words}: ${String(n)}`).join(". ") + "." },
   ];
   if (urgent > 0) {
     parts.push({
-      text: `${urgent === 1 ? "One of them is urgent" : `${String(urgent)} of them are urgent`} (harmful content, or a privacy or takedown request). From the message you can take the item off the public sites while you look into it.`,
+      text: say("mail.messages.urgent", { urgent }),
     });
   }
   parts.push({
-    text: `About: ${named.join("; ")}${more > 0 ? `; and ${String(more)} more` : ""}.`,
+    text: say("mail.messages.about", { items: named.join("; "), more }),
   });
   parts.push({
-    text: "What they wrote and who they are are only on the site's Item messages screen:",
+    text: say("mail.messages.where"),
   });
   parts.push({ link: `${origin}/sites/${input.siteId}/item-messages` });
   parts.push({
-    text: "This email holds no message and no sender's details. A site manager can turn these emails off on that screen.",
+    text: say("mail.messages.off"),
   });
   return build(
     "item_messages",
     to,
-    urgent > 0
-      ? `Urgent: a report from the public on ${site}`
-      : `New messages from the public on ${site}`,
+    say("mail.messages.subject", { urgent, site }),
     parts,
     [],
     Date.now() + NOTICE_LIFE_MS,
+    say.language,
   );
 }

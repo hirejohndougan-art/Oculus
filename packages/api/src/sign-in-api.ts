@@ -155,6 +155,12 @@ export interface SignInApiOptions {
    */
   readonly publicOrigins?: ReadonlyMap<string, string>;
   /**
+   * A reviewer's test install (S-467, OCULUS_PUBLIC_DRAFT_LANGUAGES=on): a
+   * person may also choose a language whose words await a fluent speaker's
+   * review.
+   */
+  readonly draftLanguages?: boolean;
+  /**
    * The desktop launcher opens public sites in the default browser (T-071):
    * `GET /api/me` then says `opensPublicSites: "desktop"`.
    */
@@ -1491,9 +1497,14 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         let language: string | null = null;
         if (asked !== null) {
           // Loaded only here: one-request start-up's budget (D-387).
-          const { CATALOG_LANGUAGES, languageTag } = await import("@oculus/core/i18n");
+          const { CATALOG_LANGUAGES, TRANSLATED_LANGUAGES, languageTag } =
+            await import("@oculus/core/i18n");
+          const offered =
+            options.draftLanguages === true
+              ? [...new Set([...CATALOG_LANGUAGES, ...TRANSLATED_LANGUAGES])]
+              : CATALOG_LANGUAGES;
           const tag = languageTag(asked);
-          if (tag === undefined || tag !== asked || !CATALOG_LANGUAGES.includes(tag)) {
+          if (tag === undefined || tag !== asked || !offered.includes(tag)) {
             reply.status(422);
             return {
               error: "invalid",
@@ -1501,7 +1512,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
                 issue(
                   ["language"],
                   "unknown_language",
-                  `The language is one of: ${CATALOG_LANGUAGES.join(", ")}, or null to follow the browser.`,
+                  `The language is one of: ${offered.join(", ")}, or null to follow the browser.`,
                 ),
               ],
             };
@@ -1568,6 +1579,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           email: person.email,
           // Their own language in the admin, or null to follow the browser (T-139a4, D-406).
           language: person.language,
+          ...(options.draftLanguages === true ? { draftLanguages: true } : {}),
           // D-077's wrong-code alerts of the last 30 days (D-085): a trace on
           // screen even when the email was lost.
           secondStepAlerts: {

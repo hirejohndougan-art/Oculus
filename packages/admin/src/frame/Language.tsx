@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
 import { Button, Note } from "../components/ui";
-import { ADMIN_LANGUAGES, t } from "../i18n";
+import { offeredLanguages, t } from "../i18n";
 import styles from "../records/Records.module.css";
 import { Choice } from "../records/controls";
 import { errorText } from "../storage/Storage";
@@ -54,7 +54,10 @@ export function LanguageScreen(props: { readonly reload?: () => void }) {
         value={value}
         options={[
           { id: BROWSER, label: t("language.follow_browser") },
-          ...ADMIN_LANGUAGES.map((id) => ({ id, label: t(`language.name.${id}`) })),
+          ...offeredLanguages(me.data.draftLanguages).map((id) => ({
+            id,
+            label: t(`language.name.${id}`),
+          })),
         ]}
         onChange={(v) => {
           setSaved(false);

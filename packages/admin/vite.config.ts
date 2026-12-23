@@ -88,10 +88,12 @@ export default defineConfig({
     wordsByScreen({
       src: fileURLToPath(new URL("src", import.meta.url)),
       catalogs: async () => {
-        const { EN_BASE, TRANSLATED_LANGUAGES, loadCatalog, loadEnglishAdmin } =
-          await import("@oculus/core/i18n");
+        const { EN_BASE, TRANSLATED_LANGUAGES } = await import("@oculus/core/i18n");
+        const { loadEnglishAdmin, loadWholeCatalog } = await import("@oculus/core/all-words");
         const others = await Promise.all(
-          TRANSLATED_LANGUAGES.map(async (tag) => [tag, (await loadCatalog(tag)) ?? {}] as const),
+          TRANSLATED_LANGUAGES.map(
+            async (tag) => [tag, (await loadWholeCatalog(tag)) ?? {}] as const,
+          ),
         );
         return {
           english: { ...(await loadEnglishAdmin()), ...EN_BASE },

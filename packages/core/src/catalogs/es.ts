@@ -6,11 +6,8 @@
  * here shows in English; `catalogProblems(EN, ES)` checks the arguments.
  */
 import type { MessageCatalog } from "../messages.js";
-import { ES_ADMIN } from "./es-admin.js";
 
 export const ES: MessageCatalog = Object.freeze({
-  // The admin's words, by screen (T-139b).
-  ...ES_ADMIN,
   // The public pages' words (T-139c).
   "public.in_person": "Disponible para consulta en persona",
   "public.language.label": "Idioma",
@@ -1123,4 +1120,186 @@ export const ES: MessageCatalog = Object.freeze({
   "reading_page.help_title": "¿Puede ayudarnos?",
   "reading_page.help_1":
     "Si conoce un nombre, una fecha o un lugar que nosotros no sabemos, cuéntenoslo. Muchos de nuestros mejores registros empezaron con un visitante que reconoció a alguien.",
+  // Emails to staff and visitors (S-467), written on the server.
+  "mail.reset.subject": "Restablezca su contraseña de Oculus",
+  "mail.reset.self":
+    "Alguien pidió restablecer la contraseña de la cuenta de Oculus que usa esta dirección de correo electrónico. Si fue usted, abra este enlace para elegir una contraseña nueva:",
+  "mail.reset.admin":
+    "Un administrador del sistema de Oculus le envió este enlace para que elija una contraseña nueva para su cuenta:",
+  "mail.reset.once":
+    "El enlace funciona una vez y deja de funcionar a las {when}. Al elegir una contraseña nueva se cierra su sesión en todas partes; su inicio de sesión en dos pasos queda como está.",
+  "mail.reset.ignore_self":
+    "Si no lo pidió, no haga caso de este correo: su contraseña sigue siendo la misma.",
+  "mail.reset.ignore_admin":
+    "Si no lo esperaba, no haga caso de este correo y avise a su administrador.",
+  "mail.setup.subject": "Su código de configuración de Oculus",
+  "mail.setup.lead":
+    "Un administrador del sistema de Oculus restableció el inicio de sesión en dos pasos de su cuenta. Inicie sesión con su contraseña; cuando Oculus le pida el código de configuración de este correo, escriba este código:",
+  "mail.setup.once":
+    "El código funciona una vez y deja de funcionar a las {when}. Después configurará de nuevo el inicio de sesión en dos pasos. Inicie sesión aquí:",
+  "mail.setup.unexpected":
+    "Si no lo esperaba, avise a su administrador. Nadie de Oculus le pedirá este código.",
+  "mail.code.for_sign_in":
+    "Este es su código de inicio de sesión en dos pasos para terminar de iniciar sesión en Oculus:",
+  "mail.code.for_reauth":
+    "Este es su código de inicio de sesión en dos pasos para confirmar que es usted antes de un cambio en Oculus:",
+  "mail.code.for_recovery_codes":
+    "Este es su código de inicio de sesión en dos pasos para crear códigos de recuperación nuevos en Oculus:",
+  "mail.code.for_admin_reset":
+    "Este es su código de inicio de sesión en dos pasos para restablecer el inicio de sesión en dos pasos de otra persona en Oculus:",
+  "mail.code.for_move":
+    "Este es su código de inicio de sesión en dos pasos para empezar a usar una aplicación de autenticación en Oculus en lugar de códigos por correo:",
+  "mail.code.for_enrol":
+    "Este es su código para configurar el inicio de sesión en dos pasos de su cuenta de Oculus:",
+  "mail.code.subject": "Su código de Oculus",
+  "mail.code.once":
+    "Funciona una vez, solo en la pantalla que lo pidió, y deja de funcionar a las {when} (10 minutos).",
+  "mail.code.never":
+    "Nadie de su organización ni de Oculus le pedirá nunca este código. Si no acaba de iniciar sesión ni lo pidió, puede que alguien sepa su contraseña: cámbiela y avise a su administrador.",
+  "mail.visitor.subject": "Su código para {site}",
+  "mail.visitor.lead": "Este es su código para iniciar sesión en {site}:",
+  "mail.visitor.once":
+    "Escríbalo en la página que se lo pidió. Funciona una vez, solo en el navegador donde lo pidió, y deja de funcionar a las {when} (10 minutos).",
+  "mail.visitor.never":
+    "No dé nunca este código a nadie. Si no lo pidió, no haga caso de este correo: nadie puede iniciar sesión sin el código.",
+  "mail.invitation.subject": "Tiene una invitación a Oculus",
+  "mail.invitation.lead":
+    "Le han invitado a unirse a {organization} en Oculus, su sistema de colecciones. Abra este enlace para aceptar y elegir su contraseña:",
+  "mail.invitation.once":
+    "El enlace funciona una vez, solo para esta dirección de correo electrónico, y deja de funcionar a las {when}.",
+  "mail.invitation.ignore": "Si no la esperaba, no haga caso de este correo.",
+  "mail.two_step.set_up_subject":
+    "Se configuró el inicio de sesión en dos pasos de su cuenta de Oculus",
+  "mail.two_step.set_up":
+    "A las {when} se configuró el inicio de sesión en dos pasos de la cuenta de Oculus que usa esta dirección de correo electrónico, desde una sesión iniciada. A partir de ahora inicia sesión con su contraseña y un código, y se cerraron todas las demás sesiones de la cuenta.",
+  "mail.nothing_more": "Si fue usted, no tiene que hacer nada más. Inicie sesión aquí:",
+  "mail.two_step.not_you":
+    "Si no fue usted, avise enseguida a su administrador: puede restablecer su inicio de sesión en dos pasos.",
+  "mail.two_step.app_subject":
+    "Su inicio de sesión en dos pasos de Oculus ahora usa una aplicación de autenticación",
+  "mail.two_step.app":
+    "A las {when}, la cuenta de Oculus que usa esta dirección de correo electrónico empezó a usar una aplicación de autenticación para el inicio de sesión en dos pasos. Los códigos por correo y los códigos de recuperación antiguos ya no le sirven, y se cerraron todas las demás sesiones de la cuenta.",
+  "mail.lost_code.subject": "Vuelva a empezar su inicio de sesión en dos pasos de Oculus",
+  "mail.lost_code.lead":
+    "Alguien inició sesión con la contraseña en la cuenta de Oculus que usa esta dirección de correo electrónico y dijo que perdió su código de inicio de sesión en dos pasos. Si fue usted, abra este enlace para configurar de nuevo el inicio de sesión en dos pasos (tendrá que escribir otra vez su contraseña si ese navegador no está esperando su código):",
+  "mail.lost_code.once":
+    "El enlace funciona una vez y deja de funcionar a las {when}. Al abrirlo dejan de servir su aplicación de autenticación anterior o los códigos por correo y sus códigos de recuperación, y se cierra su sesión en todos los demás lugares.",
+  "mail.lost_code.not_you":
+    "Si no fue usted, no abra el enlace: alguien sabe su contraseña. Elija una contraseña nueva y avise a su administrador.",
+  "mail.lost_reset.subject": "Se restableció su inicio de sesión en dos pasos de Oculus",
+  "mail.lost_reset.person":
+    "A las {when}, el inicio de sesión en dos pasos de la cuenta de Oculus que usa esta dirección de correo electrónico se restableció con el enlace que se le envió, después de escribir su contraseña. La aplicación de autenticación anterior o los códigos por correo y los códigos de recuperación antiguos ya no sirven, y se cerraron todas las demás sesiones de la cuenta.",
+  "mail.lost_reset.was_you":
+    "Si fue usted, termine de configurar el inicio de sesión en dos pasos. Inicie sesión aquí:",
+  "mail.lost_reset.not_you":
+    "Si no fue usted, alguien sabe su contraseña y puede leer su correo: elija una contraseña nueva, proteja su cuenta de correo y avise enseguida a su administrador.",
+  "mail.lost_reset.admin_subject":
+    "Oculus: se restableció un inicio de sesión en dos pasos con un enlace por correo",
+  "mail.lost_reset.admin":
+    "A las {when}, {person} restableció su propio inicio de sesión en dos pasos con el enlace «¿Perdió su código?» que recibió por correo, después de escribir su contraseña. Sus códigos anteriores y sus códigos de recuperación ya no sirven y se cerraron sus demás sesiones; está configurándolo de nuevo.",
+  "mail.lost_reset.admin_check":
+    "Si no lo esperaba, confírmelo con esa persona por otro medio. Si no fue ella, cierre sus sesiones y restablezca su contraseña y su inicio de sesión en dos pasos. El restablecimiento por correo se puede desactivar en Configuración del sistema, Reglas de inicio de sesión.",
+  "mail.rolled_back.subject":
+    "Oculus volvió a la versión anterior después de una actualización automática",
+  "mail.rolled_back.what":
+    "A las {when}, Oculus {version}, instalado por una actualización automática, no arrancó bien, así que el servidor volvió a {to}, la versión que usaba antes. Esa actualización no cambió nada en la base de datos.",
+  "mail.rolled_back.next":
+    "Las actualizaciones automáticas no volverán a instalar {version}; esperan a la próxima versión. La pestaña Actualizaciones de Configuración del sistema muestra el historial, y el registro del servidor dice qué falló.",
+  "mail.job_stopped.stale":
+    "La tarea de actualización no se ejecuta desde las {when}, así que este sitio de Oculus dejó de actualizarse solo.",
+  "mail.job_stopped.never":
+    "La tarea de actualización todavía no se ha ejecutado, así que este sitio de Oculus no se actualiza solo.",
+  "mail.job_stopped.unreadable":
+    "No se puede leer el archivo de estado de la tarea de actualización, así que este sitio de Oculus no sabe si se actualiza solo.",
+  "mail.job_stopped.subject": "Oculus ya no se actualiza solo",
+  "mail.job_stopped.fix":
+    "Revise las tareas programadas del proveedor de alojamiento (en SiteGround: Site Tools > Devs > Cron Jobs): debe estar `bash ~/oculus-app/deploy/siteground/update.sh --when-due` cada 5 minutos, y lea ~/oculus-update.log.",
+  "mail.job_stopped.daily":
+    "La pantalla Problemas muestra la misma comprobación. Este correo llega una vez al día mientras falle.",
+  "mail.changed.subject": "Se cambió su contraseña de Oculus",
+  "mail.changed.what":
+    "La contraseña de la cuenta de Oculus que usa esta dirección de correo electrónico se cambió con un enlace de restablecimiento a las {when}, y se cerraron todas las sesiones de la cuenta.",
+  "mail.changed.not_you":
+    "Si no fue usted, avise enseguida a su administrador: puede que la haya cambiado alguien que puede leer su correo.",
+  "mail.alert.subject": "Puede que alguien sepa su contraseña de Oculus",
+  "mail.alert.what":
+    "Alguien ha estado escribiendo códigos equivocados de inicio de sesión en dos pasos para su cuenta de Oculus ({failures, plural, one {# código equivocado} other {# códigos equivocados}} hasta las {when}). Los códigos solo se piden después de la contraseña correcta, así que quien sea probablemente sabe su contraseña. Su inicio de sesión en dos pasos le ha impedido entrar.",
+  "mail.alert.not_you":
+    "Si no es usted, elija ahora una contraseña nueva: abra la página de inicio de sesión y use «¿Olvidó su contraseña?».",
+  "mail.alert.was_you":
+    "Si era usted escribiendo mal los códigos, puede no hacer caso de este correo. También se avisó a sus administradores del sistema. Oculus envía como máximo un correo así al día.",
+  "mail.alert.line":
+    "{address}: {failures, plural, one {# código equivocado} other {# códigos equivocados}} hasta las {when}",
+  "mail.alert.admin_subject":
+    "Oculus: alguien intenta adivinar códigos de inicio de sesión en dos pasos",
+  "mail.alert.admin":
+    "Alguien ha estado escribiendo códigos equivocados de inicio de sesión en dos pasos para {count, plural, one {esta cuenta de Oculus} other {estas # cuentas de Oculus}}. Los códigos solo se piden después de la contraseña correcta, así que probablemente otra persona sabe esas contraseñas. El inicio de sesión en dos pasos le ha impedido entrar.",
+  "mail.alert.more": "Y {more} más.",
+  "mail.alert.admin_check":
+    "Confírmelo con cada persona por otro medio. Si no fue ella, cierre sus sesiones y pídale que elija una contraseña nueva. También se les ha avisado, y la página de cada persona muestra sus alertas recientes.",
+  "mail.alert.daily": "Oculus envía como máximo un correo así al día sobre cada persona.",
+  "mail.manager.made_subject": "Se nombró a un administrador del sistema de Oculus",
+  "mail.manager.made":
+    "A las {when}, {by} nombró a {subject} administrador del sistema. Un administrador del sistema gestiona todas las organizaciones, personas y ajustes del servidor.",
+  "mail.manager.asked_subject":
+    "Un administrador del sistema pidió nombrar a otro administrador del sistema",
+  "mail.manager.asked":
+    "A las {when}, {by} pidió nombrar a {subject} administrador del sistema. No cambia nada hasta que otro administrador del sistema lo confirme desde la página de {subject} en Personas, en un plazo de siete días.",
+  "mail.manager.removal_subject":
+    "Un administrador del sistema pidió quitar a un administrador del sistema",
+  "mail.manager.removal":
+    "A las {when}, {by} pidió {action, select, disable {desactivar la cuenta de {subject}} other {que {subject} deje de ser administrador del sistema}}. No cambia nada hasta que otro administrador del sistema lo confirme desde la página de {subject} en Personas, en un plazo de siete días.",
+  "mail.manager.check":
+    "Si no lo esperaba, compruébelo con los demás administradores del sistema y cancele la petición pendiente desde la página de la persona en Personas.",
+  "mail.test.subject": "Oculus puede enviar correo electrónico",
+  "mail.test.what":
+    "Pidió a Oculus que enviara este mensaje de prueba a las {when}, desde «Comprobar mi instalación». Ha llegado, así que Oculus puede enviar códigos de inicio de sesión, invitaciones, restablecimientos de contraseña y avisos.",
+  "mail.test.not_you": "Si no lo pidió, avise a los demás administradores del sistema.",
+  "mail.policy.line": "{insurer}, póliza {number}: termina el {endsOn}.",
+  "mail.policy.lead":
+    "{count, plural, one {Hay que renovar una póliza de seguro de {organization}:} other {Hay que renovar estas pólizas de seguro de {organization}:}}",
+  "mail.policy.last":
+    "Inicie sesión en Oculus para ver las pólizas (Donantes, luego Seguros). Recibe este correo porque puede verlas.",
+  "mail.policy.subject":
+    "{count, plural, one {Hay que renovar una póliza de seguro} other {Hay que renovar pólizas de seguro}}",
+  "mail.loan.lead":
+    "{count, plural, one {Vence un préstamo de {organization}:} other {Vencen estos préstamos de {organization}:}}",
+  "mail.loan.last":
+    "Inicie sesión en Oculus para ver los préstamos (Préstamos, luego Por devolver pronto). Recibe este correo porque puede cambiarlos.",
+  "mail.loan.subject": "{count, plural, one {Vence un préstamo} other {Vencen préstamos}}",
+  "mail.loan.out":
+    "Préstamo concedido {number}: {owed, plural, one {# objeto} other {# objetos}} por devolver aquí antes del {endOn}.",
+  "mail.loan.in":
+    "Préstamo recibido {number}: {owed, plural, one {# objeto} other {# objetos}} por devolver al prestador antes del {endOn}.",
+  "mail.care.subject": "Hay tareas de cuidado de las colecciones pendientes",
+  "mail.care.lead": "Tareas de cuidado de las colecciones de {organization} pendientes:",
+  "mail.care.last":
+    "Inicie sesión en Oculus para verlas y marcarlas como hechas (Depósito, luego Calendario de cuidados). Recibe este correo porque se le nombra, o porque puede hacerlas.",
+  "mail.rights.subject": "Terminan derechos o licencias",
+  "mail.rights.lead":
+    "Derechos, permisos o licencias registrados por {organization} que terminan pronto o ya han terminado:",
+  "mail.rights.last":
+    "Inicie sesión en Oculus para renovarlos o marcarlos como terminados (Derechos y licencias). Recibe este correo porque puede cambiarlos.",
+  "mail.returns.subject": "Hay cosas por devolver",
+  "mail.returns.lead": "Cosas dejadas en {organization}, o enviadas fuera, que hay que devolver:",
+  "mail.returns.last":
+    "Inicie sesión en Oculus para organizar cada devolución, o para acordar otro día (Donantes, luego Recepciones o Salidas). Recibe este correo porque puede cambiarlas.",
+  "mail.messages.kind_privacy": "Petición de privacidad o de retirada",
+  "mail.messages.kind_harmful": "Contenido dañino u ofensivo",
+  "mail.messages.kind_wrong": "Algo está mal",
+  "mail.messages.kind_broken": "Imagen o enlace roto",
+  "mail.messages.kind_know_more": "Sabe más sobre el objeto",
+  "mail.messages.untitled": "Objeto sin título",
+  "mail.messages.lead":
+    "{total, plural, one {Un visitante envió un mensaje sobre un objeto de {site}.} other {Los visitantes enviaron # mensajes sobre objetos de {site}.}}",
+  "mail.messages.urgent":
+    "{urgent, plural, one {Uno es urgente} other {# son urgentes}} (contenido dañino, o una petición de privacidad o de retirada). Desde el mensaje puede quitar el objeto de los sitios públicos mientras lo revisa.",
+  "mail.messages.about": "Sobre: {items}{more, plural, =0 {} other {; y # más}}.",
+  "mail.messages.where":
+    "Lo que escribieron y quiénes son solo está en la pantalla Mensajes sobre objetos del sitio:",
+  "mail.messages.off":
+    "Este correo no contiene ningún mensaje ni datos de quien lo envió. Un administrador del sitio puede desactivar estos correos en esa pantalla.",
+  "mail.messages.subject":
+    "{urgent, plural, =0 {Mensajes nuevos del público en {site}} other {Urgente: un aviso del público en {site}}}",
+  "mail.when": "{time} UTC del {day} de {month} de {year}",
 });

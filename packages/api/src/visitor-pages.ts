@@ -319,6 +319,7 @@ async function askCode(r: VisitorPageRequest): Promise<PageReply | undefined> {
       code: started.code,
       expiresAt: started.expiresAt,
       siteName: r.look.siteName,
+      ...(r.look.language === undefined ? {} : { language: r.look.language }),
     }).catch(() => undefined);
   }
   // An address past its own limit gets the same answer and a cookie like any other.

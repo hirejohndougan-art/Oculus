@@ -105,6 +105,12 @@ Oculus sends invitations, password resets and notices by SMTP. In production it 
 
 For trying things out only (`NODE_ENV=development`, no mail server): messages are not sent. `OCULUS_DEV_MAIL_DIR` writes each to a file in a folder you made, and `OCULUS_DEV_MAIL_SHOW_TOKENS=1` shows the links in them. Both are refused in production.
 
+### Languages
+
+Staff emails (invitations to someone who already has an account, password resets, codes, alerts and reminders) are written in the language the person chose under their name, **Language**; otherwise in English. A visitor's sign-in code is in the language of the page they asked on.
+
+**Spanish is written but not yet offered.** Claude wrote it, and a fluent speaker has to read it first. To read it on screen, set `OCULUS_PUBLIC_DRAFT_LANGUAGES=on` on a **test install** (never a live one): each person can then choose Español for themselves, and public sites can offer it.
+
 ## Uploaded files
 
 | Setting | Default | What it is |

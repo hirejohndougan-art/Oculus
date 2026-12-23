@@ -143,6 +143,7 @@ type MessageValues = import("@oculus/core/i18n").MessageValues;
 let words:
   | {
       readonly i18n: PublicWords;
+      readonly english: MessageCatalog;
       readonly catalogs: Map<string, MessageCatalog>;
     }
   | undefined;
@@ -154,7 +155,10 @@ let words:
  * languages are loaded here too, as pages ask for them.
  */
 export async function loadPublicWords(language?: string): Promise<void> {
-  words ??= { i18n: await import("@oculus/core/i18n"), catalogs: new Map() };
+  if (words === undefined) {
+    const i18n = await import("@oculus/core/i18n");
+    words ??= { i18n, english: { ...i18n.EN_BASE, ...i18n.EN_READING }, catalogs: new Map() };
+  }
   const tag = (language ?? "en").toLowerCase().split("-")[0] ?? "en";
   if (tag !== "en" && !words.catalogs.has(tag)) {
     const catalog = await words.i18n.loadCatalog(tag);
@@ -171,8 +175,8 @@ export async function loadPublicWords(language?: string): Promise<void> {
 export function pt(language: string | undefined, key: string, values?: MessageValues): string {
   if (words === undefined) return key;
   const tag = (language ?? "en").toLowerCase();
-  const catalog = words.catalogs.get(tag.split("-")[0] ?? "en") ?? words.i18n.EN;
-  return words.i18n.translate(key, tag, catalog, words.i18n.EN, values);
+  const catalog = words.catalogs.get(tag.split("-")[0] ?? "en") ?? words.english;
+  return words.i18n.translate(key, tag, catalog, words.english, values);
 }
 
 /** `ltr` or `rtl` for a page in a language (T-139a3); `ltr` until the words are loaded. */

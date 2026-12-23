@@ -79,11 +79,13 @@ export function Frame() {
   // The page's language and direction from the person's own choice, else
   // their browser's (T-139a4, D-406); `t()` reads the page's `lang`.
   const ownLanguage = signedIn?.language;
+  const drafts = signedIn?.draftLanguages === true;
   useEffect(() => {
     if (signedIn === undefined) return;
     const language = chooseAdminLanguage(
       ownLanguage,
       typeof navigator === "undefined" ? [] : navigator.languages,
+      drafts,
     );
     // Another language's catalog is a separate chunk (T-139b): shown once it has loaded.
     if (language === "en") applyAdminLanguage(language);
@@ -92,7 +94,7 @@ export function Frame() {
         applyAdminLanguage(language);
       });
     }
-  }, [signedIn, ownLanguage]);
+  }, [signedIn, ownLanguage, drafts]);
   const here = signedIn?.sites.find(
     (s) => s.siteId === siteId && s.organizationId === signedIn.organizationId,
   );

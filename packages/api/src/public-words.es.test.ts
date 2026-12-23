@@ -3,7 +3,7 @@
  * (S-466): Spanish reaches every one of them, and English stays as it was.
  */
 import { describe, expect, it } from "vitest";
-import { EN } from "@oculus/core/i18n";
+import { EN_BASE as EN } from "@oculus/core/i18n";
 import { MAX_FACET_HITS, type SearchFacets } from "@oculus/db";
 import { editorBar } from "./editor-bar.js";
 import { html } from "./pages.js";

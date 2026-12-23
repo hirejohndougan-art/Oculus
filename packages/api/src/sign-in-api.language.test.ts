@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
-import { sql } from "@oculus/db";
+import { languageOfAddress, sql } from "@oculus/db";
 import { testKeyring } from "../../db/src/second-factor.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
@@ -93,6 +93,37 @@ describe("a person's own language (PUT /api/me/language)", () => {
     expect((await put({})).statusCode).toBe(400);
     expect((await put({ language: "en", userId: w.reader })).statusCode).toBe(400);
     expect((await put(["en"])).statusCode).toBe(400);
+  });
+
+  it("takes a draft language only on a reviewer's install, and gives it for the person's emails (S-467)", async () => {
+    expect((await put({ language: "es" })).statusCode).toBe(422);
+    const main = app;
+    app = await buildServer({
+      env: TEST_ENV,
+      routes: signInRoutes({
+        db: w.db,
+        keys: testKeyring(),
+        service: w.service,
+        deliverReset: () => Promise.resolve(),
+        log: () => undefined,
+        draftLanguages: true,
+      }),
+    });
+    try {
+      expect((await put({ language: "es" })).json()).toEqual({ language: "es" });
+      expect((await put({ language: "fr" })).statusCode).toBe(422);
+      expect(await meLanguage()).toBe("es");
+      const [person] = await w.db.rows<{ email: string }>(
+        sql`SELECT email FROM public.users WHERE id = ${w.cataloger}::uuid`,
+      );
+      expect(await languageOfAddress(w.db, person?.email ?? "")).toBe("es");
+      expect(await languageOfAddress(w.db, "nobody@example.org")).toBeNull();
+      expect((await put({ language: null })).statusCode).toBe(200);
+      expect(await languageOfAddress(w.db, person?.email ?? "")).toBeNull();
+    } finally {
+      await app.close();
+      app = main;
+    }
   });
 
   it("needs a session and its CSRF token", async () => {
