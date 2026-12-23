@@ -71,6 +71,8 @@ Public routes (`packages/api/src/public-api.ts`) follow section 5 of the first p
 
 The admin is in `packages/admin/src`. A screen is a React component under the folder for its area (`records/`, `people/`, `settings/`, `shares/`), registered in `App.tsx` and, if it has a place in the sidebar, in `frame/`.
 
+- **A new screen is fetched when it is opened.** In `App.tsx` (or `frame/SiteHome.tsx` for a site's own screens) name it with `lazyScreen(() => import("./area/Screen").then((m) => m.Screen))`, never with an ordinary import. Only sign-in, the frame, the home page and the records list come with the first download, and `routes.test.ts` fails when anything else does. What the frame itself needs from an area (a sidebar link, say) goes in a small file of its own, such as `loans/LoanNav.ts`.
+
 - **Follow `design/DESIGN.md`.** It is the look every screen must have: the tokens, spacing, type, and the components to use. Use React Aria Components for anything interactive, so keyboard and screen-reader behaviour comes with it.
 - **Talk to the server only through `api.ts`**, with TanStack Query for reads. It sends the CSRF token, the working site and `If-Match`, and turns `{ "error": code }` replies into an `ApiError` you can branch on by `code`.
 - **Show only what the server says the person may do.** The server tells the admin which actions are allowed for a record; the screen hides the rest. The server still decides when the request arrives, so hiding a button is a courtesy, not a check.

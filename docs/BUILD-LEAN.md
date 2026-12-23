@@ -114,7 +114,7 @@ Order:
 2. S-570 (page editor at phone width), then the rest, small and unblocking first.
 ## Building
 
-1. Branch `autopilot/<task>` from main. Write the code and its tests (a bug fix gets a test that fails without the fix).
+1. Branch `autopilot/<task>` from main. Write the code and its tests (a bug fix gets a test that fails without the fix). A new admin screen goes in with `lazyScreen()`, never an ordinary import in `App.tsx` (S-552; `routes.test.ts` checks).
 2. Check the parts you touched: `npm run -s typecheck`, `npx eslint <changed files>`, `npx prettier --check <changed files>`, `node scripts/i18n-literals.mjs` when you added words, and `npx vitest run <the test files for what you changed>`. Run `npm run -s build && npm run -s budgets` when you changed start-up code or the admin bundle.
 3. Merge to main with `--ff-only` (rebase first if main moved), push.
 4. Mark the line done in one short sentence: `- [x] <ID> MERGED, NOT REVIEWED (<run name>, <date>): <what it does, in under 30 words>.` Delete the line's old history text; git keeps it.

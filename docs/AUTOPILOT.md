@@ -24,7 +24,7 @@ Every session does exactly **one task**, checks its own work against the gate, m
 | `docs/DECISIONS.md` | decision log |
 | `docs/PROGRESS.md` | one entry per run, newest at the top |
 | `docs/reports/` | weekly reports (`YYYY-MM-DD.md`, written on Sundays) and monthly reviews (`YYYY-MM-review.md`) |
-| `design/DESIGN.md` | the look every screen must follow |
+| `design/DESIGN.md` | the look every screen must follow (a new admin screen is fetched when it is opened: `lazyScreen()` in `App.tsx`, S-552) |
 | `gate-baseline.json` | the floor for `tests_passing` (created by task T-001) |
 
 Task marks: `[ ]` not started · `[~]` in progress or partly done · `[x]` done · `[!]` stuck.
