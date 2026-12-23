@@ -6354,3 +6354,28 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Hidden means gone:** every page reads each record again as that visitor (D-658's `asVisitor`), so one hidden from them is left out at once and nothing says so. Its ID stays, so a seasonal record, or one after a return to the group, comes back.
 - **The item page's link is the same for everyone,** so the page never shows who is asking; the item's ID, never an address, is carried through the sign-in.
 - **Rejected:** deleting the row when a record is hidden (a season would empty lists); counts beside lists (they would tell of hidden records). *Left:* an item shared in from another site is saved on its home site.
+
+## D-670 — Recurring care: a task on a record or a storage place, done as a kept entry that sets the next date (S-555; 2026-12-23, chat L1)
+
+- **Whose:** a task on an object or unit is its home site's (wherever the record goes); one on a place or container, which every site shares (D-115), names the site that looks after it. Read with `records.view`, made and done with `records.edit`, for the site's whole catalog, as condition checks (D-118).
+- **Done** (migration 0680, `care_done`, insert only) counts the next date from the day it was done, not the day it was due. It can write a routine condition check, or a finished treatment through its three steps, which takes `records.publish` as approving any treatment does (D-466). Tasks are stopped, never deleted, so a record with one is kept.
+- **Reminders** are sent by a person, as policies' are (D-469), to who a task names or, for nobody, everyone who may do it. `care_reminders.item_ids` also takes S-632's records.
+
+## D-671 — What a record needs, and its planned condition check, kept as versions beside its checks (S-632, with T-076b4; 2026-12-23, chat L1)
+
+- **Not catalogue fields:** hazards, handling, packing, storage and display requirements and the next-check day are `record_care_needs` (migration 0681), one row a save, staff-only by construction as condition checks are (D-044), with their readers and editors (D-118). They go with a deleted record.
+- **A planned check is done by any condition check** made from two weeks before its day on (when it began to show as due), from any screen; an earlier one (before a loan, say) leaves it planned. Nobody marks it, and the next day is given by hand. *Rejected:* a repeating period of its own: a care task that writes a condition check (D-670) is that.
+- **Reminders** go with recurring care's (`care_reminders`), named by the record.
+
+## D-672 — Emergency planning: a site's plan as versions, one salvage priority on a record or a place, one PDF for no network (S-627; 2026-12-23, chat L1)
+
+- **The plan** (`emergency_plans`, migration 0682) is one document a site, each save a version, read and changed by the site's whole-catalog viewers and editors. Risks carry a likelihood, an effect and what is done; contacts are typed here, not taken from agent records, so the plan reads whole on paper.
+- **Salvage priority** (`salvage_priorities`, 1 to 3 and a note) is the present one only, on a record (its home site's editors) or a storage place (anyone who may change storage, D-115). A record is listed under the place it is in now, with its hazards and handling (D-671); what is out of the building comes last.
+- **Without the network:** a PDF made on request, dated, to print and carry. *Rejected:* an offline copy kept by the admin's service worker: it would leave where the valuables are, and staff's phone numbers, in any browser once signed in.
+
+## D-673 — Damage and loss: an incident kept as versions, told people tracked, condition reports tied to it, an Object ID description printed but not kept (S-628; 2026-12-23, chat L1)
+
+- **An incident** (`incidents`, migration 0683) is one site's, each save a version, never deleted; a record it ever named is kept. It is read and changed by the site's whole-catalog viewers and editors, and an object of another site is listed without its title to someone who can't see it.
+- **Told:** each owner, lender, insurer or police force is a row with the day they were told; an incident closes only when all of them were. The lender of an object on a loan in is offered only to someone who may edit every record the loan names (D-196).
+- **Condition reports** are ordinary condition checks (reason `damage`), tied by `incident_reports` with their pictures, so the record's own history and fit-to-move answer have them.
+- **For the police:** a PDF under Object ID's ten headings, first filled from the record's fields and changed before printing; what is typed is not stored, only the object's own pictures can go in it. *Left out:* sending it anywhere; staff do.

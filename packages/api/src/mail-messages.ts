@@ -49,6 +49,7 @@ export type MailKind =
   | "deed_copy"
   | "membership_reminder"
   | "policy_reminder"
+  | "care_reminder"
   | "update_rolled_back"
   | "update_job_stopped"
   | "system_manager_notice"
@@ -1160,6 +1161,80 @@ export function renderPolicyReminder(input: PolicyReminderMailInput, origin: str
     "policy_reminder",
     to,
     one ? "An insurance policy is due for renewal" : "Insurance policies are due for renewal",
+    parts,
+    [],
+    Date.now() + 7 * 24 * 60 * 60 * 1000,
+  );
+}
+
+/** The most lines one care reminder lists (S-555). */
+export const MAX_CARE_REMINDER_LINES = 100;
+
+/** What `renderCareReminder` needs (S-555, D-670). */
+export interface CareReminderMailInput {
+  /** A staff member's own account address. */
+  readonly email: string;
+  readonly organizationName: string;
+  /** What is due, each on something this person may edit. */
+  readonly lines: readonly {
+    readonly what: string;
+    /** The record's title or the storage place's name. */
+    readonly target: string;
+    /** `YYYY-MM-DD`. */
+    readonly dueOn: string;
+  }[];
+  /** What the sender adds: plain text, blank lines between paragraphs. */
+  readonly note?: string;
+}
+
+/** One line of a list made from staff's own words, shortened to fit a line of mail. */
+function careLine(value: unknown): string {
+  if (typeof value !== "string") throw new MailContentError("bad_value");
+  const text = value.replace(/\s+/g, " ").trim();
+  if (text === "" || TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
+  return text.length > 200 ? `${text.slice(0, 199)}…` : text;
+}
+
+/**
+ * Collections care that is due (S-555), to one member of staff who may do
+ * it: what is due on what and when, the sender's own words as plain
+ * paragraphs, then a link to sign in. Control characters refused.
+ */
+export function renderCareReminder(input: CareReminderMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const organization = checkName(input.organizationName);
+  const list: unknown = input.lines;
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_CARE_REMINDER_LINES) {
+    throw new MailContentError("bad_value");
+  }
+  const parts: Part[] = [
+    { text: `Collections care of ${organization} is due:` },
+    ...input.lines.map((l) => {
+      if (typeof l.dueOn !== "string" || !DAY.test(l.dueOn)) {
+        throw new MailContentError("bad_value");
+      }
+      return { text: `${l.dueOn}: ${careLine(l.what)} (${careLine(l.target)})` };
+    }),
+  ];
+  if (input.note !== undefined) {
+    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
+      throw new MailContentError("bad_value");
+    }
+    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
+      const text = paragraph.replace(/\s+/g, " ").trim();
+      if (text === "") continue;
+      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
+      parts.push({ text });
+    }
+  }
+  parts.push({
+    text: "Sign in to Oculus to see it and mark it done (Storage, then Care schedule). You were sent this because it names you, or because you may do it.",
+  });
+  parts.push({ link: `${origin}/sign-in` });
+  return build(
+    "care_reminder",
+    to,
+    "Collections care is due",
     parts,
     [],
     Date.now() + 7 * 24 * 60 * 60 * 1000,
