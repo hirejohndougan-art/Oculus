@@ -3190,6 +3190,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
                 ...(relations.length === 0 ? {} : { relations }),
                 ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
+                ...(communityRecords.length === 0 ? {} : { communityRecords }),
                 ...(membersOnly ? { membersOnly: true as const } : {}),
               });
               if (shown !== undefined) {
@@ -3308,7 +3309,6 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 ...(tab === undefined ? {} : { tab }),
                 // A shared item's Labels are its home site's, carried with its output.
                 ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
-                ...(communityRecords.length === 0 ? {} : { communityRecords }),
               });
               if (shown !== undefined) {
                 // A page shown to a visitor: counted (T-151), never who.
