@@ -34,6 +34,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-599 · the change log says who saved, used or forgot the database owner's saved sign-in · autopilot/S-599 · bdd216f95 · built on main cf46e8943 (migration 0761, D-751; run npm run db:fingerprints after merging) · tests passed 526 · **use this commit:** main 86f57ab5d merged in, 2026-12-23 10 CT
 - S-550 · the start-up limit is now how long the one-file server takes to load, against a yardstick on the same machine, plus its size · autopilot/S-550 · 98f97145d · built on main 3fa7833e1 (no migration, D-760) · tests passed 18
 - S-540 · each organization's own transfer folder for Archivematica, and a question before a bag is sent again (not checked against a real Archivematica: needs John) · autopilot/S-540 · 4b44343af · built on main 3fa7833e1 (migration 0762, D-752; run npm run db:fingerprints after merging) · tests passed 257 · **use this commit:** main 86f57ab5d merged in, 2026-12-23 10 CT
+- S-551 · public pages trust a published page by a mark of its exact contents, and are checked in full only without one · autopilot/S-551 · b929ca0be · built on autopilot/S-550 (migration 0770, D-761; after merging run npm run db:fingerprints, and npm run site-checks:version if a test asks) · tests passed 1360 · **for whoever merges it:** names only the full checks need left `@oculus/core` for `@oculus/core/site-checks`, and the start-up budget is 332 modules, not 340
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
