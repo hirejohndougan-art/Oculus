@@ -1,6 +1,6 @@
 // The files a spreadsheet names matched to the chosen ones (T-116).
 import { describe, expect, it } from "vitest";
-import { matchSheetFiles } from "./sheetFiles";
+import { matchSheetFiles } from "./matchFiles";
 
 const file = (name: string) => new File(["x"], name);
 

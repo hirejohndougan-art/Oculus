@@ -13,7 +13,7 @@ import { addDigitizedEvent, addFileTo, patiently, type MadeScan } from "../recor
 import { useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
 import type { FileRow } from "./sheetApi";
-import { matchSheetFiles } from "./sheetFiles";
+import { matchSheetFiles } from "./matchFiles";
 
 const MAX_LISTED = 50;
 
