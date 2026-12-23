@@ -40,6 +40,7 @@ import { SignInSettings } from "../settings/Settings";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { UpdateNotice } from "./UpdateNotice";
+import { NotificationBell } from "../notifications/Bell";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
 import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
@@ -569,6 +570,8 @@ export function Frame() {
           </span>
           {/* Claude, for people who have it (T-107c, D-210). */}
           <ClaudeLauncher />
+          {/* Every notification in one place (T-202, D-820), for everyone. */}
+          <NotificationBell />
           {/* Settings, by the account's name (John, 2026-12-07): the site's
               for its managers, System settings for system managers. */}
           {person.systemAdmin || (here !== undefined && siteSettings.data !== undefined) ? (
