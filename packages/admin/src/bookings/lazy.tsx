@@ -16,7 +16,7 @@ export function BookedNoteLazy(props: BookedNoteProps) {
   );
 }
 
-/** `/care-due`. */
+/** `/storage/care-due`. */
 export function CareDueLazy() {
   return (
     <Suspense fallback={<p role="status">{t("common.loading")}</p>}>

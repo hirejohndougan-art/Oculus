@@ -77,7 +77,7 @@ const ORGANIZATION_ROUTES = [
   "loans",
   "loans/overdue",
   "loans/due",
-  "care-due",
+  "storage/care-due",
   "loans/unexplained",
   "researchers",
   "checkouts",

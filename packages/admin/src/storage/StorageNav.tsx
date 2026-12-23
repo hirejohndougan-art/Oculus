@@ -28,6 +28,6 @@ export function useStorageLinks(): NavEntry[] {
       icon: "archive-box-teal",
     },
     // What a treatment or a valuation says to look at again (S-634).
-    { to: "/care-due", label: t("care_due.title"), icon: "hourglass" },
+    { to: "/storage/care-due", label: t("care_due.title"), icon: "hourglass" },
   ];
 }

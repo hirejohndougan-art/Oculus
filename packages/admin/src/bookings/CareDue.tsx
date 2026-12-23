@@ -1,5 +1,5 @@
 /**
- * "Due a second look" (`/care-due`, S-634, D-694): objects whose treatment
+ * "Due a second look" (`/storage/care-due`, S-634, D-694): objects whose treatment
  * said to look at them again, and objects whose current valuation says to
  * value them again, near their day or past it. Valuations are listed only
  * for people with the Finances permission, and never with an amount. A newer

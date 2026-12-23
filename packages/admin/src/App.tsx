@@ -372,7 +372,7 @@ export const ROUTES: RouteObject[] = [
           // A thank-you and receipt letter for one gift (T-142g1).
           { path: "donors/:agentId/gifts/:giftId/letter", element: <GiftLetter /> },
           // Treatments and valuations due a second look (S-634).
-          { path: "care-due", element: <CareDueLazy /> },
+          { path: "storage/care-due", element: <CareDueLazy /> },
           // Loans in and out (T-076b2).
           { path: "loans", element: <LoanBook /> },
           { path: "loans/overdue", element: <OverdueLoans /> },

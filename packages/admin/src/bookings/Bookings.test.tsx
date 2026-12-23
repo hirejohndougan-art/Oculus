@@ -211,7 +211,7 @@ describe("the page of objects due a second look (S-634)", () => {
         },
       ],
     });
-    renderAt("/care-due");
+    renderAt("/storage/care-due");
     const link = await screen.findByRole("link", { name: "Brass lantern" });
     expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${LANTERN}`);
     expect(screen.getByText("Past its day")).toBeTruthy();
@@ -228,7 +228,7 @@ describe("the page of objects due a second look (S-634)", () => {
         { today: "2026-12-23", treatments: [], valuations: null, more: false },
       ],
     });
-    renderAt("/care-due");
+    renderAt("/storage/care-due");
     expect(await screen.findByText("No treatments are due a second look.")).toBeTruthy();
     expect(screen.queryByText("Objects to value again")).toBeNull();
   });

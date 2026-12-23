@@ -364,7 +364,9 @@ describe("a loan's venue and assessment (S-634)", () => {
     expect(viewed.restricted).toBe(true);
     expect(JSON.stringify(viewed)).not.toContain("Locked cases");
     expect(JSON.stringify(viewed)).not.toContain(String(ids.hall));
-    const gone = await service.deleteRecord(as(folks.root), ids.hall!, {
+    const { hall } = ids;
+    if (hall === undefined) throw new Error("no hall");
+    const gone = await service.deleteRecord(as(folks.root), hall, {
       expectedVersion: 1,
     });
     expect(codes(gone)).toContain("loan_venue");
