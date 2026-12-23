@@ -33,6 +33,10 @@ const PNG = Buffer.from(
   "base64",
 );
 
+/** A 1 × 1 JPEG. */
+const JPEG_BASE64 =
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDAooorgPrT/9k=";
+
 const MADE = new Date("2026-12-15T12:00:00Z");
 const before = newRecordId();
 const after = newRecordId();
@@ -79,6 +83,30 @@ describe("sharedReportPdf", () => {
     expect(text).toContain("Page 1 of");
     // No ID is ever drawn.
     expect(text).not.toContain(before);
+  });
+
+  it("draws pictures that are slices of a larger shared buffer (S-667)", async () => {
+    // Node reads a small file into a slice of a shared pool: the picture's
+    // bytes start part-way into a buffer that holds other bytes first.
+    const jpeg = Buffer.from(JPEG_BASE64, "base64");
+    const pool = new Uint8Array(4096).fill(0x5a);
+    pool.set(PNG, 100);
+    pool.set(jpeg, 1000);
+    const pngSlice = pool.subarray(100, 100 + PNG.length);
+    const jpegSlice = pool.subarray(1000, 1000 + jpeg.length);
+    const made = await sharedReportPdf({
+      report: TREATMENT,
+      pictures: [
+        { recordId: before, format: "png", bytes: pngSlice },
+        { recordId: after, format: "jpeg", bytes: jpegSlice },
+      ],
+      madeAt: MADE,
+    });
+    expect(made.photos).toBe(2);
+    expect(textOf(made.pdf)).not.toContain("can't be shown here");
+    // The caller's bytes are left as they were.
+    expect(pool[0]).toBe(0x5a);
+    expect(Buffer.from(pngSlice).equals(PNG)).toBe(true);
   });
 
   it("draws a condition report and an assessment with their own headings", async () => {
