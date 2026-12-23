@@ -109,6 +109,12 @@ const DROP_STARTS = {
   // Pages only, placed by their addresses; facts for search engines go in a script.
   breadcrumbs: /^(source|show_(blog|archive|terms)|schema|label_)/,
   sitemap: /^(nofollow|count_color)/,
+  // Drawn by the server in two set shapes; a mark says its figure when pointed at.
+  chart:
+    /^(csv_url|tooltip|tension|points|line_width|bar_radius|cutout|animation|height|font_size|palette_note)/,
+  // A path of one's own is markup.
+  "text-path": /^custom_/,
+  "back-to-top": /^(focus_target|editor_note|z_index|transition)/,
   "table-of-contents":
     /^(include_h1|container|exclude|collapse|scroll_offset|min_|sticky|active_|link_(color|bg)_active)/,
 };
@@ -116,6 +122,7 @@ const DROP_STARTS = {
 const DROP_FIELDS = {
   "business-hours": ["weekday", "open", "close"],
   slides: ["ken_burns"],
+  chart: ["colors", "fill"],
   sitemap: [
     ...["kind", "post_type", "taxonomy", "order"],
     ...["hide_empty", "show_count", "exclude"],
@@ -177,6 +184,25 @@ function change(widget, c) {
     };
   if (widget === "sitemap" && c.name === "orderby")
     return { ...c, options: pick(c.options, ["title", "menu_order"]) };
+  if (widget === "chart" && c.name === "type")
+    return { ...c, options: without(c.options, ["radar", "polarArea"]) };
+  // Which colour is which set is never left out.
+  if (widget === "chart" && c.name === "legend")
+    return { ...c, options: pick(c.options, ["top", "bottom"]) };
+  if (widget === "chart" && c.name === "stacked")
+    return { ...c, condition: { type: ["bar", "horizontalBar"] } };
+  if (widget === "chart" && c.name === "begin_zero")
+    return { ...c, condition: { type: ["line", "area"] } };
+  if (widget === "chart" && c.name === "color")
+    return { ...c, selectors: { "{{WRAPPER}} {{CURRENT_ITEM}}": "--bpb-chart-c: {{VALUE}};" } };
+  if (widget === "chart" && c.name === "show_table")
+    return {
+      ...c,
+      label: "Show the table of figures",
+      description: "Off, visitors open it with a button below the chart.",
+    };
+  if (widget === "text-path" && c.name === "path")
+    return { ...c, options: without(c.options, ["custom"]) };
   // It always shows a picture here.
   if (widget === "device-mockup" && c.condition?.media_type === "image")
     return { ...c, condition: less(c.condition, "media_type") };

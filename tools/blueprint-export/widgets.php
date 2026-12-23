@@ -27,7 +27,9 @@ foreach (array('section', 'inner-section', 'column', 'container', 'page-settings
 	// Group 8: the last that need no script.
 	'share-buttons', 'device-mockup', 'scrolling-image', 'menu-anchor',
 	// Group 9: the site's name and pages.
-	'site-title', 'breadcrumbs', 'sitemap') as $name) {
+	'site-title', 'breadcrumbs', 'sitemap',
+	// Group 10: drawn without the script they had.
+	'chart', 'text-path', 'back-to-top') as $name) {
 	$out[$name] = $manager->get($name)->get_editor_config();
 }
 echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), "\n";

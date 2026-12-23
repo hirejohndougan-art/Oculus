@@ -380,6 +380,12 @@ class Sheet {
       this.add("tablet_only", wrapper, width(s._inline_size_tablet));
       this.add("mobile", wrapper, width(s._inline_size_mobile));
     }
+    // How far down the page the link back to the top shows itself.
+    if (element.elType === "widget" && element.widgetType === "back-to-top") {
+      const after = isNum(s.show_after) ? Math.trunc(s.show_after) : 400;
+      if (after > 0 && after !== 400)
+        this.add("desktop", `${wrapper} .bpb-btt--later`, `animation-range: 0 ${String(after)}px;`);
+    }
     if (element.elType === "widget" && element.widgetType === "sitemap") {
       const columns = Number(s.columns ?? 3);
       const fewer = (n: number) => `--bpb-sitemap-cols: ${String(n)};`;

@@ -13,7 +13,7 @@ import {
 } from "../site-pages.js";
 import { checkDesignAccessibility } from "../site-accessibility.js";
 import { ICONS } from "./art.js";
-import { BLOCK_LIMITS, OCULUS_WIDGETS, settingBlock } from "./oculus-widgets.js";
+import { BLOCK_LIMITS, OCULUS_WIDGETS, settingBlock, videoOf } from "./oculus-widgets.js";
 import type { Settings } from "./types.js";
 
 const id = (n: number) => `1a2b3c4d-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -74,6 +74,12 @@ const ALL: readonly (readonly [string, Settings, object])[] = [
   ],
   ["browse-facets", { heading: "Look" }, { type: "facets", heading: "Look" }],
   ["arrivals-board", {}, { type: "departures", count: 6 }],
+  [
+    "recording",
+    { record: to(6), heading: "Hear her" },
+    { type: "recordfiles", recordId: id(6), show: "play", heading: "Hear her" },
+  ],
+  ["file-download", { record: to(6) }, { type: "recordfiles", recordId: id(6), show: "download" }],
   ["visiting-details", { institution: to(5) }, { type: "institution", recordId: id(5) }],
 ];
 
@@ -96,6 +102,8 @@ describe("Oculus's own widgets (T-200d)", () => {
       "featured-record",
       "postcard",
       "visiting-details",
+      "recording",
+      "file-download",
     ])
       expect(block(name), name).toEqual([]);
     const away = { link: { type: "url", url: "https://example.org/" } };
@@ -105,6 +113,37 @@ describe("Oculus's own widgets (T-200d)", () => {
         frames: [away, to(1), to(1)].map((record, i) => ({ _id: `f${String(i)}`, record })),
       }),
     ).toEqual([{ type: "filmstrip", frames: [{ recordId: id(1) }] }]);
+  });
+
+  it("plays a video from any address YouTube and Vimeo give out, and from nowhere else", () => {
+    const tube = { provider: "youtube", videoId: "dQw4w9WgXcQ" };
+    for (const address of [
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s",
+      "https://m.youtube.com/watch?app=x&v=dQw4w9WgXcQ",
+      "youtu.be/dQw4w9WgXcQ?si=abc",
+      "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+      "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+    ])
+      expect(videoOf(address), address).toEqual(tube);
+    for (const address of ["https://vimeo.com/123456", "https://player.vimeo.com/video/123456?h=1"])
+      expect(videoOf(address), address).toEqual({ provider: "vimeo", videoId: "123456" });
+    for (const address of [
+      "",
+      "a flood",
+      "https://example.org/watch?v=dQw4w9WgXcQ",
+      "https://youtube.com.example.org/watch?v=dQw4w9WgXcQ",
+      "https://www.youtube.com/watch?v=short",
+      "https://www.youtube.com/@museum",
+      "javascript:alert(1)",
+      'https://youtu.be/"><script>',
+    ])
+      expect(videoOf(address), address).toBeUndefined();
+    const s = { address: "https://youtu.be/dQw4w9WgXcQ", title: "The flood", transcript: to(1) };
+    expect(block("video", s)).toEqual([
+      { type: "video", ...tube, title: "The flood", transcript: to(1).link },
+    ]);
+    // A player without a name can't be told from another.
+    expect(block("video", { address: s.address })).toEqual([]);
   });
 
   it("keeps to each block's own limits", () => {

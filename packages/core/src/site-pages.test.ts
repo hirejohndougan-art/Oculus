@@ -562,6 +562,33 @@ describe('a "Random items" block (S-189b)', () => {
   });
 });
 
+describe("a record's recordings or files on a page (T-200d3)", () => {
+  const one = (block: object) =>
+    validateSitePages({
+      pages: [{ id: newRecordId(), title: "Hear", address: "/hear", blocks: [block] }],
+    });
+  const problems = (block: object) => {
+    const checked = one(block);
+    return checked.ok ? [] : checked.issues.map((i) => i.code);
+  };
+  const recordId = newRecordId();
+
+  it("takes a record and what to show of it, and nothing else", () => {
+    for (const show of ["play", "download"]) {
+      expect(problems({ type: "recordfiles", recordId, show })).toEqual([]);
+      expect(problems({ type: "recordfiles", recordId, show, heading: "Hear her" })).toEqual([]);
+    }
+    expect(problems({ type: "recordfiles", recordId })).toEqual(["invalid_choice"]);
+    expect(problems({ type: "recordfiles", recordId, show: "stream" })).toEqual(["invalid_choice"]);
+    expect(problems({ type: "recordfiles", recordId: "x", show: "play" })).toEqual([
+      "invalid_record",
+    ]);
+    expect(
+      problems({ type: "recordfiles", recordId, show: "play", url: "https://example.org" }),
+    ).toHaveLength(1);
+  });
+});
+
 describe("the holding institution block (S-492)", () => {
   const one = (block: Record<string, unknown>) => ({ pages: [page({ blocks: [block] })] });
   const blockOf = (block: Record<string, unknown>) => {

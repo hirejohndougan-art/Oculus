@@ -321,6 +321,23 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
       return ["collection-items", { collection: recordLink(s.recordId), count: s.count }];
     case "tree":
       return ["collection-outline", { collection: recordLink(s.recordId) }];
+    case "video":
+      return [
+        "video",
+        {
+          address:
+            s.provider === "vimeo"
+              ? `https://vimeo.com/${String(s.videoId)}`
+              : `https://www.youtube.com/watch?v=${String(s.videoId)}`,
+          title: s.title,
+          ...(s.transcript === undefined ? {} : { transcript: { link: s.transcript } }),
+        },
+      ];
+    case "recordfiles":
+      return [
+        s.show === "download" ? "file-download" : "recording",
+        { ...heading, record: recordLink(s.recordId) },
+      ];
     case "institution":
       return ["visiting-details", { ...heading, institution: recordLink(s.recordId) }];
     case "featured":

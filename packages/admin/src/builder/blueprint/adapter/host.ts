@@ -148,6 +148,11 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       siteName: t("builder.bp.site_name"),
       thisPage: t("builder.bp.this_page"),
       noPages: t("builder.bp.no_pages"),
+      noFigures: t("builder.bp.no_figures"),
+      chart: (what) => t("builder.bp.chart", { what }),
+      figures: t("builder.bp.figures"),
+      other: t("builder.bp.other"),
+      backToTop: t("builder.bp.back_to_top"),
       widget: (name) => name,
     },
   });

@@ -833,7 +833,8 @@ export function themeOperations(run: Runner): ThemeOperations {
               block.type === "items" ||
               block.type === "tree" ||
               block.type === "postcard" ||
-              block.type === "institution") &&
+              block.type === "institution" ||
+              block.type === "recordfiles") &&
             missing.has(block.recordId)
           ) {
             issues.push(

@@ -75,6 +75,11 @@ const site: DrawSite = {
     siteName: "Site name",
     thisPage: "This page",
     noPages: "No pages",
+    noFigures: "No figures",
+    chart: (what) => `Chart: ${what}`,
+    figures: "The figures",
+    other: "Other",
+    backToTop: "Back to top",
     widget: (name) => name,
   },
 };

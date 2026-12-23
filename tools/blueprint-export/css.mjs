@@ -74,6 +74,9 @@ const FILES = [
   "widgets/site-title",
   "widgets/breadcrumbs",
   "widgets/sitemap",
+  "widgets/chart",
+  "widgets/text-path",
+  "widgets/back-to-top",
 ];
 
 /** The classes the drawing files can write: whole, or the start of a family. */
@@ -89,6 +92,8 @@ const drawn = [
   "draw-scroll.ts",
   "draw-shown.ts",
   "draw-site.ts",
+  "draw-chart.ts",
+  "draw-paths.ts",
 ]
   .map((f) => readFileSync(join(target, f), "utf8"))
   .join("\n");

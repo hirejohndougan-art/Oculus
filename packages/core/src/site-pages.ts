@@ -53,6 +53,9 @@
  *       description shortened and a link to it (S-370);
  *     - `personnel` `{ heading?, group? }`: the people the site lists
  *       (T-201), one group's or every group's, as cards;
+ *     - `recordfiles` `{ recordId, show, heading? }`: a public record's
+ *       files (T-200d3): its recordings to play, with captions and
+ *       transcript (`play`), or all of them to download (`download`);
  *   - the theme blocks (T-086a), drawn the same way:
  *     - `decades` `{ heading? }`: the site's decades as a bar of links to
  *       searches (Timeline);
@@ -202,6 +205,8 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "institution",
   // The people the site names: archivists, volunteers, staff (T-201, D-730).
   "personnel",
+  // A record's recordings to play, or its files to download (T-200d3).
+  "recordfiles",
 ] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
@@ -268,6 +273,13 @@ export type PageBlock =
   // The site's listed people as cards, one group's or every group's (T-201,
   // D-730): `group` is a group's key, or its name as the site writes it.
   | { readonly type: "personnel"; readonly heading?: string; readonly group?: string }
+  // A public record's recordings to play, or its files to download (T-200d3).
+  | {
+      readonly type: "recordfiles";
+      readonly recordId: string;
+      readonly show: "play" | "download";
+      readonly heading?: string;
+    }
   // The page builder's own widgets (T-131n, D-513): builder pages only.
   | BuilderBlock;
 
@@ -289,6 +301,7 @@ export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
   "random",
   "institution",
   "personnel",
+  "recordfiles",
 ]);
 
 /** A page block that places one of the site's global blocks (T-088f1). */
@@ -913,6 +926,28 @@ export function checkBlock(
         type: "personnel",
         ...(heading === undefined ? {} : { heading }),
         ...(group === undefined ? {} : { group }),
+      });
+    }
+    case "recordfiles": {
+      onlyKeys(value, ["type", "recordId", "show", "heading"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      const { show } = value;
+      if (show !== "play" && show !== "download") {
+        issues.push(issue([...path, "show"], "invalid_choice", "Show is play or download."));
+        return undefined;
+      }
+      const heading =
+        value.heading === undefined
+          ? undefined
+          : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
+      if (recordId === undefined || (value.heading !== undefined && heading === undefined)) {
+        return undefined;
+      }
+      return Object.freeze({
+        type: "recordfiles",
+        recordId,
+        show,
+        ...(heading === undefined ? {} : { heading }),
       });
     }
     case "filmstrip": {
@@ -1650,7 +1685,8 @@ function recordIdsIn(blocks: readonly SitePageBlock[], ids: Set<string>): void {
       block.type === "items" ||
       block.type === "tree" ||
       block.type === "postcard" ||
-      block.type === "institution"
+      block.type === "institution" ||
+      block.type === "recordfiles"
     ) {
       ids.add(block.recordId);
     }

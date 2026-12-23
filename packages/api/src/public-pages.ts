@@ -285,6 +285,7 @@ import type { TranscribeRequest } from "./transcribe-page.js";
 import type { VisitorPage } from "./visitor-pages.js";
 import type { ShownBook } from "./public-books.js";
 import type { PersonPhoto, SitePeople, personnelBlockHtml } from "./public-personnel.js";
+import type { recordFilesHtml } from "./public-record-files.js";
 import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
@@ -1287,6 +1288,7 @@ export function siteCss(look: Look): string {
     ...SPACER_SIZES.map((n) => `.spacer-${n}{height:${unit(SPACER_REM[n] ?? 1)}}`),
     `.page-divider{border:0;border-top:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};margin:${unit(1.5)} 0}`,
     `.page-gallery{margin:${unit(1.25)} 0}.gallery{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:${unit(1)}}.gallery figure{margin:0}.gallery img{display:block;width:100%;height:auto}.gallery figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    `.item-recording{margin:${unit(1)} 0}.item-recording :is(audio,video){display:block;width:100%;max-width:48rem}.item-recording video{max-height:80vh;background:#000000}.item-transcript{max-width:48rem}.item-transcript summary{cursor:pointer;font-weight:700;padding:${unit(0.5)} 0}`,
     `.page-video{margin:${unit(1.25)} 0}.page-video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;margin-top:${unit(0.5)}}`,
     `.page-video summary,.page-accordion summary,.page-tabs summary{cursor:pointer;font-weight:700;padding:${unit(0.5)} 0}`,
     `.page-accordion details,.page-tabs details{border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)}}`,
@@ -1907,6 +1909,11 @@ export interface PageCollections {
   readonly random?: ReadonlyMap<number, readonly HomeCard[]>;
   /** Each holding institution block's record (S-492), by record ID: read only when the page has one. */
   readonly institutions?: ReadonlyMap<string, PageInstitution>;
+  /** Each record whose files a page shows (T-200d3), by record ID, and what draws them. */
+  readonly recordFiles?: {
+    readonly records: ReadonlyMap<string, PageRecordFiles>;
+    readonly draw: typeof recordFilesHtml;
+  };
   /** The records maps (S-494): one view for each setting of "Use linked places" the page's blocks use. */
   readonly recordMaps?: PageRecordMaps;
   /** The site's listed people (T-201), with the module that draws them: read only when a block shows them. */
@@ -1923,12 +1930,29 @@ export interface PageRecordMaps {
   readonly draw: typeof recordMapHtml;
 }
 
+/** A public record's files on a page (T-200d3): all of them, and its recordings when they play there. */
+export interface PageRecordFiles {
+  readonly id: string;
+  readonly title: string;
+  readonly files: readonly {
+    readonly id: string;
+    /** On this host. */
+    readonly url: string;
+    readonly size: number;
+    readonly mediaType: string;
+  }[];
+  readonly recordings: readonly RecordingShown[];
+}
+
 /** A holding institution's title and visiting details from its public output (S-492). */
 export interface PageInstitution {
   readonly id: string;
   readonly title: string;
   readonly details: Readonly<Partial<Record<InstitutionKey, string>>>;
 }
+
+/** The most records whose files one page shows (T-200d3). */
+export const MAX_PAGE_RECORD_FILES = 12;
 
 /** The most holding institution blocks read for one page (S-492). */
 export const MAX_PAGE_INSTITUTIONS = 4;
@@ -2743,6 +2767,15 @@ export function sitePage(
         return collections.people === undefined
           ? ""
           : collections.people.draw(block, collections.people.data);
+      case "recordfiles": {
+        // Shown only while the record is public on the site (D-080).
+        const files = records.has(block.recordId)
+          ? collections.recordFiles?.records.get(block.recordId)
+          : undefined;
+        return files === undefined
+          ? ""
+          : (collections.recordFiles?.draw(block, files, index, look.language) ?? "");
+      }
       case "institution":
         // Shown only while the record is public on the site (D-080).
         return institutionBlockHtml(
@@ -2879,7 +2912,13 @@ export function sitePage(
       ...(isBuilderPage(page) ? { editInBuilder: true } : {}),
       ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
       // A video (T-131n) plays in a frame from YouTube's or Vimeo's privacy-enhanced address.
-      ...(blocks.some((b) => b.toString().includes('class="page-video"')) ? { videos: true } : {}),
+      ...([...blocks, popup].some((b) => b.toString().includes('class="page-video"'))
+        ? { videos: true }
+        : {}),
+      // A recording (T-200d3) plays this host's own file, as on its item's page.
+      ...([...blocks, popup].some((b) => b.toString().includes('class="item-recording"'))
+        ? { recordings: true }
+        : {}),
       // A search box's advanced panel (S-196) loads /site/search.js.
       ...(blocks.some((b) => b.toString().includes('class="advanced-search"'))
         ? { script: true }
@@ -3534,7 +3573,7 @@ export const MAX_LOGO_STREAMS = 16;
 export const MAX_SITE_IMAGE_STREAMS = 32;
 
 /** "14 KB", "3.1 MB": a file's size for people. */
-function sizeText(bytes: number): string {
+export function sizeText(bytes: number): string {
   if (bytes < 1024) return `${String(bytes)} bytes`;
   const units = ["KB", "MB", "GB", "TB"];
   let value = bytes / 1024;
@@ -3547,7 +3586,7 @@ function sizeText(bytes: number): string {
 }
 
 /** What kind of file it is, in words, by its sniffed type. */
-function kindText(mediaType: string): string {
+export function kindText(mediaType: string): string {
   if (mediaType.startsWith("image/")) return `${mediaType.slice(6).toUpperCase()} image`;
   if (mediaType === "application/pdf") return "PDF";
   if (mediaType.startsWith("audio/")) return "Audio";
@@ -3870,6 +3909,8 @@ export interface RecordingTrackShown {
 /** One of the collection's own recordings on its public item page (T-141e1, D-523). */
 export interface RecordingShown {
   readonly fileId: string;
+  /** The record the file belongs to, when it isn't the page's own: one of its scans (T-200d3). */
+  readonly recordId?: string;
   /** The sniffed type, one of the service's `PLAY_TYPES`. */
   readonly mediaType: string;
   readonly tracks: readonly RecordingTrackShown[];
@@ -3891,46 +3932,56 @@ export function recordingsHtml(
 ): SafeHtml | "" {
   if (recordings.length === 0) return "";
   const lang = look.language;
-  const base = (fileId: string): string => `/records/${recordId}/files/${fileId}`;
   return html`<section class="item-recordings" aria-labelledby="item-recordings">
     <h2 id="item-recordings">${pt(lang, "public.item.recordings")}</h2>
-    ${recordings.map((r, n) => {
-      const firstCaptions = r.tracks.find((t) => t.kind === "captions")?.id;
-      const tracks = r.tracks.map(
-        (t) =>
-          html`<track
-            kind="${t.kind}"
-            src="${base(r.fileId)}/tracks/${t.id}"
-            label="${t.label}"
-            ${t.language === "" ? "" : html`srclang="${t.language}"`}
-            ${t.id === firstCaptions ? "default" : ""}
-          />`,
-      );
-      const name = pt(lang, "public.item.recording_n", { n: n + 1 });
-      const fallback = html`<a href="${base(r.fileId)}" download
-        >${pt(lang, "public.item.recording_download")}</a
-      >`;
-      const player = r.mediaType.startsWith("video/")
-        ? html`<video controls preload="none" src="${base(r.fileId)}/play" aria-label="${name}">
-            ${tracks}${fallback}
-          </video>`
-        : html`<audio controls preload="none" src="${base(r.fileId)}/play" aria-label="${name}">
-            ${tracks}${fallback}
-          </audio>`;
-      return html`<figure class="item-recording">
-        ${player}
-        <figcaption>${name}</figcaption>
-        ${
-          r.transcript.length === 0
-            ? ""
-            : html`<details class="item-transcript">
-                <summary>${pt(lang, "public.item.transcript")}</summary>
-                ${r.transcript.map((line) => html`<p>${line}</p>`)}
-              </details>`
-        }
-      </figure>`;
-    })}
+    ${recordingPlayers(lang, recordId, recordings, (n) => pt(lang, "public.item.recording_n", { n }))}
   </section>`;
+}
+
+/** Each recording's player and transcript, named by `nameOf` its number (from 1). */
+export function recordingPlayers(
+  lang: string | undefined,
+  recordId: string,
+  recordings: readonly RecordingShown[],
+  nameOf: (n: number) => string,
+): readonly SafeHtml[] {
+  return recordings.map((r, n) => {
+    const base = `/records/${r.recordId ?? recordId}/files/${r.fileId}`;
+    const firstCaptions = r.tracks.find((t) => t.kind === "captions")?.id;
+    const tracks = r.tracks.map(
+      (t) =>
+        html`<track
+          kind="${t.kind}"
+          src="${base}/tracks/${t.id}"
+          label="${t.label}"
+          ${t.language === "" ? "" : html`srclang="${t.language}"`}
+          ${t.id === firstCaptions ? "default" : ""}
+        />`,
+    );
+    const name = nameOf(n + 1);
+    const fallback = html`<a href="${base}" download
+      >${pt(lang, "public.item.recording_download")}</a
+    >`;
+    const player = r.mediaType.startsWith("video/")
+      ? html`<video controls preload="none" src="${base}/play" aria-label="${name}">
+          ${tracks}${fallback}
+        </video>`
+      : html`<audio controls preload="none" src="${base}/play" aria-label="${name}">
+          ${tracks}${fallback}
+        </audio>`;
+    return html`<figure class="item-recording">
+      ${player}
+      <figcaption>${name}</figcaption>
+      ${
+        r.transcript.length === 0
+          ? ""
+          : html`<details class="item-transcript">
+              <summary>${pt(lang, "public.item.transcript")}</summary>
+              ${r.transcript.map((line) => html`<p>${line}</p>`)}
+            </details>`
+      }
+    </figure>`;
+  });
 }
 
 /**
@@ -6827,17 +6878,29 @@ export function publicPages(options: PublicPageOptions): {
   // exhibitions are. A failure shows the players without tracks, never an error.
   const recordingsOf = async (
     site: PublicSite,
-    view: PublicItemView,
+    view: Pick<PublicItemView, "recordId" | "files">,
     language: string,
   ): Promise<readonly RecordingShown[]> => {
     const played = view.files.filter((f) => PLAY_TYPES.has(f.mediaType));
     if (played.length === 0 || !isRecordId(view.recordId)) return [];
     const { MAX_PAGE_RECORDINGS, readFileTrack, readTracksOfFiles } =
       await import("@oculus/db/on-demand");
-    const shown = played.slice(0, MAX_PAGE_RECORDINGS);
-    const plain = shown.map((f) =>
-      Object.freeze({ fileId: f.id, mediaType: f.mediaType, tracks: [], transcript: [] }),
-    );
+    // A scan's recording is kept, and played, under the scan's own record
+    // (T-200d3), which is in the address the item route made for it.
+    const shown = played.slice(0, MAX_PAGE_RECORDINGS).map((f) => {
+      const owner = /\/records\/([^/]+)\/files\//.exec(f.url)?.[1];
+      return {
+        id: f.id,
+        mediaType: f.mediaType,
+        owner: isRecordId(owner) ? owner : (view.recordId as RecordId),
+      };
+    });
+    const placed = (f: (typeof shown)[number]) => ({
+      fileId: f.id,
+      mediaType: f.mediaType,
+      ...(f.owner === view.recordId ? {} : { recordId: f.owner }),
+    });
+    const plain = shown.map((f) => Object.freeze({ ...placed(f), tracks: [], transcript: [] }));
     const listDb = options.listDb;
     if (listDb === undefined) return plain;
     try {
@@ -6847,13 +6910,11 @@ export function publicPages(options: PublicPageOptions): {
           sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
         );
         const org = site.organizationId;
-        const recordId = view.recordId as RecordId;
-        const tracks = await readTracksOfFiles(
-          tx,
-          org,
-          recordId,
-          shown.map((f) => f.id),
-        );
+        const tracks = [];
+        for (const owner of new Set(shown.map((f) => f.owner))) {
+          const ids = shown.filter((f) => f.owner === owner).map((f) => f.id);
+          tracks.push(...(await readTracksOfFiles(tx, org, owner, ids)));
+        }
         const out: RecordingShown[] = [];
         for (const f of shown) {
           const own = tracks
@@ -6879,7 +6940,7 @@ export function publicPages(options: PublicPageOptions): {
           }
           let transcript: readonly string[] = [];
           if (captions !== undefined) {
-            const stored = await readFileTrack(tx, org, recordId, f.id, captions.id);
+            const stored = await readFileTrack(tx, org, f.owner, f.id, captions.id);
             const read = stored === undefined ? undefined : readWebVtt(stored.vtt);
             if (read?.ok === true) {
               // At most MAX_TRANSCRIPT_CHARACTERS on the page (review): the
@@ -6896,9 +6957,7 @@ export function publicPages(options: PublicPageOptions): {
               transcript = lines;
             }
           }
-          out.push(
-            Object.freeze({ fileId: f.id, mediaType: f.mediaType, tracks: own, transcript }),
-          );
+          out.push(Object.freeze({ ...placed(f), tracks: own, transcript }));
         }
         return out;
       });
@@ -6995,6 +7054,52 @@ export function publicPages(options: PublicPageOptions): {
    * blocks (the browse page's list, `listDb`). A block whose read fails or
    * is refused for load shows nothing; the rest of the page is still drawn.
    */
+  /**
+   * A record's files as its own page lists them (T-200d3): its own, or for an
+   * item with none, its published scans' (S-182), each scan read through the
+   * public reader first. Its recordings with their tracks when they are to
+   * play. Undefined when it isn't public or has none.
+   */
+  const recordFilesOf = async (
+    site: PublicSite,
+    id: string,
+    play: boolean,
+    language: string,
+  ): Promise<PageRecordFiles | undefined> => {
+    const stored = options.files;
+    if (stored === undefined || !isRecordId(id)) return undefined;
+    const entry = await entryOf(site, id);
+    if (entry === undefined) return undefined;
+    const files: { id: string; url: string; size: number; mediaType: string }[] = [];
+    const add = (owner: string, list: readonly PublicFile[]) => {
+      for (const f of list)
+        files.push({
+          id: f.id,
+          url: `/records/${owner}/files/${f.id}`,
+          size: f.size,
+          mediaType: f.mediaType,
+        });
+    };
+    add(id, await publicFilesOf(site, id, stored.scanLimitBytes, true));
+    if (files.length === 0 && options.listDb !== undefined) {
+      for (const scan of await listScanCandidates(
+        options.listDb,
+        site.organizationId,
+        site.siteId,
+        id,
+        MAX_PAGE_RECORD_FILES,
+      ))
+        add(scan, await publicFilesOf(site, scan, stored.scanLimitBytes));
+    }
+    if (files.length === 0) return undefined;
+    return {
+      id,
+      title: entry.title,
+      files,
+      recordings: play ? await recordingsOf(site, { recordId: id, files }, language) : [],
+    };
+  };
+
   const pageCollections = async (
     site: PublicSite,
     page: SitePage,
@@ -7059,6 +7164,14 @@ export function publicPages(options: PublicPageOptions): {
         ),
       ),
     ].slice(0, MAX_PAGE_INSTITUTIONS);
+    // Records whose files the page shows (T-200d3): recordings, or all to download.
+    const fileBlocks = blocks.flatMap((b) =>
+      b.type === "recordfiles" && records.has(b.recordId) ? [b] : [],
+    );
+    const fileRecordIds = [...new Set(fileBlocks.map((b) => b.recordId))].slice(
+      0,
+      MAX_PAGE_RECORD_FILES,
+    );
     // The records maps (S-494): one read for each "Use linked places" setting used.
     const recordMapKinds = [
       ...new Set(blocks.flatMap((b) => (b.type === "recordmap" ? [b.linkedPlaces === true] : []))),
@@ -7073,6 +7186,7 @@ export function publicPages(options: PublicPageOptions): {
     if (
       recordMapKinds.length === 0 &&
       institutionIds.length === 0 &&
+      fileRecordIds.length === 0 &&
       wanted.length === 0 &&
       recentCount === 0 &&
       !wantsFacets &&
@@ -7093,6 +7207,7 @@ export function publicPages(options: PublicPageOptions): {
     const units = new Map<number, PageUnit>();
     const frames = new Map<string, PageFrame>();
     const institutions = new Map<string, PageInstitution>();
+    const recordFiles = new Map<string, PageRecordFiles>();
     let map: PageMap | undefined;
     // Each grid or tree takes its own read slot, as the unit's own page does.
     for (const { b, index } of unitBlocks) {
@@ -7188,6 +7303,11 @@ export function publicPages(options: PublicPageOptions): {
           details: result.value.institution,
         });
       }
+      for (const id of fileRecordIds) {
+        const played = fileBlocks.some((b) => b.recordId === id && b.show === "play");
+        const shown = await recordFilesOf(site, id, played, look.language ?? "en");
+        if (shown !== undefined) recordFiles.set(id, shown);
+      }
       const listDb = options.listDb;
       if (recentCount > 0 && listDb !== undefined) {
         // A few extra, for those no longer public since the last pass.
@@ -7250,6 +7370,15 @@ export function publicPages(options: PublicPageOptions): {
     } finally {
       slots.give();
     }
+    const drawnFiles =
+      recordFiles.size === 0
+        ? {}
+        : {
+            recordFiles: {
+              records: recordFiles,
+              draw: (await import("./public-record-files.js")).recordFilesHtml,
+            },
+          };
     const recordMaps =
       recordMapKinds.length === 0
         ? undefined
@@ -7265,6 +7394,7 @@ export function publicPages(options: PublicPageOptions): {
       ...(decades === undefined ? {} : { decades }),
       ...(collectionCards === undefined ? {} : { collectionCards }),
       ...(institutions.size === 0 ? {} : { institutions }),
+      ...drawnFiles,
       ...withPeople,
       random,
     };
@@ -7643,6 +7773,17 @@ export function publicPages(options: PublicPageOptions): {
      * card's entry, `entryOf`): its output isn't read again (S-398).
      */
     readAlready = false,
+  ): Promise<readonly PublicFile[]> =>
+    (await publicFilesOf(site, recordId, scanLimitBytes, readAlready)).filter((f) =>
+      MANIFEST_IMAGE_TYPES.has(f.mediaType),
+    );
+
+  /** Every file of the record the public may have on the site, by the same rules. */
+  const publicFilesOf = async (
+    site: PublicSite,
+    recordId: string,
+    scanLimitBytes: number | undefined,
+    readAlready = false,
   ): Promise<readonly PublicFile[]> => {
     if (!isRecordId(recordId)) return [];
     if (!readAlready) {
@@ -7662,9 +7803,7 @@ export function publicPages(options: PublicPageOptions): {
       recordId,
       timeLimit,
     );
-    return listed.filter(
-      (f) => MANIFEST_IMAGE_TYPES.has(f.mediaType) && publicFileServed(f, scanLimitBytes),
-    );
+    return listed.filter((f) => publicFileServed(f, scanLimitBytes));
   };
 
   /**
