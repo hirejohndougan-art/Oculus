@@ -14,7 +14,9 @@ export {
   MAX_RELATED_AGENTS,
   agentsRelatedTo,
   countAuthorities,
+  functionsCarriedOutBy,
   readAuthorities,
+  readEventsNamed,
   recordsLinkingTo,
 } from "./authorities.js";
 export {

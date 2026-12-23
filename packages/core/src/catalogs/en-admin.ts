@@ -571,6 +571,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.eac_cpf_import.likely_the_same_as": "Likely the same as:",
   "admin.authorities.eac_cpf_import.what_the_import_says": "What the import says",
   "admin.authorities.eac_cpf_import.import_as_a_draft": "Import as a draft",
+  "admin.authorities.eac_cpf_import.functions": "Functions it describes",
+  "admin.authorities.eac_cpf_import.function_here": "already here, so not made again",
+  "admin.authorities.eac_cpf_import.make_functions":
+    "Also make a draft record for each function, linked to this one ({template})",
+  "admin.authorities.eac_cpf_import.no_function_template":
+    "They are kept by name only. To keep their dates and descriptions, a system manager first adds a function template in Templates (Start from a standard: Function (ISDF)).",
+  "admin.authorities.eac_cpf_import.functions_left":
+    "The draft was made. Some functions need a look:",
+  "admin.authorities.eac_cpf_import.open_the_draft": "Open the draft",
   "admin.authorities.link_names.1_record": "1 record",
   "admin.authorities.link_names.link_them_to": "Link them to",
   "admin.authorities.link_names.the_record_s_id": "The record's ID",

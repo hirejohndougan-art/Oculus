@@ -6452,3 +6452,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **It is written by a job (`system:report-reply`), never as the link's maker,** and touches no record. The photographs are the organization's files like any upload (quota, virus scan, purge), shown to staff only once the scan allows.
 - **Accepting takes `records.edit`** and saves as the person accepting: into an open treatment as its next version, else a new condition check or assessment in the sender's name, since a finished treatment and a made check never change (D-466). Photographs become draft pictures. If a later step is refused, the drafts already made stay, and the reply still waits.
 - **The form page sends `Referrer-Policy: same-origin`:** browsers post a form from a `no-referrer` page as `Origin: null`, which the Origin check refuses. The other no-script forms still have that fault (S-677).
+
+## D-683 — A function record goes out as an EAC-CPF `function` element, and comes back as its own draft only when asked (S-635; 2026-12-23, chat L2)
+
+- **Builds on D-633, D-302, D-328.** An event linked to an agent through `carried_out_by` is written in the agent's file with its name, dates and description (term, dates, `descriptiveNote`: EAC-CPF 2.0's order); a name also in the agent's own field is written once. 1.x has no place for a web address, so only 2.0 public files give one.
+- **Public files** tell only published functions whose own public output links to the agent (`public_agent_functions`, 0693, gives the IDs). At most 20 there and 50 for staff; the file says when some are left out.
+- **Import:** functions with dates, a description or an address are listed when the file is checked. A box makes a draft event of each, linked to the new agent; one already here by name is not made or changed. Unticked, they stay names in the agent's field, as before.
