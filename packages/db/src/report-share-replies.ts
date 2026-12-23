@@ -1,7 +1,7 @@
 /**
  * Replies to a shared report (T-176c, D-682): the rows of
  * `report_share_replies`, their photographs and the log of those copies for
- * the purge (migration 0692). Nothing here decides who may do what: the
+ * the purge (migration 0812). Nothing here decides who may do what: the
  * service does. Loaded through `@oculus/db/on-demand`, never at start-up.
  *
  * STAFF ONLY: nothing here may reach a public reply.

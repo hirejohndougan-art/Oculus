@@ -642,7 +642,7 @@ describe("uploads: what is stored", () => {
       WHERE tgrelid = 'public.stored_files'::regclass AND NOT tgisinternal`);
     // 0038's two and, since 0144 (S-082), the one that holds a file stored
     // on a published asset while the approval step is on; since 0617
-    // (S-582), the one keeping what a removed file was; since 0712 (S-523),
+    // (S-582), the one keeping what a removed file was; since 0817 (S-523),
     // the one that closes a recording's held caption changes with its file.
     expect(triggers.map((t) => t.tgname).sort()).toEqual([
       "stored_files_check_new",

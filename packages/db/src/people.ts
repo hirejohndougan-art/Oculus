@@ -1085,7 +1085,7 @@ export type AuditEntry =
     }
   | {
       /**
-       * A site's public people changed (T-201, D-730; 0740's log): someone
+       * A site's public people changed (T-201, D-730; 0824's log): someone
        * marked, changed, shown, hidden or unmarked, by the name their
        * profile had then, or the site's groups or order changed.
        */
@@ -1205,7 +1205,7 @@ export const DEFINITION_SUBJECTS = Object.freeze([
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];
 
-/** What the tracks' log says happened (0404), and what was asked and decided of a held change (S-523, 0712). */
+/** What the tracks' log says happened (0404), and what was asked and decided of a held change (S-523, 0817). */
 export const TRACK_STEPS = Object.freeze([
   "added",
   "replaced",
@@ -2093,7 +2093,7 @@ export async function readAuditTrail(
       `)}
       UNION ALL
       ${paged(sql`
-      -- Every unread file's text asked for at once (S-619, 0731): a site's
+      -- Every unread file's text asked for at once (S-619, 0822): a site's
       -- for those who see its records, all of them for whole-organization viewers.
       SELECT 'page_text_all', q.occurred_at, 'xa' || lpad(q.id::text, 20, '0'),
              'user:' || q.requested_by::text, NULL, NULL, NULL, s.name, NULL, NULL, NULL, NULL,
@@ -2535,7 +2535,7 @@ export async function readAuditTrail(
       `)}
       UNION ALL
       ${paged(sql`
-      -- A site's public people (T-201, D-730; 0740), for whole-organization
+      -- A site's public people (T-201, D-730; 0824), for whole-organization
       -- viewers: the profile's name then travels in title.
       SELECT 'personnel', n.recorded_at, 'pn' || n.id::text, 'user:' || n.actor_id::text,
              NULL, NULL, NULL, n.name, NULL, NULL, NULL, NULL,

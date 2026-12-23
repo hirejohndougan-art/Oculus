@@ -1,7 +1,7 @@
 /**
  * A site's people on its public pages (T-201, D-730): the "People" block a
  * page may hold, `/profiles` (everyone, by group) and `/profiles/<name>`
- * (one person). Drawn only from `public_site_personnel`'s answer (0740),
+ * (one person). Drawn only from `public_site_personnel`'s answer (0824),
  * checked again by core, so a field someone has not turned on is never here
  * to draw. Every value is text, escaped. Loaded with `import()` when a page
  * asks for it.

@@ -226,7 +226,7 @@ async function consultation(): Promise<string> {
   return id;
 }
 
-/** A new invented reply to a link made to take one, written as the owner (0691, 0692). */
+/** A new invented reply to a link made to take one, written as the owner (0691, 0812). */
 async function reportReply(): Promise<string> {
   const share = randomUUID();
   const id = randomUUID();

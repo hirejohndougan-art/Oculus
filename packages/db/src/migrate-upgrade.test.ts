@@ -292,19 +292,19 @@ const COVERED = [
   // NULL for a sign-in by emailed code. Both tables are newer than the seed
   // (0207, 0660): their rows are written and upgraded by a test of their own below.
   "0701_deed_form_link_accessions.sql",
-  // 0732 (S-501) adds oai_datestamps.kind, filled from each row's record: a
+  // 0823 (S-501) adds oai_datestamps.kind, filled from each row's record: a
   // test of its own below (the table is 0037's, after the seed's schema).
-  "0732_kind_of_each_shown_record.sql",
+  "0823_kind_of_each_shown_record.sql",
   "0811_visitor_providers.sql",
-  // 0711 (S-626) rewrites usage_counts' kind check with `page`, wider: every
+  // 0816 (S-626) rewrites usage_counts' kind check with `page`, wider: every
   // counter the narrower check let in passes.
-  "0711_usage_counts_pages.sql",
-  // 0712 (S-523) rewrites recording_track_events' kind check with what was
+  "0816_usage_counts_pages.sql",
+  // 0817 (S-523) rewrites recording_track_events' kind check with what was
   // asked and decided, wider: every line the narrower check let in passes.
-  "0712_recording_track_holds.sql",
-  // 0692 (T-176c) adds report_shares.allow_reply, false for every stored
+  "0817_recording_track_holds.sql",
+  // 0812 (T-176c) adds report_shares.allow_reply, false for every stored
   // link. The table is 0691's, after the seed's schema: a test of its own below.
-  "0692_report_share_replies.sql",
+  "0812_report_share_replies.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1012,7 +1012,7 @@ describe("upgrading a database that holds data", () => {
           former_collection_id: null,
           // 0580 (S-298, renumbered from 0551) adds the type, empty until the next pass.
           record_type_key: null,
-          // 0732 (S-501) adds the kind; this mark's record is gone.
+          // 0823 (S-501) adds the kind; this mark's record is gone.
           kind: null,
         },
       })),
@@ -1047,7 +1047,7 @@ describe("upgrading a database that holds data", () => {
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0580_oai_set_of_each_record_type.sql");
     expect(await rows()).toEqual(
-      // 0732 (S-501) adds the kind; no record stands behind this row.
+      // 0823 (S-501) adds the kind; no record stands behind this row.
       before.map((r) => ({ row: { ...r.row, record_type_key: null, kind: null } })),
     );
     await expect(
@@ -1056,8 +1056,8 @@ describe("upgrading a database that holds data", () => {
     ).rejects.toThrow();
   });
 
-  it("gives stored OAI datestamps their record's kind in 0732, moving no datestamp (S-501)", async () => {
-    const { db, url } = await migratedTo("0732");
+  it("gives stored OAI datestamps their record's kind in 0823, moving no datestamp (S-501)", async () => {
+    const { db, url } = await migratedTo("0823");
     const org = randomUUID();
     const site = randomUUID();
     const gone = randomUUID();
@@ -1089,7 +1089,7 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
     expect(before).toHaveLength(2);
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0732_kind_of_each_shown_record.sql");
+    expect(result.applied).toContain("0823_kind_of_each_shown_record.sql");
     expect(await rows()).toEqual([
       { row: { ...before[0]?.row, kind: "object" } },
       { row: { ...before[1]?.row, kind: null } },
@@ -2383,8 +2383,8 @@ describe("upgrading a database that holds data", () => {
     await expect(opened(revoked)).rejects.toMatchObject({ code: "23000" });
   });
 
-  it("keeps shared reports' links through 0692, none taking replies", async () => {
-    const { db, url } = await migratedTo("0692");
+  it("keeps shared reports' links through 0812, none taking replies", async () => {
+    const { db, url } = await migratedTo("0812");
     const org = randomUUID();
     const person = randomUUID();
     const box = randomUUID();
@@ -2410,7 +2410,7 @@ describe("upgrading a database that holds data", () => {
       );
     const [before] = await rows();
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0692_report_share_replies.sql");
+    expect(result.applied).toContain("0812_report_share_replies.sql");
     expect(await rows()).toEqual([{ row: { ...before?.row, allow_reply: false } }]);
   });
 

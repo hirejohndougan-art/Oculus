@@ -468,7 +468,7 @@ export type AuditEntry =
     }
   | {
       /**
-       * A site's public people changed (T-201, D-730; 0740's log): someone
+       * A site's public people changed (T-201, D-730; 0824's log): someone
        * marked, changed, shown, hidden or unmarked, by the name their
        * profile had then, or the site's groups or order changed.
        */

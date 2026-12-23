@@ -17,7 +17,7 @@ export const USAGE_KINDS: readonly UsageKind[] = Object.freeze([
   "referrer",
   // A label's QR code opened (T-166, 0624): the record ID as subject.
   "scan",
-  // The home page, browse and the site's own pages (S-626, 0711): the page's
+  // The home page, browse and the site's own pages (S-626, 0816): the page's
   // address, without its query, as subject.
   "page",
 ]);

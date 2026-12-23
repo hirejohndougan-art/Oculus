@@ -1,5 +1,5 @@
 -- The published functions an agent carried out, for its public EAC-CPF file
--- (S-635, D-683). Numbered 0693, from chat L2's numbers.
+-- (S-635, D-683). Numbered 0813 at the merge.
 --
 -- The public reader can read no table (D-080). Like public_records_naming
 -- (0153): SECURITY DEFINER, owned by the migrating owner, search_path

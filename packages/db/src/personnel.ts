@@ -1,6 +1,6 @@
 /**
  * The people a site names in public, in storage (T-201, D-730; migration
- * 0740). Nothing here decides who may do what: the service does. Every read
+ * 0824). Nothing here decides who may do what: the service does. Every read
  * names one organization and one site. Loaded through `@oculus/db/on-demand`,
  * never at start-up.
  *
@@ -248,7 +248,7 @@ export async function insertPersonnelEvent(
 
 /**
  * The site's people for its public pages: listed ones, and of each only the
- * fields turned on, worked out in the database (0740). The caller checks it
+ * fields turned on, worked out in the database (0824). The caller checks it
  * with core's `publicPeopleOf` before drawing it.
  */
 export async function readPublicPersonnel(

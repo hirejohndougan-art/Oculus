@@ -8,7 +8,7 @@
  * privileges are in roles.ts.
  *
  * STAFF ONLY: nothing here may reach a public reply (T-141e decides). A
- * change waiting for approval (S-523, `0712_recording_track_holds.sql`)
+ * change waiting for approval (S-523, `0817_recording_track_holds.sql`)
  * never does: the public pages read `recording_tracks` only.
  */
 import { isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
@@ -313,7 +313,7 @@ function holdOf(row: HoldRow): TrackHold {
 /**
  * Asks for a track to be added, replaced or removed, waiting; `undefined`
  * when a change of it, or a new track of that kind and language, already
- * waits (0712's two indexes).
+ * waits (0817's two indexes).
  */
 export async function insertTrackHold(
   tx: Queryable,

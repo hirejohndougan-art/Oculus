@@ -1,7 +1,7 @@
 /**
  * Terms and signatures at entry and exit, and what is due back, through the
  * service (S-631, D-712; core: `@oculus/core/movement-signatures`; db:
- * movement-signatures.ts, 0722). Loaded on first use.
+ * movement-signatures.ts, 0820). Loaded on first use.
  *
  * **Who.** As intakes and exits themselves (D-351, D-354): reading takes
  * `donors.view` on their site, signing and the site's terms `donors.edit`; a

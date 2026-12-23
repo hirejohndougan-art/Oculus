@@ -1,5 +1,5 @@
 /**
- * Rights records in storage (S-629, D-710; migration 0720). Nothing here
+ * Rights records in storage (S-629, D-710; migration 0818). Nothing here
  * decides who may do what: the service does. Every read names one
  * organization. Loaded through `@oculus/db/on-demand`, never at start-up.
  *

@@ -415,7 +415,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Emergency plans (S-627, D-672, 0682): each save a new version; salvage priorities come and go.
   emergency_plans: ["INSERT"],
   salvage_priorities: ["INSERT", "UPDATE", "DELETE"],
-  // The people a site names in public (T-201, D-730, 0740), their groups and the change log.
+  // The people a site names in public (T-201, D-730, 0824), their groups and the change log.
   personnel_types: ["INSERT", "UPDATE"],
   personnel_profiles: ["INSERT", "UPDATE", "DELETE"],
   personnel_events: ["INSERT"],
@@ -423,14 +423,14 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   incidents: ["INSERT"],
   incident_objects: ["INSERT"],
   incident_reports: ["INSERT"],
-  // Rights records (S-629, D-710, 0720): each save a new version, only ever added.
+  // Rights records (S-629, D-710, 0818): each save a new version, only ever added.
   rights_records: ["INSERT"],
   rights_record_objects: ["INSERT"],
-  // Reproductions (S-630, D-711, 0721): each save a new version, only ever added.
+  // Reproductions (S-630, D-711, 0819): each save a new version, only ever added.
   reproduction_requests: ["INSERT"],
   reproduction_request_records: ["INSERT"],
   reproduction_details: ["INSERT"],
-  // Entry terms and signatures (S-631, D-712, 0722): only ever added.
+  // Entry terms and signatures (S-631, D-712, 0820): only ever added.
   entry_terms: ["INSERT"],
   movement_signatures: ["INSERT"],
   // Uses of the collection (S-616, D-649, 0645): changed, never deleted (0645's guard).
@@ -447,7 +447,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // revoked once, never deleted; what happened to each only ever added.
   report_shares: ["INSERT", "UPDATE"],
   report_share_events: ["INSERT"],
-  // Their readers' replies (T-176c, D-682, 0692): decided once, never deleted; their photographs
+  // Their readers' replies (T-176c, D-682, 0812): decided once, never deleted; their photographs
   // go when they are decided, and what happened to each copy is only ever added.
   report_share_replies: ["INSERT", "UPDATE"],
   report_share_reply_files: ["INSERT", "DELETE"],
@@ -467,7 +467,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // D-363): saved, replaced and removed by staff who may edit the asset.
   recording_tracks: ["INSERT", "UPDATE", "DELETE"],
   // Changes of a public recording's tracks waiting for approval (S-523):
-  // asked for, then decided once; never deleted (0712's guard).
+  // asked for, then decided once; never deleted (0817's guard).
   recording_track_holds: ["INSERT", "UPDATE"],
   // The text on a file's pages (T-117a, D-384): saved and corrected; it
   // goes with its file (the cascade), never deleted on its own.
@@ -479,7 +479,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // stored file (insertStoredFile, D-550) and by "Read the text", dropped or
   // marked by the OCR pass.
   file_text_wanted: ["INSERT", "UPDATE", "DELETE"],
-  // Each time every unread file was asked for (S-619, 0731): insert-only.
+  // Each time every unread file was asked for (S-619, 0822): insert-only.
   file_text_requests: ["INSERT"],
   // Format identification (T-144b1, D-543): a result per content, added and
   // read again (its guard refuses removal and a key change).
@@ -505,7 +505,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Saved columns and updates that can be undone (T-116, 0640).
   spreadsheet_mappings: ["INSERT", "UPDATE", "DELETE"],
   spreadsheet_updates: ["INSERT", "UPDATE", "DELETE"],
-  // PastPerfect imports and what each made (S-554, 0730): kept, an undo only marked.
+  // PastPerfect imports and what each made (S-554, 0821): kept, an undo only marked.
   pastperfect_imports: ["INSERT", "UPDATE"],
   pastperfect_import_steps: ["INSERT", "UPDATE"],
   // The preservation history (T-144b3, D-545): insert-only events.

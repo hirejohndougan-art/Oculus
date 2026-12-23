@@ -2,7 +2,7 @@
  * The people a site names in public: archivists, volunteers, staff, board
  * (T-201, D-730). Pure: the types and a profile are checked here, whole;
  * who may change them is the service's, and what of a profile the public
- * sees is the database's (`public_site_personnel`, 0740).
+ * sees is the database's (`public_site_personnel`, 0824).
  *
  * Nothing here is a sign-in role, and a profile is not an account: it may
  * be linked to one, and it may be of someone who never had one. A profile

@@ -1,6 +1,6 @@
 -- The people a site names in public: archivists, volunteers, staff, board
 -- (T-201, D-730; core: `@oculus/core/personnel`; service: personnel.ts).
--- Numbered from chat L7's own range in docs/BUILD-LEAN.md (0740 to 0749).
+-- Numbered from chat L7's own range in docs/BUILD-LEAN.md (0740 to 0749), renumbered to 0824 at the merge.
 --
 -- Not a sign-in role: nothing here is read when deciding what someone may
 -- do. `user_id` only says whose profile it is, so they may keep it

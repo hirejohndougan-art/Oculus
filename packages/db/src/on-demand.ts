@@ -1150,7 +1150,7 @@ export {
   revokeReportShare,
 } from "./report-shares.js";
 export type { ReportShareTarget, StoredReportShare } from "./report-shares.js";
-// Replies to those reports (T-176c, D-682; migration 0692).
+// Replies to those reports (T-176c, D-682; migration 0812).
 export {
   countReportReplies,
   decideReportReply,
@@ -1162,10 +1162,10 @@ export {
   readReportReply,
 } from "./report-share-replies.js";
 export type { StoredReplyFile, StoredReportReply } from "./report-share-replies.js";
-// Rights records (S-629, D-710; migration 0720).
+// Rights records (S-629, D-710; migration 0818).
 export { insertRightsRecord, listRightsRecords, readRightsVersions } from "./rights-records.js";
 export type { StoredRightsRecord } from "./rights-records.js";
-// Reproduction requests and copies' own details (S-630, D-711; migration 0721).
+// Reproduction requests and copies' own details (S-630, D-711; migration 0819).
 export {
   insertReproduction,
   insertReproductionRequest,
@@ -1174,7 +1174,7 @@ export {
   readRequestVersions,
 } from "./reproductions.js";
 export type { StoredReproduction, StoredRequest } from "./reproductions.js";
-// Entry terms and signatures on intakes and exits (S-631, D-712; migration 0722).
+// Entry terms and signatures on intakes and exits (S-631, D-712; migration 0820).
 export {
   insertEntryTerms,
   insertMovementSignature,
@@ -1183,7 +1183,7 @@ export {
   readMovementSignatures,
 } from "./movement-signatures.js";
 export type { StoredMovementSignature } from "./movement-signatures.js";
-// The people a site names in public (T-201, D-730; migration 0740).
+// The people a site names in public (T-201, D-730; migration 0824).
 export {
   deletePersonnelProfile,
   insertPersonnelEvent,

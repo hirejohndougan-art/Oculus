@@ -1,6 +1,6 @@
 /**
  * A reader's reply to a shared report (T-176c, D-682; core:
- * `@oculus/core/report-shares`; db: report-share-replies.ts, 0692). Part of
+ * `@oculus/core/report-shares`; db: report-share-replies.ts, 0812). Part of
  * report-shares.ts's operations, loaded with them.
  *
  * **Sending one** needs only an open link made to take replies

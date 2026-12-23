@@ -1,4 +1,4 @@
-// The kind of record stored with each datestamp (S-501, migration 0732):
+// The kind of record stored with each datestamp (S-501, migration 0823):
 // the background pass writes it, so the public /people and /places lists
 // read the rows of their kind from an index and never ask the records table
 // about the rest; a row without one gets it at the next pass without its

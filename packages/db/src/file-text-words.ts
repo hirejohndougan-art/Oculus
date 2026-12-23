@@ -87,7 +87,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * The words of `query` on the pictures `files` of record `recordId` public
- * on `siteId`, with their boxes (0710's `public_picture_word_hits`): each
+ * on `siteId`, with their boxes (0815's `public_picture_word_hits`): each
  * file's first page only, the query folded as the search folds
  * (`search_fold`) and split at spaces and punctuation, its first ten terms;
  * at most `maxHits` hits, shared out so every picture's first comes before

@@ -1,6 +1,6 @@
 /**
  * Reproduction requests and copies' own details in storage (S-630, D-711;
- * migration 0721). Nothing here decides who may do what: the service does.
+ * migration 0819). Nothing here decides who may do what: the service does.
  * Every read names one organization. Loaded through `@oculus/db/on-demand`,
  * never at start-up.
  *

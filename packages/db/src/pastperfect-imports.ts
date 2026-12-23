@@ -1,6 +1,6 @@
 /**
  * PastPerfect imports and what each made (S-554, D-720): the rows of
- * `0730_pastperfect_imports.sql`. Who may read and change them is the
+ * `0821_pastperfect_imports.sql`. Who may read and change them is the
  * service's (pastperfect-imports.ts there). Loaded on demand.
  *
  * STAFF ONLY.

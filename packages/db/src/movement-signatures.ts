@@ -1,6 +1,6 @@
 /**
  * Entry terms and the signatures on intakes and exits in storage (S-631,
- * D-712; migration 0722). Nothing here decides who may do what: the service
+ * D-712; migration 0820). Nothing here decides who may do what: the service
  * does. Every read names one organization. Loaded through
  * `@oculus/db/on-demand`, never at start-up.
  *

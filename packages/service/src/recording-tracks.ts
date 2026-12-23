@@ -343,7 +343,7 @@ export function recordingTrackOperations(
         return refusal(["holdId"], "not_pending", "This caption change was already decided.");
       }
       // Decided first: the database writes a public track only under an
-      // approval of the same transaction (0712).
+      // approval of the same transaction (0817).
       if (!(await decideTrackHold(tx, org, waiting.id, state, found.userId))) return UNKNOWN_HOLD();
       if (state === "approved") {
         if (waiting.change === "remove") {

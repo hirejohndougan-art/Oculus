@@ -12,7 +12,7 @@
  * **Not a role.** Marking someone gives no access and reads none: no
  * permission check anywhere looks at a profile.
  *
- * **What the public sees** is worked out by the database (0740) from
+ * **What the public sees** is worked out by the database (0824) from
  * `listed` and `show`, at each reading, so turning something off takes it
  * off the site at once. Nothing is copied from an account into a profile
  * here, not even an email address: a manager's screen may offer the name.
