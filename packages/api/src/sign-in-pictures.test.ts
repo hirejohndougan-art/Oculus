@@ -16,7 +16,7 @@ import { makeJpeg } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { signInRoutes } from "./sign-in-api.js";
-import { forgetSignInPictures } from "./sign-in-pictures.js";
+import { forgetSignInPictures, shownSignInPictures } from "./sign-in-pictures.js";
 import { CSRF_HEADER, FILE_NAME_HEADER, staffApiRoutes } from "./staff-api.js";
 import {
   INC,
@@ -306,6 +306,55 @@ describe("sign-in pictures (T-124k)", () => {
 });
 
 describe("sign-in pictures on a shared host (S-421)", () => {
+  it("reads a site's files once for its whole list, and no record without a picture to show (S-421b)", async () => {
+    const ids: string[] = [];
+    for (const title of ["One", "Two", "Three", "Four"]) {
+      const { id } = await publishedPicture(`An invented view ${title}`);
+      ids.push(id);
+      const chosen = await staffCall("PUT", `/api/records/${id}/sign-in-picture`, rootToken, {
+        credit: `Invented ${title}`,
+      });
+      expect(chosen.statusCode, chosen.body).toBe(200);
+    }
+    ok(
+      await w.service.withdraw({ organizationId: w.a, actor: actorOf(w.root) }, ids[1] as never, {
+        expectedVersion: 2,
+      }),
+    );
+    let reads = 0;
+    const counting = new Proxy(w.db, {
+      get(db, name) {
+        const value: unknown = Reflect.get(db, name, db);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]): unknown => {
+          if (name === "transaction") reads += 1;
+          return Reflect.apply(value, db, args);
+        };
+      },
+    });
+    forgetSignInPictures();
+    const before = (await listed()).map((p) => p.credit);
+    expect(before.filter((c) => /^Invented (One|Two|Three|Four)$/.test(c))).toEqual([
+      "Invented One",
+      "Invented Three",
+      "Invented Four",
+    ]);
+    forgetSignInPictures();
+    const list = await shownSignInPictures(counting, { files: store });
+    expect(list.map((p) => p.credit)).toEqual(before);
+    // One read for all the files, then one for each choice with a picture to show, never the
+    // withdrawn one's: at most as many as are chosen, where it was two for every choice.
+    const chosen = (await staffCall("GET", "/api/organization/sign-in-pictures", rootToken)).json<{
+      pictures: unknown[];
+    }>().pictures.length;
+    expect(chosen).toBeGreaterThanOrEqual(4);
+    expect(reads).toBeGreaterThan(list.length);
+    expect(reads).toBeLessThanOrEqual(chosen);
+    for (const id of ids) {
+      await staffCall("DELETE", `/api/records/${id}/sign-in-picture`, rootToken);
+    }
+  });
+
   it("has its own per-address limit, apart from the sign-in posts'", async () => {
     const limited = await buildServer({
       env: { OCULUS_ORIGINS: ADMIN },

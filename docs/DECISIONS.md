@@ -6658,3 +6658,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **A copy counts** only when the bytes read hash to the file and the storage answers the right size and, where it keeps one, SHA-256. Other bytes at a key are never replaced. A changed address is another storage, filled from the start.
 - **Public `https://` addresses only,** checked for the connection itself, since a person types them; `OCULUS_OFFSITE_PRIVATE=on` allows others. The secret is in the re-seal list (D-743).
 - **System settings has six categories now:** Files and preservation was full (D-540 allows seven pages), so Preservation is its own. Every page keeps its address.
+
+## D-763: The sign-in pictures' list isn't kept between requests; the screen asks for its pictures one at a time (S-421b; 2026-12-23, chat L10; settles D-416's open part)
+- **Measured** on a local stand-in for the shared host (`scripts/shared-host.mjs`, docs/SHARED-HOSTING.md): of about 1.1 s for the list, 0.75 s is starting Oculus; a kept list could save 0.3 s, seldom, and would show a withdrawn picture until it ran out.
+- **Choice.** Nothing new is kept. The list reads each site's files once; the screen asks for one picture at a time, so twelve starts at once no longer hold up the person's own sign-in (4.9 s to 0.8 s there).
+- **Not measured:** the live host itself.

@@ -24,6 +24,20 @@ John, 2026-12-04: "this whole program should be able to run on hosting like site
    - **Done (S-188d, G4, 2026-12-07):** the requests a page still sends to Node were, in the sandbox, the page itself, the site's logo (on every page) and one picture per card (24 on a Browse page), each answered `no-store`, so every page view and every Back asked again. Now the logo (its address names its version) is kept by the visitor's browser for a day, and card and page images for five minutes (`private`, never a shared cache; a withdrawal reaches every viewer within them, as IIIF's images, S-089b2). A visitor paging through Browse, going back, or opening another page sends one request to Node for the page instead of up to 26. A first visit still sends each card's picture through Node in one-request mode: serving card pictures from copies the web server keeps, as S-186a does for fonts, needs index.php and .htaccess (S-258).
 5. **Memory and threads per request.** Worker threads are refused on SiteGround (D-241): passwords (D-241) and EAD files (S-174, D-272) now run on the calling thread there; thumbnails run in process (D-243). libuv's pool and V8's own threads are held small (`UV_THREADPOOL_SIZE`, `--v8-pool-size=1`). **Fix: S-188e** for what remains.
 
+## The sign-in screen's pictures, measured (S-421b, 2026-12-23)
+
+`node scripts/shared-host.mjs` (after a build) runs the real front, `index.php`, which starts Node for every request, against a throwaway PostgreSQL with a host's two roles. It is a stand-in on the build machine (2 processors), **not SiteGround**: read the numbers against each other. The middle of 25 tries, with 24 pictures chosen and 12 of them public:
+
+| What is asked | Before | After |
+|---|---|---|
+| Starting and answering at all (`/health`) | 770 ms | 740 ms (the same, within what a run varies) |
+| The list of pictures | 1,155 ms, 386 ms of it the list's own work | 1,030 ms, 289 ms its own |
+| One picture (300 KB) | 855 ms | 790 ms (the same) |
+| The person's own request while a screen's pictures load | 4,850 ms (all twelve asked for at once) | 780 ms (one at a time) |
+
+- **What costs is starting, not the list.** Keeping the list in the database or as a file could save at most the 289 ms, and only when two sign-in screens open within the minute it may be kept, and it would show a withdrawn picture for that long. The numbers don't call for it (D-763).
+- **What the numbers did call for:** the screen asked for all twelve pictures at once, twelve starts of Node while the person was signing in. It now asks for the first, and for the next once that one is there and its turn is near. The list reads a site's files once, not a picture at a time, and never reads a record with no picture to show.
+
 ## Budgets the gate checks (S-188b, S-550)
 
 | What | Today (2026-12-23) | Budget |

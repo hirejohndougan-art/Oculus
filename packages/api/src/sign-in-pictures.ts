@@ -24,6 +24,7 @@ import {
   readPublicAccess,
   readPublicRecord,
   readPublicRecordFiles,
+  readPublicRecordsFiles,
   signInPictureCandidates,
   type Database,
   type PublicFile,
@@ -63,32 +64,86 @@ export interface SignInPictureOptions {
   readonly scanLimitBytes?: number;
 }
 
-/** The chosen asset's picture the public may see, or `undefined`. */
+interface Candidate {
+  readonly organizationId: string;
+  readonly siteId: string;
+  readonly recordId: string;
+}
+
+/** Whether a site is open to everyone; unknown or unreadable: no (fails closed). */
+async function siteOpen(db: Database, organizationId: string, siteId: string): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return false;
+  const access = await readPublicAccess(db, organizationId, siteId).catch(() => undefined);
+  return access?.effective === "open";
+}
+
+/**
+ * What a list reads for all its pictures of a site at once (S-421b): whether
+ * the site is open, then every chosen asset's files in one read. Asked for a
+ * picture at a time, that was most of the list's work on a shared host.
+ */
+function filesBySite(
+  db: Database,
+  candidates: readonly Candidate[],
+): (candidate: Candidate) => Promise<readonly PublicFile[]> {
+  const sites = new Map<string, Promise<ReadonlyMap<string, readonly PublicFile[]>>>();
+  const read = async (one: Candidate): Promise<ReadonlyMap<string, readonly PublicFile[]>> => {
+    const { organizationId, siteId } = one;
+    if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return new Map();
+    if (!(await siteOpen(db, organizationId, siteId))) return new Map();
+    const records = candidates
+      .filter((c) => c.organizationId === organizationId && c.siteId === siteId)
+      .map((c) => c.recordId)
+      .filter(isRecordId);
+    return readPublicRecordsFiles(db, organizationId, siteId, records, {
+      timeLimitMs: TIME_LIMIT_MS,
+    });
+  };
+  return async (candidate) => {
+    const key = `${candidate.organizationId}/${candidate.siteId}`;
+    let files = sites.get(key);
+    if (files === undefined) {
+      files = read(candidate);
+      sites.set(key, files);
+    }
+    return (await files).get(candidate.recordId) ?? [];
+  };
+}
+
+/**
+ * The chosen asset's picture the public may see, or `undefined`. `known`:
+ * its site's open and its files read already, for a list.
+ */
 async function shownFile(
   db: Database,
-  candidate: { organizationId: string; siteId: string; recordId: string },
+  candidate: Candidate,
   scanLimitBytes: number | undefined,
+  known?: readonly PublicFile[],
 ): Promise<PublicFile | undefined> {
   const { organizationId, siteId, recordId } = candidate;
   if (!isOrganizationId(organizationId) || !isRecordId(recordId) || !isSiteId(siteId)) {
     return undefined;
   }
-  // Only a site open to everyone; unknown or unreadable: nothing (fails closed).
-  const access = await readPublicAccess(db, organizationId, siteId).catch(() => undefined);
-  if (access?.effective !== "open") return undefined;
+  const shown = (files: readonly PublicFile[]) =>
+    files.find(
+      (f) =>
+        SHOWN_TYPES.has(f.mediaType) &&
+        f.size <= SIGN_IN_PICTURE_MAX_BYTES &&
+        publicFileServed(f, scanLimitBytes),
+    );
+  // With no picture to show, whether the asset is public doesn't matter.
+  if (known !== undefined && shown(known) === undefined) return undefined;
+  if (known === undefined && !(await siteOpen(db, organizationId, siteId))) return undefined;
   const output = await readPublicRecord(db, organizationId, siteId, recordId, {
     baseUrl: BASE_URL,
     timeLimitMs: TIME_LIMIT_MS,
   });
   if (!output.ok) return undefined;
-  const files = await readPublicRecordFiles(db, organizationId, siteId, recordId, {
-    timeLimitMs: TIME_LIMIT_MS,
-  });
-  return files.find(
-    (f) =>
-      SHOWN_TYPES.has(f.mediaType) &&
-      f.size <= SIGN_IN_PICTURE_MAX_BYTES &&
-      publicFileServed(f, scanLimitBytes),
+  return shown(
+    known ??
+      (await readPublicRecordFiles(db, organizationId, siteId, recordId, {
+        timeLimitMs: TIME_LIMIT_MS,
+      })),
   );
 }
 
@@ -107,9 +162,11 @@ export async function shownSignInPictures(
 ): Promise<readonly ShownSignInPicture[]> {
   if (kept !== undefined && now - kept.at >= 0 && now - kept.at < LIST_KEPT_MS) return kept.list;
   const out: ShownSignInPicture[] = [];
-  for (const candidate of await signInPictureCandidates(db)) {
+  const candidates = await signInPictureCandidates(db);
+  const filesOf = filesBySite(db, candidates);
+  for (const candidate of candidates) {
     if (out.length >= MAX_SIGN_IN_PICTURES_LISTED) break;
-    const file = await shownFile(db, candidate, options.scanLimitBytes);
+    const file = await shownFile(db, candidate, options.scanLimitBytes, await filesOf(candidate));
     if (file === undefined) continue;
     out.push(
       Object.freeze({

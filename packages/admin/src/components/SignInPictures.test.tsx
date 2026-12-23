@@ -5,7 +5,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeServer } from "../testing.fixtures";
-import { SignInPictures } from "./SignInPictures";
+import { PICTURE_SECONDS, SignInPictures } from "./SignInPictures";
 
 const A =
   "/api/sign-in-pictures/00000000-0000-4000-8000-0000000000a1/00000000-0000-4000-8000-0000000000f1";
@@ -44,8 +44,9 @@ describe("SignInPictures", () => {
     });
     const { container } = render(<SignInPictures />);
     expect(await screen.findByText("Invented Studio, 1912")).toBeTruthy();
-    const sources = [...container.querySelectorAll("img")].map((i) => i.getAttribute("src"));
-    expect(sources).toEqual([A, B]);
+    const sources = () => [...container.querySelectorAll("img")].map((i) => i.getAttribute("src"));
+    fireEvent.load(container.querySelectorAll("img")[0] ?? container);
+    expect(sources()).toEqual([A, B]);
     expect(container.innerHTML).not.toContain("elsewhere");
     for (const img of container.querySelectorAll("img")) expect(img.getAttribute("alt")).toBe("");
   });
@@ -62,5 +63,61 @@ describe("SignInPictures", () => {
     await waitFor(() => {
       expect(screen.getByTestId("falling-icons")).toBeTruthy();
     });
+  });
+
+  it("asks for one picture at a time, the next only when its turn is near (S-421b)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const urls = [A, B, B.replace("a2/", "a3/"), B.replace("a2/", "a4/")];
+    fakeServer({
+      "GET /api/sign-in-pictures": [
+        200,
+        { pictures: urls.map((url, n) => ({ url, credit: `Invented ${String(n + 1)}` })) },
+      ],
+    });
+    const { container } = render(<SignInPictures />);
+    await screen.findByText("Invented 1");
+    const asked = () => [...container.querySelectorAll("img")].map((i) => i.getAttribute("src"));
+    const arrive = (n: number) => {
+      fireEvent.load(container.querySelectorAll("img")[n] ?? container);
+    };
+    const turn = () => {
+      act(() => {
+        vi.advanceTimersByTime(PICTURE_SECONDS * 1000);
+      });
+    };
+    // Only the first at the start, then the second; the third waits for the second's turn.
+    expect(asked()).toEqual(urls.slice(0, 1));
+    arrive(0);
+    expect(asked()).toEqual(urls.slice(0, 2));
+    // The second isn't here yet: the first stays, rather than an empty screen.
+    turn();
+    expect(screen.getByText("Invented 1")).toBeTruthy();
+    arrive(1);
+    expect(asked()).toEqual(urls.slice(0, 2));
+    turn();
+    expect(screen.getByText("Invented 2")).toBeTruthy();
+    expect(asked()).toEqual(urls.slice(0, 3));
+    arrive(2);
+    turn();
+    arrive(3);
+    turn();
+    expect(screen.getByText("Invented 4")).toBeTruthy();
+    expect(asked()).toEqual(urls);
+    turn();
+    expect(screen.getByText("Invented 1")).toBeTruthy();
+  });
+
+  it("asks for the first only when the person wants less motion", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    fakeServer({
+      "GET /api/sign-in-pictures": [
+        200,
+        { pictures: [A, B].map((url) => ({ url, credit: "Invented" })) },
+      ],
+    });
+    const { container } = render(<SignInPictures />);
+    await screen.findByText("Invented");
+    fireEvent.load(container.querySelectorAll("img")[0] ?? container);
+    expect(container.querySelectorAll("img")).toHaveLength(1);
   });
 });
