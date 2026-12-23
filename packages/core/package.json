@@ -108,6 +108,10 @@
       "types": "./dist/omeka.d.ts",
       "import": "./dist/omeka.js"
     },
+    "./pastperfect": {
+      "types": "./dist/pastperfect.d.ts",
+      "import": "./dist/pastperfect.js"
+    },
     "./spreadsheet-import": {
       "types": "./dist/spreadsheet-import.d.ts",
       "import": "./dist/spreadsheet-import.js"

@@ -237,6 +237,7 @@ import type { RecordSetOperations } from "./record-sets.js";
 import type { InventoryOperations } from "./inventories.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { SpreadsheetImportOperations } from "./spreadsheet-imports.js";
+import type { PastPerfectOperations } from "./pastperfect-imports.js";
 import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
@@ -602,6 +603,13 @@ export interface DeleteOptions {
   /** The version the person was looking at. */
   readonly expectedVersion: number;
   readonly reason?: string;
+  /**
+   * `true` takes the record's ID numbers away with it, in the same
+   * transaction (S-554: an import's undo); left out, a record that holds one
+   * isn't deleted. A record whose template asks for its number then can't
+   * be put back from the Deleted list (S-717).
+   */
+  readonly dropNumbers?: true;
 }
 
 /** One record in the Deleted list (S-556a, D-586), as the service gives it. */
@@ -1106,6 +1114,7 @@ export interface RecordService
     InventoryOperations,
     WizardDraftOperations,
     SpreadsheetImportOperations,
+    PastPerfectOperations,
     WorkStageOperations,
     PhotoTagOperations,
     AssessmentOperations,
@@ -5833,8 +5842,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
         }
-        const opts = readOptions(deleteOptions, ["expectedVersion", "reason"]);
+        const opts = readOptions(deleteOptions, ["expectedVersion", "reason", "dropNumbers"]);
         if (!opts.ok) return opts;
+        const dropNumbers = own(opts.value, "dropNumbers");
+        if (dropNumbers !== undefined && dropNumbers !== true) {
+          return refusal(["dropNumbers"], "invalid_option", "dropNumbers is true, or left out.");
+        }
         const expected = readExpectedVersion(opts.value);
         if (!expected.ok) return expected;
         const reason = readReason(opts.value);
@@ -5851,6 +5864,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (files.length > 0) {
           await lockOrganizationFiles(tx, who.organizationId);
           files = await messages.readItemMessageFilesOfRecord(tx, who.organizationId, recordId);
+        }
+        if (dropNumbers === true) {
+          // Its numbers with it (S-554): a refusal of the deletion puts them back.
+          const none = readIdentifierDraft(
+            { current: [], former: [] },
+            who.organizationId,
+            recordId,
+          );
+          if (!none.ok) return none;
+          const dropped = await saveRecordIdentifiers(tx, none.value);
+          if (!dropped.ok) return { ok: false, issues: dropped.issues.map(underIdentifiers) };
         }
         const deleted = await deleteStoredRecord(tx, who.organizationId, recordId, {
           expectedVersion: expected.value,
@@ -7884,6 +7908,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "readSheetUpdate",
         "noteSheetUpdate",
         "noteSheetUndone",
+      ],
+    ),
+    // PastPerfect imports and what each made (S-554, D-720).
+    ...onDemand<PastPerfectOperations>(
+      async () => (await import("./pastperfect-imports.js")).pastPerfectOperations(run),
+      [
+        "listPastPerfectImports",
+        "openPastPerfectImport",
+        "notePastPerfectStep",
+        "openPastPerfectUndo",
+        "notePastPerfectUndone",
+        "pastPerfectAgents",
       ],
     ),
     // Volunteers and their hours (T-142e, D-338).

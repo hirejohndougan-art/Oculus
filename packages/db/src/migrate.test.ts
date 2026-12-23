@@ -183,6 +183,8 @@ const ALL_TABLES = [
   "organizations",
   "packs",
   "password_resets",
+  "pastperfect_import_steps",
+  "pastperfect_imports",
   "pending_record_changes",
   "people_events",
   "photo_tag_events",

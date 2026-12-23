@@ -387,6 +387,22 @@ export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/spreadsheet-imports/updates/:id/undo" },
 ] as const);
 
+/** The PastPerfect import (S-554), its modules loaded on first use. */
+export const PASTPERFECT_IMPORT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/pastperfect-imports" },
+  {
+    method: "POST",
+    path: "/api/pastperfect-imports/plan",
+    upload: { maxBytes: (32 * 1024 + 256) * 1024 },
+  },
+  {
+    method: "POST",
+    path: "/api/pastperfect-imports/:id/run",
+    upload: { maxBytes: (32 * 1024 + 256) * 1024 },
+  },
+  { method: "POST", path: "/api/pastperfect-imports/:id/undo" },
+] as const);
+
 /** MARC import of books (T-149c), its module loaded on first use. */
 export const BOOK_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/book-imports/plan", upload: { maxBytes: 4 * 2 ** 20 } },
@@ -4113,6 +4129,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ),
     ...lazyRoutes(SPREADSHEET_IMPORT_ROUTES, async () =>
       (await import("./spreadsheet-import-api.js")).spreadsheetImportApiRoutes({
+        service,
+        log,
+        signedIn,
+        servingMode: options.toolSetting?.servingMode,
+      }),
+    ),
+    // The PastPerfect import (S-554, D-720): system managers only.
+    ...lazyRoutes(PASTPERFECT_IMPORT_ROUTES, async () =>
+      (await import("./pastperfect-import-api.js")).pastPerfectImportApiRoutes({
         service,
         log,
         signedIn,

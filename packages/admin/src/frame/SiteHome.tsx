@@ -171,6 +171,21 @@ export function SiteSpreadsheetImport() {
   );
 }
 
+const PastPerfectImport = lazy(() => import("../sheets/PastPerfectImport"));
+
+/** `/sites/:siteId/import-pastperfect`: moving from PastPerfect (S-554), its own chunk. */
+export function SitePastPerfectImport() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <PastPerfectImport key={site.siteId} siteId={site.siteId} />
+        </Suspense>
+      )}
+    />
+  );
+}
+
 /** `/sites/:siteId/batch-upload`: add many files at once (T-114). */
 export function SiteBatchUpload() {
   return <SiteGuard render={(site) => <BatchUpload key={site.siteId} siteId={site.siteId} />} />;

@@ -211,6 +211,12 @@ export type {
   StorageView,
 } from "./storage.js";
 export type {
+  AgentMatch,
+  PastPerfectImportView,
+  PastPerfectOperations,
+  PastPerfectStep,
+} from "./pastperfect-imports.js";
+export type {
   SavedSheetMapping,
   SheetUpdateStep,
   SheetUpdateSummary,

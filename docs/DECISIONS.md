@@ -6496,3 +6496,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **In the PDF.** These fonts are CID-keyed: embedded whole by pdf-lib (as first built) some viewers drew other letters (seen in MuPDF). `cff-keep.ts` writes the font program instead: CIDs the same as places, unused outlines emptied. Right in MuPDF, PDFium and Poppler, and about 0.26 MB a form, not 4 to 8. *Rejected:* fontkit's subsetting, which damages these fonts.
 - **Not installed.** Every printed PDF with such letters says so at the top (labels: in the first sheet's margin). One made for people outside the organization doesn't mention settings.
 - **Signed deeds** now use the same fonts as the blank form, for every script; before, only Helvetica.
+
+## D-720 — Moving from PastPerfect: two stages, ordinary saves, and an undo that leaves the registers' rules alone (S-554; 2026-12-23, chat L6; builds on D-378, D-338, D-586)
+
+- **System managers only,** since it brings donors' details and valuations and makes storage places, membership levels and a kind of ID number. Every thing is made by its ordinary operation; the log (0730) holds only IDs and row numbers, never a cell, and the files are sent with each call and never kept.
+- **Two stages,** because accessions, valuations, condition checks and moves are kept for good (D-114, D-118, D-467): people and records first, which an undo takes back whole, then the registers, where it cancels, voids or empties and names what stays. `deleteRecord` takes `dropNumbers` for this.
+- **Nothing lost, nothing guessed:** an unmapped column or unreadable value goes to staff notes word for word; money with nowhere to go is listed, not put in notes; card, bank and social security numbers are never read; a two-digit year is refused. Column names come from published lists, tested only on made-up files. Photographs become objects with their scans under them; loans come in as requests.
+- **Rejected:** letting an undo delete register rows (it would open every append-only table), and matching contacts to each other inside the files (they are listed as alike, to merge by hand).

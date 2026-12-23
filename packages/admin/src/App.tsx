@@ -68,6 +68,7 @@ import {
   SiteGuidedMove,
   SiteAddTeamMember,
   SiteEadImport,
+  SitePastPerfectImport,
   SiteSpreadsheetImport,
   SiteImportSheet,
   SiteRecord,
@@ -286,6 +287,7 @@ export const ROUTES: RouteObject[] = [
           // Import a finding aid (T-059c4).
           { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },
           { path: "sites/:siteId/import-spreadsheet", element: <SiteSpreadsheetImport /> },
+          { path: "sites/:siteId/import-pastperfect", element: <SitePastPerfectImport /> },
           // Add many files at once (T-114).
           { path: "sites/:siteId/batch-upload", element: <SiteBatchUpload /> },
           { path: "sites/:siteId/authorities", element: <SiteAuthorities /> },

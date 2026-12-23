@@ -320,6 +320,22 @@ export type {
   StoredStageSet,
 } from "./work-stages.js";
 export {
+  agentsNamed,
+  insertPastPerfectImport,
+  insertPastPerfectStep,
+  listPastPerfectImports,
+  markPastPerfectUndone,
+  pastPerfectSiteName,
+  readPastPerfectImport,
+  readPastPerfectSteps,
+  setPastPerfectStepUndone,
+} from "./pastperfect-imports.js";
+export type {
+  AgentMatch,
+  PastPerfectStep,
+  StoredPastPerfectImport,
+} from "./pastperfect-imports.js";
+export {
   MAX_KEPT_SHEET_UPDATES,
   MAX_SHEET_MAPPINGS,
   addSheetUpdateSteps,

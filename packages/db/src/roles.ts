@@ -494,6 +494,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Saved columns and updates that can be undone (T-116, 0640).
   spreadsheet_mappings: ["INSERT", "UPDATE", "DELETE"],
   spreadsheet_updates: ["INSERT", "UPDATE", "DELETE"],
+  // PastPerfect imports and what each made (S-554, 0730): kept, an undo only marked.
+  pastperfect_imports: ["INSERT", "UPDATE"],
+  pastperfect_import_steps: ["INSERT", "UPDATE"],
   // The preservation history (T-144b3, D-545): insert-only events.
   file_preservation_events: ["INSERT"],
   // Preservation copies (T-144b4, D-546): a copy made, and deleted when no
