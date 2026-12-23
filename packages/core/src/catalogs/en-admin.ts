@@ -3115,7 +3115,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates.the_update_job_s_status":
     "The update job's status can't be read. Look at ~/oculus-update.log on the server.",
   "admin.settings.updates.the_update_job_hasn_t_2":
-    "The update job hasn't run since then. Check the host's scheduled jobs (cron).",
+    "The update job hasn't run since then, so this site has stopped updating itself. Check the host's scheduled jobs (on SiteGround: Site Tools, Devs, Cron Jobs) for update.sh --when-due every 5 minutes, and read ~/oculus-update.log on the server.",
   "admin.settings.updates.up_to_date_with_github": "Up to date with GitHub.",
   "admin.settings.updates.updated_to_the_latest_version":
     "Updated to the latest version from GitHub at the last check.",

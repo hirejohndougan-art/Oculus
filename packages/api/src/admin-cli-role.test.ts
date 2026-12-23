@@ -16,7 +16,7 @@ import {
   testServerUrl,
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
@@ -24,6 +24,7 @@ import { runAdminCli, writerConnectionRefusal } from "./admin-cli.js";
 import { answerCgiRequest } from "./cgi.js";
 import { runCgiCron } from "./cgi-cron.js";
 import { runHoldsCli } from "./holds-cli.js";
+import { parseMail, startFakeSmtp } from "./smtp-server.fixtures.js";
 
 let testDb: TestDatabase;
 let db: Database;
@@ -226,6 +227,64 @@ describe("the admin server's database role at start (S-062)", () => {
     expect(jobs).toHaveLength(1);
     expect(jobs[0]?.status).toBe("fallback");
     expect(jobs[0]?.detail).toContain("It last ran");
+  }, 60_000);
+
+  it("emails system managers, once a day, that the update job has stopped (T-127)", async () => {
+    // One-request hosting: a run lasts seconds, so the notice looks in each.
+    const statusFile = join(mkdtempSync(join(tmpdir(), "oculus-t127-")), "status.json");
+    writeFileSync(
+      statusFile,
+      JSON.stringify({
+        version: 1,
+        checkedAt: "2026-12-02T05:00:00Z",
+        state: "up_to_date",
+        branch: "main",
+        running: "a".repeat(40),
+        latest: "a".repeat(40),
+        migrations: 0,
+      }),
+    );
+    await db.execute(sql`
+      INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+      VALUES ('00000000-0000-4000-8000-000000000127'::uuid, 'manager@example.org',
+              'Ada Invented', ${`$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"A".repeat(43)}`}, true, true)`);
+    const smtp = await startFakeSmtp();
+    try {
+      const said: string[] = [];
+      const run = () =>
+        runCgiCron(
+          {
+            NODE_ENV: "development",
+            OCULUS_DATABASE_URL: urlAs(writer),
+            OCULUS_ORIGINS: "http://localhost",
+            OCULUS_ADMIN_ORIGIN: "http://localhost",
+            OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+            OCULUS_FILES_DIR: filesDir,
+            OCULUS_UPDATE_SOURCE: "off",
+            OCULUS_CRON_SECONDS: "3",
+            OCULUS_GIT_UPDATES_STATUS: statusFile,
+            OCULUS_SMTP_HOST: "127.0.0.1",
+            OCULUS_SMTP_PORT: String(smtp.port),
+            OCULUS_SMTP_TLS: "none",
+            OCULUS_MAIL_FROM: "oculus@example.org",
+          },
+          (l) => said.push(l),
+          { adminFiles: new Map() },
+        );
+      expect(await run()).toBe(0);
+      expect(said).toEqual([]);
+      const about = () =>
+        smtp.messages
+          .map((m) => ({ to: m.to, ...parseMail(m.data) }))
+          .filter((m) => JSON.stringify(m).includes("no longer updating itself"));
+      expect(about().map((m) => m.to)).toEqual([["manager@example.org"]]);
+      expect(JSON.stringify(about())).toContain("Cron Jobs");
+      // The next run, minutes later: not again the same day.
+      expect(await run()).toBe(0);
+      expect(about()).toHaveLength(1);
+    } finally {
+      await smtp.close();
+    }
   }, 60_000);
 
   it("makes npm run admin exit 1 before listening, never showing the URL", async () => {

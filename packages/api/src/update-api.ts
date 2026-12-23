@@ -145,6 +145,12 @@ export interface UpdateApiOptions {
    */
   readonly gitStatusFile?: string;
   /**
+   * Sends the day's email about a stopped update job, if it is due (T-127):
+   * given on one-request hosting, where the background job that sends it is
+   * the host's cron too and may have stopped with it (notification-updates.ts).
+   */
+  readonly emailJobStopped?: (statusFile: string) => Promise<unknown>;
+  /**
    * Where "Check now" asks GitHub (T-125a): the update source's repository
    * (`OCULUS_UPDATE_SOURCE`, and its token for a private fork); absent when
    * checking is off.

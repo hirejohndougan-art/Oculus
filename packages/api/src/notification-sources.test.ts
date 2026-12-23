@@ -448,6 +448,28 @@ describe("system", () => {
       await status("up_to_date", 5);
       expect(await kinds()).toEqual([]);
       expect(await updateFacts({ manager: undefined }, w.root)).toEqual([]);
+      // While it has stopped, the day's email is asked for too, and one that
+      // can't go never costs the warning (T-127).
+      const emails: string[] = [];
+      const emailing = async () =>
+        (
+          await updateFacts(
+            {
+              manager: undefined,
+              gitStatusFile: file,
+              emailJobStopped: (f) => {
+                emails.push(f);
+                return Promise.reject(new Error("mail server away"));
+              },
+            },
+            w.root,
+          )
+        ).map((f) => f.kind);
+      expect(await emailing()).toEqual([]);
+      expect(emails).toEqual([]);
+      await status("up_to_date", 60 * 24);
+      expect(await emailing()).toEqual(["update_job_stopped"]);
+      expect(emails).toEqual([file]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
