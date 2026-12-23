@@ -880,7 +880,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "That sign-in didn't work. Google or Microsoft must have checked that the email address is yours. You can still sign in with a code by email.",
   "public.account.provider_title": "Or use an account you have",
   "public.account.provider_help":
-    "This site learns only your email address from Google or Microsoft, and never your password.",
+    "This site learns only your email address that way, never your password.",
   "public.account.provider_with": "Sign in with {provider}",
   "public.account.provider_tied": "You have signed in here with your {provider} account.",
   "public.account.provider_untie": "Unlink your {provider} account",

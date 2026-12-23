@@ -73,7 +73,7 @@ export const ES: MessageCatalog = Object.freeze({
     "No se ha podido iniciar sesión así. Google o Microsoft deben haber comprobado que el correo electrónico es suyo. También puede iniciar sesión con un código por correo.",
   "public.account.provider_title": "O use una cuenta que ya tenga",
   "public.account.provider_help":
-    "Google o Microsoft solo comunican a este sitio su correo electrónico, nunca su contraseña.",
+    "Así este sitio solo conoce su correo electrónico, nunca su contraseña.",
   "public.account.provider_with": "Iniciar sesión con {provider}",
   "public.account.provider_tied": "Ha iniciado sesión aquí con su cuenta de {provider}.",
   "public.account.provider_untie": "Desvincular su cuenta de {provider}",

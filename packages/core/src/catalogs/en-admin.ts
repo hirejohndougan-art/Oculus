@@ -3844,7 +3844,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "visitor_providers.no_callback":
     "This site has no public address yet, so it can't be registered.",
   "visitor_providers.microsoft_claims":
-    "In the app's token settings at Microsoft, add the optional claims email and xms_edov. Without them every Microsoft sign-in is refused.",
+    "In the app's manifest at Microsoft, add email and xms_edov to the ID token's optional claims. Without them every Microsoft sign-in is refused.",
   "visitor_providers.client_id": "Client ID",
   "visitor_providers.secret": "Client secret",
   "visitor_providers.secret_help": "Kept sealed and never shown again.",

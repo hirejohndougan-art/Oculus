@@ -231,7 +231,7 @@ export function visitorProviderOperations(run: Runner): VisitorProviderOperation
         }
         const typed = own(request, "clientId");
         const clientId = typeof typed === "string" ? typed.trim() : "";
-        if (clientId.length > 500 || !VISIBLE.test(clientId)) {
+        if (clientId.length > 200 || !VISIBLE.test(clientId)) {
           return refusal(
             ["clientId"],
             "invalid_client_id",

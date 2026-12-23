@@ -1022,6 +1022,23 @@ describe("a restore signs everyone out (S-060c)", () => {
       SELECT repeat('b', 64), organization_id, site_id, email, repeat('c', 64), now(),
              now() + interval '10 minutes'
       FROM public.visitor_accounts`);
+    // And one on the way back from Google (S-655).
+    await db.execute(sql`
+      INSERT INTO public.visitor_providers
+        (organization_id, provider, client_id, client_secret_sealed, client_secret_hint, changed_by)
+      VALUES (${org}::uuid, 'google', 'invented', decode(repeat('00', 60), 'hex'), 'QRST',
+              ${admin}::uuid)`);
+    await db.execute(sql`
+      INSERT INTO public.visitor_provider_sites
+        (organization_id, site_id, provider, enabled, changed_by)
+      VALUES (${org}::uuid, ${site?.id ?? ""}::uuid, 'google', true, ${admin}::uuid)`);
+    await db.execute(sql`
+      INSERT INTO public.visitor_provider_states
+        (state_hash, organization_id, site_id, provider, code_challenge, nonce, redirect_uri,
+         created_at, expires_at)
+      SELECT repeat('d', 64), organization_id, id, 'google', repeat('e', 43), repeat('f', 43),
+             'https://invented.example/back', now(), now() + interval '10 minutes'
+      FROM public.sites WHERE id = ${site?.id ?? ""}::uuid`);
     const dir = await directory();
     const file = join(dir, "signed-in.oculus-backup");
     await backup({ connectionString: testDb.url, file, tempDir: await directory() });
@@ -1047,6 +1064,8 @@ describe("a restore signs everyone out (S-060c)", () => {
     expect(await restored.rows(sql`SELECT token_hash FROM public.visitor_sign_in_codes`)).toEqual(
       [],
     );
+    expect(await restored.rows(sql`SELECT 1 FROM public.visitor_provider_states`)).toEqual([]);
+    expect(await restored.rows(sql`SELECT 1 FROM public.visitor_provider_sites`)).toHaveLength(1);
     expect(await restored.rows(sql`SELECT email FROM public.visitor_accounts`)).toHaveLength(1);
     const resets = await restored.rows<{ used: boolean }>(
       sql`SELECT used_at IS NOT NULL AS used FROM public.password_resets`,

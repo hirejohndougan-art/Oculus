@@ -35,6 +35,7 @@ import {
   type VisitorProvider,
 } from "@oculus/db/on-demand";
 import { OCULUS_COOKIES } from "./cookies.js";
+import { VISITOR_SIGN_IN_AT } from "./headers.js";
 import {
   authorizationUrl,
   decodePart,
@@ -64,13 +65,13 @@ export const PROVIDER_FACTS: Readonly<Record<VisitorProvider, Fixed>> = Object.f
     name: "Google",
     discovery: GOOGLE,
     issuer: GOOGLE,
-    authorizationEndpoint: `${GOOGLE}/o/oauth2/v2/auth`,
+    authorizationEndpoint: VISITOR_SIGN_IN_AT.google,
   }),
   microsoft: Object.freeze({
     name: "Microsoft",
     discovery: `${MICROSOFT}/common/v2.0`,
     issuer: `${MICROSOFT}/{tenantid}/v2.0`,
-    authorizationEndpoint: `${MICROSOFT}/common/oauth2/v2.0/authorize`,
+    authorizationEndpoint: VISITOR_SIGN_IN_AT.microsoft,
   }),
 });
 
@@ -192,7 +193,9 @@ export async function finishProvider(
 ): Promise<string | undefined> {
   const { site, db, providers } = r;
   if (providers === undefined) return undefined;
-  const failed = (code: ProviderFailure | "state" | "provider" | "account" | "denied") => {
+  const failed = (
+    code: ProviderFailure | "state" | "provider" | "account" | "denied",
+  ): string | undefined => {
     providers.failed(code);
     return undefined;
   };

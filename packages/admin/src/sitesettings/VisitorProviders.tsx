@@ -232,7 +232,7 @@ function Details(props: {
           label={t("visitor_providers.client_id")}
           value={clientId}
           onChange={setClientId}
-          maxLength={500}
+          maxLength={200}
           isRequired
         />
         <TextInput

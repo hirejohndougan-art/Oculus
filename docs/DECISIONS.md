@@ -6331,6 +6331,14 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **The transfer** makes an exit (T-168) of the new reason `repatriation` in the same save; it also takes `donors.edit`. Such an exit is seen only with `nagpra.view` and changed only with `nagpra.edit`, its request's own facts never on the exits screen.
 - **Left out:** 10.10(k)'s transfer or reinterment without affiliation, and government closures (10.1(f)(1)), which staff explain in the late reason.
 
+## D-801 — Visitors sign in with a Google or Microsoft account: two fixed providers, only addresses they answer for (S-655; 2026-12-23, chat L14; builds on D-417 and D-658)
+
+- **What:** migration 0811, apart from the staff's 0569. An organization's own client ID and secret (a system manager's, sealed, never answered), a switch per site (its managers'), never through Claude. The provider's addresses are in the code: nobody types an issuer, and starting a sign-in reaches no one. It ends in an ordinary visitor's session, marked with its provider, so turning one off ends its sign-ins.
+- **Which addresses:** Google's only when verified and Gmail's or a Workspace account's (Google's own rule for when it answers for one); Microsoft's only with `xms_edov`, never the plain `email`, which a tenant's administrator can set to anything. No guests. Others use the emailed code. Then the account there (issuer and `sub`) and the visitor are tied to each other only.
+- **Checked:** state (hashed, once, 10 minutes), PKCE, this browser's cookie, the site and the provider it began with; signature, issuer (Microsoft's tenant, `tid` and key must agree), audience, nonce, times; the details unchanged since.
+- **Loosened, by exactly two addresses:** `Location` may be either provider's sign-in address (headers.ts), and that one page's `form-action` its origin.
+- **Rejected:** any OpenID Connect provider per site (each could vouch for any address); `email_verified` alone from Google (an address may have changed hands).
+
 ## D-661 — Community records: other people's descriptions beside a record's own, each with its own review and protocol, never part of its output (T-174; 2026-12-22, T-174 chat)
 
 - **What:** `community_records` (migration 0665) is a table of its own, not records or fields: nothing of it reaches the record's fields, Dublin Core, JSON-LD, OAI-PMH, EAD or MODS. The public item page and its JSON (`communityRecords`) show them beside the record, credited; a record shared to another organization's site doesn't carry them.

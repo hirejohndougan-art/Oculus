@@ -34,7 +34,7 @@ CREATE TABLE public.visitor_providers (
   provider text NOT NULL CONSTRAINT visitor_providers_provider
     CHECK (provider IN ('google', 'microsoft')),
   client_id text NOT NULL CONSTRAINT visitor_providers_client_id
-    CHECK (client_id ~ '^[!-~]{1,500}$'),
+    CHECK (char_length(client_id) BETWEEN 1 AND 200 AND client_id ~ '^[!-~]+$'),
   client_secret_sealed bytea NOT NULL CONSTRAINT visitor_providers_secret_size
     CHECK (octet_length(client_secret_sealed) BETWEEN 53 AND 2048),
   client_secret_hint text NOT NULL CONSTRAINT visitor_providers_secret_hint
@@ -87,7 +87,8 @@ CREATE TABLE public.visitor_provider_accounts (
   site_id uuid NOT NULL,
   provider text NOT NULL,
   -- A `sub` is unique only within its issuer (each Microsoft tenant is one).
-  issuer text NOT NULL CHECK (issuer ~ '^https://[!-~]{1,490}$'),
+  issuer text NOT NULL
+    CHECK (char_length(issuer) <= 500 AND issuer ~ '^https://[!-~]+$'),
   subject text NOT NULL CHECK (subject ~ '^[!-~]{1,255}$'),
   visitor_id uuid NOT NULL,
   linked_at timestamptz NOT NULL DEFAULT clock_timestamp(),

@@ -251,6 +251,15 @@ To add one: register Oculus with the provider as a web application (Google: Goog
 
 What Oculus checks: the provider's signed answer, that it was for this sign-in in this browser, the address's domain, that the address belongs to an active Oculus account, and, the first time, ties that provider account to the person, so afterwards no other provider account can claim their address. For Google, only Workspace accounts of your domains are taken; for Microsoft, only your own tenant and no guests. Tick **Our organization manages the addresses this provider gives** only for Microsoft Entra ID, which sends no proof that an address was checked. Every change to a provider is in the change log; changes need a recent sign-in.
 
+## Visitors sign in with Google or Microsoft
+
+On a public site, visitors in a visitor group sign in with an emailed code. They can also sign in with a Google or Microsoft account (S-655, D-801), once two people have said so: a system manager enters your organization's details, once for every site, and each site's manager turns the provider on. Both are under **Site settings › Google and Microsoft accounts**. Visitors never get staff access this way, whatever address they use.
+
+- **Google:** in the Google Cloud console, make an OAuth client ID of type "Web application", with the audience set to external. Add the address the section shows for each site as an authorized redirect URI. Paste the client ID and secret into Oculus.
+- **Microsoft:** in the Entra admin center › App registrations, register a web app for accounts in any organizational directory and personal Microsoft accounts. Add the address the section shows for each site as a redirect URI, and make a client secret. In the app's manifest, add `email` and `xms_edov` to `optionalClaims.idToken`. The list may warn that `xms_edov` isn't supported: leave it. Without it Oculus refuses every Microsoft sign-in.
+
+Oculus takes only an address the provider answers for. From Google that is a Gmail address or a Workspace account; from Microsoft, one marked by `xms_edov`. Anyone else uses the emailed code. Turning a provider off for a site signs out the visitors who came by it. After changing `OCULUS_SECRET_KEY`, enter both client secrets again.
+
 ## The desktop version
 
 `npm run desktop` runs Oculus for one computer and sets the server's settings itself: the addresses (this computer only), the secret key (kept in a file in its settings folder), the files folder (a `files` folder there unless you set `OCULUS_FILES_DIR`), and development mode. It ignores `OCULUS_TRUSTED_PROXY` and `OCULUS_CLIENT_ADDRESS`. Don't set `OCULUS_PUBLIC_SITES` with it: the desktop has no public reader connection and will not start.
