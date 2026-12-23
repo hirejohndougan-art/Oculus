@@ -2,6 +2,8 @@
 
 One line per task, in the order built. See BUILD-LEAN.md.
 
+**Migration numbers at the merge:** main holds 0811 already, and `migrate` refuses a new file that sorts before one already applied (`out_of_order`). If any database that is kept (the live site's above all) was updated with 0811, a held task with a lower number must be renumbered above main's highest as it is merged. Never renumber one that is on main.
+
 ## Held tasks (counted in batches of 10)
 
 - T-167c · an "Oculus Collection" widget in Blueprint: search, newest records, one collection or one item · **in the Blueprint repository**, branch feature/oculus-collection-widget · 5cadc76 · built on Blueprint main 221cc3e, so it isn't part of an Oculus batch test (no migration or decision) · tests passed 974, Blueprint's own; needs its review before the merge
