@@ -193,6 +193,16 @@ If Oculus says you are going too fast, the batch waits a little and carries on b
 
 **If the record is published,** a file you add is on the public site as soon as it passes its scan, and a file you remove is gone from it at once. Add the right file, to the right record.
 
+## Printing records
+
+Open a record and choose **Print this record**, or open one of your sets and choose **Print this set**. Then choose a layout:
+
+- **Full sheet**: a page for each record with its main picture, ID number, place, accession and every field that has something in it. A long record runs on to another page.
+- **3 x 5 inch catalog cards**: one index card for each record. What doesn't fit is left off.
+- **Summary list**: a row for each record with a small picture.
+
+Untick **Include staff details** for a copy to hand to a visitor: staff-only fields, the place and the accession are left out. A set prints at most 100 records at a time, and only those you can see. The accession prints only for people who may see donors.
+
 ## If something goes wrong
 
 | What you see | What it means | What to do |

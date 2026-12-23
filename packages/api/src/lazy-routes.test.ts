@@ -22,6 +22,7 @@ import { photoTagApiRoutes } from "./photo-tags-api.js";
 import { itemMessageApiRoutes } from "./item-messages-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
 import { collectionUseApiRoutes } from "./collection-uses-api.js";
+import { recordSheetApiRoutes } from "./record-sheets-api.js";
 import { bookImportApiRoutes } from "./book-import-api.js";
 import { protocolApiRoutes } from "./protocols-api.js";
 import { communityRecordApiRoutes } from "./community-records-api.js";
@@ -31,6 +32,7 @@ import {
   ASSESSMENT_ROUTES,
   COLLECTION_USE_ROUTES,
   COMMUNITY_RECORD_ROUTES,
+  RECORD_SHEET_ROUTES,
   PROTOCOL_ROUTES,
   SETUP_ROUTES,
   API_KEY_ROUTES,
@@ -86,6 +88,7 @@ describe("lazy routes", () => {
       [ITEM_MESSAGE_ROUTES, itemMessageApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [COLLECTION_USE_ROUTES, collectionUseApiRoutes(shared)],
+      [RECORD_SHEET_ROUTES, recordSheetApiRoutes(shared)],
       [BOOK_IMPORT_ROUTES, bookImportApiRoutes(shared)],
       [PROTOCOL_ROUTES, protocolApiRoutes(shared)],
       [COMMUNITY_RECORD_ROUTES, communityRecordApiRoutes(shared)],

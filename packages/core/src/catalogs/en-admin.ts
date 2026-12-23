@@ -6070,4 +6070,19 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.uses.book.already": "This request is already a booked visit.",
   "admin.uses.book.open_uses": "Open Use of collections",
   "admin.uses.book.save": "Book the visit",
+  // Printing records (S-557).
+  "printing.title": "Print",
+  "printing.open": "Print this record",
+  "printing.open_set": "Print this set",
+  "printing.layout": "Layout",
+  "printing.layout.sheet": "Full sheet, a page for each record",
+  "printing.layout.card": "3 x 5 inch catalog cards, one for each record",
+  "printing.layout.list": "Summary list with small pictures",
+  "printing.staff": "Include staff details",
+  "printing.staff_help":
+    "Staff-only fields, where it is kept and its accession. Untick for a copy to hand out.",
+  "printing.too_many":
+    "Only the first {most} records of this set print. Make smaller sets to print the rest.",
+  "printing.download": "Download the PDF",
+  "printing.making": "Making the PDF…",
 });

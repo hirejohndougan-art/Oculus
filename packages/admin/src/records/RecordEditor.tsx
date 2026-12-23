@@ -37,6 +37,7 @@
  */
 import { RecordEvents } from "../events/RecordEvents";
 import { TargetAssessments } from "../assessments/Assessments";
+import { PrintRecordsLazy } from "../printing/lazy";
 import { RecordConservationLazy } from "../conservation/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
@@ -1739,6 +1740,16 @@ function Editor(props: EditorProps) {
           {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
           {reply?.record.kind === "agent" ? <EacCpfPanel recordId={reply.record.id} /> : null}
           {reply === undefined ? null : <StoragePanel recordId={reply.record.id} />}
+
+          {/* Printed as a sheet or a card (S-557). */}
+          {reply === undefined ? null : (
+            <PrintRecordsLazy
+              key={`print-${reply.record.id}`}
+              target={{ recordId: reply.record.id }}
+              name={reply.record.title}
+              siteId={siteId}
+            />
+          )}
 
           {/* Its exhibition history (T-154b): only exhibitions the person sees whole. */}
           {reply !== undefined ? <RecordExhibitions recordId={reply.record.id} /> : null}

@@ -466,6 +466,11 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
+/** Printing records' route (S-557), its module loaded on first use. */
+export const RECORD_SHEET_ROUTES = Object.freeze([
+  { method: "POST", path: "/api/record-sheets" },
+] as const);
+
 /** Uses of the collection's routes (S-616, D-649), their module loaded on first use. */
 export const COLLECTION_USE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/collection-uses" },
@@ -4002,6 +4007,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
+    ),
+    // Records printed as sheets, cards or a list (S-557).
+    ...lazyRoutes(RECORD_SHEET_ROUTES, async () =>
+      (await import("./record-sheets-api.js")).recordSheetApiRoutes({ service, log, signedIn }),
     ),
     // Uses of the collection (S-616, D-649).
     ...lazyRoutes(COLLECTION_USE_ROUTES, async () =>
