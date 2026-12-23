@@ -326,7 +326,7 @@ describe("updating records already here (T-116, D-646)", () => {
     // Without a place for the box, the check says one is needed and the save refuses.
     const unplaced = await plan(csv);
     expect(unplaced.json.boxes).toEqual({ placeNeeded: true, made: [] });
-    expect((await apply(csv, "2.1", randomUUID())).status).toBe(422);
+    expect((await apply(csv, "3.1", randomUUID())).status).toBe(422);
 
     const p = await plan(csv, placed());
     expect(p.status).toBe(200);
@@ -496,6 +496,9 @@ describe("updating records already here (T-116, D-646)", () => {
     const none = await call("POST", `/updates/plan?${Q}${mapped({ Name: "title" })}`, { csv });
     expect(none.status).toBe(422);
     expect(JSON.stringify(none.json)).toContain("number_required");
+    // The columns come with it, so the person can say which one it is.
+    expect(none.json).toMatchObject({ mapping: { Name: "title" } });
+    expect(none.json.header).toHaveLength(7);
   });
 
   it("goes through the file a page at a time", async () => {

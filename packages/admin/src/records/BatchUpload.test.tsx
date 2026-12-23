@@ -11,7 +11,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer, me, type Sent } from "../testing.fixtures";
-import { BatchUpload, planFor, setPauseForTests, type FileMatch } from "./BatchUpload";
+import { setPauseForTests } from "./addFile";
+import { BatchUpload, planFor, type FileMatch } from "./BatchUpload";
 import { A1, RECORD_ID, TEMPLATE } from "./records.fixtures";
 
 const enc = new TextEncoder();

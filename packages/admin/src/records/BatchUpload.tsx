@@ -18,12 +18,10 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
-import { ApiError, api, problemText, uploadFile } from "../api";
+import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
-import { localToday } from "../events/RecordEvents";
+import { addDigitizedEvent, addFileTo, patiently } from "./addFile";
 import { Choice } from "./controls";
-import { failureText } from "./FilesPanel";
-import { scanMediaType } from "./ItemFiles";
 import { KIND_LABELS, recordPath } from "./model";
 import {
   NEEDS_CONVERTING,
@@ -41,9 +39,6 @@ import { t } from "../i18n";
 export const MAX_BATCH_FILES = 500;
 /** Kinds of record an item's files can be added to (as the record screen's "Files"). */
 const ITEM_KINDS: ReadonlySet<string> = new Set(["object", "archival_unit"]);
-/** How long to wait after "too many requests" before trying again, and how often. */
-const RETRY_WAIT_MS = 20_000;
-const MAX_RETRIES = 6;
 /** How many files' own details are read at once. */
 const READ_AT_ONCE = 4;
 
@@ -121,30 +116,6 @@ export function planFor(
     return { action: "new", note: `No record here has ${first.value} yet.` };
   }
   return { action: "new", note: "No ID number in its name." };
-}
-
-/** Waits `ms`, for tests replaceable. */
-let pause = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-export function setPauseForTests(fn: (ms: number) => Promise<void>) {
-  pause = fn;
-}
-
-/** Runs `step`, waiting and trying again while the server says "too many requests". */
-async function patiently<T>(step: () => Promise<T>): Promise<T> {
-  for (let tries = 0; ; tries++) {
-    try {
-      return await step();
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 429 && tries < MAX_RETRIES) {
-        await pause(RETRY_WAIT_MS);
-        continue;
-      }
-      throw error;
-    }
-  }
 }
 
 export function BatchUpload(props: { readonly siteId: string }) {
@@ -353,46 +324,21 @@ export function BatchUpload(props: { readonly siteId: string }) {
       });
       return undefined;
     }
-    let scan: { record: { id: string }; version: number };
-    try {
-      scan = await patiently(() =>
-        api<{ record: { id: string }; version: number }>("/api/records", {
-          body: {
-            record: {
-              kind: "digital_asset",
-              title: row.file.name.trim().slice(0, 200) || "Untitled file",
-              templateKey: scanTemplate,
-              fields: {},
-              mediaType: scanMediaType(row.file),
-              represents: itemId,
-            },
-          },
-          site: siteId,
-        }),
-      );
-    } catch (error) {
+    const added = await addFileTo(itemId, row.file, {
+      siteId,
+      scanTemplate,
+      onProgress: (sent) => {
+        update(row.key, { sent });
+      },
+    });
+    if (!added.ok) {
       update(row.key, {
         status: "failed",
         recordId: itemId,
-        message: `The file's scan record couldn't be made: ${problemText(error)}`,
-      });
-      return undefined;
-    }
-    try {
-      await patiently(() =>
-        uploadFile(`/api/records/${encodeURIComponent(scan.record.id)}/files`, row.file, {
-          ifMatch: scan.version,
-          site: siteId,
-          onProgress: (sent) => {
-            update(row.key, { sent });
-          },
-        }),
-      );
-    } catch (error) {
-      update(row.key, {
-        status: "failed",
-        recordId: itemId,
-        message: `${failureText(error)} Its scan record was made: open the record to try again.`,
+        message:
+          added.scan === undefined
+            ? added.message
+            : `${added.message} Its scan record was made: open the record to try again.`,
       });
       return undefined;
     }
@@ -415,38 +361,6 @@ export function BatchUpload(props: { readonly siteId: string }) {
     return itemId;
   }
 
-  /**
-   * One "digitized" event for a record that already existed and gained a
-   * file (T-159b2, D-331), added as soon as its first file is in, through
-   * the ordinary events route. New drafts get none: an event would keep a
-   * mistaken draft from being deleted. The day is this browser's; if the
-   * organization's day is still the one before, that day is used.
-   */
-  async function digitized(recordId: string): Promise<boolean> {
-    const send = (on: string) =>
-      patiently(() =>
-        api(`/api/records/${encodeURIComponent(recordId)}/events`, {
-          method: "POST",
-          body: { event: { type: "digitized", on, outcome: "Files added by a batch upload" } },
-        }),
-      );
-    const today = localToday();
-    try {
-      await send(today);
-      return true;
-    } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 422) return false;
-      const day = new Date(`${today}T12:00:00Z`);
-      day.setUTCDate(day.getUTCDate() - 1);
-      try {
-        await send(day.toISOString().slice(0, 10));
-        return true;
-      } catch {
-        return false;
-      }
-    }
-  }
-
   async function start() {
     setRunning(true);
     setEventsMissed(0);
@@ -464,7 +378,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
         const existing = row.action === "attach" && row.found.match !== undefined;
         if (itemId !== undefined && existing && !evented.has(itemId)) {
           evented.add(itemId);
-          if (!(await digitized(itemId))) {
+          if (!(await addDigitizedEvent(itemId, "Files added by a batch upload"))) {
             missed += 1;
             setEventsMissed(missed);
           }

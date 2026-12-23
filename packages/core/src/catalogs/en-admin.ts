@@ -1933,6 +1933,83 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sets.sets.delete_the_set": "Delete the set",
   "admin.sets.sets.deleting_a_set_leaves_its":
     "Deleting a set leaves its records as they are; only the list goes.",
+  "admin.sheets.boxes.day": "Day the records went in",
+  "admin.sheets.boxes.intro":
+    "Boxes and folders already in that place are used; others are made there. Write a box as its number (12), or its kind and number (Oversize box 3).",
+  "admin.sheets.boxes.made": "Boxes and folders that would be made",
+  "admin.sheets.boxes.needed": "Choose the place, then check again.",
+  "admin.sheets.boxes.no_places":
+    "There is no room or shelf to put boxes in yet. Add one under Storage first.",
+  "admin.sheets.boxes.place": "Room, shelf or other place the boxes are in",
+  "admin.sheets.boxes.title": "Boxes and folders",
+  "admin.sheets.files.after_save": "Save the rows first; then add these files to their records.",
+  "admin.sheets.files.choose": "Choose the files",
+  "admin.sheets.files.choose_folder": "Choose their folder",
+  "admin.sheets.files.found": "{found} of the {named} files named were found.",
+  "admin.sheets.files.intro":
+    "{count, plural, one {The spreadsheet names # file.} other {The spreadsheet names # files.}} Choose them, or the folder they are in: each goes to the record of its row.",
+  "admin.sheets.files.missing": "Named, but not among the files you chose",
+  "admin.sheets.files.no_template":
+    "No template allows scans and recordings, so files can't be kept.",
+  "admin.sheets.files.send":
+    "{count, plural, one {Add # file to its record} other {Add # files to their records}}",
+  "admin.sheets.files.sending": "Adding {name}…",
+  "admin.sheets.files.sent":
+    "{count, plural, one {# file was added.} other {# files were added.}}{had, plural, =0 {} one { # was on its record already.} other { # were on their records already.}}",
+  "admin.sheets.files.title": "Files named in the spreadsheet",
+  "admin.sheets.files.twice": "Two of the files you chose have this name, so neither is used",
+  "admin.sheets.files.unused":
+    "{count, plural, one {# file you chose isn't named in the spreadsheet and is left out.} other {# files you chose aren't named in the spreadsheet and are left out.}}",
+  "admin.sheets.kind_update": "Each row updates a",
+  "admin.sheets.mode": "What the rows do",
+  "admin.sheets.mode.create": "Make new drafts",
+  "admin.sheets.mode.update": "Update records already here",
+  "admin.sheets.mode.update_help":
+    "Each row changes the record that has its ID number. An empty cell leaves its field alone. You see every change before it is saved, and can undo the update afterwards.",
+  "admin.sheets.not_permitted": "Your role on this site doesn't allow this.",
+  "admin.sheets.past.left": "Not undone, or only in part",
+  "admin.sheets.past.no": "Keep it",
+  "admin.sheets.past.one":
+    "{day}, {name}: {records, plural, one {# record} other {# records}}{undone, plural, =0 {} other {, # undone}}",
+  "admin.sheets.past.public": "Undoing puts old values back into fields the public can see.",
+  "admin.sheets.past.public_yes": "Put them back",
+  "admin.sheets.past.sure": "Put these records back as they were before?",
+  "admin.sheets.past.title": "Your updates from spreadsheets",
+  "admin.sheets.past.undo": "Undo",
+  "admin.sheets.past.undo_named": "Undo the update from {name}",
+  "admin.sheets.past.yes": "Yes, undo it",
+  "admin.sheets.saved.delete": "Delete “{name}”",
+  "admin.sheets.saved.deleted": "“{name}” was deleted.",
+  "admin.sheets.saved.done": "The columns are saved as “{name}”.",
+  "admin.sheets.saved.help":
+    "For the next spreadsheet like this one. Everyone who adds records on this site can use them. The same name again replaces them.",
+  "admin.sheets.saved.missing":
+    "Not used, as this spreadsheet or template doesn't have them: {columns}.",
+  "admin.sheets.saved.name": "Save these columns as",
+  "admin.sheets.saved.none": "None",
+  "admin.sheets.saved.save": "Save the columns",
+  "admin.sheets.saved.title": "Saved columns",
+  "admin.sheets.saved.use": "Use saved columns",
+  "admin.sheets.stale": "Something changed: check again before saving.",
+  "admin.sheets.target.box": "Box",
+  "admin.sheets.target.files": "File names (values between |)",
+  "admin.sheets.target.folder": "Folder",
+  "admin.sheets.target.number": "The record's ID number",
+  "admin.sheets.troubled": "Rows to look at",
+  "admin.sheets.update.becomes": "becomes",
+  "admin.sheets.update.changes": "Changes",
+  "admin.sheets.update.empty": "(empty)",
+  "admin.sheets.update.more": "Show more ({left} left)",
+  "admin.sheets.update.open": "Open the record",
+  "admin.sheets.update.refused": "Rows that can't be used",
+  "admin.sheets.update.save":
+    "{count, plural, one {Save the changes to # record} other {Save the changes to # records}}",
+  "admin.sheets.update.saved":
+    "{saved, plural, one {# record was updated.} other {# records were updated.}}{proposed, plural, =0 {} one { # change waits for review.} other { # changes wait for review.}}{refused, plural, =0 {} one { # was refused.} other { # were refused.}}",
+  "admin.sheets.update.saving": "Saving: {done} of {total}",
+  "admin.sheets.update.summary":
+    "{total, plural, one {# row} other {# rows}}: {update} would change a record, {same} would change nothing, {refused} can't be used.",
+  "admin.sheets.update.troubled": "Records to look at",
   "admin.settings.api_keys.api_keys": "API keys",
   "admin.settings.api_keys.loading_keys": "Loading keys…",
   "admin.settings.api_keys.no_keys_yet": "No keys yet.",

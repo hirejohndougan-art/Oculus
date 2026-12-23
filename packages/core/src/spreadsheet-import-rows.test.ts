@@ -12,7 +12,6 @@ import {
 } from "./index.js";
 import {
   SHEET_ROW_TARGETS as T,
-  fitSheetMapping,
   parseCsv,
   planSheetUpdate,
   planSpreadsheetImport,
@@ -304,15 +303,5 @@ describe("saved columns", () => {
     ]) {
       expect(validateSheetMapping(bad).ok).toBe(false);
     }
-  });
-
-  it("fit the sheet's own headings and the fields the template still has", () => {
-    expect(
-      fitSheetMapping(
-        { name: "title", Note: "note", Gone: "tags", Old: "no_longer" },
-        ["NAME ", "note", "Old", "New"],
-        TEMPLATE,
-      ),
-    ).toEqual({ mapping: { "NAME ": "title", note: "note" }, missing: ["Gone", "Old"] });
   });
 });

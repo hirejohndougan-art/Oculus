@@ -1313,32 +1313,6 @@ export function validateSheetMapping(input: unknown): Validated<SheetMapping> {
   };
 }
 
-/**
- * Saved columns fitted to a spreadsheet and its template: each saved
- * heading the sheet has (case and spaces aside) whose target the template
- * still has. `missing` lists the saved headings left out.
- */
-export function fitSheetMapping(
-  columns: Readonly<Record<string, string>>,
-  header: readonly string[],
-  template: FieldTemplate,
-): { readonly mapping: Readonly<Record<string, string>>; readonly missing: readonly string[] } {
-  const byKey = new Map(header.map((h) => [sheetMatchKey(h), h]));
-  const mapping: Record<string, string> = {};
-  const missing: string[] = [];
-  for (const [saved, target] of Object.entries(columns)) {
-    const heading = byKey.get(sheetMatchKey(saved));
-    const known =
-      target === "title" ||
-      POSITION_TARGETS.has(target) ||
-      ROW_TARGETS.has(target) ||
-      ownField(template, target) !== undefined;
-    if (heading === undefined || !known || Object.hasOwn(mapping, heading)) missing.push(saved);
-    else mapping[heading] = target;
-  }
-  return Object.freeze({ mapping: Object.freeze(mapping), missing: Object.freeze(missing) });
-}
-
 // ---------------------------------------------------------------------------
 
 /**

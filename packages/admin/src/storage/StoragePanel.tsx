@@ -12,7 +12,7 @@ import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { containerPath } from "./Container";
 import { errorText } from "./Storage";
-import { STORAGE_KEY, useRecordHeads, useStorage } from "./queries";
+import { STORAGE_KEY, boxPlaces, useRecordHeads, useStorage } from "./queries";
 import { t } from "../i18n";
 
 interface RecordStorage {
@@ -66,25 +66,7 @@ function LinkText(props: { readonly recordId: string }) {
   const [busy, setBusy] = useState(false);
   const view = storage.data;
   if (view === undefined) return null;
-  // Every path worked out once (a map, not a walk per location).
-  const byId = new Map(view.locations.map((l) => [l.location.id, l.location]));
-  const paths = new Map<string, string>();
-  const pathOf = (id: string): string => {
-    const known = paths.get(id);
-    if (known !== undefined) return known;
-    const l = byId.get(id);
-    if (l === undefined) return "";
-    const path =
-      l.parentId === undefined || l.parentId === id ? l.name : `${pathOf(l.parentId)} › ${l.name}`;
-    paths.set(id, path);
-    return path;
-  };
-  const deepest = view.levels.levels.length - 1;
-  const places = view.locations
-    .map((l) => l.location)
-    .filter((l) => l.kind !== "external" && l.level !== undefined && l.level < deepest)
-    .map((l) => ({ id: l.id, label: pathOf(l.id) }))
-    .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }));
+  const places = boxPlaces(view);
 
   async function send(apply: boolean) {
     setBusy(true);

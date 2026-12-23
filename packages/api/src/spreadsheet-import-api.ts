@@ -178,7 +178,10 @@ function mappingOf(request: OculusRequest): Record<string, string> | undefined {
 /** Names matched per call to the service, at most (`MAX_SHEET_MATCH_TEXTS`). */
 const LOOKUPS_PER_CALL = 1000;
 
-interface Lookup { readonly ok: true; readonly found: ReadonlyMap<string, SheetMatch> }
+interface Lookup {
+  readonly ok: true;
+  readonly found: ReadonlyMap<string, SheetMatch>;
+}
 type Refused = Extract<Awaited<ReturnType<RecordService["sheetMatches"]>>, { ok: false }>;
 
 /** The records on the site that have these ID numbers (or are these record IDs), by `identifierKey`. */
@@ -429,7 +432,10 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
     }
     if (!planned.ok) {
       reply.status(422);
-      return { reply: { error: "invalid", issues: planned.issues } };
+      // With the columns, so the person can say what each fills.
+      return {
+        reply: { error: "invalid", issues: planned.issues, header: table.header, mapping },
+      };
     }
     const placing = placingOf(request);
     const boxed = await planBoxes(context, planned.value, placing);
@@ -682,7 +688,13 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
           const after = queryNumber(request, "after", 1_000_000) ?? 0;
           const { planUpdate } = await import("./spreadsheet-update.js");
           const planned = await planUpdate(service, context, got.input, after, limits);
-          return planned.ok ? planned.value : refused(planned, reply, log);
+          if (planned.ok) return planned.value;
+          if (planned.issues.every((i) => i.path[0] === "mapping")) {
+            const { table, mapping } = got.input;
+            reply.status(422);
+            return { error: "invalid", issues: planned.issues, header: table.header, mapping };
+          }
+          return refused(planned, reply, log);
         }),
       ),
     },

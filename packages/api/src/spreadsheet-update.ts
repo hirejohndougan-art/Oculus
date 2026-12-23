@@ -365,12 +365,13 @@ export async function applyUpdate(
   },
   limits: BatchLimits,
 ): Promise<ServiceResult<{ readonly results: readonly UpdateRowResult[] }>> {
-  const { SHEET_ROW_TARGETS, sheetRecordChanges } = await import("@oculus/core/spreadsheet-import");
+  const { sheetRecordChanges } = await import("@oculus/core/spreadsheet-import");
   const { template, placing } = input;
-  const boxes: readonly string[] = [SHEET_ROW_TARGETS.box, SHEET_ROW_TARGETS.folder];
+  const read = await readRows(service, context, input, new Set(asked.rows.keys()));
+  if (!read.ok) return read;
   if (
-    Object.values(input.mapping).some((t) => boxes.includes(t)) &&
-    (placing.placeId === undefined || placing.movedOn === undefined)
+    (placing.placeId === undefined || placing.movedOn === undefined) &&
+    read.value.rows.some((r) => r.read.container !== undefined)
   ) {
     return {
       ok: false,
@@ -383,8 +384,6 @@ export async function applyUpdate(
       ],
     };
   }
-  const read = await readRows(service, context, input, new Set(asked.rows.keys()));
-  if (!read.ok) return read;
   const reason = `Update from the spreadsheet “${asked.fileName}”`;
   const spent = budgetOf(limits);
   const results: UpdateRowResult[] = [];
