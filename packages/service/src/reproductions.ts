@@ -10,6 +10,12 @@
  * license is named only by someone who may view it; one the reader can't see
  * is listed without its title. Out of reach answers like missing.
  *
+ * **NAGPRA** (S-614, D-713). A record marked possibly NAGPRA-related, or a
+ * scan of one, asked for or sent as a copy, is refused without a consent in
+ * force allowing `photography`: when it is named, and again of all of them
+ * when the request is approved and when its copies are delivered, on the day
+ * of each.
+ *
  * **What is known of the rights** (`rights`) in the records asked for is
  * given with a request: the rights records naming them (S-629) that the
  * person may read.
@@ -55,6 +61,7 @@ import { hasOnly, own } from "./admin.js";
 import type { SiteRunner } from "./authorities.js";
 import { mayEditSite, mayViewSite, organizationDay, readableSites } from "./care-tasks.js";
 import { visibleTitles } from "./date-reminders.js";
+import { nagpraUseRefusal } from "./nagpra-consent.js";
 import { rightsOf } from "./rights-records.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
@@ -333,6 +340,24 @@ export function reproductionOperations(run: SiteRunner): ReproductionOperations 
         "not_permitted",
         "Approving or refusing a request takes the permission to publish this site's records.",
       );
+    }
+    const step =
+      r.status !== before?.status && (r.status === "approved" || r.status === "delivered");
+    if (r.status !== "refused" && r.status !== "cancelled") {
+      const day =
+        (r.status === "delivered" ? r.deliveredOn : step ? r.decidedOn : null) ??
+        (await organizationDay(tx, org));
+      const consent = await nagpraUseRefusal(tx, org, "photography", day, [
+        ...r.items.flatMap((i, at) =>
+          !step && had.has(i.recordId) ? [] : [{ id: i.recordId, path: ["items", at, "recordId"] }],
+        ),
+        ...r.copies.flatMap((c, at) =>
+          c.assetId === null || (!step && hadCopies.has(c.assetId))
+            ? []
+            : [{ id: c.assetId, path: ["copies", at, "assetId"] }],
+        ),
+      ]);
+      if (consent !== undefined) return consent;
     }
     return { ok: true, value: r };
   }

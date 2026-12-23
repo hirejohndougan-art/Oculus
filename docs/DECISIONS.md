@@ -6392,3 +6392,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **No contact details** on a request, as it is kept for good: they stay on the requester's own record (D-649).
 - **A copy's own maker, day, method, reference and rights** (`reproduction_details`) are versions beside a digital asset, not template fields, so every install has them without changing its templates; they go with a deleted file. Not public.
 - The reading room's log of copies researchers made (D-362) stays as it is.
+
+## D-713 — NAGPRA consent for requests for copies and the use-of-collections log (S-614, finishing D-603; 2026-12-23, chat L5)
+
+- **Which consent:** a marked record, or a scan of one, asked for or sent as a copy needs `photography`; so do photography, filming and copies in the use log. Every other kind of use needs `research`.
+- **When:** on naming a record, and again of all of them when a request is approved (that day) or delivered (that day), and when a use changes its status, day or kind (the use's own day). One saved before the mark is still read, changed in its other facts and cancelled, as exhibitions and loans are (D-603), and the refusal says only that a consent is needed.

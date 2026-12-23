@@ -36,6 +36,8 @@ To renew one, change its last day. When it is over, set where it stands to **End
 4. **Send the copies.** Tick the digital files you sent, and give a reference number for any copy made just for this request. Then choose **Mark as delivered**.
 5. **The fee** can be added at any time. A delivered request stays in the waiting list until its fee has a day it was paid.
 
+If Oculus says a record needs a **NAGPRA consent for photography**, stop there: someone with NAGPRA access records the consent first. It is asked again when the request is approved and when the copies are sent. Use of collections asks the same, for research or for photography.
+
 Every save is kept. A request that comes to nothing is cancelled, not deleted.
 
 ## How a copy was made
