@@ -23,6 +23,10 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-426 · code half only: a "How to read our records" page on every new site, added from the Pages tab on others, linked from the footer and each item · autopilot/S-426 · 339416b98 · built on main 99a6ee42d (no migration or decision; the record proposals are not code and wait for John) · tests passed 1,082
 - S-121 · the screen for importing large finding aids in the background · autopilot/S-121 · 735f78ba3 · built on main 461a37797 (no migration or decision) · tests passed 62
 - S-630 · requests for pictures and copies (asked, approved, fee, delivered), and how each copy was made · autopilot/S-630 · 5e10df319 · built on autopilot/S-629 (migration 0721, D-711) · tests passed 279
+- T-202a · the notification bell: its store, rules and staff routes · autopilot/T-202 · 2fd305c4e · built on main a81214cce (migration 0830, D-820; run npm run db:fingerprints after merging) · tests passed 12,350 (the whole suite, once, on the four together)
+- T-202b · the bell beside the settings cog, and its panel · autopilot/T-202 · 38c1dfe3c · built on T-202a, the same branch · tests passed 12,350 (the whole suite, once, on the four together)
+- T-202c · the page of every notification, and each person's choices · autopilot/T-202 · 30d6c5443 · built on T-202b, the same branch · tests passed 12,350 (the whole suite, once, on the four together)
+- T-202d · everything that told staff something, moved into the bell · autopilot/T-202 · d7d6a4655 · built on T-202c, the same branch · tests passed 12,350 (the whole suite, once, on the four together)
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 

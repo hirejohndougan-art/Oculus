@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 05:30 CT · Chat L16 (T-202, the notification bell, merge held)
+
+- Held in four parts on one branch: T-202a to T-202d (0830, D-820). The whole suite passes on the branch with main as of a81214cce merged in (12,350), as do the browser tests, budgets, types and lint. Condition checks and recurring care (S-632, S-555) came to main meanwhile and are in the bell. Not measured: the count on a real shared host.
+- Left out of the bell, and why: spreadsheet, MARC and wizard imports (the person watches them end); notes to every system manager about a new one (emailed as before; the audit trail has it); host warnings such as disk space and overdue file checks (they reach Problems, which is in the bell); reading room requests (nothing says when one is late). Filed: S-817.
+
 ## 2026-12-23 05:04 CT · Merge of ten held tasks (chat with John)
 
 - On main: S-658, S-655 (0810, 0811), S-633, T-176b2 (0690, 0691), S-557, S-472, S-474, S-617, S-473 (0700 to 0702), S-625. Every gate step passes, run one at a time for memory (lint in groups, no rule dropped): 12,448 tests, build, budgets (admin 551 of 570 KB; start-up 340 of 340, at the limit), browser tests, audit, licenses. Added in the merge: an upgrade test that stored donor links and visitor sign-ins pass 0701 and 0811 unchanged. One screen test timed out under load and passes alone. No review yet.
