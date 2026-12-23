@@ -302,6 +302,7 @@ import type {
   CommunityInvitationMailInput,
   DeedFormLinkMailInput,
   MembershipReminderMailInput,
+  CareReminderMailInput,
   PolicyReminderMailInput,
 } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
@@ -450,6 +451,17 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/storage/locations/:id/assessments" },
   { method: "POST", path: "/api/storage/locations/:id/assessments" },
   { method: "GET", path: "/api/assessments/report" },
+] as const);
+
+/** Recurring care's routes (S-555, D-670), their module loaded on first use. */
+export const CARE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/care-tasks" },
+  { method: "POST", path: "/api/care-tasks" },
+  { method: "GET", path: "/api/care-tasks/:id" },
+  { method: "PUT", path: "/api/care-tasks/:id" },
+  { method: "POST", path: "/api/care-tasks/:id/done" },
+  { method: "GET", path: "/api/care-staff" },
+  { method: "POST", path: "/api/care-reminders" },
 ] as const);
 
 /** Uses of the collection's routes (S-616, D-649), their module loaded on first use. */
@@ -914,6 +926,10 @@ export interface StaffApiOptions {
   /** Policy renewal reminders to staff (T-170c2b): the mailer's delivery, when mail is set up. */
   readonly insurance?: {
     readonly remind?: (message: PolicyReminderMailInput) => Promise<void>;
+  };
+  /** Reminders of recurring care due, to staff (S-555): the mailer's delivery, when mail is set up. */
+  readonly care?: {
+    readonly remind?: (message: CareReminderMailInput) => Promise<void>;
   };
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
@@ -3988,6 +4004,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
+    ),
+    // Recurring care (S-555, D-670).
+    ...lazyRoutes(CARE_ROUTES, async () =>
+      (await import("./care-api.js")).careApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.care?.remind,
+      }),
     ),
     // Uses of the collection (S-616, D-649).
     ...lazyRoutes(COLLECTION_USE_ROUTES, async () =>

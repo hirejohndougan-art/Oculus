@@ -386,6 +386,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   collection_events: ["INSERT"],
   // Collection assessments (T-134, D-405): only ever added.
   collection_assessments: ["INSERT"],
+  // Recurring care (S-555, D-670, 0680): tasks changed, never deleted; what was done only ever added.
+  care_tasks: ["INSERT", "UPDATE"],
+  care_done: ["INSERT"],
+  care_reminders: ["INSERT"],
   // Uses of the collection (S-616, D-649, 0645): changed, never deleted (0645's guard).
   collection_uses: ["INSERT", "UPDATE"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.

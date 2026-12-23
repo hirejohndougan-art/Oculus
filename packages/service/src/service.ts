@@ -239,6 +239,7 @@ import type { SpreadsheetImportOperations } from "./spreadsheet-imports.js";
 import type { WorkStageOperations } from "./work-stages.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
+import type { CareTaskOperations } from "./care-tasks.js";
 import type { CollectionUseOperations } from "./collection-uses.js";
 import type { TreatmentOperations } from "./treatments.js";
 import type { SystemSetupOperations } from "./system-setup.js";
@@ -1094,6 +1095,7 @@ export interface RecordService
     WorkStageOperations,
     PhotoTagOperations,
     AssessmentOperations,
+    CareTaskOperations,
     CollectionUseOperations,
     TreatmentOperations,
     SystemSetupOperations,
@@ -7633,6 +7635,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<AssessmentOperations>(
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
+    ),
+    // Recurring care (S-555, D-670).
+    ...onDemand<CareTaskOperations>(
+      async () => (await import("./care-tasks.js")).careTaskOperations(run),
+      [
+        "listCareTasks",
+        "readCareTask",
+        "addCareTask",
+        "changeCareTask",
+        "careTaskDone",
+        "careStaff",
+        "careReminderPlan",
+        "recordCareReminders",
+      ],
     ),
     // Uses of the collection (S-616, D-649).
     ...onDemand<CollectionUseOperations>(

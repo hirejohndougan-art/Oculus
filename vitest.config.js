@@ -98,6 +98,9 @@ export default defineConfig({
         new URL("./packages/core/src/profiles.ts", import.meta.url),
       ),
       "@oculus/core/mods": fileURLToPath(new URL("./packages/core/src/mods.ts", import.meta.url)),
+      "@oculus/core/care-tasks": fileURLToPath(
+        new URL("./packages/core/src/care-tasks.ts", import.meta.url),
+      ),
       "@oculus/core/collection-use": fileURLToPath(
         new URL("./packages/core/src/collection-use.ts", import.meta.url),
       ),

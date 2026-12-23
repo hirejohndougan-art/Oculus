@@ -976,3 +976,16 @@ export {
   useOfRequest,
 } from "./collection-uses.js";
 export type { CollectionUseFields, CountedUse, StoredCollectionUse } from "./collection-uses.js";
+// Recurring care (S-555, D-670; migration 0680).
+export {
+  MAX_CARE_REMINDER_ITEMS,
+  insertCareDone,
+  insertCareReminders,
+  insertCareTask,
+  lastCareReminders,
+  listCareTasks,
+  readCareDone,
+  readCareTask,
+  updateCareTask,
+} from "./care-tasks.js";
+export type { StoredCareDone, StoredCareTask } from "./care-tasks.js";

@@ -37,6 +37,7 @@
       "@oculus/core/map-picker": ["../core/src/map-picker.ts"],
       "@oculus/core/map-points": ["../core/src/map-points.ts"],
       "@oculus/core/collection-use": ["../core/src/collection-use.ts"],
+      "@oculus/core/care-tasks": ["../core/src/care-tasks.ts"],
       "@oculus/core/nagpra": ["../core/src/nagpra.ts"],
       "@oculus/core/nagpra-requests": ["../core/src/nagpra-requests.ts"],
       "@oculus/core/local-contexts-hub": ["../core/src/local-contexts-hub.ts"],

@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0665_community_records.sql";
+export const CATALOG_DETAIL_MIGRATION = "0680_care_tasks.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -36,6 +36,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     bag_export_items: "379fa6d44b2dbc8c",
     bag_exports: "cc4acd1fd39075b7",
     bag_settings: "69a6d4a18e86f548",
+    care_done: "fe81aecb655ed765",
+    care_reminders: "1cb67241ba7b6bbf",
+    care_tasks: "330c555336a1ef1a",
     collection_assessments: "bc8f33bd77f39fd6",
     collection_events: "d01cbb569e67a5bc",
     collection_uses: "2e4a1c9ed39acce1",
@@ -341,6 +344,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     bag_export_items: "1087277781bec228",
     bag_exports: "107bdcfe0e8701dd",
     bag_settings: "ea0b7488673b2319",
+    care_done: "5d68aaea32580c07",
+    care_reminders: "fa10d8853d129f6a",
+    care_tasks: "ac43444c1a0cdbeb",
     collection_assessments: "5d0afe1b1db76b0d",
     collection_events: "37ad8827be2eb769",
     collection_uses: "a3daa87867d8d622",
@@ -640,6 +646,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     bag_export_items: "8a94b546e2e5f484",
     bag_exports: "4ca6bc94831dc1af",
     bag_settings: "a8cd596b065f9de7",
+    care_done: "a73d99f4d7246328",
+    care_reminders: "6c138b54e430ecb4",
+    care_tasks: "5292d6a859891a8d",
     collection_assessments: "cbe8154a2c19772c",
     collection_events: "694025beb24ad87f",
     collection_uses: "b5dadbdd4a906530",
@@ -936,6 +945,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     bag_export_items: "10cfb689f7a2e03d",
     bag_exports: "1cc39388fb1754a9",
     bag_settings: "d05a1abfbc421b85",
+    care_done: "059be70cd1efb091",
+    care_reminders: "0fa68581fc1e3ba3",
+    care_tasks: "919fc704bc0ce0b2",
     collection_assessments: "f66f6c390b1c78ec",
     collection_events: "cca7861ae4da0099",
     collection_uses: "12fea788e3739e0f",
@@ -1221,6 +1233,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     arrangement_lock_shared: "b67f0329f1cb9d21",
     arrangement_require_read_committed: "484f935cb3238ddb",
     authority_merges_guard: "1a7a66f156a29a8f",
+    care_log_stamp: "5d1f352b689d0094",
+    care_tasks_guard: "c500f2fc3de5218f",
     catalog_keep_identity: "ec9e712a9aed5ff7",
     collection_assessments_guard: "f94504a372873cf6",
     collection_events_guard: "e47fa6db305eae05",
@@ -1613,6 +1627,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "fb2e23851e35542c",
     authority_merges: "43f273493acdfaad",
     bag_export_events: "9103650e877f6898",
+    care_done: "d2806b457d02f0a3",
+    care_reminders: "23ad35728ab9594f",
+    care_tasks: "9de4e2af6ffc6659",
     collection_assessments: "efd7680f66e47454",
     collection_events: "6a2055b46f30bdca",
     collection_uses: "31073fbafa083fff",

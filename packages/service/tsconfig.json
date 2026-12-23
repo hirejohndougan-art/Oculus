@@ -31,6 +31,7 @@
       "@oculus/core/map-picker": ["../core/src/map-picker.ts"],
       "@oculus/core/map-points": ["../core/src/map-points.ts"],
       "@oculus/core/collection-use": ["../core/src/collection-use.ts"],
+      "@oculus/core/care-tasks": ["../core/src/care-tasks.ts"],
       "@oculus/core/photo-tags": ["../core/src/photo-tags.ts"],
       "@oculus/core/work-stages": ["../core/src/work-stages.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
