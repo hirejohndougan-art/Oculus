@@ -95,6 +95,10 @@ if (req.url === "/${SITE}/sitemap.txt") {
 if (req.url === "/${SITE}/sitemap.xml") {
   ans = { status: 200, headers: { "content-type": "application/xml; charset=utf-8", "x-oculus-static": "sitemap" }, body: b64("<urlset/>\\n") };
 }
+// S-440c: a part of a big site's, kept as a file of its own.
+if (/^\\/${SITE}\\/sitemap[.]xml[?]part=(?:2|0|x)$/.test(req.url)) {
+  ans = { status: 200, headers: { "content-type": "application/xml; charset=utf-8", "x-oculus-static": "sitemap" }, body: b64("<urlset part/>\\n") };
+}
 if (req.method === "POST") ans = { status: 200, headers: { "content-type": "application/json" }, body: b64("{}") };
 // Oculus names the site an answer under a path site's address is for (S-233).
 if (req.url.startsWith("/${SITE}/")) ans.headers["x-oculus-path-site"] = "${SITE} ${OWNER}";
@@ -329,6 +333,27 @@ describe.skipIf(PHP_MODULE === undefined)(
       expect(again.headers.get("content-security-policy")).toContain("sandbox");
       await get("/api/records/x/withdraw", { method: "POST", body: "{}" });
       expect(existsSync(join(web, "oculus-cache", SITE, "card", "sitemap.xml"))).toBe(false);
+    });
+
+    it("keeps each part of a big site's sitemap by its number, and no other query (S-440c)", async () => {
+      const at = `/${SITE}/sitemap.xml?part=2`;
+      const kept = join(web, "oculus-cache", SITE, "card", "sitemap-2.xml");
+      expect((await get(at)).body).toBe("<urlset part/>\n");
+      expect(existsSync(kept)).toBe(true);
+      const before = reached().length;
+      const again = await get(at);
+      expect(reached().length).toBe(before);
+      expect(again.body).toBe("<urlset part/>\n");
+      expect(again.headers.get("content-type")).toBe("application/xml; charset=utf-8");
+      expect(again.headers.get("cache-control")).toBe("private, max-age=300");
+      // The index itself isn't the part's copy, and no other number is kept.
+      expect((await get(`/${SITE}/sitemap.xml`)).body).toBe("<urlset/>\n");
+      for (const bad of ["part=0", "part=x"]) await get(`/${SITE}/sitemap.xml?${bad}`);
+      expect(
+        readdirSync(join(web, "oculus-cache", SITE, "card")).filter((f) => f.startsWith("sitemap")),
+      ).toEqual(["sitemap-2.xml", "sitemap.xml"]);
+      await get("/api/records/x/withdraw", { method: "POST", body: "{}" });
+      expect(existsSync(kept)).toBe(false);
     });
 
     it("sends a copy whose file is gone back to Oculus", async () => {

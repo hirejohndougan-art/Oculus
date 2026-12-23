@@ -6434,3 +6434,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-700 — A sitemap past 50,000 addresses is an index of `?part=N` files, cut by record ID (S-440c; 2026-12-23, chat L4; follows D-564)
+
+- **Address:** `/sitemap.xml` becomes the index and names `/sitemap.xml?part=1` (the home page and the site's pages) and parts 2 on (records). A sitemap may list only addresses under its own folder, so the parts stay beside it; a number past the last is 404, so only real parts can be kept on disk. `/sitemap.txt` has no index format and redirects to it.
+- **Cut** by the first three characters of record IDs, about 20,000 to a part, so a copy stays under the 4 MB the web server keeps, and every record is in exactly one part. Smaller sites answer as before.

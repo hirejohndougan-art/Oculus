@@ -197,6 +197,37 @@ describe("a path site's sitemap kept with the cards (S-440b)", () => {
     expect(ok("/sitemap.json", { headers: marked })).toBeUndefined();
   });
 
+  it("marks a part of a big site's by its number only (S-440c)", () => {
+    expect(ok("/sitemap.xml?part=2", { headers: marked })).toBe("sitemap");
+    expect(ok("/sitemap.xml?part=2")).toBeUndefined();
+    for (const url of [
+      "/sitemap.xml?part=0",
+      "/sitemap.xml?part=10000",
+      "/sitemap.xml?part=2&x=1",
+      "/sitemap.xml?part=../2",
+      "/sitemap.txt?part=2",
+    ]) {
+      expect(ok(url, { headers: marked }), url).toBeUndefined();
+    }
+  });
+
+  it("deletes a part's old copy in the cron run, and nothing else's (S-440c)", () => {
+    const web = mkdtempSync(join(tmpdir(), "oculus-sitemap-part-"));
+    try {
+      const card = join(web, "oculus-cache", "archives", "card");
+      mkdirSync(card, { recursive: true });
+      const hourAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      for (const name of ["sitemap-2.xml", "sitemap-13.xml", "sitemap-x.xml", "other.txt"]) {
+        writeFileSync(join(card, name), "x");
+        utimesSync(join(card, name), hourAgo, hourAgo);
+      }
+      expect(removeOldCardCopies(web)).toBe(2);
+      expect(readdirSync(card).sort()).toEqual(["other.txt", "sitemap-x.xml"]);
+    } finally {
+      rmSync(web, { recursive: true, force: true });
+    }
+  });
+
   it("deletes an old XML sitemap in the cron run too (S-440d)", () => {
     const web = mkdtempSync(join(tmpdir(), "oculus-s440d-"));
     try {
