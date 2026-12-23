@@ -317,7 +317,7 @@ export default function IncidentScreen() {
       )}
       <dl>
         <Told name={t("incidents.reported_by")} text={i.reportedBy} />
-        <Told name={t("incidents.howFound")} text={i.howFound} />
+        <Told name={t("incidents.how_found")} text={i.howFound} />
         <Told name={t("incidents.cause")} text={i.cause} />
         <Told name={t("incidents.done")} text={i.done} />
         <Told name={t("incidents.lessons")} text={i.lessons} />

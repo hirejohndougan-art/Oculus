@@ -6367,6 +6367,7 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Hidden means gone:** every page reads each record again as that visitor (D-658's `asVisitor`), so one hidden from them is left out at once and nothing says so. Its ID stays, so a seasonal record, or one after a return to the group, comes back.
 - **The item page's link is the same for everyone,** so the page never shows who is asking; the item's ID, never an address, is carried through the sign-in.
 - **Rejected:** deleting the row when a record is hidden (a season would empty lists); counts beside lists (they would tell of hidden records). *Left:* an item shared in from another site is saved on its home site.
+
 ## D-670 — Recurring care: a task on a record or a storage place, done as a kept entry that sets the next date (S-555; 2026-12-23, chat L1)
 
 - **Whose:** a task on an object or unit is its home site's (wherever the record goes); one on a place or container, which every site shares (D-115), names the site that looks after it. Read with `records.view`, made and done with `records.edit`, for the site's whole catalog, as condition checks (D-118).
