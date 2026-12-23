@@ -10,7 +10,7 @@ import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:cryp
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type UserId } from "@oculus/core";
 import { resolveSession, sql } from "@oculus/db";
-import { writeSignInProvider } from "@oculus/db/on-demand";
+import { PROVIDER_STARTS_PER_MINUTE, writeSignInProvider } from "@oculus/db/on-demand";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import {
   giveTestFactor,
@@ -65,9 +65,14 @@ const json = (value: unknown, status = 200) =>
 
 /** The fake provider: discovery, the token endpoint and the key set. */
 const fakeFetch: typeof fetch = (input, init) => Promise.resolve(fakeAnswer(input, init));
+/** Every address fetched from the provider. */
+const fetched: string[] = [];
+/** The keys the provider publishes now. */
+let published: unknown[] = [publicJwk];
 
 function fakeAnswer(input: Parameters<typeof fetch>[0], init: RequestInit | undefined): Response {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  fetched.push(url.slice(ISSUER.length));
   if (url === `${ISSUER}/.well-known/openid-configuration`) {
     return json({
       issuer: ISSUER,
@@ -76,7 +81,7 @@ function fakeAnswer(input: Parameters<typeof fetch>[0], init: RequestInit | unde
       jwks_uri: `${ISSUER}/jwks`,
     });
   }
-  if (url === `${ISSUER}/jwks`) return json({ keys: [publicJwk] });
+  if (url === `${ISSUER}/jwks`) return json({ keys: published });
   if (url === `${ISSUER}/token` && init?.method === "POST") {
     const form = new URLSearchParams(init.body as string);
     const headers = new Headers(init.headers);
@@ -630,6 +635,89 @@ describe("single sign-on over HTTP", () => {
         w.db.execute(sql`INSERT INTO public.sign_in_provider_reentries (session_id, provider_id)
                          VALUES (${mine?.id ?? ""}::uuid, ${providerId}::uuid)`),
       ).rejects.toMatchObject({ constraint: "sign_in_provider_reentries_session" });
+    });
+  });
+
+  describe("what the provider publishes, kept an hour (S-443)", () => {
+    async function person(name: string): Promise<string> {
+      const id = await w.member(w.a, name);
+      await giveTestFactor(w.db, keys, id, 1);
+      return emailOf(id);
+    }
+    const DISCOVERY = "/.well-known/openid-configuration";
+
+    it("fetches the addresses and keys once, then only the token exchange; again when a key is new or the hour is up", async () => {
+      nextClaims = (b) => b;
+      const email = await person("KeptDocuments");
+      await w.db.execute(sql`DELETE FROM public.sign_in_provider_documents`);
+      fetched.length = 0;
+      expect((await signInAs(email)).headers.location).toBe("/sign-in/code");
+      expect(fetched).toEqual([DISCOVERY, "/token", "/jwks"]);
+      fetched.length = 0;
+      expect((await signInAs(email)).headers.location).toBe("/sign-in/code");
+      expect(fetched).toEqual(["/token"]);
+      // The provider signs with a new key: the set is fetched again, once.
+      const next = generateKeyPairSync("rsa", { modulusLength: 2048 });
+      published = [{ ...next.publicKey.export({ format: "jwk" }), kid: "k2", use: "sig" }];
+      nextClaims = (b) => jwt(b, next.privateKey, "k2");
+      fetched.length = 0;
+      expect((await signInAs(email)).headers.location).toBe("/sign-in/code");
+      expect(fetched).toEqual(["/token", "/jwks"]);
+      // The key it dropped no longer signs anyone in.
+      nextClaims = (b) => b;
+      failedRedirect(await signInAs(email));
+      // A token by a stranger's key isn't believed, and its fetch keeps nothing new.
+      published = [publicJwk];
+      nextClaims = (b) => jwt(b, stranger.privateKey, "k2");
+      failedRedirect(await signInAs(email));
+      nextClaims = (b) => b;
+      expect((await signInAs(email)).headers.location).toBe("/sign-in/code");
+      // An hour later both are fetched again.
+      await w.db.execute(sql`UPDATE public.sign_in_provider_documents
+        SET metadata_at = metadata_at - interval '61 minutes', keys_at = keys_at - interval '61 minutes'`);
+      fetched.length = 0;
+      expect((await signInAs(email)).headers.location).toBe("/sign-in/code");
+      expect(fetched).toEqual([DISCOVERY, "/token", "/jwks"]);
+    });
+
+    it("doesn't use kept addresses that aren't https or name another issuer, and drops them after a failed exchange", async () => {
+      const email = await person("KeptChanged");
+      for (const change of [
+        { tokenEndpoint: "http://idp.example.org/token" },
+        { issuer: "https://idp.example.net" },
+        { secretInForm: "yes" },
+      ]) {
+        await w.db.execute(sql`UPDATE public.sign_in_provider_documents
+          SET metadata = metadata || ${JSON.stringify(change)}::jsonb`);
+        fetched.length = 0;
+        expect((await signInAs(email)).headers.location).toBe("/sign-in/code");
+        expect(fetched[0]).toBe(DISCOVERY);
+      }
+      currentEmail = email;
+      const started = await start();
+      failedRedirect(
+        await callback({ code: "a-wrong-code", state: started.state }, started.verifier),
+      );
+      expect(await w.db.rows(sql`SELECT 1 FROM public.sign_in_provider_documents`)).toEqual([]);
+    });
+
+    it("stops signed-out starts past the provider's limit, from any address, and clears the ones that ran out", async () => {
+      await w.db.transaction(async (tx) => {
+        await tx.execute(sql`DELETE FROM public.sign_in_provider_states`);
+        await tx.execute(sql`
+          INSERT INTO public.sign_in_provider_states
+            (state_hash, provider_id, code_challenge, nonce, redirect_uri, created_at, expires_at)
+          SELECT sha256(i::text::bytea), ${providerId}::uuid, ${"c".repeat(43)}, ${"n".repeat(43)},
+                 'https://admin.example.org/x', clock_timestamp(),
+                 clock_timestamp() + CASE WHEN i = 1 THEN interval '1 millisecond'
+                                          ELSE interval '9 minutes' END
+          FROM generate_series(1, ${PROVIDER_STARTS_PER_MINUTE}) i`);
+      });
+      // One has run out, and goes at once: the start that clears it is the last allowed.
+      expect((await start()).response.statusCode).toBe(200);
+      expect((await start()).response.statusCode).toBe(429);
+      await w.db.execute(sql`DELETE FROM public.sign_in_provider_states`);
+      expect((await start()).response.statusCode).toBe(200);
     });
   });
 

@@ -51,6 +51,12 @@ import { sql } from "./sql.js";
 /** How long a started sign-in with a provider may take (0569's check). */
 export const PROVIDER_SIGN_IN_SECONDS = 10 * 60;
 
+/** Signed-out starts with one provider in a minute, from every address together (S-443). */
+export const PROVIDER_STARTS_PER_MINUTE = 120;
+
+/** How long an issuer's addresses and keys are kept (S-443). */
+export const PROVIDER_DOCUMENT_SECONDS = 60 * 60;
+
 /** The most providers one install keeps. */
 export const MAX_SIGN_IN_PROVIDERS = 20;
 
@@ -334,6 +340,9 @@ export async function writeSignInProvider(
       await tx.execute(sql`
         DELETE FROM public.sign_in_provider_accounts WHERE provider_id = ${after.id}::uuid`);
     }
+    // Saved again: its issuer's addresses and keys are fetched anew (S-443).
+    await forgetProviderDocuments(tx, before.issuer);
+    if (after.issuer !== before.issuer) await forgetProviderDocuments(tx, after.issuer);
     // A change of issuer, client or domains ends the sign-ins started under the old ones.
     if (changed || sealed !== undefined || !after.enabled) {
       await tx.execute(sql`
@@ -357,6 +366,7 @@ export async function deleteSignInProvider(
   const before = await readSignInProvider(tx, id, { lock: true });
   if (before === undefined) return false;
   await tx.execute(sql`DELETE FROM public.sign_in_providers WHERE id = ${before.id}::uuid`);
+  await forgetProviderDocuments(tx, before.issuer);
   await logEvent(tx, before.id, "removed", { id: before.id, label: before.label }, changedBy);
   return true;
 }
@@ -389,9 +399,11 @@ export const PROVIDER_SIGN_IN_FAILED: ProviderSignInRefused = Object.freeze({
 /**
  * Stores a started sign-in with an enabled provider: the state (only its
  * SHA-256), the PKCE challenge of the browser's verifier, the nonce and
- * the callback address. Also clears started sign-ins over a day old (a
- * shared host may run no cleanup job). `false` for an unknown or disabled
- * provider or malformed input.
+ * the callback address. Also clears the ones that have run out (a shared
+ * host may run no cleanup job). `false` for an unknown or disabled provider
+ * or malformed input; `"too_many"` when `PROVIDER_STARTS_PER_MINUTE` signed-
+ * out starts with that provider came in the last minute, from anywhere
+ * (S-443). Someone confirming it's them is signed in, and isn't held up.
  */
 export async function startProviderSignIn(
   db: Queryable,
@@ -407,7 +419,7 @@ export async function startProviderSignIn(
      */
     readonly confirmToken?: string;
   },
-): Promise<boolean> {
+): Promise<boolean | "too_many"> {
   if (
     !UUID.test(input.providerId) ||
     !B64URL_43.test(input.state) ||
@@ -421,7 +433,14 @@ export async function startProviderSignIn(
   if (input.confirmToken !== undefined && confirming === null) return false;
   await db.execute(sql`
     DELETE FROM public.sign_in_provider_states
-    WHERE expires_at < clock_timestamp() - interval '1 day'`);
+    WHERE expires_at <= clock_timestamp()`);
+  if (confirming === null) {
+    const [recent] = await db.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.sign_in_provider_states
+      WHERE provider_id = ${input.providerId}::uuid AND session_id IS NULL
+        AND created_at > clock_timestamp() - interval '1 minute'`);
+    if ((recent?.n ?? 0) >= PROVIDER_STARTS_PER_MINUTE) return "too_many";
+  }
   const made = await db.execute(sql`
     INSERT INTO public.sign_in_provider_states
       (state_hash, provider_id, code_challenge, nonce, redirect_uri, created_at, expires_at,
@@ -670,4 +689,58 @@ export async function confirmWithProvider(
       VALUES (${input.sessionId}::uuid, ${input.providerId}::uuid)`);
     return made === 1;
   });
+}
+
+// ---------------------------------------------------------------------------
+// What an issuer publishes, kept about an hour (S-443, 0751)
+
+/** An issuer's kept addresses and keys; each `undefined` when not kept or too old. */
+export interface KeptProviderDocuments {
+  readonly metadata: unknown;
+  readonly keys: readonly unknown[] | undefined;
+}
+
+export async function readProviderDocuments(
+  q: Queryable,
+  issuer: string,
+): Promise<KeptProviderDocuments> {
+  const rows = await q.rows<{ metadata: unknown; keys: unknown[] | null }>(sql`
+    SELECT CASE WHEN d.metadata_at > c.since AND d.metadata_at <= c.t THEN d.metadata END AS metadata,
+           CASE WHEN d.keys_at > c.since AND d.keys_at <= c.t THEN d.keys END AS keys
+    FROM public.sign_in_provider_documents d,
+         (SELECT t, t - make_interval(secs => ${PROVIDER_DOCUMENT_SECONDS}) AS since
+          FROM (SELECT clock_timestamp() AS t) n) c
+    WHERE d.issuer = ${issuer}`);
+  const row = rows[0];
+  return { metadata: row?.metadata ?? undefined, keys: row?.keys ?? undefined };
+}
+
+/** Keeps an issuer's addresses, just fetched and checked; its keys go (they may have moved). */
+export async function keepProviderMetadata(
+  q: Queryable,
+  issuer: string,
+  metadata: object,
+): Promise<void> {
+  await q.execute(sql`
+    INSERT INTO public.sign_in_provider_documents (issuer, metadata)
+    VALUES (${issuer}, ${JSON.stringify(metadata)}::jsonb)
+    ON CONFLICT (issuer) DO UPDATE
+    SET metadata = EXCLUDED.metadata, metadata_at = clock_timestamp(), keys = NULL, keys_at = NULL`);
+}
+
+/** Keeps an issuer's keys, just fetched, beside the addresses they came from. */
+export async function keepProviderKeys(
+  q: Queryable,
+  issuer: string,
+  keys: readonly unknown[],
+): Promise<void> {
+  await q.execute(sql`
+    UPDATE public.sign_in_provider_documents
+    SET keys = ${JSON.stringify(keys)}::jsonb, keys_at = clock_timestamp()
+    WHERE issuer = ${issuer}`);
+}
+
+/** Drops what is kept of an issuer, so the next sign-in fetches it again. */
+export async function forgetProviderDocuments(q: Queryable, issuer: string): Promise<void> {
+  await q.execute(sql`DELETE FROM public.sign_in_provider_documents WHERE issuer = ${issuer}`);
 }

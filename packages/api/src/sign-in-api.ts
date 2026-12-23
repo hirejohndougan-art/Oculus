@@ -257,7 +257,7 @@ const RATE_LIMIT_RETRY_SECONDS = 60;
  * `429 rate_limited` with `Retry-After`. (A thrown Refusal can't carry a
  * header: an error reply drops everything the handler set, D-058.)
  */
-class RateLimited extends Error {
+export class RateLimited extends Error {
   readonly retryAfterSeconds = RATE_LIMIT_RETRY_SECONDS;
   constructor() {
     super("rate_limited");

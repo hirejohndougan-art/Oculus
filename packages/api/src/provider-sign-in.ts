@@ -51,13 +51,14 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import {
   authorizationUrl,
-  discoverProvider,
   exchangeCode,
-  fetchKeys,
   verifyIdToken,
   type ProviderFailure,
 } from "./openid-connect.js";
+import { providerDocuments } from "./provider-documents.js";
+import { publicFetch } from "./public-fetch.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
+import { RateLimited } from "./sign-in-api.js";
 import type { ApiLogRecord } from "./staff-api.js";
 
 /** How the admin's server signs in with providers. */
@@ -67,7 +68,7 @@ export interface ProviderSignInOptions {
    * registered with each provider is `<origin>/api/sign-in/provider/callback`.
    */
   readonly adminOrigin: string;
-  /** Reaches the providers (tests give a fake); default the global `fetch`. */
+  /** Reaches the providers (tests give a fake); default `publicFetch`: public addresses only. */
   readonly fetch?: typeof fetch;
 }
 
@@ -108,7 +109,8 @@ function queryText(request: OculusRequest, name: string): string | undefined {
 
 export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
   const { db, keys, options, sourceOf, limitAddress, log, onError } = deps;
-  const fetcher = options?.fetch ?? fetch;
+  const fetcher = options?.fetch ?? publicFetch;
+  const documents = providerDocuments(db, fetcher, onError);
   const origin = options === undefined ? undefined : new URL(options.adminOrigin).origin;
 
   function refusedReason(reason: ProviderFailure | "state" | "provider" | "account" | "denied") {
@@ -140,7 +142,7 @@ export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
       throw new Refusal(503, "unavailable");
     }
     if (provider === undefined) throw new Refusal(404, "not_found");
-    const metadata = await discoverProvider(fetcher, provider.issuer);
+    const metadata = await documents.metadata(provider.issuer);
     if (!metadata.ok) {
       refusedReason(metadata.reason);
       throw new Refusal(502, "provider_unreachable");
@@ -150,7 +152,7 @@ export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
     const nonce = random43();
     const redirectUri = `${origin}${PROVIDER_CALLBACK_PATH}`;
     const codeChallenge = pkceChallenge(verifier);
-    let started: boolean;
+    let started: boolean | "too_many";
     try {
       started = await startProviderSignIn(db, {
         providerId: provider.id,
@@ -163,6 +165,10 @@ export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
     } catch (error) {
       onError("startProviderSignIn")(error);
       throw new Refusal(503, "unavailable");
+    }
+    if (started === "too_many") {
+      log({ event: "provider_sign_in_failed", code: "too_many" });
+      throw new RateLimited();
     }
     if (!started) throw new Refusal(404, "not_found");
     reply.setCookie(OCULUS_COOKIES.provider, verifier, {
@@ -274,7 +280,7 @@ export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
           refusedReason("provider");
           return back(reply, didnt);
         }
-        const metadata = await discoverProvider(fetcher, provider.issuer);
+        const metadata = await documents.metadata(provider.issuer);
         if (!metadata.ok) {
           refusedReason(metadata.reason);
           return back(reply, didnt);
@@ -287,22 +293,21 @@ export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
           codeVerifier: request.cookies[OCULUS_COOKIES.provider] ?? "",
         });
         if (!idToken.ok) {
+          // The kept addresses may be old: the next sign-in fetches them again.
+          await documents.forget(provider.issuer);
           refusedReason(idToken.reason);
           return back(reply, didnt);
         }
-        const keySet = await fetchKeys(fetcher, metadata.value);
-        if (!keySet.ok) {
-          refusedReason(keySet.reason);
-          return back(reply, didnt);
-        }
-        const identity = verifyIdToken(idToken.value, keySet.value, {
-          issuer: provider.issuer,
-          clientId: provider.clientId,
-          nonce: taken.nonce,
-          trustUnverifiedEmail: provider.trustUnverifiedEmail,
-          emailDomains: provider.emailDomains,
-          ...(confirms === undefined ? {} : { signedInSince: confirms.startedAtSeconds }),
-        });
+        const identity = await documents.withKeys(metadata.value, (keySet) =>
+          verifyIdToken(idToken.value, keySet, {
+            issuer: provider.issuer,
+            clientId: provider.clientId,
+            nonce: taken.nonce,
+            trustUnverifiedEmail: provider.trustUnverifiedEmail,
+            emailDomains: provider.emailDomains,
+            ...(confirms === undefined ? {} : { signedInSince: confirms.startedAtSeconds }),
+          }),
+        );
         if (!identity.ok) {
           refusedReason(identity.reason);
           return back(reply, didnt);
