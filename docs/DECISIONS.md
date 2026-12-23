@@ -6588,7 +6588,6 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 - **Kept** (0838): `owner_sign_in_saved`, `owner_sign_in_used` and `owner_sign_in_forgotten` in `system_events`, with the system manager; and `forgotten` with the source `automatic` and nobody, when the update job forgets one the database refused. Never the user name or the password.
 - **Written after the act, never undoing it:** a change log that can't be written costs only the line, and the server's log still has its own. The job writes as the site's own database user, since the owner's sign-in is what was refused.
-
 ## D-752 — Archivematica: a transfer folder of each organization's own, and a bag sent once unless said again (S-540; 2026-12-23, chat L9; completes D-548)
 
 - **Own folders:** the operator's `OCULUS_ARCHIVEMATICA_TRANSFER_DIRS` (`<organization ID>=<folder>;…`), each checked as the shared one and never overlapping another. Bags go straight in it. An entry that can't be read stops whoever has none, never falling back to the shared folder.
@@ -6600,19 +6599,3 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** `npm run budgets` times `cgi.bundle.js`, what the hosts run (S-268), next to a fixed made-up module loaded the same way on the same machine, and fails over 1.7 times it (measured 1.27 to 1.46, with the processors idle or kept busy). A result over the budget is measured up to twice more before it counts. Each bundle is also held to 18 MB (15.5 today), and must be there and current.
 - **Kept:** the module count as a budget (340), because index.php and always-on.js still fall back to the unbundled files (S-560). When that path is dropped, the count becomes a printed fact.
 - **Rejected:** a limit in milliseconds (D-273's reason: it fails at random on a slow or busy machine).
-
-## D-751 — The saved database owner's sign-in in the change log (S-599; 2026-12-23, chat L9; completes D-557)
-
-- **Kept** (0761): `owner_sign_in_saved`, `owner_sign_in_used` and `owner_sign_in_forgotten` in `system_events`, with the system manager; and `forgotten` with the source `automatic` and nobody, when the update job forgets one the database refused. Never the user name or the password.
-- **Written after the act, never undoing it:** a change log that can't be written costs only the line, and the server's log still has its own. The job writes as the site's own database user, since the owner's sign-in is what was refused.
-- **Where a transfer's file is** is fixed when it is asked for (0762, `own_folder`), so changing the setting never loses one under way.
-- **Sent again** only with `again: true` (`already_sent` otherwise): Archivematica keeps a second package, replacing nothing. Counted as sent when it got a transfer there, or when a send had no answer.
-- **Still unchecked against a real Archivematica:** the facts D-548 lists; that needs a test install.
-
-## D-750 — A sync's copy the receiving organization reviews is proposed there, not refused (S-497; 2026-12-23, chat L9; changes D-365's "Rejected", builds on D-140, D-488, D-492)
-
-- **Proposed** in the ordinary review queue, as the key's maker and naming the other install ("Copied from … (sync)", kept in the change log whatever the approver writes). One waits per record: the same copy is never proposed twice, a newer one from the same install replaces it, and another person's proposal is never touched (the copy waits behind it).
-- **Not a failure, and not agreed** until both sides hold the same: approval makes them so. The link remembers it in `sync_reviews` (0760) and asks again about at most 20 a run, so a long queue never fills a run.
-- **Rejected, neither side is overwritten:** the two versions are shown on Sync conflicts, where only the version of the side that rejected can be kept. The same version is not proposed again; a changed one is.
-- **Between installs:** the PUT route answers `409 review_required` with `review`; an older install counts a failed copy, as before.
-- **Left out:** the files of an asset, which keep their own hold (S-082); an asset whose content and files both change is a conflict once its content is approved.
