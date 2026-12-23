@@ -165,14 +165,14 @@ describe("files, boxes and folders", () => {
   it("reads a box and folder by number or by kind and number, and refuses others", () => {
     const got = ok(
       plan(
-        'Title,B,F\nA,12,3\nB,Oversize box 4,\nC,,7A\nD,"on the shelf, left",\nE,1; Box 2,\nF,,\n',
+        "Title,B,F\nA,12,3\nB,Oversize box 4,\nC,B,7A\nD,shelf by the door,\nE,1; Box 2,\nF,,\n",
         { Title: "title", B: T.box, F: T.folder },
       ),
     );
     expect(got.rows.map((r) => r.container)).toEqual([
       "Box 12; Folder 3",
       "Oversize box 4",
-      "Folder 7A",
+      "Box B; Folder 7A",
       undefined,
       undefined,
       undefined,

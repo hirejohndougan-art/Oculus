@@ -178,7 +178,7 @@ function mappingOf(request: OculusRequest): Record<string, string> | undefined {
 /** Names matched per call to the service, at most (`MAX_SHEET_MATCH_TEXTS`). */
 const LOOKUPS_PER_CALL = 1000;
 
-type Lookup = { readonly ok: true; readonly found: ReadonlyMap<string, SheetMatch> };
+interface Lookup { readonly ok: true; readonly found: ReadonlyMap<string, SheetMatch> }
 type Refused = Extract<Awaited<ReturnType<RecordService["sheetMatches"]>>, { ok: false }>;
 
 /** The records on the site that have these ID numbers (or are these record IDs), by `identifierKey`. */

@@ -23,6 +23,7 @@
 import { identifierKey, issue, type FieldTemplate, type Issue, type RecordId } from "@oculus/core";
 import type {
   SheetChange,
+  SheetRecordChanges,
   SheetRowPosition,
   SheetTable,
   SheetUpdateRow,
@@ -177,6 +178,34 @@ async function positionOf(
   };
 }
 
+/**
+ * An ID number field may show only a number the record has (D-038), and an
+ * update gives it none: the save would refuse it, so the plan says it first.
+ */
+async function numbersNotHeld(
+  service: RecordService,
+  context: ServiceContext,
+  recordId: RecordId,
+  template: FieldTemplate,
+  would: SheetRecordChanges,
+  kind: string,
+): Promise<readonly string[]> {
+  const changed = new Set(would.changes.map((c) => c.field));
+  const numbers = template.fields
+    .filter((f) => f.kind === "identifier" && changed.has(f.key))
+    .flatMap((f) => [would.fields[f.key]].flat())
+    .map((n) => (n as { readonly value: string }).value);
+  if (numbers.length === 0) return [];
+  const held = await recordsNumbered(service, context, numbers, [kind]);
+  if (!held.ok) return messages(held.issues);
+  return numbers
+    .filter((n) => {
+      const match = held.found.get(identifierKey(n));
+      return match === undefined || ("value" in match && match.value.recordId !== recordId);
+    })
+    .map((n) => `This record doesn't have the ID number "${n}": add it on the record first.`);
+}
+
 export async function planUpdate(
   service: RecordService,
   context: ServiceContext,
@@ -242,6 +271,9 @@ export async function planUpdate(
         { recordId },
       );
       problems.push(...messages(check.ok ? check.value.issues : check.issues));
+      problems.push(
+        ...(await numbersNotHeld(service, context, recordId, template, would, input.kind)),
+      );
     }
     const wants = changes.length > 0 || row.container !== undefined || row.files.length > 0;
     if (!can.edit && wants) problems.unshift("You may not change this record.");

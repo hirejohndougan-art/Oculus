@@ -881,7 +881,10 @@ function rowContainer(box: string, folder: string, problems: string[]): string |
     ...(folder === "" ? [] : [containerPart("Folder", folder)]),
   ];
   const text = parts.join("; ");
-  if (parts.some((p) => p.includes(";")) || parseContainerText(text) === undefined) {
+  // "On the shelf" would read as a shelf's name otherwise: a number or a
+  // letter or two ends each part.
+  const plain = parts.some((p) => p.includes(";") || !/(?:\d\S*|\s[A-Za-z]{1,2})$/.test(p));
+  if (plain || parseContainerText(text) === undefined) {
     problems.push(
       `The box or folder "${shown(text)}" can't be read: write its number, such as 12, or its kind and number, such as Oversize box 3.`,
     );
