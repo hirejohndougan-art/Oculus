@@ -1479,6 +1479,20 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.reauth.confirm_and_continue": "Confirm and continue",
   "admin.people.reauth.cancel": "Cancel",
   "admin.people.reauth.email_me_a_code": "Email me a code",
+  // A person's accounts at the sign-in providers (S-444, D-742).
+  "admin.people.audit.provider_untied": "Untied the organization account of",
+  "people.provider_accounts.title": "Organization accounts",
+  "people.provider_accounts.lead":
+    "The accounts they sign in to Oculus with, besides their password. Each was tied to them the first time they used it, and no other account there can sign in as them.",
+  "people.provider_accounts.tied": "Tied on {when}",
+  "people.provider_accounts.off": "Turned off in Sign-in rules",
+  "people.provider_accounts.untie": "Untie",
+  "people.provider_accounts.untie_title": "Untie their {label} account?",
+  "people.provider_accounts.untie_label": "Untie the account",
+  "people.provider_accounts.untie_body":
+    "They are signed out wherever they signed in with it. The next {label} account that signs in with their email address and their Oculus code is tied to them instead, so first make sure that address there belongs to the right person. Their password still works.",
+  "people.provider_accounts.untied":
+    "Untied. They can sign in with {label} again to tie the account they use now.",
   // Confirming with the organization's own account (S-442, D-740).
   "admin.people.reauth.with_provider": "Confirm with {label} instead",
   "admin.people.reauth.provider_tab":
