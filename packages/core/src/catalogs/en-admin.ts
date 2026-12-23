@@ -1089,12 +1089,22 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Only accessions that list this item are shown. It is then settled on this loan and no longer due back.",
   "admin.loans.item.keep_choice": "{number}, received {day}",
   "admin.loans.item.keep_save": "Mark {name} as kept",
+  "admin.loans.extend.title": "Extend this loan",
+  "admin.loans.extend.lead":
+    "Gives this loan a later end date. Every item still away is due back on it, in the move log too.",
+  "admin.loans.extend.ends": "The loan now ends",
+  "admin.loans.extend.note": "Why, and who asked",
+  "admin.loans.extend.note_help": "Kept with each item's move.",
+  "admin.loans.extend.save": "Extend the loan",
   "admin.loans.renew.title": "Renew this loan",
-  "admin.loans.renew.lead":
+  "admin.loans.renew.lead_out":
+    "Makes a new agreed loan to the same borrower that continues this one. The items you tick stay with them, due back on the new end date, and are settled here.",
+  "admin.loans.renew.lead_in":
     "Makes a new agreed loan from the same lender that continues this one. The items you tick go on to it and are settled here.",
   "admin.loans.renew.items": "Which items are renewed?",
   "admin.loans.renew.number": "The new loan's number",
-  "admin.loans.renew.number_help": "This loan is {number}. No two loans in share a number.",
+  "admin.loans.renew.number_help_out": "This loan is {number}. No two loans out share a number.",
+  "admin.loans.renew.number_help_in": "This loan is {number}. No two loans in share a number.",
   "admin.loans.renew.begins": "The new loan begins",
   "admin.loans.renew.ends": "The new loan ends",
   "admin.loans.renew.agreed_on": "Agreed on",
@@ -1133,6 +1143,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.papers.nothing_moved": "Nothing on this loan has moved yet.",
   "admin.loans.papers.items_moved": "What moved, and its condition",
   "admin.loans.papers.left": "Left on",
+  "admin.loans.papers.earlier_loan": "On an earlier loan",
   "admin.loans.papers.arrived": "Arrived on",
   "admin.loans.papers.condition_then": "Condition then",
   "admin.loans.papers.went_back": "Went back on",

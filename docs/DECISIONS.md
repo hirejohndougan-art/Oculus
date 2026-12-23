@@ -6537,3 +6537,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Remade, not kept whole.** Packs are written in T-131's widgets, and Blueprint's editor holds one it has no panel for as a block nobody can change. So accordions, tabs, galleries, icon lists, banners, featured items and postcards come in as headings, text, pictures and buttons (core `blueprint/presets.ts`). One waiting for a record or video no panel can choose leaves its preset out of the Library, never half of it. A widget `convertLayout` gains a match for is then kept as it is.
 - **Empty pictures are left out, not saved empty.** The draft saves at once and the accessibility check asks for the description of the picture chosen; the pack's placeholder description is dropped. This replaces D-518's failing draft.
 - **Offered per site** (0742, one row per pack), none at first; the row goes with the pack, so one installed again is offered only where chosen again.
+## D-830 — A loan out is renewed like a loan in, and a new due date is always another move (T-076b3; 2026-12-23, chat L17; builds on D-044, D-118)
+
+- **A loan out's item may name the loan it continues** (`continuesLoanId`), as a loan in's already may: the same borrower, one renewal per item, never with a `loan_out` of its own. That settles the earlier loan's item, a third way beside a return and `notSent` (D-118).
+- **Extending or renewing writes the move log too:** another `loan_out` for each item away, where it is now, due on the new end date, in the loan's own save, all or none. An item that went on to the borrower's second place is refused, because the log keeps its first due date.
+- **Staying away longer needs a NAGPRA consent** in force that day, as going out does (D-603).
+- **Rejected:** a renewal with only a new loan (the log's old date would leave it overdue), and changing the date of a saved move (moves are never edited).
