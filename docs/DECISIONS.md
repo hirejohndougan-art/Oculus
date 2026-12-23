@@ -6588,3 +6588,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 - **Kept** (0761): `owner_sign_in_saved`, `owner_sign_in_used` and `owner_sign_in_forgotten` in `system_events`, with the system manager; and `forgotten` with the source `automatic` and nobody, when the update job forgets one the database refused. Never the user name or the password.
 - **Written after the act, never undoing it:** a change log that can't be written costs only the line, and the server's log still has its own. The job writes as the site's own database user, since the owner's sign-in is what was refused.
+## D-752 — Archivematica: a transfer folder of each organization's own, and a bag sent once unless said again (S-540; 2026-12-23, chat L9; completes D-548)
+
+- **Own folders:** the operator's `OCULUS_ARCHIVEMATICA_TRANSFER_DIRS` (`<organization ID>=<folder>;…`), each checked as the shared one and never overlapping another. Bags go straight in it. An entry that can't be read stops whoever has none, never falling back to the shared folder.
+- **The shared folder** stays for a server where one organization uses Archivematica; while a second one has it on without a folder of its own, neither sends (`folder_shared`): each Archivematica could read the other's bags.
+- **Where a transfer's file is** is fixed when it is asked for (0762, `own_folder`), so changing the setting never loses one under way.
+- **Sent again** only with `again: true` (`already_sent` otherwise): Archivematica keeps a second package, replacing nothing. Counted as sent when it got a transfer there, or when a send had no answer.
+- **Still unchecked against a real Archivematica:** the facts D-548 lists; that needs a test install.

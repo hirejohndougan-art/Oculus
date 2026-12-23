@@ -5395,6 +5395,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "This server can't reach any Archivematica yet: its operator lists the Dashboard's and Storage Service's hosts in OCULUS_ARCHIVEMATICA_HOSTS.",
   "preservation.archivematica.hosts": "Hosts this server may reach: {hosts}.",
   "preservation.archivematica.private_allowed": "Addresses on private networks are allowed.",
+  "preservation.archivematica.folder_shared":
+    "No bag can be sent: another organization's Archivematica reads the same transfer folder, so it could read this organization's bags. The server's operator gives each organization a folder of its own.",
+  "preservation.archivematica.own_folder_setting":
+    "To give this organization its own, the operator sets, with that folder's full path:",
+  "preservation.archivematica.own_folder":
+    "Bags go in this organization's own transfer folder, so the path in the location above is that folder's.",
+  "preservation.archivematica.already_sent":
+    "This bag was sent before. Look at the list again, and confirm to send it a second time.",
+  "preservation.archivematica.again.title": "Send this bag again?",
+  "preservation.archivematica.again.done":
+    "Archivematica already holds this bag, sent {when}, as the package {aip}. Sending it again makes a second package of the same files there; it replaces nothing.",
+  "preservation.archivematica.again.maybe":
+    "This bag was sent {when} and may have reached Archivematica: look at its dashboard first. Sending it again may make a second package of the same files there.",
+  "preservation.archivematica.again.yes": "Send it again",
+  "preservation.archivematica.sent_before": "Sent before, {when}",
   "preservation.archivematica.folder_problem":
     "The transfer folder can't be used ({code}): the server's operator sets OCULUS_ARCHIVEMATICA_TRANSFER_DIR to a folder Archivematica reads through a transfer source location.",
   "preservation.archivematica.settings_title": "Your Archivematica",

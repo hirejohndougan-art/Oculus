@@ -8165,6 +8165,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "saveArchivematicaSettings",
         "sendBagToArchivematica",
         "listArchivematicaTransfers",
+        "listBagsSentBefore",
         "runArchivematica",
       ],
     ),

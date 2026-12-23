@@ -310,6 +310,10 @@ const COVERED = [
   // 0761 (S-599) rewrites system_events' checks again with the saved owner's
   // sign-in, wider: every stored event passes them.
   "0761_owner_sign_in_log.sql",
+  // 0762 (S-540) adds archivematica_transfers.own_folder, false (the shared
+  // folder) for every stored transfer. The table is 0581's, after the seed's
+  // schema: a test of its own below.
+  "0762_archivematica_own_folders.sql",
   "0811_visitor_providers.sql",
   // 0812 (T-176c) adds report_shares.allow_reply, false for every stored
   // link. The table is 0691's, after the seed's schema: a test of its own below.
@@ -2546,6 +2550,32 @@ describe("upgrading a database that holds data", () => {
     expect(
       await db.rows(sql`SELECT record_id::text AS id, failures, code FROM public.sync_failures`),
     ).toEqual([{ id: other, failures: 2, code: "files_missing" }]);
+  });
+
+  it("keeps Archivematica transfers through 0762, each in the shared folder it was made in", async () => {
+    const { db, url } = await migratedTo("0702");
+    const [org, bag, transfer] = Array.from({ length: 3 }, () => randomUUID());
+    const by = `user:${randomUUID()}`;
+    const name = "oculus-bag-20261215T103000Z-0a1b2c3d";
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.bag_exports (organization_id, id, scope, contents, name, asked_by)
+      VALUES (${org}::uuid, ${bag}::uuid, 'site', 'full', ${name}, ${by})`);
+    await db.execute(sql`
+      INSERT INTO public.archivematica_transfers
+        (organization_id, id, bag_id, bag_name, contents, asked_by)
+      VALUES (${org}::uuid, ${transfer}::uuid, ${bag}::uuid, ${name}, 'full', ${by})`);
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(t) AS row FROM public.archivematica_transfers t`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(1);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0762_archivematica_own_folders.sql");
+    expect(await rows()).toEqual(before.map(({ row }) => ({ row: { ...row, own_folder: false } })));
   });
 
   it("names every later migration that changes an existing table", () => {
