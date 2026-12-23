@@ -12,6 +12,10 @@
  *   the built app (every package's `dist`, the database migrations, the
  *   built admin and the production dependencies, nothing else) as one
  *   signed package, `oculus-<version>.zip` by default.
+ * - `sign-directory --key <file>`: signs the directory of themes and packs
+ *   (`directory/index.json` into `directory/index.sig`, S-521) once every
+ *   file in it passes; commit both and push them. `verify-directory` checks
+ *   that the signature there is of the index there.
  * - `verify <package>`: checks a package against `OCULUS_UPDATE_KEYS`.
  * - `install <package> --dir <updates folder>`: the first install on a
  *   server (or one without the admin): verifies, unpacks, runs the
@@ -369,6 +373,8 @@ const USAGE = [
   "Usage:",
   "  npm run release -- keygen --out <new key file>",
   "  npm run release -- pack --key <key file> --version <x.y.z> [--notes <text>] [--out <file>] [--shipped-keys none]",
+  "  npm run release -- sign-directory --key <key file>",
+  "  npm run release -- verify-directory",
   "  npm run release -- verify <package>",
   "  npm run release -- install <package> --dir <updates folder>",
 ].join("\n");
@@ -489,6 +495,26 @@ export async function runReleaseCli(
         // T-106 (D-207): servers read these two before downloading the package.
         out(
           `Wrote ${control.manifest} and ${control.signature}. Attach all three files to the GitHub release (docs/RELEASING.md).`,
+        );
+        return 0;
+      }
+      case "sign-directory":
+      case "verify-directory": {
+        const keyFile = named.get("key");
+        const signs = command === "sign-directory";
+        if (positional.length > 0 || named.size !== (signs ? 1 : 0)) break;
+        if (signs && keyFile === undefined) break;
+        const folder = join(root, "directory");
+        const { signDirectory, verifyDirectory } = await import("./directory-sign.js");
+        const index =
+          keyFile === undefined
+            ? verifyDirectory(folder, trusted())
+            : signDirectory(folder, await readFile(at(keyFile), "utf8"), trusted());
+        const what = `${String(index.entries.length)} ${index.entries.length === 1 ? "file" : "files"}, key ${index.keyId}`;
+        out(
+          signs
+            ? `Signed the directory: ${what}. Commit directory/index.sig and push it to main; servers read it from there.`
+            : `Good: the directory is signed, ${what}.`,
         );
         return 0;
       }

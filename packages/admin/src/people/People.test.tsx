@@ -306,6 +306,88 @@ describe("a person's page", () => {
     expect(calls).toBe(2);
   });
 
+  it("confirms with the provider the person signed in with, in a new tab, then their code (S-442)", async () => {
+    const replace = vi.fn();
+    const tab = { opener: window as unknown, location: { replace }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    let calls = 0;
+    const sent = server(
+      SYSTEM,
+      {},
+      {
+        [`POST /api/people/${PERSON}/disable`]: () => {
+          calls += 1;
+          return calls === 1
+            ? [403, { error: "reauthentication_required" }]
+            : [200, { changed: true }];
+        },
+        "GET /api/reauthenticate/provider": [200, { provider: { id: "p", label: "Workspace" } }],
+        "POST /api/reauthenticate/provider/start": [200, { url: "https://idp.example.org/a" }],
+        "POST /api/reauthenticate": [200, { session: { csrfToken: "n".repeat(43) } }],
+      },
+    );
+    renderAt(`/people/${PERSON}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Disable the account…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Disable the account" }));
+    const form = await screen.findByRole("form", { name: "Confirm it's you" });
+    await userEvent.click(
+      await within(form).findByRole("button", { name: "Confirm with Workspace instead" }),
+    );
+    expect(await within(form).findByText(/Sign in with Workspace in the new tab/)).toBeTruthy();
+    expect(replace).toHaveBeenCalledWith("https://idp.example.org/a");
+    expect(tab.opener).toBeNull();
+    expect(within(form).queryByLabelText("Your password")).toBeNull();
+    await userEvent.type(
+      within(form).getByLabelText("Code from your app, or a recovery code"),
+      "123456",
+    );
+    await userEvent.click(within(form).getByRole("button", { name: "Confirm and continue" }));
+    expect(await screen.findByText(/account is disabled and signed out/)).toBeTruthy();
+    expect(sent.find((s) => s.path === "/api/reauthenticate")?.body).toEqual({
+      with: "provider",
+      code: "123456",
+    });
+    open.mockRestore();
+  });
+
+  it("shows a person's organization account and unties it after a confirmation (S-444)", async () => {
+    let tied = true;
+    const sent = server(
+      SYSTEM,
+      {},
+      {
+        [`GET /api/people/${PERSON}/sign-in-accounts`]: () => [
+          200,
+          {
+            accounts: tied
+              ? [
+                  {
+                    providerId: "p-1",
+                    label: "Workspace",
+                    enabled: true,
+                    linkedAt: "2026-12-01T10:00:00Z",
+                  },
+                ]
+              : [],
+          },
+        ],
+        [`POST /api/people/${PERSON}/sign-in-accounts/p-1/untie`]: () => {
+          tied = false;
+          return [200, { ended: 1 }];
+        },
+      },
+    );
+    renderAt(`/people/${PERSON}`);
+    expect(await screen.findByRole("heading", { name: "Organization accounts" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Untie" }));
+    expect(sent.some((s) => s.path.endsWith("/untie"))).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Untie the account" }));
+    expect(await screen.findByText(/Untied\. They can sign in with Workspace again/)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("heading", { name: "Organization accounts" })).toBeNull();
+    });
+  });
+
   it("resets two-step sign-in with the admin's own code, typed in the confirmation", async () => {
     const sent = server(
       SYSTEM,
@@ -842,6 +924,26 @@ describe("the audit trail", () => {
               version: "",
               fromVersion: null,
             },
+            {
+              type: "system",
+              at: "2026-11-23T05:30:00.000Z",
+              actor: "user:x",
+              actorName: "Another Invented Manager",
+              eventId: "00000000-0000-4000-8000-0000000000f6",
+              kind: "owner_sign_in_saved",
+              version: "",
+              fromVersion: null,
+            },
+            {
+              type: "system",
+              at: "2026-11-23T05:00:00.000Z",
+              actor: "automatic",
+              actorName: null,
+              eventId: "00000000-0000-4000-8000-0000000000f7",
+              kind: "owner_sign_in_forgotten",
+              version: "",
+              fromVersion: null,
+            },
           ],
           next: null,
         },
@@ -854,6 +956,13 @@ describe("the audit trail", () => {
     // The install and the lost-key reset below.
     expect(screen.getAllByText("The server's command line")).toHaveLength(2);
     expect(screen.getByText("Went back to Oculus 1.1.0 (from 1.2.0)")).toBeTruthy();
+    // The saved database owner's sign-in (S-599).
+    expect(
+      screen.getByText("Saved the database owner's sign-in on the server, for updates"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Forgot the saved database owner's sign-in, since the database refused it"),
+    ).toBeTruthy();
     expect(
       screen.getByText(
         "Downloaded and checked Oculus 1.4.0, which changes the database: it waits for the command on the server",
@@ -861,7 +970,7 @@ describe("the audit trail", () => {
     ).toBeTruthy();
     expect(screen.getByText("An automatic update to Oculus 1.3.1 failed")).toBeTruthy();
     expect(screen.getByText("Turned automatic updates on")).toBeTruthy();
-    expect(screen.getAllByText("Oculus (automatically)")).toHaveLength(2);
+    expect(screen.getAllByText("Oculus (automatically)")).toHaveLength(3);
     // A purge step (S-052).
     expect(screen.getByText("Moved removed files to the trash: 3 files (3.0 MB)")).toBeTruthy();
     // A lost-key reset (S-034g).

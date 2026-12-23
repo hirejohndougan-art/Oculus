@@ -10,7 +10,7 @@ import { Audit, Outcome } from "@siteimprove/alfa-act";
 import { Playwright } from "@siteimprove/alfa-playwright";
 import rules from "@siteimprove/alfa-rules";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { openSidebarGroup, saveRootRecoveryCodes } from "./helpers";
+import { openSidebarGroup, saveRootKey, saveRootRecoveryCodes } from "./helpers";
 import { decodeBase32, totpAt } from "@oculus/core";
 
 interface Seed {
@@ -115,6 +115,7 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
   const recovery = (await codes.allTextContents()).map((t) => t.trim());
   // The unused ones, for settings.spec.ts (the same, only system manager).
   saveRootRecoveryCodes(recovery.slice(1));
+  saveRootKey(key);
   await press(page.getByText("I have saved these codes somewhere safe"), "Space");
   await press(page.getByRole("button", { name: "Continue to Oculus" }));
 

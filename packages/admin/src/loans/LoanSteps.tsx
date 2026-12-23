@@ -1,8 +1,8 @@
 /**
  * What to do next with a loan (S-472), on its own page for people who may
  * change it: print the agreement and record that it was signed, send the
- * items out, record their return, print the receipt, renew a loan in for
- * what is still here (T-076b2b), and close the loan once everything is
+ * items out, record their return, print the receipt, extend a loan
+ * out (T-076b3), renew a loan for what is still here or away (T-076b2b), and close the loan once everything is
  * settled. Each change is the loan saved again from the
  * version read, so the server's checks apply (a loan can't be agreed with a
  * bad date, or closed while something is out).
@@ -19,11 +19,13 @@ import { movableItems } from "../wizard/loanMoveRules";
 import { wizardEntry } from "../wizard/registry";
 import { t } from "../i18n";
 import { loanForSave } from "./model";
-import type { LoanDetail } from "./model";
+import { FormTitle, useReturnFocus } from "./focus";
+import type { LoanDetail, OnSaid } from "./model";
+import { LoanExtension } from "./LoanExtension";
 import { LoanRenewal } from "./LoanRenewal";
 import { LOANS_KEY, OVERDUE_KEY, loanHistoryKey, loanKey, saveLoan } from "./queries";
 
-export function LoanSteps(props: { readonly detail: LoanDetail }) {
+export function LoanSteps(props: { readonly detail: LoanDetail; readonly onSaid: OnSaid }) {
   const { loan, state, version } = props.detail;
   const me = useMe();
   const queries = useQueryClient();
@@ -34,12 +36,16 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
   const change = useMutation({
     mutationFn: (fields: Record<string, unknown>) =>
       saveLoan(loan.id, { ...loanForSave(loan, loan.items), ...fields }, version),
-    onSuccess: async () => {
-      setSigning(false);
+    onSuccess: async (_saved, fields) => {
       await Promise.all(
         [loanKey(loan.id), loanHistoryKey(loan.id), LOANS_KEY, OVERDUE_KEY].map((queryKey) =>
           queries.invalidateQueries({ queryKey }),
         ),
+      );
+      setSigning(false);
+      props.onSaid(
+        loan.id,
+        fields.status === "closed" ? t("admin.loans.said.closed") : t("admin.loans.said.agreed"),
       );
     },
   });
@@ -62,12 +68,15 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
   const receive =
     movableItems(props.detail, "receive").length > 0 ? wizard("loan-receive") : undefined;
   const back = movableItems(props.detail, "return").length > 0 ? wizard("loan-return") : undefined;
-  const moved = state.items.some((i) => i.started !== null);
-  const [renewing, setRenewing] = useState(false);
+  const moved = state.items.some((i) => i.started !== null || i.ended !== null);
+  const [form, setForm] = useState<"extend" | "renew" | null>(null);
+  useReturnFocus(signing, "loan-sign");
+  useReturnFocus(form === "extend", "loan-extend");
+  useReturnFocus(form === "renew", "loan-renew");
+  const extendable =
+    loan.direction === "out" && loan.status === "agreed" && state.unsettled.length > 0;
   const renewable =
-    loan.direction === "in" &&
-    loan.status === "agreed" &&
-    state.items.some((i) => i.out && i.settledBy === null);
+    loan.status === "agreed" && state.items.some((i) => i.out && i.settledBy === null);
   const over = loan.status === "agreed" && state.unsettled.length === 0;
   return (
     <section className={styles.panel} aria-labelledby="loan-steps">
@@ -81,7 +90,7 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
             : serverWords(change.error)}
         </Note>
       )}
-      <ul>
+      <ul className={styles.tapLinks}>
         <li>
           <TextLink href={`/loans/${loan.id}/agreement`}>
             {t("admin.loans.steps.agreement")}
@@ -116,7 +125,8 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
         ) : null}
       </ul>
       {loan.status !== "requested" ? null : signing ? (
-        <>
+        <section className={styles.stack} aria-labelledby="loan-signing">
+          <FormTitle id="loan-signing">{t("admin.loans.steps.signed")}</FormTitle>
           <DayInput
             label={t("admin.loans.steps.signed_on")}
             value={signedOn}
@@ -160,10 +170,11 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
               {t("admin.loans.loan_screen.cancel")}
             </Button>
           </div>
-        </>
+        </section>
       ) : (
         <div className={styles.actions}>
           <Button
+            id="loan-sign"
             variant="secondary"
             onPress={() => {
               setSigning(true);
@@ -173,25 +184,48 @@ export function LoanSteps(props: { readonly detail: LoanDetail }) {
           </Button>
         </div>
       )}
-      {!renewable ? null : renewing ? (
-        <LoanRenewal
+      {form === "extend" && extendable ? (
+        <LoanExtension
           detail={props.detail}
+          onSaid={props.onSaid}
           onClose={() => {
-            setRenewing(false);
+            setForm(null);
           }}
         />
-      ) : (
+      ) : form === "renew" && renewable ? (
+        <LoanRenewal
+          detail={props.detail}
+          onSaid={props.onSaid}
+          onClose={() => {
+            setForm(null);
+          }}
+        />
+      ) : extendable || renewable ? (
         <div className={styles.actions}>
-          <Button
-            variant="secondary"
-            onPress={() => {
-              setRenewing(true);
-            }}
-          >
-            {t("admin.loans.renew.title")}
-          </Button>
+          {extendable ? (
+            <Button
+              id="loan-extend"
+              variant="secondary"
+              onPress={() => {
+                setForm("extend");
+              }}
+            >
+              {t("admin.loans.extend.title")}
+            </Button>
+          ) : null}
+          {renewable ? (
+            <Button
+              id="loan-renew"
+              variant="secondary"
+              onPress={() => {
+                setForm("renew");
+              }}
+            >
+              {t("admin.loans.renew.title")}
+            </Button>
+          ) : null}
         </div>
-      )}
+      ) : null}
       {over ? (
         <>
           <p className={styles.meta}>{t("admin.loans.steps.close_lead")}</p>

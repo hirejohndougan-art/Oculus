@@ -1,7 +1,7 @@
 /** The loan screens added by S-472, each fetched when first shown. */
 import { lazy, Suspense, type ReactNode } from "react";
 import { t } from "../i18n";
-import type { LoanDetail, LoanItemState } from "./model";
+import type { LoanDetail, LoanItemState, OnSaid } from "./model";
 
 const Steps = lazy(() => import("./LoanSteps").then((m) => ({ default: m.LoanSteps })));
 const ItemActions = lazy(() =>
@@ -18,10 +18,10 @@ function Loading(props: { readonly children: ReactNode }) {
   );
 }
 
-export function LoanStepsLazy(props: { readonly detail: LoanDetail }) {
+export function LoanStepsLazy(props: { readonly detail: LoanDetail; readonly onSaid: OnSaid }) {
   return (
     <Suspense fallback={null}>
-      <Steps detail={props.detail} />
+      <Steps detail={props.detail} onSaid={props.onSaid} />
     </Suspense>
   );
 }
@@ -30,6 +30,7 @@ export function LoanItemActionsLazy(props: {
   readonly detail: LoanDetail;
   readonly item: LoanItemState;
   readonly name: string;
+  readonly onSaid: OnSaid;
 }) {
   return (
     <Suspense fallback={null}>

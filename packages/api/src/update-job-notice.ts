@@ -7,6 +7,11 @@
  * GitHub unreachable at the last run) sends nothing: `held` waits for a
  * person by design, and the others are tried again by the job itself.
  *
+ * T-127: on one-request hosting the host's cron runs Oculus's own jobs too,
+ * so each of its short runs looks once (cgi-cron.ts), and, since both jobs
+ * may have stopped together, so does a system manager's own visit to the
+ * admin (notification-updates.ts, which also shows the warning).
+ *
  * When the last email went is kept in a small file beside the status file, so
  * a restart or a second process doesn't send a second one the same day. The
  * timer doesn't keep the process alive; failures are logged by class only.

@@ -80,6 +80,19 @@ export function renewLoan(id: string, renewal: unknown, version: number): Promis
   });
 }
 
+/** Gives a loan out a later end date, with a move for each item away (T-076b3). */
+export function extendLoan(
+  id: string,
+  extension: unknown,
+  version: number,
+): Promise<{ readonly loan: LoanView }> {
+  return api<{ loan: LoanView }>(`/api/loans/${enc(id)}/extensions`, {
+    method: "POST",
+    body: { extension },
+    ifMatch: version,
+  });
+}
+
 /** The accessions naming a borrowed item, to mark it kept by one (T-076b2b). */
 export function useKeepChoices(id: string, recordId: string, enabled: boolean) {
   return useQuery({

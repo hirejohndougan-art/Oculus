@@ -801,3 +801,96 @@ describe("review fixes: part-returned loans, relinked ends and kept items", () =
     expect(state.phase).toBe("unknown");
   });
 });
+
+describe("a loan out renewed as a new agreement (T-076b3, D-830)", () => {
+  const vase = newRecordId();
+  const home = move(vase, shelf.id, "2026-01-03", "placement");
+  const sent = move(vase, borrowerPlace.id, "2026-06-03", "loan_out", {
+    expectedReturnOn: "2026-10-31",
+  });
+  const again = move(vase, borrowerPlace.id, "2026-10-20", "loan_out", {
+    expectedReturnOn: "2027-10-31",
+  });
+  const first = loanOut([{ recordId: vase, loanOutMoveId: sent.id }]);
+  const renewal = loanOut([{ recordId: vase, continuesLoanId: first.id }], {
+    beginOn: "2026-11-01",
+    endOn: "2027-10-31",
+  });
+
+  it("settles the old loan and owes the item on the new one, by the new date", () => {
+    const b = ok(indexLoans(log([home, sent, again]), [first, renewal]));
+    expect(problemCodes({ ok: true, value: b })).toEqual([]);
+    expect(ok(loanState(b, first.id)).phase).toBe("renewed");
+    const now = ok(loanState(b, renewal.id));
+    expect(now.phase).toBe("on_loan");
+    expect(now.items[0]).toMatchObject({
+      out: true,
+      started: null,
+      continues: first.id,
+      dueBack: "2027-10-31",
+      dueMatchesLoan: true,
+    });
+    // The move that carried the new date is no stray loan.
+    expect(ok(unexplainedLoanMoves(b))).toEqual([]);
+    expect(overdueIds(b)).toEqual([]);
+    expect(overdueIds(b, "2027-11-01")).toEqual([renewal.id]);
+    // The old one can be closed, and the item comes home on the new one.
+    const closed = ok(withLoan(b, { ...first, status: "closed", statusOn: "2026-11-01" }));
+    const back = move(vase, shelf.id, "2026-11-20", "return");
+    const later = ok(reindexLoans(closed, log([home, sent, again, back])));
+    const returned = ok(
+      withLoan(later, {
+        ...renewal,
+        items: [{ recordId: vase, continuesLoanId: first.id, returnMoveId: back.id }],
+      }),
+    );
+    expect(ok(loanState(returned, renewal.id)).phase).toBe("returned");
+    expect(problemCodes({ ok: true, value: returned })).toEqual([]);
+    expect(overdueIds(returned, "2027-11-01")).toEqual([]);
+  });
+
+  it("stays overdue when the move log never got the new date", () => {
+    const b = ok(indexLoans(log([home, sent]), [first, renewal]));
+    expect(ok(loanState(b, renewal.id)).items[0]?.dueMatchesLoan).toBe(false);
+    expect(overdueIds(b)).toEqual([renewal.id]);
+  });
+
+  it("is refused for another borrower, a loan in, an item never sent, or a second start", () => {
+    const cases = [
+      loanOut([{ recordId: vase, continuesLoanId: first.id }], { agentId: OTHER_LENDER }),
+      loanIn([{ recordId: vase, continuesLoanId: first.id }], { agentId: BORROWER }),
+    ];
+    for (const r of cases) {
+      const b = ok(indexLoans(log([home, sent]), [first, r]));
+      expect(ok(loanState(b, r.id)).problems.map((p) => p.code)).toContain("renewal_mismatch");
+      expect(overdueIds(b)).toContain(first.id);
+    }
+    const unsent = loanOut([{ recordId: vase }]);
+    const onUnsent = loanOut([{ recordId: vase, continuesLoanId: unsent.id }]);
+    expect(problemCodes(indexLoans(log([home]), [unsent, onUnsent]))).toContain("renewal_mismatch");
+    expect(
+      codes(
+        validateLoan(
+          loanOut([{ recordId: vase, continuesLoanId: first.id, loanOutMoveId: again.id }]),
+          NOW,
+        ),
+      ),
+    ).toEqual(["two_starts"]);
+    expect(
+      codes(
+        validateLoan(loanOut([{ recordId: vase, continuesLoanId: first.id, notSent: true }]), NOW),
+      ),
+    ).toEqual(["not_sent_but_moved"]);
+  });
+
+  it("two loans can't both continue one item, nor one drop what it continues", () => {
+    const b = ok(indexLoans(log([home, sent, again]), [first, renewal]));
+    const second = loanOut([{ recordId: vase, continuesLoanId: first.id }], {
+      endOn: "2027-12-31",
+    });
+    expect(codes(withLoan(b, second))).toContain("continued_twice");
+    expect(codes(withLoan(b, { ...renewal, items: [{ recordId: vase }] }))).toEqual([
+      "link_removed",
+    ]);
+  });
+});

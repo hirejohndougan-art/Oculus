@@ -123,6 +123,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "work-stages",
   // System settings › Sync conflicts (T-162d, D-492).
   "sync-conflicts",
+  // System settings › Sync links (S-495).
+  "sync-links",
 ]);
 
 /** Whether `name` is well formed (shape and length only, not reserved). */

@@ -27,6 +27,10 @@
  *   `confirmation_required` with `confirm_mailbox_only` when the person
  *   has no second factor in use (D-078).
  * - `POST /api/people/:id/end-sessions`.
+ * - `GET /api/people/:id/sign-in-accounts` (S-444, D-742): `{ accounts }`,
+ *   the sign-in providers' accounts tied to the person (provider, when),
+ *   for system managers; `POST …/:providerId/untie` unties one with a
+ *   recent sign-in and ends the sessions begun with it (`{ ended }`).
  * - `POST /api/people/:id/system-manager-removal` `{ action: "demote" |
  *   "disable", confirm: true }`: asks for a system manager to be removed
  *   (T-150b, D-330); `GET /api/system-manager-removals` lists the open
@@ -67,6 +71,7 @@ import {
   onlyKeys,
   queryNumber,
   queryText,
+  recentSignIn,
   refused,
   type ApiLogRecord,
   type Handler,
@@ -121,6 +126,8 @@ interface Shared {
 const FIXED: Readonly<Record<string, readonly [number, string]>> = {
   unknown_person: [404, "not_found"],
   unknown_assignment: [404, "not_found"],
+  // S-444 (D-742): not a provider, or not one they are tied to.
+  unknown_provider: [404, "not_found"],
   // T-150b (D-330): a request out of reach or gone is the same 404.
   unknown_removal: [404, "not_found"],
   no_session: [401, "unauthenticated"],
@@ -487,6 +494,32 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
     accountRoute("/api/people/:id/end-sessions", (request, context) =>
       service.endPersonSessions(context, userId(request)),
     ),
+    {
+      method: "GET",
+      path: "/api/people/:id/sign-in-accounts",
+      handler: signedIn("read", false, async (request, reply, { context }) =>
+        answer(
+          await service.listPersonProviderAccounts(context, userId(request)),
+          reply,
+          (value) => value,
+        ),
+      ),
+    },
+    {
+      method: "POST",
+      path: "/api/people/:id/sign-in-accounts/:providerId/untie",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const read = bodyOf(request, reply, []);
+        if ("refusal" in read) return read.refusal;
+        recentSignIn(session);
+        const result = await service.untiePersonProviderAccount(
+          context,
+          userId(request),
+          request.params.providerId ?? "",
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
     {
       method: "POST",
       path: "/api/people/:id/roles",

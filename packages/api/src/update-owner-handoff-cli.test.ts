@@ -107,6 +107,7 @@ describe("receive with the saved owner's sign-in, run as update.sh runs it (S-62
   let database: TestDatabase | undefined;
   /** The test server's own superuser stands in for the owner of Oculus's tables. */
   let ownerName: string;
+  let loggingUrl = "";
   let writerUrl: string;
 
   beforeAll(async () => {
@@ -158,9 +159,20 @@ describe("receive with the saved owner's sign-in, run as update.sh runs it (S-62
       await db.execute(sql`DROP ROLE IF EXISTS s621_not_owner`);
       // Its password is PASSWORD's (DDL takes no parameters), so it signs in and isn't the owner.
       await db.execute(sql`CREATE ROLE s621_not_owner LOGIN PASSWORD 'saved-owner-pw-plugh'`);
+      // The change log's columns this writes, and a writer that may only add
+      // rows (S-599; the table's own rules: system-events-owner.test.ts).
+      await db.execute(
+        sql`CREATE TABLE system_events (id uuid, actor_id uuid, kind text, source text)`,
+      );
+      await db.execute(sql`DROP ROLE IF EXISTS s599_writer`);
+      await db.execute(sql`CREATE ROLE s599_writer LOGIN PASSWORD 'writer-pw'`);
+      await db.execute(sql`GRANT INSERT ON system_events TO s599_writer`);
     } finally {
       await db.close();
     }
+    url.username = "s599_writer";
+    url.password = "writer-pw";
+    loggingUrl = url.toString();
     url.username = "oculus_writer";
     url.password = "writer-pw";
     writerUrl = url.toString();
@@ -170,6 +182,7 @@ describe("receive with the saved owner's sign-in, run as update.sh runs it (S-62
     if (database !== undefined) {
       await database.drop();
       const db = openDatabase(testServerUrl());
+      await db.execute(sql`DROP ROLE IF EXISTS s599_writer`);
       await db.execute(sql`DROP ROLE IF EXISTS s621_not_owner`).finally(() => db.close());
     }
     rmSync(work, { recursive: true, force: true });
@@ -285,6 +298,49 @@ describe("receive with the saved owner's sign-in, run as update.sh runs it (S-62
     expect(run.stderr).toContain("no longer owns Oculus's tables");
     expectNoPasswordInFiles(s.dir);
     expect(() => readFileSync(savedOwnerPath(s.statusFile))).toThrow();
+  }, 60_000);
+
+  it("writes in the change log that it forgot one, and still ends when it can't (S-599)", async () => {
+    const forgets = async (name: string, databaseUrl: string) => {
+      const s = await state(name, {
+        OCULUS_DATABASE_URL: databaseUrl,
+        OCULUS_SECRET_KEY: SITE_KEY,
+      });
+      await saveOwnerSignIn(s.statusFile, loadSecretKeyring({ OCULUS_SECRET_KEY: SITE_KEY }), {
+        owner: "s621_not_owner",
+        password: PASSWORD,
+        by: BY,
+      });
+      const run = await runReceive(command, s.statusFile, s.envFile);
+      expectSettled(run);
+      expect(run.code).toBe(1);
+      expect(() => readFileSync(savedOwnerPath(s.statusFile))).toThrow();
+      return run;
+    };
+    const db = openDatabase(database?.url ?? "");
+    const events = () =>
+      db.rows<{ whole: string }>(sql`SELECT row_to_json(e)::text AS whole FROM system_events e`);
+    try {
+      const run = await forgets("logged", loggingUrl);
+      expect(run.stderr).not.toContain("couldn't be written");
+      const rows = await events();
+      expect(rows.map((r) => JSON.parse(r.whole) as object)).toEqual([
+        expect.objectContaining({
+          actor_id: null,
+          kind: "owner_sign_in_forgotten",
+          source: "automatic",
+        }),
+      ]);
+      expect(rows[0]?.whole).not.toContain(PASSWORD);
+      expect(rows[0]?.whole).not.toContain("s621_not_owner");
+      // No right to write there: said, and nothing else changes.
+      await db.execute(sql`REVOKE INSERT ON system_events FROM s599_writer`);
+      const refused = await forgets("unlogged", loggingUrl);
+      expect(refused.stderr).toContain("couldn't be written in the change log");
+      expect(await events()).toHaveLength(1);
+    } finally {
+      await db.close();
+    }
   }, 60_000);
 
   it("refuses with exit 1 when the database can't be reached", async () => {

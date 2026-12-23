@@ -1705,9 +1705,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               const transport = await import("./archivematica-transport.js");
               await service.runArchivematica({
                 // Checked each time it is used: it touches the disk only when there is work.
-                dir: () => {
-                  const found = transport.archivematicaFolder(env);
-                  return found !== undefined && "dir" in found ? found.dir : undefined;
+                // Where each transfer was asked for: the organization's own, or
+                // the shared one (S-540), whatever is set for it now.
+                dir: ({ organizationId, ownFolder }) => {
+                  const found = ownFolder
+                    ? transport.archivematicaFolderFor(env, organizationId)
+                    : transport.archivematicaFolder(env);
+                  if (found === undefined || !("dir" in found)) return undefined;
+                  return "own" in found && !found.own ? undefined : found.dir;
                 },
                 bagDir: bagFolder,
                 client: transport.httpsArchivematicaClient({
@@ -1869,6 +1874,19 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                     // Loaded only when "Update now" is pressed (never at start-up).
                     startJobNow: async (file: string) =>
                       (await import("./update-start-now.js")).startUpdateJobNow(file),
+                  }),
+              // The stopped update job's daily email from a system manager's
+              // visit too, where cron may have stopped altogether (T-127).
+              ...(options.servingMode !== "one-request" || mailer === undefined || !realMail
+                ? {}
+                : {
+                    emailJobStopped: async (statusFile: string) =>
+                      (await import("./update-job-notice.js")).sendUpdateJobNotice({
+                        statusFile,
+                        recipients: () => systemManagerEmails(options.db),
+                        deliver: mailer.deliverUpdateJobStopped,
+                        log,
+                      }),
                   }),
               // The owner's user name, never the password (S-263).
               ...(ownerRole === "" ? {} : { ownerRole }),
