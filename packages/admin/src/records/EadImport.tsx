@@ -13,6 +13,9 @@
  * all of it. A file imported
  * before can only be imported again as a new copy, which the person must
  * choose. Everything from the file is shown as text, never as markup.
+ *
+ * A file of more units than one request imports (`needsJob`) is imported in
+ * the background instead (S-121): EadImportJob.tsx shows how it goes.
  */
 import { useState } from "react";
 import { FileTrigger, CheckboxButton, CheckboxField } from "react-aria-components";
@@ -21,9 +24,10 @@ import { Button, Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
 import settings from "../settings/Settings.module.css";
 import { Choice } from "./controls";
+import { EAD_JOBS_KEY, EadImportJob, useEadJobs } from "./EadImportJob";
 import { useTemplates } from "./queries";
 import styles from "./Records.module.css";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { t } from "../i18n";
 
 /** How many entries of each long list are shown. */
@@ -64,6 +68,10 @@ export interface DryRun {
   };
   readonly units: readonly UnitSummary[];
   readonly earlier: readonly { readonly id: string; readonly createdAt: string }[];
+  /** More units than one request imports: it goes in the background (S-121). */
+  readonly needsJob?: boolean;
+  /** About how long the units take to make. */
+  readonly lockSeconds?: number;
 }
 
 interface Done {
@@ -153,6 +161,10 @@ function refusalText(error: unknown): string {
       return "You can't add archival units on this site.";
     case "rate_limited":
       return "Too many files checked in the last minute. Wait a minute and try again.";
+    case "import_running":
+      return t("admin.records.ead_import.job.running");
+    case "busy":
+      return t("admin.records.ead_import.job.busy");
     case "too_many_imports":
       return "Another finding aid is still being checked or imported. Wait for it to finish and try again.";
     case "invalid": {
@@ -168,6 +180,8 @@ function refusalText(error: unknown): string {
 export function EadImport(props: { readonly siteId: string }) {
   const { siteId } = props;
   const templates = useTemplates(siteId);
+  const queries = useQueryClient();
+  const running = useEadJobs().data?.some((job) => job.state === "running") === true;
   const types = useQuery({
     queryKey: ["identifier-types", siteId],
     queryFn: async () =>
@@ -230,6 +244,13 @@ export function EadImport(props: { readonly siteId: string }) {
     if (result !== undefined) setDry(result);
   }
 
+  /** The file sent to be imported in the background; the panel above shows it from here. */
+  async function confirmInBackground() {
+    const started = await send<{ jobId: string }>(`/api/ead-imports/jobs?${query(asCopy)}`);
+    if (started !== undefined) setDry(undefined);
+    await queries.invalidateQueries({ queryKey: EAD_JOBS_KEY });
+  }
+
   async function confirm() {
     const result = await send<Done>(`/api/ead-imports?${query(asCopy)}`);
     if (result !== undefined) {
@@ -243,6 +264,7 @@ export function EadImport(props: { readonly siteId: string }) {
   const importedBefore = (dry?.earlier.length ?? 0) > 0;
   const canImport =
     dry !== undefined && report?.blocked === false && (!importedBefore || asCopy) && !busy;
+  const inBackground = dry?.needsJob === true;
 
   return (
     <>
@@ -252,6 +274,8 @@ export function EadImport(props: { readonly siteId: string }) {
           <p className={styles.lead}>{t("admin.records.ead_import.read_an_ead_file_ead")}</p>
         </div>
       </div>
+
+      <EadImportJob siteId={siteId} />
 
       <section className={styles.panel} aria-labelledby="ead-choose">
         <h2 id="ead-choose" className={styles.sectionTitle}>
@@ -424,17 +448,29 @@ export function EadImport(props: { readonly siteId: string }) {
             title={t("admin.records.ead_import.not_imported_from_the_file")}
             items={report.unmapped.map((w) => `${w.path}: ${w.message}`)}
           />
+          {inBackground ? (
+            <Note tone="blue">
+              {t("admin.records.ead_import.job.needed", {
+                minutes: Math.max(1, Math.round((dry.lockSeconds ?? 0) / 60)),
+              })}
+            </Note>
+          ) : null}
+          {inBackground && running ? (
+            <Note tone="amber">{t("admin.records.ead_import.job.running")}</Note>
+          ) : null}
           <div className={styles.actions}>
             <Button
               variant="primary"
-              isDisabled={!canImport}
+              isDisabled={!canImport || (inBackground && running)}
               onPress={() => {
-                void confirm();
+                void (inBackground ? confirmInBackground() : confirm());
               }}
             >
               {busy
                 ? t("admin.records.ead_import.importing")
-                : `Import ${plural(report.unitCount, "unit")} as drafts`}
+                : inBackground
+                  ? t("admin.records.ead_import.job.start", { count: report.unitCount })
+                  : `Import ${plural(report.unitCount, "unit")} as drafts`}
             </Button>
           </div>
         </section>

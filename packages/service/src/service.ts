@@ -8041,12 +8041,26 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         return (
           denied ?? {
             ok: true as const,
-            value: { organizationId: w.organizationId, actor: w.actor },
+            value: { organizationId: w.organizationId, actor: w.actor, siteId: w.siteId },
           }
         );
       });
       if (!who.ok) return who;
-      return eadJobs.start(who.value, (hooks) => importEadChecked(context, checked.value, hooks));
+      return eadJobs.start(
+        who.value,
+        { siteId: who.value.siteId, fileName: checked.value.fileName },
+        (hooks) => importEadChecked(context, checked.value, hooks),
+      );
+    },
+
+    async eadImportJobs(context) {
+      const who = await run("eadImportJobs", context, (_tx, w) =>
+        Promise.resolve({
+          ok: true as const,
+          value: { organizationId: w.organizationId, actor: w.actor },
+        }),
+      );
+      return who.ok ? { ok: true, value: eadJobs.list(who.value) } : who;
     },
 
     async eadImportJob(context, jobId) {
