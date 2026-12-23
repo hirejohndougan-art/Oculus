@@ -113,6 +113,9 @@ export interface UnexplainedMoves {
   readonly arrivals: readonly LoanMove[];
 }
 
+/** Says on loan `loanId`'s page what was just saved (S-129). */
+export type OnSaid = (loanId: string, text: string) => void;
+
 /** Where a loan stands, in words (core's `LoanPhase`). */
 export const PHASE_LABELS: Readonly<Record<string, string>> = {
   requested: "Requested",

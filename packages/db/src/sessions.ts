@@ -962,10 +962,14 @@ export async function switchOrganization(
         INSERT INTO public.sessions
           (id, token_hash, user_id, organization_id, stage, signed_in_at, created_at,
            last_seen_at, rotated_at, password_at, second_step_at, second_step_pass, idle_seconds,
-           absolute_seconds, expires_at, client_label)
+           absolute_seconds, expires_at, client_label, signed_in_with)
         SELECT ${newId}::uuid, ${hashSessionToken(newToken)}, o.user_id, ${organizationId}::uuid,
-               'full', o.signed_in_at, c.t, c.t, c.t, o.signed_in_at, o.second_step_at,
-               o.second_step_pass, o.idle_seconds, o.absolute_seconds, o.expires_at, o.client_label
+               'full', o.signed_in_at, c.t, c.t, c.t,
+               o.signed_in_at - CASE WHEN o.signed_in_with IS NULL THEN interval '0'
+                                     ELSE interval '24 hours' END,
+               o.second_step_at,
+               o.second_step_pass, o.idle_seconds, o.absolute_seconds, o.expires_at,
+               o.client_label, o.signed_in_with
         FROM public.sessions o, (SELECT clock_timestamp() AS t) c
         WHERE o.id = ${row.id}::uuid`);
       await tx.execute(sql`DELETE FROM public.sessions WHERE id = ${row.id}::uuid`);

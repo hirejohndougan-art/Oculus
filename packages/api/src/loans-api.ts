@@ -27,6 +27,9 @@
  * - `POST /api/loans/:id/renewals` `{ renewal }` with `If-Match`: renews it
  *   as a new loan that continues it (T-076b2b). `201`, the new loan as read,
  *   its `ETag` and `Location`. The loan in the address isn't edited.
+ * - `POST /api/loans/:id/extensions` `{ extension }` with `If-Match`: a loan
+ *   out's later end date, with another `loan_out` move for each item away
+ *   (T-076b3). `201`, `{ loan, moves }` and the loan's new `ETag`.
  * - `GET /api/loans/:id/items/:recordId/accessions`: `{ accessions }`, the
  *   accessions naming that borrowed item, to mark it kept by one: for people
  *   with Donor relations who may change the loan.
@@ -183,6 +186,22 @@ export function loanApiRoutes(shared: Shared): OculusRoute[] {
           .status(201)
           .header("etag", tag(result.value.version))
           .header("location", `/api/loans/${result.value.loan.id}`);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/loans/:id/extensions",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["extension"], reply);
+        if (extra) return extra;
+        const result = await service.extendLoan(context, loanId(request), body.extension, {
+          expectedVersion,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201).header("etag", tag(result.value.loan.version));
         return result.value;
       }),
     },

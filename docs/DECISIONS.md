@@ -6533,6 +6533,72 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Marks hold for a level that only rises** (when the newest thing came, or how bad it is): cleared or read stays so until it gets worse or happens again. Snoozing ends at 8:00 on the person's own clock. Urgent ones are never cleared or turned off.
 - **The count is kept 5 minutes** beside a hash of the access it was counted with, so a page load reads one small row and a changed role counts again at once.
 - **Rejected:** a row for each person and notification (thousands of rows a night, and stale after every role change); live pushing (one-request hosting has no open connections).
+## D-731 — A pack's preset is remade from widgets the builder can edit; a site offers no pack until its manager chooses it (S-520; 2026-12-23, chat L7; builds on D-283, D-518, D-634)
+- **Remade, not kept whole.** Packs are written in T-131's widgets, and Blueprint's editor holds one it has no panel for as a block nobody can change. So accordions, tabs, galleries, icon lists, banners, featured items and postcards come in as headings, text, pictures and buttons (core `blueprint/presets.ts`). One waiting for a record or video no panel can choose leaves its preset out of the Library, never half of it. A widget `convertLayout` gains a match for is then kept as it is.
+- **Empty pictures are left out, not saved empty.** The draft saves at once and the accessibility check asks for the description of the picture chosen; the pack's placeholder description is dropped. This replaces D-518's failing draft.
+- **Offered per site** (0833, one row per pack), none at first; the row goes with the pack, so one installed again is offered only where chosen again.
+## D-830 — A loan out is renewed like a loan in, and a new due date is always another move (T-076b3; 2026-12-23, chat L17; builds on D-044, D-118)
+
+- **A loan out's item may name the loan it continues** (`continuesLoanId`), as a loan in's already may: the same borrower, one renewal per item, never with a `loan_out` of its own. That settles the earlier loan's item, a third way beside a return and `notSent` (D-118).
+- **Extending or renewing writes the move log too:** another `loan_out` for each item away, where it is now, due on the new end date, in the loan's own save, all or none. An item that went on to the borrower's second place is refused, because the log keeps its first due date.
+- **Staying away longer needs a NAGPRA consent** in force that day, as going out does (D-603).
+- **Rejected:** a renewal with only a new loan (the log's old date would leave it overdue), and changing the date of a saved move (moves are never edited).
+## D-841 — A large finding aid's units are made faster, and the cap rises to 60,000 (S-122; 2026-12-23, chat L18; amends D-142 and D-197)
+
+- **All or nothing stays** (D-197): one transaction, the same checks and triggers, any refusal rolls it all back.
+- **What a unit no longer does again.** The import takes the locks every save takes (arrangement, template, identifier and relationship types) once, keeps what they protect until it ends, and knows the units it made, which nobody else can see (`beginManyRecords`, `ManyRecords`). A test compares every stored column with the same units saved one by one. *Rejected:* a second, batched way to make units (two sets of checks to keep equal).
+- **What grew with the file.** Trigger statements planned while the tables were small read all the organization's records for each new one. They are planned again as the import grows, and 0850 rewrites three to go by index; ordinary saves gain too.
+- **Measured** (one machine, a writer over a local socket, nine files a series), before and after: 1,001 units 11 and 4 ms each; 24,991 units 44 and 4 ms (18.4 and 1.7 minutes of lock). 60,001 units: 3.8 minutes, or 7.5 with a number on every unit.
+- **The cap** is where the lock lasts about the five minutes D-197 accepted, and less than half of what 25,000 units really took. EAD's own 100,000 would hold it for six to thirteen; past the cap, split the file.
+## D-842 — An Omeka S export uploaded as a ZIP is hostile input: parts are recognised, names are never used as paths (S-525; 2026-12-23, chat L18)
+
+- **Names.** An entry's name only says which part of a snapshot it is (manifest, page N, original of media N); the file written is named by that. A name that leads out, a link, a device or a name given twice refuses the whole ZIP, as does anything a snapshot hasn't.
+- **Sizes.** The manifest is read first; counts, each part's size, the total (32 GB) and free disk are checked before anything is written. Entries can't overlap, and one stops at the size it declares. The ZIP may be 16 GB, ZIP64 included.
+- **In place only when whole.** It is unpacked beside the organization's `snapshot/`, every original's SHA-256 checked, then moved in by renaming; an earlier snapshot is replaced only when asked. *Rejected:* the update package's reader (it takes only what Oculus writes) and a ZIP library (a new dependency for one use).
+## D-740 — Confirming it's you with the organization's own account: a fresh sign-in there stands in for the password only, and a provider's sign-in no longer counts as one (S-442; 2026-12-23, chat L8; amends D-417 and D-052)
+
+- **What:** migration 0834. A session keeps which provider it began with (`signed_in_with`, never changed). Its `password_at` starts a day before the sign-in, so nothing sensitive passes on the provider's word: the provider may have asked for nothing.
+- **Confirming:** the password and a code as before, or, with that same provider only, a new sign-in there (`prompt=login`, `max_age=0`, and an `auth_time` after the button was pressed; none, refused) from the tied account, in the browser and session that asked; then always Oculus's own code (an authenticator app's or a recovery code), once, within 5 minutes. The callback never makes or changes a session.
+- **Rejected:** taking the provider's answer without `auth_time` (it may be hours old); a provider standing in for the code too (John, T-156c).
+
+## D-741 — Single sign-on on a shared host: the issuer's published addresses and keys kept an hour, public addresses only (S-443; 2026-12-23, chat L8; amends D-417)
+
+- **What:** migration 0835 keeps, per issuer, the addresses from discovery and the key set for an hour; both are checked again as they are read. Keys are fetched again when a token's key isn't kept or doesn't match, and kept only once they have checked a token. Saving or removing a provider, or a failed token exchange, drops them. A sign-in goes from four requests to the provider to one (counted in the tests with a made-up provider; there is no simulated shared host to time it on).
+- **Cost:** a key the provider withdraws may be believed for up to an hour more; Oculus's own code is still needed.
+- **Addresses:** the server connects only to public ones, checked for the connection itself (`publicFetch`). A provider on the organization's own private network can't be used; there is no setting to allow it.
+- **Limit:** 120 signed-out starts a minute with one provider, from all addresses together.
+
+## D-742 — Untying a person's account at a sign-in provider ends the sessions begun with it (S-444; 2026-12-23, chat L8; builds on D-417 and D-740)
+
+- System managers see each tie (provider, since when, never the account's ID there) and untie one, with a recent sign-in and never through Claude. The tie may have been someone else's account, so its sessions end in the same transaction; a password's stay. Both change logs keep it (migration 0836).
+- The next account there with the person's address ties again under the usual rules (their authenticator app included). *Rejected:* choosing the new account by hand, since nobody can know its ID beforehand.
+
+## D-743 — The key change re-seals every pasted secret from one list (S-445; 2026-12-23, chat L8; amends D-417 and D-801)
+
+- `npm run reseal-secrets` (and the desktop's) now seals the staff's single sign-on secrets again, and the visitors' Google and Microsoft ones, which had the same gap: it said the old key could go while they still needed it. Both come from one list (`reseal-more.ts`), so a new kind of secret is one entry there. S-496 added the sync links' keys and, with the same gap, the two Archivematica keys.
+- A secret counts as "still under the old key" only if a given key really opens it; any other is named for a system manager to paste again, and doesn't stop the old key going.
+## D-750 — A sync's copy the receiving organization reviews is proposed there, not refused (S-497; 2026-12-23, chat L9; changes D-365's "Rejected", builds on D-140, D-488, D-492)
+
+- **Proposed** in the ordinary review queue, as the key's maker and naming the other install ("Copied from … (sync)", kept in the change log whatever the approver writes). One waits per record: the same copy is never proposed twice, a newer one from the same install replaces it, and another person's proposal is never touched (the copy waits behind it).
+- **Not a failure, and not agreed** until both sides hold the same: approval makes them so. The link remembers it in `sync_reviews` (0837) and asks again about at most 20 a run, so a long queue never fills a run.
+- **Rejected, neither side is overwritten:** the two versions are shown on Sync conflicts, where only the version of the side that rejected can be kept. The same version is not proposed again; a changed one is.
+- **Between installs:** the PUT route answers `409 review_required` with `review`; an older install counts a failed copy, as before.
+- **Left out:** the files of an asset, which keep their own hold (S-082); an asset whose content and files both change is a conflict once its content is approved.
+## D-751 — The saved database owner's sign-in in the change log (S-599; 2026-12-23, chat L9; completes D-557)
+
+- **Kept** (0838): `owner_sign_in_saved`, `owner_sign_in_used` and `owner_sign_in_forgotten` in `system_events`, with the system manager; and `forgotten` with the source `automatic` and nobody, when the update job forgets one the database refused. Never the user name or the password.
+- **Written after the act, never undoing it:** a change log that can't be written costs only the line, and the server's log still has its own. The job writes as the site's own database user, since the owner's sign-in is what was refused.
+## D-752 — Archivematica: a transfer folder of each organization's own, and a bag sent once unless said again (S-540; 2026-12-23, chat L9; completes D-548)
+
+- **Own folders:** the operator's `OCULUS_ARCHIVEMATICA_TRANSFER_DIRS` (`<organization ID>=<folder>;…`), each checked as the shared one and never overlapping another. Bags go straight in it. An entry that can't be read stops whoever has none, never falling back to the shared folder.
+- **The shared folder** stays for a server where one organization uses Archivematica; while a second one has it on without a folder of its own, neither sends (`folder_shared`): each Archivematica could read the other's bags.
+- **Where a transfer's file is** is fixed when it is asked for (0839, `own_folder`), so changing the setting never loses one under way.
+- **Sent again** only with `again: true` (`already_sent` otherwise): Archivematica keeps a second package, replacing nothing. Counted as sent when it got a transfer there, or when a send had no answer.
+- **Still unchecked against a real Archivematica:** the facts D-548 lists; that needs a test install.
+## D-760: The start-up budget is the bundle's load time against a yardstick, and its size (S-550; 2026-12-23, chat L10; amends D-273)
+- **Choice.** `npm run budgets` times `cgi.bundle.js`, what the hosts run (S-268), next to a fixed made-up module loaded the same way on the same machine, and fails over 1.7 times it (measured 1.27 to 1.46, with the processors idle or kept busy). A result over the budget is measured up to twice more before it counts. Each bundle is also held to 18 MB (15.5 today), and must be there and current.
+- **Kept:** the module count as a budget (340), because index.php and always-on.js still fall back to the unbundled files (S-560). When that path is dropped, the count becomes a printed fact.
+- **Rejected:** a limit in milliseconds (D-273's reason: it fails at random on a slow or busy machine).
 
 ## D-780 — The fixity queue is kept in its own indexed table, worked out by a sweep, never by triggers (S-537; 2026-12-23, chat L12; builds on D-544, D-549, D-619)
 

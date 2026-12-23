@@ -137,6 +137,11 @@ A **loan** is one agreement with one lender (a loan in) or one borrower (a loan 
 
 **A loan in** works the same way. **Borrow an item** asks for the lender's own number and the value of each thing, and which policy covers it if you insure it (values and policies take the Finances permission). **Record the items arriving** checks each one, says where you put it, and makes an intake with a receipt for the lender. **Record items going back** also marks that intake returned.
 
+**When a borrower asks for more time:**
+
+- **Extend this loan** gives the same loan a later end date. Every item still away is due back on it.
+- **Renew this loan** makes a new loan to the same borrower with its own number, dates and terms. The items stay with them and are settled on the old loan.
+
 **One item at a time.** Each row of the loan's items has its own next move (**Send out**, **Record … arriving** or **Record … going back**), which opens the same steps for that item alone.
 
 **Keeping or renewing something you borrowed:**

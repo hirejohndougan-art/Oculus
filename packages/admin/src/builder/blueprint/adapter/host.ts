@@ -8,10 +8,12 @@
 import {
   blueprintCssParts,
   drawBlueprint,
+  presetElements,
   type CssSite,
   type DrawSite,
   type PageElement,
   type PictureValue,
+  type PresetNode,
 } from "@oculus/core/blueprint";
 import type { PageLayout } from "@oculus/core/builder";
 import { ApiError, api, problemText } from "../../../api";
@@ -291,6 +293,33 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       .templates;
   }
 
+  /** The presets of the packs this site offers (S-520), each ready to insert, under its pack's name. */
+  async function presets(): Promise<readonly object[]> {
+    const { packs } = await api<{ packs: readonly OfferedPack[] }>(`${base}/packs`);
+    const offered: object[] = [];
+    for (const pack of packs) {
+      for (const preset of pack.presets) {
+        const made = presetElements(preset);
+        // One that needs a widget this builder doesn't have isn't offered.
+        if (made === undefined) continue;
+        const note = [
+          ...(preset.description === undefined ? [] : [preset.description]),
+          ...(made.pictures > 0 ? [t("builder.bp.preset_pictures", { count: made.pictures })] : []),
+          ...(made.links > 0 ? [t("builder.bp.preset_links", { count: made.links })] : []),
+        ];
+        offered.push({
+          id: `${pack.key}/${preset.key}`,
+          title: preset.name,
+          category: pack.name,
+          keywords: preset.description ?? "",
+          note: note.join(" "),
+          elements: await shown(made),
+        });
+      }
+    }
+    return offered;
+  }
+
   async function answer({ path, method = "GET", data }: BlueprintRequest): Promise<unknown> {
     const url = new URL(path, "https://editor.invalid");
     const route = `${method} ${url.pathname}`;
@@ -332,8 +361,9 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
             blueprint: { v: 1, elements: pageElementsOf(list(body.elements), values) },
           },
         });
-      // Oculus ships no ready-made sections or pages of Blueprint's.
       case "GET /bpb/v1/library/blocks":
+        return presets();
+      // Oculus ships no ready-made pages of Blueprint's.
       case "GET /bpb/v1/library/pages":
         return [];
       case "GET /wp/v2/search":
@@ -439,6 +469,16 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
 }
 
 type Confirm = readonly { readonly code: string; readonly key: string }[];
+
+interface OfferedPack {
+  readonly key: string;
+  readonly name: string;
+  readonly presets: readonly (PresetNode & {
+    readonly key: string;
+    readonly name: string;
+    readonly description?: string;
+  })[];
+}
 
 interface SavedTemplate {
   readonly id: string;

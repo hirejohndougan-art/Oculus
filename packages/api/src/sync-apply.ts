@@ -20,6 +20,7 @@ import type {
   ServiceResult,
   SyncApplied,
   SyncFileEntry,
+  SyncReviewState,
 } from "@oculus/service";
 
 /** What applying answers: `withdraw` becomes `withdrawn` once done. */
@@ -31,6 +32,8 @@ export interface AppliedHere {
   readonly hash: string;
   /** The copy's files still missing here (T-162c4a, D-490): sent next, or a copy left part-way. */
   readonly missingFiles: readonly SyncFileEntry[];
+  /** For `review` (S-497): how the copy stands with the organization's reviewers. */
+  readonly review?: SyncReviewState;
 }
 
 /**
@@ -119,6 +122,22 @@ export async function applySyncCopyHere(
 ): Promise<ServiceResult<AppliedHere>> {
   const result = await service.syncApplyCopy(context, setId, from, id, copy);
   if (!result.ok) return result;
+  if (result.value.applied === "review") {
+    // Proposed for review here, nothing changed (S-497, D-750): its files
+    // are left as they are too, until it is approved.
+    const { id: recordId, version, hash, review } = result.value;
+    return {
+      ok: true,
+      value: {
+        id: recordId,
+        applied: "review",
+        version,
+        hash,
+        missingFiles: [],
+        ...(review === undefined ? {} : { review }),
+      },
+    };
+  }
   if (result.value.applied !== "withdraw") {
     const { missingFiles, extraFiles, ...rest } = result.value;
     let { version, hash } = rest;

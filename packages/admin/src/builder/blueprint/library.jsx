@@ -107,6 +107,15 @@ export function LibraryModal({ onClose, onInsert, mode, onReplace, replaceLabel 
     return () => window.removeEventListener("keydown", esc);
   }, []);
 
+  const loadBlocks = () => {
+    setErr("");
+    apiFetch({ path: "/bpb/v1/library/blocks" })
+      .then(setBlocks)
+      .catch((e) => {
+        setBlocks([]);
+        setErr((e && e.message) || __("Could not load that template.", "blueprint-builder"));
+      });
+  };
   const loadTemplate = (t) =>
     apiFetch({ path: "/bpb/v1/library/templates/" + t.id }).then((res) => res.elements || []);
   const openPreview = (item, e) => {
@@ -216,6 +225,19 @@ export function LibraryModal({ onClose, onInsert, mode, onReplace, replaceLabel 
             >
               {__("My templates", "blueprint-builder")}
             </button>
+            {/* Oculus: the packs this site offers (S-520). */}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={"blocks" === tab}
+              className={"blocks" === tab ? "is-active" : ""}
+              onClick={() => {
+                setTab("blocks");
+                loadBlocks();
+              }}
+            >
+              {__("Packs", "blueprint-builder")}
+            </button>
           </div>
           <button
             type="button"
@@ -318,6 +340,14 @@ export function LibraryModal({ onClose, onInsert, mode, onReplace, replaceLabel 
               {!("pages" === tab ? pages : blocks) && (
                 <p className="bpb-empty-note">{__("Loading…", "blueprint-builder")}</p>
               )}
+              {"blocks" === tab && blocks && !blocks.length && !err && (
+                <p className="bpb-empty-note">
+                  {__(
+                    "No packs are offered here. A site manager chooses them in Site Design, on the Themes tab.",
+                    "blueprint-builder",
+                  )}
+                </p>
+              )}
               {list.length > 0 && !Object.keys(cats).length && (
                 <p className="bpb-empty-note" role="status">
                   {"pages" === tab
@@ -342,6 +372,7 @@ export function LibraryModal({ onClose, onInsert, mode, onReplace, replaceLabel 
                         >
                           <Schematic elements={b.elements} />
                           <span className="bpb-library__name">{b.title}</span>
+                          {b.note && <span className="bpb-library__meta">{b.note}</span>}
                         </button>
                         {/* translators: %s: block or page name */}
                         <button

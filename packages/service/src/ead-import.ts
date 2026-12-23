@@ -145,23 +145,23 @@ export interface EadImportDone {
 /**
  * The most units one import makes in one request. Each unit is made by
  * `createRecord`'s own work inside one transaction that holds the
- * organization's arrangement lock (about 12 ms a unit, D-142 amended by
- * S-097a), so a request that waits for it is kept to what a person will
+ * organization's arrangement lock (about 5 ms a unit, D-841), so a request that waits for it is kept to what a person will
  * wait for. A larger file is imported as a background job
  * (`MAX_EAD_JOB_UNITS`, D-197).
  */
 export const MAX_EAD_IMPORT_UNITS = 5000;
 
 /**
- * The most units one background import makes (S-097b, D-197): still one
- * transaction under the arrangement lock, so at about 12 ms a unit the lock
- * is held for about five minutes at most, and other staff's arrangement
- * work at the organization waits that long. Past this, split the file.
+ * The most units one background import makes (S-097b, D-197; raised from
+ * 25,000 by S-122, D-841): still one transaction under the arrangement lock,
+ * so other staff's arrangement work at the organization waits as long as the
+ * units take, about five minutes at this size. Past this, split the file.
  */
-export const MAX_EAD_JOB_UNITS = 25_000;
+export const MAX_EAD_JOB_UNITS = 60_000;
 
-/** About how long one unit takes to make, in milliseconds (measured, D-142 and D-197). */
-export const EAD_UNIT_MS = 12;
+/** About how long a unit takes to make, and one with a number of its own, in ms (measured, D-841). */
+export const EAD_UNIT_MS = 4;
+export const EAD_NUMBERED_UNIT_MS = 7;
 
 /** What a background import reports and obeys while it runs (S-097b, D-197). */
 export interface EadImportHooks {
@@ -407,7 +407,12 @@ export function dryRunOf(
 ): EadImportDryRun {
   return Object.freeze({
     needsJob: plan.units.length > MAX_EAD_IMPORT_UNITS,
-    lockSeconds: Math.ceil((plan.units.length * EAD_UNIT_MS) / 1000),
+    lockSeconds: Math.ceil(
+      plan.units.reduce(
+        (ms, u) => ms + (u.identifiers.length > 0 ? EAD_NUMBERED_UNIT_MS : EAD_UNIT_MS),
+        0,
+      ) / 1000,
+    ),
     report: plan.report,
     units: Object.freeze(
       plan.units.map((u) =>

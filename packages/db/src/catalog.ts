@@ -46,6 +46,7 @@ import {
   validateTemplate,
   type CatalogRecord,
   type FieldTemplate,
+  type IdentifierType,
   type Issue,
   type Organization,
   type OrganizationId,
@@ -53,6 +54,8 @@ import {
   type RecordChangeKind,
   type RecordId,
   type RecordType,
+  type RelationshipType,
+  type TemplateRegistry,
   type Validated,
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
@@ -82,6 +85,74 @@ function refused<T>(path: readonly string[], code: string, message: string): Val
 }
 
 const BAD_ORGANIZATION = "The organization ID must be a lowercase version 4 UUID.";
+
+// ---------------------------------------------------------------------------
+// A transaction that makes many records (S-122, D-841)
+
+/** A unit this transaction made: what a unit filed under it is checked against. */
+export interface MadeUnit {
+  /** Its record without its fields' values, which nothing below reads. */
+  readonly record: CatalogRecord;
+  /** How deep it sits: 1 at the top. */
+  readonly depth: number;
+}
+
+/**
+ * What a transaction that makes many records keeps from one to the next,
+ * instead of locking and reading it again for each: only things no other
+ * transaction can change before it ends.
+ *
+ * - The template, identifier types and relationship types, under the locks
+ *   every save takes on them (`beginManyRecords`, record-checks.ts, takes
+ *   them once), which last until COMMIT.
+ * - The units it made itself. Nobody else can see one before COMMIT.
+ *
+ * It holds for a transaction that only makes records, all following one
+ * template, under the organization's exclusive arrangement lock, and that
+ * rolls back whole on any refusal: writes in it take no savepoint. Every
+ * check, and every trigger, is the one a single save runs.
+ */
+export interface ManyRecords {
+  readonly organizationId: OrganizationId;
+  readonly templateKey: string;
+  readonly template: StoredTemplate;
+  /** The template as a registry, which core doesn't validate again for each record. */
+  readonly templates: TemplateRegistry;
+  readonly identifierTypes: Validated<readonly IdentifierType[]>;
+  readonly relations: Validated<ReadonlyMap<string, RelationshipType>>;
+  readonly made: Map<RecordId, MadeUnit>;
+  /** The record whose row was just written and whose version wasn't yet: it holds no numbers. */
+  making: RecordId | undefined;
+}
+
+/**
+ * How many records made by a transaction bring its triggers' statements to be
+ * planned again. PostgreSQL keeps their plans for the connection: one made
+ * while the tables were small reads all the organization's records, and gets
+ * slower with every record made (at 10,000 units it was most of the time).
+ */
+const REPLAN_AT: ReadonlySet<number> = new Set([50, 200, 800, 3_200, 12_800, 51_200]);
+
+const MANY = new WeakMap<Queryable, ManyRecords>();
+
+/** @internal Set once, by `beginManyRecords`. */
+export function keepForMany(db: Queryable, kept: ManyRecords): void {
+  MANY.set(db, kept);
+}
+
+/** What `db` keeps for this organization, when it is a transaction making many records. */
+export function manyRecords(
+  db: Queryable,
+  organizationId: OrganizationId,
+): ManyRecords | undefined {
+  const kept = MANY.get(db);
+  return kept?.organizationId === organizationId ? kept : undefined;
+}
+
+/** Whether `db` is a transaction that rolls back whole on any refusal, so needs no savepoint. */
+export function allOrNothing(db: Queryable): boolean {
+  return MANY.has(db);
+}
 
 // ---------------------------------------------------------------------------
 // Organizations
@@ -155,6 +226,10 @@ export async function readTemplate(
 ): Promise<Validated<StoredTemplate> | undefined> {
   const bad = checkKeyAndVersion<StoredTemplate>(organizationId, key, version);
   if (bad) return bad;
+  const kept = manyRecords(db, organizationId);
+  if (kept?.templateKey === key && (version === undefined || version === kept.template.version)) {
+    return { ok: true, value: kept.template };
+  }
   const [row] = await db.rows<{ version: number; definition: unknown }>(sql`
     SELECT version, definition FROM public.template_versions
     WHERE organization_id = ${organizationId}::uuid AND key = ${key}
@@ -605,6 +680,16 @@ export async function inSavepoint<T>(
   write: "insert" | "update" | "restore" | "delete" | "workflow",
   work: () => Promise<Validated<T>>,
 ): Promise<Validated<T>> {
+  if (allOrNothing(db)) {
+    // Refused or failed, the caller rolls the whole transaction back.
+    try {
+      return await work();
+    } catch (error) {
+      const clean = cleanRefusal<T>(error, write);
+      if (clean) return clean;
+      throw error;
+    }
+  }
   try {
     await db.execute(sql`SAVEPOINT oculus_catalog`);
   } catch (error) {
@@ -631,18 +716,26 @@ export async function inSavepoint<T>(
     } catch {
       throw new Error("Rolling back a record write failed.", { cause: error });
     }
-    const code = sqlState(error);
-    if (code === DEADLOCK || code === SERIALIZATION) {
-      return refused(
-        [],
-        "retry",
-        "Another change to this record ran at the same time. Roll back the transaction and try it again.",
-      );
-    }
-    const clean = versionRefusal<T>(error, write);
+    const clean = cleanRefusal<T>(error, write);
     if (clean) return clean;
     throw error;
   }
+}
+
+/** A failed write's error as a clean refusal: `retry`, or the version triggers' own. */
+function cleanRefusal<T>(
+  error: unknown,
+  write: "insert" | "update" | "restore" | "delete" | "workflow",
+): Validated<T> | undefined {
+  const code = sqlState(error);
+  if (code === DEADLOCK || code === SERIALIZATION) {
+    return refused(
+      [],
+      "retry",
+      "Another change to this record ran at the same time. Roll back the transaction and try it again.",
+    );
+  }
+  return versionRefusal<T>(error, write);
 }
 
 /**
@@ -700,9 +793,14 @@ export async function insertRecord(
   const r = valid.value;
   const c = columnsOf(r);
   return inSavepoint(db, "insert", async (): Promise<Validated<CatalogRecord>> => {
+    const many = manyRecords(db, r.organizationId);
     // A deleted record's ID has history and is never used again (the
-    // trigger refuses it too, records_id_used_before).
-    const [used] = await db.rows(sql`
+    // trigger refuses it too, records_id_used_before: enough on its own for
+    // one of many).
+    const [used] =
+      many !== undefined
+        ? []
+        : await db.rows(sql`
       SELECT 1 FROM public.record_versions
       WHERE organization_id = ${r.organizationId}::uuid AND record_id = ${r.id}::uuid
         AND NOT EXISTS (SELECT 1 FROM public.records
@@ -725,10 +823,22 @@ export async function insertRecord(
     // What else belongs to version 1 and needs the row first (the record's
     // identifiers, S-061): written before the version, which snapshots them.
     if (beforeVersion !== undefined) {
+      if (many !== undefined) many.making = r.id;
       const before = await beforeVersion();
+      if (many !== undefined) many.making = undefined;
       if (!before.ok) return before;
     }
     await writeVersion(db, r, 1, who.value);
+    if (many !== undefined && r.kind === "archival_unit") {
+      const above = r.parentId === undefined ? undefined : many.made.get(r.parentId);
+      if (r.parentId === undefined || above !== undefined) {
+        many.made.set(r.id, {
+          record: Object.freeze({ ...r, fields: Object.freeze({}) }),
+          depth: (above?.depth ?? 0) + 1,
+        });
+      }
+      if (REPLAN_AT.has(many.made.size)) await db.execute(sql`DISCARD PLANS`);
+    }
     return valid;
   });
 }
@@ -960,29 +1070,65 @@ export async function readStoredRecord(
   organizationId: OrganizationId,
   id: RecordId,
 ): Promise<Validated<StoredRecord> | undefined> {
+  return (await storedRecord(db, organizationId, id, false))?.record;
+}
+
+/**
+ * @internal As `readRecord`, with the row locked until the transaction ends
+ * (`FOR NO KEY UPDATE`) and the digest of its fields as PostgreSQL writes
+ * them, in one statement: what the terms index is made from.
+ */
+export async function readRecordForTerms(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: RecordId,
+): Promise<{ readonly digest: string; readonly record: Validated<StoredRecord> } | undefined> {
+  return storedRecord(db, organizationId, id, true);
+}
+
+async function storedRecord(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: RecordId,
+  lock: boolean,
+): Promise<{ readonly digest: string; readonly record: Validated<StoredRecord> } | undefined> {
   if (!isOrganizationId(organizationId)) {
-    return refused(["organizationId"], "invalid_organization", BAD_ORGANIZATION);
+    return {
+      digest: "",
+      record: refused(["organizationId"], "invalid_organization", BAD_ORGANIZATION),
+    };
   }
   if (!isRecordId(id)) {
-    return refused(["id"], "invalid_id", "The record ID must be a lowercase version 4 UUID.");
+    return {
+      digest: "",
+      record: refused(["id"], "invalid_id", "The record ID must be a lowercase version 4 UUID."),
+    };
   }
-  const [row] = await db.rows<RecordRow & { version: number }>(sql`
+  const [row] = await db.rows<RecordRow & { version: number; digest: string }>(sql`
     SELECT id::text AS id, organization_id::text AS organization_id, site_id::text AS site_id,
            kind, template_key,
            record_type_key, title, level, parent_id::text AS parent_id, media_type,
            represents_id::text AS represents_id, agent_type, latitude, longitude, fields,
            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at,
-           version
+           version, ${lock ? sql`md5(fields::text)` : sql`''`} AS digest
     FROM public.records
-    WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid`);
+    WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid
+    ${lock ? sql`FOR NO KEY UPDATE` : sql``}`);
   if (row === undefined) return undefined;
   const valid = validateRecord(recordFromRow(row));
-  if (!valid.ok) return valid;
+  const digest = row.digest;
+  if (!valid.ok) return { digest, record: valid };
   if (valid.value.organizationId !== organizationId || valid.value.id !== id) {
-    return refused([], "row_mismatch", "The stored record doesn't match its row.");
+    return {
+      digest,
+      record: refused([], "row_mismatch", "The stored record doesn't match its row."),
+    };
   }
-  return { ok: true, value: Object.freeze({ version: row.version, record: valid.value }) };
+  return {
+    digest,
+    record: { ok: true, value: Object.freeze({ version: row.version, record: valid.value }) },
+  };
 }
 
 /** The most records `readStoredRecords` reads in one statement. */
@@ -1157,6 +1303,17 @@ export async function readRecordPlace(
   recordId: RecordId,
 ): Promise<RecordPlace | undefined> {
   if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return undefined;
+  const made = manyRecords(db, organizationId)?.made.get(recordId)?.record;
+  if (made?.kind === "archival_unit") {
+    return Object.freeze({
+      version: 1,
+      kind: made.kind,
+      parentId: made.parentId ?? null,
+      level: made.level,
+      represents: null,
+      siteId: made.siteId ?? null,
+    });
+  }
   const [row] = await db.rows<{
     version: number;
     kind: string;
@@ -1192,6 +1349,8 @@ export async function lockArrangement(
   mode: "exclusive" | "shared" = "exclusive",
 ): Promise<void> {
   if (!isOrganizationId(organizationId)) throw new TypeError(BAD_ORGANIZATION);
+  // Held already, exclusively, until COMMIT.
+  if (manyRecords(db, organizationId) !== undefined) return;
   // `shared` (0013): for checks that only read where records sit; they run
   // side by side and wait for (and hold off) every exclusive holder, which
   // is every move.
@@ -1216,6 +1375,8 @@ export async function lockRecord(
   mode: "no_key_update" | "update" | "share" = "no_key_update",
 ): Promise<number | undefined> {
   if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return undefined;
+  // One this transaction made: nobody else can see it, let alone change it.
+  if (manyRecords(db, organizationId)?.made.has(recordId) === true) return 1;
   const where = sql`
     SELECT version FROM public.records
     WHERE organization_id = ${organizationId}::uuid AND id = ${recordId}::uuid`;
@@ -1243,6 +1404,9 @@ export async function lockDefinition(
   exclusive = false,
 ): Promise<void> {
   if (!isOrganizationId(organizationId)) throw new TypeError(BAD_ORGANIZATION);
+  if (kind === "template" && !exclusive && manyRecords(db, organizationId)?.templateKey === key) {
+    return;
+  }
   await db.execute(
     sql`SELECT public.definition_lock(${organizationId}::uuid, ${kind}, ${key}, ${exclusive})`,
   );

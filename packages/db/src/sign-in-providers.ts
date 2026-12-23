@@ -35,10 +35,12 @@ import type { Database, Queryable } from "./client.js";
 import { openSecret, sealSecret, type SecretKeyring } from "./secret-key.js";
 import {
   ISO,
+  LIVE_FULL,
   callOptions,
   failureFor,
   inTransaction,
   policyFromSettings,
+  tokenHash,
   type IssuedSession,
   type PendingSession,
   type SessionCallOptions,
@@ -48,6 +50,12 @@ import { sql } from "./sql.js";
 
 /** How long a started sign-in with a provider may take (0569's check). */
 export const PROVIDER_SIGN_IN_SECONDS = 10 * 60;
+
+/** Signed-out starts with one provider in a minute, from every address together (S-443). */
+export const PROVIDER_STARTS_PER_MINUTE = 120;
+
+/** How long an issuer's addresses and keys are kept (S-443). */
+export const PROVIDER_DOCUMENT_SECONDS = 60 * 60;
 
 /** The most providers one install keeps. */
 export const MAX_SIGN_IN_PROVIDERS = 20;
@@ -135,7 +143,7 @@ function stored(row: ProviderRow): StoredSignInProvider {
 }
 
 /** The additional data a provider's secret is sealed with: it opens only in its own row. */
-function secretContext(providerId: string): string {
+export function providerSecretContext(providerId: string): string {
   return `oculus sign-in provider secret ${providerId}`;
 }
 
@@ -203,7 +211,7 @@ export async function openSignInProvider(
     FROM public.sign_in_providers p WHERE p.id = ${id}::uuid AND p.enabled`);
   const row = rows[0];
   if (row === undefined) return undefined;
-  const opened = openSecret(keyring, row.sealed, secretContext(row.id));
+  const opened = openSecret(keyring, row.sealed, providerSecretContext(row.id));
   if (opened === undefined) return undefined;
   try {
     return Object.freeze({
@@ -276,7 +284,7 @@ export async function writeSignInProvider(
       const sealed = sealSecret(
         input.secret.keyring,
         new TextEncoder().encode(input.secret.value),
-        secretContext(id),
+        providerSecretContext(id),
       );
       await tx.execute(sql`
         INSERT INTO public.sign_in_providers
@@ -300,7 +308,7 @@ export async function writeSignInProvider(
         : sealSecret(
             input.secret.keyring,
             new TextEncoder().encode(input.secret.value),
-            secretContext(before.id),
+            providerSecretContext(before.id),
           );
     await tx.execute(sql`
       UPDATE public.sign_in_providers
@@ -332,6 +340,9 @@ export async function writeSignInProvider(
       await tx.execute(sql`
         DELETE FROM public.sign_in_provider_accounts WHERE provider_id = ${after.id}::uuid`);
     }
+    // Saved again: its issuer's addresses and keys are fetched anew (S-443).
+    await forgetProviderDocuments(tx, before.issuer);
+    if (after.issuer !== before.issuer) await forgetProviderDocuments(tx, after.issuer);
     // A change of issuer, client or domains ends the sign-ins started under the old ones.
     if (changed || sealed !== undefined || !after.enabled) {
       await tx.execute(sql`
@@ -355,6 +366,7 @@ export async function deleteSignInProvider(
   const before = await readSignInProvider(tx, id, { lock: true });
   if (before === undefined) return false;
   await tx.execute(sql`DELETE FROM public.sign_in_providers WHERE id = ${before.id}::uuid`);
+  await forgetProviderDocuments(tx, before.issuer);
   await logEvent(tx, before.id, "removed", { id: before.id, label: before.label }, changedBy);
   return true;
 }
@@ -387,9 +399,11 @@ export const PROVIDER_SIGN_IN_FAILED: ProviderSignInRefused = Object.freeze({
 /**
  * Stores a started sign-in with an enabled provider: the state (only its
  * SHA-256), the PKCE challenge of the browser's verifier, the nonce and
- * the callback address. Also clears started sign-ins over a day old (a
- * shared host may run no cleanup job). `false` for an unknown or disabled
- * provider or malformed input.
+ * the callback address. Also clears the ones that have run out (a shared
+ * host may run no cleanup job). `false` for an unknown or disabled provider
+ * or malformed input; `"too_many"` when `PROVIDER_STARTS_PER_MINUTE` signed-
+ * out starts with that provider came in the last minute, from anywhere
+ * (S-443). Someone confirming it's them is signed in, and isn't held up.
  */
 export async function startProviderSignIn(
   db: Queryable,
@@ -399,8 +413,13 @@ export async function startProviderSignIn(
     readonly codeChallenge: string;
     readonly nonce: string;
     readonly redirectUri: string;
+    /**
+     * The token of a signed-in session this is to confirm (S-442), instead
+     * of a sign-in: only with the provider that session signed in with.
+     */
+    readonly confirmToken?: string;
   },
-): Promise<boolean> {
+): Promise<boolean | "too_many"> {
   if (
     !UUID.test(input.providerId) ||
     !B64URL_43.test(input.state) ||
@@ -409,16 +428,30 @@ export async function startProviderSignIn(
   ) {
     return false;
   }
+  const confirming =
+    input.confirmToken === undefined ? null : (tokenHash(input.confirmToken) ?? null);
+  if (input.confirmToken !== undefined && confirming === null) return false;
   await db.execute(sql`
     DELETE FROM public.sign_in_provider_states
-    WHERE expires_at < clock_timestamp() - interval '1 day'`);
+    WHERE expires_at <= clock_timestamp()`);
+  if (confirming === null) {
+    const [recent] = await db.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.sign_in_provider_states
+      WHERE provider_id = ${input.providerId}::uuid AND session_id IS NULL
+        AND created_at > clock_timestamp() - interval '1 minute'`);
+    if ((recent?.n ?? 0) >= PROVIDER_STARTS_PER_MINUTE) return "too_many";
+  }
   const made = await db.execute(sql`
     INSERT INTO public.sign_in_provider_states
-      (state_hash, provider_id, code_challenge, nonce, redirect_uri, created_at, expires_at)
+      (state_hash, provider_id, code_challenge, nonce, redirect_uri, created_at, expires_at,
+       session_id)
     SELECT ${sha256(input.state)}, p.id, ${input.codeChallenge}, ${input.nonce},
-           ${input.redirectUri}, t, t + make_interval(secs => ${PROVIDER_SIGN_IN_SECONDS})
-    FROM public.sign_in_providers p, (SELECT clock_timestamp() AS t) c
-    WHERE p.id = ${input.providerId}::uuid AND p.enabled`);
+           ${input.redirectUri}, t, t + make_interval(secs => ${PROVIDER_SIGN_IN_SECONDS}), s.id
+    FROM public.sign_in_providers p CROSS JOIN (SELECT clock_timestamp() AS t) c
+    LEFT JOIN (SELECT s.id, s.signed_in_with FROM public.sessions s, public.users u
+               WHERE s.token_hash = ${confirming} AND ${LIVE_FULL}) s ON s.signed_in_with = p.id
+    WHERE p.id = ${input.providerId}::uuid AND p.enabled
+      AND (${confirming}::bytea IS NULL OR s.id IS NOT NULL)`);
   return made === 1;
 }
 
@@ -428,6 +461,8 @@ export interface TakenProviderSignIn {
   readonly providerId: string;
   readonly nonce: string;
   readonly redirectUri: string;
+  /** Set when it confirms a signed-in session (S-442): never a sign-in then. */
+  readonly confirms?: { readonly sessionId: string; readonly startedAtSeconds: number };
 }
 
 /**
@@ -443,13 +478,21 @@ export async function takeProviderSignIn(
   if (typeof state !== "string" || !B64URL_43.test(state)) return PROVIDER_SIGN_IN_FAILED;
   if (typeof verifier !== "string" || !B64URL_43.test(verifier)) return PROVIDER_SIGN_IN_FAILED;
   try {
-    const rows = await db.rows<{ provider_id: string; nonce: string; redirect_uri: string }>(sql`
+    const rows = await db.rows<{
+      provider_id: string;
+      nonce: string;
+      redirect_uri: string;
+      session_id: string | null;
+      started: number;
+    }>(sql`
       UPDATE public.sign_in_provider_states s SET used_at = clock_timestamp()
       FROM public.sign_in_providers p
       WHERE s.state_hash = ${sha256(state)} AND s.code_challenge = ${pkceChallenge(verifier)}
         AND s.used_at IS NULL AND s.expires_at > clock_timestamp()
         AND p.id = s.provider_id AND p.enabled
-      RETURNING s.provider_id::text AS provider_id, s.nonce, s.redirect_uri`);
+      RETURNING s.provider_id::text AS provider_id, s.nonce, s.redirect_uri,
+                s.session_id::text AS session_id,
+                floor(extract(epoch FROM s.created_at))::float8 AS started`);
     const row = rows[0];
     if (row === undefined) return PROVIDER_SIGN_IN_FAILED;
     return {
@@ -457,6 +500,9 @@ export async function takeProviderSignIn(
       providerId: row.provider_id,
       nonce: row.nonce,
       redirectUri: row.redirect_uri,
+      ...(row.session_id === null
+        ? {}
+        : { confirms: { sessionId: row.session_id, startedAtSeconds: row.started } }),
     };
   } catch (error) {
     // Used meanwhile by another request, or run out between the read and the write.
@@ -482,7 +528,9 @@ function domainOf(email: string): string | undefined {
  * account (`subject`) must be the one this person signed in with before,
  * or, the first time, one not yet tied to anyone (then it is tied). Then a
  * session **waiting for its second step** is made, as after a right
- * password (`beginSession`): 10 minutes, nothing but the second step.
+ * password (`beginSession`): 10 minutes, nothing but the second step. It is
+ * marked with the provider and doesn't count as a password just entered
+ * (S-442, D-740): the provider may not have asked the person for anything.
  * Every refusal is `PROVIDER_SIGN_IN_FAILED`.
  */
 export async function beginProviderSession(
@@ -548,10 +596,10 @@ export async function beginProviderSession(
         INSERT INTO public.sessions
           (id, token_hash, user_id, organization_id, stage, signed_in_at, created_at,
            last_seen_at, rotated_at, password_at, idle_seconds, absolute_seconds, expires_at,
-           client_label)
+           client_label, signed_in_with)
         SELECT ${sessionId}::uuid, ${hashSessionToken(token)}, ${userId}::uuid, NULL,
-               'second_step', t, t, t, t, t, ${limits.idleSeconds}, ${limits.absoluteSeconds},
-               t + interval '10 minutes', ${label}
+               'second_step', t, t, t, t, t - interval '24 hours', ${limits.idleSeconds}, ${limits.absoluteSeconds},
+               t + interval '10 minutes', ${label}, ${input.providerId}::uuid
         FROM (SELECT clock_timestamp() AS t) c
         RETURNING to_char(expires_at AT TIME ZONE 'UTC', ${ISO}) AS expires_at`);
       const expiresAt = rows[0]?.expires_at;
@@ -577,4 +625,189 @@ export async function beginProviderSession(
     const failed = failureFor(error, call);
     return failed.code === "no_session" ? PROVIDER_SIGN_IN_FAILED : failed;
   }
+}
+
+/**
+ * The provider a signed-in session may be confirmed with (S-442): the one it
+ * signed in with, while that is on; `undefined` for a password's session.
+ */
+export async function providerToConfirmWith(
+  db: Queryable,
+  token: string,
+): Promise<ListedSignInProvider | undefined> {
+  const hash = tokenHash(token);
+  if (hash === undefined) return undefined;
+  const rows = await db.rows<{ id: string; label: string }>(sql`
+    SELECT p.id::text AS id, p.label
+    FROM public.sessions s, public.users u, public.sign_in_providers p
+    WHERE s.token_hash = ${hash} AND ${LIVE_FULL}
+      AND p.id = s.signed_in_with AND p.enabled`);
+  const row = rows[0];
+  return row === undefined ? undefined : Object.freeze({ id: row.id, label: row.label });
+}
+
+/**
+ * After the provider's answer was checked, its fresh sign-in included: keeps
+ * that the person of `sessionId` signed in there again, for `reauthenticate`
+ * to use once with Oculus's own code. Only for the live session this browser
+ * holds (`token`), with the provider it signed in with, from the account
+ * already tied to its person (never a new tie), whose address is still
+ * theirs and in the provider's domains. `false` in every other case.
+ */
+export async function confirmWithProvider(
+  db: Database,
+  input: {
+    readonly providerId: string;
+    readonly sessionId: string;
+    readonly token: string;
+    readonly email: string;
+    readonly subject: string;
+  },
+): Promise<boolean> {
+  if (!UUID.test(input.providerId) || !UUID.test(input.sessionId)) return false;
+  if (!ADDRESS.test(input.email) || !SUBJECT.test(input.subject)) return false;
+  const email = input.email.toLowerCase();
+  const domain = domainOf(email);
+  const hash = tokenHash(input.token);
+  if (domain === undefined || hash === undefined) return false;
+  return inTransaction(db, async (tx) => {
+    const found = await tx.rows(sql`
+      SELECT 1 FROM public.sessions s, public.users u, public.sign_in_providers p,
+                    public.sign_in_provider_accounts a
+      WHERE s.id = ${input.sessionId}::uuid AND ${LIVE_FULL}
+        AND s.token_hash = ${hash}
+        AND s.signed_in_with = ${input.providerId}::uuid
+        AND p.id = s.signed_in_with AND p.enabled AND ${domain} = ANY (p.email_domains)
+        AND u.email = ${email}
+        AND a.provider_id = p.id AND a.user_id = u.id AND a.subject = ${input.subject}
+      FOR UPDATE OF s`);
+    if (found.length !== 1) return false;
+    await tx.execute(sql`
+      DELETE FROM public.sign_in_provider_reentries WHERE session_id = ${input.sessionId}::uuid`);
+    const made = await tx.execute(sql`
+      INSERT INTO public.sign_in_provider_reentries (session_id, provider_id)
+      VALUES (${input.sessionId}::uuid, ${input.providerId}::uuid)`);
+    return made === 1;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Who is tied to which account there (S-444, D-742)
+
+/** A person's account at a provider, as system managers see it: never its ID there. */
+export interface ProviderAccount {
+  readonly providerId: string;
+  readonly label: string;
+  /** Whether the provider is on now. */
+  readonly enabled: boolean;
+  /** The first sign-in with it, which tied the two. */
+  readonly linkedAt: string;
+}
+
+/** The provider accounts tied to `userId`, by the provider's label. */
+export async function listProviderAccounts(
+  q: Queryable,
+  userId: UserId,
+): Promise<ProviderAccount[]> {
+  const rows = await q.rows<{ id: string; label: string; enabled: boolean; linked_at: string }>(sql`
+    SELECT p.id::text AS id, p.label, p.enabled,
+           to_char(a.linked_at AT TIME ZONE 'UTC', ${ISO}) AS linked_at
+    FROM public.sign_in_provider_accounts a
+    JOIN public.sign_in_providers p ON p.id = a.provider_id
+    WHERE a.user_id = ${userId}::uuid ORDER BY p.label, p.id`);
+  return rows.map((r) =>
+    Object.freeze({
+      providerId: r.id,
+      label: r.label,
+      enabled: r.enabled,
+      linkedAt: r.linked_at,
+    }),
+  );
+}
+
+/**
+ * Unties `userId` from their account at a provider and ends every session
+ * they began with that provider (it may have been someone else's account),
+ * the ones waiting for a code too. Their next sign-in with it ties them
+ * again, under the usual rules. Logged; how many sessions ended, or
+ * `undefined` when they weren't tied.
+ */
+export async function untieProviderAccount(
+  tx: Queryable,
+  providerId: string,
+  userId: UserId,
+  changedBy: UserId,
+): Promise<number | undefined> {
+  // As beginProviderSession: the provider, then the person, so a sign-in
+  // under way finishes first and its session ends here too.
+  const provider = await readSignInProvider(tx, providerId, { lock: true });
+  if (provider === undefined) return undefined;
+  await tx.rows(sql`SELECT 1 FROM public.users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`);
+  const untied = await tx.execute(sql`
+    DELETE FROM public.sign_in_provider_accounts
+    WHERE provider_id = ${provider.id}::uuid AND user_id = ${userId}::uuid`);
+  if (untied !== 1) return undefined;
+  const ended = await tx.execute(sql`
+    DELETE FROM public.sessions
+    WHERE user_id = ${userId}::uuid AND signed_in_with = ${provider.id}::uuid`);
+  await tx.execute(sql`
+    INSERT INTO public.sign_in_provider_events (provider_id, kind, after, changed_by)
+    VALUES (${provider.id}::uuid, 'account_untied',
+            ${JSON.stringify({ id: provider.id, label: provider.label, userId })}::jsonb,
+            ${changedBy}::uuid)`);
+  return ended;
+}
+
+// ---------------------------------------------------------------------------
+// What an issuer publishes, kept about an hour (S-443, 0835)
+
+/** An issuer's kept addresses and keys; each `undefined` when not kept or too old. */
+export interface KeptProviderDocuments {
+  readonly metadata: unknown;
+  readonly keys: readonly unknown[] | undefined;
+}
+
+export async function readProviderDocuments(
+  q: Queryable,
+  issuer: string,
+): Promise<KeptProviderDocuments> {
+  const rows = await q.rows<{ metadata: unknown; keys: unknown[] | null }>(sql`
+    SELECT CASE WHEN d.metadata_at > c.since AND d.metadata_at <= c.t THEN d.metadata END AS metadata,
+           CASE WHEN d.keys_at > c.since AND d.keys_at <= c.t THEN d.keys END AS keys
+    FROM public.sign_in_provider_documents d,
+         (SELECT t, t - make_interval(secs => ${PROVIDER_DOCUMENT_SECONDS}) AS since
+          FROM (SELECT clock_timestamp() AS t) n) c
+    WHERE d.issuer = ${issuer}`);
+  const row = rows[0];
+  return { metadata: row?.metadata ?? undefined, keys: row?.keys ?? undefined };
+}
+
+/** Keeps an issuer's addresses, just fetched and checked; its keys go (they may have moved). */
+export async function keepProviderMetadata(
+  q: Queryable,
+  issuer: string,
+  metadata: object,
+): Promise<void> {
+  await q.execute(sql`
+    INSERT INTO public.sign_in_provider_documents (issuer, metadata)
+    VALUES (${issuer}, ${JSON.stringify(metadata)}::jsonb)
+    ON CONFLICT (issuer) DO UPDATE
+    SET metadata = EXCLUDED.metadata, metadata_at = clock_timestamp(), keys = NULL, keys_at = NULL`);
+}
+
+/** Keeps an issuer's keys, just fetched, beside the addresses they came from. */
+export async function keepProviderKeys(
+  q: Queryable,
+  issuer: string,
+  keys: readonly unknown[],
+): Promise<void> {
+  await q.execute(sql`
+    UPDATE public.sign_in_provider_documents
+    SET keys = ${JSON.stringify(keys)}::jsonb, keys_at = clock_timestamp()
+    WHERE issuer = ${issuer}`);
+}
+
+/** Drops what is kept of an issuer, so the next sign-in fetches it again. */
+export async function forgetProviderDocuments(q: Queryable, issuer: string): Promise<void> {
+  await q.execute(sql`DELETE FROM public.sign_in_provider_documents WHERE issuer = ${issuer}`);
 }

@@ -28,6 +28,20 @@ export const PENDING_CHANGE_CLOSED_REASONS = Object.freeze([
   "proposer_lost_access",
 ] as const);
 
+/**
+ * What a proposed copy from another install keeps beside its draft (S-497,
+ * D-750): the other install's name and the set it came through (so a newer
+ * copy replaces only its own), the copy's content hash as the sync plans it
+ * (so the same copy is known when it is offered again), and the stored
+ * terms it uses there, added once it is approved.
+ */
+export interface PendingSyncCopy {
+  readonly from: string;
+  readonly setId: string;
+  readonly hash: string;
+  readonly terms: readonly unknown[];
+}
+
 export interface PendingChange {
   readonly id: string;
   readonly recordId: string;
@@ -42,6 +56,8 @@ export interface PendingChange {
     readonly draft: unknown;
     readonly options: Readonly<Record<string, unknown>>;
     readonly restore?: { readonly version: number };
+    /** A copy from another install (S-497): where from, and the stored terms it brings. */
+    readonly sync?: PendingSyncCopy;
   };
   readonly reason: string | null;
   readonly proposedBy: string;
@@ -60,7 +76,7 @@ interface Row {
   id: string;
   record_id: string;
   base_version: number;
-  request: { draft?: unknown; options?: unknown; restore?: unknown };
+  request: { draft?: unknown; options?: unknown; restore?: unknown; sync?: unknown };
   reason: string | null;
   proposed_by: string;
   proposed_at: string;
@@ -94,6 +110,21 @@ function restoreOf(given: unknown): { readonly version: number } | undefined {
     : undefined;
 }
 
+/** A stored request's `sync`, if it is whole. */
+function syncOf(given: unknown): PendingSyncCopy | undefined {
+  if (typeof given !== "object" || given === null) return undefined;
+  const { from, setId, hash, terms } = given as Readonly<Record<string, unknown>>;
+  if (typeof from !== "string" || typeof setId !== "string" || typeof hash !== "string") {
+    return undefined;
+  }
+  return Object.freeze({
+    from,
+    setId,
+    hash,
+    terms: Object.freeze(Array.isArray(terms) ? (terms as unknown[]) : []),
+  });
+}
+
 function fromRow(row: Row): PendingChange {
   const given = row.request.options;
   const options: Readonly<Record<string, unknown>> =
@@ -101,6 +132,7 @@ function fromRow(row: Row): PendingChange {
       ? (given as Record<string, unknown>)
       : {};
   const restore = restoreOf(row.request.restore);
+  const sync = syncOf(row.request.sync);
   return Object.freeze({
     id: row.id,
     recordId: row.record_id,
@@ -109,6 +141,7 @@ function fromRow(row: Row): PendingChange {
       draft: row.request.draft,
       options: Object.freeze({ ...options }),
       ...(restore === undefined ? {} : { restore }),
+      ...(sync === undefined ? {} : { sync }),
     }),
     reason: row.reason,
     proposedBy: row.proposed_by,
@@ -143,11 +176,13 @@ function requestText(
   draft: unknown,
   options: Readonly<Record<string, unknown>>,
   restoreVersion?: number,
+  sync?: PendingSyncCopy,
 ): string {
   return JSON.stringify({
     draft,
     options,
     ...(restoreVersion === undefined ? {} : { restore: { version: restoreVersion } }),
+    ...(sync === undefined ? {} : { sync }),
   });
 }
 
@@ -164,9 +199,11 @@ export async function pendingRequestTooLarge(
   limit: number = MAX_PENDING_REQUEST_BYTES,
   /** For a proposed restore: the version to restore, stored with the request. */
   restoreVersion?: number,
+  /** For a copy from another install: what is stored beside it (S-497). */
+  sync?: PendingSyncCopy,
 ): Promise<boolean> {
   if (!isRestoreVersion(restoreVersion)) throw new TypeError("Not a version.");
-  const text = requestText(draft, options, restoreVersion);
+  const text = requestText(draft, options, restoreVersion, sync);
   // Over the limit already as compact JSON: `jsonb` prints the same text
   // with spaces added (and numbers in full), never shorter.
   if (Buffer.byteLength(text, "utf8") > limit) return true;
@@ -193,6 +230,8 @@ export async function insertPendingChange(
     readonly proposedBy: string;
     /** For a proposed restore: the version to restore. */
     readonly restoreVersion?: number;
+    /** For a copy from another install (S-497). */
+    readonly sync?: PendingSyncCopy;
   },
 ): Promise<PendingChange | undefined> {
   checkOrganization(change.organizationId);
@@ -200,7 +239,7 @@ export async function insertPendingChange(
     throw new TypeError("Not an ID.");
   }
   if (!isRestoreVersion(change.restoreVersion)) throw new TypeError("Not a version.");
-  const request = requestText(change.draft, change.options, change.restoreVersion);
+  const request = requestText(change.draft, change.options, change.restoreVersion, change.sync);
   const rows = await tx.rows<{ id: string }>(sql`
     INSERT INTO public.pending_record_changes AS p (organization_id, id, record_id, base_version,
       request, reason, proposed_by)
@@ -271,6 +310,34 @@ export async function listPendingChanges(
     LIMIT ${limit}::integer`);
   return Object.freeze(rows.map(fromRow));
 }
+
+/**
+ * Whether a copy from another install was rejected (or taken back by its
+ * proposer) at this version of the record: the same content, offered again,
+ * isn't proposed again (S-497, D-750). A copy a newer one replaced doesn't
+ * count: `SYNC_REPLACED` is why it was taken back.
+ */
+export async function syncCopyRejected(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: string,
+  baseVersion: number,
+  hash: string,
+): Promise<boolean> {
+  checkOrganization(organizationId);
+  if (!isRecordId(recordId)) return false;
+  const rows = await db.rows(sql`
+    SELECT 1 AS found FROM public.pending_record_changes
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+      AND base_version = ${baseVersion}::integer AND request->'sync'->>'hash' = ${hash}
+      AND (state = 'rejected'
+        OR (state = 'withdrawn' AND decision_reason IS DISTINCT FROM ${SYNC_REPLACED}))
+    LIMIT 1`);
+  return rows.length > 0;
+}
+
+/** Why a waiting copy was taken back for a newer one of the same record (S-497). */
+export const SYNC_REPLACED = "Replaced by a newer copy from the same install (sync).";
 
 /** Decides a waiting change (the database stamps when); `false` if it wasn't waiting. */
 export async function decidePendingChange(

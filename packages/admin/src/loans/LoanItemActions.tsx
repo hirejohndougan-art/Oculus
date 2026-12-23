@@ -20,7 +20,8 @@ import { movableItems, type LoanStage } from "../wizard/loanMoveRules";
 import { wizardEntry } from "../wizard/registry";
 import { t } from "../i18n";
 import { loanForSave, type LoanBody, type LoanDetail, type LoanItemState } from "./model";
-import type { LoanItem } from "./model";
+import { focusFirst, useReturnFocus } from "./focus";
+import type { LoanItem, OnSaid } from "./model";
 import { saveLoan, useKeepChoices, useRefreshLoans } from "./queries";
 
 const WIZARDS: Readonly<Record<LoanStage, string>> = {
@@ -47,6 +48,7 @@ function KeepForm(props: {
   readonly detail: LoanDetail;
   readonly recordId: string;
   readonly name: string;
+  readonly onSaid: OnSaid;
   readonly onClose: () => void;
 }) {
   const { detail, recordId, name } = props;
@@ -56,12 +58,18 @@ function KeepForm(props: {
   const [picked, setPicked] = useState("");
   const save = useMutation({
     mutationFn: () => saveLoan(loan.id, loanForSave(loan, keptBy(loan, recordId, picked)), version),
-    onSuccess: () => refresh(loan.id),
+    onSuccess: async () => {
+      await refresh(loan.id);
+      props.onClose();
+      props.onSaid(loan.id, t("admin.loans.said.kept", { name }));
+    },
   });
   const choices = read.data?.accessions ?? [];
   return (
     <fieldset className={styles.fieldset}>
-      <legend>{t("admin.loans.item.keep_legend", { name })}</legend>
+      <legend tabIndex={-1} ref={focusFirst}>
+        {t("admin.loans.item.keep_legend", { name })}
+      </legend>
       {read.error === null ? null : (
         <Note tone="amber" alert>
           {problemText(read.error)}
@@ -120,12 +128,15 @@ export function LoanItemActions(props: {
   readonly detail: LoanDetail;
   readonly item: LoanItemState;
   readonly name: string;
+  readonly onSaid: OnSaid;
 }) {
   const { detail, item, name } = props;
   const me = useMe();
   // The server lists accessions only for people with Donor relations (T-073b).
   const donorRelations = useAccessionPages().data !== undefined;
   const [keeping, setKeeping] = useState(false);
+  const keepId = `keep-${item.recordId}`;
+  useReturnFocus(keeping, keepId);
   const stage = nextStage(detail, item.recordId);
   const siteId = me.data?.sites[0]?.siteId;
   const path =
@@ -141,7 +152,7 @@ export function LoanItemActions(props: {
   return (
     <>
       {stage === undefined || path === undefined ? null : (
-        <div>
+        <div className={styles.tapLinks}>
           <TextLink
             href={`${path}?loan=${encodeURIComponent(detail.loan.id)}&item=${encodeURIComponent(item.recordId)}`}
           >
@@ -154,6 +165,7 @@ export function LoanItemActions(props: {
           detail={detail}
           recordId={item.recordId}
           name={name}
+          onSaid={props.onSaid}
           onClose={() => {
             setKeeping(false);
           }}
@@ -161,6 +173,7 @@ export function LoanItemActions(props: {
       ) : (
         <div>
           <Button
+            id={keepId}
             variant="link"
             onPress={() => {
               setKeeping(true);
