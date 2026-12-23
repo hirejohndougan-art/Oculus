@@ -12,11 +12,13 @@ import {
 } from "./index.js";
 import {
   SHEET_ROW_TARGETS as T,
+  fitSheetMapping,
   parseCsv,
   planSheetUpdate,
   planSpreadsheetImport,
   sheetRecordChanges,
   suggestSheetMapping,
+  validateSheetMapping,
   type SpreadsheetImportOptions,
 } from "./spreadsheet-import.js";
 
@@ -277,5 +279,40 @@ describe("sheetRecordChanges", () => {
     expect(got.changes).toEqual([]);
     expect(got.fields).toBe(record.fields);
     expect(got.title).toBe("Lantern");
+  });
+});
+
+describe("saved columns", () => {
+  const good = { mode: "create", kind: "object", columns: { Name: "title", Box: T.box } };
+
+  it("takes headings and what they fill, and nothing else", () => {
+    expect(ok(validateSheetMapping(good))).toEqual(good);
+    expect(validateSheetMapping({ ...good, level: "file" }).ok).toBe(true);
+    for (const bad of [
+      null,
+      { ...good, mode: "delete" },
+      { ...good, kind: "agent" },
+      { ...good, level: "shelf" },
+      { ...good, extra: 1 },
+      { ...good, columns: {} },
+      { ...good, columns: { Name: "Not A Key" } },
+      { ...good, columns: { Name: "title", Other: "title" } },
+      { ...good, columns: { "  ": "title" } },
+      { ...good, columns: { "a\u202eb": "title" } },
+      { ...good, columns: { ["x".repeat(501)]: "title" } },
+      { ...good, columns: ["title"] },
+    ]) {
+      expect(validateSheetMapping(bad).ok).toBe(false);
+    }
+  });
+
+  it("fit the sheet's own headings and the fields the template still has", () => {
+    expect(
+      fitSheetMapping(
+        { name: "title", Note: "note", Gone: "tags", Old: "no_longer" },
+        ["NAME ", "note", "Old", "New"],
+        TEMPLATE,
+      ),
+    ).toEqual({ mapping: { "NAME ": "title", note: "note" }, missing: ["Gone", "Old"] });
   });
 });

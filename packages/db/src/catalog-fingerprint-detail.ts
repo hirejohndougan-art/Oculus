@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0629_record_points_place_fallback.sql";
+export const CATALOG_DETAIL_MIGRATION = "0640_spreadsheet_mappings.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -259,6 +259,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sites: "e7cd749820df0b8d",
     spent_form_seals: "ab72996e8f988b44",
     spreadsheet_import_files: "e8cf696250497d28",
+    spreadsheet_mappings: "b1b6338b00f4a3d8",
+    spreadsheet_updates: "214c08900ebb395a",
     stage_sets: "1a531a71233c620f",
     storage_container_profiles: "da3189f848f91de3",
     storage_levels: "cfbea7888a517767",
@@ -544,6 +546,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sites: "14e18096417ca7c1",
     spent_form_seals: "1c7e510299dc0bcf",
     spreadsheet_import_files: "0337e4d66a8d69f7",
+    spreadsheet_mappings: "20117b913bae30c7",
+    spreadsheet_updates: "451e09e54a321a70",
     stage_sets: "6f8412491140667d",
     storage_container_profiles: "840b9082a268e798",
     storage_levels: "74e4c8dd5c8dfbc2",
@@ -828,6 +832,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sites: "0bdc18d6eda6ca07",
     spent_form_seals: "f77bcc1943e7b368",
     spreadsheet_import_files: "4ab6377feee8f5b5",
+    spreadsheet_mappings: "dca34b343aa2fcda",
+    spreadsheet_updates: "2d926062dc26e1ef",
     stage_sets: "8b6597d4eb29cba3",
     storage_container_profiles: "a8d30ea841251701",
     storage_levels: "651398ed4274c04f",
@@ -1110,6 +1116,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sites: "866b33086a7fb71c",
     spent_form_seals: "a0e938010268a6a6",
     spreadsheet_import_files: "39ae610ddfe934c9",
+    spreadsheet_mappings: "d5582d001c168db1",
+    spreadsheet_updates: "6b9855553a408674",
     stage_sets: "a80da1d6e86754b5",
     storage_container_profiles: "19be3922b95e2298",
     storage_levels: "45f1a40b79127397",

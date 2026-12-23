@@ -146,6 +146,8 @@ interface Need {
   readonly kind: SheetMatchedKind;
   readonly vocabularies?: readonly string[];
   readonly recordKinds?: readonly string[];
+  /** A record link found by ID number or record ID only, never by title (T-116). */
+  readonly numbersOnly?: true;
   readonly texts: readonly string[];
 }
 
@@ -173,6 +175,8 @@ function readNeeds(needs: unknown): ServiceResult<readonly Need[]> {
     const texts = own(n, "texts");
     const vocabularies = own(n, "vocabularies");
     const recordKinds = own(n, "recordKinds");
+    const numbersOnly = own(n, "numbersOnly");
+    if (numbersOnly !== undefined && (numbersOnly !== true || kind !== "record_link")) return bad;
     if (typeof field !== "string" || !FIELD_KEY.test(field) || fields.has(field)) return bad;
     if (typeof kind !== "string" || !(SHEET_MATCHED_KINDS as readonly string[]).includes(kind)) {
       return bad;
@@ -200,6 +204,7 @@ function readNeeds(needs: unknown): ServiceResult<readonly Need[]> {
       texts: texts as string[],
       ...(vocabularies === undefined ? {} : { vocabularies }),
       ...(recordKinds === undefined ? {} : { recordKinds }),
+      ...(numbersOnly === undefined ? {} : { numbersOnly }),
     });
   }
   return { ok: true, value: out };
@@ -265,7 +270,10 @@ export function dataCleaningOperations(
                 need.kind === "place" ? "" : identifierKey(t);
               const found = await sheetRecordMatches(tx, org, sites.value, {
                 kinds,
-                titleKeys: [...new Set(texts.map(sheetMatchKey))].filter((k) => k !== ""),
+                titleKeys:
+                  need.numbersOnly === true
+                    ? []
+                    : [...new Set(texts.map(sheetMatchKey))].filter((k) => k !== ""),
                 identifierKeys: [...new Set(texts.map(numberOf))].filter((k) => k !== ""),
                 recordIds:
                   need.kind === "place"

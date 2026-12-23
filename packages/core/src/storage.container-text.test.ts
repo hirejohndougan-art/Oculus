@@ -77,6 +77,41 @@ describe("parseContainerText", () => {
   });
 });
 
+describe("planContainerLinks with rehouse (a spreadsheet's boxes, T-116)", () => {
+  it("moves a record placed before, lists one already there, and leaves one away", () => {
+    const [there, elsewhere, out] = [newRecordId(), newRecordId(), newRecordId()];
+    const index = ok(indexLocations(LEVELS, [room, shelf, box1, oldBox]));
+    const move = (recordId: typeof there, locationId: typeof box1.id, reason: string) =>
+      ok(
+        createStorageMove(
+          { organizationId: ORG, recordId, locationId, movedOn: "2026-12-01", reason } as never,
+          new Date("2026-12-01T12:00:00.000Z"),
+        ),
+      );
+    const log = ok(
+      indexMoves(index, [
+        move(there, box1.id, "placement"),
+        move(elsewhere, oldBox.id, "placement"),
+        move(out, box1.id, "exhibition"),
+      ]),
+    );
+    const items = [there, elsewhere, out].map((recordId) => ({ recordId, text: "Box 1" }));
+    const plan = planContainerLinks(index, log, shelf.id, items, { rehouse: true });
+    expect(plan).toEqual({
+      make: [],
+      place: [{ recordId: elsewhere, into: { existing: box1.id } }],
+      unplaced: [{ recordId: out, text: "Box 1", reason: "away" }],
+      same: [there],
+    });
+    // Without it, every one placed before is left alone, as before.
+    expect(planContainerLinks(index, log, shelf.id, items)?.unplaced.map((u) => u.reason)).toEqual([
+      "already_placed",
+      "already_placed",
+      "already_placed",
+    ]);
+  });
+});
+
 describe("planContainerLinks", () => {
   const index = ok(indexLocations(LEVELS, [room, shelf, box1, oldBox, plainShelfThing]));
   const placed = newRecordId();

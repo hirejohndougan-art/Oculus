@@ -301,6 +301,8 @@ describe("storage stays staff-only", () => {
       "loans.ts",
       "memberships.ts",
       "researchers.ts",
+      // Spreadsheet import is staff-only too (T-116): it reads box and folder columns.
+      "spreadsheet-import.ts",
       // Conservation treatments are staff-only too (T-170a, D-466).
       "treatments.ts",
       "volunteers.ts",

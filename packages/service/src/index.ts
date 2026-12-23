@@ -203,9 +203,17 @@ export type {
 export type {
   ContainerBatchResult,
   RecordStorage,
+  SheetPlaced,
+  SheetPlacing,
   StorageOperations,
   StorageView,
 } from "./storage.js";
+export type {
+  SavedSheetMapping,
+  SheetUpdateStep,
+  SheetUpdateSummary,
+  SpreadsheetImportOperations,
+} from "./spreadsheet-imports.js";
 export { MAX_ROLE_HOLDINGS } from "./custom-roles.js";
 export type {
   CustomRoleOperations,

@@ -399,6 +399,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Spreadsheets saved as drafts (T-116 part, 0626): by hash, added to on a
   // second save the person meant.
   spreadsheet_import_files: ["INSERT", "UPDATE"],
+  // Saved columns and updates that can be undone (T-116, 0640).
+  spreadsheet_mappings: ["INSERT", "UPDATE", "DELETE"],
+  spreadsheet_updates: ["INSERT", "UPDATE", "DELETE"],
   // The preservation history (T-144b3, D-545): insert-only events.
   file_preservation_events: ["INSERT"],
   // Preservation copies (T-144b4, D-546): a copy made, and deleted when no

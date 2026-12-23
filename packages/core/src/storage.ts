@@ -2186,7 +2186,7 @@ export interface NewContainer {
 export type LinkTarget = { readonly existing: LocationId } | { readonly made: string };
 
 export type UnplacedReason =
-  "unreadable" | "ambiguous" | "already_placed" | "too_deep" | "name_taken" | "too_many";
+  "unreadable" | "ambiguous" | "already_placed" | "too_deep" | "name_taken" | "too_many" | "away";
 
 export interface ContainerLinkPlan {
   readonly make: readonly NewContainer[];
@@ -2196,18 +2196,26 @@ export interface ContainerLinkPlan {
     readonly text: string;
     readonly reason: UnplacedReason;
   }[];
+  /** With `rehouse`: the records already in the container their text names. */
+  readonly same?: readonly RecordId[];
 }
 
 /**
  * Plan placing each record in the containers its text names, under
  * `placeId`. `undefined` when the place isn't in the index or is outside
  * the organization. Records with empty text are skipped. Never throws.
+ *
+ * With `rehouse` (a spreadsheet's box and folder columns, T-116) a record
+ * placed before is planned into its new container too; one already there is
+ * listed in `same`, and one away from its place (on loan, on show) is left
+ * (`away`).
  */
 export function planContainerLinks(
   index: LocationIndex,
   log: MoveLog,
   placeId: LocationId,
   items: readonly { readonly recordId: RecordId; readonly text: string }[],
+  options: { readonly rehouse?: boolean } = {},
 ): ContainerLinkPlan | undefined {
   const place = storageLocation(index, placeId);
   if (place === undefined || place.kind === "external" || place.level === undefined) {
@@ -2218,11 +2226,16 @@ export function planContainerLinks(
   const madeByKey = new Map<string, NewContainer>();
   const place_: { recordId: RecordId; into: LinkTarget }[] = [];
   const unplaced: { recordId: RecordId; text: string; reason: UnplacedReason }[] = [];
+  const same: RecordId[] = [];
   for (const { recordId, text } of items.slice(0, MAX_LINK_RECORDS)) {
     if (text.trim() === "") continue;
     const where = whereabouts(log, recordId);
-    if (!where.ok || where.value !== null) {
+    if (!where.ok || (where.value !== null && options.rehouse !== true)) {
       unplaced.push({ recordId, text, reason: "already_placed" });
+      continue;
+    }
+    if (where.value?.away === true) {
+      unplaced.push({ recordId, text, reason: "away" });
       continue;
     }
     const chain = parseContainerText(text);
@@ -2301,6 +2314,10 @@ export function planContainerLinks(
       unplaced.push({ recordId, text, reason: problem });
       continue;
     }
+    if ("existing" in at && at.existing === where.value?.current.id) {
+      same.push(recordId);
+      continue;
+    }
     for (const p of pending) {
       madeByKey.set(p.key, p);
       make.push(p);
@@ -2311,5 +2328,6 @@ export function planContainerLinks(
     make: Object.freeze(make),
     place: Object.freeze(place_),
     unplaced: Object.freeze(unplaced),
+    ...(options.rehouse === true ? { same: Object.freeze(same) } : {}),
   });
 }

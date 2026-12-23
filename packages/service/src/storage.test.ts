@@ -1079,6 +1079,95 @@ describe("box and folder text into containers (T-133e3)", () => {
   });
 });
 
+describe("records into a spreadsheet's boxes and folders (T-116)", () => {
+  it("checks a record not made yet, places and moves, and says why one can't go", async () => {
+    await ready();
+    const w = await world();
+    const r = await room(w);
+    const here = { organizationId: w.org, actor: actorOf(w.cataloger), siteId: w.site };
+    const base = { placeId: r.id, movedOn: "2026-01-05" };
+    const dry = ok(
+      await service.placeFromSheet(here, {
+        ...base,
+        apply: false,
+        items: [
+          { recordId: null, text: "Box 4; Folder 2" },
+          { recordId: null, text: "Box 4" },
+        ],
+      }),
+    );
+    expect(dry.made).toEqual(["Invented Room 1 › Box 4", "Invented Room 1 › Box 4 › Folder 2"]);
+    expect(dry.items.map((i) => (i.outcome === "placed" ? i.label : i))).toEqual([
+      "Invented Room 1 › Box 4 › Folder 2",
+      "Invented Room 1 › Box 4",
+    ]);
+    // Nothing was written, and a record not made yet can only be checked.
+    expect(ok(await service.readStorage(ctx(w, w.reader))).locations).toHaveLength(1);
+    expect(
+      codes(
+        await service.placeFromSheet(here, {
+          ...base,
+          apply: true,
+          items: [{ recordId: null, text: "Box 4" }],
+        }),
+      ),
+    ).toEqual(["invalid_request"]);
+    // The person must be able to edit there; a day and a place are needed.
+    const items = [{ recordId: w.vase.id, text: "Box 4" }];
+    expect(
+      codes(await service.placeFromSheet(ctx(w, w.reader), { ...base, apply: true, items })),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(await service.placeFromSheet(here, { ...base, movedOn: "soon", apply: true, items })),
+    ).toEqual(["invalid_date"]);
+    expect(
+      codes(await service.placeFromSheet(here, { ...base, placeId: "x", apply: true, items })),
+    ).toEqual(["unknown_location"]);
+
+    const first = ok(await service.placeFromSheet(here, { ...base, apply: true, items }));
+    expect(first.items[0]).toMatchObject({ outcome: "placed", from: null });
+    const second = ok(
+      await service.placeFromSheet(here, {
+        ...base,
+        movedOn: "2026-01-06",
+        apply: true,
+        items: [{ recordId: w.vase.id, text: "box 4; folder 2" }],
+      }),
+    );
+    expect(second.made).toEqual(["Invented Room 1 › Box 4 › folder 2"]);
+    expect(second.items[0]).toMatchObject({
+      outcome: "placed",
+      from: { label: "Invented Room 1 › Box 4" },
+    });
+    const stored = ok(await service.recordStorage(ctx(w, w.reader), w.vase.id));
+    expect(stored.whereabouts?.reason).toBe("rehousing");
+    expect(stored.history).toHaveLength(2);
+    // Already there; and a day before its last move.
+    const text = "Box 4; Folder 2";
+    const third = ok(
+      await service.placeFromSheet(here, {
+        ...base,
+        movedOn: "2026-01-06",
+        apply: true,
+        items: [{ recordId: w.vase.id, text }],
+      }),
+    );
+    expect(third.items[0]?.outcome).toBe("same");
+    const early = ok(
+      await service.placeFromSheet(here, {
+        ...base,
+        apply: true,
+        items: [{ recordId: w.vase.id, text: "Box 9" }],
+      }),
+    );
+    expect(early).toEqual({
+      made: [],
+      items: [{ outcome: "unplaced", message: "it moved after that day: give a later day" }],
+    });
+    expect(ok(await service.recordStorage(ctx(w, w.reader), w.vase.id)).history).toHaveLength(2);
+  });
+});
+
 describe("label sheets (T-133d)", () => {
   it("makes a PDF of box and item labels for people who may see them", async () => {
     await ready();

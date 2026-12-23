@@ -349,6 +349,21 @@ export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/spreadsheet-imports/template" },
   { method: "POST", path: "/api/spreadsheet-imports/plan", upload: { maxBytes: 8 * 1024 * 1024 } },
   { method: "POST", path: "/api/spreadsheet-imports", upload: { maxBytes: 8 * 1024 * 1024 } },
+  { method: "GET", path: "/api/spreadsheet-imports/mappings" },
+  { method: "PUT", path: "/api/spreadsheet-imports/mappings/:id" },
+  { method: "DELETE", path: "/api/spreadsheet-imports/mappings/:id" },
+  { method: "GET", path: "/api/spreadsheet-imports/updates" },
+  {
+    method: "POST",
+    path: "/api/spreadsheet-imports/updates/plan",
+    upload: { maxBytes: 8 * 1024 * 1024 },
+  },
+  {
+    method: "POST",
+    path: "/api/spreadsheet-imports/updates",
+    upload: { maxBytes: 8 * 1024 * 1024 },
+  },
+  { method: "POST", path: "/api/spreadsheet-imports/updates/:id/undo" },
 ] as const);
 
 /** MARC import of books (T-149c), its module loaded on first use. */
@@ -3855,6 +3870,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         service,
         log,
         signedIn,
+        servingMode: options.toolSetting?.servingMode,
       }),
     ),
     // The Omeka S import (T-099b, D-528): system managers only.

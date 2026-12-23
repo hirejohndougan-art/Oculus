@@ -269,6 +269,8 @@ const ALL_TABLES = [
   "sites",
   "spent_form_seals",
   "spreadsheet_import_files",
+  "spreadsheet_mappings",
+  "spreadsheet_updates",
   "stage_sets",
   "storage_container_profiles",
   "storage_levels",

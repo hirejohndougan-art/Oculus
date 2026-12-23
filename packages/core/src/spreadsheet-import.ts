@@ -38,7 +38,7 @@
  * records already here, found by ID number: an empty cell leaves its field
  * alone, and the changes are worked out against the record as stored.
  */
-import { issue, type Issue, type Validated } from "./issues.js";
+import { isPlainObject, issue, withoutBadText, type Issue, type Validated } from "./issues.js";
 import { newRecordId } from "./record-id.js";
 import {
   ARCHIVAL_LEVELS,
@@ -1236,6 +1236,104 @@ export function sheetRecordChanges(
     fields: done.fields,
     changes: Object.freeze(changes.map((c) => Object.freeze(c))),
   });
+}
+
+// ---------------------------------------------------------------------------
+// Saved columns (T-116, D-646)
+
+/** The longest name of a saved mapping. */
+export const MAX_MAPPING_NAME = 100;
+/** The longest column heading a saved mapping keeps. */
+const MAX_MAPPING_HEADING = 500;
+
+/** Which column fills what, as saved for the next spreadsheet of the same shape. */
+export interface SheetMapping {
+  readonly mode: "create" | "update";
+  readonly kind: (typeof SHEET_RECORD_KINDS)[number];
+  /** An archival unit's level, for new ones. */
+  readonly level?: ArchivalLevel;
+  /** Column heading to its target. */
+  readonly columns: Readonly<Record<string, string>>;
+}
+
+/** Whether `target` is something a column could be mapped to, on some template. */
+function isTarget(target: unknown): target is string {
+  return (
+    typeof target === "string" &&
+    (/^[a-z][a-z0-9_]{0,63}$/.test(target) ||
+      POSITION_TARGETS.has(target) ||
+      ROW_TARGETS.has(target))
+  );
+}
+
+/**
+ * A mapping to save, checked: its mode, kind and level, and 1 to 100
+ * headings each with a target. Whether the template has those fields is
+ * asked when it is used, since a template changes. Never throws.
+ */
+export function validateSheetMapping(input: unknown): Validated<SheetMapping> {
+  const bad = fail(
+    "invalid_mapping",
+    "Saved columns are { mode, kind, level?, columns }, with 1 to 100 headings and what each fills.",
+  );
+  if (!isPlainObject(input)) return bad;
+  if (Object.keys(input).some((k) => !["mode", "kind", "level", "columns"].includes(k))) return bad;
+  const { mode, kind, level, columns } = input;
+  if (mode !== "create" && mode !== "update") return bad;
+  const kinds = SHEET_RECORD_KINDS as readonly unknown[];
+  if (!kinds.includes(kind) || (level !== undefined && !isArchivalLevel(level))) return bad;
+  if (!isPlainObject(columns)) return bad;
+  const entries = Object.entries(columns);
+  if (entries.length === 0 || entries.length > SHEET_LIMITS.maxColumns) return bad;
+  const targets = new Set<string>();
+  for (const [heading, target] of entries) {
+    if (
+      heading.trim() === "" ||
+      heading.length > MAX_MAPPING_HEADING ||
+      BAD_CHARS.test(heading) ||
+      withoutBadText(heading) !== heading ||
+      !isTarget(target) ||
+      targets.has(target)
+    ) {
+      return bad;
+    }
+    targets.add(target);
+  }
+  return {
+    ok: true,
+    value: Object.freeze({
+      mode,
+      kind: kind as SheetMapping["kind"],
+      ...(level === undefined ? {} : { level }),
+      columns: Object.freeze(Object.fromEntries(entries) as Record<string, string>),
+    }),
+  };
+}
+
+/**
+ * Saved columns fitted to a spreadsheet and its template: each saved
+ * heading the sheet has (case and spaces aside) whose target the template
+ * still has. `missing` lists the saved headings left out.
+ */
+export function fitSheetMapping(
+  columns: Readonly<Record<string, string>>,
+  header: readonly string[],
+  template: FieldTemplate,
+): { readonly mapping: Readonly<Record<string, string>>; readonly missing: readonly string[] } {
+  const byKey = new Map(header.map((h) => [sheetMatchKey(h), h]));
+  const mapping: Record<string, string> = {};
+  const missing: string[] = [];
+  for (const [saved, target] of Object.entries(columns)) {
+    const heading = byKey.get(sheetMatchKey(saved));
+    const known =
+      target === "title" ||
+      POSITION_TARGETS.has(target) ||
+      ROW_TARGETS.has(target) ||
+      ownField(template, target) !== undefined;
+    if (heading === undefined || !known || Object.hasOwn(mapping, heading)) missing.push(saved);
+    else mapping[heading] = target;
+  }
+  return Object.freeze({ mapping: Object.freeze(mapping), missing: Object.freeze(missing) });
 }
 
 // ---------------------------------------------------------------------------
