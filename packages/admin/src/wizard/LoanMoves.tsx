@@ -38,7 +38,7 @@ import {
   type LoanMoveOutcome,
   type LoanStage,
   type SavedCheck,
-} from "./loanMoves";
+} from "./loanMoveRules";
 import type { WizardStep } from "./model";
 
 export const LOAN_SEND = "loan-send";

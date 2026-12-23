@@ -17,7 +17,7 @@ import {
   movableItems,
   moveChecks,
   type LoanMoveAnswers,
-} from "./loanMoves";
+} from "./loanMoveRules";
 import { todayText } from "./AddLoan";
 
 afterEach(() => {
