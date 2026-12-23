@@ -396,26 +396,27 @@ describe("the deep-zoom viewer (T-058d, S-429)", () => {
   });
 });
 
+function gallery(count: number): string {
+  const image = serviceOf(WIDTH, HEIGHT);
+  const figures = Array.from({ length: count }, (_, n) =>
+    pageOf(image)
+      .replace("<figure ", `<figure id="item-image-${String(n + 1)}" `)
+      .replace(
+        '<span class="pic-actions">',
+        `<a class="pic-btn" href="#item-image-${String(((n + count - 1) % count) + 1)}" data-step="-1" aria-label="Previous image"></a><a class="pic-btn" href="#item-image-${String(((n + 1) % count) + 1)}" data-step="1" aria-label="Next image"></a><span class="pic-actions">`,
+      ),
+  ).join("");
+  const picks = Array.from(
+    { length: count },
+    (_, n) =>
+      `<li><button type="button" data-show="${String(n)}" aria-label="Show image ${String(n + 1)} of ${String(count)}"><img src="${SERVICE}/full/100,54/0/default.jpg" data-original="/records/${RECORD}/files/${FILE}" alt="" /></button></li>`,
+  ).join("");
+  return `<section class="item-images" aria-label="Images" data-gallery>${figures}
+    <div class="gallery-pager" hidden><span class="visually-hidden gallery-status" aria-live="polite">Image 1 of ${String(count)}</span>
+      <ul class="gallery-thumbs">${picks}</ul></div></section>`;
+}
+
 describe("several pictures in one viewer (John, 2026-12-07)", () => {
-  function gallery(count: number): string {
-    const image = serviceOf(WIDTH, HEIGHT);
-    const figures = Array.from({ length: count }, (_, n) =>
-      pageOf(image)
-        .replace("<figure ", `<figure id="item-image-${String(n + 1)}" `)
-        .replace(
-          '<span class="pic-actions">',
-          `<a class="pic-btn" href="#item-image-${String(((n + count - 1) % count) + 1)}" data-step="-1" aria-label="Previous image"></a><a class="pic-btn" href="#item-image-${String(((n + 1) % count) + 1)}" data-step="1" aria-label="Next image"></a><span class="pic-actions">`,
-        ),
-    ).join("");
-    const picks = Array.from(
-      { length: count },
-      (_, n) =>
-        `<li><button type="button" data-show="${String(n)}" aria-label="Show image ${String(n + 1)} of ${String(count)}"><img src="${SERVICE}/full/100,54/0/default.jpg" data-original="/records/${RECORD}/files/${FILE}" alt="" /></button></li>`,
-    ).join("");
-    return `<section class="item-images" aria-label="Images" data-gallery>${figures}
-      <div class="gallery-pager" hidden><span class="visually-hidden gallery-status" aria-live="polite">Image 1 of ${String(count)}</span>
-        <ul class="gallery-thumbs">${picks}</ul></div></section>`;
-  }
   const shown = () =>
     [...document.querySelectorAll<HTMLElement>("figure.zoom")].map((f) => !f.hidden);
   const galleryStatus = () => document.querySelector(".gallery-status")?.textContent;
@@ -456,5 +457,155 @@ describe("several pictures in one viewer (John, 2026-12-07)", () => {
     load(pageOf(serviceOf(WIDTH, HEIGHT)));
     expect(document.querySelector(".gallery-pager")).toBeNull();
     expect(shown()).toEqual([true]);
+  });
+});
+
+describe("the larger picture over the page (S-625)", () => {
+  // jsdom has the element but not the modal part a browser gives it.
+  const proto = HTMLDialogElement.prototype;
+  beforeEach(() => {
+    proto.showModal = function () {
+      this.setAttribute("open", "");
+    };
+    proto.close = function () {
+      if (!this.hasAttribute("open")) return;
+      this.removeAttribute("open");
+      this.dispatchEvent(new Event("close"));
+    };
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(proto, "showModal");
+    Reflect.deleteProperty(proto, "close");
+  });
+  const dialog = () => document.querySelector<HTMLDialogElement>("dialog.zoom-overlay");
+  const isOpen = () => dialog()?.hasAttribute("open") === true;
+  const count = () => document.querySelector(".overlay-count")?.textContent;
+  const inside = (name: string) =>
+    [...(dialog()?.querySelectorAll("button") ?? [])].find(
+      (b) => b.getAttribute("aria-label") === name,
+    );
+
+  /** The larger pictures asked for while `act` runs, not yet loaded nor in the page. */
+  function asked(act: () => void): HTMLImageElement[] {
+    const appended = vi.spyOn(Node.prototype, "appendChild");
+    act();
+    const nodes = appended.mock.calls.map(([node]) => node);
+    appended.mockRestore();
+    return nodes.filter(
+      (n): n is HTMLImageElement => n instanceof HTMLImageElement && n.className === "zoom-under",
+    );
+  }
+  /** Zoom pressed on the first picture, and its larger picture loaded. */
+  function larger(): void {
+    asked(press)[0]?.dispatchEvent(new Event("load"));
+  }
+
+  it("opens once its picture has loaded, zooms inside, and leaves the page's picture alone", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    const [under] = asked(press);
+    expect(dialog()).toBeNull();
+    under?.dispatchEvent(new Event("load"));
+    expect(isOpen()).toBe(true);
+    expect(dialog()?.getAttribute("aria-label")).toBe("Larger picture");
+    expect(dialog()?.querySelector(".zoom-view")).toBe(document.activeElement);
+    expect(document.querySelector(".zoom-stage")?.classList.contains("zooming")).toBe(false);
+    inside("Zoom in")?.click();
+    expect(status()).toBe("Zoomed to 200%");
+    expect(tiles().length).toBeGreaterThan(0);
+    // One picture: nothing to step to, and one Close.
+    expect(document.querySelector<HTMLElement>(".zoom-overlay .pic-steps")?.hidden).toBe(true);
+    expect(inside("Close the zoom view")).toBeUndefined();
+  });
+
+  it("closes with its button, Escape or a click outside, back to the Zoom button", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    const opener = document.querySelector("[data-zoom-open]");
+    larger();
+    inside("Close the larger picture")?.click();
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    press();
+    expect(isOpen()).toBe(true);
+    document
+      .querySelector(".zoom-view")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(isOpen()).toBe(false);
+    press();
+    // Pressed on the picture and let go outside: a drag, not a click outside.
+    document
+      .querySelector(".zoom-view")
+      ?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    dialog()?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(isOpen()).toBe(true);
+    dialog()?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    dialog()?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("goes to the next and previous picture inside it, the page's pictures with it", () => {
+    load(gallery(3));
+    larger();
+    expect(count()).toBe("Image 1 of 3");
+    const [second] = asked(() => inside("Next image")?.click());
+    // Still the first until the second has loaded.
+    expect(count()).toBe("Image 1 of 3");
+    second?.dispatchEvent(new Event("load"));
+    expect(count()).toBe("Image 2 of 3");
+    expect(document.querySelectorAll(".zoom-overlay .zoom-view").length).toBe(1);
+    inside("Previous image")?.click();
+    expect(count()).toBe("Image 1 of 3");
+    const [third] = asked(() => inside("Previous image")?.click());
+    third?.dispatchEvent(new Event("load"));
+    expect(count()).toBe("Image 3 of 3");
+    inside("Close the larger picture")?.click();
+    // The page shows the picture last looked at, with the keyboard on its Zoom button.
+    expect(document.querySelector<HTMLElement>("#item-image-3")?.hidden).toBe(false);
+    expect(document.activeElement).toBe(document.querySelector("#item-image-3 [data-zoom-open]"));
+  });
+
+  it("never shows a picture that finishes loading after another was asked for, or after closing", () => {
+    load(gallery(3));
+    larger();
+    const [second] = asked(() => inside("Next image")?.click());
+    const [third] = asked(() => inside("Next image")?.click());
+    third?.dispatchEvent(new Event("load"));
+    second?.dispatchEvent(new Event("load"));
+    expect(count()).toBe("Image 3 of 3");
+    dialog()?.close();
+    load(gallery(2));
+    larger();
+    const [late] = asked(() => inside("Next image")?.click());
+    dialog()?.close();
+    late?.dispatchEvent(new Event("load"));
+    expect(isOpen()).toBe(false);
+  });
+
+  it("shows the plain picture for one whose zoom fails on the way", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    load(gallery(2));
+    larger();
+    const [second] = asked(() => inside("Next image")?.click());
+    second?.dispatchEvent(new Event("error"));
+    expect(count()).toBe("Image 2 of 2");
+    expect(document.querySelector(".zoom-overlay img.overlay-plain")?.getAttribute("alt")).toBe(
+      "An invented <harbour> photograph",
+    );
+    expect(document.activeElement).toBe(inside("Close the larger picture"));
+  });
+
+  it("shows a picture drawn with a recipe larger, its filter its own", () => {
+    load(`<figure class="zoom" data-drawn="1"><div class="zoom-stage">
+      <svg class="zoom-picture drawn-picture" role="img" aria-label="An invented view" viewBox="0 0 4 3">
+        <filter id="drawn-1"></filter><image href="/x" filter="url(#drawn-1)"></image></svg></div>
+      <button type="button" data-zoom-open hidden aria-label="Zoom"></button></figure>`);
+    expect(document.querySelector<HTMLButtonElement>("[data-zoom-open]")?.hidden).toBe(false);
+    press();
+    expect(isOpen()).toBe(true);
+    const copy = dialog()?.querySelector("svg.overlay-plain");
+    expect(copy?.getAttribute("aria-label")).toBe("An invented view");
+    expect(copy?.querySelector("filter")?.id).toBe("drawn-1-larger");
+    expect(copy?.querySelector("image")?.getAttribute("filter")).toBe("url(#drawn-1-larger)");
+    expect(document.querySelectorAll("#drawn-1").length).toBe(1);
   });
 });

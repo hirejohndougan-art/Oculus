@@ -196,6 +196,25 @@ export const ES: MessageCatalog = Object.freeze({
   "public.embed.new_tab": "Los enlaces se abren en su propio sitio, en una pestaña nueva.",
   // A unit's MARC record and printable finding aid (S-237, T-152d), and an
   // object's exhibition history (S-274); drafted by N14, for the review too.
+  "public.item.tab_subjects": "Temas",
+  "public.item.tab_rights": "Derechos",
+  "public.item.tab_citations": "Citas",
+  "public.item.cite_intro":
+    "Cite este objeto en un trabajo o proyecto. Copie el estilo que le pida su docente o editorial.",
+  "public.item.cite_apa": "APA (7.ª edición)",
+  "public.item.cite_mla": "MLA (9.ª edición)",
+  "public.item.cite_check":
+    "Hecha a partir del registro de catálogo de este objeto. Compruébela con su guía de estilo antes de entregarla.",
+  // The styles' own English words, the same in every language.
+  "public.item.apa_retrieved": "Retrieved",
+  "public.item.apa_from": "from",
+  "public.item.mla_accessed": "Accessed",
+  "public.item.copy_apa": "Copiar la cita APA",
+  "public.item.copy_mla": "Copiar la cita MLA",
+  "public.item.copied": "Copiada.",
+  "public.item.copy_failed": "Seleccione el texto para copiarlo.",
+  "public.image.larger": "Imagen ampliada",
+  "public.image.close": "Cerrar la imagen ampliada",
   "public.item.marc": "Registro MARC (MARCXML)",
   "public.item.mods": "Registro MODS (MODS 3.8)",
   "public.item.print_finding_aid": "Imprimir este instrumento de descripción (PDF)",

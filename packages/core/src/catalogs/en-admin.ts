@@ -3808,6 +3808,26 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "It may have expired, been used already, or been replaced by a newer one. Sign in and ask for a new one.",
   "auth.lost.no_link": "This page needs the link from the email.",
   // The collection's MARC record beside its EAD finding aid (S-237).
+  // The item page's tabs and citations, and the picture overlay (S-625).
+  "public.item.tab_subjects": "Subjects",
+  "public.item.tab_rights": "Rights",
+  "public.item.tab_citations": "Citations",
+  "public.item.cite_intro":
+    "Cite this item in a paper or a project. Copy the style your teacher or publisher asks for.",
+  "public.item.cite_apa": "APA (7th edition)",
+  "public.item.cite_mla": "MLA (9th edition)",
+  "public.item.cite_check":
+    "Made from this item’s catalog record. Check it against your style guide before you hand it in.",
+  // The styles' own English words, the same in every language.
+  "public.item.apa_retrieved": "Retrieved",
+  "public.item.apa_from": "from",
+  "public.item.mla_accessed": "Accessed",
+  "public.item.copy_apa": "Copy APA citation",
+  "public.item.copy_mla": "Copy MLA citation",
+  "public.item.copied": "Copied.",
+  "public.item.copy_failed": "Select the text to copy it.",
+  "public.image.larger": "Larger picture",
+  "public.image.close": "Close the larger picture",
   "public.item.marc": "MARC record (MARCXML)",
   "public.item.mods": "MODS record (MODS 3.8)",
   // The exhibitions a published object was in (S-274).

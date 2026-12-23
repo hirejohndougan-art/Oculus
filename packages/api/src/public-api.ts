@@ -186,6 +186,7 @@ import {
   type ByteSlice,
 } from "./file-replies.js";
 import { wantsPage, type PageReply } from "./pages.js";
+import { itemTabOf, type ItemTab } from "./public-item-parts.js";
 import type {
   AdjustedDrawing,
   ImageAdjustment,
@@ -261,7 +262,7 @@ export interface PublicItemView {
   /** The page of its contents asked for (`?page=`, from 1), for an archival unit (T-080c). */
   readonly contentsPage?: number;
   /** The item page's tab asked for (`?tab=details`, S-204); About when left out. */
-  readonly tab?: "about" | "details";
+  readonly tab?: ItemTab;
   /**
    * The book view asked for (`?book=<page>`, T-157d): the page to open at
    * (from 1), or `found` for the first page with a place found for `?q=`.
@@ -2870,7 +2871,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           // record's public JSON, as for a request that doesn't ask for a page.
           const asJson = request.query.format === "json";
           const pages = wantsPage(request.headers.accept) && !asJson ? options.pages : undefined;
-          const tab = request.query.tab === "details" ? ("details" as const) : undefined;
+          const asked = itemTabOf(request.query.tab);
+          const tab = asked === "about" ? undefined : asked;
           const book = bookOf(request);
           if (result.ok) {
             const out = result.value;
