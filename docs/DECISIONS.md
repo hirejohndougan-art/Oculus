@@ -6440,3 +6440,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **What:** migration 0750. A session keeps which provider it began with (`signed_in_with`, never changed). Its `password_at` starts a day before the sign-in, so nothing sensitive passes on the provider's word: the provider may have asked for nothing.
 - **Confirming:** the password and a code as before, or, with that same provider only, a new sign-in there (`prompt=login`, `max_age=0`, and an `auth_time` after the button was pressed; none, refused) from the tied account, in the browser and session that asked; then always Oculus's own code (an authenticator app's or a recovery code), once, within 5 minutes. The callback never makes or changes a session.
 - **Rejected:** taking the provider's answer without `auth_time` (it may be hours old); a provider standing in for the code too (John, T-156c).
+
+## D-741 — Single sign-on on a shared host: the issuer's published addresses and keys kept an hour, public addresses only (S-443; 2026-12-23, chat L8; amends D-417)
+
+- **What:** migration 0751 keeps, per issuer, the addresses from discovery and the key set for an hour; both are checked again as they are read. Keys are fetched again when a token's key isn't kept or doesn't match, and kept only once they have checked a token. Saving or removing a provider, or a failed token exchange, drops them. A sign-in goes from four requests to the provider to one (counted in the tests with a made-up provider; there is no simulated shared host to time it on).
+- **Cost:** a key the provider withdraws may be believed for up to an hour more; Oculus's own code is still needed.
+- **Addresses:** the server connects only to public ones, checked for the connection itself (`publicFetch`). A provider on the organization's own private network can't be used; there is no setting to allow it.
+- **Limit:** 120 signed-out starts a minute with one provider, from all addresses together.

@@ -175,6 +175,18 @@ export async function discoverProvider(
   };
 }
 
+/** Metadata kept in the database (S-443), checked again as it is read; `undefined` if it won't do. */
+export function keptMetadata(value: unknown, issuer: string): ProviderMetadata | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const kept = value as Record<string, unknown>;
+  const { authorizationEndpoint, tokenEndpoint, jwksUri, secretInForm } = kept;
+  if (kept.issuer !== issuer || typeof secretInForm !== "boolean") return undefined;
+  if (!httpsUrl(authorizationEndpoint) || !httpsUrl(tokenEndpoint) || !httpsUrl(jwksUri)) {
+    return undefined;
+  }
+  return Object.freeze({ issuer, authorizationEndpoint, tokenEndpoint, jwksUri, secretInForm });
+}
+
 /** The address the browser is sent to (Core §3.1.2.1). */
 export function authorizationUrl(
   metadata: ProviderMetadata,
