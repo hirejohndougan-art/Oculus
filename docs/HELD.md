@@ -20,6 +20,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-618 · words found on every picture of an item, not only its first files · autopilot/S-618 · e4f6efb29 · built on main 76c562a1b (migration 0710; run npm run db:fingerprints after merging) · tests passed 198
 - T-176c · a conservator's reply to a shared report · autopilot/T-176c · 7a1b4984a · built on autopilot/T-176b2 (migration 0692, D-682) · tests passed 478
 - S-440c · sitemap past 50,000 addresses as an index of parts · autopilot/S-440c · e3b946c74 · built on main 9af6b0114 (no migration, D-700) · tests passed 197
+- S-626 · home page, browse and the site's own pages in the usage statistics · autopilot/S-626 · 76aead707 · built on main e154a7195 (migration 0711; run npm run db:fingerprints after merging) · tests passed 294
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
