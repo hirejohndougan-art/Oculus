@@ -4332,6 +4332,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "research_request.done": "The requests are waiting in Checkouts, and the submission is archived.",
   // A holding institution block (S-492).
   "pages.block.institution": "Holding institution",
+  // A record's recordings to play, or its files to download (T-200d3).
+  "pages.block.recordfiles": "Recording or files",
+  "pages.recordfiles.record": "The record's ID",
+  "pages.recordfiles.record_help":
+    "The recording, document or item. Its files show here only while it is public.",
+  "pages.recordfiles.show": "What to show",
+  "pages.recordfiles.play": "Its recordings, to play here",
+  "pages.recordfiles.download": "All its files, to download",
   "pages.block.recordmap": "Records map",
   "pages.recordmap.heading_help": 'Left empty: "The collection on a map".',
   "pages.recordmap.help":

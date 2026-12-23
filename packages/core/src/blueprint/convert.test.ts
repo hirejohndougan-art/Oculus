@@ -119,6 +119,7 @@ describe("moving a page to Blueprint's format (T-199d)", () => {
       random: { count: 3 },
       richtext: { content: [{ type: "paragraph", runs: [{ text: "A" }] }] },
       institution: { recordId: RECORD },
+      recordfiles: { recordId: RECORD, show: "download" },
       button: { label: "Go", link: { type: "home" }, look: "secondary" },
       spacer: { size: "5" },
       gallery: { items: [{ recordId: RECORD, description: "A" }] },

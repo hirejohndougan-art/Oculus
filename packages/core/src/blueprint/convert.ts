@@ -321,6 +321,11 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
       return ["collection-items", { collection: recordLink(s.recordId), count: s.count }];
     case "tree":
       return ["collection-outline", { collection: recordLink(s.recordId) }];
+    case "recordfiles":
+      return [
+        s.show === "download" ? "file-download" : "recording",
+        { ...heading, record: recordLink(s.recordId) },
+      ];
     case "institution":
       return ["visiting-details", { ...heading, institution: recordLink(s.recordId) }];
     case "featured":

@@ -59,6 +59,11 @@ const ALT: Setting = {
   description: "For people who can't see the picture. Leave empty for the record's title.",
 };
 
+const TITLE_OR_HEADING: Setting = {
+  ...HEADING,
+  description: "Leave empty for the record's title.",
+};
+
 const HEADING_OR_NONE: Setting = { name: "heading", type: "text", label: "Heading" };
 
 const content = (label: string, ...controls: Setting[]): SettingBlock => ({
@@ -172,6 +177,20 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
   }),
   "browse-facets": content("Browse the collection", HEADING),
   "arrivals-board": content("Arrivals board", HEADING, howMany(6, BLOCK_LIMITS.recent)),
+  recording: content(
+    "Recording",
+    record(
+      "record",
+      "Recording's record",
+      "Its public sound and film files play here, with their captions and transcript.",
+    ),
+    TITLE_OR_HEADING,
+  ),
+  "file-download": content(
+    "File download",
+    record("record", "Record", "Its public files show with their kind and size."),
+    TITLE_OR_HEADING,
+  ),
   "visiting-details": content(
     "Visiting details",
     record("institution", "Institution", "Its public address, hours and contacts show."),
@@ -267,6 +286,11 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
   own("postcard", "Postcard", "image", ["message", "picture", "record"]),
   own("browse-facets", "Browse the Collection", "filter", ["types", "subjects", "facets"]),
   own("arrivals-board", "Arrivals Board", "table", ["departures", "newest", "latest"]),
+  own("recording", "Recording", "audio", [
+    ...["audio", "video", "oral history", "interview", "transcript", "captions"],
+    ...["podcast", "playlist", "player", "film"],
+  ]),
+  own("file-download", "File Download", "download", ["pdf", "document", "files", "folder"]),
   own("visiting-details", "Visiting Details", "clock", ["hours", "address", "contact"]),
   own("site-logo", "Logo and Site Name", "home", ["brand", "header"], false),
   own("nav-menu", "Menu", "menu", ["navigation", "links", "header"], false),
@@ -344,6 +368,18 @@ export function ownBlock(widgetType: string, s: Settings): SitePageBlock | undef
     case "collection-outline": {
       const recordId = recordOf(s.collection);
       return recordId === undefined ? undefined : { type: "tree", recordId };
+    }
+    case "recording":
+    case "file-download": {
+      const recordId = recordOf(s.record);
+      return recordId === undefined
+        ? undefined
+        : {
+            type: "recordfiles",
+            recordId,
+            show: widgetType === "recording" ? "play" : "download",
+            ...headingOf(s),
+          };
     }
     case "visiting-details": {
       const recordId = recordOf(s.institution);

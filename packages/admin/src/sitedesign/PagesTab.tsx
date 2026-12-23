@@ -113,6 +113,8 @@ export interface BlockRow {
   readonly kind: FormKind;
   /** A "Random items" block's kind of record, "" for any (S-189b). */
   readonly recordKind: RandomKind | "";
+  /** A record's files: its recordings to play, or all of them to download (T-200d3). */
+  readonly show: "play" | "download";
   /** A records map's "Use linked places' positions" (S-494, D-638): off when left out. */
   readonly linkedPlaces?: boolean;
 }
@@ -151,6 +153,7 @@ export const COLLECTION_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "random", label: t("pages.block.random") },
   { id: "institution", label: t("pages.block.institution") },
   { id: "personnel", label: t("pages.block.personnel") },
+  { id: "recordfiles", label: t("pages.block.recordfiles") },
 ];
 
 /** The theme blocks (T-086): pages only, never headers and footers. */
@@ -200,6 +203,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   recordmap: t("pages.block.recordmap"),
   institution: t("pages.block.institution"),
   personnel: t("pages.block.personnel"),
+  recordfiles: t("pages.block.recordfiles"),
   global: "Global block",
   form: "Form",
 };
@@ -247,6 +251,7 @@ export function emptyBlock(type: BlockType): BlockRow {
     globalId: "",
     kind: "contact",
     recordKind: "",
+    show: "play",
   };
 }
 
@@ -300,6 +305,13 @@ export function blockRowOf(block: SitePageBlock): BlockRow {
       return { ...row, recordId: block.recordId };
     case "institution":
       return { ...row, recordId: block.recordId, text: textOf(block.heading) };
+    case "recordfiles":
+      return {
+        ...row,
+        recordId: block.recordId,
+        show: block.show,
+        text: textOf(block.heading),
+      };
     case "personnel":
       // The group is edited in the caption's place.
       return { ...row, text: textOf(block.heading), caption: textOf(block.group) };
@@ -395,6 +407,13 @@ export function blockOf(row: BlockRow): PageBlock {
       return {
         type: "institution",
         recordId: row.recordId.trim(),
+        ...optional("heading", row.text),
+      };
+    case "recordfiles":
+      return {
+        type: "recordfiles",
+        recordId: row.recordId.trim(),
+        show: row.show,
         ...optional("heading", row.text),
       };
     case "personnel":
@@ -1663,6 +1682,40 @@ export function BlockFields(props: {
               }}
             />
           ) : null}
+        </>
+      );
+    case "recordfiles":
+      return (
+        <>
+          <RecordChoice
+            label={t("pages.recordfiles.record")}
+            help={t("pages.recordfiles.record_help")}
+            siteId={props.siteId}
+            value={block.recordId}
+            onChange={(recordId) => {
+              onChange({ ...block, recordId });
+            }}
+          />
+          <Choice
+            label={t("pages.recordfiles.show")}
+            value={block.show}
+            options={[
+              { id: "play", label: t("pages.recordfiles.play") },
+              { id: "download", label: t("pages.recordfiles.download") },
+            ]}
+            onChange={(show) => {
+              onChange({ ...block, show: show === "download" ? "download" : "play" });
+            }}
+          />
+          <TextInput
+            label={t("admin.sitedesign.pages_tab.heading_optional")}
+            help={t("pages.institution.heading_help")}
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
         </>
       );
     case "institution":

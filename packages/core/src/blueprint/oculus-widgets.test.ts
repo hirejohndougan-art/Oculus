@@ -74,6 +74,12 @@ const ALL: readonly (readonly [string, Settings, object])[] = [
   ],
   ["browse-facets", { heading: "Look" }, { type: "facets", heading: "Look" }],
   ["arrivals-board", {}, { type: "departures", count: 6 }],
+  [
+    "recording",
+    { record: to(6), heading: "Hear her" },
+    { type: "recordfiles", recordId: id(6), show: "play", heading: "Hear her" },
+  ],
+  ["file-download", { record: to(6) }, { type: "recordfiles", recordId: id(6), show: "download" }],
   ["visiting-details", { institution: to(5) }, { type: "institution", recordId: id(5) }],
 ];
 
@@ -96,6 +102,8 @@ describe("Oculus's own widgets (T-200d)", () => {
       "featured-record",
       "postcard",
       "visiting-details",
+      "recording",
+      "file-download",
     ])
       expect(block(name), name).toEqual([]);
     const away = { link: { type: "url", url: "https://example.org/" } };
