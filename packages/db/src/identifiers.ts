@@ -403,16 +403,18 @@ export async function saveRecordIdentifiers(
     const set = valid.value;
     // A record this transaction is making (S-122): there, seen by nobody
     // else, and holding nothing to take away.
-    const fresh = many !== undefined && many.making === set.recordId;
+    const fresh = many?.making === set.recordId;
     // One save of a record's identifiers at a time; a no-key lock doesn't
     // block foreign key checks against the record.
-    const [record] = fresh
-      ? [true]
-      : await db.rows(sql`
-      SELECT 1 FROM public.records
-      WHERE organization_id = ${org}::uuid AND id = ${set.recordId}::uuid
-      FOR NO KEY UPDATE`);
-    if (record === undefined) {
+    const locked = fresh
+      ? 1
+      : (
+          await db.rows(sql`
+            SELECT 1 FROM public.records
+            WHERE organization_id = ${org}::uuid AND id = ${set.recordId}::uuid
+            FOR NO KEY UPDATE`)
+        ).length;
+    if (locked === 0) {
       return refused(["recordId"], "unknown_record", "The organization has no such record.");
     }
     const where = sql`organization_id = ${org}::uuid AND record_id = ${set.recordId}::uuid`;

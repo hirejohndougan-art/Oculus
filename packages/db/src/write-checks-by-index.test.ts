@@ -3,9 +3,10 @@
 // the same made-up rows, current and former numbers of several types.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import pg from "pg";
 import { expect, it } from "vitest";
+import { openDatabase } from "./client.js";
 import { defaultMigrationsDir, migrate } from "./migrate.js";
+import { sql } from "./sql.js";
 import { freshDatabase } from "./test-database.fixtures.js";
 
 /** A function as an earlier migration made it, under another name. */
@@ -20,34 +21,40 @@ function before(file: string, name: string): string {
 
 it("0850 reads a record's numbers as 0123 and 0141 did", async () => {
   const testDb = await freshDatabase();
-  const client = new pg.Client(testDb.url);
+  await migrate({ connectionString: testDb.url });
+  const db = openDatabase(testDb.url, { max: 1 });
   try {
-    await migrate({ connectionString: testDb.url });
-    await client.connect();
-    await client.query(before("0123_identifier_versions.sql", "record_identifier_snapshot"));
-    await client.query(
+    for (const text of [
+      before("0123_identifier_versions.sql", "record_identifier_snapshot"),
       before("0141_identifier_changes_need_version.sql", "record_identifier_type_snapshot"),
-    );
-    // Rows alone, without the records they would belong to.
-    for (const table of ["record_identifiers", "former_identifiers"]) {
-      await client.query(`ALTER TABLE public.${table} DISABLE TRIGGER ALL`);
+    ]) {
+      await db.transaction(async (tx) => {
+        await tx.rows(sql`SELECT set_config('oculus_test.statement', ${text}, true)`);
+        await tx.execute(sql`DO $do$ BEGIN
+          EXECUTE current_setting('oculus_test.statement');
+        END $do$`);
+      });
     }
-    const org = "('00000000-0000-4000-8000-00000000000' || (n % 3))::uuid";
-    const record = (of: number) =>
-      `('00000000-0000-4000-8000-0000000000' || lpad((n % ${String(of)})::text, 2, '0'))::uuid`;
-    await client.query(`
+    // Rows alone, without the records they would belong to.
+    await db.execute(sql`ALTER TABLE public.record_identifiers DISABLE TRIGGER ALL`);
+    await db.execute(sql`ALTER TABLE public.former_identifiers DISABLE TRIGGER ALL`);
+    await db.execute(sql`
       INSERT INTO public.record_identifiers
         (organization_id, record_id, position, type_key, value, key, is_primary)
-      SELECT ${org}, ${record(40)}, n / 40, 't' || (n * 7 % 5), 'v' || n, 'v' || n, n < 40
+      SELECT ('00000000-0000-4000-8000-00000000000' || (n % 3))::uuid,
+             ('00000000-0000-4000-8000-0000000000' || lpad((n % 40)::text, 2, '0'))::uuid,
+             n / 40, 't' || (n * 7 % 5), 'v' || n, 'v' || n, n < 40
       FROM generate_series(0, 399) AS n`);
-    await client.query(`
+    await db.execute(sql`
       INSERT INTO public.former_identifiers
         (organization_id, record_id, position, type_key, value, key, retired_at, note)
-      SELECT ${org}, ${record(50)}, n / 50, 't' || (n * 3 % 7), 'f' || n, 'f' || n,
+      SELECT ('00000000-0000-4000-8000-00000000000' || (n % 3))::uuid,
+             ('00000000-0000-4000-8000-0000000000' || lpad((n % 50)::text, 2, '0'))::uuid,
+             n / 50, 't' || (n * 3 % 7), 'f' || n, 'f' || n,
              CASE WHEN n % 2 = 0 THEN date_trunc('milliseconds', now()) END,
              CASE WHEN n % 3 = 0 THEN 'A note' END
       FROM generate_series(0, 299) AS n`);
-    const { rows } = await client.query<Record<string, number>>(`
+    const [row] = await db.rows<Record<string, number>>(sql`
       SELECT count(*)::int AS records,
              count(DISTINCT public.record_identifier_snapshot(o, r))::int AS different,
              count(*) FILTER (
@@ -61,10 +68,10 @@ it("0850 reads a record's numbers as 0123 and 0141 did", async () => {
       FROM (SELECT ('00000000-0000-4000-8000-00000000000' || a)::uuid AS o,
                    ('00000000-0000-4000-8000-0000000000' || lpad(b::text, 2, '0'))::uuid AS r
             FROM generate_series(0, 3) AS a, generate_series(0, 59) AS b) AS every_one`);
-    expect(rows[0]).toMatchObject({ records: 240, changed: 0, changed_type: 0 });
-    expect(rows[0]?.different).toBeGreaterThan(50);
+    expect(row).toMatchObject({ records: 240, changed: 0, changed_type: 0 });
+    expect(row?.different).toBeGreaterThan(50);
   } finally {
-    await client.end().catch(() => undefined);
+    await db.close();
     await testDb.drop();
   }
 }, 60_000);
