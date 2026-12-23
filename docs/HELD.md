@@ -45,6 +45,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - T-116 (the rest) · autopilot/T-116-rest · finished and merged to main on 2026-12-22, so T-186 can build now, from main
 - T-172c · autopilot/T-172c · finished and merged to main on 2026-12-22, so T-172e can build now, from main
 - T-200d3 · a record's recordings (captions, transcript) and its files to download, on a site's own page; and a scan's recording plays on its item's page again · autopilot/T-200 · 53c939222 · built on main 430fb2d62 (no migration or decision) · tests passed 5435
+- T-200e · chart, video (YouTube or Vimeo), words on a curve and back to top in the page builder, none with a script; a popup's video may play too · autopilot/T-200 · ccd380eea · built on T-200d3, same branch (no migration or decision) · tests passed 12926 (whole suite)
 
 ## Merged
 

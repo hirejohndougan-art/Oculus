@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 11:00 CT · T-200d3 and T-200e (John's Blueprint chat)
+
+- T-200 is fully built. Held on `autopilot/T-200`: recordings and file downloads; chart, video, text path and back to top. Whole suite 12,926 pass; types, lint of what changed, build and budgets pass; looked at in Chromium at desktop and phone size. Browser (e2e) tests, audit and licenses not run again.
+
 ## 2026-12-23 11:00 CT · Check run 2026-12-23 9 CT (end note)
 
 - Tested held lines S-619 to T-127 together (full suite 12,643 passed; lint, types, build, budgets passed; two failures). Meanwhile John's chat merged or took up all of them, so no batch was reported; the two gaps left (S-495's reserved route name, S-525's upload without S-602's hold) are noted in HELD.md for that merge. No chat stopped; L10 and L11 building, L12 and L13 not yet started.
