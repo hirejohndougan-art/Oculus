@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-22 18:27 CT · S-475 chat (one task, merge held)
+
+- Held, not merged: S-475, the wizard leftovers (autopilot/S-475, from main): the guided move and guided deaccession wizards, condition checks on object entry and exit, photos, the receipt and the deed hand-off in Log a donation, and the copyright question and phone and paper preview in the deed form wizard (new route GET /api/deed-templates/starters/:key; no decision, no migration). Typecheck, lint, Prettier, i18n, build, budgets and 1,529 touched tests pass; the full gate is the check run's.
+
 ## 2026-12-22 17:55 CT · S-489 chat (one task, merge held)
 
 - Held, not merged: S-489, reports that belong to the whole organization and 13 ready-made ones that come with the six collection profiles (D-643, migration 0635; autopilot/S-489, from main). Also fixed there: reports on record types with a hyphen in their key were refused. Typecheck, lint, Prettier, build, budgets and 229 touched tests pass; the full gate is the check run's.
