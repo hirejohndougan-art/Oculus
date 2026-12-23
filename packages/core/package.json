@@ -168,6 +168,14 @@
       "types": "./dist/starter-site.d.ts",
       "import": "./dist/starter-site.js"
     },
+    "./reading-page": {
+      "types": "./dist/reading-page.d.ts",
+      "import": "./dist/reading-page.js"
+    },
+    "./reading-words": {
+      "types": "./dist/catalogs/en-reading.d.ts",
+      "import": "./dist/catalogs/en-reading.js"
+    },
     "./builder-words": {
       "types": "./dist/catalogs/en-builder.d.ts",
       "import": "./dist/catalogs/en-builder.js"

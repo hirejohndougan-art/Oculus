@@ -6,8 +6,9 @@
  * site's design drafts (D-149), so nothing reaches the public site until a
  * manager has filled in the placeholders and published.
  *
- * Eight pages (About, Our Collections, Research, Timeline, Archivists,
- * Resources, Donate Materials, Contact), the main and footer menus and a
+ * Nine pages (About, Our Collections, Research, Timeline, Archivists,
+ * Resources, Donate Materials, Contact, and "How to read our records", S-426,
+ * which the footer links to by itself), the main and footer menus and a
  * footer. No page at `/`: the built-in home page (search, picture cards,
  * "From the collection", decades; S-189, S-193, T-113) stays the home page
  * until the site adds one of its own. No names, places, images or records:
@@ -19,6 +20,7 @@
  * (`validateSitePages`, `validateSiteMenus`, `validateSiteHeaderFooter`);
  * `starter-site.test.ts` holds it to them.
  */
+import { readingPage } from "./reading-page.js";
 import type { SiteHeaderFooter } from "./site-header-footer.js";
 import type { MenuItem, SiteMenus } from "./site-menus.js";
 import type { SitePage, SitePages } from "./site-pages.js";
@@ -33,6 +35,7 @@ export const STARTER_PAGE_KEYS = Object.freeze([
   "resources",
   "donate",
   "contact",
+  "reading",
 ] as const);
 export type StarterPageKey = (typeof STARTER_PAGE_KEYS)[number];
 
@@ -215,6 +218,7 @@ export function starterSite(newId: () => string): StarterSite {
         { type: "form", kind: "contact" },
       ],
     },
+    { id: ids.reading, ...readingPage() },
   ];
 
   const menus: SiteMenus = {

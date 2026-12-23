@@ -1764,6 +1764,13 @@ export const LEGAL_PAGES = Object.freeze([
   Object.freeze({ kind: "accessibility", address: "/accessibility", label: "Accessibility" }),
 ] as const);
 
+/**
+ * Where "How to read our records" is (S-426): the footer and the item pages
+ * link to it while a live page is there. reading-page.ts, which the admin
+ * loads without this file, has the same address (its test holds them equal).
+ */
+export const READING_PAGE_ADDRESS = "/how-to-read-our-records";
+
 export type LegalPage = (typeof LEGAL_PAGES)[number];
 export type LegalPageKind = LegalPage["kind"];
 
