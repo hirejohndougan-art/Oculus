@@ -42,6 +42,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-501 (the oai_datestamps one) · each shown record's kind stored, for faster people and places pages · autopilot/S-501-kind · 00324822a · built on main 7d618639e (migration 0732, no decision) · tests passed 263
 - T-201 · archivists, volunteers, staff and board on the public site, each detail shown only when turned on · autopilot/T-201 · 6e0fa8ad7 · built on main 4237682f8 (migration 0740, D-730; run npm run db:fingerprints after merging) · tests passed 2228
 - T-076b2b · an item's next move from the loan's page, "kept by accession", and renewing a loan in · autopilot/T-076b2b · 5753ee649 · built on main 45a04577b (no migration or decision) · tests passed 691
+- S-519 · removing an installed pack, pages keeping what they copied from it · autopilot/S-519 · d95a139e7 · built on main deedbb80c (migration 0741, no decision; run npm run db:fingerprints after merging) · tests passed 332
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
