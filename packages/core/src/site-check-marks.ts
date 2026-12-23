@@ -18,7 +18,8 @@ export type SitePartKind = "page" | "global" | "exhibit" | "header_footer";
 /**
  * A value as JSON with every object's keys in order, so the same contents
  * always give the same text however they were stored. A key set to
- * undefined counts as left out, as JSON does.
+ * undefined counts as left out, as JSON does. For plain data only (what JSON
+ * gives, or a check accepted).
  */
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -30,8 +31,7 @@ export function canonicalJson(value: unknown): string {
       .map((key) => `${JSON.stringify(key)}:${canonicalJson(object[key])}`)
       .join(",")}}`;
   }
-  // JSON.stringify answers undefined for what JSON can't hold (a function).
-  return (JSON.stringify(value) as string | undefined) ?? "null";
+  return JSON.stringify(value);
 }
 
 /** The text a part's mark is the hash of. */
