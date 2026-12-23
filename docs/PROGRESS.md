@@ -4,6 +4,16 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 5 PM CT · Chat L20 (follow-ups): four tasks held
+
+- Held, not merged: S-667 (shared report PDFs copy a picture's bytes; the fix was there, now tested), S-717 (delete a record with its ID numbers once confirmed, and restore it with them), S-727 (a pack's questions, tabs, galleries, icon lists and banners as the builder's own widgets; T-200 and S-520 were on main by then), S-757 (the one-file server without spacing: 17.3 to 13.4 MB, load about a tenth faster, measured on a 2-processor cloud container as a stand-in for the shared host; no budget changed). No migrations, decisions or follow-ups used.
+- Gate on the four combined from main bf2d902c5 (local, not pushed): prettier, ESLint (one package at a time, for memory), types, build, budgets, 22 browser tests, audit and licenses passed. The suite: 13,206 passed, 7 failed; 6 pass on a server set up as the gate's (prepared transactions on, a postgresql:// address), and 1 (guide-paths: the hosting guide named a built file the clean tree lacks) was main's own, mended on autopilot/S-757.
+
+## 2026-12-23 4:45 PM CT · Chat L19 (follow-ups): four tasks held, one already done
+
+- Held: S-677 (public forms posted by a real browser), S-747 (the reading room forgets old names as the writer), S-817 (five more kinds in the bell), S-837 (bold CJK fonts on printed forms). S-797 was already on main (S-445). Follow-ups S-847 (storage alerts in the bell) and S-848 (below). No migrations or decisions taken.
+- The four branches gated together on a local throwaway branch from main 4e8c614a2: ESLint one package at a time (the whole tree ran out of memory), types, 13,221 tests passed and 1 failed, build, budgets (start-up 332 of 332, admin first load 265 KB), 22 browser tests, audit and licenses passed. The one failure, scripts/guide-paths.test.mjs, is main's since S-550: it fails whenever nothing is built and passes after a build (S-848).
+
 ## 2026-12-23 4:25 PM CT · Chat L13 (languages): five tasks held
 
 - S-465, S-466, S-467, S-468 and S-469, stacked: `autopilot/S-469` at be1e6bd14 holds all five. Types, lint, formatting, i18n, build and budgets passed; the admin's 1,791 tests, the server's, core's and database's (10,584) and all 23 browser tests too. The full gate wasn't run (left to the check run), nor the branches with today's main: a trial merge conflicts in seven files, mostly words moved to the catalog.
