@@ -611,9 +611,10 @@ export interface DeleteOptions {
   readonly reason?: string;
   /**
    * `true` takes the record's ID numbers away with it, in the same
-   * transaction (S-554: an import's undo); left out, a record that holds one
-   * isn't deleted. A record whose template asks for its number then can't
-   * be put back from the Deleted list (S-717).
+   * transaction (S-554: an import's undo; S-717: a person who confirmed it);
+   * left out, a record that holds one isn't deleted (`holds_identifiers`).
+   * Putting it back from the Deleted list gives the numbers back, if no
+   * other record has taken one since (S-717).
    */
   readonly dropNumbers?: true;
 }

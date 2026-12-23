@@ -815,6 +815,14 @@ export function issuesByTarget(
 }
 
 /** Reads `issues` from an API reply body, keeping only well-formed ones. */
+/**
+ * A deletion refused only because the record holds ID numbers (S-717): the
+ * editor then asks whether to delete it with them.
+ */
+export function onlyHoldsNumbers(issues: readonly Issue[]): boolean {
+  return issues.length > 0 && issues.every((i) => i.code === "holds_identifiers");
+}
+
 export function issuesIn(body: unknown): readonly Issue[] {
   if (typeof body !== "object" || body === null) return [];
   const list = (body as { issues?: unknown }).issues;

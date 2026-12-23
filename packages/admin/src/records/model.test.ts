@@ -11,6 +11,7 @@ import {
   issuesByTarget,
   issuesIn,
   newDraft,
+  onlyHoldsNumbers,
   offeredMoves,
   recordDraft,
   recordPath,
@@ -129,6 +130,14 @@ describe("form values", () => {
 });
 
 describe("issues", () => {
+  it("asks to delete with the numbers only when they are the one reason (S-717)", () => {
+    const numbers = { path: ["recordId"], code: "holds_identifiers", message: "m" };
+    const child = { path: ["recordId"], code: "has_children", message: "m" };
+    expect(onlyHoldsNumbers([numbers])).toBe(true);
+    expect(onlyHoldsNumbers([numbers, child])).toBe(false);
+    expect(onlyHoldsNumbers([child])).toBe(false);
+    expect(onlyHoldsNumbers([])).toBe(false);
+  });
   const keys = new Set(["note", "subjects"]);
   it("puts each issue beside its field, or on the form", () => {
     expect(issueTarget({ path: ["fields", "note"], code: "x", message: "m" }, keys)).toBe(

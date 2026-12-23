@@ -5,6 +5,7 @@
 // are given to the service. Every record here is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
+import { sql } from "@oculus/db";
 import type { RecordService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { ASSISTANT_TOOLS } from "./assistant-tools.js";
@@ -13,6 +14,7 @@ import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import {
   actorOf,
+  objectDraft,
   fullSession,
   makeObject,
   makeWorld,
@@ -65,11 +67,11 @@ interface Reply {
 }
 
 async function call(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   url: string,
   as: string,
   body?: unknown,
-  { csrf = true }: { csrf?: boolean } = {},
+  { csrf = true, ifMatch }: { csrf?: boolean; ifMatch?: number } = {},
 ) {
   const token = tokens[as] ?? "";
   const res = await app.inject({
@@ -79,6 +81,7 @@ async function call(
       origin: SAME_ORIGIN.origin,
       cookie: `${OCULUS_COOKIES.session}=${token}`,
       [SITE_HEADER]: w.a1,
+      ...(ifMatch === undefined ? {} : { "if-match": `"v${String(ifMatch)}"` }),
       ...(csrf && method !== "GET" ? { [CSRF_HEADER]: csrfTokenFor(token) ?? "" } : {}),
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
@@ -165,5 +168,33 @@ describe("the connector's Deleted list tools (S-556b)", () => {
       ["list", { limit: 5 }],
       ["restore", deleted, { reason: "Why not", check: true }],
     ]);
+  });
+});
+
+describe("deleting a record with its numbers over HTTP (S-717)", () => {
+  it("asks for dropNumbers, then deletes it with them; the restore gives them back", async () => {
+    const at = { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 };
+    const made = ok(
+      await w.service.createRecord(at, objectDraft("An invented pewter jug"), {
+        identifiers: {
+          current: [{ type: "object_number", value: "S717-1", primary: true }],
+          former: [],
+        },
+      }),
+    );
+    const id = made.record.id;
+    const url = `/api/records/${id}`;
+    const plain = await call("DELETE", url, "manager", undefined, { ifMatch: made.version });
+    expect(plain.body.issues?.map((i) => i.code)).toEqual(["holds_identifiers"]);
+    const bad = await call("DELETE", url, "manager", { dropNumbers: 1 }, { ifMatch: 1 });
+    expect(bad.body.issues?.map((i) => i.code)).toEqual(["invalid_option"]);
+    const done = await call("DELETE", url, "manager", { dropNumbers: true }, { ifMatch: 1 });
+    expect(done.status).toBe(200);
+    const restored = await call("POST", `/api/deleted-records/${id}/restore`, "manager", {});
+    expect(restored.status).toBe(200);
+    const held = await w.db.rows<{ value: string }>(
+      sql`SELECT value FROM public.record_identifiers WHERE record_id = ${id}::uuid`,
+    );
+    expect(held.map((r) => r.value)).toEqual(["S717-1"]);
   });
 });

@@ -20,6 +20,7 @@ import {
 } from "@oculus/core";
 import {
   grantWriterRole,
+  insertIdentifierType,
   insertOrganization,
   runCleanup,
   insertTemplateVersion,
@@ -648,5 +649,165 @@ describe("the Deleted list and restoring (S-556a)", () => {
         VALUES (${made.record.id}::uuid, ${w.org}::uuid, ${w.site}::uuid, 'object', 't-object',
                 'Invented glass bead', '{}'::jsonb, date_trunc('milliseconds', now()), date_trunc('milliseconds', now()), ${deleted.version + 1}, 'draft')`),
     ).rejects.toThrow(/without storing its version/);
+  });
+});
+
+describe("a record whose template needs its number (S-717)", () => {
+  const numbered = async (w: World) => {
+    ok(
+      await s.owner.transaction((q) =>
+        insertIdentifierType(q, {
+          organizationId: w.org,
+          key: "object_number",
+          label: "Object number",
+          uniqueness: "current",
+        }),
+      ),
+    );
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-numbered",
+        organizationId: w.org,
+        label: "t-numbered",
+        appliesTo: ["object"],
+        fields: [field("number", "identifier", { required: true })],
+      }),
+    );
+  };
+  const withNumber = async (w: World, title: string, value: string) =>
+    ok(
+      await service.createRecord(
+        at(w, w.root),
+        {
+          kind: "object",
+          title,
+          templateKey: "t-numbered",
+          fields: { number: { type: "object_number", value } },
+        },
+        {
+          identifiers: {
+            current: [{ type: "object_number", value, primary: true }],
+            former: [{ type: "object_number", value: `OLD-${value}`, note: "Invented." }],
+          },
+        },
+      ),
+    );
+  const held = async (w: World, id: RecordId) =>
+    (
+      await s.owner.rows<{ value: string }>(sql`
+        SELECT value FROM public.record_identifiers
+        WHERE organization_id = ${w.org}::uuid AND record_id = ${id}::uuid ORDER BY value`)
+    ).map((r) => r.value);
+
+  it("is deleted with its numbers once asked, and comes back with them", async () => {
+    await ready();
+    const w = await world();
+    await numbered(w);
+    const made = await withNumber(w, "Invented pewter jug", "INV-1");
+    const id = made.record.id;
+    // Not without saying so: its numbers would go with it.
+    expect(codes(await service.deleteRecord(at(w, w.manager), id, { expectedVersion: 1 }))).toEqual(
+      ["holds_identifiers"],
+    );
+    expect(
+      codes(
+        await service.deleteRecord(at(w, w.manager), id, {
+          expectedVersion: 1,
+          dropNumbers: "yes",
+        } as never),
+      ),
+    ).toEqual(["invalid_option"]);
+    ok(await service.deleteRecord(at(w, w.manager), id, { expectedVersion: 1, dropNumbers: true }));
+    expect(await held(w, id)).toEqual([]);
+
+    // The check says it would come back, and saves nothing.
+    const checked = ok(await service.restoreDeletedRecord(at(w, w.manager), id, { check: true }));
+    expect(checked.version).toBe(3);
+    expect(await held(w, id)).toEqual([]);
+
+    const restored = ok(await service.restoreDeletedRecord(at(w, w.manager), id));
+    expect(restored.version).toBe(3);
+    expect(await held(w, id)).toEqual(["INV-1"]);
+    const read = ok(await service.readRecord(at(w, w.manager), id));
+    expect(read.record.fields).toEqual({ number: { type: "object_number", value: "INV-1" } });
+    // The restore version shows the numbers it holds, the former one too.
+    const [version] = await s.owner.rows<{ identifiers: unknown }>(sql`
+      SELECT identifiers FROM public.record_versions
+      WHERE organization_id = ${w.org}::uuid AND record_id = ${id}::uuid AND version = 3`);
+    expect(version?.identifiers).toEqual({
+      object_number: {
+        current: [{ value: "INV-1", primary: true }],
+        former: [{ value: "OLD-INV-1", note: "Invented." }],
+      },
+    });
+  });
+
+  it("waits while another record holds one of its numbers, never quoting it", async () => {
+    await ready();
+    const w = await world();
+    await numbered(w);
+    const first = await withNumber(w, "Invented copper kettle", "INV-7");
+    const id = first.record.id;
+    ok(await service.deleteRecord(at(w, w.manager), id, { expectedVersion: 1, dropNumbers: true }));
+    // Free meanwhile: another record takes it.
+    const other = await withNumber(w, "Invented iron kettle", "INV-7");
+    const refused = await service.restoreDeletedRecord(at(w, w.manager), id);
+    expect(codes(refused)).toEqual(["number_taken"]);
+    expect(JSON.stringify(refused)).not.toContain("INV-7");
+    expect(
+      codes(await service.restoreDeletedRecord(at(w, w.manager), id, { check: true })),
+    ).toEqual(["number_taken"]);
+    // Still in the list, nothing stored.
+    expect(
+      ok(await service.listDeletedRecords(at(w, w.manager))).records.map((r) => r.recordId),
+    ).toContain(id);
+    // Once the other record gives it up, it comes back.
+    ok(
+      await service.deleteRecord(at(w, w.manager), other.record.id, {
+        expectedVersion: 1,
+        dropNumbers: true,
+      }),
+    );
+    ok(await service.restoreDeletedRecord(at(w, w.manager), id));
+    expect(await held(w, id)).toEqual(["INV-7"]);
+  });
+
+  it("leaves off numbers taken off through an identifier save before the deletion", async () => {
+    await ready();
+    const w = await world();
+    const made = await object(w, "Invented glass float");
+    ok(
+      await s.owner.transaction((q) =>
+        insertIdentifierType(q, {
+          organizationId: w.org,
+          key: "loan_number",
+          label: "Loan number",
+          uniqueness: "current",
+        }),
+      ),
+    );
+    const id = made.record.id;
+    ok(
+      await service.saveIdentifiers(
+        at(w, w.root),
+        id,
+        { current: [{ type: "loan_number", value: "L-1", primary: true }], former: [] },
+        { expectedVersion: 1 },
+      ),
+    );
+    ok(
+      await service.saveIdentifiers(
+        at(w, w.root),
+        id,
+        { current: [], former: [] },
+        {
+          expectedVersion: 2,
+          confirmDropped: [{ type: "loan_number", value: "L-1" }],
+        },
+      ),
+    );
+    await remove(w, id, 3);
+    ok(await service.restoreDeletedRecord(at(w, w.manager), id));
+    expect(await held(w, id)).toEqual([]);
   });
 });

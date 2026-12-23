@@ -90,6 +90,7 @@ import {
   formValueOf,
   issuesByTarget,
   issuesIn,
+  onlyHoldsNumbers,
   newDraft,
   offeredMoves,
   recordDraft,
@@ -633,6 +634,8 @@ function Editor(props: EditorProps) {
   const [moveIssues, setMoveIssues] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
+  // The record holds ID numbers (S-717): asked again, to delete it with them.
+  const [askDeleteNumbers, setAskDeleteNumbers] = useState(false);
   // Publishing an imported staff-only unit asks first (S-096b, D-188).
   const [askStaffOnly, setAskStaffOnly] = useState(false);
   // Publishing with a recording that has no captions asks first (T-141e2):
@@ -991,22 +994,31 @@ function Editor(props: EditorProps) {
     }
   }
 
-  async function remove() {
+  async function remove(dropNumbers = false) {
     if (reply === undefined) return;
     setBusy(true);
     try {
-      await api(base, { method: "DELETE", ifMatch: reply.version, site: siteId });
+      await api(base, {
+        method: "DELETE",
+        ifMatch: reply.version,
+        site: siteId,
+        ...(dropNumbers ? { body: { dropNumbers: true } } : {}),
+      });
       leaving.current = true;
       setAskDelete(false);
+      setAskDeleteNumbers(false);
       queries.removeQueries({ queryKey: recordKey(reply.record.id) });
       await queries.invalidateQueries({ queryKey: ["items", siteId] });
       await navigate(`/sites/${siteId}`, { state: { notice: "The record was deleted." } });
     } catch (error) {
       setAskDelete(false);
+      setAskDeleteNumbers(false);
+      const found = error instanceof ApiError ? issuesIn(error.body) : [];
       if (error instanceof ApiError && error.status === 412) {
         setConflict({ changed: [] });
+      } else if (!dropNumbers && onlyHoldsNumbers(found)) {
+        setAskDeleteNumbers(true);
       } else {
-        const found = error instanceof ApiError ? issuesIn(error.body) : [];
         setStatus({
           tone: "amber",
           text:
@@ -1734,6 +1746,19 @@ function Editor(props: EditorProps) {
               onConfirm={() => void remove()}
             >
               <p>{t("admin.records.record_editor.it_disappears_from_the_catalog")}</p>
+            </ConfirmPanel>
+            <ConfirmPanel
+              isOpen={askDeleteNumbers}
+              title={t("admin.records.record_editor.delete_with_numbers_title")}
+              confirmLabel={t("admin.records.record_editor.delete_with_numbers_confirm")}
+              danger
+              busy={busy}
+              onCancel={() => {
+                setAskDeleteNumbers(false);
+              }}
+              onConfirm={() => void remove(true)}
+            >
+              <p>{t("admin.records.record_editor.delete_with_numbers_lead")}</p>
             </ConfirmPanel>
           </form>
 
