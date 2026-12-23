@@ -38,7 +38,8 @@ export const SEARCH_SCRIPT = `"use strict";
       var key = facet + "\\n" + typed;
       if (cache[key]) { done(cache[key]); return; }
       var x = new XMLHttpRequest();
-      x.open("GET", base + "?facet=" + encodeURIComponent(facet) + "&q=" + encodeURIComponent(typed));
+      x.open("GET", base + "?facet=" + encodeURIComponent(facet) + "&q=" + encodeURIComponent(typed) +
+        "&lang=" + encodeURIComponent(document.documentElement.lang || "en"));
       x.setRequestHeader("Accept", "application/json");
       x.onload = function () {
         if (x.status !== 200) return;

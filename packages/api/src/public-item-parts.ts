@@ -71,18 +71,22 @@ const TYPE_NOUNS: ReadonlyMap<string, string> = new Map([
  * (a still image is a photograph), or a short type the site wrote in
  * words ("letter", "map"), else "item".
  */
-export function itemNoun(dc: Values): string {
+export function itemNoun(dc: Values, language?: string): string {
+  const known = (noun: string) => pt(language, `public.noun.${noun}`);
   const type = valuesOf(dc, "type")[0];
-  if (type === undefined) return "item";
-  if (type.startsWith(DCMI_TYPE)) return TYPE_NOUNS.get(type.slice(DCMI_TYPE.length)) ?? "item";
+  if (type === undefined) return known("item");
+  if (type.startsWith(DCMI_TYPE))
+    return known(TYPE_NOUNS.get(type.slice(DCMI_TYPE.length)) ?? "item");
   const words = type.trim().toLowerCase();
-  return /^[\p{L}][\p{L} -]{0,29}$/u.test(words) && words.split(" ").length <= 3 ? words : "item";
+  return /^[\p{L}][\p{L} -]{0,29}$/u.test(words) && words.split(" ").length <= 3
+    ? words
+    : known("item");
 }
 
 /** The small label above the title: the item's type in words. */
-export function itemKind(dc: Values): string | undefined {
+export function itemKind(dc: Values, language?: string): string | undefined {
   const type = valuesOf(dc, "type")[0];
-  return type === undefined ? undefined : typeWords(type);
+  return type === undefined ? undefined : typeWords(type, language);
 }
 
 const GIVEN = /^(?:gift of|given by|donated by|donor:)\s+/i;
@@ -100,8 +104,8 @@ function searchLink(value: string, href: string): SafeHtml {
     : html`${value}`;
 }
 
-function dateHtml(value: string): SafeHtml {
-  const words = dateWords(value);
+function dateHtml(value: string, language?: string): SafeHtml {
+  const words = dateWords(value, language);
   return /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value)
     ? html`<time datetime="${value}">${words}</time>`
     : html`${words}`;
@@ -145,7 +149,7 @@ export function itemFacts(dc: Values, language?: string): SafeHtml | "" {
     facts.push(
       html`<div>
         <dt>${pt(language, "public.item.date")}</dt>
-        <dd>${dateHtml(date)}</dd>
+        <dd>${dateHtml(date, language)}</dd>
       </div>`,
     );
   }
@@ -258,11 +262,14 @@ export function itemTabLabels(
   language?: string,
 ): Readonly<Record<ItemTab, string>> {
   return {
-    about: (labels.about ?? "About this {type}").replaceAll("{type}", noun),
+    about: (labels.about ?? pt(language, "public.item.tab_about", { type: "{type}" })).replaceAll(
+      "{type}",
+      noun,
+    ),
     subjects: pt(language, "public.item.tab_subjects"),
     rights: pt(language, "public.item.tab_rights"),
     citations: pt(language, "public.item.tab_citations"),
-    details: labels.details ?? "Technical details",
+    details: labels.details ?? pt(language, "public.item.tab_details"),
   };
 }
 
@@ -281,10 +288,11 @@ export function itemTabbed(
   asked: ItemTab,
   panels: readonly ItemPanel[],
   labels: Readonly<Record<ItemTab, string>>,
+  language?: string,
 ): SafeHtml {
   const open = panels.some((p) => p.tab === asked) ? asked : "about";
   return html`<div class="item-tabbed" id="item-tab">
-    <nav class="item-tabs" aria-label="About this item">
+    <nav class="item-tabs" aria-label="${pt(language, "public.item.tabs")}">
       <ul class="tabs">
         ${panels.map(({ tab }) => {
           const href = `/records/${recordId}${tab === "about" ? "" : `?tab=${tab}`}#item-tab`;
@@ -358,38 +366,46 @@ const DETAIL_TERMS = [
 /** Terms the Rights tab lists, in order (S-625). */
 const RIGHTS_TERMS = ["rights", "license", "accessRights", "rightsHolder", "provenance"] as const;
 
-const DETAIL_LABELS: Readonly<Record<string, string>> = Object.freeze({
-  alternative: "Other titles",
-  contributor: "Contributors",
-  publisher: "Publisher",
-  temporal: "Time period",
-  language: "Language",
-  relation: "Related",
-  source: "Source",
-  hasPart: "Has part",
-  isFormatOf: "Format of",
-  hasFormat: "Has format",
-  replaces: "Replaces",
-  isReplacedBy: "Replaced by",
-  bibliographicCitation: "Published in",
-  type: "Type",
-  creator: "Creators",
-  date: "Dates",
-  created: "Date created",
-  spatial: "Places",
-  coverage: "Coverage",
-  format: "Format",
-  extent: "Extent",
-  medium: "Medium",
-  subject: "Subjects",
-  identifier: "Identifier",
-  isPartOf: "Collection",
-  rights: "Rights",
-  accessRights: "Access",
-  license: "License",
-  rightsHolder: "Rights holder",
-  provenance: "Credit line",
-});
+/** The terms there are words for (`public.field.*`). */
+const LABELLED: ReadonlySet<string> = new Set([
+  "alternative",
+  "contributor",
+  "publisher",
+  "temporal",
+  "language",
+  "relation",
+  "source",
+  "hasPart",
+  "isFormatOf",
+  "hasFormat",
+  "replaces",
+  "isReplacedBy",
+  "bibliographicCitation",
+  "type",
+  "creator",
+  "date",
+  "created",
+  "spatial",
+  "coverage",
+  "format",
+  "extent",
+  "medium",
+  "subject",
+  "identifier",
+  "isPartOf",
+  "rights",
+  "accessRights",
+  "license",
+  "rightsHolder",
+  "provenance",
+]);
+
+/** A Dublin Core term as a visitor reads it, or the term itself. */
+function termLabel(term: string, language?: string): string {
+  return LABELLED.has(term)
+    ? pt(language, `public.field.${term.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()}`)
+    : term;
+}
 
 function valueHtml(value: string): SafeHtml {
   return /^https?:\/\/[^\s"<>]+$/i.test(value)
@@ -398,9 +414,11 @@ function valueHtml(value: string): SafeHtml {
 }
 
 /** One value in a tab: dates and DCMI types in words (S-187), links as links. */
-function termHtml(term: string, value: string): SafeHtml {
-  if (term === "date" || term === "created" || term === "temporal") return dateHtml(value);
-  if (term === "type") return html`${typeWords(value)}`;
+function termHtml(term: string, value: string, language?: string): SafeHtml {
+  if (term === "date" || term === "created" || term === "temporal") {
+    return dateHtml(value, language);
+  }
+  if (term === "type") return html`${typeWords(value, language)}`;
   // A standard statement or license by its name, linked to its own page.
   const known = term === "rights" || term === "license" ? rightsTerm(value) : undefined;
   if (known !== undefined) return html`<a href="${known.uri}">${known.label}</a>`;
@@ -433,18 +451,21 @@ function fieldList(
   terms: readonly string[],
   extra: SafeHtml[] = [],
   relations?: ItemRelations,
+  language?: string,
 ): SafeHtml | "" {
   const rows = terms.flatMap((term) => {
     const values = indexedValuesOf(dc, term);
     return values.length === 0
       ? []
       : [
-          html`<dt>${DETAIL_LABELS[term] ?? term}</dt>
+          html`<dt>${termLabel(term, language)}</dt>
             ${values.map(({ value, index }) => {
               const label = relations?.get(relationKey(term, index));
               return label === undefined
-                ? html`<dd>${termHtml(term, value)}</dd>`
-                : html`<dd><span class="relation">${label}:</span> ${termHtml(term, value)}</dd>`;
+                ? html`<dd>${termHtml(term, value, language)}</dd>`
+                : html`<dd>
+                    <span class="relation">${label}:</span> ${termHtml(term, value, language)}
+                  </dd>`;
             })}`,
         ];
   });
@@ -511,8 +532,12 @@ export function subjectsPanel(dc: Values, relations?: ItemRelations): SafeHtml |
  * credit line, as published; nothing when there are none. The statement
  * itself can't be hidden by a site (D-164), so an item that has one has this tab.
  */
-export function rightsPanel(dc: Values, relations?: ItemRelations): SafeHtml | "" {
-  return fieldList(dc, RIGHTS_TERMS, [], relations);
+export function rightsPanel(
+  dc: Values,
+  relations?: ItemRelations,
+  language?: string,
+): SafeHtml | "" {
+  return fieldList(dc, RIGHTS_TERMS, [], relations, language);
 }
 
 /**
@@ -527,7 +552,7 @@ export function aboutPanel(
   relations?: ItemRelations,
 ): SafeHtml {
   const described = valuesOf(dc, "description", "abstract").length > 0;
-  const fields = fieldList(dc, ABOUT_TERMS, [], relations);
+  const fields = fieldList(dc, ABOUT_TERMS, [], relations, language);
   const places = wherePlaces(dc, language);
   return html`${described ? html`<div class="item-story">${itemStory(dc)}</div>` : ""} ${fields}
   ${places}
@@ -878,7 +903,7 @@ export function detailsPanel(input: {
         <dd><a href="${input.partOf.url}">${input.partOf.title}</a></dd>`,
     );
   }
-  const fields = fieldList(dc, DETAIL_TERMS, extra, input.relations);
+  const fields = fieldList(dc, DETAIL_TERMS, extra, input.relations, language);
   const files =
     input.files.length === 0
       ? ""
@@ -940,7 +965,6 @@ function otherSystems(input: Parameters<typeof detailsPanel>[0]): SafeHtml {
  * from its ID, so a page looks the same on every visit. No other words,
  * reason or organization's name (John: "leave it at that").
  */
-export const IN_PERSON_WORDS = "Available to view in person";
 
 /**
  * The drawings the scatter takes from: archive things, never the padlock
@@ -999,7 +1023,12 @@ function seedOf(id: string): number {
  * `thumb` in the search results' small table cell (the padlock only, the
  * words for screen readers: they don't fit 64 × 48 pixels).
  */
-export function inPersonHtml(recordId: string, size: "page" | "card" | "thumb"): SafeHtml {
+export function inPersonHtml(
+  recordId: string,
+  size: "page" | "card" | "thumb",
+  language?: string,
+): SafeHtml {
+  const said = pt(language, "public.in_person");
   const lock = html`<img
     class="in-person-lock"
     src="/site/artifact-icons/padlock.svg"
@@ -1012,7 +1041,7 @@ export function inPersonHtml(recordId: string, size: "page" | "card" | "thumb"):
   const look = html`<link rel="stylesheet" href="${IN_PERSON_HREF}" />`;
   if (size === "thumb") {
     return html`<span class="in-person in-person-thumb"
-      >${look}${lock}<span class="visually-hidden">${IN_PERSON_WORDS}</span></span
+      >${look}${lock}<span class="visually-hidden">${said}</span></span
     >`;
   }
   const seed = seedOf(recordId);
@@ -1029,7 +1058,7 @@ export function inPersonHtml(recordId: string, size: "page" | "card" | "thumb"):
     ><span class="in-person-icons" aria-hidden="true"
       >${sources.map((src) => html`<img alt="" width="64" height="64" src="${src}" />`)}</span
     >${look}<span class="in-person-card"
-      >${lock}<span class="in-person-words">${IN_PERSON_WORDS}</span></span
+      >${lock}<span class="in-person-words">${said}</span></span
     ></span
   >`;
 }

@@ -377,7 +377,7 @@ describe("the no-results page (S-203)", () => {
     const r = await get("/search?q=depto");
     expect(r.statusCode).toBe(200);
     expect(r.body).toContain("Nothing matches “depto”");
-    expect(r.body).toContain("Did you mean\n");
+    expect(r.body).toContain("Did you mean ");
     expect(r.body).toMatch(/href="\/search\?q=depot"\s*>depot<\/a/);
     expect(r.body).not.toContain(">0 results<");
     const staff = await get("/search?q=zebravaul");

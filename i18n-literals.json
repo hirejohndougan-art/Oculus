@@ -1,9 +1,3 @@
 {
-  "packages/api/src/deed-form-page.ts": 9,
-  "packages/api/src/editor-bar.ts": 5,
-  "packages/api/src/pages.ts": 2,
-  "packages/api/src/public-item-parts.ts": 3,
-  "packages/api/src/public-pages.ts": 33,
-  "packages/api/src/public-search-page.ts": 99,
-  "packages/api/src/site-form-page.ts": 10
+  "packages/api/src/pages.ts": 2
 }

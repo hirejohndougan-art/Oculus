@@ -77,6 +77,11 @@ describe("untranslated words (T-139a)", () => {
     expect(publicLiterals('const a = { label: pt("k"), x: y ?? "single" };')).toBe(0);
   });
 
+  it("counts no words in a piece of a tag made on its own (S-466)", () => {
+    expect(publicLiterals('const a = on ? html`aria-current="true"` : html` required`;')).toBe(0);
+    expect(publicLiterals("const a = html`open the door`;")).toBe(1);
+  });
+
   it("fails when a count fell without the baseline, and for entries of files that are gone", () => {
     expect(overAllowance({ "a.tsx": 1 }, { "a.tsx": 3 })).toHaveLength(1);
     expect(overAllowance({}, { "gone.tsx": 2 })).toHaveLength(1);

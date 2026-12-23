@@ -326,6 +326,7 @@ import {
 import { MANIFEST_IMAGE_TYPES } from "./iiif.js";
 import {
   dateWords,
+  monthName,
   loadPublicWords,
   pageDirection,
   pt,
@@ -342,6 +343,7 @@ import {
 } from "./public-fonts.js";
 import type { PublicSite } from "./public-sites.js";
 import {
+  fieldProblem,
   FORM_LIMITS,
   FormCounter,
   SubmissionSeal,
@@ -1519,7 +1521,7 @@ export const OCULUS_PROJECT_URL = "https://github.com/hirejohndougan-art/Oculus"
  * image, script or request to GitHub from the visitor's browser, and no
  * tracking. The wording is fixed (on or off, never edited).
  */
-export function poweredByHtml(words = "Powered by Oculus"): SafeHtml {
+export function poweredByHtml(words = pt("en", "public.powered_by")): SafeHtml {
   return html`<p class="powered-by">
     <a href="${OCULUS_PROJECT_URL}" rel="noopener">${words}</a>
   </p>`;
@@ -1642,19 +1644,21 @@ export function layout(
         return [html`<span class="site-brand">${logo}<a href="/">${look.siteName}</a></span>`];
       case "menu": {
         // A menu with no Menu button of its own is always shown, phones included.
-        if (block.menu === "footer") return [shownNav("Footer", look.menus?.footer)];
+        if (block.menu === "footer")
+          return [shownNav(pt(look.language, "public.nav.footer"), look.menus?.footer)];
         const links =
           look.menus === undefined || look.menus.main.length === 0
-            ? DEFAULT_MAIN_MENU
+            ? defaultMainMenu(look.language)
             : look.menus.main;
-        if (mainMenuDrawn || part === "footer") return [shownNav("Main", links)];
+        if (mainMenuDrawn || part === "footer")
+          return [shownNav(pt(look.language, "public.nav.main"), links)];
         mainMenuDrawn = true;
         return [
           html`<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
               for="menu-toggle"
               class="menu-button"
               >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-            >${nav("Main", links)}`,
+            >${nav(pt(look.language, "public.nav.main"), links)}`,
         ];
       }
       case "sitesearch":
@@ -1751,7 +1755,7 @@ export function layout(
         ${
           look.notice === undefined
             ? ""
-            : html`<aside class="site-notice" aria-label="Notice">
+            : html`<aside class="site-notice" aria-label="${pt(look.language, "public.notice")}">
                 <p>${look.notice}</p>
               </aside>`
         }
@@ -1780,7 +1784,7 @@ export function layout(
                       for="menu-toggle"
                       class="menu-button"
                       >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-                    >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
+                    >${nav(pt(look.language, "public.nav.main"), look.menus === undefined || look.menus.main.length === 0 ? defaultMainMenu(look.language) : look.menus.main)}
                     ${blocksHtml(look.headerFooter?.header)}
                   </header>`
                 : html`<header class="site-header site-header-built" role="banner">
@@ -1813,7 +1817,7 @@ export function layout(
             }
             ${languageSwitchHtml(look)}
             <p>${look.siteName}</p>
-            ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy)}
+            ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy ?? pt(look.language, "public.powered_by"))}
           </footer>
         </div>
       </body>
@@ -1982,7 +1986,7 @@ export function collectionCardsHtml(
           html`<li class="collection-card">
             ${
               c.fileId === undefined && c.inPerson === true
-                ? inPersonHtml(c.id, "card")
+                ? inPersonHtml(c.id, "card", language)
                 : c.fileId === undefined
                   ? html`<span
                       class="collection-card-picture collection-card-empty"
@@ -2047,7 +2051,7 @@ function mapBlockHtml(
           map.tiles.maxZoom,
         );
   const tiles = map.tiles;
-  const heading = block.heading ?? "Places on the map";
+  const heading = block.heading ?? pt(language, "public.block.map");
   const id = `page-map-${String(index + 1)}`;
   const picture =
     layout === undefined || tiles === null
@@ -2122,8 +2126,13 @@ const NO_COLLECTIONS: PageCollections = { featured: new Map(), recent: [] };
 export const MAX_PAGE_UNITS = 4;
 
 /** A decade bar (T-086a): each decade the site shows as a link to its search, earliest first. */
-function decadesBlockHtml(heading: string, decades: readonly FacetCount[] | undefined) {
+function decadesBlockHtml(
+  named: string | undefined,
+  decades: readonly FacetCount[] | undefined,
+  language?: string,
+) {
   if (decades === undefined || decades.length === 0) return "";
+  const heading = named ?? pt(language, "public.search.by_decade_long");
   return html`<nav aria-label="${heading}" class="page-decades">
     <h2>${heading}</h2>
     <ol class="decade-bar">
@@ -2131,7 +2140,7 @@ function decadesBlockHtml(heading: string, decades: readonly FacetCount[] | unde
         (d) =>
           html`<li>
             <a href="${searchHref("", { decade: Number(d.value) })}"
-              >${facetLabel("decade", Number(d.value))}</a
+              >${facetLabel("decade", Number(d.value), language)}</a
             >
             <span class="muted">(${d.count})</span>
           </li>`,
@@ -2141,7 +2150,11 @@ function decadesBlockHtml(heading: string, decades: readonly FacetCount[] | unde
 }
 
 /** A page's facets block: each facet's commonest values as links to the site's search. */
-function facetsBlockHtml(heading: string, facets: SearchFacets | undefined): SafeHtml | string {
+function facetsBlockHtml(
+  heading: string,
+  facets: SearchFacets | undefined,
+  language?: string,
+): SafeHtml | string {
   if (facets === undefined) return "";
   const groups: [keyof PublicSearchFilters, readonly FacetCount[]][] = [
     ["type", facets.types],
@@ -2155,12 +2168,13 @@ function facetsBlockHtml(heading: string, facets: SearchFacets | undefined): Saf
     <h2>${heading}</h2>
     ${shown.map(
       ([facet, counts]) =>
-        html`<h3>${FACET_HEADINGS[facet]}</h3>
+        html`<h3>${facetHeading(facet, language)}</h3>
           <ul>
             ${counts.map((c) => {
               const value = facet === "decade" ? Number(c.value) : c.value;
+              const label = facetLabel(facet, value, language);
               return html`<li>
-                <a href="${searchHref("", { [facet]: value })}">${facetLabel(facet, value)}</a>
+                <a href="${searchHref("", { [facet]: value })}">${label}</a>
                 <span class="muted">(${c.count})</span>
               </li>`;
             })}
@@ -2558,8 +2572,8 @@ export function sitePage(
         const entries = collections.recent.slice(0, block.count);
         if (entries.length === 0) return "";
         return html`<section class="page-recent">
-          <h2>${block.heading ?? "Recent additions"}</h2>
-          ${homeCards(entries)}
+          <h2>${block.heading ?? pt(look.language, "public.home.recent")}</h2>
+          ${homeCards(entries, undefined, look.language)}
           <p><a href="/browse">${pt(look.language, "public.block.browse_all")}</a></p>
         </section>`;
       }
@@ -2569,11 +2583,15 @@ export function sitePage(
         if (entries.length === 0) return "";
         return html`<section class="page-random home-section">
           <h2>${block.heading ?? pt(look.language, "public.home.random")}</h2>
-          ${homeCards(entries)}
+          ${homeCards(entries, undefined, look.language)}
         </section>`;
       }
       case "facets":
-        return facetsBlockHtml(block.heading ?? "Browse the collection", collections.facets);
+        return facetsBlockHtml(
+          block.heading ?? pt(look.language, "public.home.browse_collection"),
+          collections.facets,
+          look.language,
+        );
       case "items": {
         // A grid of the unit's public parts; nothing while it isn't public here.
         const unit = records.has(block.recordId) ? collections.units?.get(index) : undefined;
@@ -2590,7 +2608,7 @@ export function sitePage(
         </section>`;
       }
       case "decades":
-        return decadesBlockHtml(block.heading ?? "Browse by decade", collections.decades);
+        return decadesBlockHtml(block.heading, collections.decades, look.language);
       case "collections":
         return collectionCardsHtml(block.heading, collections.collectionCards, look.language);
       case "filmstrip": {
@@ -2621,7 +2639,7 @@ export function sitePage(
         const entries = collections.recent.slice(0, block.count);
         if (entries.length === 0) return "";
         return html`<section class="page-departures">
-          <h2>${block.heading ?? "Latest arrivals"}</h2>
+          <h2>${block.heading ?? pt(look.language, "public.block.arrivals")}</h2>
           <table class="departures">
             <thead>
               <tr>
@@ -2634,9 +2652,11 @@ export function sitePage(
               ${entries.map(
                 (e) =>
                   html`<tr>
-                    <td>${e.date === undefined ? "" : dateWords(e.date)}</td>
+                    <td>${e.date === undefined ? "" : dateWords(e.date, look.language)}</td>
                     <td><a href="/records/${e.id}">${e.title}</a></td>
-                    <td>${e.type === undefined ? "" : facetLabel("type", e.type)}</td>
+                    <td>
+                      ${e.type === undefined ? "" : facetLabel("type", e.type, look.language)}
+                    </td>
                   </tr>`,
               )}
             </tbody>
@@ -2703,7 +2723,7 @@ export function sitePage(
       }
       case "form":
         // Drawn only where forms are taken (T-088h2, D-173), with its seal.
-        return form === undefined ? "" : formHtml(block, page.id, form);
+        return form === undefined ? "" : formHtml(block, page.id, form, look.language);
       case "button":
       case "spacer":
       case "divider":
@@ -2830,25 +2850,14 @@ export function sitePage(
   );
 }
 
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
 /** "1 March 2026" for `2026-03-01`. */
-function dayWords(day: string): string {
-  const [y, m, d] = day.split("-");
-  return `${String(Number(d))} ${MONTHS[Number(m) - 1] ?? ""} ${y ?? ""}`;
+function dayWords(day: string, language?: string): string {
+  const [year = "", m, d] = day.split("-");
+  return pt(language, "public.date.day_first", {
+    day: String(Number(d)),
+    month: monthName(Number(m), language),
+    year,
+  });
 }
 
 /**
@@ -2875,15 +2884,22 @@ function exhibitHtml(
     return part === undefined ? [] : [part];
   });
   if (cover === undefined) return none;
-  const label = `Exhibit: ${exhibit.title}`;
+  const label = pt(language, "public.exhibit.label", { title: exhibit.title });
   if (page.id === exhibit.coverPageId) {
     const days =
       exhibit.opensOn !== undefined && exhibit.closesOn !== undefined
-        ? `On view ${dayWords(exhibit.opensOn)} to ${dayWords(exhibit.closesOn)}`
+        ? pt(language, "public.exhibit.on_view", {
+            from: dayWords(exhibit.opensOn, language),
+            to: dayWords(exhibit.closesOn, language),
+          })
         : exhibit.opensOn !== undefined
-          ? `On view from ${dayWords(exhibit.opensOn)}`
+          ? pt(language, "public.exhibit.on_view_from", {
+              from: dayWords(exhibit.opensOn, language),
+            })
           : exhibit.closesOn !== undefined
-            ? `On view until ${dayWords(exhibit.closesOn)}`
+            ? pt(language, "public.exhibit.on_view_until", {
+                to: dayWords(exhibit.closesOn, language),
+              })
             : undefined;
     return {
       top: html`${exhibit.summary === undefined ? "" : html`<p class="exhibit-summary">${exhibit.summary}</p>`}
@@ -2991,13 +3007,8 @@ export function newsPath(asked: NewsAddress): string {
 }
 
 /** A post's day, written out ("1 December 2026"). */
-export function newsDay(date: string): string {
-  const p = partsOf(new Date(`${date}T00:00:00Z`), "UTC", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-  return `${p.day ?? ""} ${p.month ?? ""} ${p.year ?? ""}`;
+export function newsDay(date: string, language?: string): string {
+  return dayWords(date, language);
 }
 
 /** The parts of `date` in `zone` that `options` asks for, by type. */
@@ -3005,25 +3016,33 @@ function partsOf(
   date: Date,
   zone: string,
   options: Intl.DateTimeFormatOptions,
+  language = "en-GB",
 ): Partial<Record<Intl.DateTimeFormatPartTypes, string>> {
   const out: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
-  for (const part of new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone }).formatToParts(
-    date,
-  )) {
+  for (const part of new Intl.DateTimeFormat(language, {
+    ...options,
+    timeZone: zone,
+  }).formatToParts(date)) {
     out[part.type] = part.value;
   }
   return out;
 }
 
 /** "Thursday 10 December 2026" in `zone`, put together from parts (ICU's punctuation varies). */
-function dayIn(date: Date, zone: string): string {
-  const p = partsOf(date, zone, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
+function dayIn(date: Date, zone: string, language?: string): string {
+  const english = /^en(?:-|$)/i.test(language ?? "en");
+  const p = partsOf(
+    date,
+    zone,
+    { weekday: "long", day: "numeric", month: "long", year: "numeric" },
+    english ? undefined : language,
+  );
+  return pt(language, "public.event.day", {
+    weekday: p.weekday ?? "",
+    day: p.day ?? "",
+    month: p.month ?? "",
+    year: p.year ?? "",
   });
-  return `${p.weekday ?? ""} ${p.day ?? ""} ${p.month ?? ""} ${p.year ?? ""}`;
 }
 
 /** "18:00" in `zone`. */
@@ -3033,7 +3052,7 @@ function timeIn(date: Date, zone: string): string {
 }
 
 /** An event's time in the organization's zone ("Thursday 10 December 2026, 12:00 to 13:30 CST"). */
-export function eventTime(event: SiteEvent, timeZone: string): string {
+export function eventTime(event: SiteEvent, timeZone: string, language?: string): string {
   let zone = timeZone;
   try {
     new Intl.DateTimeFormat("en-GB", { timeZone: zone });
@@ -3047,10 +3066,12 @@ export function eventTime(event: SiteEvent, timeZone: string): string {
     new Intl.DateTimeFormat("en-US", { timeZoneName: "short", timeZone: zone })
       .formatToParts(end)
       .find((p) => p.type === "timeZoneName")?.value ?? zone;
-  const first = `${dayIn(start, zone)}, ${timeIn(start, zone)}`;
-  return dayIn(start, zone) === dayIn(end, zone)
-    ? `${first} to ${timeIn(end, zone)} ${name}`
-    : `${first} to ${dayIn(end, zone)}, ${timeIn(end, zone)} ${name}`;
+  const day = dayIn(start, zone, language);
+  const lastDay = dayIn(end, zone, language);
+  const times = { day, from: timeIn(start, zone), to: timeIn(end, zone), zone: name };
+  return day === lastDay
+    ? pt(language, "public.event.one_day", times)
+    : pt(language, "public.event.days", { ...times, lastDay });
 }
 
 function pager(look: Look, base: string, page: number, more: boolean): SafeHtml | string {
@@ -3076,7 +3097,9 @@ export function newsListPage(
     (post) =>
       html`<li>
         <h2><a href="/news/${post.slug}">${post.title}</a></h2>
-        <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
+        <p class="muted">
+          <time datetime="${post.date}">${newsDay(post.date, look.language)}</time>
+        </p>
         <p>${post.paragraphs[0] ?? ""}</p>
       </li>`,
   );
@@ -3105,7 +3128,9 @@ export function newsPostPage(look: Look, post: NewsPost): PageReply {
       title: post.title,
       main: html`<article>
         <h1>${post.title}</h1>
-        <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
+        <p class="muted">
+          <time datetime="${post.date}">${newsDay(post.date, look.language)}</time>
+        </p>
         ${post.paragraphs.map((p) => html`<p>${p}</p>`)}
         <p><a href="/news">${pt(look.language, "public.news.all")}</a></p>
       </article>`,
@@ -3128,9 +3153,8 @@ export function eventsListPage(
       html`<li>
         <h2><a href="/events/${id}">${event.title}</a></h2>
         <p>
-          <time datetime="${event.startsAt}">${eventTime(event, list.timeZone)}</time>${
-            event.place === undefined ? "" : html`<br />${event.place}`
-          }
+          <time datetime="${event.startsAt}">${eventTime(event, list.timeZone, look.language)}</time
+          >${event.place === undefined ? "" : html`<br />${event.place}`}
         </p>
       </li>`,
   );
@@ -3159,7 +3183,9 @@ export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageR
       title: event.title,
       main: html`<article>
         <h1>${event.title}</h1>
-        <p><time datetime="${event.startsAt}">${eventTime(event, timeZone)}</time></p>
+        <p>
+          <time datetime="${event.startsAt}">${eventTime(event, timeZone, look.language)}</time>
+        </p>
         ${event.place === undefined ? "" : html`<p>${event.place}</p>`}
         ${event.paragraphs.map((p) => html`<p>${p}</p>`)}
         <p><a href="/events">${pt(look.language, "public.events.all")}</a></p>
@@ -3206,11 +3232,13 @@ export const HOME_RANDOM_COUNT = 4;
 export const HOME_RECENT_COUNT = 8;
 
 /** The header's menu when the site has none of its own (T-113). */
-export const DEFAULT_MAIN_MENU: readonly DrawnLink[] = Object.freeze([
-  { label: "Home", href: "/" },
-  { label: "Browse", href: "/browse" },
-  { label: "Search", href: "/search" },
-]);
+export function defaultMainMenu(language?: string): readonly DrawnLink[] {
+  return [
+    { label: pt(language, "public.nav.home"), href: "/" },
+    { label: pt(language, "public.nav.browse"), href: "/browse" },
+    { label: pt(language, "public.search.submit"), href: "/search" },
+  ];
+}
 
 /**
  * The home page of a site with no live page at `/` (D-222), laid out like
@@ -3249,7 +3277,10 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
               <select id="home-type" name="type">
                 <option value="">${pt(look.language, "public.search.all_types")}</option>
                 ${types.map(
-                  (t) => html`<option value="${t.value}">${facetLabel("type", t.value)}</option>`,
+                  (t) =>
+                    html`<option value="${t.value}">
+                      ${facetLabel("type", t.value, look.language)}
+                    </option>`,
                 )}
               </select>
             </div>`
@@ -3263,10 +3294,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
         : html`<p class="home-tries">
             <span>${pt(look.language, "public.home.try")}</span>
             ${tries.map(
-              (t) =>
-                html`<a href="${searchHref("", { subject: t.value })}"
-                  >${facetLabel("subject", t.value)}</a
-                >`,
+              (t) => html`<a href="${searchHref("", { subject: t.value })}">${t.value}</a>`,
             )}
           </p>`
     }
@@ -3290,7 +3318,8 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
                       alt=""
                       width="48"
                       height="48"
-                    /><span class="home-tile-name">${facetLabel("type", t.value)}</span
+                    /><span class="home-tile-name"
+                      >${facetLabel("type", t.value, look.language)}</span
                     ><span class="muted"
                       >${pt(look.language, "public.home.records", { count: t.count })}</span
                     ></a
@@ -3313,7 +3342,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
             <h2 id="home-recent">${pt(look.language, "public.home.recent")}</h2>
             <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
-          ${homeCards(home.recent, look.search)}
+          ${homeCards(home.recent, look.search, look.language)}
         </section>`;
   const random =
     home.random === undefined || home.random.length === 0
@@ -3323,9 +3352,9 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
             <h2 id="home-random">${pt(look.language, "public.home.random")}</h2>
             <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
-          ${homeCards(home.random, look.search)}
+          ${homeCards(home.random, look.search, look.language)}
         </section>`;
-  const decades = decadesBlockHtml("Browse by decade", home.facets?.decades);
+  const decades = decadesBlockHtml(undefined, home.facets?.decades, look.language);
   return pageReply(
     200,
     layout(look, {
@@ -3351,7 +3380,11 @@ function categoryIconFor(
 }
 
 /** The home page's picture cards (T-113, S-189). */
-function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): SafeHtml {
+function homeCards(
+  cards: readonly HomeCard[],
+  search?: SiteSearchSettings,
+  language?: string,
+): SafeHtml {
   return html`<ul class="home-cards">
     ${cards.map(
       (e) =>
@@ -3359,7 +3392,7 @@ function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): Saf
           <a href="${resultHref(e)}">
             ${
               e.fileId === undefined && e.inPerson === true
-                ? inPersonHtml(e.id, "card")
+                ? inPersonHtml(e.id, "card", language)
                 : e.fileId === undefined
                   ? html`<span class="home-card-picture home-card-empty" aria-hidden="true"
                       ><img
@@ -3375,9 +3408,9 @@ function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): Saf
                       loading="lazy"
                     />`
             }
-            ${e.type === undefined ? "" : html`<span class="home-card-type">${facetLabel("type", e.type)}</span>`}
+            ${e.type === undefined ? "" : html`<span class="home-card-type">${facetLabel("type", e.type, language)}</span>`}
             <span class="home-card-title">${e.title}</span>
-            ${e.date === undefined ? "" : html`<span class="muted">${dateWords(e.date)}</span>`}
+            ${e.date === undefined ? "" : html`<span class="muted">${dateWords(e.date, language)}</span>`}
           </a>
         </li>`,
     )}
@@ -3477,8 +3510,8 @@ export const MAX_LOGO_STREAMS = 16;
 export const MAX_SITE_IMAGE_STREAMS = 32;
 
 /** "14 KB", "3.1 MB": a file's size for people. */
-function sizeText(bytes: number): string {
-  if (bytes < 1024) return `${String(bytes)} bytes`;
+function sizeText(bytes: number, language?: string): string {
+  if (bytes < 1024) return pt(language, "public.file.bytes", { count: bytes });
   const units = ["KB", "MB", "GB", "TB"];
   let value = bytes / 1024;
   let unit = 0;
@@ -3490,13 +3523,15 @@ function sizeText(bytes: number): string {
 }
 
 /** What kind of file it is, in words, by its sniffed type. */
-function kindText(mediaType: string): string {
-  if (mediaType.startsWith("image/")) return `${mediaType.slice(6).toUpperCase()} image`;
+function kindText(mediaType: string, language?: string): string {
+  if (mediaType.startsWith("image/")) {
+    return pt(language, "public.file.image", { format: mediaType.slice(6).toUpperCase() });
+  }
   if (mediaType === "application/pdf") return "PDF";
-  if (mediaType.startsWith("audio/")) return "Audio";
-  if (mediaType.startsWith("video/")) return "Video";
-  if (mediaType === "text/plain") return "Text";
-  return "File";
+  if (mediaType.startsWith("audio/")) return pt(language, "public.file.audio");
+  if (mediaType.startsWith("video/")) return pt(language, "public.file.video");
+  if (mediaType === "text/plain") return pt(language, "public.file.text");
+  return pt(language, "public.file.other");
 }
 
 /**
@@ -3543,7 +3578,7 @@ export interface UnitContents {
 function partEntryHtml(look: Look, p: ContentsPart): SafeHtml {
   const known = p.parts === undefined ? 0 : p.parts.length;
   const facts = [
-    p.date === undefined ? undefined : dateWords(p.date),
+    p.date === undefined ? undefined : dateWords(p.date, look.language),
     p.medium,
     p.identifier,
   ].filter((v): v is string => v !== undefined && v !== "");
@@ -3577,17 +3612,19 @@ function partEntryHtml(look: Look, p: ContentsPart): SafeHtml {
 }
 
 /** A part as one compact finding-aid row (S-432): its title, then its date, medium and identifier. */
-function partRowHtml(p: ContentsPart): SafeHtml {
-  const facts = partFacts(p);
+function partRowHtml(p: ContentsPart, language?: string): SafeHtml {
+  const facts = partFacts(p, language);
   return html`<a href="/records/${p.id}">${p.title}</a>${
       facts.length === 0 ? "" : html` <span class="fa-facts muted">${facts.join(" \u00b7 ")}</span>`
     }`;
 }
 
-function partFacts(p: ContentsPart): string[] {
-  return [p.date === undefined ? undefined : dateWords(p.date), p.medium, p.identifier].filter(
-    (v): v is string => v !== undefined && v !== "",
-  );
+function partFacts(p: ContentsPart, language?: string): string[] {
+  return [
+    p.date === undefined ? undefined : dateWords(p.date, language),
+    p.medium,
+    p.identifier,
+  ].filter((v): v is string => v !== undefined && v !== "");
 }
 
 /** A part's parts as compact rows, nested; "See every part" when only some are listed. */
@@ -3600,7 +3637,7 @@ function rowsHtml(look: Look, parent: ContentsPart): SafeHtml {
           ${parts.map(
             (p) =>
               html`<li>
-                ${partRowHtml(p)}${p.parts === undefined && p.more !== true ? "" : rowsHtml(look, p)}
+                ${partRowHtml(p, look.language)}${p.parts === undefined && p.more !== true ? "" : rowsHtml(look, p)}
               </li>`,
           )}
         </ul>`
@@ -3626,8 +3663,8 @@ function treeHtml(look: Look, parts: readonly ContentsPart[]): SafeHtml {
   return html`<ul class="fa-tree">
     ${parts.map((p) => {
       if (p.parts === undefined && p.more !== true)
-        return html`<li class="fa-leaf">${partRowHtml(p)}</li>`;
-      const facts = partFacts(p);
+        return html`<li class="fa-leaf">${partRowHtml(p, look.language)}</li>`;
+      const facts = partFacts(p, look.language);
       return html`<li>
         <details class="fa-series">
           <summary>
@@ -3683,7 +3720,7 @@ function contentsHtml(
           ${contents.parts.length === 0 ? html`<p class="muted">${pt(look.language, "public.part.none_more")}</p>` : ""}
           ${
             contents.previous || contents.next
-              ? html`<nav aria-label="Pages of the contents" class="pager">
+              ? html`<nav aria-label="${pt(look.language, "public.contents.pages")}" class="pager">
                   ${
                     contents.previous
                       ? html`<a href="/records/${recordId}?page=${contents.page - 1}" rel="prev"
@@ -3702,8 +3739,12 @@ function contentsHtml(
                 </nav>`
               : ""
           }`;
+  const heading = pt(
+    look.language,
+    contents.kind === "tree" ? "public.item.finding_aid" : "public.contents.title",
+  );
   return html`<section class="panel" aria-labelledby="item-contents">
-    <h2 id="item-contents">${contents.kind === "tree" ? "Finding aid" : "Contents"}</h2>
+    <h2 id="item-contents">${heading}</h2>
     ${unitSearchHtml(look, collection)} ${body}
   </section>`;
 }
@@ -3744,7 +3785,7 @@ function namingHtml(recordId: string, naming: EntityNaming, language?: string): 
     ${naming.records.length === 0 ? html`<p class="muted">${pt(language, "public.naming.none_more")}</p>` : ""}
     ${
       naming.previous || naming.next
-        ? html`<nav aria-label="Pages of the records" class="pager">
+        ? html`<nav aria-label="${pt(language, "public.naming.pages")}" class="pager">
             ${
               naming.previous
                 ? html`<a href="/records/${recordId}?page=${naming.page - 1}" rel="prev"
@@ -4153,7 +4194,7 @@ export function itemPage(
   now = Date.now(),
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
-  const title = titles[0] ?? "Untitled";
+  const title = titles[0] ?? pt(look.language, "public.embed.untitled");
   // The Identifier is the item's own number, never the page's address (S-183).
   const dc = Object.fromEntries(
     Object.entries(view.dublinCore).map(([term, values]) => [
@@ -4180,7 +4221,9 @@ export function itemPage(
         : picturesOf(look.language, title, view);
   const pictures =
     shownPicture === "" && view.inPerson === true
-      ? html`<section class="item-images">${inPersonHtml(view.recordId, "page")}</section>`
+      ? html`<section class="item-images">
+          ${inPersonHtml(view.recordId, "page", look.language)}
+        </section>`
       : shownPicture;
   const layoutName = look.layouts.item === "stack" ? "stack" : "side";
   // Shared and listed by its own address and description (T-088c2).
@@ -4196,8 +4239,8 @@ export function itemPage(
   };
   const share = Object.keys(shareParts).length === 0 ? undefined : shareParts;
   // S-204 (D-269): who, when, where and what first; technical details in a tab.
-  const noun = itemNoun(dc);
-  const kind = itemKind(dc);
+  const noun = itemNoun(dc, look.language);
+  const kind = itemKind(dc, look.language);
   const tab = view.tab ?? "about";
   const contact = contactOf(look);
   // Its public links' relationship labels (T-155b3b, D-524).
@@ -4225,8 +4268,8 @@ export function itemPage(
     ...(view.partOf === undefined ? {} : { partOf: view.partOf }),
     files: view.files.map((f) => ({
       url: f.url,
-      kind: kindText(f.mediaType),
-      size: sizeText(f.size),
+      kind: kindText(f.mediaType, look.language),
+      size: sizeText(f.size, look.language),
     })),
     manifest: images && view.membersOnly !== true,
     ...(view.membersOnly === true ? { membersOnly: true as const } : {}),
@@ -4242,7 +4285,7 @@ export function itemPage(
   // The day it is read, for the citations; the script sets the visitor's own.
   const today = new Date(now).toISOString().slice(0, 10);
   const subjects = subjectsPanel(dc, relations);
-  const rights = rightsPanel(dc, relations);
+  const rights = rightsPanel(dc, relations, look.language);
   const panels: readonly ItemPanel[] = [
     { tab: "about", body: about },
     // An empty tab is left out, never shown blank (S-625).
@@ -4296,7 +4339,7 @@ export function itemPage(
         ${culturalLabelsHtml(look, view.culturalLabels)}
         ${communityRecordsHtml(look, view.communityRecords)}
         ${recordingsHtml(look, view.recordId, recordings)}
-        ${itemTabbed(view.recordId, tab, panels, itemTabLabels(noun, look.itemTabs, look.language))}
+        ${itemTabbed(view.recordId, tab, panels, itemTabLabels(noun, look.itemTabs, look.language), look.language)}
         ${pageTextsHtml(view, look.language)} ${extras?.newspaper ?? ""}
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
@@ -4748,7 +4791,7 @@ function picturesOf(
     : "";
   return html`<section
     class="item-images"
-    aria-label="Images"
+    aria-label="${pt(language, "public.image.label")}"
     ${wordAttributes}
     ${several ? html`data-gallery` : ""}
   >
@@ -5003,6 +5046,7 @@ export const MAX_BROWSE_PAGE = Math.floor(MAX_SHOWN_OFFSET / BROWSE_PAGE_SIZE) +
 export interface Listing {
   readonly path: "/browse" | "/people" | "/places";
   readonly kinds?: readonly ("agent" | "place")[];
+  /** The page's words, by their keys in the catalog. */
   readonly title: string;
   readonly heading: string;
   readonly lead: string;
@@ -5011,10 +5055,10 @@ export interface Listing {
 
 const BROWSE_LISTING: Listing = {
   path: "/browse",
-  title: "Browse",
-  heading: "Browse the collection",
-  lead: "Recently added and changed records first.",
-  none: "Nothing has been published here yet.",
+  title: "public.listing.browse.title",
+  heading: "public.listing.browse.heading",
+  lead: "public.listing.browse.lead",
+  none: "public.listing.browse.none",
 };
 
 export const LISTINGS: readonly Listing[] = Object.freeze([
@@ -5022,18 +5066,18 @@ export const LISTINGS: readonly Listing[] = Object.freeze([
   {
     path: "/people",
     kinds: ["agent"],
-    title: "People and organizations",
-    heading: "People, families and organizations",
-    lead: "Each with the records that name them. Recently added and changed first.",
-    none: "No people, families or organizations have been published here yet.",
+    title: "public.listing.people.title",
+    heading: "public.listing.people.heading",
+    lead: "public.listing.people.lead",
+    none: "public.listing.people.none",
   },
   {
     path: "/places",
     kinds: ["place"],
-    title: "Places",
-    heading: "Places",
-    lead: "Each with the records that name it. Recently added and changed first.",
-    none: "No places have been published here yet.",
+    title: "public.listing.places.title",
+    heading: "public.listing.places.heading",
+    lead: "public.listing.places.lead",
+    none: "public.listing.places.none",
   },
 ]);
 
@@ -5114,17 +5158,20 @@ export function browsePage(
   pages: number,
   listing: Listing = BROWSE_LISTING,
 ): PageReply {
+  const say = (key: string) => pt(look.language, key);
+  const name = say(listing.title);
   const list =
     cards.length === 0
-      ? html`<p class="muted">${page === 1 ? listing.none : "There are no more records."}</p>`
-      : homeCards(cards, look.search);
+      ? html`<p class="muted">${say(page === 1 ? listing.none : "public.naming.none_more")}</p>`
+      : homeCards(cards, look.search, look.language);
   return pageReply(
     200,
     layout(look, {
-      title: page === 1 ? listing.title : `${listing.title}, page ${String(page)}`,
-      main: html`<h1>${listing.heading}</h1>
-        <p class="muted">${listing.lead}</p>
-        <nav aria-label="Records">${list}</nav>
+      title:
+        page === 1 ? name : `${name}${pt(look.language, "public.search.page_suffix", { page })}`,
+      main: html`<h1>${say(listing.heading)}</h1>
+        <p class="muted">${say(listing.lead)}</p>
+        <nav aria-label="${say("public.listing.records")}">${list}</nav>
         ${pageNumbers(
           page,
           pages,
@@ -5230,25 +5277,37 @@ export function searchHref(query: string, filters: PublicSearchFilters, page = 1
 const DCMI_TYPE = "http://purl.org/dc/dcmitype/";
 
 /** A facet value as a visitor reads it: a DCMI type's name, a decade as "1950s". */
-function facetLabel(facet: keyof PublicSearchFilters, value: string | number): string {
-  if (facet === "decade") return `${String(value)}s`;
+function facetLabel(
+  facet: keyof PublicSearchFilters,
+  value: string | number,
+  language?: string,
+): string {
+  if (facet === "decade") {
+    return pt(language, "public.recordmap.decade_name", { decade: String(value) });
+  }
   const text = String(value);
+  if (facet === "type" && !/^en(?:-|$)/i.test(language ?? "en")) return typeWords(text, language);
   return facet === "type" && text.startsWith(DCMI_TYPE)
     ? text.slice(DCMI_TYPE.length).replace(/([a-z])([A-Z])/g, "$1 $2")
     : text;
 }
 
+/** Each facet's heading, by its key in the catalog. */
 const FACET_HEADINGS: Readonly<Record<keyof PublicSearchFilters, string>> = Object.freeze({
-  type: "Type",
-  subject: "Subject",
-  decade: "Date",
-  place: "Place",
-  collection: "Collection",
-  image: "Picture",
-  from: "From",
-  to: "To",
-  ranges: "Range",
+  type: "public.search.type",
+  subject: "public.search.subject",
+  decade: "public.item.date",
+  place: "public.item.place",
+  collection: "public.search.collection",
+  image: "public.search.picture",
+  from: "public.search.from",
+  to: "public.search.to",
+  ranges: "public.search.range",
 });
+
+function facetHeading(facet: keyof PublicSearchFilters, language?: string): string {
+  return pt(language, FACET_HEADINGS[facet]);
+}
 
 function facetPanel(
   query: string,
@@ -5269,13 +5328,13 @@ function facetPanel(
     <h2>${pt(language, "public.search.narrow")}</h2>
     ${shown.map(
       ([facet, counts]) =>
-        html`<h3>${FACET_HEADINGS[facet]}</h3>
+        html`<h3>${facetHeading(facet, language)}</h3>
           <ul>
             ${counts.map((c) => {
               const value = facet === "decade" ? Number(c.value) : c.value;
               return html`<li>
                 <a href="${searchHref(query, { ...filters, [facet]: value })}"
-                  >${facetLabel(facet, value)}</a
+                  >${facetLabel(facet, value, language)}</a
                 >
                 <span class="muted">(${c.count})</span>
               </li>`;
@@ -5310,7 +5369,7 @@ function chosenFilters(query: string, filters: PublicSearchFilters, language?: s
     ${chosen.map(
       ([facet, value]) =>
         html`<li>
-          ${FACET_HEADINGS[facet]}: ${facetLabel(facet, value)}
+          ${facetHeading(facet, language)}: ${facetLabel(facet, value, language)}
           <a href="${searchHref(query, without(filters, facet))}"
             >${pt(language, "public.search.remove")}</a
           >
@@ -5319,7 +5378,11 @@ function chosenFilters(query: string, filters: PublicSearchFilters, language?: s
   </ul>`;
 }
 
-function entryList(entries: readonly BrowseEntry[], className: string): SafeHtml {
+function entryList(
+  entries: readonly BrowseEntry[],
+  className: string,
+  language?: string,
+): SafeHtml {
   return html`<ul class="${className}">
     ${entries.map(
       (e) =>
@@ -5330,8 +5393,8 @@ function entryList(entries: readonly BrowseEntry[], className: string): SafeHtml
               ? ""
               : html`<span class="muted"
                   >${[
-                    e.type === undefined ? undefined : typeWords(e.type),
-                    e.date === undefined ? undefined : dateWords(e.date),
+                    e.type === undefined ? undefined : typeWords(e.type, language),
+                    e.date === undefined ? undefined : dateWords(e.date, language),
                   ]
                     .filter((x) => x !== undefined)
                     .join(", ")}</span
@@ -5394,9 +5457,11 @@ export function searchPage(
       ${
         entries.length === 0
           ? html`<p class="muted" role="status">
-              ${page === 1 ? "No records match that search." : "There are no more results."}
+              ${pt(look.language, page === 1 ? "public.search.no_match" : "public.portal.no_more")}
             </p>`
-          : html`<nav aria-label="Results">${entryList(entries, "browse")}</nav>`
+          : html`<nav aria-label="${pt(look.language, "public.search.results")}">
+              ${entryList(entries, "browse", look.language)}
+            </nav>`
       }
       ${
         more && page < MAX_SEARCH_PAGE
@@ -5446,10 +5511,10 @@ export interface AdvancedSearch {
 
 /** The advanced search's word boxes, in order. */
 const ADVANCED_FIELDS = [
-  ["all", "All of these words"],
-  ["phrase", "This exact phrase"],
-  ["any", "Any of these words"],
-  ["none", "None of these words"],
+  ["all", "public.search.words_all"],
+  ["phrase", "public.search.words_phrase"],
+  ["any", "public.search.words_any"],
+  ["none", "public.search.words_none"],
 ] as const;
 
 /**
@@ -5560,7 +5625,7 @@ function advancedPanel(
         ${ADVANCED_FIELDS.map(
           ([name, label]) =>
             html`<p class="adv-field">
-              <label for="adv-${name}">${label}</label>
+              <label for="adv-${name}">${pt(language, label)}</label>
               <input
                 id="adv-${name}"
                 name="${name}"
@@ -5570,9 +5635,9 @@ function advancedPanel(
               />
             </p>`,
         )}
-        ${select("type", "types", pt(language, "public.search.type"), facets?.types ?? [], (v) => typeWords(v))}
+        ${select("type", "types", pt(language, "public.search.type"), facets?.types ?? [], (v) => typeWords(v, language))}
         ${subject}
-        ${select("decade", "decades", pt(language, "public.search.decade"), decadeValues, (v) => `${v}s`)}
+        ${select("decade", "decades", pt(language, "public.search.decade"), decadeValues, (v) => facetLabel("decade", v, language))}
         <p class="adv-go"><button type="submit">${pt(language, "public.search.submit")}</button></p>
       </form>
     </details>
@@ -6111,7 +6176,7 @@ function serviceProblem(
     reply,
     FILE_STATUS[code] ?? 422,
     code,
-    fileProblemWords(words, code, first?.message ?? "Not taken."),
+    fileProblemWords(words, code, first?.message ?? words.notSent),
   );
 }
 
@@ -8814,19 +8879,21 @@ export function publicPages(options: PublicPageOptions): {
         site.origin,
       );
     };
+    const say = (key: string, values?: Readonly<Record<string, string>>) =>
+      pt(look.language, key, values);
     // The honeypot: a person never fills it in.
     if ((fields.website ?? "") !== "") {
-      return again({ "": ["This form couldn't be sent. Try again."] });
+      return again({ "": [say("public.form.not_sent")] });
     }
     const token = fields.t;
     const sealed = seal.check(token, site.siteId, page.id, now);
     if (sealed === "spent") return formSentPage(look, page, true);
     if (sealed === "too_soon") {
-      return again({ "": ["Please check what you've written, then send it again."] });
+      return again({ "": [say("public.form.check_first")] });
     }
     if (sealed !== "ok" || token === undefined) {
       return again({
-        "": ["This form was opened too long ago, or on another page. Check it and send it again."],
+        "": [say("public.form.opened_long_ago")],
       });
     }
     const allowed =
@@ -8838,9 +8905,7 @@ export function publicPages(options: PublicPageOptions): {
     if (!allowed) {
       return again(
         {
-          "": [
-            `Too many messages have been sent from here. Please try again later, or contact ${look.siteName} another way.`,
-          ],
+          "": [say("public.form.too_many", { site: look.siteName })],
         },
         429,
       );
@@ -8861,9 +8926,7 @@ export function publicPages(options: PublicPageOptions): {
       if (result.issues.some((i) => i.code === "too_many_submissions")) {
         return again(
           {
-            "": [
-              `${look.siteName} has had as many messages as it can take today. Please try again tomorrow.`,
-            ],
+            "": [say("public.form.site_full", { site: look.siteName })],
           },
           429,
         );
@@ -8872,9 +8935,11 @@ export function publicPages(options: PublicPageOptions): {
       for (const issue of result.issues) {
         // By the field it concerns; anything else (a field the form hasn't) for the form.
         const field = issue.path[0];
-        const key = FORM_FIELDS[block.kind].some((f) => f.key === field) ? String(field) : "";
-        (problems[key] ??= []).push(
-          key === "" ? "This form couldn't be sent. Try again." : issue.message,
+        const about = FORM_FIELDS[block.kind].find((f) => f.key === field);
+        (problems[about?.key ?? ""] ??= []).push(
+          about === undefined
+            ? say("public.form.not_sent")
+            : fieldProblem(about, issue, look.language),
         );
       }
       return again(problems);
@@ -9993,9 +10058,10 @@ export function publicPages(options: PublicPageOptions): {
                 ? "research"
                 : "browse");
           const draw: SearchDrawing = {
+            ...(look.language === undefined ? {} : { language: look.language }),
             layout: (page) => layout(look, page),
-            cards: (cards) => homeCards(cards, look.search),
-            pageNumbers: (page, pages, href) => pageNumbers(page, pages, href),
+            cards: (cards) => homeCards(cards, look.search, look.language),
+            pageNumbers: (page, pages, href) => pageNumbers(page, pages, href, look.language),
             scriptSrc: `/site/search.js?v=${SEARCH_VERSION}`,
           };
           const at = site.siteId;
@@ -10198,7 +10264,7 @@ export function publicPages(options: PublicPageOptions): {
           }
           if (format === "csv") {
             slots.give();
-            const csv = Buffer.from(resultsCsv(site.origin, entries), "utf8");
+            const csv = Buffer.from(resultsCsv(site.origin, entries, look.language), "utf8");
             return fileReply({
               body: csv,
               size: csv.byteLength,
@@ -10773,6 +10839,13 @@ export function publicPages(options: PublicPageOptions): {
           ) {
             throw new Refusal(404, "not_found");
           }
+          // The language of the page the list is on; English for one with no catalog.
+          const asked = request.query.lang;
+          const language =
+            typeof asked === "string" && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(asked)
+              ? asked
+              : undefined;
+          await loadPublicWords(language);
           if (!slots.take()) throw new Refusal(503, "busy");
           try {
             const found = await facetChoices(
@@ -10788,9 +10861,9 @@ export function publicPages(options: PublicPageOptions): {
                 value: c.value,
                 label:
                   facet === "types"
-                    ? typeWords(c.value)
+                    ? typeWords(c.value, language)
                     : facet === "decades"
-                      ? `${c.value}s`
+                      ? facetLabel("decade", c.value, language)
                       : c.value,
               })),
             };
@@ -10930,12 +11003,16 @@ export function publicPages(options: PublicPageOptions): {
       if (!editor.passes.barShown(cookie, site.siteId)) return pageBodyWith(page);
       return pageBodyWith(
         page,
-        editorBar({
-          adminOrigin: editor.adminOrigin,
-          siteId: site.siteId,
-          ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
-          ...(page.editInBuilder === true ? { builder: true } : {}),
-        }),
+        editorBar(
+          {
+            adminOrigin: editor.adminOrigin,
+            siteId: site.siteId,
+            ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
+            ...(page.editInBuilder === true ? { builder: true } : {}),
+          },
+          // The bar speaks the language of the page it is drawn on.
+          /<html\s+lang="([\w-]+)"/.exec(page.body)?.[1],
+        ),
       );
     },
     async notFoundPage(request) {

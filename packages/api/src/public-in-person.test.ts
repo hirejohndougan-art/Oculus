@@ -11,7 +11,6 @@ import {
   IN_PERSON_ICONS,
   IN_PERSON_SCATTER,
   IN_PERSON_STYLE,
-  IN_PERSON_WORDS,
   inPersonCss,
   inPersonHtml,
 } from "./public-item-parts.js";
@@ -31,9 +30,11 @@ const look = { ...DEFAULT_LOOK, siteName: "Invented Society", logo: undefined };
 const text = (value: unknown) => String(value);
 const count = (haystack: string, needle: string) => haystack.split(needle).length - 1;
 
+const IN_PERSON_WORDS = EN["public.in_person"] ?? "";
+
 describe("the placeholder (T-132c)", () => {
   it("says only the catalog's words, from icons that exist, never the padlock among them", () => {
-    expect(IN_PERSON_WORDS).toBe(EN["public.in_person"]);
+    expect(IN_PERSON_WORDS).toBe("Available to view in person");
     for (const id of [...IN_PERSON_ICONS, "padlock"])
       expect([id, isArtifactIconId(id)]).toEqual([id, true]);
     expect(IN_PERSON_ICONS).not.toContain("padlock");

@@ -219,6 +219,10 @@ const PROPERTY_WORDS = new Set([
 ]);
 const TAG_WORDS = /(?:^|\s)(?:alt|title|aria-label|placeholder)="([^"]*)"/g;
 
+/** A piece of a tag made on its own: attributes (`aria-current="true"`), or a bare one (`required`). */
+const TAG_PIECE =
+  /^\s*(?:(?:[a-z][\w-]*="[^"]*"|required|checked|selected|open|disabled|hidden|data-[\w-]+)\s*)+$/;
+
 /**
  * Literal words in one visitor-facing module (S-397):
  * - the text between tags in `html` templates, counted across `${}` gaps
@@ -246,6 +250,7 @@ export function publicLiterals(source, fileName = "x.ts") {
       .split("\u0001")
       .join("");
   const count = (text) => {
+    if (TAG_PIECE.test(text)) return;
     // Text outside tags only: attribute values and tag names don't count as text.
     for (const chunk of text.replace(/<[^>]*>?/g, "\u0000").split("\u0000")) {
       if (LETTER.test(strip(chunk))) n++;
@@ -255,7 +260,10 @@ export function publicLiterals(source, fileName = "x.ts") {
     }
   };
   const isWords = (e) =>
-    (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) && LETTER.test(e.text);
+    (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) &&
+    LETTER.test(e.text.replace(/\{\w+\}/g, "")) &&
+    // A key of the catalog isn't words.
+    !/^[a-z0-9_]+(?:\.[a-z0-9_]+)+$/.test(e.text);
   const visit = (node) => {
     if (ts.isTaggedTemplateExpression(node) && node.tag.getText(file) === "html") {
       const t = node.template;
