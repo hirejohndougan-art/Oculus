@@ -6379,3 +6379,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Told:** each owner, lender, insurer or police force is a row with the day they were told; an incident closes only when all of them were. The lender of an object on a loan in is offered only to someone who may edit every record the loan names (D-196).
 - **Condition reports** are ordinary condition checks (reason `damage`), tied by `incident_reports` with their pictures, so the record's own history and fit-to-move answer have them.
 - **For the police:** a PDF under Object ID's ten headings, first filled from the record's fields and changed before printing; what is typed is not stored, only the object's own pictures can go in it. *Left out:* sending it anywhere; staff do.
+
+## D-683 — A function record goes out as an EAC-CPF `function` element, and comes back as its own draft only when asked (S-635; 2026-12-23, chat L2)
+
+- **Builds on D-633, D-302, D-328.** An event linked to an agent through `carried_out_by` is written in the agent's file with its name, dates and description (term, dates, `descriptiveNote`: EAC-CPF 2.0's order); a name also in the agent's own field is written once. 1.x has no place for a web address, so only 2.0 public files give one.
+- **Public files** tell only published functions whose own public output links to the agent (`public_agent_functions`, 0693, gives the IDs). At most 20 there and 50 for staff; the file says when some are left out.
+- **Import:** functions with dates, a description or an address are listed when the file is checked. A box makes a draft event of each, linked to the new agent; one already here by name is not made or changed. Unticked, they stay names in the agent's field, as before.

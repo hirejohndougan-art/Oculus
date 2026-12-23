@@ -7890,7 +7890,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ),
     ...onDemand<AuthorityOperations>(
       async () => (await import("./authorities.js")).authorityOperations(run, searchTimeoutMs),
-      ["listAuthorities", "authorityUses"],
+      ["listAuthorities", "authorityUses", "agentFunctions", "eventsNamed"],
     ),
     // The Collections screen (S-310, D-341).
     ...onDemand<CollectionOperations>(

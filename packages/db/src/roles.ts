@@ -1240,6 +1240,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_record_contents(uuid, uuid, uuid, integer, integer)",
   // T-080e (D-147): the published records that name a person, group or place.
   "public.public_records_naming(uuid, uuid, uuid, integer, integer)",
+  // S-635 (D-683): the published functions a published agent carried out.
+  "public.public_agent_functions(uuid, uuid, uuid, integer)",
   // T-058a (D-131): a published digital asset's files.
   "public.public_record_files(uuid, uuid, uuid)",
   // T-117e (D-402): the page text marked public of a record's public files.

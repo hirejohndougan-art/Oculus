@@ -229,6 +229,7 @@ import {
   MAX_MARC_UPLOAD_BYTES,
   STANDARD_PRESETS,
   agentToEacCpf,
+  functionToEacCpf,
   writeEacCpf,
 } from "@oculus/core";
 import {
@@ -3594,22 +3595,35 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         // Said in the file when relationships couldn't all be named (another
         // working site, too many, or too slow to read).
         const partial = !uses.ok || uses.value.relations?.truncated !== false;
+        // Its functions (S-635): each read as this person, so with their own rights to it.
+        const functions = [];
+        const carriedOut = await service.agentFunctions(context, record.id);
+        let functionsPartial = !carriedOut.ok || carriedOut.value.more;
+        for (const id of carriedOut.ok ? carriedOut.value.ids : []) {
+          const event = await service.readRecord(context, id);
+          if (event.ok) {
+            functions.push(functionToEacCpf(event.value.record.title, event.value.record.fields));
+          } else functionsPartial = true;
+        }
         const settings = await service.readEadSettings(context);
         const agencyName =
           (settings.ok ? settings.value.settings.agencyName : undefined) ?? "Oculus";
         const model = agentToEacCpf(record, template.value.template, {
           publicOnly: false,
           titleOf: (id) => titles.get(id),
+          functions,
         });
+        const notes = [
+          partial
+            ? "Relationships to other people, families and organizations may be missing: open the record on its own site to export them all."
+            : undefined,
+          functionsPartial ? "Some functions may be missing." : undefined,
+        ].filter((n) => n !== undefined);
         const xml = writeEacCpf(model, {
           version,
           agencyName,
           now: new Date().toISOString(),
-          ...(partial
-            ? {
-                note: "Relationships to other people, families and organizations may be missing: open the record on its own site to export them all.",
-              }
-            : {}),
+          ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
         });
         const bytes = new TextEncoder().encode(xml);
         return fileReply({

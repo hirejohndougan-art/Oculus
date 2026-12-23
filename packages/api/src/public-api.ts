@@ -2398,6 +2398,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             const model = agentToEacCpf(agent, agent.template, {
               publicOnly: true,
               titleOf: (other) => agent.related.get(other),
+              functions: agent.functions,
             });
             xml = writeEacCpf(model, {
               version,
@@ -2405,7 +2406,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               now: new Date(options.clock?.() ?? Date.now()).toISOString(),
               ...(agent.partial
                 ? {
-                    note: "Some relationships to other people, families and organizations are left out.",
+                    note: "Some relationships to other people, families and organizations, or some functions, are left out.",
                   }
                 : {}),
             });

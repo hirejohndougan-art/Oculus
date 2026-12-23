@@ -7,6 +7,7 @@ import {
   csrfTokenFor,
   ISAAR_CPF_AGENT_PRESET,
   readEacCpf,
+  standardPreset,
   templateFromPreset,
   type OrganizationId,
   type RecordId,
@@ -66,6 +67,25 @@ beforeAll(async () => {
       spouses: [{ recordId: secret, label: "Private label" }],
     }),
   );
+  ok(
+    await insertTemplateVersion(w.db, ok(templateFromPreset(standardPreset("isdf-function"), w.a))),
+  );
+  const fn = (title: string, site: string, fields: Record<string, unknown> = {}) =>
+    makeAs(w, w.a, site as never, {
+      kind: "event",
+      title,
+      templateKey: "isdf-function",
+      fields: { carried_out_by: [{ recordId: jane, label: "Jane" }], ...fields },
+    });
+  await fn("Teaching", w.a1, { dates: "1901/1945", description: "Taught an invented class." });
+  await fn("Site-two work", w.a2);
+  // An event that names her another way isn't a function she carried out.
+  await makeAs(w, w.a, w.a1, {
+    kind: "event",
+    title: "Someone else's work",
+    templateKey: "isdf-function",
+    fields: { carried_out_by: [{ recordId: ann, label: "Ann" }] },
+  });
   lantern = await makeAs(w, w.a, w.a1, {
     kind: "object",
     title: "Invented lantern",
@@ -107,7 +127,11 @@ describe("the staff EAC-CPF export", () => {
       history: "Taught at an invented school.",
       sources: ["Invented informant notes"],
       relations: [{ name: "Example, Ann", field: "children" }],
+      describedFunctions: [
+        { term: "Teaching", dates: "1901/1945", note: "Taught an invented class." },
+      ],
     });
+    expect(res.body).not.toContain("Someone else");
     expect(res.body).not.toMatch(/site-two|Private label/);
   });
 
@@ -202,6 +226,72 @@ describe("EAC-CPF import (T-136b)", () => {
     expect(read.state).toBe("draft");
     expect(read.record.title).toBe("Example, Ann");
     expect(read.record.siteId).toBe(w.a1);
+  });
+
+  it("makes a draft of each function the file describes, only when asked (S-635)", async () => {
+    const file = FILE.replace("Example, Ann</part>", "Invented Ferry Board</part>").replace(
+      "<existDates>",
+      `<functions>
+        <function><term>Ferry crossings</term><dateRange><fromDate standardDate="1912">1912</fromDate></dateRange><descriptiveNote><p>Ran the ferry.</p></descriptiveNote></function>
+        <function><term>teaching</term><descriptiveNote><p>Again.</p></descriptiveNote></function>
+        <function><term>Tolls</term></function>
+      </functions><existDates>`,
+    );
+    const plan = await post(`/api/eac-cpf/plan?${T}`, "cataloger", file);
+    expect(plan.json).toMatchObject({
+      fields: {
+        functions: [{ label: "Tolls" }, { label: "Ferry crossings" }, { label: "teaching" }],
+      },
+      functions: [
+        { title: "Ferry crossings", recordId: null },
+        { title: "teaching", recordId: expect.any(String) as string },
+      ],
+      functionTemplate: { key: "isdf-function" },
+    });
+    const events = async () =>
+      (await w.service.listAuthorities(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
+        { kind: "event", limit: 100 },
+      )) as { ok: true; value: { authorities: { recordId: string; title: string }[] } };
+    const before = (await events()).value.authorities.length;
+    expect((await post(`/api/eac-cpf?${T}`, "cataloger", file)).json.functionsMade).toBe(0);
+    expect((await events()).value.authorities).toHaveLength(before);
+
+    const r = await post(`/api/eac-cpf?${T}&functions=isdf-function`, "cataloger", file);
+    expect(r.status).toBe(201);
+    expect(r.json.functionsMade).toBe(1);
+    expect(r.json.functionProblems).toEqual([
+      expect.stringContaining('"teaching" is already here'),
+    ]);
+    const after = (await events()).value.authorities;
+    expect(after).toHaveLength(before + 1);
+    const made = after.find((e) => e.title === "Ferry crossings");
+    const read = ok(
+      await w.service.readRecord(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        made?.recordId as RecordId,
+      ),
+    );
+    expect(read.state).toBe("draft");
+    expect(read.record.fields).toMatchObject({
+      carried_out_by: [{ recordId: r.json.recordId }],
+      dates: "1912/..",
+      description: "Ran the ferry.",
+    });
+    // And back out again, with the agent.
+    const out = await get(`/api/records/${String(r.json.recordId)}/eac-cpf`, "cataloger");
+    expect(ok(readEacCpf(out.body)).record).toMatchObject({
+      functions: ["Tolls"],
+      describedFunctions: [{ term: "Ferry crossings", dates: "1912/..", note: "Ran the ferry." }],
+    });
+    // Only a template for functions.
+    for (const [key, status] of [
+      ["t-object", 422],
+      ["../x", 400],
+    ] as const) {
+      const bad = await post(`/api/eac-cpf?${T}&functions=${key}`, "cataloger", file);
+      expect(bad.status).toBe(status);
+    }
   });
 
   it("refuses hostile, foreign and wrong files, wrong templates, no CSRF and people who may not make records", async () => {
