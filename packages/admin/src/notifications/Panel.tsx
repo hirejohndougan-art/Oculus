@@ -8,6 +8,7 @@ import {
   isActiveNotification,
   type StaffNotification,
 } from "@oculus/core/notifications";
+import { Link } from "react-router";
 import { problemText } from "../api";
 import { t } from "../i18n";
 import { Note } from "../components/ui";
@@ -122,7 +123,11 @@ export default function Panel(props: { readonly onClose: () => void }) {
                     </ul>
                     {all.length > SHOWN_PER_GROUP ? (
                       <p className={styles.quiet}>
-                        {t("notifications.more_in_group", { count: all.length - SHOWN_PER_GROUP })}
+                        <Link to={`/notifications?group=${group}`} onClick={props.onClose}>
+                          {t("notifications.more_in_group", {
+                            count: all.length - SHOWN_PER_GROUP,
+                          })}
+                        </Link>
                       </p>
                     ) : null}
                   </section>
@@ -138,6 +143,11 @@ export default function Panel(props: { readonly onClose: () => void }) {
             )}
           </>
         )}
+      </div>
+      <div className={styles.foot}>
+        <Link to="/notifications" onClick={props.onClose}>
+          {t("notifications.view_all")}
+        </Link>
       </div>
     </div>
   );
