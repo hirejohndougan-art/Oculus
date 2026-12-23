@@ -20,6 +20,7 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L12 | Preservation: storage and alerts | S-537, S-594, S-595, S-596, S-597 | 0790 to 0799 | D-780 to D-789 | S-777 to S-786 | 11:20 AM |
 | L13 | Languages | S-465, S-466, S-467, S-468, S-469 | 0800 to 0809 | D-790 to D-799 | S-787 to S-796 | 12:20 PM |
 | L14 | Visitor sign-in (added 2026-12-23 00:14 CT; John: "Yes, tonight"; two tasks) | S-658, S-655 | 0810 to 0819 | D-800 to D-809 | S-797 to S-806 | 12:50 AM |
+| L15 | Library of Congress style (added 2026-12-23 00:19 CT; John: "Schedule s-426"; one task) | S-426 | 0820 to 0829 | D-810 to D-819 | S-807 to S-816 | 3:50 AM |
 
 Notes for each chat:
 
@@ -37,6 +38,7 @@ Notes for each chat:
 - **L12:** S-594: test against a local stand-in; no real storage account or keys. S-597 last, on the others it gathers.
 - **L13:** S-467 builds on S-465 and S-466. S-469: proposals are exported as a file, not kept in the database.
 - **L14:** S-655 reuses T-156's provider code; chat L8 changes that code later the same day, so keep shared changes small. Made-up provider and keys only.
+- **L15:** two halves. Code: the "How to read our records" page as a default for every site, on `autopilot/S-426`, held. Records: read only, and write proposals for John to approve one collection at a time; no live record changes. S-426 stays `[~]` until he has approved them, so for the check run it counts as finished once the code half is held.
 
 Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
 
