@@ -97,6 +97,11 @@ export default defineConfig({
       "@oculus/core/normalization": fileURLToPath(
         new URL("./packages/core/src/normalization.ts", import.meta.url),
       ),
+      // A bag's METS and staff Dublin Core (S-593, D-773): loaded only by the bag builder and check.
+      "@oculus/core/mets": fileURLToPath(new URL("./packages/core/src/mets.ts", import.meta.url)),
+      "@oculus/core/staff-dublin-core": fileURLToPath(
+        new URL("./packages/core/src/staff-dublin-core.ts", import.meta.url),
+      ),
       // BagIt bags (T-144b5, D-547): loaded only by the bag builder.
       "@oculus/core/bagit": fileURLToPath(new URL("./packages/core/src/bagit.ts", import.meta.url)),
       // Two-way Archivematica (T-144b6, D-548): loaded only by its pass and routes.
@@ -261,6 +266,9 @@ export default defineConfig({
         new URL("./packages/service/src/omeka-import-entry.ts", import.meta.url),
       ),
       // The optional CJK fonts for the printed forms (S-127d, D-840), loaded only when used.
+      "@oculus/service/bag-check": fileURLToPath(
+        new URL("./packages/service/src/bag-check.ts", import.meta.url),
+      ),
       "@oculus/service/operator-tool": fileURLToPath(
         new URL("./packages/service/src/operator-tool.ts", import.meta.url),
       ),

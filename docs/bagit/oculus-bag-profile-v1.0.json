@@ -3,8 +3,8 @@
     "BagIt-Profile-Identifier": "https://raw.githubusercontent.com/hirejohndougan-art/oculus/main/docs/bagit/oculus-bag-profile-v1.0.json",
     "BagIt-Profile-Version": "1.4.0",
     "Source-Organization": "Oculus (open-source collections platform)",
-    "External-Description": "The bags Oculus writes of a record, a collection or a whole site: each record's Dublin Core, JSON and PREMIS 3.0 history, and its files, with SHA-512 and SHA-256 manifests and tag manifests.",
-    "Version": "1.0"
+    "External-Description": "The bags Oculus writes of a record, a collection or a whole site: each record's Dublin Core, JSON, METS and PREMIS 3.0 history, and its files, with a METS and a PREMIS file of the whole bag, and SHA-512 and SHA-256 manifests and tag manifests.",
+    "Version": "1.1"
   },
   "Bag-Info": {
     "Source-Organization": {
@@ -58,7 +58,14 @@
   "Manifests-Allowed": ["sha512", "sha256"],
   "Tag-Manifests-Required": ["sha512", "sha256"],
   "Tag-Manifests-Allowed": ["sha512", "sha256"],
-  "Tag-Files-Allowed": ["bagit.txt", "bag-info.txt", "manifest-*.txt", "tagmanifest-*.txt"],
+  "Tag-Files-Allowed": [
+    "bagit.txt",
+    "bag-info.txt",
+    "manifest-*.txt",
+    "tagmanifest-*.txt",
+    "mets.xml",
+    "premis.xml"
+  ],
   "Allow-Fetch.txt": false,
   "Data-Empty": false,
   "Serialization": "optional",

@@ -15,7 +15,8 @@
  *   (tools MUST support both; SHA-512 SHOULD be the default).
  * - Each tag manifest MUST list every payload manifest, MUST NOT list any
  *   tag manifest, and SHOULD list the other tag files (Oculus lists
- *   `bagit.txt` and `bag-info.txt`).
+ *   `bagit.txt`, `bag-info.txt`, and the bag's `mets.xml` and
+ *   `premis.xml`, S-593).
  * - `bag-info.txt` keeps its order; `Bagging-Date` is YYYY-MM-DD,
  *   `Payload-Oxum` is `OctetCount.StreamCount`, `Bag-Size` a size with an
  *   abbreviation such as MB or GB; none of the three is repeated.
@@ -57,8 +58,8 @@ export const BAG_PROFILE = Object.freeze({
     "BagIt-Profile-Version": "1.4.0",
     "Source-Organization": "Oculus (open-source collections platform)",
     "External-Description":
-      "The bags Oculus writes of a record, a collection or a whole site: each record's Dublin Core, JSON and PREMIS 3.0 history, and its files, with SHA-512 and SHA-256 manifests and tag manifests.",
-    Version: "1.0",
+      "The bags Oculus writes of a record, a collection or a whole site: each record's Dublin Core, JSON, METS and PREMIS 3.0 history, and its files, with a METS and a PREMIS file of the whole bag, and SHA-512 and SHA-256 manifests and tag manifests.",
+    Version: "1.1",
   },
   "Bag-Info": {
     "Source-Organization": { required: true, repeatable: false },
@@ -81,7 +82,14 @@ export const BAG_PROFILE = Object.freeze({
   "Manifests-Allowed": ["sha512", "sha256"],
   "Tag-Manifests-Required": ["sha512", "sha256"],
   "Tag-Manifests-Allowed": ["sha512", "sha256"],
-  "Tag-Files-Allowed": ["bagit.txt", "bag-info.txt", "manifest-*.txt", "tagmanifest-*.txt"],
+  "Tag-Files-Allowed": [
+    "bagit.txt",
+    "bag-info.txt",
+    "manifest-*.txt",
+    "tagmanifest-*.txt",
+    "mets.xml",
+    "premis.xml",
+  ],
   "Allow-Fetch.txt": false,
   "Data-Empty": false,
   Serialization: "optional",

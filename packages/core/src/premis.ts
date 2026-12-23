@@ -10,7 +10,7 @@
  * Event types use the labels of the Library of Congress's PREMIS event type
  * vocabulary (id.loc.gov, "Event Type", checked 2026-12-14): `ingestion`,
  * `virus check`, `format identification`, `fixity check`, `replication`,
- * `migration`, `validation`, `deletion`.
+ * `migration`, `validation`, `deletion`, `creation`.
  *
  * Loaded on demand (`@oculus/core/premis`), never at start-up. The writer
  * takes only what its caller gives it: what may be shown (staff only, or
@@ -27,6 +27,7 @@ export const PREMIS_EVENT_TYPES = [
   "migration",
   "validation",
   "deletion",
+  "creation",
 ] as const;
 export type PremisEventType = (typeof PREMIS_EVENT_TYPES)[number];
 
@@ -55,6 +56,13 @@ export interface PremisFileObject {
   readonly formatNote?: string;
 }
 
+/** A whole of several files (a bag, S-593): a PREMIS representation object. */
+export interface PremisRepresentation {
+  readonly id: string;
+  /** What it holds, by name: how many records, files and bytes. */
+  readonly properties: readonly { readonly name: string; readonly value: string }[];
+}
+
 export interface PremisAgent {
   /** Oculus's own identifier: `software:oculus`, `user:<uuid>`, `software:siegfried`… */
   readonly id: string;
@@ -78,9 +86,12 @@ export interface PremisEvent {
   readonly agents: readonly { readonly id: string; readonly role?: string }[];
   /** The contents, by SHA-256, each with its role ("source", "outcome"). */
   readonly objects: readonly { readonly sha256: string; readonly role?: string }[];
+  /** The representations, by id. */
+  readonly representations?: readonly string[];
 }
 
 export interface PremisDocument {
+  readonly representations?: readonly PremisRepresentation[];
   readonly objects: readonly PremisFileObject[];
   readonly events: readonly PremisEvent[];
   readonly agents: readonly PremisAgent[];
@@ -89,6 +100,7 @@ export interface PremisDocument {
 /** The identifier types this writer gives, so a reader can tell them apart. */
 export const PREMIS_IDENTIFIER_TYPES = Object.freeze({
   object: "SHA-256",
+  representation: "Oculus bag",
   event: "Oculus event",
   agent: "Oculus agent",
 });
@@ -136,13 +148,21 @@ function present(value: string | null | undefined): value is string {
  * a bad document is never written.
  */
 export function writePremis(document: PremisDocument): string {
-  if (document.objects.length === 0) throw new TypeError("A PREMIS document holds an object.");
+  const representations = document.representations ?? [];
+  if (document.objects.length + representations.length === 0)
+    throw new TypeError("A PREMIS document holds an object.");
   const objectIds = new Set<string>();
   for (const o of document.objects) {
     if (!SHA256.test(o.sha256)) throw new TypeError("An object's SHA-256 isn't one.");
     if (!Number.isSafeInteger(o.bytes) || o.bytes < 0) throw new TypeError("Bad object size.");
     if (objectIds.has(o.sha256)) throw new TypeError("An object is listed twice.");
     objectIds.add(o.sha256);
+  }
+  const wholeIds = new Set<string>();
+  for (const r of representations) {
+    if (!present(r.id)) throw new TypeError("A representation has no identifier.");
+    if (wholeIds.has(r.id)) throw new TypeError("A representation is listed twice.");
+    wholeIds.add(r.id);
   }
   const agentIds = new Set<string>();
   for (const a of document.agents) {
@@ -172,17 +192,35 @@ export function writePremis(document: PremisDocument): string {
         throw new TypeError("An event links an object the document lacks.");
       }
     }
+    for (const id of e.representations ?? []) {
+      if (!wholeIds.has(id)) {
+        throw new TypeError("An event links a representation the document lacks.");
+      }
+    }
   }
 
   const out: string[] = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<premis xmlns="http://www.loc.gov/premis/v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="3.0">',
   ];
+  for (const r of representations) out.push(representationXml(r));
   for (const o of document.objects) out.push(objectXml(o));
   for (const e of document.events) out.push(eventXml(e));
   for (const a of document.agents) out.push(agentXml(a));
   out.push("</premis>", "");
   return out.join("\n");
+}
+
+function representationXml(r: PremisRepresentation): string {
+  return [
+    '  <object xsi:type="representation">',
+    `    <objectIdentifier>${element("objectIdentifierType", PREMIS_IDENTIFIER_TYPES.representation)}${element("objectIdentifierValue", r.id, 200)}</objectIdentifier>`,
+    ...r.properties.map(
+      (p) =>
+        `    <significantProperties>${element("significantPropertiesType", p.name, 100)}${element("significantPropertiesValue", p.value, 500)}</significantProperties>`,
+    ),
+    "  </object>",
+  ].join("\n");
 }
 
 function objectXml(o: PremisFileObject): string {
@@ -255,6 +293,11 @@ function eventXml(e: PremisEvent): string {
     let link = `<linkingObjectIdentifier>${element("linkingObjectIdentifierType", PREMIS_IDENTIFIER_TYPES.object)}${element("linkingObjectIdentifierValue", o.sha256)}`;
     if (present(o.role)) link += element("linkingObjectRole", o.role, 100);
     parts.push(`    ${link}</linkingObjectIdentifier>`);
+  }
+  for (const id of e.representations ?? []) {
+    parts.push(
+      `    <linkingObjectIdentifier>${element("linkingObjectIdentifierType", PREMIS_IDENTIFIER_TYPES.representation)}${element("linkingObjectIdentifierValue", id, 200)}</linkingObjectIdentifier>`,
+    );
   }
   parts.push("  </event>");
   return parts.join("\n");

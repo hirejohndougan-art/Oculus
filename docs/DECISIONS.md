@@ -6630,3 +6630,11 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **`preservation_copies` holds both, by `role`.** Every file job already reads that table, so access copies are counted, scanned, checked and purged with no new kind of file. A rule changed to another kind replaces the copy; a rule taken away keeps it.
 - **Programs only as D-113 allows, by full path:** Ghostscript and LibreOffice for PDF/A, cwebp for WebP; TIFF and JPEG are Oculus's own. Without the program a file waits (`no_tool`) and is tried when it is set up. LibreOffice runs with macros, links and the network off.
 - **A PDF/A is kept only if it says it is one,** and its history says nobody checked it against PDF/A's rules. **Access copies are staff only** until a later task decides otherwise.
+
+## D-773 — Bags: METS beside each record and for the whole bag, and a check that needs only the bag (S-593; 2026-12-23, chat L11; amends D-547)
+
+- **METS points, it holds nothing:** `data/<id>/mets.xml` names the record's Dublin Core, JSON, finding aid, PREMIS and files with size and SHA-256; the bag's own `mets.xml` names every record's, and its `premis.xml` says what the bag is. The last two are tag files, so payloads and older bags read as before; the profile (now 1.1) allows them.
+- **Every record in a bag has Dublin Core.** In a full bag, one that isn't public gets a staff version from its template's mapping.
+- **The check reads the tar itself,** unpacks nothing and asks the database nothing, so the same code serves the Bags screen (by the background job, going on where it stopped: `bag_checks`, 0783) and `npm run bag:check` on any computer.
+- **`xmllint-wasm` (libxml2, MIT) is now a run-time dependency,** loaded only by a check, with the METS (CC0) and PREMIS schemas kept in `packages/service/vendor/schemas`. The Library of Congress's xlink.xsd is no longer served, so Oculus has its own of the attributes METS uses.
+- Bags of a collection or of every record were already built in resumable steps (D-547); nothing changed there.

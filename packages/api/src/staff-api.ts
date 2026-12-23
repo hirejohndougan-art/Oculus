@@ -5304,6 +5304,26 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // Checking a finished bag (S-593, D-773): asked for here, done by the
+      // background job; the answer is on the list of bags.
+      method: "POST",
+      path: "/api/system/preservation/bags/:id/check",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result = await service.askToCheckBag(context, request.params.id ?? "");
+        if (!result.ok) {
+          const codes = new Set(result.issues.map((i) => i.code));
+          if (codes.has("unknown_bag")) throw new Refusal(404, "not_found");
+          for (const code of ["bag_not_ready", "check_in_progress"]) {
+            if (codes.has(code)) throw new Refusal(409, code);
+          }
+        } else reply.status(202);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       method: "GET",
       path: "/api/system/preservation/bags/:id/parts/:part",
       handler: signedIn("read", false, async (request, reply, { session, context }) => {

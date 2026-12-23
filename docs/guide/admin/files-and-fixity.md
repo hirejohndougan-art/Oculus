@@ -31,6 +31,16 @@ A bag is one file holding records, their files and their preservation history in
 
 The background job makes the bag within a few minutes. Download it from Settings, then Bags, within 14 days.
 
+Each record's folder holds its Dublin Core (`dc.xml`), its files, their preservation history (`premis.xml`) and a METS file (`mets.xml`) that names all of them with their sizes and checksums. The bag has a METS and a PREMIS file of its own.
+
+**Checking a bag.** Press **Check this bag** beside a finished one. The background job reads all of it and says whether every file is there and unchanged, and whether the METS and PREMIS files follow their standards. To check a bag you downloaded, on any computer with Oculus's folder and Node:
+
+```
+npm run bag:check -- the-bag.tar
+```
+
+It works on a `.tar` file or an unpacked folder, on bags other programs made too, and needs no database. Join a bag downloaded in parts first.
+
 ## Formats at risk, and checking copies
 
 **File formats at risk.** **System settings › File formats** counts your stored files by format and says which formats are at risk (few programs will open them in years to come). Below the counts:

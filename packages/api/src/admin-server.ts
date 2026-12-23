@@ -1685,6 +1685,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 signal: stop.signal,
                 ...(cronRun ? {} : { budgetMs: BAG_PASS_ALWAYS_ON_MS }),
               });
+              // Then the finished bags someone asked to have checked (S-593, D-773).
+              await service.checkBags({
+                dir: bagFolder,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: BAG_PASS_ALWAYS_ON_MS }),
+              });
             })()
               .catch((error: unknown) => {
                 log({ event: "service_error", operation: "bagPass", ...redactedError(error) });

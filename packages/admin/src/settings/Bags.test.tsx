@@ -107,4 +107,53 @@ describe("Settings › Bags", () => {
     renderAt("/settings/bags");
     expect(await screen.findByText("Only system managers can make bags.")).toBeTruthy();
   });
+
+  it("asks for a finished bag to be checked, and says what a check found (S-593)", async () => {
+    const [bag] = VIEW.bags;
+    const checked = {
+      state: "problems",
+      finishedAt: "2026-12-16T10:35:00.000Z",
+      done: 9,
+      total: 9,
+      problems: [{ code: "wrong_checksum", path: "data/x/files/file-1.jpg", detail: "sha512" }],
+      problemCount: 3,
+      tooLarge: 1,
+      failure: null,
+    };
+    const sent = server(
+      [
+        200,
+        {
+          ...VIEW,
+          bags: [
+            { ...bag, check: null },
+            { ...bag, id: BAG.replace("2f", "3f"), check: checked },
+            {
+              ...bag,
+              id: BAG.replace("2f", "4f"),
+              check: { ...checked, state: "waiting", done: 3 },
+            },
+          ],
+        },
+      ],
+      { [`POST /api/system/preservation/bags/${BAG}/check`]: [202, { id: BAG }] },
+    );
+    renderAt("/settings/bags");
+    const buttons = await screen.findAllByRole("button", { name: /^Check this bag/ });
+    // One being checked now isn't asked for again.
+    expect(buttons).toHaveLength(2);
+    expect(screen.getByText("Being checked: 33% done.")).toBeTruthy();
+    expect(screen.getByText(/3 problems found/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "This file changed since the bag was made · data/x/files/file-1.jpg · sha512",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("And 2 more.")).toBeTruthy();
+    if (buttons[0] !== undefined) fireEvent.click(buttons[0]);
+    expect(await screen.findByText(/checks the bag within a few minutes/)).toBeTruthy();
+    expect(sent.filter((r) => r.method === "POST").map((r) => r.path)).toEqual([
+      `/api/system/preservation/bags/${BAG}/check`,
+    ]);
+  });
 });

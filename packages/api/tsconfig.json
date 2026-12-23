@@ -72,6 +72,8 @@
       "@oculus/core/media-details": ["../core/src/media-details.ts"],
       "@oculus/core/technical-metadata": ["../core/src/technical-metadata.ts"],
       "@oculus/core/normalization": ["../core/src/normalization.ts"],
+      "@oculus/core/mets": ["../core/src/mets.ts"],
+      "@oculus/core/staff-dublin-core": ["../core/src/staff-dublin-core.ts"],
       "@oculus/core/premis": ["../core/src/premis.ts"],
       "@oculus/core/bagit": ["../core/src/bagit.ts"],
       "@oculus/core/archivematica": ["../core/src/archivematica.ts"],
@@ -83,6 +85,7 @@
       "@oculus/db/newspapers": ["../db/src/newspapers.ts"],
       "@oculus/db/owner-check": ["../db/src/owner-check.ts"],
       "@oculus/service/omeka-import": ["../service/src/omeka-import-entry.ts"],
+      "@oculus/service/bag-check": ["../service/src/bag-check.ts"],
       "@oculus/service/operator-tool": ["../service/src/operator-tool.ts"],
       "@oculus/service/cjk-fonts": ["../service/src/cjk-fonts.ts"],
       "@oculus/service": ["../service/src/index.ts"]

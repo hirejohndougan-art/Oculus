@@ -1,0 +1,23 @@
+{
+  "note": "The W3C XML Schemas a bag's METS and PREMIS files are checked against when someone checks a bag (S-593, D-773). Read by packages/service/src/bag-check.ts; nothing is fetched. See README.md.",
+  "files": {
+    "mets.xsd": {
+      "license": "CC0-1.0",
+      "licenseFile": "LICENSE-mets",
+      "source": "https://www.loc.gov/standards/mets/mets.xsd (METS 1.12.1, October 2019), downloaded 2026-12-23 by chat L11, unchanged",
+      "sha256": "8f289c776e490e4763dab0e4b958c74993e5f271718cf244f24d00bb5af62a1f"
+    },
+    "premis-v3-0.xsd": {
+      "license": "LicenseRef-US-Government-Work",
+      "licenseFile": "LICENSE-premis",
+      "source": "https://www.loc.gov/standards/premis/v3/premis-v3-0.xsd (Library of Congress); the same bytes as packages/core/vendor/premis/premis-v3-0.xsd",
+      "sha256": "03b8a77a20b32b882ad799e12262671d07ad18210c60233f4e613a1289491cba"
+    },
+    "xlink-attributes.xsd": {
+      "license": "MIT",
+      "licenseFile": "LICENSE-xlink-attributes",
+      "source": "Written for Oculus from the W3C XLink 1.1 recommendation",
+      "sha256": "1a589ca10ea48f67619e7bc12070eefb4382ad48fd0f24f4f833247953f37674"
+    }
+  }
+}
