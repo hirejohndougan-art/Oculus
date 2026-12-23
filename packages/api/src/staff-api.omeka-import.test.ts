@@ -7,15 +7,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
+import { newOmekaManifest } from "@oculus/core/omeka";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { omekaDirFrom } from "./admin-server.js";
 import { omekaImportApiRoutes } from "./omeka-import-api.js";
 import type { OmekaReadOptions, OmekaReadResult } from "./omeka-snapshot-read.js";
+import { MAX_SNAPSHOT_ZIP_BYTES } from "./omeka-snapshot-zip.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, OMEKA_IMPORT_ROUTES, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+import { makeZip } from "./zip.fixtures.js";
 
 let w: World;
 let app: FastifyInstance;
@@ -87,6 +90,11 @@ describe("Omeka S import routes (T-099b)", () => {
     );
   });
 
+  it("takes an upload of the size its module takes (S-525)", () => {
+    const listed = OMEKA_IMPORT_ROUTES.find((r) => r.path === "/api/omeka-import/upload");
+    expect(listed).toMatchObject({ method: "POST", upload: { maxBytes: MAX_SNAPSHOT_ZIP_BYTES } });
+  });
+
   it("reads the folder from OCULUS_OMEKA_DIR: an absolute path only", () => {
     expect(omekaDirFrom({ OCULUS_OMEKA_DIR: " /srv/omeka " })).toBe("/srv/omeka");
     expect(omekaDirFrom({ OCULUS_OMEKA_DIR: "omeka" })).toBeUndefined();
@@ -145,5 +153,56 @@ describe("Omeka S import routes (T-099b)", () => {
     // No file store here: the import itself can't run.
     const run = await call("POST", "/api/omeka-import/run", "root", {});
     expect(run.status).toBe(503);
+  });
+  it("takes an offline export's ZIP as the body, from a system manager who signed in lately (S-525)", async () => {
+    const send = async (as: string, body: Buffer, query = "", change = {}) => {
+      const token = tokens[as] ?? "";
+      const res = await app.inject({
+        method: "POST",
+        url: `/api/omeka-import/upload${query}`,
+        headers: {
+          origin: SAME_ORIGIN.origin,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [SITE_HEADER]: w.a1,
+          "content-type": "application/octet-stream",
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          ...change,
+        },
+        payload: body,
+      });
+      return { status: res.statusCode, json: res.json<Record<string, unknown>>() };
+    };
+    const ended = async () => {
+      for (let n = 0; n < 500; n += 1) {
+        const { json } = await call("GET", "/api/omeka-import", "root");
+        if ((json.job as { state: string } | null)?.state !== "running") return json;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error("the upload did not end");
+    };
+    const manifest = {
+      ...newOmekaManifest("https://omeka.invalid", "2026-12-23T10:00:00.000Z"),
+      finishedAt: "2026-12-23T10:05:00.000Z",
+      filesDone: true,
+    };
+    const zip = makeZip([{ name: "snapshot.json", data: Buffer.from(JSON.stringify(manifest)) }]);
+    expect((await send("manager", zip)).status).toBe(403);
+    expect((await send("root", zip, "", { [CSRF_HEADER]: "x" })).status).toBe(403);
+    expect((await send("root", zip, "", { "content-type": "application/json" })).status).toBe(415);
+    expect((await send("root", zip, "?replace=yes")).status).toBe(400);
+    expect((await send("root", Buffer.alloc(0))).status).toBe(400);
+    expect((await call("GET", "/api/omeka-import", "root")).json.snapshot).toBeNull();
+
+    expect((await send("root", Buffer.from("not a zip"))).status).toBe(202);
+    expect(await ended()).toMatchObject({ snapshot: null, job: { code: "not_zip" } });
+    expect((await send("root", zip)).status).toBe(202);
+    expect(await ended()).toMatchObject({
+      snapshot: { source: "https://omeka.invalid" },
+      job: { kind: "upload", state: "done" },
+    });
+    const again = await send("root", zip);
+    expect(again).toMatchObject({ status: 409, json: { error: "snapshot_exists" } });
+    expect((await send("root", zip, "?replace=1")).status).toBe(202);
+    expect(await ended()).toMatchObject({ job: { state: "done" } });
   });
 });

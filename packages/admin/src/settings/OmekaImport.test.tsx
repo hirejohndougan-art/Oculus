@@ -2,7 +2,8 @@
 // Import from Omeka S (T-099c): a tab of System settings; the folder not set
 // up; reading with the key sent once in the body and cleared; the mapping,
 // a dry run, and the import after a confirmation; the last report; and a
-// refusal for people who aren't system managers. Invented data only.
+// refusal for people who aren't system managers; an offline export uploaded
+// instead of a read (S-525). Invented data only.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -181,5 +182,111 @@ describe("Import from Omeka S", () => {
     });
     renderAt("/settings/omeka-import");
     expect(await screen.findByText("Only system managers can import from Omeka S.")).toBeTruthy();
+  });
+});
+
+describe("Uploading an offline export (S-525)", () => {
+  const NONE = {
+    configured: true,
+    snapshot: null,
+    mappingSaved: false,
+    reportKept: false,
+    job: null,
+  };
+  /** XMLHttpRequest that answers every upload the same way, and lists them. */
+  function uploads(status: number, reply: unknown) {
+    const sent: { path: string; name: string }[] = [];
+    class FakeXhr {
+      status = 0;
+      responseText = "";
+      onload: (() => void) | null = null;
+      upload: { onprogress: ((e: unknown) => void) | null } = { onprogress: null };
+      private path = "";
+      open(_method: string, path: string) {
+        this.path = path;
+      }
+      setRequestHeader() {
+        // The headers are api.ts's own, tested there.
+      }
+      send(file: File) {
+        sent.push({ path: this.path, name: file.name });
+        this.upload.onprogress?.({ loaded: 1, total: 2, lengthComputable: true });
+        setTimeout(() => {
+          this.status = status;
+          this.responseText = JSON.stringify(reply);
+          this.onload?.();
+        }, 0);
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    return sent;
+  }
+  const zip = new File(["zip"], "export.zip", { type: "application/zip" });
+  async function choose(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByRole("heading", { name: "Or upload an offline export" });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("no file input");
+    await user.upload(input, zip);
+    expect(await screen.findByText("Chosen: export.zip")).toBeTruthy();
+  }
+  const button = () => screen.getByRole<HTMLButtonElement>("button", { name: "Upload the export" });
+
+  it("sends the ZIP and shows the server taking it in", async () => {
+    const user = userEvent.setup();
+    let status: unknown = NONE;
+    server(undefined, { "GET /api/omeka-import": () => [200, status] });
+    const sent = uploads(202, {});
+    renderAt("/settings/omeka-import");
+    await screen.findByRole("heading", { name: "Or upload an offline export" });
+    expect(button().disabled).toBe(true);
+    await choose(user);
+    status = {
+      ...NONE,
+      job: { kind: "upload", state: "running", stopping: false, done: 3, total: 9, code: null },
+    };
+    await user.click(button());
+    expect(await screen.findByText(/Taking in the offline export: 3 of 9/)).toBeTruthy();
+    expect(sent).toEqual([{ path: "/api/omeka-import/upload", name: "export.zip" }]);
+    expect(screen.getByRole("progressbar", { name: "Taking in the offline export" })).toBeTruthy();
+  });
+
+  it("asks before taking the place of what was read", async () => {
+    const user = userEvent.setup();
+    server(READY);
+    const sent = uploads(202, {});
+    renderAt("/settings/omeka-import");
+    await choose(user);
+    expect(button().disabled).toBe(true);
+    await user.click(
+      screen.getByRole("checkbox", { name: "Use it in place of what was read before" }),
+    );
+    await user.click(button());
+    await waitFor(() => {
+      expect(sent.map((s) => s.path)).toEqual(["/api/omeka-import/upload?replace=1"]);
+    });
+  });
+
+  it("says in plain words why an export wasn't taken", async () => {
+    const user = userEvent.setup();
+    server(NONE);
+    uploads(507, { error: "disk_full" });
+    renderAt("/settings/omeka-import");
+    await choose(user);
+    await user.click(button());
+    expect(await screen.findByText(/hasn't enough free disk space/)).toBeTruthy();
+    cleanup();
+    for (const [code, words] of [
+      ["unsafe_zip", /lead out of its folder, so none of it was used/],
+      ["incomplete_snapshot", /missing from the ZIP file/],
+      ["something_new", /didn't arrive whole/],
+    ] as const) {
+      server({
+        ...NONE,
+        job: { kind: "upload", state: "failed", stopping: false, done: 0, total: 0, code },
+      });
+      renderAt("/settings/omeka-import");
+      expect(await screen.findByText(words)).toBeTruthy();
+      cleanup();
+    }
   });
 });

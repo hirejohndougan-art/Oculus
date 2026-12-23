@@ -11,12 +11,19 @@
  * report.json      the last import's report, kept for download
  * ```
  *
+ * While an uploaded export is taken in (S-525, D-842) it also holds
+ * `upload-<random>.zip`, `incoming-<random>/` (the export being unpacked)
+ * and, for a moment, `replaced-<random>/` (the snapshot it takes the place
+ * of). A server stopped meanwhile leaves them; the next upload clears them.
+ *
  * - **Who.** Every step is for system managers only (`myAccess`), and the
  *   import itself runs through the service as the person who started it
  *   (T-093c's port), so every permission and check still applies.
  * - **One job at a time per organization**, `MAX_RUNNING_OMEKA_JOBS` in the
  *   process. A job is a read (address and key; the key is held in memory
- *   for that read only and never written anywhere) or an import. Its stage,
+ *   for that read only and never written anywhere), an upload (an offline
+ *   export's ZIP, received and unpacked in place of a read, omeka-snapshot-zip.ts)
+ *   or an import. Its stage,
  *   progress and outcome are kept in memory; a stop is asked with `stop`.
  *   Both resume: a read on the same snapshot carries on where it was, an
  *   import run again finds what it made by Omeka ID.
@@ -27,7 +34,7 @@
  *   only; past `MAX_OMEKA_LOADED` resources of a kind it is refused
  *   (`snapshot_too_large`) before anything is planned.
  */
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { isOrganizationId, issue, type FieldTemplate } from "@oculus/core";
@@ -63,12 +70,21 @@ import {
   type OmekaImportResult,
   type OmekaPortService,
 } from "@oculus/service/omeka-import";
+import { untilAborted } from "./abortable.js";
 import {
   readOmekaSnapshot,
   type OmekaReadOptions,
   type OmekaReadProgress,
   type OmekaReadResult,
 } from "./omeka-snapshot-read.js";
+
+import {
+  MAX_SNAPSHOT_ZIP_BYTES,
+  SNAPSHOT_FREE_MARGIN,
+  SnapshotZipError,
+  unpackSnapshotZip,
+  type SnapshotZipLimits,
+} from "./omeka-snapshot-zip.js";
 
 /** Jobs running at once in the process. */
 export const MAX_RUNNING_OMEKA_JOBS = 2;
@@ -170,7 +186,7 @@ export async function loadOmekaSnapshot(
   };
 }
 
-export type OmekaJobKind = "read" | "import";
+export type OmekaJobKind = "read" | "upload" | "import";
 export type OmekaJobState = "running" | "done" | "stopped" | "failed";
 
 /** What the screen shows of the organization's import. */
@@ -233,6 +249,14 @@ export interface OmekaReadInput {
   readonly downloadFiles?: unknown;
 }
 
+/** An offline export's ZIP as it arrives (S-525). */
+export interface OmekaUploadInput {
+  readonly chunks: AsyncIterable<Uint8Array>;
+  readonly declaredBytes?: number | undefined;
+  /** Put it in place of the snapshot there is; without it one is refused (`snapshot_exists`). */
+  readonly replace: boolean;
+}
+
 export type OmekaImportService = OmekaPortService & Pick<RecordService, "myAccess">;
 
 export interface OmekaImportsOptions {
@@ -243,6 +267,12 @@ export interface OmekaImportsOptions {
   /** For tests: the reader (the real one checks addresses). */
   readonly read?: (options: OmekaReadOptions) => Promise<OmekaReadResult>;
   readonly now?: () => Date;
+  /** For tests: the limits an uploaded export is held to, and the disk space free. */
+  readonly upload?: {
+    readonly maxBytes?: number;
+    readonly limits?: SnapshotZipLimits;
+    readonly freeBytes?: (dir: string) => Promise<number>;
+  };
 }
 
 export interface OmekaImports {
@@ -250,6 +280,15 @@ export interface OmekaImports {
   startRead(
     context: ServiceContext,
     input: OmekaReadInput,
+  ): Promise<ServiceResult<OmekaImportStatus>>;
+  /**
+   * Takes an offline export (S-525): answers once the ZIP has arrived whole;
+   * it is then checked and unpacked in the background, and becomes the
+   * organization's snapshot only when all of it is right.
+   */
+  startUpload(
+    context: ServiceContext,
+    input: OmekaUploadInput,
   ): Promise<ServiceResult<OmekaImportStatus>>;
   readMapping(context: ServiceContext): Promise<ServiceResult<OmekaMapping>>;
   saveMapping(context: ServiceContext, mapping: unknown): Promise<ServiceResult<OmekaMapping>>;
@@ -284,10 +323,74 @@ const LOAD_MESSAGES: Record<LoadRefusal, string> = {
   snapshot_too_large: "The snapshot holds more than one import can take.",
 };
 
+const freeSpace = async (dir: string): Promise<number> => {
+  const { bavail, bsize } = await statfs(dir);
+  return bavail * bsize;
+};
+
 async function writeWhole(path: string, text: string): Promise<void> {
   const temporary = `${path}.${randomBytes(6).toString("hex")}.part`;
   await writeFile(temporary, text, { mode: 0o600 });
   await rename(temporary, path);
+}
+
+const temporaryName = (kind: "upload" | "incoming" | "replaced"): string =>
+  `${kind}-${randomBytes(8).toString("hex")}${kind === "upload" ? ".zip" : ""}`;
+const LEFT_OVER = /^(?:upload-[0-9a-f]{16}\.zip|(?:incoming|replaced)-[0-9a-f]{16})$/u;
+
+/** Clears what an upload left when the server stopped; a snapshot moved aside goes back. */
+async function clearLeftOvers(dir: string): Promise<void> {
+  for (const name of await readdir(dir)) {
+    if (!LEFT_OVER.test(name)) continue;
+    if (name.startsWith("replaced-")) {
+      // Moved aside and nothing put in its place: it is still the snapshot.
+      const back = await rename(join(dir, name), join(dir, SNAPSHOT)).then(
+        () => true,
+        () => false,
+      );
+      if (back) continue;
+    }
+    await rm(join(dir, name), { recursive: true, force: true });
+  }
+}
+
+/** The upload written to `path`, a new file, stopped past `max` bytes. */
+async function receive(
+  path: string,
+  chunks: AsyncIterable<Uint8Array>,
+  max: number,
+  signal: AbortSignal,
+): Promise<void> {
+  const file = await open(path, "wx", 0o600);
+  try {
+    let size = 0;
+    for await (const chunk of untilAborted(chunks, signal)) {
+      size += chunk.byteLength;
+      if (size > max) throw new SnapshotZipError("file_too_large");
+      await file.writeFile(chunk);
+    }
+  } finally {
+    await file.close();
+  }
+}
+
+/** Puts the unpacked folder in place as the snapshot; the one there was goes only then. */
+async function putInPlace(dir: string, incoming: string): Promise<void> {
+  const aside = join(dir, temporaryName("replaced"));
+  const there = await rename(join(dir, SNAPSHOT), aside).then(
+    () => true,
+    (error: unknown) => {
+      if ((error as { code?: unknown }).code === "ENOENT") return false;
+      throw error;
+    },
+  );
+  try {
+    await rename(incoming, join(dir, SNAPSHOT));
+  } catch (error) {
+    if (there) await rename(aside, join(dir, SNAPSHOT));
+    throw error;
+  }
+  if (there) await rm(aside, { recursive: true, force: true });
 }
 
 /** JSON with object keys sorted, to compare definitions. */
@@ -601,6 +704,85 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
           job.code = result.code;
         }
       });
+      return { ok: true, value: await statusOf(org, dir.value) };
+    },
+
+    async startUpload(context, input) {
+      const dir = await folder(context);
+      if (!dir.ok) return dir;
+      const org = context.organizationId;
+      const taken = busy(org);
+      if (taken !== undefined) return taken;
+      const max = options.upload?.maxBytes ?? MAX_SNAPSHOT_ZIP_BYTES;
+      if ((input.declaredBytes ?? 0) > max) {
+        return refuse(["content"], "file_too_large", "The export is too large to upload.");
+      }
+      const zip = join(dir.value, temporaryName("upload"));
+      const incoming = join(dir.value, temporaryName("incoming"));
+      // The place is taken from here, before the first wait: a second upload,
+      // a read or an import for the organization is refused meanwhile.
+      let arrived: (result: ServiceResult<true>) => void = () => undefined;
+      const arrival = new Promise<ServiceResult<true>>((resolve) => {
+        arrived = resolve;
+      });
+      start(org, "upload", async (job) => {
+        const { signal } = job.controller;
+        try {
+          await clearLeftOvers(dir.value);
+          if (!input.replace && (await exists(join(dir.value, SNAPSHOT, OMEKA_MANIFEST_FILE)))) {
+            job.state = "failed";
+            job.code = "snapshot_exists";
+            arrived(
+              refuse(
+                [],
+                "snapshot_exists",
+                "There is a snapshot already. Say that the export takes its place.",
+              ),
+            );
+            return;
+          }
+          const free = options.upload?.freeBytes ?? freeSpace;
+          if ((await free(dir.value)) < (input.declaredBytes ?? 0) + SNAPSHOT_FREE_MARGIN) {
+            throw new SnapshotZipError("disk_full");
+          }
+          await receive(zip, input.chunks, max, signal);
+          arrived({ ok: true, value: true });
+          await unpackSnapshotZip(zip, incoming, {
+            signal,
+            ...(options.upload?.limits === undefined ? {} : { limits: options.upload.limits }),
+            ...(options.upload?.freeBytes === undefined
+              ? {}
+              : { freeBytes: options.upload.freeBytes }),
+            onProgress: (done, total) => {
+              job.done = done;
+              job.total = total;
+            },
+          });
+          if (signal.aborted) throw new SnapshotZipError("stopped");
+          await putInPlace(dir.value, incoming);
+          job.state = "done";
+        } catch (error) {
+          const said = (error as { code?: unknown }).code;
+          const code =
+            error instanceof SnapshotZipError
+              ? error.code
+              : signal.aborted
+                ? "stopped"
+                : said === "ENOSPC"
+                  ? "disk_full"
+                  : said === "payload_too_large"
+                    ? "file_too_large"
+                    : "upload_failed";
+          job.state = code === "stopped" ? "stopped" : "failed";
+          job.code = code;
+          arrived(refuse(["content"], code, "The export didn't arrive whole."));
+        } finally {
+          await rm(zip, { force: true });
+          await rm(incoming, { recursive: true, force: true });
+        }
+      });
+      const result = await arrival;
+      if (!result.ok) return result;
       return { ok: true, value: await statusOf(org, dir.value) };
     },
 

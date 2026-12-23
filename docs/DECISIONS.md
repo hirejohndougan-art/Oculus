@@ -6434,3 +6434,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-842 — An Omeka S export uploaded as a ZIP is hostile input: parts are recognised, names are never used as paths (S-525; 2026-12-23, chat L18)
+
+- **Names.** An entry's name only says which part of a snapshot it is (manifest, page N, original of media N); the file written is named by that. A name that leads out, a link, a device or a name given twice refuses the whole ZIP, as does anything a snapshot hasn't.
+- **Sizes.** The manifest is read first; counts, each part's size, the total (32 GB) and free disk are checked before anything is written. Entries can't overlap, and one stops at the size it declares. The ZIP may be 16 GB, ZIP64 included.
+- **In place only when whole.** It is unpacked beside the organization's `snapshot/`, every original's SHA-256 checked, then moved in by renaming; an earlier snapshot is replaced only when asked. *Rejected:* the update package's reader (it takes only what Oculus writes) and a ZIP library (a new dependency for one use).

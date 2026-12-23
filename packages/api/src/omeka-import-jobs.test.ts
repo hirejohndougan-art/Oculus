@@ -6,7 +6,15 @@
 // progress and a report kept; a stop; a saved mapping checked against the
 // template. Invented records.
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -60,8 +68,15 @@ import {
   people,
   type People,
 } from "../../service/src/people.fixtures.js";
-import { loadOmekaSnapshot, omekaImports, type OmekaImports } from "./omeka-import-jobs.js";
+import {
+  loadOmekaSnapshot,
+  omekaImports,
+  type OmekaImports,
+  type OmekaImportsOptions,
+} from "./omeka-import-jobs.js";
 import type { OmekaReadOptions, OmekaReadResult } from "./omeka-snapshot-read.js";
+import { SNAPSHOT_ZIP_LIMITS } from "./omeka-snapshot-zip.js";
+import { makeZip, type ZipPart } from "./zip.fixtures.js";
 
 interface Setup {
   testDb: TestDatabase;
@@ -367,5 +382,215 @@ describe("loadOmekaSnapshot (T-099a)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+// S-525 (D-842): an offline export uploaded in place of a read.
+describe("uploading an offline export", () => {
+  /** The fixture snapshot's files, as someone would zip them. */
+  async function exported(change: (parts: ZipPart[]) => ZipPart[] = (p) => p): Promise<Buffer> {
+    const dir = mkdtempSync(join(tmpdir(), "oculus-s525-export-"));
+    s.dirs.push(dir);
+    await fixtureReader([])({ address: "https://omeka.invalid", dir });
+    const parts = readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => {
+        const path = join(e.parentPath, e.name);
+        return {
+          name: `snapshot/${path.slice(dir.length + 1)}`,
+          data: readFileSync(path),
+          deflate: true,
+        };
+      });
+    return makeZip(change(parts));
+  }
+  async function* chunksOf(bytes: Uint8Array, size = 1000): AsyncGenerator<Uint8Array> {
+    for (let at = 0; at < bytes.length; at += size) {
+      await Promise.resolve();
+      yield bytes.subarray(at, at + size);
+    }
+  }
+  function workspace(upload: OmekaImportsOptions["upload"] = {}, read = fixtureReader([])) {
+    const root = mkdtempSync(join(tmpdir(), "oculus-s525-imports-"));
+    s.dirs.push(root);
+    return { root, jobs: omekaImports({ root, service, files: s.store, read, upload }) };
+  }
+  const contextOf = (w: World, user = w.root) => ({
+    organizationId: w.org,
+    actor: actorOf(user),
+    siteId: w.site,
+  });
+
+  it("becomes the snapshot, which is then mapped, planned and imported as one that was read", async () => {
+    await ready();
+    const w = await world();
+    const { root, jobs } = workspace();
+    const context = contextOf(w);
+    const zip = await exported();
+    const started = ok(
+      await jobs.startUpload(context, {
+        chunks: chunksOf(zip),
+        declaredBytes: zip.length,
+        replace: false,
+      }),
+    );
+    expect(started.job).toMatchObject({ kind: "upload" });
+    await jobs.settled(w.org);
+    const after = ok(await jobs.status(context));
+    expect(after.job).toMatchObject({
+      kind: "upload",
+      state: "done",
+      code: null,
+      done: 9,
+      total: 9,
+    });
+    expect(after.snapshot).toMatchObject({ source: "https://omeka.invalid/omeka", files: 1 });
+    // Only the snapshot stays.
+    expect(readdirSync(join(root, w.org))).toEqual(["snapshot"]);
+    expect(ok(await jobs.dryRun(context)).snapshotFinished).toBe(true);
+    ok(await jobs.startImport(context));
+    await jobs.settled(w.org);
+    expect(ok(await jobs.report(context)).result).toMatchObject({ created: 6, filesAttached: 1 });
+  });
+
+  it("never reaches another organization's workspace", async () => {
+    await ready();
+    const [one, other] = [await world(), await world()];
+    const { root, jobs } = workspace();
+    const zip = await exported();
+    // Meanwhile names that point at the other organization's folder are refused.
+    const aimed = await exported((parts) => [
+      ...parts,
+      { name: `../${other.org}/snapshot/snapshot.json`, data: Buffer.from("{}") },
+    ]);
+    ok(await jobs.startUpload(contextOf(other), { chunks: chunksOf(zip), replace: false }));
+    await jobs.settled(other.org);
+    const kept = readFileSync(join(root, other.org, "snapshot", OMEKA_MANIFEST_FILE), "utf8");
+
+    ok(await jobs.startUpload(contextOf(one), { chunks: chunksOf(aimed), replace: true }));
+    await jobs.settled(one.org);
+    expect(ok(await jobs.status(contextOf(one)))).toMatchObject({
+      snapshot: null,
+      job: { state: "failed", code: "unsafe_zip" },
+    });
+    expect(readdirSync(join(root, one.org))).toEqual([]);
+    expect(readdirSync(root).sort()).toEqual([one.org, other.org].sort());
+
+    // One's own upload, replacing, is one's own only, and nobody sees or stops the other's.
+    ok(await jobs.startUpload(contextOf(one), { chunks: chunksOf(zip), replace: true }));
+    expect(ok(await jobs.status(contextOf(other))).job).toMatchObject({ state: "done" });
+    expect(await jobs.stop(contextOf(other))).toMatchObject({ issues: [{ code: "no_job" }] });
+    await jobs.settled(one.org);
+    expect(readFileSync(join(root, other.org, "snapshot", OMEKA_MANIFEST_FILE), "utf8")).toBe(kept);
+    // A site manager, whatever their organization, uploads nothing.
+    expect(
+      await jobs.startUpload(contextOf(one, one.manager), { chunks: chunksOf(zip), replace: true }),
+    ).toMatchObject({ ok: false, issues: [{ code: "not_permitted" }] });
+  });
+
+  it("takes the place of a snapshot only when asked to, and only when it is right", async () => {
+    await ready();
+    const w = await world();
+    const context = contextOf(w);
+    const { root, jobs } = workspace();
+    ok(await jobs.startRead(context, { address: "https://omeka.invalid" }));
+    await jobs.settled(w.org);
+    const marker = join(root, w.org, "snapshot", "read-before");
+    writeFileSync(marker, "");
+    const zip = await exported();
+    expect(
+      await jobs.startUpload(context, { chunks: chunksOf(zip), replace: false }),
+    ).toMatchObject({ ok: false, issues: [{ code: "snapshot_exists" }] });
+    await jobs.settled(w.org);
+    // Not whole: the one there stays.
+    const short = await exported((parts) => parts.filter((p) => !p.name.endsWith("/files/31")));
+    ok(await jobs.startUpload(context, { chunks: chunksOf(short), replace: true }));
+    await jobs.settled(w.org);
+    expect(ok(await jobs.status(context)).job).toMatchObject({ code: "incomplete_snapshot" });
+    expect(existsSync(marker)).toBe(true);
+    // Whole: it takes its place.
+    ok(await jobs.startUpload(context, { chunks: chunksOf(zip), replace: true }));
+    await jobs.settled(w.org);
+    expect(ok(await jobs.status(context)).job).toMatchObject({ state: "done" });
+    expect(existsSync(marker)).toBe(false);
+    expect(readdirSync(join(root, w.org))).toEqual(["snapshot"]);
+  });
+
+  it("keeps nothing of one too large, cut off or for a full disk", async () => {
+    await ready();
+    const w = await world();
+    const context = contextOf(w);
+    const zip = await exported();
+    const tried = async (
+      upload: OmekaImportsOptions["upload"],
+      chunks: AsyncIterable<Uint8Array> = chunksOf(zip),
+      declaredBytes?: number,
+    ) => {
+      const { root, jobs } = workspace(upload);
+      const result = await jobs.startUpload(context, { chunks, declaredBytes, replace: false });
+      await jobs.settled(w.org);
+      expect(readdirSync(join(root, w.org))).toEqual([]);
+      return result.ok
+        ? ok(await jobs.status(context)).job?.code
+        : result.issues.map((i) => i.code)[0];
+    };
+    expect(await tried({ maxBytes: 100 })).toBe("file_too_large");
+    expect(await tried({ maxBytes: 100 }, chunksOf(zip), zip.length)).toBe("file_too_large");
+    expect(await tried({ freeBytes: () => Promise.resolve(10) })).toBe("disk_full");
+    expect(await tried({ limits: { ...SNAPSHOT_ZIP_LIMITS, maxEntries: 3 } })).toBe(
+      "too_many_files",
+    );
+    async function* cutOff(): AsyncGenerator<Uint8Array> {
+      await Promise.resolve();
+      yield zip.subarray(0, 500);
+      throw new Error("the connection closed");
+    }
+    expect(await tried({}, cutOff())).toBe("upload_failed");
+  });
+
+  it("holds the organization's place while it arrives, and can be stopped", async () => {
+    await ready();
+    const w = await world();
+    const context = contextOf(w);
+    const { root, jobs } = workspace();
+    async function* endless(): AsyncGenerator<Uint8Array> {
+      yield new Uint8Array(10);
+      await new Promise(() => undefined);
+    }
+    const waiting = jobs.startUpload(context, { chunks: endless(), replace: false });
+    await expect.poll(async () => ok(await jobs.status(context)).job?.state).toBe("running");
+    for (const second of [
+      jobs.startUpload(context, { chunks: endless(), replace: false }),
+      jobs.startRead(context, { address: "https://omeka.invalid" }),
+      jobs.startImport(context),
+    ]) {
+      expect(await second).toMatchObject({ ok: false, issues: [{ code: "job_running" }] });
+    }
+    ok(await jobs.stop(context));
+    expect(await waiting).toMatchObject({ ok: false, issues: [{ code: "stopped" }] });
+    await jobs.settled(w.org);
+    expect(ok(await jobs.status(context)).job).toMatchObject({ state: "stopped" });
+    expect(readdirSync(join(root, w.org))).toEqual([]);
+  });
+
+  it("clears what a stopped server left, and puts back a snapshot that was moved aside", async () => {
+    await ready();
+    const w = await world();
+    const context = contextOf(w);
+    const { root, jobs } = workspace();
+    const dir = join(root, w.org);
+    mkdirSync(join(dir, "incoming-0123456789abcdef"), { recursive: true });
+    writeFileSync(join(dir, "upload-0123456789abcdef.zip"), "x");
+    await fixtureReader([])({
+      address: "https://omeka.invalid",
+      dir: join(dir, "replaced-0123456789abcdef"),
+    });
+    const zip = await exported();
+    expect(
+      await jobs.startUpload(context, { chunks: chunksOf(zip), replace: false }),
+    ).toMatchObject({ ok: false, issues: [{ code: "snapshot_exists" }] });
+    await jobs.settled(w.org);
+    expect(readdirSync(dir)).toEqual(["snapshot"]);
+    expect(ok(await jobs.status(context)).snapshot?.files).toBe(1);
   });
 });
