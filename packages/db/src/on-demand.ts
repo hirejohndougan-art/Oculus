@@ -997,3 +997,13 @@ export {
   readCareNeeds,
 } from "./care-needs.js";
 export type { PlannedCheck, StoredCareNeeds } from "./care-needs.js";
+// Emergency plans and salvage priorities (S-627, D-672; migration 0682).
+export {
+  insertEmergencyPlan,
+  listSalvageRecords,
+  readEmergencyPlans,
+  readPlaceSalvage,
+  readSalvage,
+  writeSalvage,
+} from "./emergency.js";
+export type { SalvageTarget } from "./emergency.js";

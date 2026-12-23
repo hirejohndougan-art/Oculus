@@ -22,6 +22,7 @@ import { photoTagApiRoutes } from "./photo-tags-api.js";
 import { itemMessageApiRoutes } from "./item-messages-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
 import { careApiRoutes } from "./care-api.js";
+import { emergencyApiRoutes } from "./emergency-api.js";
 import { collectionUseApiRoutes } from "./collection-uses-api.js";
 import { bookImportApiRoutes } from "./book-import-api.js";
 import { protocolApiRoutes } from "./protocols-api.js";
@@ -31,6 +32,7 @@ import { setupApiRoutes } from "./setup-api.js";
 import {
   ASSESSMENT_ROUTES,
   CARE_ROUTES,
+  EMERGENCY_ROUTES,
   COLLECTION_USE_ROUTES,
   COMMUNITY_RECORD_ROUTES,
   PROTOCOL_ROUTES,
@@ -88,6 +90,7 @@ describe("lazy routes", () => {
       [ITEM_MESSAGE_ROUTES, itemMessageApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [CARE_ROUTES, careApiRoutes(shared)],
+      [EMERGENCY_ROUTES, emergencyApiRoutes(shared)],
       [COLLECTION_USE_ROUTES, collectionUseApiRoutes(shared)],
       [BOOK_IMPORT_ROUTES, bookImportApiRoutes(shared)],
       [PROTOCOL_ROUTES, protocolApiRoutes(shared)],

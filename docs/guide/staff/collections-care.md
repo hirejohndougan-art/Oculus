@@ -43,3 +43,17 @@ The next date is counted from the day it was done. **Times done** shows every ti
 ### Reminding people
 
 On the Care schedule, **Email reminders** emails the person each due task names, or everyone who may do it when it names nobody. The same task is not sent again for a week. Oculus needs its email set up for this.
+
+## Emergencies: the plan, and what to save first
+
+**Emergency plan** (in the sidebar under Storage) is one page for the site: what to do first, whom to call, where objects go, the risks and when they were last assessed, and where copies are kept away from the building. Choose **Change the plan** to write it. Every save is kept.
+
+### Salvage priority
+
+On the page of an object, a box, a shelf or a room, choose **Change the salvage priority**: save first, second or third, with a note for whoever carries it ("two people", "key behind the door"). On a box or room it means everything in it.
+
+The plan's page then lists what to save **by place**, the most urgent places first, with each object's hazards and handling.
+
+### For when there is no network
+
+Choose **Download the plan and salvage list (PDF)**. Print it for the door and keep it on your phone. It shows the day it was made: download it again when things move or change. It says where your most valued things are, so keep it out of public view.

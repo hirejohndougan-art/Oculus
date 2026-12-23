@@ -110,6 +110,7 @@ import { ItemMessagesLazy } from "./itemmessages/lazy";
 import { StatisticsLazy } from "./statistics/lazy";
 import { CollectionUsesLazy } from "./uses/lazy";
 import { CareScheduleLazy } from "./care/lazy";
+import { EmergencyPlanLazy } from "./emergency/lazy";
 import { SiteTranscriptionsLazy } from "./transcriptions/lazy";
 import { NagpraDocumentLazy, NagpraDocumentsLazy } from "./nagpra/lazy";
 import { Invite } from "./people/Invite";
@@ -336,6 +337,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/uses", element: <CollectionUsesLazy /> },
           // Recurring care (S-555), loaded when opened.
           { path: "sites/:siteId/care", element: <CareScheduleLazy /> },
+          // The emergency plan (S-627), loaded when opened.
+          { path: "sites/:siteId/emergency", element: <EmergencyPlanLazy /> },
           // Volunteers' transcriptions to review (T-140d2), loaded when opened.
           { path: "sites/:siteId/transcriptions", element: <SiteTranscriptionsLazy /> },
           // NAGPRA summaries and inventories (T-171c2), of every site the person may see; loaded when opened.

@@ -38,6 +38,7 @@
 import { RecordEvents } from "../events/RecordEvents";
 import { TargetAssessments } from "../assessments/Assessments";
 import { CarePanelLazy, ConditionPanelLazy } from "../care/lazy";
+import { SalvagePanelLazy } from "../emergency/lazy";
 import { RecordConservationLazy } from "../conservation/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
@@ -1778,6 +1779,8 @@ function Editor(props: EditorProps) {
                 recordId={reply.record.id}
                 siteId={props.siteId}
               />
+              {/* How soon it is saved in an emergency (S-627). */}
+              <SalvagePanelLazy key={`salvage-${reply.record.id}`} recordId={reply.record.id} />
             </>
           ) : null}
 

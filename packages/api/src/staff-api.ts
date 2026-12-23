@@ -453,6 +453,15 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
+/** Emergency planning's routes (S-627, D-672), their module loaded on first use. */
+export const EMERGENCY_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sites/:id/emergency-plan" },
+  { method: "PUT", path: "/api/sites/:id/emergency-plan" },
+  { method: "GET", path: "/api/sites/:id/emergency-plan.pdf" },
+  { method: "GET", path: "/api/salvage-priority" },
+  { method: "PUT", path: "/api/salvage-priority" },
+] as const);
+
 /** Recurring care's routes (S-555, D-670), their module loaded on first use. */
 export const CARE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/care-tasks" },
@@ -4007,6 +4016,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
+    ),
+    // Emergency planning (S-627, D-672).
+    ...lazyRoutes(EMERGENCY_ROUTES, async () =>
+      (await import("./emergency-api.js")).emergencyApiRoutes({ service, log, signedIn }),
     ),
     // Recurring care (S-555, D-670).
     ...lazyRoutes(CARE_ROUTES, async () =>

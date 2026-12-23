@@ -392,6 +392,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   care_reminders: ["INSERT"],
   // What a record needs (S-632, D-671, 0681): each save a new version, only ever added.
   record_care_needs: ["INSERT"],
+  // Emergency plans (S-627, D-672, 0682): each save a new version; salvage priorities come and go.
+  emergency_plans: ["INSERT"],
+  salvage_priorities: ["INSERT", "UPDATE", "DELETE"],
   // Uses of the collection (S-616, D-649, 0645): changed, never deleted (0645's guard).
   collection_uses: ["INSERT", "UPDATE"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.

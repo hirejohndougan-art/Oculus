@@ -379,6 +379,12 @@ export function Frame() {
         }),
         // Recurring care (S-555); the server says who reads it.
         ...link(viewer, { to: `${site}/care`, label: t("frame.nav.care"), icon: "hourglass" }),
+        // The emergency plan (S-627), by the same rule.
+        ...link(viewer, {
+          to: `${site}/emergency`,
+          label: t("frame.nav.emergency"),
+          icon: "thermometer",
+        }),
       ],
     },
     { id: "administration", label: t("frame.nav.group.administration"), links: adminLinks },

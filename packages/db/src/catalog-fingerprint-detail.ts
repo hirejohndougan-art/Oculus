@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0681_record_care_needs.sql";
+export const CATALOG_DETAIL_MIGRATION = "0682_emergency_plans.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -76,6 +76,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_imports: "8c8c5e2b4ba20333",
     ead_settings_events: "c4360252d27a57ab",
     ead_staff_only_reviews: "26a87065f51947c4",
+    emergency_plans: "39dbb9d755acfa94",
     exhibition_records: "18192a9c555d1d41",
     exhibition_versions: "90c743e2212bfccb",
     exhibitions: "3b53a0a38baf60a4",
@@ -206,6 +207,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_visits: "38ec04bcc3ebbc0d",
     researchers: "f455cd75e8c792de",
     role_assignments: "356a00f2f8311164",
+    salvage_priorities: "ad3b7e43203d26db",
     saved_reports: "c10526de3c668328",
     second_copy_progress: "d92cb9ab9846a043",
     second_factor_key_losses: "fa31178dc34117eb",
@@ -384,6 +386,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_imports: "a5220657249b2462",
     ead_settings_events: "13ee7b603332e5e1",
     ead_staff_only_reviews: "d16174c4cd63cc14",
+    emergency_plans: "04c0ac2df6221571",
     exhibition_records: "d556c1fe7b6c091d",
     exhibition_versions: "9b37de929346b115",
     exhibitions: "0b210bef70ac877d",
@@ -510,6 +513,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_visits: "cae2ee4278ad65a5",
     researchers: "995fce8942af868f",
     role_assignments: "2d7fd5db891eb823",
+    salvage_priorities: "1639082b179d3b79",
     saved_reports: "d84a14b2cc892997",
     second_copy_progress: "27f618bafe290b7a",
     second_factor_key_losses: "4eceddce0b638682",
@@ -687,6 +691,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_imports: "12401f3bcb314c63",
     ead_settings_events: "6dfeb3c9694d7cbd",
     ead_staff_only_reviews: "2eb5571a587fb99e",
+    emergency_plans: "b9b807f279b545e2",
     exhibition_records: "7edd6aa64e053798",
     exhibition_versions: "01a841dc7ac0632a",
     exhibitions: "79e273a4ec221cfc",
@@ -812,6 +817,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_visits: "2998349f920f0151",
     researchers: "29d847d457d59dd4",
     role_assignments: "3afc87654b12904d",
+    salvage_priorities: "a05e5a044da879f8",
     saved_reports: "6ac5a143b7262aac",
     second_copy_progress: "010387bba7263cbe",
     second_factor_key_losses: "768ded89e49e0506",
@@ -987,6 +993,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_imports: "d000b9a2ad172eeb",
     ead_settings_events: "08bb88da92b38979",
     ead_staff_only_reviews: "5be2b09d5942eae8",
+    emergency_plans: "bd625aec860c1229",
     exhibition_records: "69e68f2d5ecf5712",
     exhibition_versions: "bb9f6842ae446851",
     exhibitions: "af8550e2d14a5460",
@@ -1112,6 +1119,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_visits: "2ef8a1b88f1572d7",
     researchers: "cc928560cbe96057",
     role_assignments: "7da4160c3f7596bd",
+    salvage_priorities: "e76bb0b92a2419bf",
     saved_reports: "4651b69cc846ac5a",
     second_copy_progress: "cb9a2370935119ed",
     second_factor_key_losses: "25a3cd1b3f7114d8",
@@ -1660,6 +1668,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_imports: "f0c6fc86117a4ace",
     ead_settings_events: "08346bca39cddd60",
     ead_staff_only_reviews: "14bd953116b066bb",
+    emergency_plans: "a577daa6663f145a",
     exhibitions: "296d3ae1d27d4056",
     exits: "a494763c93e9ecff",
     file_fixity: "fdba82d6be4de1c8",

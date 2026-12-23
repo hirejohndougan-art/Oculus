@@ -6358,3 +6358,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Not catalogue fields:** hazards, handling, packing, storage and display requirements and the next-check day are `record_care_needs` (migration 0681), one row a save, staff-only by construction as condition checks are (D-044), with their readers and editors (D-118). They go with a deleted record.
 - **A planned check is done by any condition check** made from two weeks before its day on (when it began to show as due), from any screen; an earlier one (before a loan, say) leaves it planned. Nobody marks it, and the next day is given by hand. *Rejected:* a repeating period of its own: a care task that writes a condition check (D-670) is that.
 - **Reminders** go with recurring care's (`care_reminders`), named by the record.
+
+## D-672 — Emergency planning: a site's plan as versions, one salvage priority on a record or a place, one PDF for no network (S-627; 2026-12-23, chat L1)
+
+- **The plan** (`emergency_plans`, migration 0682) is one document a site, each save a version, read and changed by the site's whole-catalog viewers and editors. Risks carry a likelihood, an effect and what is done; contacts are typed here, not taken from agent records, so the plan reads whole on paper.
+- **Salvage priority** (`salvage_priorities`, 1 to 3 and a note) is the present one only, on a record (its home site's editors) or a storage place (anyone who may change storage, D-115). A record is listed under the place it is in now, with its hazards and handling (D-671); what is out of the building comes last.
+- **Without the network:** a PDF made on request, dated, to print and carry. *Rejected:* an offline copy kept by the admin's service worker: it would leave where the valuables are, and staff's phone numbers, in any browser once signed in.
