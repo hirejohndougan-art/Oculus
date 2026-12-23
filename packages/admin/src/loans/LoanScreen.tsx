@@ -6,6 +6,7 @@
  * borrower, valuation, insurance, terms or notes and says so. Only the
  * server decides what a person may do: a refusal is shown in words.
  */
+import { LoanStepsLazy } from "./lazy";
 import { LoanPoliciesLazy } from "../conservation/lazy";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -24,6 +25,7 @@ import {
   type LoanBody,
   type LoanDetail,
   type LoanItem,
+  loanForSave,
   type LoanItemState,
 } from "./model";
 import {
@@ -38,18 +40,9 @@ import {
 } from "./queries";
 import { t } from "../i18n";
 
-const NOT_THERE = "A record you can't open";
+export { loanForSave };
 
-/** The loan as the server takes it: without its own `id` and `organizationId`. */
-export function loanForSave(loan: LoanBody, items: readonly LoanItem[]): Record<string, unknown> {
-  const body: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(loan)) {
-    if (key === "id" || key === "organizationId" || key === "restricted") continue;
-    body[key] = value;
-  }
-  body.items = items;
-  return body;
-}
+const NOT_THERE = "A record you can't open";
 
 /** The items with `recordId` marked never sent or never received. */
 export function markedNever(loan: LoanBody, recordId: string): readonly LoanItem[] {
@@ -189,6 +182,7 @@ export function LoanScreen() {
         </Note>
       ) : null}
       <Summary detail={detail} names={titles} />
+      {manages ? <LoanStepsLazy key={detail.version} detail={detail} /> : null}
       {/* The insurance policies naming it (T-170d2), for people with Finances for them. */}
       <LoanPoliciesLazy loanId={whole.id} />
       {detail.fitWarnings.length > 0 ? (
@@ -226,12 +220,20 @@ export function LoanScreen() {
           </thead>
           <tbody>
             {detail.state.items.map((item) => {
+              const theirs = whole.items.find((i) => i.recordId === item.recordId)?.lenderNumber;
               const name = titles.get(item.recordId) ?? NOT_THERE;
               const never = whole.direction === "out" ? "never sent" : "never received";
               const canMark = manages && item.settledBy === null && item.started === null;
               return (
                 <tr key={item.recordId}>
-                  <td>{name}</td>
+                  <td>
+                    {name}
+                    {theirs === undefined ? null : (
+                      <div className={styles.meta}>
+                        {t("admin.loans.loan_screen.lender_number", { number: theirs })}
+                      </div>
+                    )}
+                  </td>
                   <td>
                     {itemText(item, whole.direction)}
                     {item.movedSince ? (

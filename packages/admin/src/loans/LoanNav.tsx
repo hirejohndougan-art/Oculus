@@ -14,6 +14,7 @@ export function useLoanLinks(): NavEntry[] {
   return [
     { to: "/loans", label: t("admin.loans.loan_nav.loan_book"), icon: "steamer-trunk", end: true },
     { to: "/loans/overdue", label: t("admin.loans.loan_nav.overdue"), icon: "hourglass" },
+    { to: "/loans/due", label: t("admin.loans.due.title"), icon: "hourglass" },
     {
       to: "/loans/unexplained",
       label: t("admin.loans.loan_nav.unexplained_moves"),

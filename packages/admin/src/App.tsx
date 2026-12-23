@@ -57,6 +57,7 @@ import {
   SiteAddItem,
   SiteAddLoan,
   SiteAddBorrow,
+  SiteLoanMove,
   SiteAddDeedForm,
   SiteAddDonation,
   SiteDeedOfGift,
@@ -87,6 +88,12 @@ import { GiftLetter } from "./accessions/GiftLetter";
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
+import {
+  AgreementWordingLazy,
+  DueLoansLazy,
+  LoanAgreementLazy,
+  LoanReceiptLazy,
+} from "./loans/lazy";
 import { ExhibitionList } from "./exhibitions/Exhibitions";
 import { ExhibitionScreen } from "./exhibitions/ExhibitionScreen";
 import { DeaccessionList } from "./deaccessions/Deaccessions";
@@ -304,6 +311,12 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/wizards/add-person", element: <SiteAddPerson /> },
           { path: "sites/:siteId/wizards/add-item", element: <SiteAddItem /> },
           { path: "sites/:siteId/wizards/add-loan", element: <SiteAddLoan /> },
+          { path: "sites/:siteId/wizards/loan-send", element: <SiteLoanMove stage="send" /> },
+          {
+            path: "sites/:siteId/wizards/loan-receive",
+            element: <SiteLoanMove stage="receive" />,
+          },
+          { path: "sites/:siteId/wizards/loan-return", element: <SiteLoanMove stage="return" /> },
           { path: "sites/:siteId/wizards/add-borrow", element: <SiteAddBorrow /> },
           { path: "sites/:siteId/wizards/add-deed-form", element: <SiteAddDeedForm /> },
           { path: "sites/:siteId/wizards/add-donation", element: <SiteAddDonation /> },
@@ -374,7 +387,11 @@ export const ROUTES: RouteObject[] = [
           { path: "loans", element: <LoanBook /> },
           { path: "loans/overdue", element: <OverdueLoans /> },
           { path: "loans/unexplained", element: <UnexplainedMoves /> },
+          { path: "loans/due", element: <DueLoansLazy /> },
+          { path: "loans/agreement-wording", element: <AgreementWordingLazy /> },
           { path: "loans/:loanId", element: <LoanScreen /> },
+          { path: "loans/:loanId/agreement", element: <LoanAgreementLazy /> },
+          { path: "loans/:loanId/receipt", element: <LoanReceiptLazy /> },
           // The reading room: researchers and checkouts (T-198e).
           { path: "researchers", element: <Researchers /> },
           { path: "researchers/:researcherId", element: <ResearcherScreen /> },

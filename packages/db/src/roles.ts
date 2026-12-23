@@ -432,6 +432,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   insurance_policies: ["INSERT"],
   // Policy renewal reminders sent (T-170c2b, D-469): only ever added.
   policy_reminders: ["INSERT"],
+  // Loan agreement wording and loan reminders (S-472, D-690): only ever added.
+  loan_agreement_wordings: ["INSERT"],
+  loan_reminders: ["INSERT"],
   // A recording's captions, subtitles, descriptions and chapters (T-141c,
   // D-363): saved, replaced and removed by staff who may edit the asset.
   recording_tracks: ["INSERT", "UPDATE", "DELETE"],

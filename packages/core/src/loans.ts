@@ -146,6 +146,8 @@ export interface LoanInItem {
    * earlier loan's item, which needs no link of its own.
    */
   readonly continuesLoanId?: LoanId;
+  /** The lender's own number for it, one line (S-474): what it goes back under. */
+  readonly lenderNumber?: string;
 }
 
 /** A value the loan's items are insured or valued at, e.g. `{ amount: "1500.00", currency: "USD" }`. */
@@ -306,6 +308,7 @@ export const MAX_LOAN_ITEMS = 500;
 export const MAX_LOAN_NUMBER_LENGTH = 100;
 export const MAX_LOAN_PURPOSE_LENGTH = 200;
 export const MAX_AUTHORISER_LENGTH = 200;
+export const MAX_LENDER_NUMBER_LENGTH = 200;
 /** The largest valuation amount: 15 digits before the point. */
 export const MAX_VALUATION_DIGITS = 15;
 
@@ -314,14 +317,15 @@ const ONE_LINE_BREAKS = /[\t\n\r\u2028\u2029]/;
 
 /**
  * Read limits sized from the shape (review fix: 500 full items didn't fit).
- * A full item is one object with at most five keys (D-118: a start, an end
- * and one settling key besides the record): at most 11 values and 80 key
- * characters plus 4 × 36 ID characters (224, rounded up to 240). The loan's
+ * A full item is one object with at most six keys (D-118: a start, an end
+ * and one settling key besides the record; S-474: the lender's number): at
+ * most 13 values and 92 key characters plus 4 × 36 ID characters and the
+ * number (436, rounded up to 450). The loan's
  * own keys and values (18 keys, four 2000-character texts, a valuation)
  * get 50 values and 10,000 characters; the items array is one value more.
  */
-const ITEM_VALUES = 11;
-const ITEM_CHARS = 240;
+const ITEM_VALUES = 13;
+const ITEM_CHARS = 450;
 const LOAN_LIMITS = {
   maxDepth: 3,
   maxValues: 51 + ITEM_VALUES * MAX_LOAN_ITEMS,
@@ -1717,7 +1721,13 @@ function checkItems(
     return;
   }
   const keys = MOVE_KEYS[direction];
-  const allowed: readonly string[] = ["recordId", keys.start, keys.end, ...SETTLE_KEYS[direction]];
+  const allowed: readonly string[] = [
+    "recordId",
+    keys.start,
+    keys.end,
+    ...SETTLE_KEYS[direction],
+    ...(direction === "in" ? ["lenderNumber"] : []),
+  ];
   const records = new Set<string>();
   const moves = new Set<string>();
   (value as readonly JsonValue[]).forEach((item, j) => {
@@ -1743,6 +1753,16 @@ function checkItems(
       issues.add(["items", j, "recordId"], "duplicate_item", "This record is listed twice.");
     } else {
       records.add(recordId);
+    }
+    if (direction === "in") {
+      checkLine(
+        fields.lenderNumber,
+        ["items", j, "lenderNumber"],
+        "lender's number",
+        MAX_LENDER_NUMBER_LENGTH,
+        false,
+        issues,
+      );
     }
     const start = fields[keys.start];
     const end = fields[keys.end];

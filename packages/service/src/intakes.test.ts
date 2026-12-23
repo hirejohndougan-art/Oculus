@@ -361,3 +361,78 @@ describe("intakes (T-168a)", () => {
     ]);
   });
 });
+
+describe("an intake for a loan in (S-474)", () => {
+  it("names the loan it came on, only a loan in that lists its records, and shows it only to people who see that loan", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root);
+    const loan = async (direction: "in" | "out", items: RecordId[]) =>
+      ok(
+        await service.saveLoan(
+          root,
+          null,
+          {
+            direction,
+            number: `L-${direction}-${String(items.length)}`,
+            agentId: w.curator,
+            beginOn: "2026-11-01",
+            endOn: "2026-12-01",
+            status: "agreed",
+            statusOn: "2026-10-30",
+            items: items.map((recordId) =>
+              direction === "in" ? { recordId, lenderNumber: "X-1" } : { recordId },
+            ),
+          },
+          { expectedVersion: 0 },
+        ),
+      ).loan.id;
+    const came = await loan("in", [w.ledger, w.onTwo]);
+    const went = await loan("out", [w.ledger]);
+    const from = (loanId: unknown, extra: Record<string, unknown> = {}) =>
+      intake(w, { reason: "loan_in", loanId, ...extra });
+    const save = (input: unknown) => service.saveIntake(root, null, input, { expectedVersion: 0 });
+    expect(codes(await save(from(came, { reason: "deposit" })))).toEqual(["not_a_loan_in"]);
+    expect(codes(await save(from(went)))).toEqual(["unknown_loan"]);
+    expect(codes(await save(from(newRecordId())))).toEqual(["unknown_loan"]);
+    expect(codes(await save(from(3)))).toEqual(["unknown_loan"]);
+    expect(
+      codes(await save(from(came, { objects: [{ description: "L", recordId: w.lantern }] }))),
+    ).toEqual(["not_on_loan"]);
+    const made = ok(await save(from(came)));
+    expect(made.intake.loanId).toBe(came);
+
+    // The loan also names a record of the second site, out of sight for the
+    // first site's Donor relations: the intake reads without it, and keeps
+    // it when they save.
+    const d = at(w.org, w.donors1, w.s1);
+    const seen = ok(await service.readIntake(d, made.intake.id));
+    expect(seen.intake).not.toHaveProperty("loanId");
+    expect(
+      codes(await service.saveIntake(d, made.intake.id, from(came), { expectedVersion: 1 })),
+    ).toEqual([]);
+    ok(
+      await service.saveIntake(
+        d,
+        made.intake.id,
+        intake(w, { reason: "loan_in", notes: "Changed" }),
+        { expectedVersion: 2 },
+      ),
+    );
+    const kept = ok(await service.readIntake(root, made.intake.id));
+    expect([kept.intake.loanId, kept.intake.notes]).toEqual([came, "Changed"]);
+    // A lender's own numbers are only for people who may change the loan (D-196).
+    const whole = ok(await service.readLoan(root, came));
+    expect(JSON.stringify(whole)).toContain("X-1");
+    const both = await folks.member(w.org, "reads-both");
+    for (const siteId of [w.s1, w.s2]) {
+      await grant(service, folks.root, w.org, { userId: both, role: "read_only", siteId });
+    }
+    const viewed = ok(await service.readLoan(at(w.org, both), came));
+    expect(viewed.restricted).toBe(true);
+    expect(JSON.stringify(viewed)).not.toContain("X-1");
+    expect(JSON.stringify(ok(await service.loanHistory(at(w.org, both), came)))).not.toContain(
+      "X-1",
+    );
+  });
+});

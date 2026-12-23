@@ -76,6 +76,8 @@ import {
   type MembershipReminderMailInput,
   renderMembershipReminder,
   type CareReminderMailInput,
+  type LoanReminderMailInput,
+  renderLoanReminder,
   type PolicyReminderMailInput,
   renderCareReminder,
   renderPolicyReminder,
@@ -412,6 +414,8 @@ export interface Mailer {
   readonly deliverPolicyReminder: (message: PolicyReminderMailInput) => Promise<void>;
   /** Recurring care due, to a member of staff (S-555): a notice, no token. */
   readonly deliverCareReminder: (message: CareReminderMailInput) => Promise<void>;
+  /** Loans due back, to staff (S-472): a notice, no token. */
+  readonly deliverLoanReminder: (message: LoanReminderMailInput) => Promise<void>;
   /** An invitation to describe an item (T-174), to the community, family or person. */
   readonly deliverCommunityInvitation: (
     message: CommunityInvitationMailInput,
@@ -504,6 +508,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("care_reminder", undefined, () => renderCareReminder(message, origin)),
     deliverPolicyReminder: (message) =>
       hand("policy_reminder", undefined, () => renderPolicyReminder(message, origin)),
+    deliverLoanReminder: (message) =>
+      hand("loan_reminder", undefined, () => renderLoanReminder(message, origin)),
     deliverUpdateRolledBack: (message) =>
       hand("update_rolled_back", undefined, () => renderUpdateRolledBack(message, origin)),
     deliverSystemManagerNotice: (message) =>

@@ -43,11 +43,28 @@ export const WIZARDS: readonly WizardEntry[] = Object.freeze([
   entry("add-item", "Catalog an item", "add-item", ["catalog-card", "photograph", "letter"]),
   // T-184: a loan out.
   entry("add-loan", "Lend an item", "add-loan", ["archive-box", "shipping-label", "wax-seal"]),
+  // S-472: a loan's items leaving, and going back with a condition check.
+  entry("loan-send", "Send out a loan", "loan-send", [
+    "archive-box",
+    "shipping-label",
+    "magnifier",
+  ]),
+  entry("loan-return", "Return a loan", "loan-return", [
+    "archive-box",
+    "magnifier",
+    "catalog-card",
+  ]),
   // T-185: a loan in.
   entry("add-borrow", "Borrow an item", "add-borrow", [
     "archive-box",
     "shipping-label",
     "wax-seal",
+  ]),
+  // S-474: borrowed items arriving, with their intake.
+  entry("loan-receive", "Receive borrowed items", "loan-receive", [
+    "archive-box",
+    "magnifier",
+    "shipping-label",
   ]),
   // T-181: work through records that need something.
   entry("reconcile", "File records that need sorting", "reconcile", [

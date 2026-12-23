@@ -119,6 +119,8 @@ export interface Intake {
   readonly packingNote?: string;
   /** The accession it became (T-168d): only on an `accessioned` intake. */
   readonly accessionId?: string;
+  /** The loan in it arrived on (S-474): only on an intake whose reason is `loan_in`. */
+  readonly loanId?: string;
 }
 
 const KEYS = [
@@ -139,6 +141,7 @@ const KEYS = [
   "notes",
   "packingNote",
   "accessionId",
+  "loanId",
 ] as const;
 const OBJECT_KEYS = ["description", "count", "recordId", "condition"] as const;
 const PARTY_KEYS = ["recordId", "name"] as const;
@@ -368,6 +371,13 @@ export function validateIntake(input: unknown): Validated<Intake> {
           "not_accessioned",
           "Only an accessioned intake names its accession.",
         );
+      }
+    }
+    if (d.loanId !== undefined) {
+      if (typeof d.loanId !== "string" || !isRecordId(d.loanId)) {
+        issues.add(["loanId"], "invalid_id", "The loan is named by its ID.");
+      } else if (d.reason !== "loan_in") {
+        issues.add(["loanId"], "not_a_loan_in", "Only something that came on loan names its loan.");
       }
     }
     if (d.status === "closed" && d.notes === undefined) {

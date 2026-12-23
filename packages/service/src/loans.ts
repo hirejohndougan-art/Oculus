@@ -313,6 +313,19 @@ function restrictLoan(loan: Loan): RestrictedLoan {
   for (const [key, value] of Object.entries(loan)) {
     if (!hidden.has(key)) kept[key] = value;
   }
+  // The lender's own numbers may say who lent (S-474). An old version is read
+  // straight from storage, so its items are looked at, never trusted.
+  if (Array.isArray(kept.items)) {
+    kept.items = Object.freeze(
+      (kept.items as readonly unknown[]).map((item) =>
+        typeof item === "object" && item !== null && Object.hasOwn(item, "lenderNumber")
+          ? Object.freeze(
+              Object.fromEntries(Object.entries(item).filter(([key]) => key !== "lenderNumber")),
+            )
+          : item,
+      ),
+    );
+  }
   return Object.freeze({ ...kept, restricted: true }) as unknown as RestrictedLoan;
 }
 
@@ -324,6 +337,53 @@ function restrictView(view: LoanView & { readonly loan: Loan }): LoanView {
     state: Object.freeze({ ...state, loan: restrictLoan(state.loan) }),
     restricted: true,
   });
+}
+
+function logOf(org: OrganizationId, stored: StoredStorage): MoveLog | undefined {
+  const levels = stored.levels?.definition ?? {
+    organizationId: org,
+    levels: [...DEFAULT_STORAGE_LEVELS],
+  };
+  const index = indexLocations(
+    levels,
+    stored.locations.map((l) => l.definition),
+  );
+  if (!index.ok) return undefined;
+  const log = indexMoves(index.value, stored.moves);
+  return log.ok ? log.value : undefined;
+}
+
+/** The organization's loans as stored, checked together against its move log. */
+export interface StoredLoanBook {
+  readonly log: MoveLog;
+  readonly book: LoanBook;
+  readonly stored: readonly StoredLoan[];
+  readonly now: Date;
+}
+
+/**
+ * The organization's whole loan book, from what is stored: the move log,
+ * every loan and which accessions name which records, all read here.
+ * With `exclusive`, under the storage lock held exclusive (a save).
+ */
+export async function readLoanBook(
+  tx: Queryable,
+  org: OrganizationId,
+  exclusive: boolean,
+): Promise<StoredLoanBook | undefined> {
+  await lockStorage(tx, org, exclusive ? "exclusive" : "shared");
+  const now = new Date(await storageNow(tx));
+  const log = logOf(org, await readStorage(tx, org));
+  if (log === undefined) return undefined;
+  const stored = await readLoans(tx, org);
+  const accessions = await readAccessionRecordsMap(tx, org);
+  const book = indexLoans(
+    log,
+    stored.map((l) => l.definition),
+    now,
+    { accessions },
+  );
+  return book.ok ? { log, book: book.value, stored, now } : undefined;
 }
 
 export function loanOperations(run: Runner): LoanOperations {
@@ -392,53 +452,7 @@ export function loanOperations(run: Runner): LoanOperations {
     return sites;
   }
 
-  function logOf(org: OrganizationId, stored: StoredStorage): MoveLog | undefined {
-    const levels = stored.levels?.definition ?? {
-      organizationId: org,
-      levels: [...DEFAULT_STORAGE_LEVELS],
-    };
-    const index = indexLocations(
-      levels,
-      stored.locations.map((l) => l.definition),
-    );
-    if (!index.ok) return undefined;
-    const log = indexMoves(index.value, stored.moves);
-    return log.ok ? log.value : undefined;
-  }
-
-  interface Book {
-    readonly log: MoveLog;
-    readonly book: LoanBook;
-    readonly stored: readonly StoredLoan[];
-    readonly now: Date;
-  }
-
-  /**
-   * The organization's whole loan book, from what is stored: the move log,
-   * every loan and which accessions name which records, all read here.
-   * With `exclusive`, under the storage lock held exclusive (a save).
-   */
-  async function bookOf(
-    tx: Queryable,
-    org: OrganizationId,
-    exclusive: boolean,
-  ): Promise<Book | undefined> {
-    await lockStorage(tx, org, exclusive ? "exclusive" : "shared");
-    const now = new Date(await storageNow(tx));
-    const log = logOf(org, await readStorage(tx, org));
-    if (log === undefined) return undefined;
-    const stored = await readLoans(tx, org);
-    const accessions = await readAccessionRecordsMap(tx, org);
-    const book = indexLoans(
-      log,
-      stored.map((l) => l.definition),
-      now,
-      { accessions },
-    );
-    return book.ok ? { log, book: book.value, stored, now } : undefined;
-  }
-
-  function versionOf(b: Book, id: LoanId): number | undefined {
+  function versionOf(b: StoredLoanBook, id: LoanId): number | undefined {
     return b.stored.find((l) => (l.definition as { id?: unknown }).id === id)?.version;
   }
 
@@ -520,7 +534,7 @@ export function loanOperations(run: Runner): LoanOperations {
     tx: Queryable,
     org: OrganizationId,
     access: Access,
-    b: Book,
+    b: StoredLoanBook,
     loanId: unknown,
     permission: "records.view" | "records.edit",
   ): Promise<{ ok: true; loan: Loan } | Refusal> {
@@ -577,7 +591,7 @@ export function loanOperations(run: Runner): LoanOperations {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
         if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
-        const b = await bookOf(tx, who.organizationId, false);
+        const b = await readLoanBook(tx, who.organizationId, false);
         if (b === undefined) return UNREADABLE();
         const loans = loanList(b.book);
         if (!loans.ok) return UNREADABLE();
@@ -605,7 +619,7 @@ export function loanOperations(run: Runner): LoanOperations {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
         if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
-        const b = await bookOf(tx, who.organizationId, false);
+        const b = await readLoanBook(tx, who.organizationId, false);
         if (b === undefined) return UNREADABLE();
         const found = await visibleLoan(
           tx,
@@ -675,7 +689,7 @@ export function loanOperations(run: Runner): LoanOperations {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
         if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
-        const b = await bookOf(tx, who.organizationId, false);
+        const b = await readLoanBook(tx, who.organizationId, false);
         if (b === undefined) return UNREADABLE();
         const found = await visibleLoan(
           tx,
@@ -759,7 +773,7 @@ export function loanOperations(run: Runner): LoanOperations {
         const next = checked.value;
         const records = await checkRecords(tx, who.organizationId, may.access, next);
         if (records !== undefined) return records;
-        const b = await bookOf(tx, who.organizationId, true);
+        const b = await readLoanBook(tx, who.organizationId, true);
         if (b === undefined) return UNREADABLE();
         if (loanId !== null) {
           // The saved loan: one the person can see, editing every record it names now.
@@ -925,7 +939,7 @@ export function loanOperations(run: Runner): LoanOperations {
             `A loan move is given as ${LOAN_MOVE_KEYS.join(", ")}.`,
           );
         }
-        const b = await bookOf(tx, who.organizationId, true);
+        const b = await readLoanBook(tx, who.organizationId, true);
         if (b === undefined) return UNREADABLE();
         const found = await visibleLoan(
           tx,
@@ -1071,7 +1085,7 @@ export function loanOperations(run: Runner): LoanOperations {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
         if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
-        const b = await bookOf(tx, who.organizationId, false);
+        const b = await readLoanBook(tx, who.organizationId, false);
         if (b === undefined) return UNREADABLE();
         const late = overdueLoans(b.book, await today(tx, who.organizationId));
         if (!late.ok) {
@@ -1104,7 +1118,7 @@ export function loanOperations(run: Runner): LoanOperations {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
         if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
-        const b = await bookOf(tx, who.organizationId, false);
+        const b = await readLoanBook(tx, who.organizationId, false);
         if (b === undefined) return UNREADABLE();
         const gone = unexplainedDepartures(b.book);
         const sent = unexplainedLoanMoves(b.book);
@@ -1180,7 +1194,7 @@ export function loanOperations(run: Runner): LoanOperations {
           }
         }
         // Under the storage lock: a check naming a loan is checked against the stored loans.
-        const b = await bookOf(tx, who.organizationId, true);
+        const b = await readLoanBook(tx, who.organizationId, true);
         if (b === undefined) return UNREADABLE();
         const loanId = own(input, "loanId");
         if (loanId !== undefined) {
@@ -1249,7 +1263,7 @@ export function loanOperations(run: Runner): LoanOperations {
         let shown: readonly ConditionCheck[] = history.value;
         let fitShown: FitToMove = fit.value;
         if (history.value.some((c) => c.loanId !== undefined)) {
-          const b = await bookOf(tx, who.organizationId, false);
+          const b = await readLoanBook(tx, who.organizationId, false);
           if (b === undefined) return UNREADABLE();
           const seen = new Map<string, boolean>();
           const kept: ConditionCheck[] = [];

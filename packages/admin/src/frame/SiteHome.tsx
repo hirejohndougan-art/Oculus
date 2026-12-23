@@ -49,6 +49,9 @@ const AddDeedForm = lazy(() =>
   import("../wizard/AddDeedForm").then((m) => ({ default: m.AddDeedForm })),
 );
 const AddBorrow = lazy(() => import("../wizard/AddBorrow").then((m) => ({ default: m.AddBorrow })));
+const LoanMoveWizard = lazy(() =>
+  import("../wizard/LoanMoves").then((m) => ({ default: m.LoanMoveWizard })),
+);
 const AddTeamMember = lazy(() =>
   import("../wizard/AddTeamMember").then((m) => ({ default: m.AddTeamMember })),
 );
@@ -405,6 +408,27 @@ export function SiteAddBorrow() {
           <AddBorrow
             key={`${site.siteId}/${draft ?? "new"}`}
             siteId={site.siteId}
+            draftId={draft}
+          />
+        </WizardLoading>
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/loan-send`, `loan-receive` and `loan-return`: a loan's items on the move (S-472). */
+export function SiteLoanMove(props: { readonly stage: "send" | "receive" | "return" }) {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  const loan = search.get("loan");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <LoanMoveWizard
+            key={`${props.stage}/${site.siteId}/${draft ?? loan ?? "new"}`}
+            siteId={site.siteId}
+            stage={props.stage}
             draftId={draft}
           />
         </WizardLoading>

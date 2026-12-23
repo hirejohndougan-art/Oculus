@@ -44,6 +44,7 @@ import {
   countIntakes,
   insertIntake,
   intakesOfRecord,
+  readLoanLinks,
   readIntake,
   readIntakeHistory,
   readIntakes,
@@ -187,6 +188,25 @@ export function intakeOperations(run: Runner): IntakeOperations {
     };
   }
 
+  /** Whether the person may see a loan: `records.view` for every record it names (as loans do). */
+  async function seesLoan(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    loanId: string,
+  ): Promise<boolean> {
+    const loan = await readLoanLinks(tx, org, loanId);
+    if (loan === undefined) return false;
+    if (access.systemManager) return true;
+    for (const id of [loan.agentId, ...loan.recordIds]) {
+      const place = await readRecordPlace(tx, org, id as RecordId);
+      if (place?.siteId == null || !holdsForWholeCatalog(access, "records.view", place.siteId)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   async function shown(
     tx: Queryable,
     org: OrganizationId,
@@ -213,8 +233,15 @@ export function intakeOperations(run: Runner): IntakeOperations {
     }
     const owner = await party(raw.owner);
     const depositor = await party(raw.depositor);
+    // The loan it came on only to someone who may see that loan (S-474).
+    const rest =
+      raw.loanId === undefined || (await seesLoan(tx, org, access, raw.loanId))
+        ? raw
+        : (Object.fromEntries(
+            Object.entries(raw).filter(([k]) => k !== "loanId"),
+          ) as unknown as Intake);
     const intake: Intake = Object.freeze({
-      ...raw,
+      ...rest,
       ...(owner === undefined ? {} : { owner }),
       ...(depositor === undefined ? {} : { depositor }),
       objects: Object.freeze(objects),
@@ -426,6 +453,30 @@ export function intakeOperations(run: Runner): IntakeOperations {
           );
         }
         const keepsAccession = before?.accessionId !== undefined;
+        // The loan it came on (S-474): one the person can't see is kept as it
+        // was, and reads as missing when named.
+        if (withoutAccession.loanId !== before?.loanId) {
+          if (
+            withoutAccession.loanId === undefined &&
+            before?.loanId !== undefined &&
+            !(await seesLoan(tx, org, got.access, before.loanId))
+          ) {
+            withoutAccession.loanId = before.loanId;
+          } else if (withoutAccession.loanId !== undefined) {
+            const loanId = withoutAccession.loanId;
+            const loan =
+              typeof loanId === "string" && (await seesLoan(tx, org, got.access, loanId))
+                ? await readLoanLinks(tx, org, loanId)
+                : undefined;
+            if (loan?.direction !== "in") {
+              return refusal(
+                ["intake", "loanId"],
+                "unknown_loan",
+                "The loan it came on is a loan in you can see.",
+              );
+            }
+          }
+        }
         const candidate = validateIntake({
           ...withoutAccession,
           ...(keepsAccession ? { accessionId: before?.accessionId } : {}),
@@ -439,6 +490,19 @@ export function intakeOperations(run: Runner): IntakeOperations {
         }
         const refused = await checkRecords(tx, org, got.access, next, before);
         if (refused !== undefined) return refused;
+        if (next.loanId !== undefined && next.loanId !== before?.loanId) {
+          const loan = await readLoanLinks(tx, org, next.loanId);
+          const wrong = next.objects.findIndex(
+            (o) => o.recordId !== undefined && loan?.recordIds.includes(o.recordId) !== true,
+          );
+          if (wrong !== -1) {
+            return refusal(
+              ["intake", "objects", wrong, "recordId"],
+              "not_on_loan",
+              "This record isn't on the loan the intake names.",
+            );
+          }
+        }
         const key = intakeNumberKey(next.number);
         const saved = isNew
           ? await insertIntake(tx, next, key, got.userId)

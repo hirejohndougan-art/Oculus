@@ -7,7 +7,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
+import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import {
   arrivalChecks,
@@ -45,6 +45,30 @@ describe("Borrow an item (T-185)", () => {
       ],
       "GET /api/loans": () => [200, { loans: [] }],
       [`POST /api/records/${PRINT}/condition-checks`]: () => [201, { id: "c" }],
+      [`POST /api/records/${PRINT}/valuations`]: () => [
+        422,
+        { error: "invalid", issues: [{ path: [], code: "x", message: "Finances only." }] },
+      ],
+      "GET /api/insurance-policies": () => [
+        200,
+        {
+          policies: [
+            {
+              version: 3,
+              policy: {
+                id: "p1",
+                organizationId: "o",
+                insurer: "Invented Mutual",
+                policyNumber: "FA-7",
+                endsOn: "2027-01-01",
+                recordIds: [],
+                loanIds: ["other"],
+              },
+            },
+          ],
+        },
+      ],
+      "PUT /api/insurance-policies/p1": () => [200, {}],
       "POST /api/loans": () => [
         201,
         { loan: { id: LOAN, number: "2026-B-1" }, version: 1, state: {}, restricted: false },
@@ -71,14 +95,18 @@ describe("Borrow an item (T-185)", () => {
       "L-77",
     );
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await screen.findByRole("heading", { name: "What condition is it in on arrival?" });
+    await screen.findByRole("heading", { name: "If it is here already, what condition is it in?" });
     await user.click(screen.getByRole("button", { name: /Condition found/ }));
     await user.click(await screen.findByRole("option", { name: "Fair" }));
     await user.type(screen.getByRole("textbox", { name: /Checked by/ }), "Invented Registrar");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Who insures it, and for how much?" });
     await user.click(screen.getByRole("button", { name: /Who insures it/ }));
-    await user.click(await screen.findByRole("option", { name: /The lender insures it/ }));
+    await user.click(await screen.findByRole("option", { name: /We insure it/ }));
+    // S-474: a policy Oculus already has names the loan, and each item is valued.
+    await user.click(await screen.findByRole("button", { name: /Which policy covers it/ }));
+    await user.click(await screen.findByRole("option", { name: /Invented Mutual, FA-7/ }));
+    await user.type(screen.getByRole("textbox", { name: "Value of Invented print" }), "40.5");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Where will it be kept and shown?" });
     await user.type(screen.getByRole("textbox", { name: /Where it will be kept/ }), "Case 4");
@@ -93,18 +121,40 @@ describe("Borrow an item (T-185)", () => {
     const loan = (post?.body as { loan: Record<string, unknown> }).loan;
     expect(loan).toMatchObject({
       direction: "in",
-      organizationId: ORG_A,
       number: "2026-B-1",
       agentId: LENDER,
       beginOn: "2026-06-01",
       endOn: "2026-09-01",
       status: "requested",
-      insurance: "Insured by the lender.",
-      items: [{ recordId: PRINT }],
+      insurance: "Insured by us while it is here: Invented Mutual, FA-7, to 2027-01-01.",
+      valuation: { amount: "40.50", currency: "USD" },
+      // S-474: the lender's number is the item's own, not words in the note.
+      items: [{ recordId: PRINT, lenderNumber: "L-77" }],
     });
+    // The server gives it its ID and organization (S-472: these loans were never saved).
+    expect(loan).not.toHaveProperty("id");
+    expect(loan).not.toHaveProperty("organizationId");
     expect(loan).not.toHaveProperty("purpose");
-    expect(String(loan.note)).toContain("Invented print (L-77)");
-    expect(String(loan.note)).toContain("Kept and shown: Case 4.");
+    expect(loan.note).toBe("Kept and shown: Case 4.");
+    const valued = sent.find((s) => s.path === `/api/records/${PRINT}/valuations`);
+    expect((valued?.body as { valuation: unknown }).valuation).toMatchObject({
+      valuer: "Invented Museum",
+      amount: "40.5",
+      currency: "USD",
+      purpose: "loan",
+    });
+    expect(sent.find((s) => s.path === "/api/insurance-policies/p1")?.body).toEqual({
+      policy: {
+        insurer: "Invented Mutual",
+        policyNumber: "FA-7",
+        endsOn: "2027-01-01",
+        recordIds: [],
+        loanIds: ["other", LOAN],
+      },
+      expectedVersion: 3,
+    });
+    // The valuation was refused: the loan is saved, and that is said in the server's words.
+    expect(screen.getByText(/weren't saved as valuations\. Finances only\./)).toBeTruthy();
     const check = sent.find((s) => s.path === `/api/records/${PRINT}/condition-checks`);
     expect((check?.body as { check: Record<string, unknown> }).check).toMatchObject({
       condition: "fair",
@@ -131,18 +181,17 @@ describe("Borrow an item (T-185)", () => {
       ],
     });
     if (answers === undefined) throw new Error("expected answers");
-    expect(borrowNote(answers, [])).toBe("Lender's numbers: Print (L-1). Kept and shown: Case 4.");
-    expect(borrowNote(answers, ["kept"])).toBe("Lender's numbers: Print (L-1).");
-    const body = borrowBody(answers, [], ORG_A, LOAN, "2026-05-01");
+    expect(borrowNote(answers, [])).toBe("Kept and shown: Case 4.");
+    expect(borrowNote(answers, ["kept"])).toBe("");
+    const body = borrowBody(answers, [], "2026-05-01");
     expect(body).toMatchObject({
       direction: "in",
       number: "B-1",
       valuation: { amount: "10.50", currency: "USD" },
       insurance: "Insured by us while it is here.",
+      items: [{ recordId: PRINT, lenderNumber: "L-1" }, { recordId: LENDER }],
     });
-    expect(borrowBody(answers, ["insurance"], ORG_A, LOAN, "2026-05-01")).not.toHaveProperty(
-      "valuation",
-    );
+    expect(borrowBody(answers, ["insurance"], "2026-05-01")).not.toHaveProperty("valuation");
     expect(arrivalChecks(answers, [], LOAN, "2026-05-01").map((c) => c.check.reason)).toEqual([
       "loan_in",
       "loan_in",

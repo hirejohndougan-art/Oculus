@@ -301,6 +301,15 @@ export type {
   RestrictedLoanState,
   UnexplainedLoanMoves,
 } from "./loans.js";
+export type {
+  AgreementWording,
+  AgreementWordings,
+  FilledAgreement,
+  LoanDue,
+  LoanPaperOperations,
+  LoanReminderLine,
+  LoanReminderPlan,
+} from "./loan-papers.js";
 export { LOAN_FIELDS_FOR_MANAGERS, isRestrictedLoan } from "./loans.js";
 export type { ExhibitionOperations, ExhibitionVersion, ExhibitionView } from "./exhibitions.js";
 export type { IntakeOperations, IntakeVersion, IntakeView } from "./intakes.js";

@@ -6,7 +6,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
+import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import { conditionChecks, decodeLoan, loanAnswerText, loanBody, LOAN_STEPS } from "./AddLoan";
 
@@ -80,7 +80,6 @@ describe("Lend an item (T-184)", () => {
     const loan = (post?.body as { loan: Record<string, unknown> }).loan;
     expect(loan).toMatchObject({
       direction: "out",
-      organizationId: ORG_A,
       number: "2026-L-1",
       agentId: BORROWER,
       beginOn: "2026-06-01",
@@ -89,6 +88,10 @@ describe("Lend an item (T-184)", () => {
       purpose: "An exhibit",
       items: [{ recordId: PRINT }],
     });
+    // The server gives it its ID and organization, and refuses a loan that
+    // brings its own (S-472: the wizard's loans were never saved).
+    expect(loan).not.toHaveProperty("id");
+    expect(loan).not.toHaveProperty("organizationId");
     // The check before it leaves is recorded on the item, for this loan.
     const check = sent.find((s) => s.path === `/api/records/${PRINT}/condition-checks`);
     expect((check?.body as { check: Record<string, unknown> }).check).toMatchObject({
@@ -112,13 +115,13 @@ describe("Lend an item (T-184)", () => {
       items: [{ recordId: PRINT, title: "Print" }],
     });
     if (answers === undefined) throw new Error("expected answers");
-    const body = loanBody(answers, [], ORG_A, LOAN, "2026-05-01");
+    const body = loanBody(answers, [], "2026-05-01");
     expect(body).toMatchObject({
       number: "N-1",
       valuation: { amount: "10.50", currency: "USD" },
       statusOn: "2026-05-01",
     });
-    expect(loanBody(answers, ["value"], ORG_A, LOAN, "2026-05-01")).not.toHaveProperty("valuation");
+    expect(loanBody(answers, ["value"], "2026-05-01")).not.toHaveProperty("valuation");
     expect(decodeLoan({ items: "x" })).toBeUndefined();
     expect(decodeLoan({ number: 3 })).toBeUndefined();
     const dates = LOAN_STEPS.find((s) => s.key === "dates");

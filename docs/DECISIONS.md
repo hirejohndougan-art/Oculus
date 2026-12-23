@@ -6398,3 +6398,17 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **An audit's checker** can't be anyone who did that work on the record: everyone who saved its entry, who recorded its latest move or condition check, or who saved its accession. They are read at each check, kept with it, and a database constraint refuses them too. A one-person site therefore can't audit itself.
 - **Whose an inventoried object is** shows a lender only to someone who may read that loan whole (D-196), and an intake's owner only with `donors.view` (D-351); anyone else sees only that it isn't ours.
 - **Rejected:** a recommendation that starts a deaccession: that has its own second-person approval.
+
+## D-690 — A loan's agreement, exit and reminders (S-472; 2026-12-23, chat L3; builds on D-044, D-196, D-354, D-469)
+
+- **Agreement:** the organization's own wording per direction, plain text with blanks, each save a new version (`loan_agreement_wordings`, 0700); core's starter until then. Filled on the server for people who may edit every record the loan names; read by editors, changed by people who may publish. Nothing filled in is stored.
+- **A loan's exit is its move and its receipt,** not an exit record: D-354 keeps loans out of `exits`, so one departure is never written twice.
+- **Reminders** go to staff who may edit the loan, sent by a person, once a week at most, and never say who lent or borrowed; only which loans, when and how many people are kept (`loan_reminders`).
+- **Rejected:** deed templates for loans (donor permissions, signing links); emailing borrowers (a wrong address would tell a stranger what is out).
+
+## D-691 — A loan in: the lender's number on its item, and its intake names the loan (S-474; 2026-12-23, chat L3; builds on D-118, D-196, D-351, D-690)
+
+- **`lenderNumber`** is a field of a loan in's item (no migration: the loan is JSON), hidden with the rest of what only a loan's managers read. Older loans keep their numbers in the note.
+- **`loanId` on an intake,** only when its reason is `loan_in`: a loan in the person can see, listing every catalogued record the intake names. A reader who can't see the loan isn't told, and saving keeps it (as an exit keeps its intake, D-354).
+- **Values and the policy** are a valuation on each record and a policy naming the loan (D-467 to D-469); without Finances the loan is saved and the person is told.
+- **Rejected:** making the intake inside the loan move (it would need donor permissions to receive a loan).

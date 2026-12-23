@@ -1897,6 +1897,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             insurance: { remind: mailer.deliverPolicyReminder },
             // Recurring care due, to staff (S-555).
             care: { remind: mailer.deliverCareReminder },
+            // Loans due back, to staff (S-472).
+            loans: { remind: mailer.deliverLoanReminder },
           }),
       // Donors' deed form links (T-067d2): the site's own address, and the mailer.
       deedFormLinks: {

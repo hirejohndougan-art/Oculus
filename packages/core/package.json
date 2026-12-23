@@ -24,6 +24,10 @@
       "types": "./dist/assessments.d.ts",
       "import": "./dist/assessments.js"
     },
+    "./loan-agreements": {
+      "types": "./dist/loan-agreements.d.ts",
+      "import": "./dist/loan-agreements.js"
+    },
     "./deaccessions": {
       "types": "./dist/deaccessions.d.ts",
       "import": "./dist/deaccessions.js"
