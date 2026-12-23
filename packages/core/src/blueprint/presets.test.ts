@@ -42,6 +42,8 @@ const SETTINGS: Readonly<Record<string, object>> = {
   random: { count: 3 },
   richtext: { content: [{ type: "paragraph", runs: [{ text: "Words", link: HOME }] }] },
   institution: { recordId: "" },
+  // T-201's block, a pack's too once both are merged.
+  personnel: {},
   button: { label: "Go", link: HOME },
   spacer: { size: "4" },
   divider: {},
