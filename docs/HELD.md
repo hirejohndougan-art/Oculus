@@ -29,6 +29,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - T-172c · autopilot/T-172c · finished and merged to main on 2026-12-22, so T-172e can build now, from main
 - S-667 · shared report PDFs keep their pictures when a picture's bytes are a slice of a shared buffer (the copy was already there; now both formats copy, and a test fails without it) · autopilot/S-667 · d1c5ed192 · built on main 967432854 (no migration or decision) · tests passed 6
 - S-717 · a record holding ID numbers is deleted with them once the person confirms, and restoring it from the Deleted list gives them back (refused, without quoting it, while another record holds one) · autopilot/S-717 · 1381b89d3 · built on main 967432854 (no migration or decision) · tests passed 43, and typecheck, build and budgets
+- S-727 · a pack's questions, tabs, galleries, icon lists and banners come into the page builder as its own widgets, whole, instead of taken apart · autopilot/S-727 · dd29bb3f9 · built on main c6cadc583, which holds T-200 and S-520 now (no migration or decision) · tests passed 243, and typecheck, build and budgets
 
 ## Merged
 
