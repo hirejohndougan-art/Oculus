@@ -6572,3 +6572,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 
 - System managers see each tie (provider, since when, never the account's ID there) and untie one, with a recent sign-in and never through Claude. The tie may have been someone else's account, so its sessions end in the same transaction; a password's stay. Both change logs keep it (migration 0752).
 - The next account there with the person's address ties again under the usual rules (their authenticator app included). *Rejected:* choosing the new account by hand, since nobody can know its ID beforehand.
+
+## D-743 — The key change re-seals every pasted secret from one list (S-445; 2026-12-23, chat L8; amends D-417 and D-801)
+
+- `npm run reseal-secrets` (and the desktop's) now seals the staff's single sign-on secrets again, and the visitors' Google and Microsoft ones, which had the same gap: it said the old key could go while they still needed it. Both come from one list (`reseal-more.ts`), so a new kind of secret is one entry there.
+- A secret counts as "still under the old key" only if a given key really opens it; any other is named for a system manager to paste again, and doesn't stop the old key going.
