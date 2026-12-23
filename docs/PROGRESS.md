@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 12:30 CT · Chat L11: five tasks built and held
+
+- S-590, S-591, S-592, S-593 and S-538, stacked: `autopilot/S-538` at 0ef4e934f holds all five with main dfa141393 merged in. Types, lint, formatting, i18n, build, budgets and the tests for what changed passed; the full gate and browser tests weren't run (left to the check run). S-538 also ran with the real JHOVE 1.28.
+- Found on main and fixed on `autopilot/S-538`: the one-file server bundle took core, db and service from their TypeScript sources, so files kept beside a package (fonts, the WebP decoder, migrations) had the wrong address.
+- Left: S-592's PDF/A copies were tested with stand-ins only, not with Oculus driving the real Ghostscript and LibreOffice (auto mode stopped that trial). No PDF/A validator checks them yet. HEIC and DjVu have no copy. Access copies are for staff only.
+
 ## 2026-12-23 11:42 CT · Merge of 18 held tasks (chat with John)
 
 - On main: S-519 to S-521, T-076b3, S-129, S-122, S-525, S-442 to S-445, S-495 to S-497, S-599, S-540, S-550, T-127. Whole suite, lint (in groups, for memory), types, build, budgets, 22 browser tests, audit and licenses passed; baseline 13,033. Fixed in the merge: S-525's upload takes S-602's cross-server turn; `sync-links` reserved; packs put in the five Oculus widgets T-200d1 gave panels; the browser tests' system manager signs in with its authenticator once the ten recovery codes run out (why settings.spec.ts failed on full runs). No review yet.
