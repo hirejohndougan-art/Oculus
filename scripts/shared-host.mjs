@@ -377,7 +377,7 @@ export async function measureSharedHost(options, say = console.log) {
       `  every picture at once        ${String(twelve.all)} ms, and the person's own request meanwhile ${String(twelve.signIn)} ms`,
     );
     say(
-      `  one picture at a time        ${String(one.all)} ms each, and the person's own request meanwhile ${String(one.signIn)} ms`,
+      `  one picture at a time        the person's own request meanwhile ${String(one.signIn)} ms`,
     );
     return result;
   } finally {

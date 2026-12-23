@@ -6533,3 +6533,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Marks hold for a level that only rises** (when the newest thing came, or how bad it is): cleared or read stays so until it gets worse or happens again. Snoozing ends at 8:00 on the person's own clock. Urgent ones are never cleared or turned off.
 - **The count is kept 5 minutes** beside a hash of the access it was counted with, so a page load reads one small row and a changed role counts again at once.
 - **Rejected:** a row for each person and notification (thousands of rows a night, and stale after every role change); live pushing (one-request hosting has no open connections).
+
+## D-763: The sign-in pictures' list isn't kept between requests; the screen asks for its pictures one at a time (S-421b; 2026-12-23, chat L10; settles D-416's open part)
+- **Measured** on a local stand-in for the shared host (`scripts/shared-host.mjs`, docs/SHARED-HOSTING.md): of about 1.1 s for the list, 0.75 s is starting Oculus; a kept list could save 0.3 s, seldom, and would show a withdrawn picture until it ran out.
+- **Choice.** Nothing new is kept. The list reads each site's files once; the screen asks for one picture at a time, so twelve starts at once no longer hold up the person's own sign-in (4.9 s to 0.8 s there).
+- **Not measured:** the live host itself.
