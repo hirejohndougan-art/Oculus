@@ -12,6 +12,7 @@ import type { SiteChoice } from "../types";
 import { KIND_LABELS, recordPath, whenText } from "./model";
 import { CommunityWaiting } from "./CommunityWaiting";
 import { FileHoldQueue } from "./FileHoldQueue";
+import { TrackHoldQueue } from "./TrackHolds";
 import { ProposalQueue } from "./ProposalQueue";
 import { useReviewQueue } from "./queries";
 import styles from "./Records.module.css";
@@ -134,6 +135,7 @@ export function ReviewQueue(props: {
       ) : null}
       <ProposalQueue siteId={props.siteId} />
       <FileHoldQueue siteId={props.siteId} />
+      <TrackHoldQueue siteId={props.siteId} />
       <CommunityWaiting siteId={props.siteId} />
     </>
   );

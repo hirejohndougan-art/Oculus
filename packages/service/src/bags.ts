@@ -13,7 +13,12 @@
  * - `files/`: its files (a digital asset's), each checked against the
  *   SHA-256 made at upload as it is copied, and `files.json` naming each
  *   one and any left out, and why;
- * - `premis.xml`: the files' preservation history (PREMIS 3.0, D-545).
+ * - `premis.xml`: the files' preservation history (PREMIS 3.0, D-545);
+ * - `ead.xml` (S-539; a collection's top unit only): its finding aid (EAD
+ *   2002), the public one in a public bag, the staff one in a full bag;
+ *   `ead.json` says why when it couldn't be made;
+ * - `shared-from.json` (S-539; public bags): for a record the site shows
+ *   from another site, the site and organization it belongs to.
  *
  * **Public or full (John's answer 6).** A public bag holds what one public
  * site shows: every record read through the public reader (D-080, so a
@@ -46,15 +51,30 @@ import {
   type FileHandle,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { isRecordId, isSiteId, issue, type OrganizationId, type RecordId } from "@oculus/core";
+import {
+  MAX_EAD_EXPORT_BYTES,
+  isRecordId,
+  isSiteId,
+  issue,
+  withEadSettings,
+  writeEad,
+  type OrganizationId,
+  type PublicOutput,
+  type RecordId,
+  type SiteId,
+} from "@oculus/core";
 import {
   ARCHIVE_END,
   archivePadding,
   entryHeader,
   listStoredFiles,
+  isDatabaseTimeout,
   readOrganization,
+  readPublicFindingAid,
   readPublicRecord,
   readPublicRecordFiles,
+  readSharedPublicRecord,
+  readSharedScanFiles,
   readStoredRecord,
   scanState,
   sql,
@@ -439,12 +459,23 @@ function readable(
   );
 }
 
+/** A finding aid's XML, or why there is none. */
+export type EadResult =
+  { readonly ok: true; readonly xml: string } | { readonly ok: false; readonly code: string };
+export type StaffEad = (
+  organizationId: OrganizationId,
+  actor: string,
+  recordId: RecordId,
+) => Promise<EadResult>;
+
 export function bagOperations(
   db: Database,
   run: Runner,
   store: FileStore | undefined,
   scans: FileScanQueue | undefined,
   warn: (code: string) => void = () => undefined,
+  /** The staff finding aid (EAD 2002) as the person `actor` may export it: a full collection bag's. */
+  staffEad: StaffEad = () => Promise.resolve({ ok: false, code: "not_available" }),
 ): BagOperations {
   const scanning = scans !== undefined && store !== undefined;
   const scanLimit = scans?.maxBytes;
@@ -522,6 +553,95 @@ export function bagOperations(
     }
   }
 
+  /** The unit's public finding aid on the bag's site, as its "Download EAD" gives it. */
+  async function publicEad(
+    organizationId: OrganizationId,
+    siteId: SiteId,
+    recordId: RecordId,
+    baseUrl: string,
+  ): Promise<EadResult> {
+    try {
+      const read = await readPublicFindingAid(db, organizationId, siteId, recordId, {
+        staffDb: db,
+        baseUrl,
+      });
+      if (!read.ok) return { ok: false, code: read.issues[0]?.code ?? "not_available" };
+      const generatedAt = new Date().toISOString();
+      const written = writeEad(
+        withEadSettings(read.value.findingAid, read.value.settings, generatedAt),
+        { version: "ead2002", generatedAt },
+      );
+      if (!written.ok) return { ok: false, code: written.issues[0]?.code ?? "not_available" };
+      return { ok: true, xml: written.value.xml };
+    } catch (error) {
+      if (isDatabaseTimeout(error)) return { ok: false, code: "timeout" };
+      throw error;
+    }
+  }
+
+  /** The finding aid's entry; one that can't be made is said so, never failing the bag. */
+  function eadEntry(tar: TarWriter, base: string, ead: EadResult): Promise<BagEntryRow> {
+    const bytes = ead.ok ? Buffer.from(ead.xml, "utf8") : undefined;
+    if (bytes !== undefined && bytes.length <= MAX_EAD_EXPORT_BYTES) {
+      return tar.text(`${base}/ead.xml`, bytes);
+    }
+    return tar.text(`${base}/ead.json`, json({ leftOut: ead.ok ? "too_large" : ead.code }));
+  }
+
+  /**
+   * A record as the bag's site shows it, and whose files it carries: the
+   * site's own (or one its organization shows there), or, as the public
+   * pages find it (S-539), one shared into the site or a scan of one, read
+   * for its home site by its home site's rules.
+   */
+  async function shownRecord(
+    organizationId: OrganizationId,
+    siteId: SiteId,
+    recordId: RecordId,
+    origin: string,
+    siteOrigin: (organizationId: OrganizationId, siteId: string) => string | undefined,
+  ): Promise<
+    | {
+        readonly output: PublicOutput;
+        readonly home: { readonly organizationId: OrganizationId; readonly siteId: SiteId };
+        readonly from?: { readonly organization: string; readonly site: string };
+      }
+    | undefined
+  > {
+    const baseUrl = `${origin}/records/`;
+    const own = await readPublicRecord(db, organizationId, siteId, recordId, { baseUrl });
+    if (own.ok) return { output: own.value, home: { organizationId, siteId } };
+    const shared = (id: RecordId) =>
+      readSharedPublicRecord(db, organizationId, siteId, id, {
+        baseUrlFor: (h) => `${siteOrigin(h.organizationId, h.siteId) ?? origin}/records/`,
+      });
+    const item = await shared(recordId);
+    if (item.ok) {
+      const { home, output } = item.value;
+      return {
+        output,
+        home,
+        from: { organization: home.organizationName, site: home.siteName },
+      };
+    }
+    const scan = await readSharedScanFiles(db, organizationId, siteId, recordId);
+    if (scan === undefined) return undefined;
+    const represented = await shared(scan.home.itemId);
+    if (!represented.ok) return undefined;
+    const { organizationName, siteName } = represented.value.home;
+    const { organizationId: homeOrganization, siteId: homeSite } = scan.home;
+    const homeOrigin = siteOrigin(homeOrganization, homeSite) ?? origin;
+    const atHome = await readPublicRecord(db, homeOrganization, homeSite, recordId, {
+      baseUrl: `${homeOrigin}/records/`,
+    });
+    if (!atHome.ok) return undefined;
+    return {
+      output: atHome.value,
+      home: { organizationId: homeOrganization, siteId: homeSite },
+      from: { organization: organizationName, site: siteName },
+    };
+  }
+
   /** Writes one record's step; nothing written for a record left out. */
   async function writeRecord(
     bag: Bag,
@@ -547,16 +667,23 @@ export function bagOperations(
       if (siteId === null || !isSiteId(siteId) || origin === undefined) {
         throw new BagFailure("site_not_public");
       }
-      const read = await readPublicRecord(db, o, siteId, recordId, {
-        baseUrl: `${origin}/records/`,
-      });
-      if (!read.ok) return undefined;
-      add(await tar.text(`${base}/dc.xml`, Buffer.from(read.value.oaiDcXml, "utf8")));
-      add(await tar.text(`${base}/record.jsonld`, json(read.value.jsonLd)));
+      const shown = await shownRecord(o, siteId, recordId, origin, siteOrigin);
+      if (shown === undefined) return undefined;
+      // Whose record it is: its files, checksums and history are its home's.
+      const home = shown.home;
+      add(await tar.text(`${base}/dc.xml`, Buffer.from(shown.output.oaiDcXml, "utf8")));
+      add(await tar.text(`${base}/record.jsonld`, json(shown.output.jsonLd)));
+      if (shown.from !== undefined) {
+        add(await tar.text(`${base}/shared-from.json`, json(shown.from)));
+      }
+      if (bag.scope === "collection" && recordId === bag.recordId) {
+        const ead = await publicEad(o, siteId, recordId, `${origin}/records/`);
+        add(await eadEntry(tar, base, ead));
+      }
       // As the public site: a file a virus scan holds back isn't there at all.
-      const found = (await readPublicRecordFiles(db, o, siteId, recordId)).filter((f) =>
-        readable(scanning, f.scan, f.size, scanLimit),
-      );
+      const found = (
+        await readPublicRecordFiles(db, home.organizationId, home.siteId, recordId)
+      ).filter((f) => readable(scanning, f.scan, f.size, scanLimit));
       const listed: unknown[] = [];
       const copied: string[] = [];
       // An image under a largest public side or a watermark: the public
@@ -579,7 +706,7 @@ export function bagOperations(
         let entry: Awaited<ReturnType<typeof copyFile>> | undefined;
         const name = names[sent.indexOf(f)] ?? "file.bin";
         if (left === undefined) {
-          entry = await copyFile(tar, o, `${base}/files/${name}`, f, dir);
+          entry = await copyFile(tar, home.organizationId, `${base}/files/${name}`, f, dir);
           if (typeof entry === "string") left = entry;
         }
         if (entry !== undefined && typeof entry !== "string") {
@@ -602,8 +729,10 @@ export function bagOperations(
       }
       if (copied.length > 0) {
         const { premisOfHistories } = await import("./premis-history.js");
-        const xml = premisOfHistories(await histories(o, recordId, copied), {
-          public: { organization: organization || "The organization" },
+        const xml = premisOfHistories(await histories(home.organizationId, recordId, copied), {
+          public: {
+            organization: (shown.from?.organization ?? organization) || "The organization",
+          },
         });
         add(await tar.text(`${base}/premis.xml`, Buffer.from(xml, "utf8")));
       }
@@ -622,6 +751,9 @@ export function bagOperations(
       if (read.ok) add(await tar.text(`${base}/dc.xml`, Buffer.from(read.value.oaiDcXml, "utf8")));
     }
     add(await tar.text(`${base}/record.json`, json({ record, version: stored.value.version })));
+    if (bag.scope === "collection" && recordId === bag.recordId) {
+      add(await eadEntry(tar, base, await staffEad(o, bag.askedBy, recordId)));
+    }
     const found = await listStoredFiles(db, o, recordId);
     const names = payloadNamesOf(found, true);
     const listed: unknown[] = [];
@@ -1014,10 +1146,10 @@ export function bagOperations(
         const what =
           bag.scope === "site"
             ? bag.contents === "public"
-              ? "Everything public on one of the organization's sites"
+              ? "Everything public on one of the organization's sites, records shared into it included"
               : "Every record of the organization"
             : bag.scope === "collection"
-              ? "A collection and everything filed under it"
+              ? "A collection, everything filed under it and its finding aid"
               : "One record and its files";
         const info = bagit.bagInfoTxt({
           sourceOrganization: about.organization,

@@ -31,7 +31,9 @@
  * the library-book form's title and fields, or 404 `not_found`) and
  * `GET /api/book-lookup?title=<words>` (`{ results }`, up to 10, each with
  * an ISBN to look up whole when it lists one), asking Open Library
- * (`openlibrary.org`) only, under the same switch, limits and log as the
+ * (`openlibrary.org`), or with `source=loc` the Library of Congress's catalog
+ * (`lx2.loc.gov`, S-484, D-714: MARCXML, and each title result holds its whole
+ * `book`, as an old one has no ISBN to ask by), under the same switch, limits and log as the
  * authority look-ups. The ISBN is checked before anything is sent.
  */
 import {
@@ -80,26 +82,28 @@ export function authorityLookupsEnabled(
 
 class Unavailable extends Error {}
 
-async function fetchJson(
+/** An answer's bytes, when it is of the type `kind` and small enough. */
+async function fetchBytes(
   get: HttpGet,
   url: URL,
   signal: AbortSignal,
-  hosts: readonly string[] = LOOKUP_HOSTS,
-  maxBytes: number = MAX_LOOKUP_REPLY_BYTES,
-): Promise<unknown> {
+  kind: { readonly accept: string; readonly type: RegExp },
+  hosts: readonly string[],
+  maxBytes: number,
+): Promise<Buffer> {
   if (url.protocol !== "https:" || url.port !== "" || !hosts.includes(url.hostname)) {
     throw new Unavailable("host");
   }
   const reply = await get(
     url,
-    { accept: "application/json", "user-agent": "Oculus (collections software)" },
+    { accept: kind.accept, "user-agent": "Oculus (collections software)" },
     signal,
   );
   try {
     // No redirect is followed: a source that moves answers "unavailable".
     if (reply.status !== 200) throw new Unavailable(`status ${String(reply.status)}`);
     const type = reply.header("content-type") ?? "";
-    if (!/^application\/(?:[a-z.-]*\+)?json\s*(?:;|$)/i.test(type)) throw new Unavailable("type");
+    if (!kind.type.test(type)) throw new Unavailable("type");
     const parts: Buffer[] = [];
     let size = 0;
     for await (const chunk of reply.body) {
@@ -107,13 +111,33 @@ async function fetchJson(
       if (size > maxBytes) throw new Unavailable("too big");
       parts.push(chunk);
     }
-    try {
-      return JSON.parse(Buffer.concat(parts).toString("utf8")) as unknown;
-    } catch {
-      throw new Unavailable("not json");
-    }
+    return Buffer.concat(parts);
   } finally {
     reply.close();
+  }
+}
+
+const JSON_REPLY = {
+  accept: "application/json",
+  type: /^application\/(?:[a-z.-]*\+)?json\s*(?:;|$)/i,
+} as const;
+const XML_REPLY = {
+  accept: "application/xml, text/xml",
+  type: /^(?:application|text)\/(?:[a-z.-]*\+)?xml\s*(?:;|$)/i,
+} as const;
+
+async function fetchJson(
+  get: HttpGet,
+  url: URL,
+  signal: AbortSignal,
+  hosts: readonly string[] = LOOKUP_HOSTS,
+  maxBytes: number = MAX_LOOKUP_REPLY_BYTES,
+): Promise<unknown> {
+  const bytes = await fetchBytes(get, url, signal, JSON_REPLY, hosts, maxBytes);
+  try {
+    return JSON.parse(bytes.toString("utf8")) as unknown;
+  } catch {
+    throw new Unavailable("not json");
   }
 }
 
@@ -209,6 +233,20 @@ export function authorityLookupApiRoutes(shared: Shared): OculusRoute[] {
             ],
           };
         }
+        const source = queryText(request, "source") ?? "openlibrary";
+        if (source !== "openlibrary" && source !== "loc") {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              {
+                path: ["source"],
+                code: "unknown_source",
+                message: "There is no such source to look up in.",
+              },
+            ],
+          };
+        }
         if (running >= LOOKUPS_AT_ONCE) throw new Refusal(503, "lookup_busy");
         running++;
         const controller = new AbortController();
@@ -216,14 +254,35 @@ export function authorityLookupApiRoutes(shared: Shared): OculusRoute[] {
           controller.abort();
         }, LOOKUP_TIMEOUT_MS);
         let answer: unknown;
+        let loc: { results: unknown } | { book: unknown } | undefined;
         try {
-          answer = await fetchJson(
-            get,
-            bookLookupUrl(query),
-            controller.signal,
-            [BOOK_LOOKUP_HOST],
-            MAX_BOOK_REPLY_BYTES,
-          );
+          if (source === "loc") {
+            // MARC and the XML reader, loaded only for this source (S-484).
+            const marc = await import("@oculus/core/marc");
+            const books = marc.locBooks(
+              await fetchBytes(
+                get,
+                marc.locBookUrl(query),
+                controller.signal,
+                XML_REPLY,
+                [marc.LOC_BOOK_HOST],
+                MAX_BOOK_REPLY_BYTES,
+              ),
+            );
+            if (!books.ok) throw new Unavailable(books.issues[0]?.code ?? "not xml");
+            loc =
+              "title" in query
+                ? { results: marc.locBookResults(books.value) }
+                : { book: marc.locBookWithIsbn(books.value, query.isbn) };
+          } else {
+            answer = await fetchJson(
+              get,
+              bookLookupUrl(query),
+              controller.signal,
+              [BOOK_LOOKUP_HOST],
+              MAX_BOOK_REPLY_BYTES,
+            );
+          }
         } catch (error) {
           const reason =
             error instanceof Unavailable
@@ -231,11 +290,15 @@ export function authorityLookupApiRoutes(shared: Shared): OculusRoute[] {
               : controller.signal.aborted
                 ? "timeout"
                 : "connection";
-          log({ event: "authority_lookup_failed", operation: "openlibrary", code: reason });
+          log({ event: "authority_lookup_failed", operation: source, code: reason });
           throw new Refusal(503, "lookup_unavailable");
         } finally {
           clearTimeout(timer);
           running--;
+        }
+        if (loc !== undefined) {
+          if ("book" in loc && loc.book === undefined) throw new Refusal(404, "not_found");
+          return loc;
         }
         if ("title" in query) return { results: bookResults(answer) };
         const book = bookFromOpenLibrary(answer, query.isbn);

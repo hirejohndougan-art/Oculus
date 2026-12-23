@@ -6239,7 +6239,7 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 ## D-631 — Usage statistics without tracking visitors (T-151; 2026-12-21, N18)
 
 - **Status:** accepted (built by N18, unattended, not reviewed).
-- **What is counted:** on the public hosts, item page views (the server-built page of a record, so collections too, own or shared), downloads of a published file (not a recording played on its page), searches (their first page only, so paging isn't counted again) with their words, searches that found nothing, and the referring site of an item page (its host name only, never its path or query, and never the site itself). The JSON API's record answers aren't counted (programs, not visitors). Not counted yet: the home page, browse and the site's own pages (filed as S-626, build later).
+- **What is counted:** on the public hosts, item page views (the server-built page of a record, so collections too, own or shared), downloads of a published file (not a recording played on its page), searches (their first page only, so paging isn't counted again) with their words, searches that found nothing, and the referring site of an item page (its host name only, never its path or query, and never the site itself). The JSON API's record answers aren't counted (programs, not visitors). Since S-626 (0816) also the home page, browse and the other lists' first page, news and events, and the site's own pages, as kind `page` by address without its query, only where a page is there, so nothing a visitor types is kept.
 - **Not tracking anyone:** no cookie, no session, no address, no user agent is kept: a request is only looked at to leave out non-visitors (a list of crawler, preview, monitor and script user agents; HEAD; link prefetches). Search words are lower-cased, spaces collapsed, at most 100 characters; they can hold what people typed (a name), so they are shown only to the site's managers and system managers. Off for an install with `OCULUS_USAGE_STATISTICS=off`.
 - **Cheap on shared hosting:** counts are added up in memory per site, day (UTC), kind and subject, and written with one statement (`addUsageCounts`, an `unnest` upsert) every 30 seconds on a server that stays up, or when a one-request answer's server closes (its pools close after). At most 10,000 different counters wait between writes; a failed write's counts are dropped, never retried for ever. One table, `usage_counts` (0622, next above main's 0621), the writer may insert and update; a removed site's counters go with it.
 - **Shown:** Statistics in the site's menu for its managers (and system managers; anyone else's answer is 404): totals and a table by day (at most 400 days), month or year (at most ten years), the 25 most viewed and downloaded items with their titles now, the 25 most searched words and those that found nothing, and the referring sites; `GET /api/sites/:siteId/statistics?from=&to=&unit=` and `&format=csv`. The screen is its own lazy chunk; the counter adds one module to one-request start-up (339 of 340).
@@ -6434,6 +6434,106 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-700 — A sitemap past 50,000 addresses is an index of `?part=N` files, cut by record ID (S-440c; 2026-12-23, chat L4; follows D-564)
+
+- **Address:** `/sitemap.xml` becomes the index and names `/sitemap.xml?part=1` (the home page and the site's pages) and parts 2 on (records). A sitemap may list only addresses under its own folder, so the parts stay beside it; a number past the last is 404, so only real parts can be kept on disk. `/sitemap.txt` has no index format and redirects to it.
+- **Cut** by the first three characters of record IDs, about 20,000 to a part, so a copy stays under the 4 MB the web server keeps, and every record is in exactly one part. Smaller sites answer as before.
+
+## D-701 — A public recording's caption changes wait for approval in a table of their own (S-523; 2026-12-23, chat L4; answers D-363's and D-523's "not yet")
+
+- **Held:** while the approval step is on, a track added, replaced or removed on a file the public can see becomes a row of `recording_track_holds` (0817); `recording_tracks`, the only table the public pages read, changes when someone with the publish permission approves. The database refuses a public track written without an approval in the same transaction, as 0144 does for files.
+- **Not held:** drafts, and a file whose own upload still waits (its tracks are reviewed with it). With the step off a change is made at once and ends what waited for that track.
+- **Kept:** who asked and decided, in the tracks' own log; the proposed words only while they wait. *Rejected:* a "pending" mark on `recording_tracks`: every public read would have to remember to leave it out.
+
+## D-682 — A reply to a shared report waits, and becomes a record only through the staff screens' own saves (T-176c; 2026-12-23, chat L2)
+
+- **Builds on D-681.** Only a link made to take replies has the form: a name, recommendations and, for a record's report, up to four JPEG or PNG photographs. Five replies a link; ten posts an hour from one address, counted before the body is read.
+- **It is written by a job (`system:report-reply`), never as the link's maker,** and touches no record. The photographs are the organization's files like any upload (quota, virus scan, purge), shown to staff only once the scan allows.
+- **Accepting takes `records.edit`** and saves as the person accepting: into an open treatment as its next version, else a new condition check or assessment in the sender's name, since a finished treatment and a made check never change (D-466). Photographs become draft pictures. If a later step is refused, the drafts already made stay, and the reply still waits.
+- **The form page sends `Referrer-Policy: same-origin`:** browsers post a form from a `no-referrer` page as `Origin: null`, which the Origin check refuses. The other no-script forms still have that fault (S-677).
+
+## D-683 — A function record goes out as an EAC-CPF `function` element, and comes back as its own draft only when asked (S-635; 2026-12-23, chat L2)
+
+- **Builds on D-633, D-302, D-328.** An event linked to an agent through `carried_out_by` is written in the agent's file with its name, dates and description (term, dates, `descriptiveNote`: EAC-CPF 2.0's order); a name also in the agent's own field is written once. 1.x has no place for a web address, so only 2.0 public files give one.
+- **Public files** tell only published functions whose own public output links to the agent (`public_agent_functions`, 0813, gives the IDs). At most 20 there and 50 for staff; the file says when some are left out.
+- **Import:** functions with dates, a description or an address are listed when the file is checked. A box makes a draft event of each, linked to the new agent; one already here by name is not made or changed. Unticked, they stay names in the agent's field, as before.
+
+## D-710 — Rights records: rights, permissions and licenses kept as versions beside a record's one rights statement (S-629; 2026-12-23, chat L5)
+
+- **What:** `rights_records` (migration 0818) holds one site's right someone has, permission received or license granted, each save a version, never deleted; the records and the holder's own record one ever named are kept. It is staff only, read and changed by the site's whole-catalog viewers and editors, and never touches the public rights statement (D-011) or what the public may see.
+- **A holder "not found"** needs at least one recorded search (due diligence); a holder who isn't known has no name.
+- **Reminders** go, when a person sends them, to everyone who may edit the site, from each one's own number of days before its end and after it (`care_reminders` keeps what was sent, D-670). They name only the site's own records. The same sender and `date_reminder` email serve later features with dates.
+
+## D-711 — Reproductions: a request for copies kept as versions, approved by those who may publish; a digital file's own details as a copy beside its record (S-630, on S-629; 2026-12-23, chat L5)
+
+- **A request** (`reproduction_requests`, migration 0819) is one site's, staff only, each save a version, never deleted; what it ever named is kept. It is asked, then approved or refused, then delivered with its copies, a fee unpaid keeping it open. Editors record and change it; giving or changing the answer, or adding a record to one approved, takes `records.publish` (as treatments, D-466).
+- **No contact details** on a request, as it is kept for good: they stay on the requester's own record (D-649).
+- **A copy's own maker, day, method, reference and rights** (`reproduction_details`) are versions beside a digital asset, not template fields, so every install has them without changing its templates; they go with a deleted file. Not public.
+- The reading room's log of copies researchers made (D-362) stays as it is.
+
+## D-713 — NAGPRA consent for requests for copies and the use-of-collections log (S-614, finishing D-603; 2026-12-23, chat L5)
+
+- **Which consent:** a marked record, or a scan of one, asked for or sent as a copy needs `photography`; so do photography, filming and copies in the use log. Every other kind of use needs `research`.
+- **When:** on naming a record, and again of all of them when a request is approved (that day) or delivered (that day), and when a use changes its status, day or kind (the use's own day). One saved before the mark is still read, changed in its other facts and cancelled, as exhibitions and loans are (D-603), and the refusal says only that a consent is needed.
+
+## D-712 — Entry terms and signatures: a site's own terms as versions, signatures kept beside intakes and exits with a digest of what was signed (S-631, on S-629; 2026-12-23, chat L5)
+
+- **Terms** (`entry_terms`, migration 0820) are each site's own words, saved by those with `donors.edit`; Oculus offers words to start from, used by nothing until a site saves its own.
+- **A signature** (`movement_signatures`, insert only) is drawn or typed as on the online deed (D-147, D-150), in front of staff, at the version and terms shown. It keeps the terms and a SHA-256 of the receipt's lines and terms, so a later change of either says the signature was for something else. Signing an intake dates its receipt.
+- **Authorised first:** an exit for a while, like one for good, can't be marked as having left without who authorised it, nor authorised after it left. Asked when it first leaves, so exits stored before still read.
+- **Returns due** within two weeks, or late, are listed, and reminders go to those with `donors.edit` there: owners and receivers are donor data.
+
+## D-714 — The Library of Congress as a second place to look a book up, over HTTPS (S-484, amending D-476; 2026-12-23, chat L5)
+
+- **An HTTPS address exists:** the Library's own SRU guidelines (loc.gov/standards/z3950/lcserver.html, updated 2026-04-30) give `https://lx2.loc.gov/sru/lcdb` beside the old port 210, so D-299's HTTPS-only rule stays as it is.
+- **Asked** by `/api/book-lookup?source=loc` under D-476's switch, limits and log: SRU 1.1, `bath.isbn` (13 and 10 digits) or one quoted `dc.title`, MARCXML, at most 10 records. The XML reader and MARC load only then. A title result carries its whole book, as old ones have no ISBN.
+- **Not checked live:** the build machine can't reach that host. Look one book up after the update.
+
+## D-840 — Chinese, Japanese and Korean on the printed forms: the fonts are an optional download (S-127d; 2026-12-23, chat L18; was D-541 on N16's branch)
+
+- **Fonts.** The regular weight of Noto Sans SC, TC, JP and KR from the Noto CJK project's own repository at tag `Sans2.004`, with its licence (OFL-1.1). Size and SHA-256 are pinned in `cjk-fonts.ts` and listed under `downloads` in `FONTS.json`; never in the repository or a release. A system manager starts each download (recent sign-in); no redirect is followed, and anything but the pinned file is thrown away. Kept in the files folder's `.oculus-fonts/`, checked again before use.
+- **In the PDF.** These fonts are CID-keyed: embedded whole by pdf-lib (as first built) some viewers drew other letters (seen in MuPDF). `cff-keep.ts` writes the font program instead: CIDs the same as places, unused outlines emptied. Right in MuPDF, PDFium and Poppler, and about 0.26 MB a form, not 4 to 8. *Rejected:* fontkit's subsetting, which damages these fonts.
+- **Not installed.** Every printed PDF with such letters says so at the top (labels: in the first sheet's margin). One made for people outside the organization doesn't mention settings.
+- **Signed deeds** now use the same fonts as the blank form, for every script; before, only Helvetica.
+
+## D-720 — Moving from PastPerfect: two stages, ordinary saves, and an undo that leaves the registers' rules alone (S-554; 2026-12-23, chat L6; builds on D-378, D-338, D-586)
+
+- **System managers only,** since it brings donors' details and valuations and makes storage places, membership levels and a kind of ID number. Every thing is made by its ordinary operation; the log (0821) holds only IDs and row numbers, never a cell, and the files are sent with each call and never kept.
+- **Two stages,** because accessions, valuations, condition checks and moves are kept for good (D-114, D-118, D-467): people and records first, which an undo takes back whole, then the registers, where it cancels, voids or empties and names what stays. `deleteRecord` takes `dropNumbers` for this.
+- **Nothing lost, nothing guessed:** an unmapped column or unreadable value goes to staff notes word for word; money with nowhere to go is listed, not put in notes; card, bank and social security numbers are never read; a two-digit year is refused. Column names come from published lists, tested only on made-up files. Photographs become objects with their scans under them; loans come in as requests.
+- **Rejected:** letting an undo delete register rows (it would open every append-only table), and matching contacts to each other inside the files (they are listed as alike, to merge by hand).
+
+## D-721 — Every unread file's text at once: a backlog read after everything else (S-619; 2026-12-23, chat L6; builds on D-401, D-443, D-625)
+
+- **The same notes** (`file_text_wanted`), made together and marked `backlog` (0822): the pass takes the others first, so a page added today never waits behind thousands of old ones. No second queue, and the pass's limits are unchanged.
+- **Left out:** any file with text on a page, one already noted, one no scan has found clean, and types the pass can't read. Files that stopped are asked for again only when ticked, and never one with a person's page.
+- **Logged** once a press (`file_text_requests`, insert only): which site, how many files, who. System managers only.
+
+## D-722 — One background import at a time across servers, by a lock its transaction holds (S-602; 2026-12-23, chat L6; builds on D-528, D-614)
+
+- **An advisory lock per organization and kind** (Omeka S, newspapers), held by a transaction open as long as the job runs: it goes by itself if the server stops, and works through a pooler. It costs one connection, spoken to every minute; if that is lost the import stops and can be run again.
+- **An import folder in the files folder, or holding it, isn't used** (links followed). The server still starts, and the screen says what to change, so a wrong setting never takes the admin down.
+- **Rejected:** a lease row (a stopped server would block the next import until it ran out).
+
+## D-723 — Bags hold a site's shared records, read as their home shows them, and a collection's finding aid (S-539; 2026-12-23, chat L6; builds on D-547)
+
+- **Shared records:** a site's public bag also lists what the site shows of others (showings, accepted shares, their scans). Each is read again when written, through the public pages' own reads, so one no longer shared is left out; its files and history come from its home organization, and `shared-from.json` names it. A full bag still holds the organization's own records only.
+- **Finding aid:** EAD 2002 as `ead.xml` on the top unit only; a full bag's is what the person who asked may export. One that can't be made leaves `ead.json` with the reason and never fails the bag.
+
+## D-730 — People a site names in public: profiles apart from accounts, each field public only when turned on, worked out in the database (T-201; 2026-12-23, chat L7; builds on D-080, D-133, D-171)
+- **Apart from accounts and roles.** A profile (0824) belongs to one site and may be linked to an account, so its person can keep it, but nothing is copied from the account and no permission check reads a profile. Marking someone lists their name and group; the eight other fields start off.
+- **The rule is in the database.** `public_site_personnel` returns listed people and only the fields each `show` names, so no page, block or later caller can leak one. The address comes from the name now, so an old name leaves with its address.
+- **Pages.** `/profiles` and `/profiles/<name>` exist on every site after its own pages, so an existing page or redirect there wins; a "People" block shows everyone or one group, and the starter site's Archivists page holds it. Neither address is put in the sitemap.
+- **Limits.** A photo is one of the site's own images, which have public addresses of their own (D-171) whether or not a profile shows them.
+
+## D-820 — Staff notifications: worked out when read, only the person's own marks kept (T-202a; 2026-12-23, chat L16)
+
+- **Worked out, not copied:** a notification comes from the thing itself, through the operation its own screen uses, each time someone asks. So a lost role or a fixed problem takes it away at once, and no second copy of anything can fall out of step or leak. Only what no table says is stored (0830's `notification_events`: one person's record sent back or published; kept 30 days, IDs only).
+- **Marks hold for a level that only rises** (when the newest thing came, or how bad it is): cleared or read stays so until it gets worse or happens again. Snoozing ends at 8:00 on the person's own clock. Urgent ones are never cleared or turned off.
+- **The count is kept 5 minutes** beside a hash of the access it was counted with, so a page load reads one small row and a changed role counts again at once.
+- **Rejected:** a row for each person and notification (thousands of rows a night, and stale after every role change); live pushing (one-request hosting has no open connections).
+
 ## D-750 — A sync's copy the receiving organization reviews is proposed there, not refused (S-497; 2026-12-23, chat L9; changes D-365's "Rejected", builds on D-140, D-488, D-492)
 
 - **Proposed** in the ordinary review queue, as the key's maker and naming the other install ("Copied from … (sync)", kept in the change log whatever the approver writes). One waits per record: the same copy is never proposed twice, a newer one from the same install replaces it, and another person's proposal is never touched (the copy waits behind it).

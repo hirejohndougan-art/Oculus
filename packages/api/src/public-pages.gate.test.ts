@@ -225,6 +225,8 @@ describe("the gate", () => {
       "/subjects",
       "/robots.txt",
       "/sitemap.txt",
+      "/sitemap.xml",
+      "/sitemap.xml?part=1",
       `/iiif/${published}/manifest`,
       `/records/${published}/ead`,
       `/records/${published}/files/${id}`,

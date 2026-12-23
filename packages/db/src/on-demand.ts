@@ -14,7 +14,9 @@ export {
   MAX_RELATED_AGENTS,
   agentsRelatedTo,
   countAuthorities,
+  functionsCarriedOutBy,
   readAuthorities,
+  readEventsNamed,
   recordsLinkingTo,
 } from "./authorities.js";
 export {
@@ -166,10 +168,15 @@ export type { ReportEventRow } from "./collection-events.js";
 export {
   MAX_FILE_TRACKS,
   MAX_PAGE_RECORDINGS,
+  MAX_TRACK_HOLD_LIST,
+  decideTrackHold,
   deleteFileTrack,
   insertFileTrack,
+  insertTrackHold,
+  listWaitingTrackHolds,
   readFileTrack,
   readFileTracks,
+  readTrackHold,
   readTracksOfFiles,
   recordingsWithoutCaptions,
   replaceFileTrack,
@@ -178,19 +185,27 @@ export type {
   RecordingWithoutCaptions,
   StoredTrack,
   StoredTrackSummary,
+  TrackHold,
+  TrackHoldChange,
   TrackToSave,
+  WaitingTrackHold,
 } from "./recording-tracks.js";
 export {
   DEFAULT_OCR_LANGUAGES,
   FILE_TEXT_ATTEMPTS,
   FILE_TEXT_CLAIM_MS,
   MAX_FILE_TEXT_PAGES,
+  MAX_STOPPED_TEXTS,
+  MAX_TEXT_BACKLOG,
+  READABLE_TEXT_TYPES,
   dropSystemFileTextNote,
   dropWantedFileText,
   fileHasText,
   holdWantedFileText,
+  listStoppedFileTexts,
   markWantedFileText,
   readFileText,
+  readFileTextBacklog,
   readFileTextReading,
   readFileTexts,
   readRecordFileTextStates,
@@ -200,6 +215,7 @@ export {
   saveFileText,
   saveSiteOcrLanguages,
   wantFileText,
+  wantUnreadFileTexts,
   wantedFileTexts,
 } from "./file-texts.js";
 export {
@@ -210,6 +226,8 @@ export {
 } from "./file-text-words.js";
 export type { PageWordsToSave, PublicWordHit } from "./file-text-words.js";
 export type {
+  FileTextBacklog,
+  StoppedFileText,
   FileTextProblem,
   FileTextReading,
   PageTextToSave,
@@ -309,6 +327,22 @@ export type {
   StageQueueEntry,
   StoredStageSet,
 } from "./work-stages.js";
+export {
+  agentsNamed,
+  insertPastPerfectImport,
+  insertPastPerfectStep,
+  listPastPerfectImports,
+  markPastPerfectUndone,
+  pastPerfectSiteName,
+  readPastPerfectImport,
+  readPastPerfectSteps,
+  setPastPerfectStepUndone,
+} from "./pastperfect-imports.js";
+export type {
+  AgentMatch,
+  PastPerfectStep,
+  StoredPastPerfectImport,
+} from "./pastperfect-imports.js";
 export {
   MAX_KEPT_SHEET_UPDATES,
   MAX_SHEET_MAPPINGS,
@@ -1119,3 +1153,78 @@ export {
   revokeReportShare,
 } from "./report-shares.js";
 export type { ReportShareTarget, StoredReportShare } from "./report-shares.js";
+// Replies to those reports (T-176c, D-682; migration 0812).
+export {
+  countReportReplies,
+  decideReportReply,
+  deleteReplyFiles,
+  insertReplyFile,
+  insertReplyFileEvent,
+  insertReportReply,
+  listReportReplies,
+  readReportReply,
+} from "./report-share-replies.js";
+export type { StoredReplyFile, StoredReportReply } from "./report-share-replies.js";
+// Rights records (S-629, D-710; migration 0818).
+export { insertRightsRecord, listRightsRecords, readRightsVersions } from "./rights-records.js";
+export type { StoredRightsRecord } from "./rights-records.js";
+// Reproduction requests and copies' own details (S-630, D-711; migration 0819).
+export {
+  insertReproduction,
+  insertReproductionRequest,
+  listReproductionRequests,
+  readReproduction,
+  readRequestVersions,
+} from "./reproductions.js";
+export type { StoredReproduction, StoredRequest } from "./reproductions.js";
+// Entry terms and signatures on intakes and exits (S-631, D-712; migration 0820).
+export {
+  insertEntryTerms,
+  insertMovementSignature,
+  listReturnsDue,
+  readEntryTerms,
+  readMovementSignatures,
+} from "./movement-signatures.js";
+export type { StoredMovementSignature } from "./movement-signatures.js";
+// The people a site names in public (T-201, D-730; migration 0824).
+export {
+  deletePersonnelProfile,
+  insertPersonnelEvent,
+  insertPersonnelProfile,
+  listPersonnelProfiles,
+  lockSitePersonnel,
+  orderPersonnelProfiles,
+  readPersonnelTypes,
+  readPublicPersonnel,
+  sitesWithProfileOf,
+  updatePersonnelProfile,
+  writePersonnelTypes,
+} from "./personnel.js";
+export type { PersonnelAction, StoredPersonnelProfile } from "./personnel.js";
+// Staff notifications (T-202a, D-820; migration 0830).
+export {
+  MAX_NOTIFICATION_EVENTS,
+  decidedChanges,
+  deleteOldNotifications,
+  dropNotificationMarks,
+  finishedBags,
+  insertNotificationEvent,
+  newItemMessagesBySite,
+  newSubmissionsBySite,
+  noteNotificationChange,
+  openProblems,
+  plainRecordTitles,
+  readNotificationMarks,
+  readNotificationPerson,
+  recentNotificationEvents,
+  saveNotificationCount,
+  saveNotificationMarks,
+  sitesWithWaitingWork,
+  tellSubmitter,
+  tellTextRead,
+  unreadTexts,
+  type NotificationEventInput,
+  type NotificationPerson,
+  type SiteWaiting,
+  type StoredNotificationEvent,
+} from "./notifications.js";

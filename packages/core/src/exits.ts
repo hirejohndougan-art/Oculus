@@ -22,7 +22,7 @@
  * for a temporary reason) and `notes`.
  *
  * **Statuses.** `planned` until it goes; `done` once it left (the day
- * needed; a permanent exit needs who authorised it); `returned` when a
+ * needed; who authorised it is needed first, `exitLeaveIssues`); `returned` when a
  * temporary exit came back (`returnedOn`); `cancelled` (with notes) when it
  * didn't happen.
  *
@@ -50,7 +50,7 @@ import {
   type IntakeObject,
   type IntakeParty,
 } from "./intakes.js";
-import { issue, type Validated } from "./issues.js";
+import { issue, type Issue, type Validated } from "./issues.js";
 import { isOrganizationId, isSiteId, type OrganizationId, type SiteId } from "./organizations.js";
 import { IssueList, type JsonValue } from "./plain-data.js";
 import { isRecordId, type RecordId } from "./record-id.js";
@@ -277,6 +277,36 @@ export function validateExit(input: unknown): Validated<ObjectExit> {
     if (issues.count > 0) return { ok: false, issues: issues.items };
     return { ok: true, value: Object.freeze(view.copy) as unknown as ObjectExit };
   }, "The exit could not be read as plain data.");
+}
+
+/**
+ * What stops an exit from being marked as having left now (S-631, D-712;
+ * Spectrum's "authorise the exit" comes before it): one for a while needs who
+ * authorised it, as one for good already does, and nobody authorises it after
+ * the day it left. Asked when an exit first leaves, never of one stored
+ * before this rule, which still reads.
+ */
+export function exitLeaveIssues(next: ObjectExit, before: ObjectExit | undefined): Issue[] {
+  const left = (e: ObjectExit | undefined) => e?.status === "done" || e?.status === "returned";
+  if (!left(next) || left(before)) return [];
+  const issues: Issue[] = [];
+  if (next.authorisedBy === undefined && next.reason !== "repatriation") {
+    issues.push(
+      issue(
+        ["authorisedBy"],
+        "authorisation_required",
+        "Name who authorised it before you mark it as having left.",
+      ),
+    );
+  }
+  if (
+    next.authorisedOn !== undefined &&
+    next.exitedOn !== undefined &&
+    next.authorisedOn > next.exitedOn
+  ) {
+    issues.push(issue(["authorisedOn"], "after_exit", "It was authorised after the day it left."));
+  }
+  return issues;
 }
 
 /** `moves`: one per catalogued object at most, each naming one, only once it left. */

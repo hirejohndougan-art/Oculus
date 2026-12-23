@@ -13,6 +13,7 @@ import {
   newRecordId,
   newSiteId,
   readEacCpf,
+  standardPreset,
   templateFromPreset,
 } from "@oculus/core";
 import {
@@ -44,6 +45,7 @@ let harbor = "";
 let draft = "";
 let lantern = "";
 let port = "";
+let lights = "";
 
 async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
   await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
@@ -116,6 +118,28 @@ beforeAll(async () => {
   });
   await publishAs(w, w.a, lantern);
 
+  ok(
+    await insertTemplateVersion(w.db, ok(templateFromPreset(standardPreset("isdf-function"), w.a))),
+  );
+  await mapFunctions(FUNCTION_TERMS);
+  const fn = async (title: string, fields: Record<string, unknown>, published = true) => {
+    const id = await makeAs(w, w.a, w.a1, {
+      kind: "event",
+      title,
+      templateKey: "isdf-function",
+      fields: { carried_out_by: [{ recordId: board, label: "STAFF label" }], ...fields },
+    });
+    if (published) await publishAs(w, w.a, id);
+    return id;
+  };
+  lights = await fn("Keeping lights", {
+    dates: "1881/1949",
+    description: "Lit an invented lamp.",
+    legislation: "UNMAPPED act",
+    maintenance_notes: "STAFF note",
+  });
+  await fn("Unpublished work", {}, false);
+
   dir = mkdtempSync(join(tmpdir(), "oculus-t136c2-"));
   writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus</title>");
   mkdirSync(join(dir, "assets"));
@@ -151,6 +175,30 @@ afterAll(async () => {
   }
 });
 
+/** The built-in function mapping's terms (core's ISDF_DUBLIN_CORE), relation shared as there. */
+const FUNCTION_TERMS = [
+  { field: "dates", term: "temporal" },
+  { field: "description", term: "description" },
+  { field: "related_functions", term: "relation" },
+  { field: "carried_out_by", term: "relation" },
+  { field: "related_records", term: "relation" },
+];
+let functionMapping = 0;
+async function mapFunctions(entries: { field: string; term: string }[]) {
+  ok(
+    await w.service.saveDublinCoreMapping(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      "isdf-function",
+      { entries },
+      {
+        expectedVersion: functionMapping,
+        ...(functionMapping === 0 ? {} : { confirmPublished: true }),
+      },
+    ),
+  );
+  functionMapping++;
+}
+
 let clients = 0;
 const get = (host: string, url: string) =>
   app.inject({
@@ -178,6 +226,34 @@ describe("GET /records/:id/eac-cpf on a public host (T-136c2)", () => {
     expect(res.body).not.toMatch(/STAFF|Unpublished|Private label|1880/);
     const v1 = await get("127.0.0.1", `/records/${board}/eac-cpf?version=1`);
     expect(ok(readEacCpf(v1.body)).version).toBe("1");
+  });
+
+  it("tells its published functions, with their public values only (S-635)", async () => {
+    const res = await get("127.0.0.1", `/records/${board}/eac-cpf`);
+    expect(ok(readEacCpf(res.body)).record.describedFunctions).toEqual([
+      {
+        term: "Keeping lights",
+        dates: "1881/1949",
+        note: "Lit an invented lamp.",
+        href: `${PUBLIC}/records/${lights}`,
+      },
+    ]);
+    expect(res.body).not.toMatch(/STAFF|UNMAPPED|Unpublished/);
+    // Nothing through the reader for a draft agent or a record that isn't one.
+    for (const id of [draft, lantern, lights]) {
+      const rows = await reader.rows<{ ids: unknown }>(sql`
+        SELECT public.public_agent_functions(${w.a}::uuid, ${w.a1}::uuid, ${id}::uuid, 10) AS ids`);
+      expect(rows[0]?.ids ?? null).toBeNull();
+    }
+    // Once the link itself isn't in the function's public output, it isn't told.
+    await mapFunctions([
+      { field: "dates", term: "temporal" },
+      { field: "description", term: "description" },
+    ]);
+    const after = await get("127.0.0.1", `/records/${board}/eac-cpf`);
+    expect(after.statusCode).toBe(200);
+    expect(after.body).not.toContain("Keeping lights");
+    await mapFunctions(FUNCTION_TERMS);
   });
 
   it("answers a draft agent, a record that isn't an agent, an unknown one and a bad version as the unknown path's 404", async () => {

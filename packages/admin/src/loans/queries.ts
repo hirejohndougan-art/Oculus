@@ -4,10 +4,17 @@
  * every change with the CSRF token. Loans belong to the organization, not a
  * site. Everything stays in the Query cache, in memory only.
  */
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type { ReadRecordReply } from "../records/model";
-import type { LoanDetail, LoanVersion, LoanView, LoanState, UnexplainedMoves } from "./model";
+import type {
+  KeepChoice,
+  LoanDetail,
+  LoanState,
+  LoanVersion,
+  LoanView,
+  UnexplainedMoves,
+} from "./model";
 
 export const LOANS_KEY = ["loans"] as const;
 export const OVERDUE_KEY = ["loans", "overdue"] as const;
@@ -62,6 +69,39 @@ export function saveLoan(id: string, loan: unknown, version: number): Promise<Lo
     body: { loan },
     ifMatch: version,
   });
+}
+
+/** Renews a loan as a new one that continues it (T-076b2b): the new loan. */
+export function renewLoan(id: string, renewal: unknown, version: number): Promise<LoanView> {
+  return api<LoanView>(`/api/loans/${enc(id)}/renewals`, {
+    method: "POST",
+    body: { renewal },
+    ifMatch: version,
+  });
+}
+
+/** The accessions naming a borrowed item, to mark it kept by one (T-076b2b). */
+export function useKeepChoices(id: string, recordId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["loan", id, "keep", recordId],
+    queryFn: () =>
+      api<{ accessions: readonly KeepChoice[] }>(
+        `/api/loans/${enc(id)}/items/${enc(recordId)}/accessions`,
+      ),
+    enabled,
+    retry: false,
+  });
+}
+
+/** Everything that shows a loan, read again after a change to it. */
+export function useRefreshLoans(): (id: string) => Promise<unknown> {
+  const queries = useQueryClient();
+  return (id) =>
+    Promise.all(
+      [loanKey(id), loanHistoryKey(id), LOANS_KEY, OVERDUE_KEY].map((queryKey) =>
+        queries.invalidateQueries({ queryKey }),
+      ),
+    );
 }
 
 /** What a record is called: its title, or null when the person may not open it. */

@@ -32,6 +32,11 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "bags",
   // System settings › Collection profiles (T-177, D-481).
   "profiles",
+  // A person's own public profile (T-201).
+  "my-profile",
+  // System settings › Text on pages (S-619) and Printed fonts (S-127d).
+  "page-text",
+  "printed-fonts",
   // System settings › Backups (T-130a).
   "backups",
   "claude-connections",
@@ -56,6 +61,7 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "loans",
   // Settings › NAGPRA tools (T-171b3a, D-604).
   "nagpra",
+  "notifications",
   // Newspaper batches import (T-118b2, D-614; added by train-M3-20).
   "newspaper-import",
   // "Lost your code?"'s emailed link (S-422, D-414).
