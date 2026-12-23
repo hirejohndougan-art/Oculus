@@ -77,6 +77,20 @@ export default defineConfig({
       "@oculus/core/format-registry": fileURLToPath(
         new URL("./packages/core/src/format-registry.ts", import.meta.url),
       ),
+      // Technical metadata (S-591, D-771): loaded only by the background job.
+      "@oculus/core/date-text": fileURLToPath(
+        new URL("./packages/core/src/date-text.ts", import.meta.url),
+      ),
+      "@oculus/core/media-details": fileURLToPath(
+        new URL("./packages/core/src/media-details.ts", import.meta.url),
+      ),
+      "@oculus/core/technical-metadata": fileURLToPath(
+        new URL("./packages/core/src/technical-metadata.ts", import.meta.url),
+      ),
+      // Normalization rules (S-592, D-772): loaded by their screen's routes and the copies' pass.
+      "@oculus/core/normalization": fileURLToPath(
+        new URL("./packages/core/src/normalization.ts", import.meta.url),
+      ),
       // BagIt bags (T-144b5, D-547): loaded only by the bag builder.
       "@oculus/core/bagit": fileURLToPath(new URL("./packages/core/src/bagit.ts", import.meta.url)),
       // Two-way Archivematica (T-144b6, D-548): loaded only by its pass and routes.
@@ -241,6 +255,9 @@ export default defineConfig({
         new URL("./packages/service/src/omeka-import-entry.ts", import.meta.url),
       ),
       // The optional CJK fonts for the printed forms (S-127d, D-840), loaded only when used.
+      "@oculus/service/operator-tool": fileURLToPath(
+        new URL("./packages/service/src/operator-tool.ts", import.meta.url),
+      ),
       "@oculus/service/cjk-fonts": fileURLToPath(
         new URL("./packages/service/src/cjk-fonts.ts", import.meta.url),
       ),

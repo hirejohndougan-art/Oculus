@@ -84,7 +84,26 @@ const HISTORY = {
   more: false,
 };
 
-function server(history: unknown = HISTORY) {
+const TECHNICAL = {
+  technical: {
+    metadata: {
+      image: { width: 6000, height: 4000, colorSpace: "RGB", bitsPerSample: 16, pages: 1 },
+      document: { pages: 12, version: "1.4", encrypted: true },
+      recording: {
+        container: "MP4",
+        durationSeconds: 75,
+        audio: { codec: "AAC", sampleRate: 48000 },
+        video: { codec: "H.264", width: 640, height: 480 },
+      },
+      embedded: { exif: { Artist: "<i>A. Invented</i>" }, iptc: { Keywords: ["one", "two"] } },
+      unread: [{ part: "recording", why: "tool_failed" }],
+    },
+    readers: ["oculus-technical 1", "exiftool 12.76"],
+    readAt: "2026-12-20T10:00:00.000000Z",
+  },
+};
+
+function server(history: unknown = HISTORY, technical: unknown = { technical: null }) {
   setCsrfToken("c".repeat(43));
   vi.stubGlobal(
     "fetch",
@@ -98,6 +117,7 @@ function server(history: unknown = HISTORY) {
         );
       if (path === FILES) return json(200, { files: [FILE] });
       if (path === `${FILES}/${FILE.id}/history`) return json(200, history);
+      if (path === `${FILES}/${FILE.id}/technical`) return json(200, technical);
       return json(404, { error: "not_found" });
     }),
   );
@@ -241,5 +261,67 @@ describe("a file's preservation history (T-144b3)", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText(/Access copy \(DIP\): 9f8e7d6c/)).toBeTruthy();
+  });
+});
+
+describe("a file's technical details (S-591)", () => {
+  const open = async (technical: unknown) => {
+    server(HISTORY, technical);
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FilesPanel siteId={SITE_1} recordId={RECORD_ID} version={1} canUpload={false} />
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: `History of ${FILE.name}` }));
+    return screen.findByRole("region", { name: "Technical details" });
+  };
+
+  it("shows the facts in words, and what is written in the file as text", async () => {
+    const panel = await open(TECHNICAL);
+    expect(await within(panel).findByText("Size: 6,000 × 4,000 pixels")).toBeTruthy();
+    expect(within(panel).getByText("Bits a colour: 16")).toBeTruthy();
+    expect(within(panel).getByText("Pages: 12")).toBeTruthy();
+    expect(within(panel).getByText("Length: 1 min 15 s")).toBeTruthy();
+    expect(within(panel).getByText("Sample rate: 48,000 Hz")).toBeTruthy();
+    // One image in the file is no news.
+    expect(within(panel).queryByText(/Images in the file/)).toBeNull();
+    expect(within(panel).getByText("EXIF Artist: <i>A. Invented</i>")).toBeTruthy();
+    expect(within(panel).getByText("IPTC Keywords: one; two")).toBeTruthy();
+    expect(
+      within(panel).getByText("A program set up to read it failed on this file."),
+    ).toBeTruthy();
+    expect(within(panel).getByText(/by oculus-technical 1, exiftool 12\.76/)).toBeTruthy();
+  });
+
+  it("says when they haven't been read yet, and when there are none", async () => {
+    expect(await within(await open({ technical: null })).findByText(/Not read yet/)).toBeTruthy();
+    cleanup();
+    const none = { ...TECHNICAL.technical, metadata: { unread: [] } };
+    expect(
+      await within(await open({ technical: none })).findByText(/no technical details/),
+    ).toBeTruthy();
+  });
+
+  it("offers a document's PDF/A and a picture's access copy to download (S-592)", async () => {
+    const made = { sha256: SHA, size: 2048, madeAt: "2026-12-20T10:00:00.000000Z" };
+    server({
+      ...HISTORY,
+      preservationCopy: { ...made, width: null, height: null },
+      accessCopy: { ...made, width: 2400, height: 1600 },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FilesPanel siteId={SITE_1} recordId={RECORD_ID} version={1} canUpload={false} />
+      </QueryClientProvider>,
+    );
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: `History of ${FILE.name}` }));
+    expect(await screen.findByText(/Preservation copy: a PDF\/A, 2(\.0)? KB/)).toBeTruthy();
+    expect(screen.getByText(/Access copy: 2,400 × 1,600 pixels/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Download it" }).getAttribute("href")).toBe(
+      `${FILES}/${FILE.id}/access-copy`,
+    );
   });
 });

@@ -36,7 +36,17 @@ export interface FormatReport {
   readonly copies?: {
     readonly copies: number;
     readonly bytes: number;
+    /** PDF/A copies and access copies (S-592); absent from an older server. */
+    readonly documents?: number;
+    readonly access?: number;
+    readonly otherBytes?: number;
     readonly waiting: Readonly<Record<string, number>>;
+  };
+  /** Technical details read (S-591); absent from an older server. */
+  readonly technical?: {
+    readonly read: number;
+    readonly waiting: number;
+    readonly incomplete: number;
   };
 }
 
@@ -140,8 +150,19 @@ export function PreservationFormats() {
             large: r.copies.waiting.too_large ?? 0,
             damaged: r.copies.waiting.damaged ?? 0,
             later: (r.copies.waiting.unreadable ?? 0) + (r.copies.waiting.no_room ?? 0),
+          })}{" "}
+          {t("preservation.rules.made", {
+            documents: r.copies.documents ?? 0,
+            access: r.copies.access ?? 0,
+            size: size(r.copies.otherBytes ?? 0),
+            none: (r.copies.documents ?? 0) + (r.copies.access ?? 0) === 0 ? "yes" : "no",
+            tool: r.copies.waiting.no_tool ?? 0,
+            failed: r.copies.waiting.tool_failed ?? 0,
           })}
         </p>
+      )}
+      {r.technical === undefined ? null : (
+        <p className={styles.muted}>{t("preservation.formats.technical", { ...r.technical })}</p>
       )}
       {r.formats.length === 0 ? (
         <p>{t("preservation.formats.empty")}</p>

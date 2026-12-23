@@ -6,10 +6,10 @@
  * and to say plainly when a file must be converted before a browser can
  * play it.
  *
- * **Where it runs.** Here, on the file the person chose, loaded only when a
- * batch holds a recording. The server never parses these bytes for this (no
- * ffprobe or MediaInfo on shared hosting); it still stores, sniffs and scans
- * the file as always. Bounded anyway: at most `READ_BYTES` at the start, one
+ * **Where it runs.** In the browser, on the file the person chose, loaded
+ * only when a batch holds a recording; and in the server's background job,
+ * for a stored recording's technical metadata (S-591, D-771), when no
+ * ffprobe is set up. Bounded: at most `READ_BYTES` at the start, one
  * box or chunk walk of at most `MAX_STEPS` steps, at most `MAX_INDEX_BYTES`
  * of an MP4's index read from wherever it sits, `MAX_TAIL_BYTES` of an Ogg's
  * end; every length is checked against what was read; anything that doesn't
@@ -25,7 +25,7 @@
  * encoded or muxed (an MP4's `mvhd`, a WebM's DateUTC): for a digitized tape
  * that is the day it was digitized, as EXIF's date is a scan's (D-235).
  */
-import { edtfDate } from "./photoMetadata";
+import { edtfDate } from "./date-text.js";
 
 export const READ_BYTES = 1024 * 1024;
 export const MAX_INDEX_BYTES = 8 * 1024 * 1024;

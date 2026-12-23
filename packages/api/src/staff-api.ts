@@ -97,7 +97,9 @@
  * /api/system/preservation/formats/identify-again` (`{ asked }`); the
  * format-risk registry (S-590, D-770) is `GET` and `POST
  * /api/system/preservation/formats/registry` (`{ key, risk, reason }`, `risk`
- * null to go back to Oculus's own class), and every file at risk, a page at a
+ * null to go back to Oculus's own class), which copies are made from a format
+ * (S-592, D-772) `POST /api/system/preservation/formats/rules` (`{ key, master,
+ * access }`, both null for Oculus's own rule), and every file at risk, a page at a
  * time, `GET /api/system/preservation/formats/files`; the
  * Fixity report (T-144b2, D-544), `GET /api/system/preservation/fixity`
  * (counts of contents checked within the cycle, never checked, overdue and
@@ -108,7 +110,10 @@
  * for whoever may list the asset's files; its preservation copy (T-144b4,
  * D-546), a baseline TIFF, downloaded with `GET
  * /api/records/:id/files/:fileId/preservation-copy` (`404
- * no_preservation_copy` when it has none), under the same virus-scan rule.
+ * no_preservation_copy` when it has none), under the same virus-scan rule, and
+ * its access copy (S-592) at `…/access-copy` by the same rules;
+ * and its technical metadata (S-591, D-771), `GET
+ * /api/records/:id/files/:fileId/technical` (`{ technical }`, null until read).
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -2601,6 +2606,23 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // One file's technical metadata (S-591, D-771), or null when not read yet.
+      method: "GET",
+      path: "/api/records/:id/files/:fileId/technical",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.fileTechnicalMetadata(
+          context,
+          recordId(request),
+          request.params.fileId ?? "",
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+        }
+        return answer(result, reply, (value) => ({ technical: value }));
+      }),
+    },
+    {
       // The same history as a PREMIS 3.0 document, downloaded (T-144b3).
       method: "GET",
       path: "/api/records/:id/files/:fileId/premis.xml",
@@ -2625,17 +2647,19 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
       }),
     },
-    {
-      // A file's preservation copy (T-144b4, D-546), downloaded: the
-      // baseline TIFF the background pass made, as any file is sent.
+    // A file's preservation copy (T-144b4, D-546) and its access copy
+    // (S-592, D-772), downloaded: what the background pass made, as any file
+    // is sent.
+    ...(["preservation", "access"] as const).map((role): OculusRoute => ({
       method: "GET",
-      path: "/api/records/:id/files/:fileId/preservation-copy",
+      path: `/api/records/:id/files/:fileId/${role}-copy`,
       handler: signedIn("read", false, (request, reply, { session, context }) =>
         countedDownload(request, session, "download", async (send) => {
           const result = await service.preservationCopyContent(
             context,
             recordId(request),
             request.params.fileId ?? "",
+            role,
           );
           if (!result.ok) {
             const fixed = fileRefusal(result);
@@ -2652,7 +2676,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           });
         }),
       ),
-    },
+    })),
     {
       // Download one file (M-003, D-097): whatever it is, an attachment
       // sent as application/octet-stream (fileReply), named by RFC 6266.
@@ -5205,6 +5229,25 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/system/preservation/formats/registry",
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.formatRegistry(context);
+        // Which of the programs copies need this server has (S-592), never where.
+        const { conversionTools } = await import("@oculus/core/normalization");
+        const tools = Object.keys(conversionTools(options.secondLocationEnv ?? {}));
+        return answer(result, reply, (value) => ({ ...value, tools }));
+      }),
+    },
+    {
+      // Which copies are made from a format (S-592, D-772); both null: Oculus's own rule.
+      method: "POST",
+      path: "/api/system/preservation/formats/rules",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["key", "master", "access"], reply);
+        if (extra) return extra;
+        const result = await service.setNormalizationRule(context, {
+          key: body.key,
+          master: body.master,
+          access: body.access,
+        });
         return answer(result, reply, (value) => value);
       }),
     },

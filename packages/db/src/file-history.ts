@@ -71,6 +71,18 @@ export interface HistoryEvent {
   readonly note: string | null;
 }
 
+/** A copy made from the content. */
+export interface HistoryCopy {
+  readonly sha256: string;
+  readonly size: number;
+  readonly mediaType: string;
+  /** Pixels; null for a document. */
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly madeWith: string;
+  readonly madeAt: string;
+}
+
 /** The content's format and its fixity, now. */
 export interface FileHistory {
   readonly file: StoredFile;
@@ -98,15 +110,10 @@ export interface FileHistory {
     readonly checkedAt: string;
     readonly lastOkAt: string | null;
   } | null;
-  /** The baseline TIFF made from the content (T-144b4, D-546), if one was. */
-  readonly preservationCopy: {
-    readonly sha256: string;
-    readonly size: number;
-    readonly width: number;
-    readonly height: number;
-    readonly madeWith: string;
-    readonly madeAt: string;
-  } | null;
+  /** The preservation copy made from the content (T-144b4, D-546; S-592), if one was. */
+  readonly preservationCopy: HistoryCopy | null;
+  /** The access copy made from it (S-592), if one was. */
+  readonly accessCopy: HistoryCopy | null;
   /**
    * What the organization's Archivematica preserved of the content, as
    * linked from this record (T-144b6, D-548): the AIP's and the file's
@@ -182,14 +189,16 @@ export async function fileHistory(
   );
 
   const copies = await db.rows<{
+    role: string;
     sha256: string;
     byte_size: string | number;
-    width: number;
-    height: number;
+    media_type: string;
+    width: number | null;
+    height: number | null;
     made_with: string;
     made_at: string;
   }>(sql`
-    SELECT sha256, byte_size, width, height, made_with,
+    SELECT role, sha256, byte_size, media_type, width, height, made_with,
            to_char(made_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS made_at
     FROM public.preservation_copies
     WHERE organization_id = ${org} AND source_sha256 = ${sha}`);
@@ -269,7 +278,20 @@ export async function fileHistory(
   const f = formats[0];
   const x = fixities.find((r) => r.location === "primary");
   const second = fixities.find((r) => r.location === "second");
-  const c = copies[0];
+  const copyOf = (role: string): HistoryCopy | null => {
+    const c = copies.find((row) => row.role === role);
+    return c === undefined
+      ? null
+      : Object.freeze({
+          sha256: c.sha256,
+          size: Number(c.byte_size),
+          mediaType: c.media_type,
+          width: c.width,
+          height: c.height,
+          madeWith: c.made_with,
+          madeAt: c.made_at,
+        });
+  };
   return Object.freeze({
     file,
     format:
@@ -296,17 +318,8 @@ export async function fileHistory(
             checkedAt: second.checked_at,
             lastOkAt: second.last_ok_at,
           }),
-    preservationCopy:
-      c === undefined
-        ? null
-        : Object.freeze({
-            sha256: c.sha256,
-            size: Number(c.byte_size),
-            width: c.width,
-            height: c.height,
-            madeWith: c.made_with,
-            madeAt: c.made_at,
-          }),
+    preservationCopy: copyOf("preservation"),
+    accessCopy: copyOf("access"),
     archivematica: Object.freeze(await archivematicaLinksOf(db, organizationId, recordId, sha)),
     events: Object.freeze(events),
     more,

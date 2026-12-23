@@ -6629,3 +6629,17 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **One failure** is a copy last known right at one moment and wrong now, so the weekly check of the same copy tells nothing new, and one put right and wrong again does. `fixity_alerts` (0792) keeps only who was told and who looked; what is wrong now is read from the checks.
 - **Email:** at most once, marked before it is handed over; all a look finds in one email per organization, 20 files named. A title kept from notifications (NAGPRA, cultural protocols) isn't in it, nor its file's name.
 - **The banner** is a new urgent kind, `files_newly_failed`; one person's "I've looked at these" ends it for everyone, up to the newest failure they were shown. After that `files_failed_check` says it in the bell while it is true.
+
+## D-771 — Technical metadata: Oculus's own readers first, an operator's programs laid over them (S-591; 2026-12-23, chat L11; builds on D-113, D-543)
+
+- **One structured result a content** (`file_technical_metadata`, 0781): image, document, recording, what is written in the file (EXIF, IPTC, XMP), and what couldn't be read, by code. It goes with the content's last file: people's words and places are in it.
+- **Built-in readers always; exiftool, ffprobe and Ghostscript only when their full path is set** (`OCULUS_EXIFTOOL`, `OCULUS_FFPROBE`, `OCULUS_GHOSTSCRIPT`), as separate programs by D-113's rules, reading the stored copy from a read-only descriptor: no copy, no path, no name. ffprobe is kept to plain containers and that one file.
+- **A row says which readers were tried,** so files are read again only when the server gains one.
+- The recording reader moved from the admin to core, so a browser and the server read a recording the same way.
+
+## D-772 — Normalization rules: one rule a format, copies kept beside the original by role (S-592; 2026-12-23, chat L11; amends D-546)
+
+- **A rule names a preservation copy (none, TIFF, PDF/A) and an access copy (none, JPEG, WebP)** by the registry's key (`normalization_rules`, 0782). No rule means what D-546 decided: a TIFF of an image whose format counts as at risk, nothing else.
+- **`preservation_copies` holds both, by `role`.** Every file job already reads that table, so access copies are counted, scanned, checked and purged with no new kind of file. A rule changed to another kind replaces the copy; a rule taken away keeps it.
+- **Programs only as D-113 allows, by full path:** Ghostscript and LibreOffice for PDF/A, cwebp for WebP; TIFF and JPEG are Oculus's own. Without the program a file waits (`no_tool`) and is tried when it is set up. LibreOffice runs with macros, links and the network off.
+- **A PDF/A is kept only if it says it is one,** and its history says nobody checked it against PDF/A's rules. **Access copies are staff only** until a later task decides otherwise.

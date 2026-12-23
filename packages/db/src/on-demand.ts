@@ -1316,3 +1316,22 @@ export {
   unseenFixityFailures,
 } from "./fixity-alerts.js";
 export type { FixityAlert, FixityAlertLine } from "./fixity-alerts.js";
+// Stored files' technical metadata (S-591, D-771; migration 0781).
+export {
+  contentsToDescribe,
+  dropGoneTechnicalMetadata,
+  noteUndescribedContent,
+  readTechnicalMetadata,
+  saveTechnicalMetadata,
+  technicalSummary,
+  type ContentToDescribe,
+  type SavedTechnicalMetadata,
+  type TechnicalSummary,
+} from "./technical-metadata.js";
+// What is made from each format (S-592, D-772; migration 0782).
+export {
+  dropNormalizationRule,
+  normalizationRules,
+  setNormalizationRule,
+  type NormalizationRule,
+} from "./preservation-copies.js";
