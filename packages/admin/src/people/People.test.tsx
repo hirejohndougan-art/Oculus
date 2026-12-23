@@ -924,6 +924,26 @@ describe("the audit trail", () => {
               version: "",
               fromVersion: null,
             },
+            {
+              type: "system",
+              at: "2026-11-23T05:30:00.000Z",
+              actor: "user:x",
+              actorName: "Another Invented Manager",
+              eventId: "00000000-0000-4000-8000-0000000000f6",
+              kind: "owner_sign_in_saved",
+              version: "",
+              fromVersion: null,
+            },
+            {
+              type: "system",
+              at: "2026-11-23T05:00:00.000Z",
+              actor: "automatic",
+              actorName: null,
+              eventId: "00000000-0000-4000-8000-0000000000f7",
+              kind: "owner_sign_in_forgotten",
+              version: "",
+              fromVersion: null,
+            },
           ],
           next: null,
         },
@@ -936,6 +956,13 @@ describe("the audit trail", () => {
     // The install and the lost-key reset below.
     expect(screen.getAllByText("The server's command line")).toHaveLength(2);
     expect(screen.getByText("Went back to Oculus 1.1.0 (from 1.2.0)")).toBeTruthy();
+    // The saved database owner's sign-in (S-599).
+    expect(
+      screen.getByText("Saved the database owner's sign-in on the server, for updates"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Forgot the saved database owner's sign-in, since the database refused it"),
+    ).toBeTruthy();
     expect(
       screen.getByText(
         "Downloaded and checked Oculus 1.4.0, which changes the database: it waits for the command on the server",
@@ -943,7 +970,7 @@ describe("the audit trail", () => {
     ).toBeTruthy();
     expect(screen.getByText("An automatic update to Oculus 1.3.1 failed")).toBeTruthy();
     expect(screen.getByText("Turned automatic updates on")).toBeTruthy();
-    expect(screen.getAllByText("Oculus (automatically)")).toHaveLength(2);
+    expect(screen.getAllByText("Oculus (automatically)")).toHaveLength(3);
     // A purge step (S-052).
     expect(screen.getByText("Moved removed files to the trash: 3 files (3.0 MB)")).toBeTruthy();
     // A lost-key reset (S-034g).

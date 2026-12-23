@@ -1623,6 +1623,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "audit.cultural_protocol.protocol_changed": "Changed the cultural protocol “{name}” on {site}",
   "audit.cultural_protocol.protocol_removed": "Removed the cultural protocol “{name}” from {site}",
   "audit.cultural_protocol.record_set": "Put {record} under the cultural protocol “{name}”",
+  "audit.owner_sign_in_saved": "Saved the database owner's sign-in on the server, for updates",
+  "audit.owner_sign_in_used":
+    "Asked for a database update that uses the saved database owner's sign-in",
+  "audit.owner_sign_in_forgotten": "Forgot the saved database owner's sign-in",
+  "audit.owner_sign_in_forgotten_automatic":
+    "Forgot the saved database owner's sign-in, since the database refused it",
   "audit.record_labels.set":
     "Set the TK and BC Labels on {record}: {count, plural, one {# Label or Notice} other {# Labels and Notices}} now",
   "audit.record_labels.cleared": "Took every TK and BC Label and Notice off {record}",

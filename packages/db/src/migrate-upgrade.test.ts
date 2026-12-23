@@ -307,6 +307,9 @@ const COVERED = [
   // copies are tried again, now to be proposed) and keeps every other. The
   // table is 0494's, after the seed's schema: a test of its own below.
   "0760_sync_reviews.sql",
+  // 0761 (S-599) rewrites system_events' checks again with the saved owner's
+  // sign-in, wider: every stored event passes them.
+  "0761_owner_sign_in_log.sql",
   "0811_visitor_providers.sql",
   // 0812 (T-176c) adds report_shares.allow_reply, false for every stored
   // link. The table is 0691's, after the seed's schema: a test of its own below.

@@ -842,6 +842,7 @@ export type { LoanSaveOutcome, StoredLoan, StoredLoanVersion } from "./loans.js"
 export {
   SYSTEM_EVENT_KINDS,
   SYSTEM_EVENT_TABLE_PRIVILEGES,
+  insertOwnerSignInEvent,
   insertSystemEvent,
 } from "./system-events.js";
 export type {

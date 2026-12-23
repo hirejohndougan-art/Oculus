@@ -4001,7 +4001,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         })),
     ...(options.updates === undefined
       ? []
-      : updateApiRoutes(options.updates, { service, log, signedIn })),
+      : updateApiRoutes(options.updates, { db, service, log, signedIn })),
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
     // Scheduled backups (T-130, D-284): system managers only.
