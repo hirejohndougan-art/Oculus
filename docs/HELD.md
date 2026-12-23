@@ -47,6 +47,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-520 · each site chooses which packs its page builder offers, and a ready-made section goes in from the Library · autopilot/S-520 · 0178b7412 · built on autopilot/S-519 (migration 0742, D-731; run npm run db:fingerprints after merging) · tests passed 648
 - S-122 · finding aids of up to 60,000 units, each unit made about ten times faster in a large file · autopilot/S-122 · 9d9d70e80 · built on autopilot/S-121 (migration 0850, D-841; run npm run db:fingerprints after merging) · tests passed 2136
 - S-521 · signing the directory of themes and packs, so servers can open it · autopilot/S-521 · c5037e902 · built on main 57a3a96e9 (no migration or decision; after merging, John runs the signing command once with his own key: docs/RELEASING.md, step 6) · tests passed 146
+- S-525 · Omeka S import from an uploaded offline export · autopilot/S-525 · e8c7b3091 · built on main 639e3cfce (no migration, D-842) · tests passed 76
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
