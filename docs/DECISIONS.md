@@ -6434,3 +6434,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-714 — The Library of Congress as a second place to look a book up, over HTTPS (S-484, amending D-476; 2026-12-23, chat L5)
+
+- **An HTTPS address exists:** the Library's own SRU guidelines (loc.gov/standards/z3950/lcserver.html, updated 2026-04-30) give `https://lx2.loc.gov/sru/lcdb` beside the old port 210, so D-299's HTTPS-only rule stays as it is.
+- **Asked** by `/api/book-lookup?source=loc` under D-476's switch, limits and log: SRU 1.1, `bath.isbn` (13 and 10 digits) or one quoted `dc.title`, MARCXML, at most 10 records. The XML reader and MARC load only then. A title result carries its whole book, as old ones have no ISBN.
+- **Not checked live:** the build machine can't reach that host. Look one book up after the update.

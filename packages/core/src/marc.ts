@@ -38,3 +38,12 @@ export type { MarcRead } from "./marc-read.js";
 // Copy cataloguing and MARC import of books (T-149, D-472).
 export { bookFromMarc, planBookImport } from "./library-books.js";
 export type { BookFromMarc, BookImportRow } from "./library-books.js";
+// The Library of Congress as a book look-up (S-484, D-714).
+export {
+  LOC_BOOK_HOST,
+  locBookResults,
+  locBookUrl,
+  locBookWithIsbn,
+  locBooks,
+} from "./library-congress.js";
+export type { WholeBookResult } from "./library-congress.js";
