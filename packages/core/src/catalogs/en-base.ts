@@ -1607,6 +1607,13 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "submissions.draft.records": "Records made from it:",
   "submissions.draft.record_n": "draft {n}",
   // The Omeka S import's screen (T-099c, D-528).
+  // Both imports that run in the background (S-602).
+  "import.running_elsewhere":
+    "An import is running on another of this install's servers. Wait for it to end, then try again.",
+  "import.lock_lost":
+    "Stopped: the connection to the database was lost, so another import could have started. Run it again to carry on.",
+  "omeka_import.folder_in_files":
+    "The import can't be used: OCULUS_OMEKA_DIR names a folder inside the files folder, or one that holds it. Whoever runs the server chooses a folder of its own, moves what is in it, then restarts Oculus.",
   "omeka_import.tab": "Import from Omeka S",
   "omeka_import.title": "Import from Omeka S",
   "omeka_import.lead":

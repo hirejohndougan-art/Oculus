@@ -6509,3 +6509,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **The same notes** (`file_text_wanted`), made together and marked `backlog` (0731): the pass takes the others first, so a page added today never waits behind thousands of old ones. No second queue, and the pass's limits are unchanged.
 - **Left out:** any file with text on a page, one already noted, one no scan has found clean, and types the pass can't read. Files that stopped are asked for again only when ticked, and never one with a person's page.
 - **Logged** once a press (`file_text_requests`, insert only): which site, how many files, who. System managers only.
+
+## D-722 — One background import at a time across servers, by a lock its transaction holds (S-602; 2026-12-23, chat L6; builds on D-528, D-614)
+
+- **An advisory lock per organization and kind** (Omeka S, newspapers), held by a transaction open as long as the job runs: it goes by itself if the server stops, and works through a pooler. It costs one connection, spoken to every minute; if that is lost the import stops and can be run again.
+- **An import folder in the files folder, or holding it, isn't used** (links followed). The server still starts, and the screen says what to change, so a wrong setting never takes the admin down.
+- **Rejected:** a lease row (a stopped server would block the next import until it ran out).
