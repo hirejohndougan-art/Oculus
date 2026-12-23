@@ -56,7 +56,7 @@ describe("an email in the reader's language (S-467)", () => {
       asked.push(email);
       return Promise.resolve("es");
     });
-    await m.deliverReset(reset);
+    await m.deliverReset(reset, new AbortController().signal);
     await m.outbox.idle();
     expect(asked).toEqual([TO]);
     expect(sent[0]?.subject).toBe("Restablezca su contraseña de Oculus");
@@ -69,14 +69,14 @@ describe("an email in the reader's language (S-467)", () => {
 
   it("writes in English for someone who follows their browser, or when the language can't be read", async () => {
     const { mailer: m, sent } = sending();
-    await m.deliverReset(reset);
+    await m.deliverReset(reset, new AbortController().signal);
     m.writeIn(() => Promise.resolve(null));
-    await m.deliverReset(reset);
+    await m.deliverReset(reset, new AbortController().signal);
     m.writeIn(() => Promise.reject(new Error("the database is away")));
-    await m.deliverReset(reset);
+    await m.deliverReset(reset, new AbortController().signal);
     // A language with no catalog.
     m.writeIn(() => Promise.resolve("xx"));
-    await m.deliverReset(reset);
+    await m.deliverReset(reset, new AbortController().signal);
     await m.outbox.idle();
     expect(sent.map((mail) => mail.subject)).toEqual(Array(4).fill("Reset your Oculus password"));
   });
@@ -85,7 +85,7 @@ describe("an email in the reader's language (S-467)", () => {
     vi.useFakeTimers();
     const { mailer: m } = sending();
     m.writeIn(() => new Promise(() => undefined));
-    const handed = m.deliverReset(reset);
+    const handed = m.deliverReset(reset, new AbortController().signal);
     await vi.advanceTimersByTimeAsync(MAIL_LANGUAGE_WAIT_MS);
     await expect(handed).resolves.toBeUndefined();
   });

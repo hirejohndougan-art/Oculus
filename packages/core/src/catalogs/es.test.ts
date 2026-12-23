@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { catalogProblems, translate } from "../messages.js";
 import { ALL_ENGLISH as EN, loadWholeCatalog } from "../all-words.js";
+import { EN_BASE } from "./en-base.js";
 import { ES } from "./es.js";
 import { LANGUAGES_AWAITING_REVIEW, TRANSLATED_LANGUAGES, loadCatalog } from "./load.js";
 
@@ -39,6 +40,13 @@ describe("the Spanish draft catalog (T-139c)", () => {
     const server = (await loadCatalog("es")) ?? {};
     expect(Object.keys(server).filter((key) => key.startsWith("admin."))).toEqual([]);
     expect(Object.keys(server).some((key) => key.startsWith("mail."))).toBe(true);
+  });
+
+  it("keeps every word the server writes in what the server loads, in both languages (S-467)", async () => {
+    const server = (await loadCatalog("es")) ?? {};
+    const written = Object.keys(EN).filter((key) => /^(?:public|mail)\./.test(key));
+    expect(written.filter((key) => !Object.hasOwn(EN_BASE, key))).toEqual([]);
+    expect(written.filter((key) => !Object.hasOwn(server, key))).toEqual([]);
   });
 
   it("is marked as awaiting a fluent speaker's review", () => {
