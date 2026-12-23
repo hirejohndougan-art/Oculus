@@ -23,6 +23,8 @@
 import { identifierKey, issue, type FieldTemplate, type Issue, type RecordId } from "@oculus/core";
 import type {
   SheetChange,
+  SheetMatches,
+  SheetProblem,
   SheetRecordChanges,
   SheetRowPosition,
   SheetTable,
@@ -45,6 +47,8 @@ export interface UpdateInput {
   readonly mapping: Readonly<Record<string, string>>;
   readonly suggested: boolean;
   readonly placing: { readonly placeId?: string; readonly movedOn?: string };
+  /** The person's own answers for names in the file (T-186). */
+  readonly choices: SheetMatches;
 }
 
 export interface UpdatePlanRow {
@@ -56,6 +60,8 @@ export interface UpdatePlanRow {
   readonly title: string;
   readonly changes: readonly SheetChange[];
   readonly problems: readonly string[];
+  /** The problems a cell can fix, each with its column (T-186). */
+  readonly details?: readonly SheetProblem[];
   readonly files?: readonly string[];
 }
 
@@ -140,6 +146,7 @@ async function readRows(
     },
     template,
     mapping,
+    input.choices,
   );
   if (!named.ok) return named;
   const plan = planSheetUpdate(table, { template, kind, mapping, matches: named.matches }, only);
@@ -157,7 +164,15 @@ async function readRows(
       match === undefined
         ? `No record of this kind on this site has the ID number "${read.number.value}".`
         : `More than one record has the ID number "${read.number.value}": write the record ID instead.`;
-    return { read: { ...read, problems: [problem] } };
+    const column = table.header.find(
+      (h) => Object.hasOwn(mapping, h) && mapping[h] === "record:number",
+    );
+    const detail = {
+      message: problem,
+      about: "record:number",
+      ...(column === undefined ? {} : { column }),
+    };
+    return { read: { ...read, problems: [problem], details: [detail] } };
   });
   return { ok: true, value: { rows, skippedColumns: plan.value.skippedColumns } };
 }
@@ -213,8 +228,8 @@ export async function planUpdate(
   after: number,
   limits: BatchLimits,
 ): Promise<ServiceResult<UpdatePlan>> {
-  const { sheetRecordChanges } = await import("@oculus/core/spreadsheet-import");
-  const { table, template, placing } = input;
+  const { sheetIssueAbout, sheetRecordChanges } = await import("@oculus/core/spreadsheet-import");
+  const { table, template, placing, mapping } = input;
   const left = table.rowNumbers.filter((n) => n > after);
   const page = left.slice(0, limits.perCall);
   const read = await readRows(service, context, input, new Set(page));
@@ -225,7 +240,12 @@ export async function planUpdate(
   let placeNeeded = false;
   for (const { read: row, recordId } of read.value.rows) {
     if (outOfTime()) break;
-    const refuse = (problems: readonly string[], title = row.title): UpdatePlanRow => ({
+    const refuse = (
+      problems: readonly string[],
+      title = row.title,
+      details: readonly SheetProblem[] = [],
+    ): UpdatePlanRow => ({
+      ...(details.length === 0 ? {} : { details }),
       row: row.row,
       status: "refused",
       title,
@@ -234,7 +254,7 @@ export async function planUpdate(
       ...(recordId === undefined ? {} : { recordId }),
     });
     if (recordId === undefined) {
-      rows.push(refuse(row.problems));
+      rows.push(refuse(row.problems, row.title, row.details));
       continue;
     }
     const stored = await service.readRecord(context, recordId);
@@ -252,6 +272,7 @@ export async function planUpdate(
     const would = sheetRecordChanges(record, template, row);
     const changes = [...would.changes];
     const problems: string[] = [];
+    let details: readonly SheetProblem[] = [];
     if (row.position !== undefined) {
       const now = await positionOf(service, context, recordId);
       if (!now.ok) problems.push(...messages(now.issues));
@@ -270,7 +291,13 @@ export async function planUpdate(
         { ...record, title: would.title, fields: would.fields },
         { recordId },
       );
-      problems.push(...messages(check.ok ? check.value.issues : check.issues));
+      const found = check.ok ? check.value.issues : check.issues;
+      problems.push(...messages(found));
+      details = found.map((i) => {
+        const about = sheetIssueAbout(i);
+        const column = table.header.find((h) => Object.hasOwn(mapping, h) && mapping[h] === about);
+        return { message: i.message, about, ...(column === undefined ? {} : { column }) };
+      });
       problems.push(
         ...(await numbersNotHeld(service, context, recordId, template, would, input.kind)),
       );
@@ -278,7 +305,7 @@ export async function planUpdate(
     const wants = changes.length > 0 || row.container !== undefined || row.files.length > 0;
     if (!can.edit && wants) problems.unshift("You may not change this record.");
     if (problems.length > 0) {
-      rows.push(refuse(problems, record.title));
+      rows.push(refuse(problems, record.title, details));
       continue;
     }
     if (row.container !== undefined) {

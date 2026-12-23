@@ -6354,3 +6354,11 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **What it opens:** the public reader's transaction names the session's hash (`oculus.visitor_session`; `asVisitor`, `visitorReads`), and 0660's `visitor_sees_protocol` checks it live inside `record_protocol_hides`. Only a record's page, its files and the visitor's own list read that way; search, browse, IIIF manifests, OAI-PMH, exports and everything kept for others (`asAnyone`) stay as for anyone. Answers for a visitor only are `no-store`, without CORS, not counted.
 - **Stewards** (made by a manager) add and remove plain members on the public site; every change is in `visitor_group_events`, by ID, never by address. A visitor may delete their account.
 - **Rejected:** a flag on `users` (one mistake from staff access); passing group IDs into each public read (a missed one leaks or hides). *Left (S-655):* single sign-on for visitors: T-156's providers take only the organization's own email domains.
+
+## D-667 — Visitors' favourites and saved lists: private to the visitor, IDs only, read again each time (T-172e; 2026-12-22, T-172e chat; builds on D-658)
+
+- **Kept:** migration 0675's `visitor_lists` (favourites are the one without a name) and `visitor_list_records`: record IDs only, one site's, deleted with the account or the record. At most 50 named lists a visitor and 500 records a list.
+- **Private:** whose lists comes only from the session's token; another's list is the site's missing page, byte for byte. No staff route, service operation, export or audit line reads them, and the public reader can't.
+- **Hidden means gone:** every page reads each record again as that visitor (D-658's `asVisitor`), so one hidden from them is left out at once and nothing says so. Its ID stays, so a seasonal record, or one after a return to the group, comes back.
+- **The item page's link is the same for everyone,** so the page never shows who is asking; the item's ID, never an address, is carried through the sign-in.
+- **Rejected:** deleting the row when a record is hidden (a season would empty lists); counts beside lists (they would tell of hidden records). *Left:* an item shared in from another site is saved on its home site.

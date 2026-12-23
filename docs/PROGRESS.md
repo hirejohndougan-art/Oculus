@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 02:00 CT · Merge of T-172e and T-186 (chat with John)
+
+- On main: T-172e (visitors' favourites and lists, migration 0675) and T-186 (guided spreadsheet import). Every gate step passes (ESLint one package at a time): 12,195 tests, build, budgets (admin 549 of 570 KB; start-up 340 of 340, at the limit), 19 browser tests. Fixed while merging: T-186's browser test and the import screen's both uploaded "changes.csv" to one database. No review yet.
+
 ## 2026-12-23 00:39 CT · T-186 chat (one task, merge held)
 
 - Held, not merged: T-186, the spreadsheet import wizard (no decision or migration; autopilot/T-186, from main 40226dd5c). Typecheck, lint, Prettier, i18n, build, budgets (admin 548 of 570 KB; start-up 340 of 340, at the limit), 6,369 tests and its browser test pass; the full gate is the check run's. autopilot/N6 had nothing for it to reuse.

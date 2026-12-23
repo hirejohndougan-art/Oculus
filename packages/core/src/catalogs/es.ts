@@ -29,12 +29,12 @@ export const ES: MessageCatalog = Object.freeze({
     "Se le muestra como miembro de un grupo. Los demás visitantes no pueden ver este objeto.",
   "public.account.sign_in": "Iniciar sesión",
   "public.account.sign_in_help":
-    "Los miembros de un grupo en {site} pueden iniciar sesión para ver lo que se comparte con él. Escriba su correo electrónico y le enviaremos un código.",
+    "Inicie sesión para guardar objetos de {site} en listas propias y para ver lo que se comparte con sus grupos. Escriba su correo electrónico y le enviaremos un código.",
   "public.account.no_email":
     "Ahora no se puede iniciar sesión, porque este sitio no puede enviar correo electrónico.",
   "public.account.email": "Correo electrónico",
   "public.account.email_kept":
-    "Guardamos su dirección solo para que pueda iniciar sesión y para que su grupo sepa quiénes son sus miembros. Puede eliminar su cuenta en cualquier momento.",
+    "Guardamos su dirección solo para que pueda iniciar sesión y para que su grupo sepa quiénes son sus miembros. Solo usted puede ver las listas que guarda. Puede eliminar su cuenta en cualquier momento.",
   "public.account.send_code": "Enviarme un código",
   "public.account.code_title": "Escriba su código",
   "public.account.code_sent":
@@ -55,7 +55,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.account.sign_out": "Cerrar sesión",
   "public.account.delete": "Eliminar su cuenta",
   "public.account.delete_help":
-    "Esto elimina su correo electrónico de {site}, le quita de todos los grupos y cierra su sesión en todas partes. No se puede deshacer.",
+    "Esto elimina su correo electrónico de {site}, elimina sus favoritos y listas, le quita de todos los grupos y cierra su sesión en todas partes. No se puede deshacer.",
   "public.account.back": "Volver a su cuenta",
   "public.account.group_help":
     "Usted es encargado de este grupo: puede añadir y quitar miembros. Los miembros ven lo que se comparte con el grupo. Solo el personal del sitio puede añadir o quitar a un encargado.",
@@ -79,6 +79,34 @@ export const ES: MessageCatalog = Object.freeze({
   "public.account.provider_untie": "Desvincular su cuenta de {provider}",
   "public.account.problem.already": "Esa dirección ya está en el grupo.",
   "public.account.problem.full": "Este grupo ya tiene todos los miembros que puede tener.",
+  "public.lists.title": "Sus favoritos y listas",
+  "public.lists.favourites": "Favoritos",
+  "public.lists.help":
+    "Objetos que guarda en {site}. Solo usted puede ver sus listas. Un objeto que ya no puede ver en el sitio no aparece en ellas.",
+  "public.lists.save_link": "Guardar en sus listas",
+  "public.lists.save_title": "Guardar este objeto",
+  "public.lists.add": "Añadir a {list}",
+  "public.lists.added": "En {list}",
+  "public.lists.remove_from": "Quitar de {list}",
+  "public.lists.name": "Nombre de una lista nueva",
+  "public.lists.make": "Crear lista",
+  "public.lists.make_and_add": "Crear lista y añadir este objeto",
+  "public.lists.empty":
+    "Todavía no hay nada que mostrar en esta lista. Abra un objeto y elija «Guardar en sus listas».",
+  "public.lists.remove": "Quitar {title}",
+  "public.lists.rename": "Nombre nuevo",
+  "public.lists.save_name": "Guardar nombre",
+  "public.lists.delete": "Eliminar esta lista",
+  "public.lists.delete_help":
+    "Esto elimina su lista «{list}». Los objetos siguen en el sitio. No se puede deshacer.",
+  "public.lists.back": "Volver a sus listas",
+  "public.lists.back_to_list": "Volver a {list}",
+  "public.lists.first": "Primera página",
+  "public.lists.problem.name": "Escriba un nombre para la lista, de hasta {max} caracteres.",
+  "public.lists.problem.taken": "Ya tiene una lista con ese nombre.",
+  "public.lists.problem.full": "Tiene {max} listas, que son todas las que puede tener.",
+  "public.lists.problem.list_full":
+    "{list} tiene {max} objetos, que son todos los que puede tener.",
   "public.news.title": "Noticias",
   "public.news.none": "Todavía no hay noticias.",
   "public.news.all": "Todas las noticias",
