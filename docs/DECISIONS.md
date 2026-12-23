@@ -6419,3 +6419,11 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Used for:** the accession's links whatever the note says or the number becomes, and the accession a signed form is reviewed with, unless staff choose another.
 - **"Opened" says the page was opened,** not that the donor read it: a mail scanner may open it too.
 - **Rejected:** a separate table (one row a link either way), and an address or browser with the opening (nothing more about donors than is needed).
+
+## D-681 — A shared report's link: read again as its maker each time, on the admin's host, its secret kept only as a hash (T-176b2; 2026-12-23, chat L2)
+
+- **Builds on D-466** (what an outsider is shown). Making or revoking one takes `records.edit` for the record's whole site (some site, for a container's assessment), not only the right to view: it sends staff-only words out. Anyone who may view the record sees its links and what happened to them.
+- **What it opens** is read at each opening through the staff screens' own reads, as the person who made the link: the report as it now is, and nothing once that person has left or lost the record. Unknown, expired (at most 30 days) and revoked links are one 404 page.
+- **Where:** on the admin's own origin, since a report has no public site; a public host answers 404. The secret is in the path, so the server logs `/shared-report/…` only; every reply there has `X-Robots-Tag`; 120 requests a minute for each address, counted in the database.
+- **Photographs** go out as new JPEGs of at most 2,000 pixels a side, never the stored file, which can say where and when it was taken. Openings are counted at most once an hour, never who opened it.
+- **Rejected:** a copy of the report kept with the link (it would go on showing what staff corrected or took back).

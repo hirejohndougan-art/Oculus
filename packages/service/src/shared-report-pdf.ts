@@ -102,7 +102,9 @@ async function embedded(
   try {
     return picture.format === "png"
       ? await doc.embedPng(picture.bytes)
-      : await doc.embedJpg(picture.bytes);
+      : // A copy: pdf-lib reads a JPEG from the start of its buffer, and a
+        // small Buffer is often a slice of a shared one.
+        await doc.embedJpg(new Uint8Array(picture.bytes));
   } catch {
     // Not a picture pdf-lib reads: listed by its title alone.
     return undefined;

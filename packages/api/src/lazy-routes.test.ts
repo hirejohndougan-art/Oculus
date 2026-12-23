@@ -27,6 +27,7 @@ import { incidentApiRoutes } from "./incidents-api.js";
 import { collectionUseApiRoutes } from "./collection-uses-api.js";
 import { documentationApiRoutes } from "./documentation-api.js";
 import { recordSheetApiRoutes } from "./record-sheets-api.js";
+import { reportShareApiRoutes } from "./report-shares-api.js";
 import { bookImportApiRoutes } from "./book-import-api.js";
 import { protocolApiRoutes } from "./protocols-api.js";
 import { communityRecordApiRoutes } from "./community-records-api.js";
@@ -42,6 +43,7 @@ import {
   COMMUNITY_RECORD_ROUTES,
   DOCUMENTATION_ROUTES,
   RECORD_SHEET_ROUTES,
+  REPORT_SHARE_ROUTES,
   PROTOCOL_ROUTES,
   SETUP_ROUTES,
   API_KEY_ROUTES,
@@ -103,6 +105,7 @@ describe("lazy routes", () => {
       [COLLECTION_USE_ROUTES, collectionUseApiRoutes(shared)],
       [DOCUMENTATION_ROUTES, documentationApiRoutes(shared)],
       [RECORD_SHEET_ROUTES, recordSheetApiRoutes(shared)],
+      [REPORT_SHARE_ROUTES, reportShareApiRoutes({ ...shared, db: {} as never })],
       [BOOK_IMPORT_ROUTES, bookImportApiRoutes(shared)],
       [PROTOCOL_ROUTES, protocolApiRoutes(shared)],
       [COMMUNITY_RECORD_ROUTES, communityRecordApiRoutes(shared)],

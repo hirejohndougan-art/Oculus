@@ -529,6 +529,17 @@ export const RECORD_SHEET_ROUTES = Object.freeze([
   { method: "POST", path: "/api/record-sheets" },
 ] as const);
 
+/** Reports shared outside Oculus (T-176b2, D-681): staff's routes and the links', their module loaded on first use. */
+export const REPORT_SHARE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/report-shares" },
+  { method: "POST", path: "/api/report-shares" },
+  { method: "POST", path: "/api/report-shares/:id/revoke" },
+  { method: "GET", path: "/shared-report/style.css" },
+  { method: "GET", path: "/shared-report/:token" },
+  { method: "GET", path: "/shared-report/:token/report.pdf" },
+  { method: "GET", path: "/shared-report/:token/photos/:n" },
+] as const);
+
 /** Uses of the collection's routes (S-616, D-649), their module loaded on first use. */
 export const COLLECTION_USE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/collection-uses" },
@@ -1014,6 +1025,8 @@ export interface StaffApiOptions {
   readonly care?: {
     readonly remind?: (message: CareReminderMailInput) => Promise<void>;
   };
+  /** The admin's origin, where a shared report's link opens and nowhere else (T-176b2). */
+  readonly sharedReportOrigin?: string;
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
     readonly deliver?: (message: DeedFormLinkMailInput) => Promise<void>;
@@ -4114,6 +4127,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Records printed as sheets, cards or a list (S-557).
     ...lazyRoutes(RECORD_SHEET_ROUTES, async () =>
       (await import("./record-sheets-api.js")).recordSheetApiRoutes({ service, log, signedIn }),
+    ),
+    // Reports shared outside Oculus, and the pages their links open (T-176b2, D-681).
+    ...lazyRoutes(REPORT_SHARE_ROUTES, async () =>
+      (await import("./report-shares-api.js")).reportShareApiRoutes({
+        service,
+        db,
+        log,
+        signedIn,
+        origin: options.sharedReportOrigin,
+      }),
     ),
     // Uses of the collection (S-616, D-649).
     ...lazyRoutes(COLLECTION_USE_ROUTES, async () =>

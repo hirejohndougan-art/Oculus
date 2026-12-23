@@ -42,6 +42,7 @@ import { SalvagePanelLazy } from "../emergency/lazy";
 import { RecordIncidentsLazy } from "../incidents/lazy";
 import { PrintRecordsLazy } from "../printing/lazy";
 import { RecordConservationLazy } from "../conservation/lazy";
+import { ReportSharesLazy } from "../reportshares/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
 import { useMe } from "../frame/useMe";
@@ -1809,6 +1810,15 @@ function Editor(props: EditorProps) {
               target={{ recordId: reply.record.id }}
               canAdd={can.edit}
               userId={props.userId}
+            />
+          ) : null}
+
+          {/* Its reports shared with people without an account (T-176b2, D-681): only when the server answers. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+            <ReportSharesLazy
+              key={`report-shares-${reply.record.id}`}
+              target={{ recordId: reply.record.id }}
             />
           ) : null}
 

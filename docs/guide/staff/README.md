@@ -15,6 +15,7 @@ For staff and volunteers who catalog in Oculus. No technical knowledge needed.
 11. **[Inventory checks](inventory-checks.md)**: checking what is really on the shelves, marking items found or missing, finishing, the report, and the missing flag on records.
 12. **[Looking after the collection](collections-care.md)**: care that repeats, who does it, what is due and marking it done, condition checks, the emergency plan, and damage and loss.
 12. **[Plans, reviews and audits](plans-reviews-and-audits.md)**: the backlog and the plan to work it down, collections reviews, and checking that records are right.
+12. **[Sharing a report outside Oculus](sharing-reports.md)**: a link to one condition check, treatment or assessment for a conservator, a lender or an insurer.
 
 If something in Oculus doesn't match this guide, Oculus is right and the guide is out of date: tell whoever looks after your install.
 

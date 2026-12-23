@@ -21,6 +21,7 @@
  * - **Never indexed, never kept.** `noindex, nofollow, noarchive`, no referrer, and the page reply's own
  *   `no-store` and content security policy (pages.ts): no script, no
  *   inline style, pictures from this host only.
+ * - **Its look** (T-176b2): one small stylesheet of this server's own.
  * - **A closed link** (`sharedReportClosedPage`): one 404 page for a secret
  *   that is unknown, expired or revoked, so the page never tells which.
  */
@@ -94,7 +95,26 @@ function day(date: Date): string {
 const HEAD = html`<meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
-  <meta name="referrer" content="no-referrer" />`;
+  <meta name="referrer" content="no-referrer" />
+  <link rel="stylesheet" href="/shared-report/style.css" />`;
+
+/** The page's look (T-176b2): plain, readable and printable; no font or picture is fetched. */
+export const SHARED_REPORT_STYLE = `:root { color-scheme: light dark; }
+body { margin: 0; font: 1rem/1.55 system-ui, sans-serif; }
+main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+h1 { font-size: 1.7rem; line-height: 1.2; margin: 0; }
+h2 { font-size: 1.25rem; margin: 0.25rem 0 1.25rem; }
+dl { margin: 0; }
+dt { font-weight: 600; margin-top: 0.9rem; }
+dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+figure { margin: 1.25rem 0; }
+img { max-width: 100%; height: auto; }
+label { display: block; font-weight: 600; margin-top: 1rem; }
+textarea, input { box-sizing: border-box; width: 100%; font: inherit; padding: 0.5rem; }
+button { font: inherit; margin-top: 1rem; padding: 0.6rem 1.1rem; min-height: 44px; }
+[role="alert"] { border-left: 4px solid #b45309; padding-left: 0.75rem; }
+@media print { main { max-width: none; padding: 0; } }
+`;
 
 /** The page for one shared report (200). */
 export function sharedReportPage(input: SharedReportPageInput): PageReply {

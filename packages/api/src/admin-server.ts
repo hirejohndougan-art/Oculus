@@ -1900,6 +1900,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             // Loans due back, to staff (S-472).
             loans: { remind: mailer.deliverLoanReminder },
           }),
+      // Reports shared outside Oculus open on the admin's own address (T-176b2).
+      ...(adminOrigin === undefined || adminOrigin === ""
+        ? {}
+        : { sharedReportOrigin: new URL(adminOrigin).origin }),
       // Donors' deed form links (T-067d2): the site's own address, and the mailer.
       deedFormLinks: {
         siteOrigin: (siteId: string) => {

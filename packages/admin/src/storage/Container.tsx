@@ -26,6 +26,7 @@ import {
   useContents,
   useRecordHeads,
 } from "./queries";
+import { ReportSharesLazy } from "../reportshares/lazy";
 import { TargetAssessments } from "../assessments/Assessments";
 import { t } from "../i18n";
 
@@ -215,6 +216,10 @@ export function ContainerScreen() {
           {/* Its assessments (T-134, D-405); the server refuses an add the person may not make. */}
           {data.location.container === true ? (
             <TargetAssessments target={{ containerId: data.location.id }} canAdd />
+          ) : null}
+          {/* Its assessments shared with people without an account (T-176b2, D-681). */}
+          {data.location.container === true ? (
+            <ReportSharesLazy target={{ locationId: data.location.id }} />
           ) : null}
           <LabelPrinter
             title={t("admin.storage.container.print_a_label_for_this")}

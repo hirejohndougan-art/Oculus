@@ -74,6 +74,8 @@ describe("a shared report's page", () => {
     expect(page.body).toContain('content="noindex, nofollow, noarchive"');
     expect(page.body).toContain('<meta name="referrer" content="no-referrer"');
     const hrefs = [...page.body.matchAll(/(?:href|src)="([^"]*)"/g)].map((m) => m[1]);
+    // Its look is the one address that isn't under the link (T-176b2): the same for every link.
+    expect(hrefs.shift()).toBe("/shared-report/style.css");
     expect(hrefs.every((h) => h?.startsWith(`/shared-report/${token}/`))).toBe(true);
     const headers = pageSecurityHeaders(page);
     expect(headers["cache-control"]).toBe("no-store");

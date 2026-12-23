@@ -424,6 +424,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   collection_review_results: ["INSERT"],
   collection_audits: ["INSERT", "UPDATE"],
   collection_audit_checks: ["INSERT", "UPDATE"],
+  // Links to one report for someone without an account (T-176b2, D-681, 0691): made, then
+  // revoked once, never deleted; what happened to each only ever added.
+  report_shares: ["INSERT", "UPDATE"],
+  report_share_events: ["INSERT"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
   conservation_treatments: ["INSERT"],
   // Object valuations (T-170b, D-467): only ever added.

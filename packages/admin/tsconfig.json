@@ -42,6 +42,7 @@
       "@oculus/core/incidents": ["../core/src/incidents.ts"],
       "@oculus/core/emergency": ["../core/src/emergency.ts"],
       "@oculus/core/documentation": ["../core/src/documentation.ts"],
+      "@oculus/core/report-shares": ["../core/src/report-shares.ts"],
       "@oculus/core/nagpra": ["../core/src/nagpra.ts"],
       "@oculus/core/nagpra-requests": ["../core/src/nagpra-requests.ts"],
       "@oculus/core/local-contexts-hub": ["../core/src/local-contexts-hub.ts"],
