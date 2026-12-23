@@ -299,6 +299,9 @@ const COVERED = [
   // 0712 (S-523) rewrites recording_track_events' kind check with what was
   // asked and decided, wider: every line the narrower check let in passes.
   "0712_recording_track_holds.sql",
+  // 0692 (T-176c) adds report_shares.allow_reply, false for every stored
+  // link. The table is 0691's, after the seed's schema: a test of its own below.
+  "0692_report_share_replies.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2327,6 +2330,37 @@ describe("upgrading a database that holds data", () => {
     expect(await opened(open)).toBe(1);
     await expect(opened(open)).rejects.toMatchObject({ code: "23000" });
     await expect(opened(revoked)).rejects.toMatchObject({ code: "23000" });
+  });
+
+  it("keeps shared reports' links through 0692, none taking replies", async () => {
+    const { db, url } = await migratedTo("0692");
+    const org = randomUUID();
+    const person = randomUUID();
+    const box = randomUUID();
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+      VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+    // The container's own row isn't what this checks: its reference waits.
+    await db.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      await q.execute(sql`
+        INSERT INTO public.report_shares
+          (organization_id, id, kind, report_id, location_id, token_hash, created_by, expires_at)
+        VALUES (${org}::uuid, ${randomUUID()}::uuid, 'assessment', ${randomUUID()}::uuid,
+                ${box}::uuid, ${"a".repeat(64)}, ${person}::uuid,
+                clock_timestamp() + interval '1 day')`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(s) AS row FROM public.report_shares s`,
+      );
+    const [before] = await rows();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0692_report_share_replies.sql");
+    expect(await rows()).toEqual([{ row: { ...before?.row, allow_reply: false } }]);
   });
 
   it("names every later migration that changes an existing table", () => {

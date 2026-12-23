@@ -6853,4 +6853,36 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "report_share.revoke_title": "Revoke this link?",
   "report_share.revoke_help":
     "It stops working at once and can't be opened again. What they already saw or downloaded stays with them.",
+  "report_share.allow_reply": "They can send recommendations and photographs back",
+  "report_share.allow_reply_help":
+    "What they send waits here until someone adds it to the record or dismisses it.",
+  "report_share.takes_reply": "takes replies",
+  "report_reply.title": "Sent back",
+  "report_reply.sent": "sent {when}",
+  "report_reply.waiting": "waiting for you to add or dismiss it",
+  "report_reply.dismissed": "dismissed {when} by {who}",
+  "report_reply.became.condition_check": "added as a condition check {when} by {who}",
+  "report_reply.became.treatment": "added to the treatment {when} by {who}",
+  "report_reply.became.assessment": "added as an assessment {when} by {who}",
+  "report_reply.scanning": "{name}: waiting for its virus scan",
+  "report_reply.infected": "{name}: a virus was found, so it isn't shown",
+  "report_reply.accept": "Add to the record",
+  "report_reply.accept_one": "Add to the record: from {who}",
+  "report_reply.accept_title": "Add this to the record?",
+  "report_reply.accept_help.condition_check":
+    "It becomes a new condition check by the person who sent it.",
+  "report_reply.accept_help.treatment":
+    "The recommendations are added to the treatment. If the treatment is already completed or cancelled, they become a new assessment.",
+  "report_reply.accept_help.assessment": "It becomes a new assessment by the person who sent it.",
+  "report_reply.accept_photos":
+    "{count, plural, one {The photograph becomes a draft picture of this record.} other {The # photographs become draft pictures of this record.}}",
+  "report_reply.condition": "The condition they describe",
+  "report_reply.condition.good": "Good",
+  "report_reply.condition.fair": "Fair",
+  "report_reply.condition.needs_conservation": "Needs conservation",
+  "report_reply.dismiss": "Dismiss",
+  "report_reply.dismiss_one": "Dismiss: from {who}",
+  "report_reply.dismiss_title": "Dismiss this reply?",
+  "report_reply.dismiss_help":
+    "Nothing is added to the record. The words stay listed here; the photographs are removed.",
 });

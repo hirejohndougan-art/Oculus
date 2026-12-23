@@ -6445,3 +6445,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Held:** while the approval step is on, a track added, replaced or removed on a file the public can see becomes a row of `recording_track_holds` (0712); `recording_tracks`, the only table the public pages read, changes when someone with the publish permission approves. The database refuses a public track written without an approval in the same transaction, as 0144 does for files.
 - **Not held:** drafts, and a file whose own upload still waits (its tracks are reviewed with it). With the step off a change is made at once and ends what waited for that track.
 - **Kept:** who asked and decided, in the tracks' own log; the proposed words only while they wait. *Rejected:* a "pending" mark on `recording_tracks`: every public read would have to remember to leave it out.
+
+## D-682 — A reply to a shared report waits, and becomes a record only through the staff screens' own saves (T-176c; 2026-12-23, chat L2)
+
+- **Builds on D-681.** Only a link made to take replies has the form: a name, recommendations and, for a record's report, up to four JPEG or PNG photographs. Five replies a link; ten posts an hour from one address, counted before the body is read.
+- **It is written by a job (`system:report-reply`), never as the link's maker,** and touches no record. The photographs are the organization's files like any upload (quota, virus scan, purge), shown to staff only once the scan allows.
+- **Accepting takes `records.edit`** and saves as the person accepting: into an open treatment as its next version, else a new condition check or assessment in the sender's name, since a finished treatment and a made check never change (D-466). Photographs become draft pictures. If a later step is refused, the drafts already made stay, and the reply still waits.
+- **The form page sends `Referrer-Policy: same-origin`:** browsers post a form from a `no-referrer` page as `Origin: null`, which the Origin check refuses. The other no-script forms still have that fault (S-677).

@@ -534,10 +534,15 @@ export const REPORT_SHARE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/report-shares" },
   { method: "POST", path: "/api/report-shares" },
   { method: "POST", path: "/api/report-shares/:id/revoke" },
+  { method: "GET", path: "/api/report-replies" },
+  { method: "GET", path: "/api/report-replies/:id/photos/:n" },
+  { method: "POST", path: "/api/report-replies/:id/accept" },
+  { method: "POST", path: "/api/report-replies/:id/dismiss" },
   { method: "GET", path: "/shared-report/style.css" },
   { method: "GET", path: "/shared-report/:token" },
   { method: "GET", path: "/shared-report/:token/report.pdf" },
   { method: "GET", path: "/shared-report/:token/photos/:n" },
+  { method: "GET", path: "/shared-report/:token/reply" },
 ] as const);
 
 /** Uses of the collection's routes (S-616, D-649), their module loaded on first use. */
@@ -820,6 +825,9 @@ export const PORTAL_ROUTES = Object.freeze([
   { method: "GET", path: "/api/system/portal" },
   { method: "POST", path: "/api/system/portal/sites/:id" },
 ] as const);
+
+/** The most of a shared report's reply (T-176c): its photographs together, and its words. */
+export const REPORT_REPLY_POST_BYTES = 20 * 1024 * 1024 + 64 * 1024;
 
 /** The API key routes (T-162b1, D-350), loaded on first use. */
 export const API_KEY_ROUTES = Object.freeze([
@@ -4138,6 +4146,19 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         origin: options.sharedReportOrigin,
       }),
     ),
+    // A reader's reply to one (T-176c, D-682): a form post with photographs.
+    {
+      method: "POST",
+      path: "/shared-report/:token/reply",
+      form: true,
+      formFiles: true,
+      upload: { maxBytes: REPORT_REPLY_POST_BYTES },
+      handler: async (request) =>
+        (await import("./report-shares-api.js")).postReportReply(
+          { service, db, origin: options.sharedReportOrigin },
+          request,
+        ),
+    },
     // Uses of the collection (S-616, D-649).
     ...lazyRoutes(COLLECTION_USE_ROUTES, async () =>
       (await import("./collection-uses-api.js")).collectionUseApiRoutes({
