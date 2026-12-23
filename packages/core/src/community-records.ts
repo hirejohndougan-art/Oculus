@@ -394,4 +394,6 @@ export function communityStateAfterEdit(state: CommunityRecordState): CommunityR
 /** A published community record as the public reads it (0665's `public_community_records`). */
 export interface PublicCommunityRecord extends CommunityWords {
   readonly id: string;
+  /** Read by a signed-in member of the groups its own protocol asks for (S-658): others don't see it. */
+  readonly membersOnly?: true;
 }
