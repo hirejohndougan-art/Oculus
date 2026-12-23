@@ -25,12 +25,13 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - S-495 · screens for sync keys and sync links, under People and access · autopilot/S-495 · 97547ca6a · built on main 27f63198c (no migration or decision) · tests passed 102
 - S-444 · a person's account at a sign-in provider shown on their page, and untied there · autopilot/S-444 · 42cfb30d8 · built on autopilot/S-443 (migration 0752, D-742; run npm run db:fingerprints after merging) · tests passed 297
 - S-445 · changing the secret key also re-seals the sign-in providers' secrets, staff's and visitors' · autopilot/S-445 · 751451f9d · built on autopilot/S-444 (no migration, D-743) · tests passed 58
-- S-497 · a sync copy the other install reviews waits in its review queue instead of failing · autopilot/S-497 · 6a8672d15 · built on autopilot/S-495 (migration 0760, D-750; run npm run db:fingerprints after merging) · tests passed 197
+- S-497 · a sync copy the other install reviews waits in its review queue instead of failing · autopilot/S-497 · 3d00bb52d · built on autopilot/S-495 (migration 0760, D-750; run npm run db:fingerprints after merging) · tests passed 228
 - S-129 · every loan screen checked for accessibility in a real browser, with what it found put right · autopilot/S-129 · dd9a8711d · built on autopilot/T-076b3, so this branch holds all three (no migration or decision) · tests passed 12,484 (the whole suite, once, on the three together) and 21 in the browser
 - T-127 · the stopped update job: a warning above every screen for system managers, and its daily email, which never went on shared hosting · autopilot/T-127 · c54a6ff85 · built on main 6af912f85 (no migration or decision) · tests passed 170
 - S-496 · changing the secret key also re-seals the sync links' keys and Archivematica's · autopilot/S-496 · 95f9279fc · built on autopilot/S-445, so this branch holds all five of S-442 to S-445 and S-496 (no migration, D-743) · tests passed 631 (553 of them once on the five together)
 - S-599 · the change log says who saved, used or forgot the database owner's saved sign-in · autopilot/S-599 · 4752633f9 · built on main cf46e8943 (migration 0761, D-751; run npm run db:fingerprints after merging) · tests passed 526
 - S-550 · the start-up limit is now how long the one-file server takes to load, against a yardstick on the same machine, plus its size · autopilot/S-550 · 98f97145d · built on main 3fa7833e1 (no migration, D-760) · tests passed 18
+- S-540 · each organization's own transfer folder for Archivematica, and a question before a bag is sent again (not checked against a real Archivematica: needs John) · autopilot/S-540 · e74bdbfd2 · built on main 3fa7833e1 (migration 0762, D-752; run npm run db:fingerprints after merging) · tests passed 257
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
