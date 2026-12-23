@@ -4,6 +4,16 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 2 PM CT · Chat L12 (storage and alerts): five tasks held
+
+- S-537, S-594, S-595, S-596 and S-597, stacked: `autopilot/S-597` holds all five, with S-590 to S-592 merged in. Types, lint, formatting, build, budgets, the tests for what changed (964 on the last branch) and 5 browser tests passed. The full gate wasn't run (left to the check run), nor were these tested with L10's lower budgets.
+- S-594 was tested only against a stand-in on this machine with made-up keys, and S-596's emails only against a catcher. `cgi-bundle-memory.test.ts` failed once with a 503 at sign-in beside 88 other files on an older build, then passed three times alone.
+
+## 2026-12-23 1:20 PM CT · Chat L10 (speed): five tasks held
+
+- S-550 (already merged by John's merge chat), S-551, S-552, S-553, S-421b. On today's main together: 3,572 tests for what changed and the 22 browser tests passed; types, lint, build and budgets clean. The whole suite is the check run's.
+- Budgets only went down: start-up modules 340 to 332, the admin's first load 570 to 300 KB, its CSS 12 to 10 KB; new ones for the one-file server's load time and size. Follow-up: S-757.
+
 ## 2026-12-23 12:30 CT · Chat L11: five tasks built and held
 
 - S-590, S-591, S-592, S-593 and S-538, stacked: `autopilot/S-538` at 0ef4e934f holds all five with main dfa141393 merged in. Types, lint, formatting, i18n, build, budgets and the tests for what changed passed; the full gate and browser tests weren't run (left to the check run). S-538 also ran with the real JHOVE 1.28.

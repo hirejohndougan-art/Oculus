@@ -24,6 +24,8 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L16 | Notification bell (added 2026-12-23 00:37 CT; John: "add that to the build now"; one task in four parts) | T-202a, T-202b, T-202c, T-202d | 0830 to 0839 | D-820 to D-829 | S-817 to S-826 | 2:50 AM |
 | L17 | Loans: the remaining screens (added 2026-12-23 00:39 CT) | T-076b4, T-076b2b, T-076b3, S-129 | 0840 to 0849 | D-830 to D-839 | S-827 to S-836 | 6:50 AM |
 | L18 | Finding aids, Omeka file and printing (added 2026-12-23 00:39 CT) | S-127d, S-121, S-122, S-525 | 0850 to 0859 | D-840 to D-849 | S-837 to S-846 | 4:50 AM |
+| L19 | Follow-ups: forms, sign-in secrets, reading room, notifications, printing (added 2026-12-23 13:18 CT; John: "Schedule these all to build by dividing them into chats. Remember to build and hold") | S-677, S-797, S-747, S-817, S-837 | 0860 to 0869 | D-850 to D-859 | S-847 to S-856 | 1:50 PM |
+| L20 | Follow-ups: PDFs, deleted records, packs, the one-file server (added 2026-12-23 13:18 CT, as L19) | S-667, S-717, S-727, S-757 | 0870 to 0879 | D-860 to D-869 | S-857 to S-866 | 2:20 PM |
 
 Notes for each chat:
 
@@ -45,6 +47,8 @@ Notes for each chat:
 - **L16:** all four parts on one branch, `autopilot/T-202`, one held line per part. Build from main; other chats' held features (care schedules, storage alerts) join the registry after the merge: list them as one follow-up. Keep changes to `Frame.tsx` small.
 - **L17:** T-076b4 may overlap `autopilot/S-632` (L1), and T-076b2b and T-076b3 may overlap `autopilot/S-472` and `autopilot/S-474` (L3): look there first, and build on them where they share code. S-129 last, over all the loan screens.
 - **L18:** S-127d was built once (commit 2251ef3a) and then reverted on main: bring it back from that commit, fit it to today's main and test it. Fonts stay an optional download, never in the repository. S-122: all or nothing stays; measure before raising the cap. S-525: made-up snapshots only.
+- **L19:** S-797 builds on S-655 and S-445 (both on main). S-747: fix the lock so the plain writer role can forget old names; prove it with the writer role in the test, not the owner. S-837: fonts stay an optional download, never in the repo.
+- **L20:** S-727 builds on `autopilot/T-200` (T-200e is held there) and S-520. S-757: measure on a local stand-in for the shared host and say so; never raise a budget. S-717 and S-757 are marked BUILD LATER / OPTIONAL on their lines; John asked for them now.
 
 Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
 
