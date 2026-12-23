@@ -7,11 +7,14 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { SourceMap } from "node:module";
 import { afterAll, describe, expect, it } from "vitest";
+import { framesOf } from "../packages/api/src/problems.ts";
 import {
   ALWAYS_ON_ENTRY,
   ALWAYS_ON_OUTFILE,
   ENTRY,
+  LINE_LIMIT,
   OUTFILE,
   bundleCgi,
   pinImportMetaUrl,
@@ -167,5 +170,48 @@ describe("the always-running app's bundle (S-268 part b)", () => {
     const run = spawnSync(process.execPath, [outfile], { encoding: "utf8" });
     expect(run.status).toBe(0);
     expect(run.stdout.trim()).toBe("LISTENING");
+  });
+});
+
+describe("the bundle without its spacing (S-757)", () => {
+  it("keeps its lines short, and a problem's place reads back through the source map", async () => {
+    const dist = join(dir, "spacing", "packages", "api", "dist");
+    mkdirSync(dist, { recursive: true });
+    // Enough code to run past a line limit, then an error on a known line.
+    const filler = Array.from(
+      { length: 400 },
+      (_, i) => `export function part${String(i)}(value) {\n  return value + ${String(i)};\n}`,
+    ).join("\n");
+    writeFileSync(
+      join(dist, "tool.js"),
+      `${filler}\nexport function fail() {\n  throw new Error("invented");\n}\n`,
+    );
+    writeFileSync(
+      join(dist, "cgi.js"),
+      [
+        'import * as tool from "./tool.js";',
+        "let sum = 0;",
+        'for (const [name, f] of Object.entries(tool)) if (name !== "fail") sum = f(sum);',
+        "try { tool.fail(); } catch (error) { console.log(sum); console.log(error.stack); }",
+        "",
+      ].join("\n"),
+    );
+    const outfile = join(dist, "cgi.bundle.js");
+    await bundleCgi({ entry: join(dist, "cgi.js"), outfile });
+    const bundled = readFileSync(outfile, "utf8");
+    // No indents, and no line much past the limit.
+    expect(bundled).not.toMatch(/\n {2}/);
+    const longest = Math.max(...bundled.split("\n").map((l) => l.length));
+    expect(longest).toBeLessThan(LINE_LIMIT * 2);
+    const run = spawnSync(process.execPath, [outfile], { encoding: "utf8" });
+    expect(run.status).toBe(0);
+    const [frame] = framesOf(run.stdout);
+    expect(frame).toMatch(/^packages\/api\/dist\/cgi\.bundle\.js:\d{1,7}:\d{1,4}$/);
+    const [, line, column] = (frame ?? "").split(":").map(Number);
+    const map = new SourceMap(JSON.parse(readFileSync(`${outfile}.map`, "utf8")));
+    const found = map.findEntry((line ?? 0) - 1, (column ?? 0) - 1);
+    expect(found.originalSource).toMatch(/tool\.js$/);
+    // The throw is on the file's last line but one (counted from 0).
+    expect(found.originalLine).toBe(filler.split("\n").length + 1);
   });
 });
