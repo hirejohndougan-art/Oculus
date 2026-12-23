@@ -8,17 +8,23 @@
 // desktop. Every person, address and secret is invented.
 import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { UserId } from "@oculus/core";
-import { sql } from "@oculus/db";
+import { csrfTokenFor, type UserId } from "@oculus/core";
+import { resolveSession, sql } from "@oculus/db";
 import { writeSignInProvider } from "@oculus/db/on-demand";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
-import { giveTestFactor, testKeyring } from "../../db/src/second-factor.fixtures.js";
+import {
+  giveTestFactor,
+  testKeyring,
+  type TestFactor,
+} from "../../db/src/second-factor.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { PROVIDER_CALLBACK_PATH, providerSignInRoutes } from "./provider-sign-in.js";
 import { buildServer } from "./server.js";
 import { PROVIDER_ROUTE_SHAPES, signInRoutes } from "./sign-in-api.js";
 import type { ApiLogRecord } from "./staff-api.js";
 import { makeWorld, type World } from "./staff-api.fixtures.js";
+import { TEST_PASSWORD } from "../../service/src/people.fixtures.js";
+import { CSRF_HEADER } from "./staff-api.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
 const keys = testKeyring();
@@ -222,6 +228,7 @@ describe("single sign-on over HTTP", () => {
       log: () => undefined,
       onError: () => () => undefined,
       emptyBody: () => undefined,
+      fullSessionToken: () => Promise.resolve(""),
     }).map((r) => ({ method: r.method, path: r.path, credentials: r.credentials === true }));
     const shapes = PROVIDER_ROUTE_SHAPES.map((r) => ({
       method: r.method,
@@ -393,6 +400,237 @@ describe("single sign-on over HTTP", () => {
     await w.db.execute(sql`
       UPDATE public.users SET disabled_at = clock_timestamp() WHERE id = ${person}::uuid`);
     failedRedirect(await signInAs(await emailOf(person)));
+  });
+
+  describe("confirming it's you with the provider (S-442)", () => {
+    const now = () => Math.floor(Date.now() / 1000);
+    const fresh = (b: Record<string, unknown>) => ({ ...b, auth_time: now() });
+
+    function post(url: string, token: string, body: unknown, csrf = csrfTokenFor(token) ?? "") {
+      return server.inject({
+        method: "POST",
+        url,
+        headers: {
+          "content-type": "application/json",
+          origin: SAME_ORIGIN.origin,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrf,
+        },
+        payload: JSON.stringify(body),
+        remoteAddress: address(),
+      });
+    }
+
+    /** Signs someone in with the provider and their code: a full session. */
+    async function fullSession(name: string) {
+      const person = await w.member(w.a, name);
+      const factor = await giveTestFactor(w.db, keys, person, 20);
+      const email = await emailOf(person);
+      const token = await signInFully(email, factor);
+      return { person, factor, email, token };
+    }
+    async function signInFully(email: string, factor: TestFactor): Promise<string> {
+      nextClaims = (b) => b;
+      const pending = cookiesOf(await signInAs(email))[OCULUS_COOKIES.session] ?? "";
+      const done = await post("/api/sign-in/code", pending, { recoveryCode: factor.codes.pop() });
+      expect(done.statusCode, done.body).toBe(200);
+      return cookiesOf(done)[OCULUS_COOKIES.session] ?? "";
+    }
+    /** Presses the button; gives the state and this browser's cookies. */
+    async function ask(token: string) {
+      const response = await post("/api/reauthenticate/provider/start", token, {});
+      expect(response.statusCode, response.body).toBe(200);
+      const url = new URL(response.json<{ url: string }>().url);
+      nonceSent = url.searchParams.get("nonce") ?? "";
+      verifierSent = url.searchParams.get("code_challenge") ?? "";
+      return {
+        url,
+        state: url.searchParams.get("state") ?? "",
+        verifier: cookiesOf(response)[OCULUS_COOKIES.provider] ?? "",
+      };
+    }
+    async function comeBack(state: string, verifier: string, token: string | undefined) {
+      const session = token === undefined ? "" : `; ${OCULUS_COOKIES.session}=${token}`;
+      const response = await server.inject({
+        method: "GET",
+        url: `${PROVIDER_CALLBACK_PATH}?code=a-good-code&state=${state}`,
+        headers: { cookie: `${OCULUS_COOKIES.provider}=${verifier}${session}` },
+        remoteAddress: address(),
+      });
+      // Whatever happens, it never gives or changes a session.
+      expect(cookiesOf(response)[OCULUS_COOKIES.session]).toBeUndefined();
+      expect(response.statusCode).toBe(303);
+      return response.headers.location;
+    }
+    async function recent(token: string): Promise<boolean> {
+      const session = await resolveSession(w.db, token);
+      if (!session.ok) throw new Error(session.code);
+      return session.session.recentlyAuthenticated;
+    }
+    const YES = "/sign-in?provider=confirmed";
+    const NO = "/sign-in?provider=not_confirmed";
+
+    it("doesn't count a provider's sign-in as a password just entered, and confirms with a fresh one and Oculus's own code", async () => {
+      const { factor, email, token } = await fullSession("ReentryGood");
+      expect(await recent(token)).toBe(false);
+      const offered = await server.inject({
+        method: "GET",
+        url: "/api/reauthenticate/provider",
+        headers: { cookie: `${OCULUS_COOKIES.session}=${token}` },
+        remoteAddress: address(),
+      });
+      expect(offered.json()).toEqual({
+        provider: { id: providerId, label: "Invented Workspace" },
+      });
+      // Before going there, and before its answer, the code alone does nothing.
+      const code = factor.codes[0];
+      const early = await post("/api/reauthenticate", token, {
+        with: "provider",
+        recoveryCode: code,
+      });
+      expect(early.statusCode).toBe(409);
+      expect(early.json()).toMatchObject({ error: "provider_not_confirmed" });
+      const asked = await ask(token);
+      expect(Object.fromEntries(asked.url.searchParams)).toMatchObject({
+        prompt: "login",
+        max_age: "0",
+        claims: '{"id_token":{"auth_time":{"essential":true}}}',
+      });
+      currentEmail = email;
+      nextClaims = fresh;
+      expect(await comeBack(asked.state, asked.verifier, token)).toBe(YES);
+      // The provider alone isn't enough: Oculus's own code is always asked for.
+      expect(await recent(token)).toBe(false);
+      expect((await post("/api/reauthenticate", token, { with: "provider" })).statusCode).toBe(409);
+      const wrong = await post("/api/reauthenticate", token, { with: "provider", code: "000000" });
+      expect(wrong.statusCode).toBe(422);
+      expect(await recent(token)).toBe(false);
+      const done = await post("/api/reauthenticate", token, {
+        with: "provider",
+        recoveryCode: code,
+      });
+      expect(done.statusCode, done.body).toBe(200);
+      const next = cookiesOf(done)[OCULUS_COOKIES.session] ?? "";
+      expect(next).not.toBe(token);
+      expect(await recent(next)).toBe(true);
+      expect((await resolveSession(w.db, token)).ok).toBe(false);
+      // Used once.
+      const again = await post("/api/reauthenticate", next, {
+        with: "provider",
+        recoveryCode: factor.codes[1],
+      });
+      expect(again.json()).toMatchObject({ error: "provider_not_confirmed" });
+    });
+
+    it("still takes the password and a code from someone signed in with a provider", async () => {
+      const { factor, token } = await fullSession("ReentryPassword");
+      const both = await post("/api/reauthenticate", token, {
+        with: "provider",
+        password: "x",
+        recoveryCode: factor.codes[0],
+      });
+      expect(both.statusCode).toBe(400);
+      const other = await post("/api/reauthenticate", token, {
+        with: "password",
+        recoveryCode: factor.codes[0],
+      });
+      expect(other.statusCode).toBe(400);
+      const done = await post("/api/reauthenticate", token, {
+        password: TEST_PASSWORD,
+        recoveryCode: factor.codes[0],
+      });
+      expect(done.statusCode, done.body).toBe(200);
+    });
+
+    it("refuses an old sign-in there, one without its time, another account, another browser and another session", async () => {
+      const { person, email, token } = await fullSession("ReentryBad");
+      const other = await fullSession("ReentryOther");
+      const tries: [(b: Record<string, unknown>) => Record<string, unknown>, string][] = [
+        [(b) => b, email],
+        [(b) => ({ ...b, auth_time: now() - 3600 }), email],
+        [(b) => ({ ...b, auth_time: String(now()) }), email],
+        [(b) => ({ ...b, auth_time: now() + 3600 }), email],
+        [(b) => ({ ...fresh(b), sub: "subject-someone-else" }), email],
+        [(b) => ({ ...fresh(b), email_verified: false }), email],
+        [fresh, other.email],
+      ];
+      for (const [claims, as] of tries) {
+        const asked = await ask(token);
+        currentEmail = as;
+        nextClaims = claims;
+        expect(await comeBack(asked.state, asked.verifier, token)).toBe(NO);
+      }
+      expect(logged.map((r) => r.code)).toContain("token_not_fresh");
+      currentEmail = email;
+      nextClaims = fresh;
+      // Without the session's cookie, or with someone else's session.
+      for (const cookie of [undefined, other.token]) {
+        const asked = await ask(token);
+        expect(await comeBack(asked.state, asked.verifier, cookie)).toBe(NO);
+      }
+      // Another browser can't use the state, and it doesn't become a sign-in.
+      const asked = await ask(token);
+      expect(await comeBack(asked.state, other.token.slice(0, 43), token)).toBe(
+        "/sign-in?provider=failed",
+      );
+      const rows = await w.db.rows(sql`
+        SELECT 1 FROM public.sign_in_provider_reentries r
+        JOIN public.sessions s ON s.id = r.session_id WHERE s.user_id = ${person}::uuid`);
+      expect(rows).toEqual([]);
+      expect(await recent(token)).toBe(false);
+    });
+
+    it("refuses one over 5 minutes old, a start without the CSRF token or a session, and a session begun with the password", async () => {
+      const { person, factor, email, token } = await fullSession("ReentryLate");
+      expect(
+        (await post("/api/reauthenticate/provider/start", token, {}, "wrong")).statusCode,
+      ).toBe(403);
+      expect(
+        (await post("/api/reauthenticate/provider/start", "A".repeat(43), {})).statusCode,
+      ).toBe(401);
+      const asked = await ask(token);
+      currentEmail = email;
+      nextClaims = fresh;
+      expect(await comeBack(asked.state, asked.verifier, token)).toBe(YES);
+      await w.db.transaction(async (tx) => {
+        await tx.execute(sql`ALTER TABLE public.sign_in_provider_reentries
+          DISABLE TRIGGER sign_in_provider_reentries_guard`);
+        await tx.execute(sql`UPDATE public.sign_in_provider_reentries
+          SET confirmed_at = confirmed_at - interval '6 minutes'`);
+        await tx.execute(sql`ALTER TABLE public.sign_in_provider_reentries
+          ENABLE ALWAYS TRIGGER sign_in_provider_reentries_guard`);
+      });
+      const late = await post("/api/reauthenticate", token, {
+        with: "provider",
+        recoveryCode: factor.codes[0],
+      });
+      expect(late.json()).toMatchObject({ error: "provider_not_confirmed" });
+      // A session begun with the password has no provider to confirm with.
+      const byPassword = await server.inject({
+        method: "POST",
+        url: "/api/sign-in",
+        headers: { "content-type": "application/json", origin: SAME_ORIGIN.origin },
+        payload: JSON.stringify({ email, password: TEST_PASSWORD }),
+        remoteAddress: address(),
+      });
+      const pending = cookiesOf(byPassword)[OCULUS_COOKIES.session] ?? "";
+      const full = await post("/api/sign-in/code", pending, { recoveryCode: factor.codes.pop() });
+      const own = cookiesOf(full)[OCULUS_COOKIES.session] ?? "";
+      expect(await recent(own)).toBe(true);
+      expect((await post("/api/reauthenticate/provider/start", own, {})).statusCode).toBe(404);
+      // The database refuses the mark, or a confirmation, on such a session.
+      const [mine] = await w.db.rows<{ id: string }>(sql`
+        SELECT id::text AS id FROM public.sessions
+        WHERE user_id = ${person}::uuid AND signed_in_with IS NULL`);
+      await expect(
+        w.db.execute(sql`UPDATE public.sessions SET signed_in_with = ${providerId}::uuid
+                         WHERE id = ${mine?.id ?? ""}::uuid`),
+      ).rejects.toThrow();
+      await expect(
+        w.db.execute(sql`INSERT INTO public.sign_in_provider_reentries (session_id, provider_id)
+                         VALUES (${mine?.id ?? ""}::uuid, ${providerId}::uuid)`),
+      ).rejects.toMatchObject({ constraint: "sign_in_provider_reentries_session" });
+    });
   });
 
   it("never logs a value from the provider or the person", () => {

@@ -253,6 +253,7 @@ const ALL_TABLES = [
   "sign_in_pictures",
   "sign_in_provider_accounts",
   "sign_in_provider_events",
+  "sign_in_provider_reentries",
   "sign_in_provider_states",
   "sign_in_providers",
   "sign_in_throttles",

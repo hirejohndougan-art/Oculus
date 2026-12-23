@@ -6434,3 +6434,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+
+## D-740 — Confirming it's you with the organization's own account: a fresh sign-in there stands in for the password only, and a provider's sign-in no longer counts as one (S-442; 2026-12-23, chat L8; amends D-417 and D-052)
+
+- **What:** migration 0750. A session keeps which provider it began with (`signed_in_with`, never changed). Its `password_at` starts a day before the sign-in, so nothing sensitive passes on the provider's word: the provider may have asked for nothing.
+- **Confirming:** the password and a code as before, or, with that same provider only, a new sign-in there (`prompt=login`, `max_age=0`, and an `auth_time` after the button was pressed; none, refused) from the tied account, in the browser and session that asked; then always Oculus's own code (an authenticator app's or a recovery code), once, within 5 minutes. The callback never makes or changes a session.
+- **Rejected:** taking the provider's answer without `auth_time` (it may be hours old); a provider standing in for the code too (John, T-156c).

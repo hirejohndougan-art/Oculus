@@ -306,6 +306,50 @@ describe("a person's page", () => {
     expect(calls).toBe(2);
   });
 
+  it("confirms with the provider the person signed in with, in a new tab, then their code (S-442)", async () => {
+    const replace = vi.fn();
+    const tab = { opener: window as unknown, location: { replace }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    let calls = 0;
+    const sent = server(
+      SYSTEM,
+      {},
+      {
+        [`POST /api/people/${PERSON}/disable`]: () => {
+          calls += 1;
+          return calls === 1
+            ? [403, { error: "reauthentication_required" }]
+            : [200, { changed: true }];
+        },
+        "GET /api/reauthenticate/provider": [200, { provider: { id: "p", label: "Workspace" } }],
+        "POST /api/reauthenticate/provider/start": [200, { url: "https://idp.example.org/a" }],
+        "POST /api/reauthenticate": [200, { session: { csrfToken: "n".repeat(43) } }],
+      },
+    );
+    renderAt(`/people/${PERSON}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Disable the account…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Disable the account" }));
+    const form = await screen.findByRole("form", { name: "Confirm it's you" });
+    await userEvent.click(
+      await within(form).findByRole("button", { name: "Confirm with Workspace instead" }),
+    );
+    expect(await within(form).findByText(/Sign in with Workspace in the new tab/)).toBeTruthy();
+    expect(replace).toHaveBeenCalledWith("https://idp.example.org/a");
+    expect(tab.opener).toBeNull();
+    expect(within(form).queryByLabelText("Your password")).toBeNull();
+    await userEvent.type(
+      within(form).getByLabelText("Code from your app, or a recovery code"),
+      "123456",
+    );
+    await userEvent.click(within(form).getByRole("button", { name: "Confirm and continue" }));
+    expect(await screen.findByText(/account is disabled and signed out/)).toBeTruthy();
+    expect(sent.find((s) => s.path === "/api/reauthenticate")?.body).toEqual({
+      with: "provider",
+      code: "123456",
+    });
+    open.mockRestore();
+  });
+
   it("resets two-step sign-in with the admin's own code, typed in the confirmation", async () => {
     const sent = server(
       SYSTEM,
