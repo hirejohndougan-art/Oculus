@@ -2,12 +2,15 @@
 // Inventory checks (T-148a): start one of a place; mark an item found by
 // typing its ID number where the person stands; a place's barcode changes
 // where they stand; finishing needs a confirmation and sends the version
-// read; a finished inventory is a report with no buttons. Every place,
+// read; a finished inventory is a report with no buttons. On a phone (S-624)
+// the scan box comes before the folded lists, and the camera reads a place
+// and an item once each, stops when told or left, and says when refused. Every place,
 // title and note here is invented.
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
+import { recordOfAddress } from "./InventoryScreen";
 import { inventoryCsv, inventoryFileName } from "./report";
 
 afterEach(() => {
@@ -191,6 +194,148 @@ describe("inventory checks", () => {
     await screen.findByText(/Finished 2026-12-15\./);
     expect(screen.queryByRole("button", { name: /Take back/ })).toBeNull();
     expect(screen.getByText(/Missing: 2\./)).toBeTruthy();
+  });
+});
+
+describe("an inventory on a phone (S-624)", () => {
+  /** A phone-width window, a camera, and a browser that reads the codes given, one a look. */
+  function phone(codes: readonly string[], camera: "allowed" | "refused" = "allowed") {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const left = [...codes];
+    const stopped: string[] = [];
+    vi.stubGlobal(
+      "BarcodeDetector",
+      class {
+        detect() {
+          const next = left.shift();
+          return Promise.resolve(next === undefined ? [] : [{ rawValue: next }]);
+        }
+      },
+    );
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: () =>
+          camera === "refused"
+            ? Promise.reject(new Error("NotAllowedError"))
+            : Promise.resolve({ getTracks: () => [{ stop: () => stopped.push("track") }] }),
+      },
+    });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    return { stopped };
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, "mediaDevices");
+  });
+
+  const marked = (outcome: string) =>
+    open({
+      version: 4,
+      counts: { ...counts, pending: 1, [outcome]: 1 },
+      entries: [entry(R1, "Invented jug", outcome), entry(R2, "Invented bowl")],
+    });
+
+  it("puts the place and the scan box first and folds the lists, with nothing offered without a camera", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    server({ [`GET /api/inventories/${INV}`]: [200, { inventory: open() }] });
+    renderAt(`/sites/${SITE_1}/inventories/${INV}`);
+    const box = await screen.findByRole("textbox", { name: /Scan or type/ });
+    const heading = screen.getByText("Not checked yet (2)");
+    expect(heading.tagName).toBe("SUMMARY");
+    expect(heading.closest("details")?.open).toBe(false);
+    expect(box.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      box.compareDocumentPosition(screen.getByText(/Found in place: 0\./)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Scan with the camera" })).toBeNull();
+  });
+
+  it("scans a place, then an item by its label's QR code, each once, and stops the camera", async () => {
+    const { stopped } = phone([
+      "ROOM-B",
+      "ROOM-B",
+      `https://site.example.org/r/${R1}`,
+      `https://site.example.org/r/${R1}`,
+    ]);
+    const sent = server({
+      [`GET /api/inventories/${INV}`]: [200, { inventory: open() }],
+      "GET /api/storage/barcodes/ROOM-B": [
+        200,
+        {
+          location: { id: ROOM_B, kind: "storage", name: "Invented Room B" },
+          label: "Invented Room B",
+          version: 1,
+          profile: null,
+        },
+      ],
+      [`POST /api/inventories/${INV}/marks`]: [200, { inventory: marked("elsewhere") }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/inventories/${INV}`);
+    await user.click(await screen.findByRole("button", { name: "Scan with the camera" }));
+    expect(await screen.findByText("You are at Invented Room B.")).toBeTruthy();
+    expect(
+      await screen.findByText("Found: Invented jug. Storage has it in Invented Room A."),
+    ).toBeTruthy();
+    await new Promise((done) => setTimeout(done, 700));
+    const marks = sent.filter((s) => s.method === "POST");
+    expect(marks.map((s) => s.body)).toEqual([
+      { recordId: R1, action: "found", locationId: ROOM_B },
+    ]);
+    expect(sent.filter((s) => s.path.endsWith("/barcodes/ROOM-B"))).toHaveLength(1);
+    // The keyboard stays shut: the scan box isn't focused by a camera scan.
+    expect(document.activeElement?.tagName).not.toBe("INPUT");
+    await user.click(screen.getByRole("button", { name: "Stop the camera" }));
+    expect(stopped).toEqual(["track"]);
+    expect(screen.getByRole("button", { name: "Scan with the camera" })).toBeTruthy();
+  });
+
+  it("asks for the place first, and turns the camera off when the screen closes", async () => {
+    const { stopped } = phone([`https://site.example.org/r/${R1}`]);
+    const sent = server({
+      [`GET /api/inventories/${INV}`]: [
+        200,
+        { inventory: open({ scope: { kind: "site" }, scopeLabel: null }) },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/inventories/${INV}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Scan with the camera" }));
+    expect(await screen.findByText(/Choose the place you are standing in first/)).toBeTruthy();
+    expect(sent.some((s) => s.method === "POST")).toBe(false);
+    cleanup();
+    expect(stopped).toEqual(["track"]);
+  });
+
+  it("says how to go on when the camera is refused", async () => {
+    phone([], "refused");
+    server({ [`GET /api/inventories/${INV}`]: [200, { inventory: open() }] });
+    renderAt(`/sites/${SITE_1}/inventories/${INV}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Scan with the camera" }));
+    expect(await screen.findByText(/The camera can't be used/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop the camera" })).toBeNull();
+  });
+
+  it("reads only a label's own address as a record", () => {
+    expect(recordOfAddress(`https://site.example.org/r/${R1}`)).toBe(R1);
+    for (const other of [
+      R1,
+      `https://site.example.org/x/${R1}`,
+      `https://site.example.org/r/${R1}/edit`,
+      `javascript:alert(1)//r/${R1}`,
+      "1975.12.3",
+    ]) {
+      expect(recordOfAddress(other)).toBeUndefined();
+    }
   });
 });
 

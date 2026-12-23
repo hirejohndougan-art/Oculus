@@ -33,6 +33,7 @@ const SITE_ROUTES = [
   "import-books",
   "capture",
   "move-by-scanning",
+  "inventories",
   "data-cleaning",
   "link-names",
   "wizards",
@@ -264,6 +265,73 @@ async function open(page: Page, route: string): Promise<boolean> {
     );
 }
 
+/**
+ * An open inventory (S-624), as a phone shows it: the place and the scan box
+ * on the first screenful, the lists folded under them, and every part a
+ * phone's size both folded and open. Signed in already, on one of its screens.
+ */
+async function inventoryOnPhone(page: Page, siteId: string): Promise<void> {
+  // An invented item in an invented room, then a check of the whole site.
+  const made = await page.evaluate(async (site) => {
+    const me = (await (await fetch("/api/me")).json()) as { csrfToken: string };
+    const send = async (path: string, body: unknown, extra: Record<string, string> = {}) => {
+      const reply = await fetch(path, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-oculus-csrf": me.csrfToken,
+          "x-oculus-site": site,
+          ...extra,
+        },
+        body: JSON.stringify(body),
+      });
+      const text = await reply.text();
+      if (!reply.ok) throw new Error(`${path}: ${String(reply.status)} ${text}`);
+      return JSON.parse(text) as Record<string, unknown>;
+    };
+    const item = (await send("/api/records", {
+      record: {
+        kind: "object",
+        title: "Invented phone check item",
+        templateKey: "object",
+        fields: {},
+      },
+    })) as { record: { id: string } };
+    const recordId = item.record.id;
+    const place = (await send("/api/storage/locations", {
+      location: { kind: "storage", level: 0, name: "Invented phone room" },
+    })) as { location: { id: string } };
+    await send("/api/storage/moves", {
+      move: {
+        recordId,
+        locationId: place.location.id,
+        movedOn: "2026-01-02",
+        reason: "placement",
+      },
+    });
+    const check = (await send("/api/inventories", {
+      siteId: site,
+      name: "Phone check",
+      scope: { kind: "site" },
+    })) as { inventory: { id: string } };
+    return check.inventory.id;
+  }, siteId);
+  await open(page, `/sites/${siteId}/inventories/${made}`);
+  const box = await page.getByRole("textbox", { name: /Scan or type/ }).boundingBox();
+  const folded = page.locator("summary", { hasText: "Not checked yet (1)" });
+  const list = await folded.boundingBox();
+  // The place and the scan box are on the first screenful, the list folded under them.
+  expect((box?.y ?? 9_999) + (box?.height ?? 0)).toBeLessThan(780);
+  expect(list?.y ?? 0).toBeGreaterThan(box?.y ?? 9_999);
+  await expect(page.getByRole("button", { name: /^Mark .* missing/ })).toBeHidden();
+  expect(await measure(page)).toEqual([]);
+  await page.screenshot({ path: join(SHOTS, "site_inventory.png"), fullPage: true });
+  await folded.click();
+  await expect(page.getByRole("button", { name: /^Mark .* missing/ })).toBeVisible();
+  expect(await measure(page)).toEqual([]);
+  await page.screenshot({ path: join(SHOTS, "site_inventory_open.png"), fullPage: true });
+}
+
 test("every main admin screen fits a phone", async ({ page }) => {
   test.setTimeout(20 * 60_000);
   mkdirSync(SHOTS, { recursive: true });
@@ -323,6 +391,10 @@ test("every main admin screen fits a phone", async ({ page }) => {
       const href = (await first.getAttribute("href")) ?? "";
       if (href.startsWith("/")) await check(`${route} › first entry`, await open(page, href));
     }
+  }
+
+  if (siteId !== undefined && only.test(`/sites/${siteId}/inventories`)) {
+    await inventoryOnPhone(page, siteId);
   }
 
   const report = findings.map((f) => `${f.route}: ${f.problem}`).join("\n");

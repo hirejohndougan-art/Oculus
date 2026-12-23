@@ -1,0 +1,36 @@
+/* The camera's picture while scanning (S-624): the whole width of a phone, low
+   enough that the scan box and what was just marked stay in view. */
+.picture {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  max-height: 40vh;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #000;
+}
+
+/* A list folded under its heading on a phone; the heading is a full-height target. */
+.fold > summary {
+  display: list-item;
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* On a phone each item is a block of its own, its button under it and easy to hit. */
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.items > li {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.items button {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
