@@ -6434,3 +6434,10 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Kept** in `invitation_roles` (0702), written with the invitation and never changed: no writer can hang a role on an invitation already sent.
 - **Given** in the transaction that adds the person, and logged as `role_granted`.
 - **Rejected:** a foreign key to the unit (a pending invitation would keep a record from being deleted), and more than one role (give the rest from the person's page).
+## D-750 — A sync's copy the receiving organization reviews is proposed there, not refused (S-497; 2026-12-23, chat L9; changes D-365's "Rejected", builds on D-140, D-488, D-492)
+
+- **Proposed** in the ordinary review queue, as the key's maker and naming the other install ("Copied from … (sync)", kept in the change log whatever the approver writes). One waits per record: the same copy is never proposed twice, a newer one from the same install replaces it, and another person's proposal is never touched (the copy waits behind it).
+- **Not a failure, and not agreed** until both sides hold the same: approval makes them so. The link remembers it in `sync_reviews` (0760) and asks again about at most 20 a run, so a long queue never fills a run.
+- **Rejected, neither side is overwritten:** the two versions are shown on Sync conflicts, where only the version of the side that rejected can be kept. The same version is not proposed again; a changed one is.
+- **Between installs:** the PUT route answers `409 review_required` with `review`; an older install counts a failed copy, as before.
+- **Left out:** the files of an asset, which keep their own hold (S-082); an asset whose content and files both change is a conflict once its content is approved.

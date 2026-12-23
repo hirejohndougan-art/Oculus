@@ -4525,6 +4525,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{time}: finished. Brought here: {pulled}. Sent: {pushed}. Changed on both: {conflicts}. Failed: {failed}.",
   "sync.links.run_more":
     "{time}: did one batch, and goes on at the next run. Brought here: {pulled}. Sent: {pushed}. Changed on both: {conflicts}. Failed: {failed}.",
+  "sync.links.run_reviewing": "Waiting for review: {count}.",
   "sync.links.run_stopped": "{time}: stopped. {reason}",
   "sync.links.stopped.format_differs":
     "The two installs run versions of Oculus that can't sync with each other. Update the older one.",
@@ -4656,6 +4657,25 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "sync.conflicts.confirm.yes": "Keep it",
   "sync.conflicts.kept_here": "Chosen. This install's version goes to {other} at the next run.",
   "sync.conflicts.kept_there": "Chosen. {other}'s version comes here at the next run.",
+  "sync.conflicts.column.since": "Waiting since (UTC)",
+  "sync.conflicts.rejected_here":
+    "{other}'s version was rejected in review here: needs your choice",
+  "sync.conflicts.rejected_there":
+    "This install's version was rejected in review on {other}: needs your choice",
+  "sync.conflicts.why_not_there":
+    "{other}'s version was rejected in review here, so it can't be kept from this screen. To take some of it, edit the record here.",
+  "sync.conflicts.why_not_here":
+    "This install's version was rejected in review on {other}, so it can't be sent again. Change the record here, or keep {other}'s version.",
+  "sync.conflicts.reviews": "Copies waiting for review",
+  "sync.conflicts.no_reviews": "No copy is waiting for review.",
+  "sync.conflicts.reviews_caption":
+    "Copies of published records held for approval, since the install that receives them reviews such changes",
+  "sync.conflicts.review_here":
+    "In this install's review queue. It is saved here once someone approves it.",
+  "sync.conflicts.review_there":
+    "In {other}'s review queue. It is saved there once someone approves it.",
+  "sync.conflicts.review_busy":
+    "Another change of this record waits for review first. The copy is offered again after that.",
   "sync.conflicts.failing": "Copies that keep failing",
   "sync.conflicts.no_failures": "No copy is failing.",
   "sync.conflicts.failing_caption": "Records whose copy to or from {other} failed",

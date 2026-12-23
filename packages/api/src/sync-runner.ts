@@ -24,6 +24,11 @@
  * finished by the next run while the receiver still holds just what it
  * left, a failure counted meanwhile.
  *
+ * A copy the receiving organization reviews before the public sees it is
+ * proposed there and waits (S-497, D-750, `sync_reviews`): not a failure, and
+ * agreed only once it is approved and both sides hold the same. Rejected, the
+ * two versions are shown as a conflict for a person; neither overwrites.
+ *
  * Nothing runs unless the link is on, its host is in `OCULUS_SYNC_HOSTS`,
  * the secret key opens its sealed key, and this install's key it acts as
  * is live (the service then checks its maker still may). The report keeps
@@ -49,11 +54,14 @@ import {
   readSyncFailures,
   readSyncPartials,
   readSyncResolutions,
+  readSyncReviews,
   replaceSyncConflicts,
   writeSyncAgreed,
   writeSyncPartials,
+  writeSyncReviews,
   type ClaimedSyncLink,
   type SyncPartialCopy,
+  type SyncReview,
 } from "@oculus/db/on-demand";
 import type { FileStore, RecordService, SyncFileEntry } from "@oculus/service";
 import { applySyncCopyHere } from "./sync-apply.js";
@@ -69,6 +77,8 @@ import {
 
 /** A copy that failed this many runs in a row is left out until a person looks (D-359). */
 export const SYNC_FAILURES_BEFORE_EXCLUDED = 3;
+/** How many copies held for review one run asks about again (S-497). */
+export const SYNC_REVIEWS_ASKED = 20;
 /** The most pages of a set's list read from either side (500 each: D-359's 100,000). */
 const MAX_PAGES = 200;
 /** Content asked for at once (the sync contents route's limit, S-365). */
@@ -86,6 +96,8 @@ export interface SyncRunDeps {
   readonly files?: FileStore;
   readonly fileTransport?: SyncFileTransport;
   readonly signal?: AbortSignal;
+  /** How many copies held for review a run asks about again (for tests). */
+  readonly reviewsAsked?: number;
 }
 
 export interface SyncRunReport {
@@ -98,6 +110,8 @@ export interface SyncRunReport {
   readonly failed: number;
   /** Conflicts a person settled that this run's plan acted on (T-162d). */
   readonly chosen?: number;
+  /** Copies waiting for a reviewer on either side (S-497). */
+  readonly reviewing?: number;
   /** Why the run stopped, when it did (a word). */
   readonly stopped?: string;
 }
@@ -278,6 +292,23 @@ export async function runSyncLink(
   // path. Anything else held now: the choice no longer applies, dropped.
   const stateOf = (e: Entry | undefined) =>
     e === undefined ? undefined : e.deleted ? DELETED_HASH : e.hash;
+  // Copies held for review on the side that receives them (S-497, D-750):
+  // while both sides still hold what they held when one was asked about,
+  // it is only asked about again now and then (the longest unasked first),
+  // so a long queue there never fills every run. Anything else held now:
+  // approved, or changed since, and the plan decides.
+  const reviews = new Map<string, SyncReview>();
+  const reviewsGone: string[] = [];
+  for (const r of await readSyncReviews(db, org, link.id)) {
+    if (
+      stateOf(localById.get(r.id)) === r.localHash &&
+      stateOf(otherById.get(r.id)) === r.remoteHash
+    ) {
+      reviews.set(r.id, r);
+    } else {
+      reviewsGone.push(r.id);
+    }
+  }
   const staleChoices: string[] = [];
   let chosen = 0;
   for (const r of await readSyncResolutions(db, org, link.id)) {
@@ -287,6 +318,13 @@ export async function runSyncLink(
     ) {
       agreed.set(r.id, r.keep === "here" ? r.remoteHash : r.localHash);
       chosen++;
+      // A person settled a rejected copy by keeping the version of the side
+      // that rejected it: that one goes the other way now.
+      const review = reviews.get(r.id);
+      if (review?.state === "rejected" && review.side === r.keep) {
+        reviews.delete(r.id);
+        reviewsGone.push(r.id);
+      }
     } else {
       staleChoices.push(r.id);
     }
@@ -294,6 +332,8 @@ export async function runSyncLink(
   await dropSyncResolutions(db, org, link.id, staleChoices);
   const exclude = new Set<string>([...local.unreadable, ...other.unreadable]);
   for (const [id, n] of failures) if (n >= SYNC_FAILURES_BEFORE_EXCLUDED) exclude.add(id);
+  for (const id of [...reviews.keys()].slice(deps.reviewsAsked ?? SYNC_REVIEWS_ASKED))
+    exclude.add(id);
   const planned = planSync({
     local: local.records,
     remote: other.records,
@@ -320,7 +360,21 @@ export async function runSyncLink(
   let failed = 0;
   const fail = async (id: string, code: string) => {
     failed++;
+    reviewsGone.push(id);
     await noteSyncFailure(db, org, link.id, id, code);
+  };
+  const reviewsNoted: Omit<SyncReview, "firstAt">[] = [];
+  /** A copy its receiver holds for review (S-497): neither landed nor failing. */
+  const heldThere = async (copy: SyncCopy, state: SyncReview["state"], here: boolean) => {
+    const localHash = stateOf(localById.get(copy.id));
+    const remoteHash = stateOf(otherById.get(copy.id));
+    if (localHash === undefined || remoteHash === undefined) return;
+    succeeded.push(copy.id);
+    const side = here ? "here" : "there";
+    reviewsNoted.push({ id: copy.id, side, state, localHash, remoteHash });
+    // Rejected: a choice that led to it is spent; the two versions are shown
+    // as a conflict again (below).
+    if (state === "rejected") await dropSyncResolutions(db, org, link.id, [copy.id]);
   };
   /**
    * A copy whose files didn't all arrive (T-162c4a): left part-way, a
@@ -340,6 +394,7 @@ export async function runSyncLink(
   /** After a copy: agree only on what the receiver now holds (D-359). */
   const landed = (copy: SyncCopy, hash: string, version: number, here: boolean) => {
     succeeded.push(copy.id);
+    reviewsGone.push(copy.id);
     partialsDone.push(copy.id);
     if (hash === copy.hash) {
       agreedNow.push({ id: copy.id, hash });
@@ -416,6 +471,10 @@ export async function runSyncLink(
         if (code !== "version_conflict") await fail(copy.id, code);
         continue;
       }
+      if (applied.value.applied === "review") {
+        await heldThere(copy, applied.value.review ?? "waiting", true);
+        continue;
+      }
       pulled++;
       if (await partWay(copy, applied.value.hash, applied.value.missingFiles, true)) continue;
       landed(copy, applied.value.hash, applied.value.version, true);
@@ -483,6 +542,11 @@ export async function runSyncLink(
       if (got.status === 401) throw new Stop("remote_key_refused");
       if (got.status !== 200 || !plain(got.json)) {
         const code = replyCode(got.status, got.json);
+        const review = code === "review_required" && plain(got.json) ? got.json.review : undefined;
+        if (review === "waiting" || review === "rejected" || review === "busy") {
+          await heldThere(copy, review, false);
+          continue;
+        }
         if (code !== "version_conflict") await fail(copy.id, code);
         continue;
       }
@@ -511,6 +575,27 @@ export async function runSyncLink(
     }
   }
 
+  // What is held for review once this run is done; a copy rejected there
+  // is a difference a person settles, listed with the conflicts.
+  for (const id of reviewsGone) reviews.delete(id);
+  for (const n of reviewsNoted) {
+    reviews.set(n.id, { ...n, firstAt: reviews.get(n.id)?.firstAt ?? "" });
+  }
+  const listed = new Set(conflicts.map((c) => c.id as string));
+  for (const [id, r] of reviews) {
+    const [l, o] = [localById.get(id), otherById.get(id)];
+    if (r.state !== "rejected" || listed.has(id) || l === undefined || o === undefined) continue;
+    conflicts.push({
+      id: l.id,
+      localVersion: l.version,
+      localHash: r.localHash,
+      remoteVersion: o.version,
+      remoteHash: r.remoteHash,
+      agreedHash: null,
+    });
+  }
+  const reviewing = [...reviews.values()].filter((r) => r.state !== "rejected").length;
+  await writeSyncReviews(db, org, link.id, reviewsNoted, reviewsGone);
   await writeSyncAgreed(db, org, link.id, agreedNow);
   await clearSyncFailures(db, org, link.id, succeeded);
   await writeSyncPartials(db, org, link.id, partialsNoted, partialsDone);
@@ -525,6 +610,7 @@ export async function runSyncLink(
       skipped: plan.skipped.length,
       failed,
       ...(chosen > 0 ? { chosen } : {}),
+      ...(reviewing > 0 ? { reviewing } : {}),
     },
     more: plan.more,
   };

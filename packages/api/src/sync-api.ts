@@ -130,6 +130,13 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
           if (codes.has("version_conflict")) throw new Refusal(409, "version_conflict");
           return refused(result, reply, log);
         }
+        // Held for this organization's reviewers (S-497, D-750). The same
+        // word as before to an install that doesn't know `review` yet: it
+        // counts a failed copy, as it always did.
+        if (result.value.applied === "review") {
+          reply.status(409);
+          return { error: "review_required", review: result.value.review };
+        }
         return result.value;
       },
     },

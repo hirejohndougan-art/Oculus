@@ -383,6 +383,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   sync_partial_copies: ["INSERT", "UPDATE", "DELETE"],
   // A person's choice settling a conflict (T-162d, D-492, 0571).
   sync_resolutions: ["INSERT", "UPDATE", "DELETE"],
+  // Copies waiting for the receiving side's review (S-497, 0760).
+  sync_reviews: ["INSERT", "UPDATE", "DELETE"],
   // Sites an organization puts in the install's portal (T-161, D-489, 0495):
   // joined by INSERT, left by DELETE.
   portal_sites: ["INSERT", "DELETE"],

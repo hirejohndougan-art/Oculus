@@ -968,8 +968,10 @@ export {
   listPendingChanges,
   pendingRequestTooLarge,
   readPendingChange,
+  SYNC_REPLACED,
+  syncCopyRejected,
 } from "./pending-changes.js";
-export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+export type { PendingChange, PendingChangeState, PendingSyncCopy } from "./pending-changes.js";
 export {
   FILE_HOLD_TABLE_PRIVILEGES,
   MAX_FILE_HOLD_LIST,
