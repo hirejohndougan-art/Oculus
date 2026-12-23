@@ -76,8 +76,10 @@ import {
   type MembershipReminderMailInput,
   renderMembershipReminder,
   type CareReminderMailInput,
+  type DateReminderMailInput,
   type PolicyReminderMailInput,
   renderCareReminder,
+  renderDateReminder,
   renderPolicyReminder,
   renderPasswordChanged,
   renderTwoStepChanged,
@@ -412,6 +414,8 @@ export interface Mailer {
   readonly deliverPolicyReminder: (message: PolicyReminderMailInput) => Promise<void>;
   /** Recurring care due, to a member of staff (S-555): a notice, no token. */
   readonly deliverCareReminder: (message: CareReminderMailInput) => Promise<void>;
+  /** Other dates coming up, to a member of staff (S-629): a notice, no token. */
+  readonly deliverDateReminder: (message: DateReminderMailInput) => Promise<void>;
   /** An invitation to describe an item (T-174), to the community, family or person. */
   readonly deliverCommunityInvitation: (
     message: CommunityInvitationMailInput,
@@ -502,6 +506,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("membership_reminder", undefined, () => renderMembershipReminder(message)),
     deliverCareReminder: (message) =>
       hand("care_reminder", undefined, () => renderCareReminder(message, origin)),
+    deliverDateReminder: (message) =>
+      hand("date_reminder", undefined, () => renderDateReminder(message, origin)),
     deliverPolicyReminder: (message) =>
       hand("policy_reminder", undefined, () => renderPolicyReminder(message, origin)),
     deliverUpdateRolledBack: (message) =>

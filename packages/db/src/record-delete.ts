@@ -411,6 +411,22 @@ export async function deleteRecord(
         ),
       );
     }
+    // Rights records (S-629, D-710): one that ever named it, as an object or a party, is kept.
+    const [righted] = await db.rows<{ found: boolean }>(sql`
+      SELECT (EXISTS (SELECT 1 FROM public.rights_record_objects
+                      WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid)
+              OR EXISTS (SELECT 1 FROM public.rights_records
+                         WHERE organization_id = ${org}::uuid AND party_id = ${recordId}::uuid)
+             ) AS found`);
+    if (righted?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_rights_records",
+          "A rights record names this record. It is kept for good, so the record is kept too.",
+        ),
+      );
+    }
     // Conservation treatments (T-170a, D-466): kept for good, so the record
     // is too; naming no treatment.
     const [treated] = await db.rows<{ found: boolean }>(sql`

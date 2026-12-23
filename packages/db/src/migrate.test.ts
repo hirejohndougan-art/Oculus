@@ -220,6 +220,8 @@ const ALL_TABLES = [
   "researcher_events",
   "researcher_visits",
   "researchers",
+  "rights_record_objects",
+  "rights_records",
   "role_assignments",
   "salvage_priorities",
   "saved_reports",

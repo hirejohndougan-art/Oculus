@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0683_incidents.sql";
+export const CATALOG_DETAIL_MIGRATION = "0720_rights_records.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -209,6 +209,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_events: "acbde8a8f92f500f",
     researcher_visits: "38ec04bcc3ebbc0d",
     researchers: "f455cd75e8c792de",
+    rights_record_objects: "045b9d30c5fd8ade",
+    rights_records: "b36b187d1f30fe6e",
     role_assignments: "356a00f2f8311164",
     salvage_priorities: "ad3b7e43203d26db",
     saved_reports: "c10526de3c668328",
@@ -520,6 +522,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_events: "b4adaba8f79776de",
     researcher_visits: "cae2ee4278ad65a5",
     researchers: "995fce8942af868f",
+    rights_record_objects: "d5a3846fc5dfa1ed",
+    rights_records: "9e9dc3645580edce",
     role_assignments: "2d7fd5db891eb823",
     salvage_priorities: "1639082b179d3b79",
     saved_reports: "d84a14b2cc892997",
@@ -829,6 +833,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_events: "4491aae40f87ad60",
     researcher_visits: "2998349f920f0151",
     researchers: "29d847d457d59dd4",
+    rights_record_objects: "a0712a73b571db6c",
+    rights_records: "ab014e691254f335",
     role_assignments: "3afc87654b12904d",
     salvage_priorities: "a05e5a044da879f8",
     saved_reports: "6ac5a143b7262aac",
@@ -1136,6 +1142,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_events: "a12ffb0ea5e179b4",
     researcher_visits: "2ef8a1b88f1572d7",
     researchers: "cc928560cbe96057",
+    rights_record_objects: "d686a8a683282ca1",
+    rights_records: "6a6ba2a4a0cca028",
     role_assignments: "7da4160c3f7596bd",
     salvage_priorities: "e76bb0b92a2419bf",
     saved_reports: "4651b69cc846ac5a",
@@ -1495,6 +1503,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_events_stamp: "7c93a7e9b8e8c7c3",
     researcher_visits_guard: "af53d7f13e182837",
     researchers_guard: "72e946da4e0c05cf",
+    rights_records_guard: "1d9ced5652d58415",
     role_assignments_check_grant: "ee119bbc48997b44",
     role_assignments_check_new: "a252bf33686d2177",
     role_assignments_check_role: "24dc9bcfad470bcf",
@@ -1784,6 +1793,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     researcher_events: "8c371fe3fe5b52ce",
     researcher_visits: "ad8743c547e70db7",
     researchers: "eca6e0dfa4abac89",
+    rights_record_objects: "81dc5d7290e67c5e",
+    rights_records: "c193508324fc0b22",
     role_assignments: "e7a472389eb148cf",
     saved_reports: "11358ab98f198e48",
     second_factor_key_losses: "a99ac6c72477db38",
