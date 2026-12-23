@@ -1129,12 +1129,12 @@ describe("a visitor's favourites and saved lists", () => {
 
     const before = await get(saveAt(ids.open), asked(token));
     expect(before.body).toContain("An invented open lantern");
-    expect(before.body).toContain("Add to Favourites");
+    expect(before.body).toContain("Add to Favorites");
     const saved = await add(ids.open, "favourites", token);
     expect([saved.statusCode, saved.headers.location]).toEqual([303, saveAt(ids.open)]);
     // Sent twice, or at once: there once.
     await Promise.all([1, 2, 3].map(() => add(ids.open, "favourites", token)));
-    expect((await get(saveAt(ids.open), asked(token))).body).toContain("Remove from Favourites");
+    expect((await get(saveAt(ids.open), asked(token))).body).toContain("Remove from Favorites");
     expect((await shown("favourites", token)).split("/records/")).toHaveLength(2);
 
     // A new list made while saving has the item; its name is only ever text.

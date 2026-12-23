@@ -864,7 +864,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.account.sign_out": "Sign out",
   "public.account.delete": "Delete your account",
   "public.account.delete_help":
-    "This deletes your email address from {site}, deletes your favourites and lists, takes you out of every group and signs you out everywhere. It can't be undone.",
+    "This deletes your email address from {site}, deletes your favorites and lists, takes you out of every group and signs you out everywhere. It can't be undone.",
   "public.account.back": "Back to your account",
   "public.account.group_help":
     "You are a steward of this group: you can add and remove its members. Members see what is shared with the group. Only the site's staff can add or remove a steward.",
@@ -878,8 +878,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "There have been too many tries from here. Please try again later.",
   "public.account.problem.already": "That address is in the group already.",
   "public.account.problem.full": "This group has as many members as it can have.",
-  "public.lists.title": "Your favourites and lists",
-  "public.lists.favourites": "Favourites",
+  "public.lists.title": "Your favorites and lists",
+  "public.lists.favourites": "Favorites",
   "public.lists.help":
     "Items you save on {site}. Only you can see your lists. An item you can no longer see on the site isn't shown in them.",
   "public.lists.save_link": "Save to your lists",
@@ -1507,7 +1507,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     'Signed-in visitors in the right groups see a record under a protocol that isn\'t open, on its own page and in their list of shared items. To everyone else it is "page not found", and it is left out of search, OAI-PMH and the sitemap.',
   "visitors.title": "Visitors' sign-in",
   "visitors.help":
-    "Let members of this site's visitor groups sign in on the public site with their email address and an emailed code, to see what is shared with their groups. Anyone else can sign in too, to keep favourites and lists of their own, which staff can't see. Visitors never get any staff access.",
+    "Let members of this site's visitor groups sign in on the public site with their email address and an emailed code, to see what is shared with their groups. Anyone else can sign in too, to keep favorites and lists of their own, which staff can't see. Visitors never get any staff access.",
   "visitors.on": "Visitors can sign in.",
   "visitors.off": "Visitors can't sign in.",
   "visitors.turn_on": "Let visitors sign in",

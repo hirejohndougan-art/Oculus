@@ -72,7 +72,11 @@ function named(o: VisitorListOwner, key: string): Sql | undefined {
 export function visitorListName(typed: unknown): string | undefined {
   if (typeof typed !== "string") return undefined;
   const name = typed.normalize("NFC").replace(/\s+/gu, " ").trim();
-  if (name === "" || [...name].length > MAX_VISITOR_LIST_NAME || /[\p{Cc}\p{Cs}]/u.test(name)) {
+  if (
+    name === "" ||
+    Array.from(name).length > MAX_VISITOR_LIST_NAME ||
+    /[\p{Cc}\p{Cs}]/u.test(name)
+  ) {
     return undefined;
   }
   return name;
