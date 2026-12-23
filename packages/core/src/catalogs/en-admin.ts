@@ -4377,7 +4377,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "packs.install": "Install {name}",
   "packs.update": "Update {name} (installed: {version})",
   "packs.installed": "{name} is installed.",
-  "packs.reauth_reason": "To install a pack or a theme",
+  "packs.reauth_reason": "To install or remove a pack or a theme",
+  "packs.remove": "Remove {name}",
+  "packs.remove_title": "Remove the pack {name}?",
+  "packs.remove_help":
+    "Pages that already use its sections keep them. Nobody can add them to a page from the pack any more, unless it is installed again.",
+  "packs.remove_confirm": "Remove the pack",
+  "packs.removed": "{name} is removed.",
+  "audit.pack_removed": "Removed the pack “{name}”",
   // A site's Advanced design for the page builder (T-131f, D-247).
   "advanced_design.title": "Advanced design",
   "advanced_design.help":

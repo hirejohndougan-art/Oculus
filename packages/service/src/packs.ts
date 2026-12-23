@@ -5,14 +5,15 @@
  * pack file's text is checked whole by core (`parsePack`: its shape, what
  * a pack never holds, the layout document's check and the accessibility
  * check) before anything is written, and the file's SHA-256 is kept with
- * it and in the change log. Listing installed packs takes the same right
+ * it and in the change log. Removing one (S-519) takes the same right and
+ * is logged too; it changes no page. Listing installed packs takes the same right
  * for now; site managers choosing which packs their builder offers comes
  * with S-520.
  */
 import { createHash } from "node:crypto";
 import { issue, permits, type AccessibilityFinding } from "@oculus/core";
 import { parsePack, validatePack, type Pack } from "@oculus/core/packs";
-import { listPacks, readPack, writePack } from "@oculus/db/on-demand";
+import { deletePack, listPacks, readPack, writePack } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
@@ -56,6 +57,16 @@ export interface PackOperations {
       readonly warnings: readonly AccessibilityFinding[];
     }>
   >;
+  /**
+   * Removes the installed pack at `expectedRevision` (S-519). No page
+   * changes: a preset is copied into a page when it is used (D-283). System
+   * managers only.
+   */
+  removePack(
+    context: unknown,
+    packKey: unknown,
+    options: { readonly expectedRevision: unknown },
+  ): Promise<ServiceResult<{ readonly removed: true }>>;
 }
 
 type Refusal = ServiceRefusal;
@@ -65,6 +76,12 @@ function refusal(path: (string | number)[], code: string, message: string): Refu
 }
 
 const NOT_PERMITTED = (): Refusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+const BAD_REVISION = (): Refusal =>
+  refusal(
+    ["options", "expectedRevision"],
+    "invalid_version",
+    "Give the revision you started from (a whole number; 0 for a new pack) as expectedRevision.",
+  );
 const UNKNOWN_PACK = (): Refusal =>
   refusal(["packKey"], "unknown_pack", "No pack with this key is installed.");
 
@@ -113,13 +130,7 @@ export function packOperations(run: Runner): PackOperations {
           return NOT_PERMITTED();
         }
         const expected = counter(own(options, "expectedRevision"));
-        if (expected === undefined) {
-          return refusal(
-            ["options", "expectedRevision"],
-            "invalid_version",
-            "Give the revision you started from (a whole number; 0 for a new pack) as expectedRevision.",
-          );
-        }
+        if (expected === undefined) return BAD_REVISION();
         if (typeof file !== "string") {
           return refusal(["file"], "not_text", "A pack is installed from its file's text.");
         }
@@ -145,6 +156,34 @@ export function packOperations(run: Runner): PackOperations {
           value: Object.freeze({ pack, sha256, revision: written.value.revision, warnings }),
         };
       });
+    },
+
+    removePack(context, packKey, options) {
+      return run(
+        "removePack",
+        context,
+        async (tx, who): Promise<ServiceResult<{ readonly removed: true }>> => {
+          const access = await readAccess(tx, who.organizationId, who.actor);
+          if (!access.ok) return access;
+          if (!permits(access.value, "system.plugins", { on: "organization" })) {
+            return NOT_PERMITTED();
+          }
+          const expected = counter(own(options, "expectedRevision"));
+          if (expected === undefined) return BAD_REVISION();
+          // One core no longer reads can be removed too: only its key matters.
+          const stored =
+            typeof packKey === "string" ? await readPack(tx, packKey, { lock: true }) : undefined;
+          if (stored === undefined) return UNKNOWN_PACK();
+          if (!(await deletePack(tx, stored.key, expected))) {
+            return refusal(
+              ["options", "expectedRevision"],
+              "version_conflict",
+              "The pack was installed again by someone else meanwhile. Read it again.",
+            );
+          }
+          return { ok: true, value: Object.freeze({ removed: true as const }) };
+        },
+      );
     },
   };
 }

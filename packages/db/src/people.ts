@@ -644,8 +644,9 @@ export type AuditEntry =
       readonly subject: DefinitionSubject;
       /** The type's key, the term's, site's or location's ID, the mapping's template; null for the levels and settings. */
       readonly key: string | null;
-      readonly action: "created" | "changed";
-      /** Its name or label after the change, where it has one. */
+      /** `deleted` for an installed pack only (S-519). */
+      readonly action: "created" | "changed" | "deleted";
+      /** Its name or label after the change (before it, when deleted), where it has one. */
       readonly name: string | null;
       /** The stored properties that changed (empty when created). */
       readonly changes: readonly string[];
@@ -1616,10 +1617,10 @@ function auditEntryOf(
         eventId: r.event_id ?? "",
         subject: (r.kind ?? "term") as DefinitionSubject,
         key: text(detail.key),
-        action: r.action === "created" ? ("created" as const) : ("changed" as const),
+        action: r.action === "created" || r.action === "deleted" ? r.action : ("changed" as const),
         name: r.title,
         changes:
-          r.action === "created"
+          r.action === "created" || r.action === "deleted"
             ? Object.freeze([] as string[])
             : changedProperties(detail.before, detail.after),
       });
@@ -1898,7 +1899,7 @@ export async function readAuditTrail(
              coalesce(d.actor, 'command_line'), NULL, NULL, d.action,
              coalesce(d.after ->> 'name', d.after ->> 'label',
                       d.after #>> '{definition,name}', d.after #>> '{definition,label}',
-                      d.after #>> '{theme,name}'),
+                      d.after #>> '{theme,name}', d.before ->> 'name'),
              NULL, NULL, NULL, NULL, d.id::text, d.subject, NULL, NULL,
              CASE WHEN d.subject IN ('site', 'site_theme') THEN d.subject_key END,
              NULL, NULL, NULL, NULL, NULL,

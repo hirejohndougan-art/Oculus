@@ -8,7 +8,7 @@ For people who make a look or ready-made page parts to share: a **theme** (colou
 
 Only a **system manager** installs a theme or a pack, after entering their password again if they signed in a while ago. In the admin: **Site Design › Themes**. Themes come with **Install** buttons for the twenty designed ones and take a file through the API (`POST /api/themes`); packs are in **Packs of sections and widgets** with **Install a pack from a file**. Installing a file whose key is already installed installs it as that one's new version. Every install is in the audit trail with the file's name, version and (for a pack) its SHA-256.
 
-Installing changes no site. A site's managers choose its theme in the design draft and publish it; a pack's presets are copied into a page only when someone inserts one (coming with S-520), and removing or updating a pack later never changes a page.
+Installing changes no site. A site's managers choose its theme in the design draft and publish it; a pack's presets are copied into a page only when someone inserts one (coming with S-520), and removing or updating a pack later never changes a page. **Remove**, beside an installed pack, takes it off the install after asking; it needs the same recent sign-in and is in the audit trail too. A removed pack can be installed again from its file or the directory.
 
 ## A theme file
 

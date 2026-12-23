@@ -7276,6 +7276,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       (await import("./packs.js")).packOperations(run).listPacks(context),
     installPack: async (context, file, options) =>
       (await import("./packs.js")).packOperations(run).installPack(context, file, options),
+    removePack: async (context, packKey, options) =>
+      (await import("./packs.js")).packOperations(run).removePack(context, packKey, options),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...deedTemplateOperations(run),
