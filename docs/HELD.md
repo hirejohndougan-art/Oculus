@@ -29,7 +29,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - T-202c · the page of every notification, and each person's choices · autopilot/T-202 · 30d6c5443 · built on T-202b, the same branch · tests passed 12,350 (the whole suite, once, on the four together)
 - T-202d · everything that told staff something, moved into the bell · autopilot/T-202 · d7d6a4655 · built on T-202c, the same branch · tests passed 12,350 (the whole suite, once, on the four together)
 - S-523 · caption changes on a published recording wait for approval · autopilot/S-523 · 5fe46a0e2 · built on main 67e88e14e (migration 0712, D-701; run npm run db:fingerprints after merging) · tests passed 306
-- S-631 · terms and signatures when things come in and go out, exits authorised first, reminders of what is due back · autopilot/S-631 · 43ff6cc52 · built on autopilot/S-629 (migration 0722, D-712) · tests passed 331
+- S-631 · terms and signatures when things come in and go out, exits authorised first, reminders of what is due back · autopilot/S-631 · 5cc3a02e9 · built on autopilot/S-629, with autopilot/S-614 and S-630 merged in, so this branch holds all four (migration 0722, D-712) · tests passed 331, and 285 with the four together
 - S-614 · NAGPRA consent asked for in requests for copies and the use-of-collections log · autopilot/S-614 · e86d54bcb · built on autopilot/S-630 (no migration, D-713) · tests passed 68
 - S-484 · look a book up at the Library of Congress as well as Open Library · autopilot/S-484 · 71e6a6cac · built on main 9cf0a7732 (no migration, D-714) · tests passed 64
 

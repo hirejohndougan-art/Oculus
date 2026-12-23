@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23, chat L5: five tasks built and held
+
+S-629 (rights records), S-630 (requests for copies), S-631 (terms and signatures at entry and exit), S-614 (NAGPRA consent for copies and uses) and S-484 (Library of Congress book look-up). Nothing merged. The first four are one stack ending at autopilot/S-631, 285 tests passing together; S-484 stands alone. The full gate was not run, as the rules leave it to the check run. Main moved meanwhile, so the stack will need its shared lists joined at the merge.
+
 ## 2026-12-23 05:35 CT · Check run 2026-12-23 3 CT (end note)
 
 - Tested the first 10 held tasks (S-555 to S-472) together: full gate passed, 12,383 tests (ESLint run per package, since the whole tree ran out of memory here). Fixed on their branches: S-472's loanMoves.ts clashing with LoanMoves.tsx, two S-655 lint errors and its 0811 upgrade-test line, S-628's catalog key. John's chats merged those 10 meanwhile; no chat stopped. The next 10 held lines are left to the next check run.
