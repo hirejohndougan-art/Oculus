@@ -109,6 +109,19 @@ interface Draft {
   readonly staffNote: string;
 }
 
+/** The word before each field. */
+const FIELD_WORDS: Readonly<Record<Exclude<keyof Draft, "voice">, string>> = {
+  credit: "voices.field.credit",
+  author: "voices.field.author",
+  title: "voices.field.title",
+  description: "voices.field.description",
+  dates: "voices.field.dates",
+  names: "voices.field.names",
+  language: "voices.field.language",
+  contactEmail: "voices.field.contact_email",
+  staffNote: "voices.field.staff_note",
+};
+
 const draftOf = (c?: CommunityRecord): Draft => ({
   voice: c?.voice ?? "community",
   credit: c?.credit ?? "",
@@ -148,7 +161,7 @@ function WordsForm(props: {
     <TextInput
       key={key}
       name={`voice-${key}`}
-      label={t(`voices.field.${key}`)}
+      label={t(FIELD_WORDS[key])}
       value={draft[key]}
       onChange={set(key)}
       maxLength={max}
@@ -187,8 +200,8 @@ function WordsForm(props: {
       {field("dates", 200, { help: t("voices.field.dates.help") })}
       {field("names", 11_000, { multiline: true, help: t("voices.field.names.help") })}
       {field("language", 35, { help: t("voices.field.language.help") })}
-      {field("staffNote", 2_000, { multiline: true, help: t("voices.field.staffNote.help") })}
-      {field("contactEmail", 254, { help: t("voices.field.contactEmail.help") })}
+      {field("staffNote", 2_000, { multiline: true, help: t("voices.field.staff_note.help") })}
+      {field("contactEmail", 254, { help: t("voices.field.contact_email.help") })}
       <div className={styles.actions}>
         <Button variant="primary" type="submit" isDisabled={props.busy}>
           {t("common.save")}

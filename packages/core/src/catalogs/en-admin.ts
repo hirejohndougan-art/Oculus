@@ -4389,11 +4389,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "voices.field.names.help": "People, places or things it names, one on each line.",
   "voices.field.language": "Language",
   "voices.field.language.help": "Its short code, such as en, es or haw.",
-  "voices.field.staffNote": "Note for staff",
-  "voices.field.staffNote.help":
+  "voices.field.staff_note": "Note for staff",
+  "voices.field.staff_note.help":
     "Never public. Say who may see it and what was agreed with whoever gave it.",
-  "voices.field.contactEmail": "Contact email address",
-  "voices.field.contactEmail.help": "Never public.",
+  "voices.field.contact_email": "Contact email address",
+  "voices.field.contact_email.help": "Never public.",
   "voices.form.new": "Write one down",
   "voices.form.change": "Change this community record",
   "voices.form.published":
