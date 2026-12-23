@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 00:39 CT · T-186 chat (one task, merge held)
+
+- Held, not merged: T-186, the spreadsheet import wizard (no decision or migration; autopilot/T-186, from main 40226dd5c). Typecheck, lint, Prettier, i18n, build, budgets (admin 548 of 570 KB; start-up 340 of 340, at the limit), 6,369 tests and its browser test pass; the full gate is the check run's. autopilot/N6 had nothing for it to reuse.
+
 ## 2026-12-23 00:26 CT · T-172e chat (one task, merge held)
 
 - Held, not merged: T-172e, visitors' favourites and saved lists (D-667, migration 0675; autopilot/T-172e, from main 40226dd5c). Typecheck, lint, Prettier, i18n, build, budgets (admin 548 of 570 KB; start-up 340 of 340, at the limit) and 549 tests of what it touched pass; the full gate is the check run's.

@@ -5,6 +5,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 ## Held tasks (counted in batches of 10)
 
 - T-172e · visitors' favourites and saved lists · autopilot/T-172e · d96c91cdf · built on main 40226dd5c · D-667, migration 0675 · tests passed 549
+- T-186 · the spreadsheet import wizard · autopilot/T-186 · 109620d8c · built on main 40226dd5c (holds all of T-116) · no decision or migration · tests passed 6,369, plus its browser test
 
 **A merged task counts as held for any chat waiting for it.** These have a line here for that reason only, and aren't counted in a batch:
 
