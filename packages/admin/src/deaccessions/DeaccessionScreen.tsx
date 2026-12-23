@@ -55,7 +55,8 @@ type Fields =
   | "disposedOn"
   | "disposalNote";
 
-type Text = Record<Fields, string>;
+/** The form as text, shared with the guided deaccession (S-475). */
+export type Text = Record<Fields, string>;
 
 /** Today on this computer's calendar (not UTC: a US evening is still today). */
 const PART_STATE_LABELS: Readonly<Record<string, string>> = {
@@ -71,7 +72,7 @@ const today = (): string => {
   return `${String(d.getFullYear())}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 };
 
-function textOf(d: Deaccession | undefined): Text {
+export function textOf(d: Deaccession | undefined): Text {
   return {
     number: d?.number ?? "",
     reason: d?.reason ?? "duplicate",
@@ -111,7 +112,7 @@ function only<T extends Record<string, unknown>>(o: T): Partial<T> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
-type Step = "save" | "approve" | "reject" | "cancel" | "complete";
+export type Step = "save" | "approve" | "reject" | "cancel" | "complete";
 
 /** The deaccession to send for a step, from the form and what was read. */
 export function deaccessionBody(

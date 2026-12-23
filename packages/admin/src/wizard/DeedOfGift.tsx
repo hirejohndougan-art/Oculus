@@ -55,6 +55,7 @@ import {
   useAccession,
 } from "../accessions/queries";
 import { Wizard } from "./Wizard";
+import { WizardProblem } from "./problems";
 import type { WizardStep } from "./model";
 
 export const DEED_OF_GIFT = "deed-of-gift";
@@ -593,7 +594,7 @@ export function DeedOfGift(props: { readonly siteId: string; readonly draftId?: 
       }}
       save={async (a) => {
         if (a.how === "email" && a.emailTo.trim() === "") {
-          throw new Error("Add the donor's email address, or choose another way to sign.");
+          throw new WizardProblem("Add the donor's email address, or choose another way to sign.");
         }
         const view: AccessionView = await readAccession(a.accessionId);
         const number = view.accession.number.value;
@@ -605,7 +606,7 @@ export function DeedOfGift(props: { readonly siteId: string; readonly draftId?: 
             });
             saveFile(blob, paperFileName(number));
           } catch (error) {
-            throw new Error(paperProblem(error), { cause: error });
+            throw new WizardProblem(paperProblem(error), { cause: error });
           }
         } else {
           try {
@@ -614,7 +615,7 @@ export function DeedOfGift(props: { readonly siteId: string; readonly draftId?: 
               body: linkBody(a, number, fallbackSiteId),
             });
           } catch (error) {
-            throw new Error(linkProblem(error), { cause: error });
+            throw new WizardProblem(linkProblem(error), { cause: error });
           }
         }
         // The deed is now out: say so on the accession (never "signed").

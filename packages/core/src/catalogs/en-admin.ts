@@ -4827,6 +4827,128 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.exit.authorised_on": "Authorised on",
   "admin.wizard.exit.notes": "Packing and notes",
   "admin.wizard.exit.number": "Exit number",
+  "admin.wizard.move.title": "Move objects",
+  "admin.wizard.move.lead":
+    "Items and boxes, from one place to another: what is moving, where to, why and when. Nothing moves until you have checked it at the end.",
+  "admin.wizard.move.moving": "Moving",
+  "admin.wizard.move.box": "The box {name}",
+  "admin.wizard.move.box_and_contents": "The box {name}, with everything in it",
+  "admin.wizard.move.box_holds":
+    "{records, plural, =0 {No records} one {# record} other {# records}}{boxes, plural, =0 {} one { and # smaller container} other { and # smaller containers}} inside, moving with it.",
+  "admin.wizard.move.box_empty": "Nothing is recorded in it.",
+  "admin.wizard.move.scan_what": "Scan or find a box or item",
+  "admin.wizard.move.scan_what_help":
+    "A barcode, an ID number, or part of the title. Add as many as are going to the same place.",
+  "admin.wizard.move.find": "Find",
+  "admin.wizard.move.nothing_found": "No box or item was found for “{text}”.",
+  "admin.wizard.move.choose_one": "More than one matches: choose one.",
+  "admin.wizard.move.matches": "Matching boxes and items",
+  "admin.wizard.move.added": "Added {name}.",
+  "admin.wizard.move.already": "{name} is already on the list.",
+  "admin.wizard.move.too_many": "At most {max} things move in one go. Save these first.",
+  "admin.wizard.move.take_off": "Take off the list",
+  "admin.wizard.move.take_off_named": "Take {name} off the list",
+  "admin.wizard.move.going_to": "Going to:",
+  "admin.wizard.move.scan_where": "Scan or find where it goes",
+  "admin.wizard.move.scan_where_help": "The barcode of the shelf or box, or part of its name.",
+  "admin.wizard.move.no_place": "No place was found for “{text}”.",
+  "admin.wizard.move.many_places":
+    "The first {shown} of {count} places. Type more of the name, or choose one.",
+  "admin.wizard.move.places": "Matching places",
+  "admin.wizard.move.into_itself":
+    "A box can't go into itself or into something inside it. Choose another place.",
+  "admin.wizard.move.position": "Where in it (optional)",
+  "admin.wizard.move.position_help":
+    "Such as Folder 3 or left side. Kept with each item, not with a box.",
+  "admin.wizard.move.add_place": "The place isn't there yet: add it on the Storage page",
+  "admin.wizard.move.reason": "Why is it moving?",
+  "admin.wizard.move.reason_items_only":
+    "The reason, day and note are kept with each item. A box keeps only its new place.",
+  "admin.wizard.move.moved_on": "Moved on",
+  "admin.wizard.move.due_back": "Due back on (if you know)",
+  "admin.wizard.move.back_by": "due back {day}",
+  "admin.wizard.move.note": "Note",
+  "admin.wizard.move.several": "{count} things",
+  "admin.wizard.move.box_gone": "{name} is no longer in storage. Take it off the list.",
+  "admin.wizard.move.partly":
+    "{moved, plural, =0 {Nothing moved yet} one {# thing moved} other {# things moved}}, {left} couldn't. Put it right and save again: what moved already isn't moved twice.",
+  "admin.wizard.move.saved": "the move of {what} to {place}",
+  "admin.wizard.move.went_with_box": "Moved with the box they are in: {names}.",
+  "admin.wizard.move.save": "Move them now",
+  "admin.wizard.deaccession.title": "Take something out of the collection",
+  "admin.wizard.deaccession.lead":
+    "Deaccessioning, one step at a time: propose it, have it decided, then record how it left. Records are never deleted.",
+  "admin.wizard.deaccession.no_rights":
+    "Your role on this site doesn't include taking things out of the collection.",
+  "admin.wizard.deaccession.chosen": "Chosen:",
+  "admin.wizard.deaccession.a_new_one": "A new deaccession",
+  "admin.wizard.deaccession.start_new": "Start a new one instead",
+  "admin.wizard.deaccession.none_open": "None are under way, so this starts a new one.",
+  "admin.wizard.deaccession.under_way": "Under way",
+  "admin.wizard.deaccession.carry_on": "Carry on with this one",
+  "admin.wizard.deaccession.carry_on_named": "Carry on with {number}",
+  "admin.wizard.deaccession.changed_since": "Someone changed this deaccession since you chose it.",
+  "admin.wizard.deaccession.use_latest": "Read it again",
+  "admin.wizard.deaccession.changed_stop":
+    "Someone changed this deaccession since you read it, so nothing was saved. Go back to the first question, choose Read it again, and check it.",
+  "admin.wizard.deaccession.records": "Records",
+  "admin.wizard.deaccession.take_off": "Take off the list",
+  "admin.wizard.deaccession.take_off_named": "Take {name} off the list",
+  "admin.wizard.deaccession.find_record": "Find a record to add",
+  "admin.wizard.deaccession.reason": "Reason",
+  "admin.wizard.deaccession.case_for_it": "The case for it",
+  "admin.wizard.deaccession.case_needed": "Needed when the reason is Other.",
+  "admin.wizard.deaccession.donor": "The donor",
+  "admin.wizard.deaccession.told_on": "Told on",
+  "admin.wizard.deaccession.number": "Deaccession number",
+  "admin.wizard.deaccession.checks_seen": "Looked at",
+  "admin.wizard.deaccession.checks_clear":
+    "Nothing stops it: no open loans or exhibitions, no restrictions in a deed, nothing published.",
+  "admin.wizard.deaccession.checks_hidden":
+    "You can't see the checks for all of these records. Oculus still makes them when you save.",
+  "admin.wizard.deaccession.check_loan":
+    "On an agreed loan, which has to be closed first: {names}.",
+  "admin.wizard.deaccession.check_exhibition":
+    "In a planned or open exhibition, and has to come off it first: {names}.",
+  "admin.wizard.deaccession.check_restrictions":
+    "The deed of gift has restrictions to read before approving: {names}.",
+  "admin.wizard.deaccession.check_published":
+    "On the public site, and has to be withdrawn before it is completed: {names}.",
+  "admin.wizard.deaccession.check_parts":
+    "Parts or scans still published or waiting for review: {names}. Name them here, or withdraw them first.",
+  "admin.wizard.deaccession.check_parts_hidden":
+    "A part or scan you can't see is still published or waiting for review. Ask a manager of its site to withdraw it first.",
+  "admin.wizard.deaccession.you_proposed_it":
+    "You proposed this one, so someone else has to approve it. You can still record the board's decision.",
+  "admin.wizard.deaccession.decision": "The decision",
+  "admin.wizard.deaccession.board_day": "The board decided on",
+  "admin.wizard.deaccession.board_minute": "Minute or resolution",
+  "admin.wizard.deaccession.board_minute_help": "Such as Minutes 2026-11, item 4.",
+  "admin.wizard.deaccession.decision_note": "Note on the decision (optional)",
+  "admin.wizard.deaccession.why_rejected": "Why it was turned down",
+  "admin.wizard.deaccession.restrictions": "I have read the deed's restrictions",
+  "admin.wizard.deaccession.restrictions_yes": "Yes, they allow this",
+  "admin.wizard.deaccession.method": "How it leaves",
+  "admin.wizard.deaccession.recipient": "Who receives it",
+  "admin.wizard.deaccession.amount": "Amount",
+  "admin.wizard.deaccession.amount_help":
+    "Numbers only, such as 1250.00. Leave it empty if there was none.",
+  "admin.wizard.deaccession.currency": "Currency (three letters)",
+  "admin.wizard.deaccession.fund": "The fund it goes to",
+  "admin.wizard.deaccession.left": "Has it left?",
+  "admin.wizard.deaccession.left_on": "Left on",
+  "admin.wizard.deaccession.not_yet": "Not yet",
+  "admin.wizard.deaccession.left_on_day": "Yes, on {day}",
+  "admin.wizard.deaccession.disposal_note": "Note on how it left (optional)",
+  "admin.wizard.deaccession.tell_first":
+    "The donor is still to be told. Give the day they were told, or answer that it hasn't left yet.",
+  "admin.wizard.deaccession.what_next": "What happens next",
+  "admin.wizard.deaccession.next_decide":
+    "Someone else approves it, or the board decides. They open this wizard and choose it from the list.",
+  "admin.wizard.deaccession.next_leave":
+    "It may leave now. Come back when you know how it leaves, or when it has gone.",
+  "admin.wizard.deaccession.carry_on_now": "Carry on with this deaccession",
+  "admin.wizard.deaccession.save": "Save this step",
   "admin.settings.profiles.tab": "Collection profiles",
   "admin.settings.profiles.title": "Collection profiles",
   "admin.settings.profiles.intro":

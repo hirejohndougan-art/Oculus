@@ -29,6 +29,12 @@ const ObjectMovementEntry = lazy(() =>
 const ObjectMovementExit = lazy(() =>
   import("../wizard/ObjectMovement").then((m) => ({ default: m.AddObjectExit })),
 );
+const GuidedMove = lazy(() =>
+  import("../wizard/GuidedMove").then((m) => ({ default: m.GuidedMove })),
+);
+const GuidedDeaccession = lazy(() =>
+  import("../wizard/GuidedDeaccession").then((m) => ({ default: m.GuidedDeaccession })),
+);
 const Reconcile = lazy(() => import("../wizard/Reconcile").then((m) => ({ default: m.Reconcile })));
 const AddDonation = lazy(() =>
   import("../wizard/AddDonation").then((m) => ({ default: m.AddDonation })),
@@ -659,6 +665,46 @@ export function SiteAddObjectExit() {
             key={`${site.siteId}/${draft ?? "new"}`}
             siteId={site.siteId}
             draftId={draft}
+          />
+        </WizardLoading>
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/move-objects`: "Move objects" (S-475). */
+export function SiteMoveObjects() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <GuidedMove
+            key={`${site.siteId}/${draft ?? "new"}`}
+            siteId={site.siteId}
+            draftId={draft}
+          />
+        </WizardLoading>
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/deaccession`: the guided deaccession (S-475); `?deaccession=` carries one on. */
+export function SiteGuidedDeaccession() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  const one = search.get("deaccession");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <GuidedDeaccession
+            key={`${site.siteId}/${draft ?? "new"}/${one ?? ""}`}
+            siteId={site.siteId}
+            draftId={draft}
+            deaccessionId={one}
           />
         </WizardLoading>
       )}

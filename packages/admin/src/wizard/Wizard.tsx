@@ -23,6 +23,7 @@ import styles from "../records/Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import type { SiteAbilities } from "../records/model";
 import { WizardDraftKeeper, readWizardDraft } from "./drafts";
+import { saveProblemText } from "./problems";
 import {
   EXPERT_STEP,
   firstTimeSteps,
@@ -164,7 +165,7 @@ export function Wizard<A>(props: WizardProps<A>) {
   const checks = useRef(0);
 
   // Picking up an unfinished wizard: its answers and the step it reached.
-  const { draftId, siteId, wizard, decode } = props;
+  const { draftId, siteId, wizard, decode, stepsFor } = props;
   useEffect(() => {
     if (draftId === undefined) return;
     let live = true;
@@ -177,11 +178,13 @@ export function Wizard<A>(props: WizardProps<A>) {
         }
         const back = decode(draft.contents.answers);
         if (back !== undefined) setAnswers(back);
+        // The steps are those its stored answers leave (S-475), not a new wizard's.
+        const its = back === undefined ? allSteps : (stepsFor?.(back) ?? allSteps);
         // A wizard left at its review opens at its last question, so the
         // review (and its duplicate check) is reached afresh.
-        const at = back === undefined ? first : resumeStep(allSteps, draft.contents.step);
+        const at = back === undefined ? first : resumeStep(its, draft.contents.step);
         setPosition({
-          step: at === REVIEW_STEP ? (previousStep(allSteps, REVIEW_STEP) ?? first) : at,
+          step: at === REVIEW_STEP ? (previousStep(its, REVIEW_STEP) ?? first) : at,
           notSure: back === undefined ? [] : draft.contents.notSure,
         });
         setKeeper(new WizardDraftKeeper(siteId, wizard, draft.id, draft.version));
@@ -320,7 +323,7 @@ export function Wizard<A>(props: WizardProps<A>) {
         setPosition({ step: "saved", notSure: [] });
       }
     } catch (error) {
-      setProblem(problemText(error));
+      setProblem(saveProblemText(error));
     } finally {
       setBusy(false);
     }

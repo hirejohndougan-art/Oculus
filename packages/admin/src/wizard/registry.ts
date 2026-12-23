@@ -60,6 +60,17 @@ export const WIZARDS: readonly WizardEntry[] = Object.freeze([
     "shipping-label",
     "wax-seal",
   ]),
+  // S-475: the other two procedures of T-191.
+  entry("move-objects", "Move objects", "move-objects", [
+    "archive-box",
+    "shipping-label",
+    "magnifier",
+  ]),
+  entry("deaccession", "Take something out of the collection", "deaccession", [
+    "catalog-card",
+    "quill-pen",
+    "wax-seal",
+  ]),
   // T-182: someone brought something in.
   entry("add-donation", "Log a donation", "add-donation", [
     "archive-box",

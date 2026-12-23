@@ -28,6 +28,7 @@ import type {
 } from "../deeds/model";
 import type { DeedTemplateSummary } from "../deeds/model";
 import { Wizard } from "./Wizard";
+import { WizardProblem } from "./problems";
 import type { WizardStep } from "./model";
 
 export const ADD_DEED_FORM = "add-deed-form";
@@ -289,7 +290,7 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
       }}
       save={async (a, notSure) => {
         const body = copyBody(a.source);
-        if (body === undefined) throw new Error("Choose which form to start from.");
+        if (body === undefined) throw new WizardProblem("Choose which form to start from.");
         const made = await api<{ template: DeedTemplateView }>("/api/deed-templates", { body });
         const shaped = shapeDeedTemplate(made.template.template, a, notSure);
         const href = `/deed-templates/${made.template.id}`;

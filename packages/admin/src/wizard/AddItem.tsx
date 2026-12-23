@@ -48,6 +48,7 @@ import { DateInWordsHelper } from "./DateInWords";
 import { stepsFromTemplate, type WizardStep } from "./model";
 import { PlainTerm } from "./PlainTerm";
 import { profileOfTemplate } from "./plain";
+import { WizardProblem } from "./problems";
 import { addFileToItem, scanTemplateFor } from "./itemFiles";
 import { hiddenKeys, smartRecord } from "../records/smartFields";
 
@@ -536,9 +537,12 @@ export function AddItem(props: { readonly siteId: string }) {
       } catch (error) {
         // What was saved stays saved; only the photos left are kept for another try.
         setPicked(left);
-        throw new Error(t("wizard.add_item.batch_stopped", { done, problem: problemText(error) }), {
-          cause: error,
-        });
+        throw new WizardProblem(
+          t("wizard.add_item.batch_stopped", { done, problem: problemText(error) }),
+          {
+            cause: error,
+          },
+        );
       }
       done += 1;
       left = left.filter((x) => x !== p);
