@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+/// <reference lib="dom" />
+// The item page's part of /site/search.js (S-204, S-625): its tabs switch
+// without a reload, and each citation's Copy button copies its words, with
+// its italics (and no other markup) for a word processor.
+import { runInThisContext } from "node:vm";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SEARCH_SCRIPT } from "./search-script.js";
+
+function load(body: string): void {
+  document.body.innerHTML = body;
+  runInThisContext(SEARCH_SCRIPT);
+}
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const CITED = `<p id="citation-apa">Ng, A. <i>An invented &lt;b&gt; depot</i>. Read
+  <span data-accessed="apa">January 1, 2001</span>, <span data-accessed="mla">1 Jan. 2001</span></p>
+  <p data-copy="citation-apa" data-w-copy="Copiar APA" data-w-copied="Copiada." data-w-select="Seleccione."></p>`;
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "clipboard");
+  document.body.innerHTML = "";
+});
+
+const clipboard = (value: object) =>
+  Object.defineProperty(navigator, "clipboard", { value, configurable: true });
+
+describe("the item page's tabs and citations (S-204, S-625)", () => {
+  it("switches between any number of tabs, the open one marked and in the address", () => {
+    const names = ["about", "rights", "citations"];
+    load(
+      `<nav class="item-tabs">${names.map((n) => `<a href="/records/1?tab=${n}" data-tab="${n}">${n}</a>`).join("")}</nav>${names
+        .map(
+          (n, i) =>
+            `<section class="tab-panel" data-panel="${n}" ${i === 0 ? "" : "hidden"}></section>`,
+        )
+        .join("")}`,
+    );
+    document.querySelector<HTMLElement>('[data-tab="citations"]')?.click();
+    expect([...document.querySelectorAll<HTMLElement>(".tab-panel")].map((p) => p.hidden)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(document.querySelectorAll("[aria-current]").length).toBe(1);
+    expect(location.search).toBe("?tab=citations");
+  });
+
+  it("sets the visitor's own day, as each style writes it", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 8, 5, 12) });
+    clipboard({ writeText: vi.fn() });
+    load(CITED);
+    expect(document.querySelector('[data-accessed="apa"]')?.textContent).toBe("September 5, 2026");
+    expect(document.querySelector('[data-accessed="mla"]')?.textContent).toBe("5 Sept. 2026");
+  });
+
+  it("copies plain words and the same with its italics, and says so in the page's language", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 8, 5, 12) });
+    const parts: Record<string, Blob>[] = [];
+    vi.stubGlobal("ClipboardItem", function (data: Record<string, Blob>) {
+      parts.push(data);
+    });
+    const blobs: string[] = [];
+    vi.stubGlobal("Blob", function (data: string[]) {
+      blobs.push(data.join(""));
+    });
+    clipboard({ write: vi.fn(() => Promise.resolve()), writeText: vi.fn() });
+    load(CITED);
+    const button = document.querySelector<HTMLButtonElement>("[data-copy] button");
+    expect(button?.textContent).toBe("Copiar APA");
+    button?.click();
+    await settled();
+    expect(Object.keys(parts[0] ?? {})).toEqual(["text/plain", "text/html"]);
+    expect(blobs).toEqual([
+      "Ng, A. An invented <b> depot. Read September 5, 2026, 5 Sept. 2026",
+      "<p>Ng, A. <i>An invented &lt;b&gt; depot</i>. Read September 5, 2026, 5 Sept. 2026</p>",
+    ]);
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(" Copiada.");
+  });
+
+  it("copies plain words where that is all the browser takes, and asks to select when it can't", async () => {
+    const writeText = vi.fn(() => Promise.reject(new Error("no")));
+    clipboard({ writeText });
+    load(CITED);
+    document.querySelector<HTMLButtonElement>("[data-copy] button")?.click();
+    await settled();
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringMatching(/^Ng, A\. An invented <b> depot\./),
+    );
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(" Seleccione.");
+  });
+});

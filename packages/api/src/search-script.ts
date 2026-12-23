@@ -10,10 +10,11 @@
  *
  * - The "?" help notes (S-203) open one at a time: opening one closes the
  *   others, and Escape closes the open one and returns focus to its "?".
- * - A citation's Copy button (S-204) appears only with the script, and
- *   copies the citation's text.
- * - The item page's two tabs (S-204) switch without a reload: both panels
- *   are in the page; a click shows its panel, hides the other, moves
+ * - Each citation's Copy button (S-204, S-625) appears only with the script,
+ *   and copies the citation's text, with its italics for a word processor
+ *   where the browser can. The day it was read is set to the visitor's own.
+ * - The item page's tabs (S-204, S-625) switch without a reload: every panel
+ *   is in the page; a click shows its panel, hides the others, moves
  *   `aria-current` and puts the tab's own address in the address bar
  *   (`replaceState`), so a shared link still opens the same tab. A click
  *   with a modifier key (new tab or window) is left to the browser.
@@ -119,6 +120,34 @@ export const SEARCH_SCRIPT = `"use strict";
       });
     })(helps[h]);
   }
+  // The server writes its own day; the visitor's may already be another.
+  var FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var SHORT = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
+  var days = document.querySelectorAll("[data-accessed]");
+  var today = new Date();
+  for (var d = 0; d < days.length; d++) {
+    days[d].textContent = days[d].getAttribute("data-accessed") === "apa"
+      ? FULL[today.getMonth()] + " " + today.getDate() + ", " + today.getFullYear()
+      : today.getDate() + " " + SHORT[today.getMonth()] + " " + today.getFullYear();
+  }
+  // Plain words for a plain box; the same with its italics (and nothing
+  // else of the page's markup) for a word processor.
+  function copyCitation(text) {
+    var words = (text.textContent || "").replace(/\\s+/g, " ").trim();
+    if (typeof ClipboardItem !== "function" || !navigator.clipboard.write) return navigator.clipboard.writeText(words);
+    var rich = document.createElement("p");
+    for (var c = 0; c < text.childNodes.length; c++) {
+      var node = text.childNodes[c];
+      var part = node.nodeName === "I" ? document.createElement("i") : null;
+      var said = (node.textContent || "").replace(/\\s+/g, " ");
+      if (part) part.textContent = said;
+      rich.appendChild(part || document.createTextNode(said));
+    }
+    return navigator.clipboard.write([new ClipboardItem({
+      "text/plain": new Blob([words], { type: "text/plain" }),
+      "text/html": new Blob([rich.outerHTML], { type: "text/html" })
+    })]).catch(function () { return navigator.clipboard.writeText(words); });
+  }
   var cites = document.querySelectorAll("[data-copy]");
   for (var m = 0; m < cites.length; m++) {
     (function (box) {
@@ -126,14 +155,14 @@ export const SEARCH_SCRIPT = `"use strict";
       if (!text || !navigator.clipboard) return;
       var b = document.createElement("button");
       b.type = "button";
-      b.textContent = "Copy";
+      b.textContent = box.getAttribute("data-w-copy") || "Copy";
       var said = document.createElement("span");
       said.setAttribute("role", "status");
       b.addEventListener("click", function () {
-        navigator.clipboard.writeText(text.textContent || "").then(function () {
-          said.textContent = " Copied.";
+        copyCitation(text).then(function () {
+          said.textContent = " " + (box.getAttribute("data-w-copied") || "Copied.");
         }, function () {
-          said.textContent = " Select the text to copy it.";
+          said.textContent = " " + (box.getAttribute("data-w-select") || "Select the text to copy it.");
         });
       });
       box.appendChild(b);

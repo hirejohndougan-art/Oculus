@@ -8,8 +8,13 @@
  * (Previous and Next, "1 of 2", Zoom and Download), all in the HTML. This
  * script only adds to that: it unhides the Zoom button, and when Zoom is
  * pressed it builds a viewing area with its own copy of the picture, and
- * swaps it in for the plain image only once that copy has loaded and the
- * area has a size. If anything fails (the picture can't be made, the area
+ * once that copy has loaded shows it in a large overlay over the dimmed page
+ * (S-625): a modal `<dialog>`, so the browser keeps the keyboard inside it;
+ * its Close button, Escape and a click outside close it, the keyboard goes
+ * back to the Zoom button of the picture last shown, and Previous and Next
+ * inside it flip the page's pictures too. A picture drawn with a recipe has
+ * no tiles: the overlay shows it larger, without zooming. In a browser
+ * without `<dialog>` the area takes the plain image's place on the page. If anything fails (the picture can't be made, the area
  * has no size) the plain image stays, the Zoom button is taken away, and
  * the reason is written to the browser console and to the figure's
  * `data-zoom-failed` attribute: the picture is never replaced by an empty
@@ -53,7 +58,9 @@ export const ZOOM_SCRIPT = `"use strict";
     plus: "M12 5v14M5 12h14",
     minus: "M5 12h14",
     fit: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
-    close: "M6 6l12 12M18 6L6 18"
+    close: "M6 6l12 12M18 6L6 18",
+    previous: "M15 6l-6 6 6 6",
+    next: "M9 6l6 6-6 6"
   };
   function icon(path) {
     var ns = "http://www.w3.org/2000/svg";
@@ -77,6 +84,119 @@ export const ZOOM_SCRIPT = `"use strict";
   function word(figure, name, fallback) {
     var host = figure.closest ? figure.closest(".item-images") : null;
     return (host && host.getAttribute("data-w-" + name)) || fallback;
+  }
+  // The larger picture's overlay (S-625), one for the page, made when first needed.
+  var MODAL = typeof HTMLDialogElement === "function" && typeof HTMLDialogElement.prototype.showModal === "function";
+  var viewers = [], flips = [];
+  var overlay = null;
+  // The picture asked for: one that finishes loading after another was asked for never shows.
+  var wanted = null;
+  function entryOf(list, figure) {
+    for (var i = 0; i < list.length; i++) if (list[i].figures.indexOf(figure) !== -1) return list[i];
+    return null;
+  }
+  function overlayButton(path, label) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "pic-btn";
+    b.setAttribute("aria-label", label);
+    b.appendChild(icon(path));
+    return b;
+  }
+  function makeOverlay(figure) {
+    var dialog = document.createElement("dialog");
+    dialog.className = "zoom-overlay";
+    dialog.setAttribute("aria-label", word(figure, "larger", "Larger picture"));
+    var bar = document.createElement("div");
+    bar.className = "overlay-bar";
+    var steps = document.createElement("span");
+    steps.className = "pic-steps";
+    var before = overlayButton(ICONS.previous, word(figure, "previous", "Previous image"));
+    var after = overlayButton(ICONS.next, word(figure, "next", "Next image"));
+    var count = document.createElement("span");
+    count.className = "overlay-count";
+    count.setAttribute("aria-live", "polite");
+    steps.appendChild(before);
+    steps.appendChild(count);
+    steps.appendChild(after);
+    var close = overlayButton(ICONS.close, word(figure, "close-larger", "Close the larger picture"));
+    close.classList.add("overlay-close");
+    var place = document.createElement("div");
+    place.className = "overlay-stage";
+    bar.appendChild(steps);
+    bar.appendChild(close);
+    dialog.appendChild(bar);
+    dialog.appendChild(place);
+    document.body.appendChild(dialog);
+    var made = { dialog: dialog, steps: steps, count: count, close: close, place: place, figure: figure };
+    function step(direction) {
+      var flip = entryOf(flips, wanted || made.figure);
+      if (flip) showLarger(flip.step(direction));
+    }
+    before.addEventListener("click", function () { step(-1); });
+    after.addEventListener("click", function () { step(1); });
+    close.addEventListener("click", function () { dialog.close(); });
+    // A click outside: on the dialog element itself (its backdrop), pressed
+    // there too, so a drag of the picture that ends outside doesn't close it.
+    var pressed = false;
+    dialog.addEventListener("pointerdown", function (event) { pressed = event.target === dialog; });
+    dialog.addEventListener("click", function (event) {
+      if (pressed && event.target === dialog) dialog.close();
+      pressed = false;
+    });
+    // Closed by the button, Escape or a click outside: one way out.
+    dialog.addEventListener("close", function () {
+      wanted = null;
+      while (place.firstChild) place.removeChild(place.firstChild);
+      // The Zoom button of the picture the page now shows.
+      var flip = entryOf(flips, made.figure);
+      var shown = flip ? flip.shown() : made.figure;
+      var back = shown.querySelector("[data-zoom-open]");
+      if (back && !back.hidden) back.focus();
+    });
+    return made;
+  }
+  // Puts what shows a figure's picture in the overlay, opening it if it isn't.
+  function present(figure, element) {
+    if (!overlay) overlay = makeOverlay(figure);
+    overlay.figure = figure;
+    while (overlay.place.firstChild) overlay.place.removeChild(overlay.place.firstChild);
+    overlay.place.appendChild(element);
+    var flip = entryOf(flips, figure);
+    overlay.steps.hidden = !flip;
+    overlay.count.textContent = flip
+      ? word(figure, "status", "Image {n} of {total}").replace("{n}", String(flip.figures.indexOf(figure) + 1)).replace("{total}", String(flip.figures.length))
+      : "";
+    if (!overlay.dialog.open) overlay.dialog.showModal();
+  }
+  // The page's own picture, larger but without zoom: one drawn with a recipe, or one zoom failed for.
+  function presentPlain(figure) {
+    var picture = figure.querySelector(".zoom-picture");
+    if (!picture) return;
+    var copy = picture.cloneNode(true);
+    copy.removeAttribute("loading");
+    copy.setAttribute("class", "overlay-plain");
+    // A drawing's filters and clips are named by ID: the copy gets its own.
+    var named = copy.querySelectorAll("[id]");
+    for (var i = 0; i < named.length; i++) {
+      var old = named[i].id;
+      var all = [copy].concat(Array.prototype.slice.call(copy.querySelectorAll("*")));
+      for (var j = 0; j < all.length; j++) {
+        for (var k = 0; k < all[j].attributes.length; k++) {
+          var a = all[j].attributes[k];
+          if (a.value === "url(#" + old + ")") a.value = "url(#" + old + "-larger)";
+        }
+      }
+      named[i].id = old + "-larger";
+    }
+    present(figure, copy);
+    overlay.close.focus();
+  }
+  function showLarger(figure) {
+    wanted = figure;
+    var one = entryOf(viewers, figure);
+    if (one && !one.failed()) one.open();
+    else presentPlain(figure);
   }
   function viewer(figure) {
     var service = figure.getAttribute("data-zoom") || "";
@@ -118,29 +238,50 @@ export const ZOOM_SCRIPT = `"use strict";
       picture.addEventListener("error", function () { fallBack(picture); });
       if (picture.complete && picture.naturalWidth === 0 && picture.getAttribute("src")) fallBack(picture);
     }
+    // Drawn with a recipe (S-437b4): no tiles to zoom, but larger all the same.
+    if (MODAL && opener && figure.getAttribute("data-drawn") && figure.querySelector(".zoom-picture")) {
+      opener.hidden = false;
+      opener.addEventListener("click", function () { showLarger(figure); });
+      return;
+    }
     if (!SERVICE.test(service) || !W || !H || !T || factors.length === 0 || !picture || !stage || !opener) return;
     opener.hidden = false;
 
     var view = null, under = null, layer = null, tools = null, status = null;
     var zoomIn = null, zoomOut = null, fitButton = null, closeButton = null;
-    var ready = false, failed = false;
+    var ready = false, failed = false, showing = false;
     var scale = 0, x = 0, y = 0, tiles = {};
     // The plain picture stays and zoom is given up, with the reason (S-429).
     function abort(reason) {
       failed = true;
       ready = false;
+      showing = false;
       stage.classList.remove("zooming");
       if (view && view.parentNode) view.parentNode.removeChild(view);
       opener.hidden = true;
+      if (MODAL && wanted === figure && overlay && overlay.dialog.open) {
+        // Reached by Next: the plain picture instead. Nothing to show at all: closed.
+        if (reason === "view-has-no-size") overlay.dialog.close();
+        else presentPlain(figure);
+      }
       stage.setAttribute("data-zoom-failed", reason);
       try { console.warn("[zoom] not available (" + reason + "): " + service); } catch (e) {}
     }
     function leave(focus) {
+      if (MODAL) {
+        if (overlay && overlay.dialog.open) overlay.dialog.close();
+        return;
+      }
+      showing = false;
       stage.classList.remove("zooming");
       if (focus) opener.focus();
     }
     function enter() {
-      stage.classList.add("zooming");
+      if (MODAL) {
+        if (wanted !== figure) return;
+        present(figure, view);
+      } else stage.classList.add("zooming");
+      showing = true;
       var r = view.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) { abort("view-has-no-size"); return; }
       scale = fit();
@@ -152,8 +293,13 @@ export const ZOOM_SCRIPT = `"use strict";
       if (view) { if (ready) enter(); return; }
       build();
     }
-    opener.addEventListener("click", open);
-    figure.addEventListener("zoomhide", function () { leave(false); });
+    opener.addEventListener("click", function () { wanted = figure; open(); });
+    figure.addEventListener("zoomhide", function () {
+      if (!MODAL) leave(false);
+      // Flipped away on the page before its larger picture came: it isn't wanted now.
+      else if (wanted === figure && !(overlay && overlay.dialog.open)) wanted = null;
+    });
+    viewers.push({ figures: [figure], open: open, failed: function () { return failed; } });
 
     function build() {
       view = document.createElement("div");
@@ -194,14 +340,15 @@ export const ZOOM_SCRIPT = `"use strict";
       zoomIn = button(ICONS.plus, "zoom-in", "Zoom in");
       zoomOut = button(ICONS.minus, "zoom-out", "Zoom out");
       fitButton = button(ICONS.fit, "zoom-fit", "Fit the whole image");
-      closeButton = button(ICONS.close, "zoom-close", "Close the zoom view");
+      // The overlay has a Close button of its own.
+      if (!MODAL) closeButton = button(ICONS.close, "zoom-close", "Close the zoom view");
       status = document.createElement("span");
       status.className = "visually-hidden zoom-status";
       status.setAttribute("aria-live", "polite");
       tools.appendChild(status);
       view.appendChild(tools);
       wire();
-      stage.appendChild(view);
+      if (!MODAL) stage.appendChild(view);
       under.src = picture.getAttribute("src");
     }
     function box() {
@@ -307,7 +454,7 @@ export const ZOOM_SCRIPT = `"use strict";
     zoomIn.addEventListener("click", function () { zoomAt(2); });
     zoomOut.addEventListener("click", function () { zoomAt(0.5); });
     fitButton.addEventListener("click", function () { scale = fit(); draw(); });
-    closeButton.addEventListener("click", function () { leave(true); });
+    if (closeButton) closeButton.addEventListener("click", function () { leave(true); });
     view.addEventListener("keydown", function (event) {
       var b = box(), step = 0.2;
       switch (event.key) {
@@ -377,10 +524,10 @@ export const ZOOM_SCRIPT = `"use strict";
       var b = box();
       zoomAt(event.deltaY < 0 ? 1.25 : 0.8, event.clientX - b.left, event.clientY - b.top);
     }, { passive: false });
-    window.addEventListener("resize", function () { if (ready && stage.classList.contains("zooming")) draw(); });
+    window.addEventListener("resize", function () { if (ready && showing && view.parentNode) draw(); });
     }
   }
-  var figures = document.querySelectorAll("figure.zoom[data-zoom]");
+  var figures = document.querySelectorAll("figure.zoom[data-zoom], figure.zoom[data-drawn]");
   for (var n = 0; n < figures.length; n++) viewer(figures[n]);
   // Several pictures: one at a time, flipped through (John, 2026-12-07).
   var galleries = document.querySelectorAll(".item-images[data-gallery]");
@@ -425,6 +572,11 @@ export const ZOOM_SCRIPT = `"use strict";
         var u = new URL(o, location.href);
         if (u.origin === location.origin && FILE.test(u.pathname) && this.getAttribute("src") !== u.pathname) this.src = u.pathname;
       } catch (e) {}
+    });
+    flips.push({
+      figures: Array.prototype.slice.call(figs),
+      step: function (direction) { show(current + direction); return figs[current]; },
+      shown: function () { return figs[current]; }
     });
     pager.hidden = false;
     show(0);

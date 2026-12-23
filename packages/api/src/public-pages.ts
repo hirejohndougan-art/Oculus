@@ -354,16 +354,19 @@ import { searchAndItemCss } from "./public-search-css.js";
 import {
   aboutPanel,
   detailsPanel,
-  itemAside,
+  citationSource,
+  citationsPanel,
   itemFacts,
   itemKind,
   itemNoun,
-  itemStory,
   itemTabLabels,
-  itemTabs,
+  itemTabbed,
+  rightsPanel,
+  subjectsPanel,
   IN_PERSON_STYLE,
   inPersonHtml,
   relationKey,
+  type ItemPanel,
   type ItemRelations,
 } from "./public-item-parts.js";
 import {
@@ -1250,6 +1253,10 @@ export function siteCss(look: Look): string {
     ".zoom-layer{position:absolute;inset:0}",
     ".zoom-tools{position:absolute;right:8px;bottom:8px;z-index:3;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}",
     "@media (prefers-reduced-motion:no-preference){.zoom-tile{transition:opacity .15s}}",
+    // The larger picture over the dimmed page (S-625): /site/zoom.js's dialog.
+    `.zoom-overlay{box-sizing:border-box;width:min(96vw,110rem);height:94vh;height:94dvh;max-width:none;max-height:none;padding:0;overflow:hidden;color:${color(c.text)};background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}.zoom-overlay[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}.zoom-overlay::backdrop{background:rgba(0,0,0,.75)}html:has(.zoom-overlay[open]){overflow:hidden}`,
+    `.overlay-bar{display:flex;align-items:center;justify-content:space-between;gap:${unit(0.5)};padding:4px 6px;border-bottom:1px solid ${color(c.border)}}.overlay-close{margin-left:auto}.overlay-bar .pic-steps[hidden]{display:none}.overlay-count{min-width:44px;text-align:center;font-size:0.9rem}`,
+    ".overlay-stage{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;min-height:0;overflow:hidden}.overlay-stage>.zoom-view{display:block;height:100%;border:0;border-radius:0}.overlay-stage>.zoom-view:focus-visible{outline-offset:-3px}.overlay-stage>.overlay-plain{width:100%;height:100%;object-fit:contain}",
     // Several pictures in one viewer (John, 2026-12-07): small pictures in one scrolling row.
     `.gallery-pager{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:${unit(0.5)}}.gallery-pager[hidden]{display:none}`,
     `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:nowrap;gap:${unit(0.5)};overflow-x:auto;justify-content:flex-start;min-width:0}.gallery-thumbs li{flex:none}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:3rem;max-width:6rem;object-fit:cover}`,
@@ -4053,6 +4060,7 @@ export function itemPage(
     readonly save?: boolean;
     readonly newspaper?: SafeHtml;
   },
+  now = Date.now(),
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -4071,12 +4079,14 @@ export function itemPage(
     several && view.book !== undefined
       ? bookHtml(look.language, title, view)
       : several
-        ? html`${picturesOf(look.language, title, view)}
+        ? html`<div class="item-pictures">
+            ${picturesOf(look.language, title, view)}
             <p class="book-link">
               <a href="/records/${view.recordId}?book=1"
                 >${pt(look.language, "public.book.read")}</a
               >
-            </p>`
+            </p>
+          </div>`
         : picturesOf(look.language, title, view);
   const pictures =
     shownPicture === "" && view.inPerson === true
@@ -4115,14 +4125,13 @@ export function itemPage(
             return [[relationKey(r.term, r.index - before), r.label] as const];
           }),
         );
-  // Both tabs' panels are drawn; the one not asked for is hidden until the
-  // script switches to it (John, 2026-12-07).
+  // Every tab's panel is drawn; the ones not asked for are hidden until the
+  // script switches to them (John, 2026-12-07).
   const details = detailsPanel({
     dc,
     ...(relations === undefined ? {} : { relations }),
     recordId: view.recordId,
-    siteName: look.siteName,
-    ...(ownUrl === undefined ? {} : { url: ownUrl }),
+    contact,
     ...(view.partOf === undefined ? {} : { partOf: view.partOf }),
     files: view.files.map((f) => ({
       url: f.url,
@@ -4140,8 +4149,21 @@ export function itemPage(
     language: look.language,
   });
   const about = html`${aboutPanel(dc, noun, contact, look.language, relations)}${exhibitionHistoryHtml(look, exhibitions)}`;
-  const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
-  const tabLabels = itemTabLabels(noun, look.itemTabs);
+  // The day it is read, for the citations; the script sets the visitor's own.
+  const today = new Date(now).toISOString().slice(0, 10);
+  const subjects = subjectsPanel(dc, relations);
+  const rights = rightsPanel(dc, relations);
+  const panels: readonly ItemPanel[] = [
+    { tab: "about", body: about },
+    // An empty tab is left out, never shown blank (S-625).
+    ...(subjects === "" ? [] : [{ tab: "subjects" as const, body: subjects }]),
+    ...(rights === "" ? [] : [{ tab: "rights" as const, body: rights }]),
+    {
+      tab: "citations",
+      body: citationsPanel(citationSource(dc, look.siteName, ownUrl, today), look.language),
+    },
+    { tab: "details", body: details },
+  ];
   const hasScript = true;
   return pageReply(
     200,
@@ -4181,40 +4203,10 @@ export function itemPage(
             ${extras?.save === true ? saveLinkHtml(look.language, view.recordId) : ""}
           </div>
         </div>
-        ${
-          // The description under the picture and across the page (John,
-          // 2026-12-09, S-432), its "Label: value" lines as tiles.
-          story === "" ? "" : html`<div class="item-story">${story}</div>`
-        }
         ${culturalLabelsHtml(look, view.culturalLabels)}
         ${communityRecordsHtml(look, view.communityRecords)}
         ${recordingsHtml(look, view.recordId, recordings)}
-        <div class="item-lower">
-          <div class="item-tabbed" id="item-tab">
-            ${itemTabs(view.recordId, tab, noun, look.itemTabs)}
-            <section
-              class="tab-panel"
-              id="item-panel-about"
-              data-panel="about"
-              aria-labelledby="item-heading-about"
-              ${tab === "about" ? "" : "hidden"}
-            >
-              <h2 class="visually-hidden" id="item-heading-about">${tabLabels.about}</h2>
-              ${about}
-            </section>
-            <section
-              class="tab-panel"
-              id="item-panel-details"
-              data-panel="details"
-              aria-labelledby="item-heading-details"
-              ${tab === "details" ? "" : "hidden"}
-            >
-              <h2 class="visually-hidden" id="item-heading-details">${tabLabels.details}</h2>
-              ${details}
-            </section>
-          </div>
-          ${itemAside(dc, contact, look.language)}
-        </div>
+        ${itemTabbed(view.recordId, tab, panels, itemTabLabels(noun, look.itemTabs, look.language))}
         ${pageTextsHtml(view, look.language)} ${extras?.newspaper ?? ""}
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
@@ -4599,6 +4591,14 @@ function picturesOf(
     "data-w-zoom-close": pt(language, "public.image.zoom_close"),
     "data-w-zoomed": pt(language, "public.image.zoomed", { percent: "{percent}" }),
     "data-w-help": pt(language, "public.image.zoom_help", { title: "{title}" }),
+    "data-w-larger": pt(language, "public.image.larger"),
+    "data-w-close-larger": pt(language, "public.image.close"),
+    ...(several
+      ? {
+          "data-w-previous": pt(language, "public.image.previous"),
+          "data-w-next": pt(language, "public.image.next"),
+        }
+      : {}),
     "data-w-status": pt(language, "public.image.status", { n: "{n}", total: "{total}" }),
   };
   const wordAttributes = html`${Object.entries(words).map(
@@ -10644,6 +10644,7 @@ export function publicPages(options: PublicPageOptions): {
             save: look.visitorSignIn === true && view.sharedFrom === undefined,
             ...(newspaper === undefined ? {} : { newspaper }),
           },
+          now(),
         );
       },
       async notFound(site) {

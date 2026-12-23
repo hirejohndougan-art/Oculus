@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   aboutPanel,
   detailsPanel,
-  itemAside,
   itemStory,
   readableSubjects,
+  rightsPanel,
+  subjectsPanel,
 } from "./public-item-parts.js";
 
 describe("itemStory's description (S-428)", () => {
@@ -31,8 +32,8 @@ describe("itemStory's description (S-428)", () => {
   });
 });
 
-describe("Where and Topics (S-431)", () => {
-  it("sit in the About tab, Topics after Where, not in the side panel", () => {
+describe("where each public field sits (S-431, S-625)", () => {
+  it("puts places in About, subjects in their own tab, the original in Technical details", () => {
     const dc = {
       spatial: ["Dickinson, Texas"],
       subject: ["Churches", "Schools"],
@@ -40,17 +41,55 @@ describe("Where and Topics (S-431)", () => {
     };
     const about = String(aboutPanel(dc, "item", "/contact"));
     const where = about.indexOf('id="item-where"');
-    const topics = about.indexOf('id="item-shows"');
-    expect(where).toBeGreaterThan(-1);
-    expect(topics).toBeGreaterThan(where);
-    expect(about).toContain(">Topics</h3>");
-    expect(about).toContain("/search?subject=Schools");
-    expect(about.indexOf("Do you know more")).toBeGreaterThan(topics);
-    const aside = String(itemAside(dc, "/contact"));
-    expect(aside).not.toContain("item-where");
-    expect(aside).not.toContain("item-shows");
-    expect(aside).toContain("See the original");
-    expect(String(itemStory(dc))).not.toContain("Topics");
+    expect(where).toBeGreaterThan(about.indexOf("A class."));
+    expect(about.indexOf("A class.")).toBeGreaterThan(-1);
+    expect(about.indexOf("Do you know more")).toBeGreaterThan(where);
+    expect(about).not.toContain("Schools");
+    expect(about).not.toContain("See the original");
+    const subjects = String(subjectsPanel(dc));
+    expect(subjects).toContain('<a href="/search?subject=Churches">Churches</a>');
+    expect(subjects).toContain("/search?subject=Schools");
+    const details = {
+      dc,
+      recordId: "00000000-0000-4000-8000-000000000001",
+      files: [],
+      manifest: false,
+      ead: false,
+    };
+    const shown = String(detailsPanel({ ...details, contact: "/contact" }));
+    expect(shown).toContain("See the original");
+    expect(shown).toContain('<a href="/contact">');
+    expect(shown).not.toContain("Schools");
+    expect(String(detailsPanel(details))).not.toContain("See the original");
+  });
+
+  it("names a standard rights statement, and has nothing to show without rights or subjects", () => {
+    const rights = String(
+      rightsPanel({
+        rights: ["http://rightsstatements.org/vocab/InC/1.0/", "Ask <first>"],
+        rightsHolder: ["Invented holder"],
+        provenance: ["Gift of an invented family"],
+      }),
+    );
+    expect(rights).toContain(
+      '<a href="http://rightsstatements.org/vocab/InC/1.0/">In Copyright</a>',
+    );
+    expect(rights).toContain("Ask &lt;first&gt;");
+    expect(rights).toContain("Invented holder");
+    expect(rights).toContain("Credit line");
+    expect(rightsPanel({ title: ["x"] })).toBe("");
+    expect(subjectsPanel({ subject: ["http://id.loc.gov/authorities/subjects/sh1"] })).toBe("");
+  });
+
+  it("shows a linked subject's relationship on its own value", () => {
+    const out = String(
+      subjectsPanel(
+        { subject: ["http://id.loc.gov/x", "Depots", "Ada"] },
+        new Map([["subject#2", "shows <b>"]]),
+      ),
+    );
+    expect(out).toMatch(/<li><a href="[^"]+">Depots<\/a><\/li>/);
+    expect(out).toMatch(/shows &lt;b&gt;:<\/span>\s*<a href="[^"]+">Ada<\/a>/);
   });
 });
 
@@ -60,9 +99,9 @@ describe("Topics are words, not web addresses (S-432)", () => {
       subject: ["Roads", "http://id.loc.gov/authorities/subjects/sh85114617", "Trees"],
     };
     expect(readableSubjects(dc)).toEqual(["Roads", "Trees"]);
-    const about = String(aboutPanel(dc, "item", "/contact"));
-    expect(about).toContain(">Roads</a>");
-    expect(about).not.toContain("id.loc.gov");
+    const subjects = String(subjectsPanel(dc));
+    expect(subjects).toContain(">Roads</a>");
+    expect(subjects).not.toContain("id.loc.gov");
   });
 
   it("shows a heading's label once when a local subject has the same words (D-413)", () => {
@@ -75,7 +114,6 @@ describe('"Download MARC" beside "Download EAD" (S-237)', () => {
   const base = {
     dc: { title: ["An invented fonds"] },
     recordId: "00000000-0000-4000-8000-000000000001",
-    siteName: "An invented archive",
     files: [],
     manifest: false,
   };
@@ -94,7 +132,6 @@ describe('"Print this finding aid" (T-152d)', () => {
   const base = {
     dc: { title: ["An invented fonds"] },
     recordId: "00000000-0000-4000-8000-000000000001",
-    siteName: "An invented archive",
     files: [],
     manifest: false,
   };
