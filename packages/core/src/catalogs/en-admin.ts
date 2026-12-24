@@ -11942,6 +11942,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, one {A stored file has} other {# stored files have}} changed, gone missing or can't be read, and nobody has looked yet{detail, select, no_email {. Email isn't set up, so nobody was emailed} other {}}",
   "notifications.kind.files_failed_check":
     "{count, plural, one {# stored file copy has} other {# stored file copies have}} failed its check",
+  "notifications.kind.files_short_copies":
+    "{count, plural, one {# stored file has} other {# stored files have}} {detail, select, none {no good copy left} other {only one good copy}}",
+  "notifications.kind.offsite_trouble": "Files can't be copied to your off-site storage",
+  "notifications.kind.formats_at_risk":
+    "{count, plural, one {# stored file is} other {# stored files are}} in a format at risk of becoming unreadable",
   "notifications.kind.update_available": "Oculus {name} is available",
   "notifications.kind.update_waiting":
     "An update with database changes is waiting for you to install it",

@@ -8,11 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RecordId } from "@oculus/core";
+import type { StaffNotification } from "@oculus/core/notifications";
 import { sql } from "@oculus/db";
 import {
   HEALTH_LISTS,
   HEALTH_PAGE,
   offsiteFileKey,
+  saveOffsiteState,
   saveFixityCheck,
   storageHealthFiles,
   sweepFixityDue,
@@ -242,6 +244,60 @@ describe("storage health (S-595)", () => {
               ${actorOf(w.root)})`);
     expect((await report()).counts.at_risk.files).toBe(2);
     expect((await filesOf("at_risk")).files.map((f) => f.risk)).toEqual(["at_risk", "at_risk"]);
+  });
+
+  it("tells the bell of files short of copies, off-site trouble and formats at risk (S-847)", async () => {
+    const KINDS = ["files_short_copies", "offsite_trouble", "formats_at_risk"];
+    const bell = async (as: string) => {
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/notifications",
+        headers: {
+          origin: SAME_ORIGIN.origin,
+          [SITE_HEADER]: w.a1,
+          cookie: `${OCULUS_COOKIES.session}=${tokens[as] ?? ""}`,
+        },
+      });
+      const list = res.json<{ notifications: StaffNotification[]; missing: string[] }>();
+      expect(list.missing).toEqual([]);
+      return KINDS.flatMap((kind) => list.notifications.filter((n) => n.kind === kind));
+    };
+    const risk = { kind: "formats_at_risk", count: 2, link: "/settings/preservation" };
+    // Files stored this week still have time to reach their other places.
+    expect(await bell("root")).toMatchObject([risk]);
+    await w.db.execute(sql`
+      UPDATE public.file_fixity_due SET stored_at = stored_at - interval '8 days'`);
+    expect(await bell("root")).toMatchObject([
+      {
+        kind: "files_short_copies",
+        count: 1,
+        detail: "none",
+        group: "system",
+        urgent: false,
+        link: "/settings/storage-health",
+      },
+      risk,
+    ]);
+    // With its good copy back, the three with only one are told of.
+    await saveFixityCheck(w.db, w.a, file.lost ?? "", "ok");
+    await saveFixityCheck(w.db, w.a, file.lost ?? "", "ok", undefined, "second");
+    const [one] = await bell("root");
+    expect(one).toMatchObject({ kind: "files_short_copies", count: 3 });
+    expect(one?.detail).toBeUndefined();
+    await saveOffsiteState(w.db, w.a, "unreachable");
+    expect(await bell("root")).toMatchObject([
+      { count: 3 },
+      { kind: "offsite_trouble", link: "/settings/offsite" },
+      risk,
+    ]);
+    expect(await bell("cataloger")).toEqual([]);
+    // One copy is all there can be when no other place is set.
+    delete second.OCULUS_SECOND_COPY_DIR;
+    await w.db.execute(sql`UPDATE public.offsite_settings SET enabled = false`);
+    expect(await bell("root")).toMatchObject([risk]);
+    // As the other tests expect it.
+    second.OCULUS_SECOND_COPY_DIR = "/invented/second";
+    await saveFixityCheck(w.db, w.a, file.lost ?? "", "missing");
   });
 
   it("counts a check that is late, never one of a failing file", async () => {

@@ -45,7 +45,7 @@ const AT = (column: Sql): Sql =>
 function facts(organizationId: OrganizationId, second: boolean): Sql {
   if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
   return sql`
-    SELECT d.organization_id, d.sha256, d.byte_size, d.failing AS here_failing,
+    SELECT d.organization_id, d.sha256, d.byte_size, d.stored_at, d.failing AS here_failing,
            CASE WHEN x.checked_at > d.stored_at THEN x.outcome END AS here_outcome,
            CASE WHEN x.checked_at > d.stored_at THEN x.checked_at END AS here_checked_at,
            greatest(x.last_ok_at, nullif(d.stored_at, '-infinity')) AS here_ok_at,
@@ -152,6 +152,36 @@ export async function storageHealth(
     copies: Object.freeze([copies(0), copies(1), copies(2), copies(3)] as const),
     lastCheckedAt: row?.last ?? null,
     cycleDays: row?.cycle_days ?? 0,
+  });
+}
+
+/** Days a file has to reach its other places before the bell counts it short. */
+export const COPIES_GRACE_DAYS = 7;
+
+/** What the bell tells of stored files (S-847), counted as the screen counts them. */
+export interface StorageAlerts {
+  /** Files held longer than `COPIES_GRACE_DAYS` with no good copy, and with only one. */
+  readonly noGoodCopy: number;
+  readonly oneCopy: number;
+  /** Files whose format is at risk. */
+  readonly atRisk: number;
+}
+
+export async function storageAlerts(
+  q: Queryable,
+  organizationId: OrganizationId,
+  second: boolean,
+): Promise<StorageAlerts> {
+  const held = sql`h.stored_at < clock_timestamp() - make_interval(days => ${COPIES_GRACE_DAYS})`;
+  const rows = await q.rows<{ none: string; one: string; risk: string }>(sql`
+    SELECT count(*) FILTER (WHERE ${WHICH.no_good_copy} AND ${held})::text AS none,
+           count(*) FILTER (WHERE ${WHICH.one_copy} AND ${held})::text AS one,
+           count(*) FILTER (WHERE ${WHICH.at_risk})::text AS risk
+    FROM (${facts(organizationId, second)}) h`);
+  return Object.freeze({
+    noGoodCopy: Number(rows[0]?.none ?? 0),
+    oneCopy: Number(rows[0]?.one ?? 0),
+    atRisk: Number(rows[0]?.risk ?? 0),
   });
 }
 

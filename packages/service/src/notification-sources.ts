@@ -42,9 +42,12 @@ import {
   newSubmissionsBySite,
   openProblems,
   plainRecordTitles,
+  readOffsiteSettings,
+  readOffsiteState,
   readRecordSites,
   recentNotificationEvents,
   sitesWithWaitingWork,
+  storageAlerts,
   unreadTexts,
   waitingReportReplies,
   unseenFixityFailures,
@@ -89,6 +92,8 @@ export interface SourceInput {
   readonly today: string;
   /** Whether this server sends email; left out when it isn't known. */
   readonly mailAvailable?: boolean;
+  /** Whether a second storage location is set on this server; left out when it isn't known. */
+  readonly secondLocation?: () => Promise<boolean>;
 }
 
 export interface SourceFound {
@@ -840,6 +845,73 @@ const system: NotificationSource = {
   },
 };
 
+/** `none` outranks any number of files with one copy, so losing the last good one is told again. */
+const NO_COPY_LEVEL = 1_000_000_000;
+
+/**
+ * Stored files short of good copies, trouble with off-site storage and
+ * formats at risk (S-847), counted as the storage health screen does. A
+ * single copy is only short where another place is set for one.
+ */
+const storedFiles: NotificationSource = {
+  kinds: ["files_short_copies", "offsite_trouble", "formats_at_risk"],
+  may: (access) => access.systemManager,
+  async find({ context, run, secondLocation }) {
+    const second = (await secondLocation?.()) ?? false;
+    const found = await run("notifications", context, async (tx, who) => {
+      const org = who.organizationId;
+      const access = await readAccess(tx, org, who.actor);
+      if (!access.ok) return access;
+      if (!access.value.systemManager) return notPermitted();
+      return {
+        ok: true,
+        value: {
+          files: await storageAlerts(tx, org, second),
+          offsite: (await readOffsiteSettings(tx, org)).enabled
+            ? await readOffsiteState(tx, org)
+            : undefined,
+        },
+      };
+    });
+    return from(found, ({ files, offsite }) => {
+      const facts: NotificationFact[] = [];
+      const none = files.noGoodCopy > 0;
+      const short = none ? files.noGoodCopy : files.oneCopy;
+      if ((second || offsite !== undefined) && short > 0) {
+        facts.push({
+          kind: "files_short_copies",
+          id: "all",
+          level: none ? NO_COPY_LEVEL + short : short,
+          at: null,
+          count: short,
+          ...(none ? { detail: "none" } : {}),
+          link: "/settings/storage-health",
+        });
+      }
+      if (offsite !== undefined && offsite.problem !== null) {
+        facts.push({
+          kind: "offsite_trouble",
+          id: "all",
+          level: levelOf(offsite.problemSince ?? ""),
+          at: offsite.problemSince,
+          link: "/settings/offsite",
+        });
+      }
+      if (files.atRisk > 0) {
+        facts.push({
+          kind: "formats_at_risk",
+          id: "all",
+          level: files.atRisk,
+          at: null,
+          count: files.atRisk,
+          link: "/settings/preservation",
+        });
+      }
+      return facts;
+    });
+  },
+};
+
 /** A due backup this late, with no run for it, never ran. */
 const BACKUP_LATE_MS = 2 * 3_600_000;
 
@@ -1133,6 +1205,7 @@ export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze
   nagpra,
   ownWork,
   system,
+  storedFiles,
   sync,
   loansSoon,
   rights,

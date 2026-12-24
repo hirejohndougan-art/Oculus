@@ -4491,6 +4491,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         ...(options.updates === undefined ? {} : { updates: options.updates }),
         ...(options.mailAvailable === undefined ? {} : { mailAvailable: options.mailAvailable }),
+        secondLocation: () => secondLocationSet(options.secondLocationEnv),
       }),
     ),
     // Unfinished wizards (T-179, D-385).

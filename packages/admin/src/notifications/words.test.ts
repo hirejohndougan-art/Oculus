@@ -31,6 +31,7 @@ const DETAILS: Readonly<Record<string, readonly string[]>> = {
   import_failed: ["ead", "omeka", "newspaper"],
   backup_failed: ["failed", "missed"],
   files_newly_failed: ["no_email"],
+  files_short_copies: ["none"],
   update_job_stopped: ["never_run", "unreadable", "stale"],
   sync_trouble: ["conflicts", "failed"],
 };

@@ -12032,6 +12032,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{detail, select, never_run {La tarea de actualización nunca se ha ejecutado} unreadable {No se puede leer el estado de la tarea de actualización} other {La tarea de actualización se detuvo}}, así que este sitio no se actualiza solo.",
   "notifications.kind.files_failed_check":
     "{count, plural, one {# copia de un archivo guardado no superó} other {# copias de archivos guardados no superaron}} su comprobación",
+  "notifications.kind.files_short_copies":
+    "{count, plural, one {# archivo guardado} other {# archivos guardados}} {detail, select, none {sin ninguna copia buena} other {con una sola copia buena}}",
+  "notifications.kind.offsite_trouble": "No se pueden copiar archivos a su almacenamiento externo",
+  "notifications.kind.formats_at_risk":
+    "{count, plural, one {# archivo guardado está} other {# archivos guardados están}} en un formato que corre el riesgo de quedar ilegible",
   "notifications.kind.update_available": "Oculus {name} está disponible",
   "notifications.kind.update_waiting":
     "Una actualización con cambios en la base de datos espera que usted la instale",

@@ -93,6 +93,8 @@ export interface NotificationOptions {
   readonly systemKinds?: readonly NotificationKind[];
   /** Whether this server sends email; left out when it isn't known. */
   readonly mailAvailable?: boolean;
+  /** Whether a second storage location is set on this server; left out when it isn't known. */
+  readonly secondLocation?: () => Promise<boolean>;
 }
 
 export interface NotificationOperations {
@@ -203,6 +205,7 @@ export function notificationOperations(
         now,
         today: who.today,
         ...(options.mailAvailable === undefined ? {} : { mailAvailable: options.mailAvailable }),
+        ...(options.secondLocation === undefined ? {} : { secondLocation: options.secondLocation }),
       };
       const found = await source.find(input);
       if (found === undefined) {

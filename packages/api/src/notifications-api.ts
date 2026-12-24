@@ -33,12 +33,15 @@ interface Shared {
   readonly updates?: NotificationUpdates;
   /** Whether this server sends email (S-596: a failure nobody was emailed about says so). */
   readonly mailAvailable?: boolean;
+  /** Whether a second storage location is set (S-847: files short of copies). */
+  readonly secondLocation?: () => Promise<boolean>;
 }
 
 export function notificationApiRoutes(shared: Shared): OculusRoute[] {
-  const { service, log, signedIn, updates, mailAvailable } = shared;
+  const { service, log, signedIn, updates, mailAvailable, secondLocation } = shared;
   const options = (userId: string) => ({
     ...(mailAvailable === undefined ? {} : { mailAvailable }),
+    ...(secondLocation === undefined ? {} : { secondLocation }),
     ...(updates === undefined
       ? {}
       : { system: () => updateFacts(updates, userId), systemKinds: UPDATE_KINDS }),
