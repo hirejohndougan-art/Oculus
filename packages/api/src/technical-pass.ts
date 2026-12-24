@@ -40,6 +40,7 @@ import type { ContentToDescribe } from "@oculus/db/on-demand";
 import type { FileStore } from "@oculus/service";
 import { runOperatorTool } from "@oculus/service/operator-tool";
 import type { PdfFacts } from "./pdf-facts-worker.js";
+import { WORKER_CODE_RANGE_MB } from "./worker-memory.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -147,7 +148,10 @@ async function pdfFacts(bytes: Uint8Array, signal?: AbortSignal): Promise<PdfFac
       {
         workerData: bytes,
         execArgv: fromSource ? ["--experimental-strip-types"] : [],
-        resourceLimits: { maxOldGenerationSizeMb: PDF_HEAP_MB },
+        resourceLimits: {
+          maxOldGenerationSizeMb: PDF_HEAP_MB,
+          codeRangeSizeMb: WORKER_CODE_RANGE_MB,
+        },
         env: {},
         stdout: true,
         stderr: true,
