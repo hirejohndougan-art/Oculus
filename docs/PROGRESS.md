@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 18:00 CT · Check run 2026-12-23 15 CT (end note)
+
+- Tested the 15 unreported held lines (S-421b to S-757) together from main 4e8c614a2: lint (in groups), types, build, budgets, 23 browser tests, audit and licences passed; 13,293 tests passed, only es.test.ts failed (S-467's Spanish for words added since), as John's merge chat found and fixed while this ran. All are merged now; no chat stopped; every task in both tables is merged or held (S-634, fixed), so this schedule is turned off.
+
 ## 2026-12-23 17:42 CT · Merge of 17 held tasks (chat with John)
 
 - On main: S-421b, S-465, S-466, S-467, S-468, S-469, S-595, S-596, S-597, S-667, S-677, S-717, S-727, S-747, S-757, S-817, S-837. The whole suite ran once on the first 15: 13,297 passed and 4 failed. One was a test's stand-in mailer, fixed; three were one 30-second time limit in service.test.ts, which main had outgrown too, so that test is now in parts with every check kept (58 of 58). With S-468 and S-469 in, the core, admin, public page, email and touched tests ran again. Types, lint, build, budgets, 24 browser tests, audit and licenses passed. Fixed in the merge: about 300 words of the newer screens got Spanish drafts, and the damaged-file email goes out in the reader's language. No review yet.
