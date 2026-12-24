@@ -20,6 +20,7 @@ const A1 = {
   organizationName: "Invented Archive",
 };
 const R1 = "b1111111-1111-4111-8111-111111111111";
+const R2 = "b2222222-2222-4222-8222-222222222222";
 const entry = {
   recordId: R1,
   title: "Invented pewter spoon",
@@ -94,6 +95,48 @@ describe("the Deleted list", () => {
     });
     // Not a system manager: no days form.
     expect(screen.queryByRole("form", { name: "Days a deletion can be undone" })).toBeNull();
+  });
+
+  it("says which scans and files went with it, and that they come back (S-929)", async () => {
+    const withFiles = { ...entry, scans: 2, files: 3 };
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/deleted-records": [
+        200,
+        {
+          records: [
+            withFiles,
+            { ...entry, recordId: R2, title: "Invented fork", scans: 0, files: 0 },
+          ],
+          days: 30,
+          next: null,
+        },
+      ],
+      "GET /api/deleted-records?limit=1": [200, { records: [withFiles], days: 30, next: null }],
+      "GET /api/system-settings": [403, { error: "forbidden" }],
+      [`POST /api/deleted-records/${R1}/restore`]: [
+        200,
+        {
+          recordId: R1,
+          version: 4,
+          title: entry.title,
+          droppedLinks: [],
+          scans: 2,
+          files: 2,
+          missingFiles: ["invented back.tif"],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/deleted-records");
+    await screen.findByText("Invented pewter spoon");
+    // Only on the one it is true of.
+    expect(screen.getAllByText("With 2 scan(s) and 3 file(s)")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Restore Invented pewter spoon…" }));
+    expect(await screen.findByText(/2 scan\(s\) and 2 file\(s\) come back with it/)).toBeTruthy();
+    expect(screen.getByText(/can't come back.*invented back\.tif/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Restore as a draft" }));
+    expect(await screen.findByText(/2 scan\(s\) and 2 file\(s\) came back with it/)).toBeTruthy();
   });
 
   it("lets a system manager set the days, keeping the other settings", async () => {

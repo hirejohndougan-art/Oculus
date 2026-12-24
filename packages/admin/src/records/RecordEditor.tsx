@@ -41,6 +41,7 @@ import { CarePanelLazy, ConditionPanelLazy } from "../care/lazy";
 import { SalvagePanelLazy } from "../emergency/lazy";
 import { RecordIncidentsLazy } from "../incidents/lazy";
 import { PrintRecordsLazy } from "../printing/lazy";
+import type { DeletionQuestion, FilesAnswer } from "./DeleteWithFiles";
 import { RecordRightsLazy } from "../rights/lazy";
 import { RecordCopiesLazy } from "../reproductions/lazy";
 import { RecordConservationLazy } from "../conservation/lazy";
@@ -155,6 +156,7 @@ const CulturalProtocolPanel = lazy(() =>
 );
 // The panels of the tabs after Details (S-620): each loaded when its tab is first opened.
 const FilesPanel = lazy(() => import("./FilesPanel").then((m) => ({ default: m.FilesPanel })));
+const DeleteWithFiles = lazy(() => import("./DeleteWithFiles"));
 const ItemFiles = lazy(() => import("./ItemFiles").then((m) => ({ default: m.ItemFiles })));
 const TextTab = lazy(() => import("./TextTab"));
 const HiddenAssetPanel = lazy(() =>
@@ -657,6 +659,10 @@ function Editor(props: EditorProps) {
   const [askDelete, setAskDelete] = useState(false);
   // The record holds ID numbers (S-717): asked again, to delete it with them.
   const [askDeleteNumbers, setAskDeleteNumbers] = useState(false);
+  // The record has scans or files (S-929): what they are, asked before it is
+  // deleted, and the answer, kept while its numbers are asked about.
+  const [askFiles, setAskFiles] = useState<{ question: DeletionQuestion; changed: boolean }>();
+  const [filesAnswer, setFilesAnswer] = useState<{ files: FilesAnswer; seen: string }>();
   // Publishing an imported staff-only unit asks first (S-096b, D-188).
   const [askStaffOnly, setAskStaffOnly] = useState(false);
   // Publishing with a recording that has no captions asks first (T-141e2):
@@ -1034,31 +1040,83 @@ function Editor(props: EditorProps) {
     }
   }
 
-  async function remove(dropNumbers = false) {
+  /** Delete pressed: a record with scans or files asks about them first (S-929). */
+  async function askToDelete(changed = false) {
     if (reply === undefined) return;
     setBusy(true);
+    setFilesAnswer(undefined);
     try {
-      await api(base, {
+      const question = await api<DeletionQuestion>(`${base}/deletion`, { site: siteId });
+      if (question.scanCount > 0 || question.fileCount > 0) setAskFiles({ question, changed });
+      else {
+        setAskFiles(undefined);
+        setAskDelete(true);
+      }
+    } catch (error) {
+      setAskFiles(undefined);
+      setStatus({
+        tone: "amber",
+        text: t("admin.records.record_editor.not_deleted_problem", {
+          problem: problemText(error),
+        }),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(options: {
+    readonly dropNumbers?: true;
+    readonly answer?: { readonly files: FilesAnswer; readonly seen: string };
+  }) {
+    if (reply === undefined) return;
+    const { dropNumbers, answer } = options;
+    setBusy(true);
+    try {
+      const done = await api<{
+        deletedScans?: readonly unknown[];
+        deletedFiles?: number;
+        keptScans?: readonly unknown[];
+      }>(base, {
         method: "DELETE",
         ifMatch: reply.version,
         site: siteId,
-        ...(dropNumbers ? { body: { dropNumbers: true } } : {}),
+        ...(dropNumbers === undefined && answer === undefined
+          ? {}
+          : { body: { ...(dropNumbers === undefined ? {} : { dropNumbers }), ...answer } }),
       });
       leaving.current = true;
       setAskDelete(false);
       setAskDeleteNumbers(false);
+      setAskFiles(undefined);
       queries.removeQueries({ queryKey: recordKey(reply.record.id) });
       await queries.invalidateQueries({ queryKey: ["items", siteId] });
+      if (answer !== undefined) await queries.invalidateQueries({ queryKey: ["record"] });
       await navigate(`/sites/${siteId}`, {
-        state: { notice: t("admin.records.record_editor.the_record_was_deleted") },
+        state: {
+          notice:
+            done.deletedFiles !== undefined
+              ? t("records.delete_files.done_deleted", {
+                  scans: done.deletedScans?.length ?? 0,
+                  files: done.deletedFiles,
+                })
+              : done.keptScans !== undefined
+                ? t("records.delete_files.done_kept", { scans: done.keptScans.length })
+                : t("admin.records.record_editor.the_record_was_deleted"),
+        },
       });
     } catch (error) {
       setAskDelete(false);
       setAskDeleteNumbers(false);
+      setAskFiles(undefined);
       const found = error instanceof ApiError ? issuesIn(error.body) : [];
       if (error instanceof ApiError && error.status === 412) {
         setConflict({ changed: [] });
-      } else if (!dropNumbers && onlyHoldsNumbers(found)) {
+      } else if (error instanceof ApiError && error.code === "files_changed") {
+        // Someone added, changed or removed a scan or file meanwhile: asked again.
+        await askToDelete(true);
+      } else if (dropNumbers === undefined && onlyHoldsNumbers(found)) {
+        setFilesAnswer(answer);
         setAskDeleteNumbers(true);
       } else {
         setStatus({
@@ -1800,7 +1858,7 @@ function Editor(props: EditorProps) {
                   variant="secondary"
                   isDisabled={busy}
                   onPress={() => {
-                    setAskDelete(true);
+                    void askToDelete();
                   }}
                 >
                   {t("admin.records.record_editor.delete_this_record")}
@@ -1821,10 +1879,26 @@ function Editor(props: EditorProps) {
               onCancel={() => {
                 setAskDelete(false);
               }}
-              onConfirm={() => void remove()}
+              onConfirm={() => void remove({})}
             >
               <p>{t("admin.records.record_editor.it_disappears_from_the_catalog")}</p>
             </ConfirmPanel>
+            {askFiles === undefined ? null : (
+              <Suspense fallback={null}>
+                <DeleteWithFiles
+                  recordId={recordId}
+                  question={askFiles.question}
+                  changed={askFiles.changed}
+                  busy={busy}
+                  onAnswer={(files) =>
+                    void remove({ answer: { files, seen: askFiles.question.seen } })
+                  }
+                  onCancel={() => {
+                    setAskFiles(undefined);
+                  }}
+                />
+              </Suspense>
+            )}
             <ConfirmPanel
               isOpen={askDeleteNumbers}
               title={t("admin.records.record_editor.delete_with_numbers_title")}
@@ -1834,7 +1908,12 @@ function Editor(props: EditorProps) {
               onCancel={() => {
                 setAskDeleteNumbers(false);
               }}
-              onConfirm={() => void remove(true)}
+              onConfirm={() =>
+                void remove({
+                  dropNumbers: true,
+                  ...(filesAnswer === undefined ? {} : { answer: filesAnswer }),
+                })
+              }
             >
               <p>{t("admin.records.record_editor.delete_with_numbers_lead")}</p>
             </ConfirmPanel>

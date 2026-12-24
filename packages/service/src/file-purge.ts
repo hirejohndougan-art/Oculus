@@ -31,7 +31,8 @@
  * another purge moves the epoch and so ends the run.
  *
  * **Step 1 (to the trash).** Nothing keeps the content (the database's
- * `stored_content_kept`), this database's newest event for it is a removal
+ * `stored_content_kept`, which also keeps what a deletion that can still be
+ * undone took, S-929), this database's newest event for it is a removal
  * at least 7 days old by the database's clock (`purgeCandidates`), the copy
  * is at least 7 days old by the file system's own clock, and its time is
  * still exactly the one logged with that removal. Checked again inside the
@@ -258,6 +259,13 @@ export async function runFilePurge(
       throw error;
     });
   if (typeof taken === "string") return { ok: false, problem: taken };
+  // Deletions past the days made final first (S-584), as the hourly clean-up
+  // does: until then the files they took are kept (S-929), so raising the days
+  // never offers back a file this run has taken.
+  if (apply) {
+    const { markFinalDeletions } = await import("@oculus/db/on-demand");
+    await markFinalDeletions(db);
+  }
   const deadline = monotonic() + leaseMs;
   const since = taken.since;
 

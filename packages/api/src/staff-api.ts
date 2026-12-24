@@ -1720,6 +1720,8 @@ export function refused(
     "already_pending",
     "not_pending",
     "proposer_not_permitted",
+    // Scans or files changed since the person was asked about them (S-929).
+    "files_changed",
     "staff_only_unconfirmed",
     "staff_only_above_unconfirmed",
   ]) {
@@ -3532,20 +3534,20 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const expectedVersion = ifMatchVersion(request);
         let reason: unknown;
-        let dropNumbers: unknown;
+        let rest: Record<string, unknown> = {};
         if (request.body !== undefined) {
           const body = objectBody(request);
           // `dropNumbers: true` (S-717): its numbers go with it, and come
-          // back if it is restored.
-          const extra = onlyKeys(body, ["reason", "dropNumbers"], reply);
+          // back if it is restored. `files` and `seen` (S-929): the answer to
+          // the question below.
+          const extra = onlyKeys(body, ["reason", "dropNumbers", "files", "seen"], reply);
           if (extra) return extra;
-          reason = body.reason;
-          dropNumbers = body.dropNumbers;
+          ({ reason, ...rest } = body);
         }
         const deleteOptions = {
           expectedVersion,
           ...(reason === undefined ? {} : { reason }),
-          ...(dropNumbers === undefined ? {} : { dropNumbers }),
+          ...rest,
         };
         const result = await service.deleteRecord(
           context,
@@ -3554,6 +3556,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         );
         return answer(result, reply, (value) => value);
       }),
+    },
+    {
+      // What deleting it would take (S-929): its scans and their files, asked
+      // before the DELETE above; `seen` goes back with the answer.
+      method: "GET",
+      path: "/api/records/:id/deletion",
+      handler: signedIn("read", false, async (request, reply, { context }) =>
+        answer(await service.askBeforeDeleting(context, recordId(request)), reply, (v) => v),
+      ),
     },
     {
       // Nomenclature 4.0 for the object name picker (S-558a, D-588).

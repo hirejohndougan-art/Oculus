@@ -390,12 +390,20 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
         confirmed: false,
         outcome: "asked_first",
       });
+      // What it would take with it (S-929), so the person is told it all.
+      const about = await tool.ask?.(service, context, input).catch(() => undefined);
       return answer(
-        JSON.stringify({
-          notDone: true,
-          wouldRun: tool.name,
-          with: tool.summary(input),
-          next: "Tell the person exactly what this will change and ask them. If they agree, call it again with the same input and confirm: true.",
+        resultText({
+          ok: true,
+          value: {
+            notDone: true,
+            wouldRun: tool.name,
+            with: tool.summary(input),
+            next: "Tell the person exactly what this will change and ask them. If they agree, call it again with the same input and confirm: true.",
+            ...(about === undefined
+              ? {}
+              : { about: about.ok ? about.value : { refused: about.issues } }),
+          },
         }),
         false,
       );

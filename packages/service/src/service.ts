@@ -277,6 +277,7 @@ import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
+import type { DeletionQuestion, DeletionSteps, DeletionWithFiles } from "./record-deletion.js";
 import type { NameOperations } from "./free-text-names.js";
 import type { SavedReportOperations } from "./saved-reports.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
@@ -621,6 +622,15 @@ export interface DeleteOptions {
    * other record has taken one since (S-717).
    */
   readonly dropNumbers?: true;
+  /**
+   * The answer to "delete the files too?" (S-929, `askBeforeDeleting`):
+   * `delete` takes the record's scans and every file with it, in the same
+   * transaction, all or nothing; `keep` leaves its scans in the catalog, no
+   * longer tied to it. Left out, a record with scans or files isn't deleted.
+   */
+  readonly files?: "delete" | "keep";
+  /** With `files`: the question's own `seen`, so what changed since is noticed. */
+  readonly seen?: string;
 }
 
 /** One record in the Deleted list (S-556a, D-586), as the service gives it. */
@@ -636,6 +646,9 @@ export interface DeletedRecordEntry {
   readonly reason?: string;
   readonly deletedAt: string;
   readonly restoreUntil: string;
+  /** The scans and files deleted with it, which come back with it (S-929). */
+  readonly scans: number;
+  readonly files: number;
 }
 
 /** What the object name picker finds in Nomenclature 4.0 (S-558a, D-588). */
@@ -686,6 +699,11 @@ export interface RestoredDeletedRecord {
   readonly title: string;
   /** Fields whose links named records deleted since, and how many were dropped from each. */
   readonly droppedLinks: readonly { readonly field: string; readonly count: number }[];
+  /** The scans and files deleted with it, back with it (S-929). */
+  readonly scans: number;
+  readonly files: number;
+  /** Names of files deleted with it whose copies are gone from the server's disk. */
+  readonly missingFiles: readonly string[];
   /**
    * `true` when `check` was asked (S-556b): the restore was tried and undone,
    * so this is what it would do; nothing was saved.
@@ -1409,12 +1427,23 @@ export interface RecordService
     context: ServiceContext,
     mergeId: string,
   ): Promise<ServiceResult<AuthorityMerge>>;
-  /** Deletes the record, leaving its history and a deletion version (D-067). */
+  /**
+   * Deletes the record, leaving its history and a deletion version (D-067),
+   * and does as `files` says to its scans and files (S-929, D-930).
+   */
   deleteRecord(
     context: ServiceContext,
     recordId: RecordId,
     options: DeleteOptions,
-  ): Promise<ServiceResult<RecordDeletion>>;
+  ): Promise<ServiceResult<DeletionWithFiles>>;
+  /**
+   * What deleting the record would take (S-929): its scans and their files,
+   * for someone who may delete it, to answer `deleteRecord`'s `files`.
+   */
+  askBeforeDeleting(
+    context: ServiceContext,
+    recordId: RecordId,
+  ): Promise<ServiceResult<DeletionQuestion>>;
   /**
    * Nomenclature 4.0's terms whose label holds every word of `query`, with
    * their category, class and sub-class (S-558a, D-588), for anyone who may
@@ -3382,6 +3411,88 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       any(place.kind),
     );
     return denied ?? { ok: true, place, checker: allowed.value };
+  }
+
+  /**
+   * One record's deletion inside a transaction the caller opened, holding
+   * its row `FOR UPDATE`, the person's right to delete it checked: with its
+   * numbers when `dropNumbers`, and visitors' files on its messages.
+   */
+  async function deleteOneRecord(
+    tx: Queryable,
+    who: Who,
+    recordId: RecordId,
+    checker: RecordAccess,
+    how: {
+      readonly expectedVersion: number;
+      readonly reason?: string;
+      readonly dropNumbers: boolean;
+    },
+  ): Promise<ServiceResult<RecordDeletion>> {
+    // Visitors' files on its messages go with it (S-485, D-610): each
+    // removal logged, with its copy's time, so the purge frees the copy.
+    // The row lock above keeps new messages off the record meanwhile.
+    const messages = await import("@oculus/db/on-demand");
+    let files = await messages.readItemMessageFilesOfRecord(tx, who.organizationId, recordId);
+    if (files.length > 0) {
+      await lockOrganizationFiles(tx, who.organizationId);
+      files = await messages.readItemMessageFilesOfRecord(tx, who.organizationId, recordId);
+    }
+    if (how.dropNumbers) {
+      // Its numbers with it (S-554): a refusal of the deletion puts them back.
+      const none = readIdentifierDraft({ current: [], former: [] }, who.organizationId, recordId);
+      if (!none.ok) return none;
+      const dropped = await saveRecordIdentifiers(tx, none.value);
+      if (!dropped.ok) return { ok: false, issues: dropped.issues.map(underIdentifiers) };
+    }
+    const deleted = await deleteStoredRecord(tx, who.organizationId, recordId, {
+      expectedVersion: how.expectedVersion,
+      actor: who.actor,
+      ...(how.reason === undefined ? {} : { reason: how.reason }),
+    });
+    if (deleted.ok) {
+      for (const file of files) {
+        const stamp = await options.files?.copyStamp(who.organizationId, file.sha256);
+        const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
+        await messages.insertItemMessageFileEvent(
+          tx,
+          who.organizationId,
+          "removed",
+          file,
+          who.actor,
+          mtime,
+        );
+      }
+    }
+    if (deleted.ok || checker.access.systemManager) return deleted;
+    return withoutHiddenUses(deleted);
+  }
+
+  /** What record-deletion.ts asks of the service, each step as the person (S-929). */
+  function deletionSteps(
+    tx: Queryable,
+    who: Who,
+    access: Access,
+    deleteOne: DeletionSteps["deleteOne"],
+  ): DeletionSteps {
+    return {
+      store: options.files,
+      scanning: scanQueue !== undefined,
+      mayRead: (id) => mayChange(tx, who, id, "share", []),
+      mayDelete: (id) => mayChange(tx, who, id, "update", ["records.delete"]),
+      deleteOne,
+      save: async (id, draft, version, reason) => {
+        const saved = await updateRecordIn(tx, who, id, draft, {
+          expectedVersion: version,
+          reason,
+        });
+        if (!saved.ok) return saved;
+        const held = await heldForReview(tx, who.organizationId, id);
+        return held ?? saved;
+      },
+      refreshTerms: (id) => refreshTerms(tx, who.organizationId, id),
+      mayRestoreOn: (siteId) => mayRestoreOn(access, siteId),
+    };
   }
 
   /**
@@ -5951,61 +6062,93 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
         }
-        const opts = readOptions(deleteOptions, ["expectedVersion", "reason", "dropNumbers"]);
+        const opts = readOptions(deleteOptions, [
+          "expectedVersion",
+          "reason",
+          "dropNumbers",
+          "files",
+          "seen",
+        ]);
         if (!opts.ok) return opts;
         const dropNumbers = own(opts.value, "dropNumbers");
         if (dropNumbers !== undefined && dropNumbers !== true) {
           return refusal(["dropNumbers"], "invalid_option", "dropNumbers is true, or left out.");
         }
+        const files = own(opts.value, "files");
+        const seen = own(opts.value, "seen");
+        if (files !== undefined && files !== "delete" && files !== "keep") {
+          return refusal(["files"], "invalid_option", "files is delete or keep, or left out.");
+        }
+        if (
+          (files === undefined) !== (seen === undefined) ||
+          (seen !== undefined && typeof seen !== "string")
+        ) {
+          return refusal(
+            ["seen"],
+            "invalid_option",
+            "seen goes with files: what the question about them said.",
+          );
+        }
         const expected = readExpectedVersion(opts.value);
         if (!expected.ok) return expected;
         const reason = readReason(opts.value);
         if (!reason.ok) return reason;
+        // Untying scans moves them in the arrangement, whose lock comes
+        // before any row's (D-065).
+        if (files !== undefined) await lockArrangement(tx, who.organizationId);
         // The row first (FOR UPDATE, as the deletion itself takes it), then
         // the check at its place as it stays until COMMIT.
         const allowed = await mayChange(tx, who, recordId, "update", ["records.delete"]);
         if (!allowed.ok) return allowed;
-        // Visitors' files on its messages go with it (S-485, D-610): each
-        // removal logged, with its copy's time, so the purge frees the copy.
-        // The row lock above keeps new messages off the record meanwhile.
-        const messages = await import("@oculus/db/on-demand");
-        let files = await messages.readItemMessageFilesOfRecord(tx, who.organizationId, recordId);
-        if (files.length > 0) {
-          await lockOrganizationFiles(tx, who.organizationId);
-          files = await messages.readItemMessageFilesOfRecord(tx, who.organizationId, recordId);
+        const one = (id: RecordId, version: number, why: string | undefined) =>
+          deleteOneRecord(tx, who, id, allowed.checker, {
+            expectedVersion: version,
+            dropNumbers: dropNumbers === true,
+            ...(why === undefined ? {} : { reason: why }),
+          });
+        // Its own version and state said first: the deletion below refuses.
+        const state = await readWorkflowState(tx, who.organizationId, recordId);
+        if (
+          files === undefined ||
+          seen === undefined ||
+          allowed.place.version !== expected.value ||
+          state?.state === "published"
+        ) {
+          return one(recordId, expected.value, reason.value);
         }
-        if (dropNumbers === true) {
-          // Its numbers with it (S-554): a refusal of the deletion puts them back.
-          const none = readIdentifierDraft(
-            { current: [], former: [] },
-            who.organizationId,
-            recordId,
-          );
-          if (!none.ok) return none;
-          const dropped = await saveRecordIdentifiers(tx, none.value);
-          if (!dropped.ok) return { ok: false, issues: dropped.issues.map(underIdentifiers) };
+        const deletion = await import("./record-deletion.js");
+        const taken = await deletion.takeWithDeletion(
+          tx,
+          who,
+          recordId,
+          allowed,
+          { files, seen, ...(reason.value === undefined ? {} : { reason: reason.value }) },
+          deletionSteps(tx, who, allowed.checker.access, one),
+        );
+        if (!taken.ok) return taken;
+        const deleted = await one(recordId, expected.value, reason.value);
+        if (!deleted.ok) return deleted;
+        return {
+          ok: true,
+          value: await deletion.finishDeletion(tx, who, deleted.value, taken.value),
+        };
+      });
+    },
+
+    async askBeforeDeleting(context, recordId) {
+      return run("askBeforeDeleting", context, async (tx, who) => {
+        if (!isRecordId(recordId)) {
+          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
         }
-        const deleted = await deleteStoredRecord(tx, who.organizationId, recordId, {
-          expectedVersion: expected.value,
-          actor: who.actor,
-          ...(reason.value === undefined ? {} : { reason: reason.value }),
-        });
-        if (deleted.ok) {
-          for (const file of files) {
-            const stamp = await options.files?.copyStamp(who.organizationId, file.sha256);
-            const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
-            await messages.insertItemMessageFileEvent(
-              tx,
-              who.organizationId,
-              "removed",
-              file,
-              who.actor,
-              mtime,
-            );
-          }
-        }
-        if (deleted.ok || allowed.checker.access.systemManager) return deleted;
-        return withoutHiddenUses(deleted);
+        const allowed = await mayChange(tx, who, recordId, "share", ["records.delete"]);
+        if (!allowed.ok) return allowed;
+        const { readQuestion } = await import("./record-deletion.js");
+        return {
+          ok: true,
+          value: await readQuestion(tx, who, recordId, allowed, {
+            mayRead: (id) => mayChange(tx, who, id, "share", []),
+          }),
+        };
       });
     },
 
@@ -6180,6 +6323,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
                   ...(r.reason === undefined ? {} : { reason: r.reason }),
                   deletedAt: r.deletedAt,
                   restoreUntil: r.restoreUntil,
+                  scans: r.scans,
+                  files: r.files,
                 }),
               ),
             ),
@@ -6194,7 +6339,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     async restoreDeletedRecord(context, recordId, restoreOptions) {
-      return run("restoreDeletedRecord", context, async (tx, who) => {
+      const done = await run("restoreDeletedRecord", context, async (tx, who) => {
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
         }
@@ -6242,33 +6387,44 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           throw new Error("A restored record's site changed under the restore.");
         }
         const terms = await refreshTerms(tx, who.organizationId, recordId);
+        if (terms) return terms;
+        // The scans and files its deletion took, tied to it as they were
+        // (S-929): a refusal of any of them refuses the whole restore.
+        const { restoreWithDeleted } = await import("./record-deletion.js");
+        const withIt = await restoreWithDeleted(
+          tx,
+          who,
+          { recordId, deletedVersion: restored.value.deletedVersion },
+          { check, ...(reason.value === undefined ? {} : { reason: reason.value }) },
+          deletionSteps(tx, who, access, () => {
+            throw new Error("A restore deletes nothing.");
+          }),
+        );
+        if (!withIt.ok) return withIt;
         if (check) {
           // Everything the restore does, its terms too, undone (S-556b).
           await tx.execute(sql`ROLLBACK TO SAVEPOINT oculus_restore_check`);
           await tx.execute(sql`RELEASE SAVEPOINT oculus_restore_check`);
-          if (terms) return terms;
-          return {
-            ok: true,
-            value: Object.freeze({
-              recordId,
-              version: restored.value.version,
-              title: restored.value.record.title,
-              droppedLinks: restored.value.droppedLinks,
-              checked: true as const,
-            }),
-          };
         }
-        if (terms) return terms;
         return {
           ok: true,
           value: Object.freeze({
             recordId,
             version: restored.value.version,
             title: restored.value.record.title,
-            droppedLinks: restored.value.droppedLinks,
+            droppedLinks: Object.freeze([
+              ...restored.value.droppedLinks,
+              ...withIt.value.droppedLinks,
+            ]),
+            scans: withIt.value.scans,
+            files: withIt.value.files,
+            missingFiles: withIt.value.missingFiles,
+            ...(check ? { checked: true as const } : {}),
           }),
         };
       });
+      if (done.ok && done.value.checked !== true && done.value.files > 0) scanQueue?.kick();
+      return done;
     },
 
     async listScansOf(context, recordId) {

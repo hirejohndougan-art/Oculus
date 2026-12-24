@@ -52,6 +52,15 @@ export interface AssistantTool {
   kindOf?(input: Readonly<Record<string, unknown>>): ToolKind;
   /** The inputs that make a call riskier (`kindOf`), left out where such calls can't run. */
   readonly riskyInputs?: readonly string[];
+  /**
+   * For a risky tool: what the call would take with it, read as the person,
+   * said when the connector asks first (S-929). It changes nothing.
+   */
+  ask?(
+    service: RecordService,
+    context: ServiceContext,
+    input: Readonly<Record<string, unknown>>,
+  ): Promise<ToolOutcome>;
   /** What the action log keeps of an input: no values. */
   summary(input: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
   /**
@@ -1269,20 +1278,55 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "delete_record",
     description:
-      "Deletes a record (its history stays, and it can be restored from it). A published record must be withdrawn first.",
-    input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [
-      "recordId",
-      "expectedVersion",
-    ]),
+      "Deletes a record (its history stays, and it can be restored for some days). A published record must be withdrawn first. A record with scans or files needs an answer about them from the person, never assumed: files is delete (its scans and their files are deleted too, and come back if it is restored) or keep (its scan records stay in the catalog, no longer tied to it), with seen as the question gave it. Called without files, it deletes nothing and answers the question: how many scans and files, which ones, and seen. All or nothing: if one scan can't go, nothing changes and it says which and why.",
+    input_schema: schema(
+      {
+        recordId: RECORD_ID,
+        expectedVersion: VERSION,
+        files: {
+          type: "string",
+          enum: ["delete", "keep"],
+          description: "What the person answered about its scans and files. Leave out to be asked.",
+        },
+        seen: {
+          type: "string",
+          description: "The question's seen value, with files.",
+        },
+        reason: REASON,
+      },
+      ["recordId", "expectedVersion"],
+    ),
     kind: "risky",
-    summary: (input) => ({ recordId: str(input, "recordId") }),
-    run: async (service, context, input) =>
-      outcome(
+    summary: (input) => ({
+      recordId: str(input, "recordId"),
+      ...(input.files === undefined ? {} : { files: str(input, "files").slice(0, 10) }),
+    }),
+    ask: async (service, context, input) =>
+      outcome(await service.askBeforeDeleting(context, recordIdOf(input))),
+    run: async (service, context, input) => {
+      if (input.files === undefined) {
+        const asked = await service.askBeforeDeleting(context, recordIdOf(input));
+        if (!asked.ok) return outcome(asked);
+        if (asked.value.scanCount > 0 || asked.value.fileCount > 0) {
+          return {
+            ok: true,
+            value: {
+              notDone: true,
+              next: `Nothing was deleted. Tell the person how many scans and files this record has and which, and ask whether to delete them too${asked.value.canKeep ? ", or keep them in the catalog, no longer tied to it" : " (they can't be kept without it)"}. Then call again with files and seen.`,
+              question: asked.value,
+            },
+          };
+        }
+      }
+      return outcome(
         await service.deleteRecord(context, recordIdOf(input), {
           expectedVersion: num(input, "expectedVersion"),
+          ...(input.files === undefined ? {} : { files: input.files as "delete" | "keep" }),
+          ...(input.seen === undefined ? {} : { seen: str(input, "seen") }),
           ...reasonOf(input),
         }),
-      ),
+      );
+    },
   },
   {
     name: "restore_version",
@@ -1326,7 +1370,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "restore_deleted_record",
     description:
-      "Puts a record from the Deleted list (list_deleted_records) back as a draft, with its history and the links that still point at living records; links to records deleted since are dropped and listed (droppedLinks). It is never published by this: publishing it again is a separate step. Give check: true first to see what would happen without saving.",
+      "Puts a record from the Deleted list (list_deleted_records) back as a draft, with its history and the links that still point at living records; links to records deleted since are dropped and listed (droppedLinks). The scans and files deleted with it come back too, still tied to it. It is never published by this: publishing it again is a separate step. Give check: true first to see what would happen without saving.",
     input_schema: schema({ recordId: RECORD_ID, reason: REASON, check: CHECK }, ["recordId"]),
     kind: "change",
     summary: (input) => ({

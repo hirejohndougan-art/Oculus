@@ -160,7 +160,17 @@ You type the translation yourself; Oculus never translates by machine. Visitors 
 
 ### Deleting
 
-**Delete this record** is at the bottom of the editor, if your role allows it. Oculus asks you to confirm. A published record must be unpublished first. The record's history is kept even after it is deleted, so the change log still shows that it existed and who deleted it, but the record itself can't be opened again. If you are not sure, leave it as a draft instead.
+**Delete this record** is at the bottom of the editor, if your role allows it. Oculus asks you to confirm. A published record must be unpublished first. The record's history is kept, and it can be restored for some days (30, unless your system manager chose another number).
+
+**If the record has scans or files,** Oculus says how many, shows them, and asks what to do. Nothing is chosen for you:
+
+- **Delete the files too**: every scan of it, and every file on those scans, goes with it.
+- **Keep the files**: the scans stay in the catalog with their files, no longer tied to the record you delete.
+- **Cancel**: nothing happens.
+
+It is all or nothing. If one scan can't go (it is published, your role doesn't let you delete it, or something else still needs it), nothing is deleted and Oculus names the scan and says why. If someone adds or changes a scan while you are deciding, Oculus shows you the new list and asks again. A picture that another record also uses is never lost. Deleting a scan by itself asks about its own files; those can't stay without it.
+
+**To put a record back,** open **Deleted records** and choose **Restore**. It comes back as a draft, and so do the scans and files deleted with it, still tied to it, with their page text, captions, picture adjustments and tagged people. Scans you chose to keep aren't tied to it again: open each one and fill in what it is a scan of. Someone who may restore records on the site can do this (a site manager, for example), until the date shown in the list. After that the deletion is final.
 
 ## Adding photos, scans and other files
 

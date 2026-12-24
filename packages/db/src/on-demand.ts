@@ -32,6 +32,7 @@ export {
   MAX_DELETED_LISTED,
   deletedRecordDays,
   listDeletedRecords,
+  markFinalDeletions,
   readDeletion,
   restoreDeletedRecord,
   returnableFiles,
@@ -40,6 +41,20 @@ export {
   type DeletedRecord,
   type RestoredRecord,
 } from "./deleted-records.js";
+export {
+  anyNagpraMark,
+  filesDeletedWith,
+  keepFileParts,
+  noteDeletedTogether,
+  noteDeletionFiles,
+  putFilePartsBack,
+  readItemHoldings,
+  scansDeletedWith,
+  unreviewedPages,
+  type DeletionFile,
+  type ItemHoldings,
+  type ItemScan,
+} from "./deletion-files.js";
 export {
   MAX_CLEANING_OFFSET,
   MAX_CLEANING_PAGE,

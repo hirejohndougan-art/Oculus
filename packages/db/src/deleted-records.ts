@@ -31,6 +31,10 @@
  * numbers today's types refuse (`numbers_changed`). Numbers taken off
  * through an identifier save before the deletion stay off.
  *
+ * **Its scans and files (S-929, D-930).** A person who deletes an item may
+ * delete its scans and their files with it (deletion-files.ts): the service
+ * then puts each back after it, in the same transaction.
+ *
  * **What a deletion never took, so needs nothing here.** A record is
  * deleted only once nothing needs it (record-delete.ts): no units filed
  * under it, no scans of it, no files, no links to it, no role grants.
@@ -91,6 +95,9 @@ export interface DeletedRecord {
   /** When it was deleted, and the last moment it can be restored, in core's form. */
   readonly deletedAt: string;
   readonly restoreUntil: string;
+  /** The scans deleted together with it, and every file the deletion took (S-929): back with it. */
+  readonly scans: number;
+  readonly files: number;
 }
 
 /** A restored record, and what could not come back with it. */
@@ -146,13 +153,25 @@ export async function listDeletedRecords(
     reason: string | null;
     deleted_at: string;
     restore_until: string;
+    scans: number;
+    files: number;
   }>(sql`
     SELECT v.record_id::text AS record_id, v.record ->> 'title' AS title,
            v.record ->> 'kind' AS kind, v.record ->> 'siteId' AS site_id, v.version, v.actor,
            v.reason,
            to_char(v.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS deleted_at,
            to_char((v.recorded_at + make_interval(days => public.deleted_record_days()))
-                     AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS restore_until
+                     AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS restore_until,
+           (SELECT count(*)::integer FROM public.deletion_sets s
+            WHERE s.organization_id = v.organization_id AND s.item_id = v.record_id
+              AND s.item_version = v.version) AS scans,
+           (SELECT count(*)::integer FROM public.deletion_files x
+            WHERE x.organization_id = v.organization_id
+              AND ((x.record_id = v.record_id AND x.deletion_version = v.version)
+                OR (x.record_id, x.deletion_version) IN (
+                  SELECT s.scan_id, s.scan_version FROM public.deletion_sets s
+                  WHERE s.organization_id = v.organization_id AND s.item_id = v.record_id
+                    AND s.item_version = v.version))) AS files
     FROM public.record_versions v
     WHERE v.organization_id = ${organizationId}::uuid
       AND v.action = 'delete'
@@ -163,6 +182,15 @@ export async function listDeletedRecords(
       AND NOT EXISTS (SELECT 1 FROM public.record_versions w
                       WHERE w.organization_id = v.organization_id
                         AND w.record_id = v.record_id AND w.version > v.version)
+      -- A scan deleted with its item comes back with it (S-929), so it is
+      -- listed on its own only once the item is back without it.
+      AND NOT EXISTS (SELECT 1 FROM public.deletion_sets s
+                      WHERE s.organization_id = v.organization_id
+                        AND s.scan_id = v.record_id AND s.scan_version = v.version
+                        AND NOT EXISTS (SELECT 1 FROM public.record_versions i
+                                        WHERE i.organization_id = s.organization_id
+                                          AND i.record_id = s.item_id
+                                          AND i.version > s.item_version))
       AND (${all}::boolean OR (v.record ->> 'siteId') = ANY (${sites}::text[]))
       AND (${before?.deletedAt ?? null}::timestamptz IS NULL
            OR (v.recorded_at, v.record_id) < (${before?.deletedAt ?? null}::timestamptz,
@@ -180,6 +208,8 @@ export async function listDeletedRecords(
       ...(r.reason === null ? {} : { reason: r.reason }),
       deletedAt: r.deleted_at,
       restoreUntil: r.restore_until,
+      scans: r.scans,
+      files: r.files,
     }),
   );
 }
@@ -189,14 +219,15 @@ export async function listDeletedRecords(
  * hourly cleanup's step, so raising `deletedRecordDays` later never brings
  * one back and the database refuses its restore. A deletion is marked only
  * while it is its record's latest version (a restored record isn't deleted).
- * In the cleanup's batches (S-170); returns how many were marked. Changes
- * nothing else: history stays whole (D-067).
+ * In the cleanup's batches (S-170); returns how many were marked. History
+ * stays whole (D-067); only what was kept of its files' texts, captions and
+ * tags for a restore goes (S-929).
  */
 export async function markFinalDeletions(
   db: Queryable,
   batches: CleanupBatches = {},
 ): Promise<number> {
-  return deleteInBatches(
+  const marked = await deleteInBatches(
     db,
     (limit) => sql`
       INSERT INTO public.final_deletions (organization_id, record_id, deletion_version)
@@ -214,6 +245,23 @@ export async function markFinalDeletions(
       ON CONFLICT DO NOTHING`,
     batches,
   );
+  // What was kept of the files a final deletion took (S-929) goes with it.
+  await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.deletion_file_parts p
+      WHERE (p.organization_id, p.file_id, p.kind, p.part) IN (
+        SELECT q.organization_id, q.file_id, q.kind, q.part
+        FROM public.deletion_file_parts q
+        JOIN public.deletion_files d
+          ON d.organization_id = q.organization_id AND d.file_id = q.file_id
+        JOIN public.final_deletions f
+          ON f.organization_id = d.organization_id AND f.record_id = d.record_id
+         AND f.deletion_version = d.deletion_version
+        LIMIT ${limit})`,
+    batches,
+  );
+  return marked;
 }
 
 /**

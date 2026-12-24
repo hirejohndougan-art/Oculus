@@ -62,6 +62,34 @@ function server(record: Route, routes: Record<string, Route> = {}) {
   });
 }
 
+/** What deleting the record would take (S-929). */
+const QUESTION = {
+  seen: "seen-1",
+  canKeep: true,
+  version: 3,
+  scanCount: 2,
+  fileCount: 3,
+  hiddenScans: 0,
+  scans: [
+    {
+      id: "a9290000-0000-4000-8000-000000000001",
+      title: "Invented front",
+      state: "draft",
+      files: [
+        { id: "f1", name: "front.jpg", size: 1536, mediaType: "image/jpeg" },
+        { id: "f2", name: "detail.tif", size: 10, mediaType: "image/tiff" },
+      ],
+    },
+    {
+      id: "a9290000-0000-4000-8000-000000000002",
+      title: "Invented back",
+      state: "draft",
+      files: [{ id: "f3", name: "back.tif", size: 10, mediaType: "image/tiff" }],
+    },
+  ],
+  files: [],
+};
+
 async function opened() {
   return screen.findByRole("heading", { level: 1, name: "An invented lantern" });
 }
@@ -570,6 +598,7 @@ describe("workflow and delete", () => {
 
   it("deletes only for people who may, after asking, with If-Match", async () => {
     const sent = server([200, recordReply({ can: ALL })], {
+      [`GET ${API}/deletion`]: [200, { ...QUESTION, scanCount: 0, fileCount: 0, scans: [] }],
       [`DELETE ${API}`]: [200, { version: 4 }],
     });
     const { router } = renderAt(PATH);
@@ -581,7 +610,151 @@ describe("workflow and delete", () => {
       expect(router.state.location.pathname).toBe(`/sites/${SITE_1}`);
     });
     expect(await screen.findByText("The record was deleted.")).toBeTruthy();
-    expect(sent.find((s) => s.method === "DELETE")?.headers["if-match"]).toBe('"v3"');
+    const sentDelete = sent.find((s) => s.method === "DELETE");
+    expect(sentDelete?.headers["if-match"]).toBe('"v3"');
+    expect(sentDelete?.body).toBeUndefined();
+  });
+
+  /** Opens the question about the record's files (S-929). */
+  async function askedAboutFiles() {
+    await opened();
+    await userEvent.click(screen.getByRole("button", { name: "Delete this record" }));
+    return screen.findByRole("region", { name: "Delete its files too?" });
+  }
+
+  it("says how many scans and files it has and which, and picks no answer (S-929)", async () => {
+    const sent = server([200, recordReply({ can: ALL })], {
+      [`GET ${API}/deletion`]: [200, { ...QUESTION, hiddenScans: 1, scanCount: 4 }],
+    });
+    renderAt(PATH);
+    const asked = await askedAboutFiles();
+    expect(asked.textContent).toMatch(/4 scan\(s\) or recording\(s\), with 3 file\(s\)/);
+    expect(within(asked).getByText("Invented front")).toBeTruthy();
+    expect(asked.textContent).toMatch(/front\.jpg \(1\.5 KB\), detail\.tif/);
+    expect(asked.textContent).toMatch(/And 1 more\./);
+    expect(asked.textContent).toMatch(/1 of them are ones you can't see/);
+    expect(
+      within(asked)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Delete the files too", "Keep the files", "Cancel"]);
+    expect(within(asked).queryByRole("radio")).toBeNull();
+    expect(document.activeElement).toBe(asked);
+    await userEvent.click(within(asked).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("region", { name: "Delete its files too?" })).toBeNull();
+    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+  });
+
+  it("sends each answer with what was shown, and says what happened", async () => {
+    for (const [button, files, reply, notice] of [
+      [
+        "Delete the files too",
+        "delete",
+        { version: 4, deletedScans: [{}, {}], deletedFiles: 3 },
+        /deleted with its 2 scan\(s\) and 3 file\(s\)/,
+      ],
+      ["Keep the files", "keep", { version: 4, keptScans: [{}, {}] }, /2 scan\(s\) stayed/],
+    ] as const) {
+      const sent = server([200, recordReply({ can: ALL })], {
+        [`GET ${API}/deletion`]: [200, QUESTION],
+        [`DELETE ${API}`]: [200, reply],
+      });
+      renderAt(PATH);
+      const asked = await askedAboutFiles();
+      await userEvent.click(within(asked).getByRole("button", { name: button }));
+      expect(await screen.findByText(notice)).toBeTruthy();
+      expect(sent.find((s) => s.method === "DELETE")?.body).toEqual({ files, seen: "seen-1" });
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("asks again when its scans changed meanwhile, and says which scan can't go", async () => {
+    let asks = 0;
+    let tries = 0;
+    const sent = server([200, recordReply({ can: ALL })], {
+      [`GET ${API}/deletion`]: () => {
+        asks += 1;
+        return [200, { ...QUESTION, seen: `seen-${String(asks)}` }];
+      },
+      [`DELETE ${API}`]: () => {
+        tries += 1;
+        return tries === 1
+          ? [409, { error: "files_changed", issues: [] }]
+          : [
+              422,
+              {
+                error: "invalid",
+                issues: [
+                  {
+                    path: ["scans", PARENT_ID],
+                    code: "published",
+                    message: "Scan “Invented front”: This record is published.",
+                  },
+                ],
+              },
+            ];
+      },
+    });
+    renderAt(PATH);
+    const asked = await askedAboutFiles();
+    await userEvent.click(within(asked).getByRole("button", { name: "Delete the files too" }));
+    expect(await screen.findByText(/changed while you were deciding/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Delete the files too" }));
+    expect(await screen.findByText(/Scan “Invented front”: This record is published/)).toBeTruthy();
+    expect(sent.filter((s) => s.method === "DELETE").map((s) => s.body)).toEqual([
+      { files: "delete", seen: "seen-1" },
+      { files: "delete", seen: "seen-2" },
+    ]);
+  });
+
+  it("keeps the answer while it asks about ID numbers", async () => {
+    let tries = 0;
+    const sent = server([200, recordReply({ can: ALL })], {
+      [`GET ${API}/deletion`]: [200, QUESTION],
+      [`DELETE ${API}`]: () => {
+        tries += 1;
+        return tries === 1
+          ? [
+              422,
+              {
+                error: "invalid",
+                issues: [{ path: ["scans", PARENT_ID], code: "holds_identifiers", message: "x" }],
+              },
+            ]
+          : [200, { version: 4, deletedScans: [{}, {}], deletedFiles: 3 }];
+      },
+    });
+    renderAt(PATH);
+    const asked = await askedAboutFiles();
+    await userEvent.click(within(asked).getByRole("button", { name: "Delete the files too" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete it and its numbers" }));
+    expect(await screen.findByText(/deleted with its 2 scan/)).toBeTruthy();
+    expect(sent.filter((s) => s.method === "DELETE").at(-1)?.body).toEqual({
+      dropNumbers: true,
+      files: "delete",
+      seen: "seen-1",
+    });
+  });
+
+  it("offers no keeping for a scan's own files", async () => {
+    server([200, recordReply({ can: ALL })], {
+      [`GET ${API}/deletion`]: [
+        200,
+        {
+          ...QUESTION,
+          canKeep: false,
+          scanCount: 0,
+          fileCount: 1,
+          scans: [],
+          files: QUESTION.scans[1]?.files,
+        },
+      ],
+    });
+    renderAt(PATH);
+    const asked = await askedAboutFiles();
+    expect(asked.textContent).toMatch(/holds 1 file\(s\)/);
+    expect(within(asked).queryByRole("button", { name: "Keep the files" })).toBeNull();
   });
 });
 

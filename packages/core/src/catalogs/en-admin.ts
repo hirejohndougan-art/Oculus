@@ -3475,6 +3475,27 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.record_editor.delete_with_numbers_confirm": "Delete it and its numbers",
   "admin.records.record_editor.delete_with_numbers_lead":
     "This record holds ID numbers. They go with it, and are free for other records meanwhile. Restoring it from the Deleted list gives them back, if no other record has taken one.",
+  // A record with scans or files, asked about before it is deleted (S-929).
+  "records.delete_files.title": "Delete its files too?",
+  "records.delete_files.has":
+    "This record has {scans} scan(s) or recording(s), with {files} file(s):",
+  "records.delete_files.own": "This record holds {files} file(s):",
+  "records.delete_files.more": "And {count} more.",
+  "records.delete_files.hidden":
+    "{count} of them are ones you can't see. Nothing is deleted unless you may delete them all.",
+  "records.delete_files.if_deleted":
+    "Delete the files too: every scan and file goes with the record. Restoring it from Deleted records brings them all back, still tied to it.",
+  "records.delete_files.if_kept":
+    "Keep the files: each scan stays in the catalog with its files, no longer tied to this record. Restoring the record later doesn't tie them back.",
+  "records.delete_files.cannot_keep": "Its files can't be kept without it.",
+  "records.delete_files.delete": "Delete the files too",
+  "records.delete_files.keep": "Keep the files",
+  "records.delete_files.changed":
+    "Its scans or files changed while you were deciding, so nothing was deleted. This is what it has now.",
+  "records.delete_files.done_deleted":
+    "The record was deleted with its {scans} scan(s) and {files} file(s). Restoring it from Deleted records brings them all back.",
+  "records.delete_files.done_kept":
+    "The record was deleted. Its {scans} scan(s) stayed in the catalog, with their files.",
   "admin.records.record_editor.add_many_records_below_this": "Add many records below this one",
   "admin.records.record_editor.the_finding_aid_this_unit_was":
     "The finding aid this unit was imported from marked it staff-only. Its title, dates, names, identifiers and links are in ordinary fields, which the public site shows once it is published: read it through before publishing.",
@@ -10332,6 +10353,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "deleted.confirm_no_links": "Every link it had still points at a living record.",
   "deleted.confirm_links": "Links to records deleted since will be dropped: {links}.",
   "deleted.dropped_field": "{field} ({count})",
+  // What was deleted with it (S-929).
+  "deleted.with": "With {scans} scan(s) and {files} file(s)",
+  "deleted.confirm_with":
+    "{scans} scan(s) and {files} file(s) come back with it, still tied to it.",
+  "deleted.confirm_missing":
+    "These files can't come back, because their copies are no longer on the server: {files}.",
+  "deleted.restored_with": "{scans} scan(s) and {files} file(s) came back with it.",
   "deleted.restore_now": "Restore as a draft",
   "deleted.cancel": "Cancel",
   "deleted.restored": "{title} is back, as a draft.",

@@ -13526,6 +13526,32 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "insurance.policy.version": "Versión {version}, guardada {when}: vence {ends}",
   "insurance.policy.versions_hidden":
     "{count, plural, one {# versión anterior nombra} other {# versiones anteriores nombran}} registros para los que usted no tiene Finanzas.",
+  "records.delete_files.title": "¿Eliminar también sus archivos?",
+  "records.delete_files.has":
+    "Este registro tiene {scans} escaneo(s) o grabación(es), con {files} archivo(s):",
+  "records.delete_files.own": "Este registro contiene {files} archivo(s):",
+  "records.delete_files.more": "Y {count} más.",
+  "records.delete_files.hidden":
+    "Hay {count} que usted no puede ver. No se elimina nada si no puede eliminarlos todos.",
+  "records.delete_files.if_deleted":
+    "Eliminar también los archivos: todos los escaneos y archivos se eliminan con el registro. Al restaurarlo desde Registros eliminados vuelven todos, aún vinculados a él.",
+  "records.delete_files.if_kept":
+    "Conservar los archivos: cada escaneo permanece en el catálogo con sus archivos, ya sin vínculo con este registro. Restaurar el registro más adelante no los vuelve a vincular.",
+  "records.delete_files.cannot_keep": "Sus archivos no se pueden conservar sin él.",
+  "records.delete_files.delete": "Eliminar también los archivos",
+  "records.delete_files.keep": "Conservar los archivos",
+  "records.delete_files.changed":
+    "Sus escaneos o archivos cambiaron mientras usted decidía, así que no se eliminó nada. Esto es lo que tiene ahora.",
+  "records.delete_files.done_deleted":
+    "El registro se eliminó con sus {scans} escaneo(s) y {files} archivo(s). Al restaurarlo desde Registros eliminados vuelven todos.",
+  "records.delete_files.done_kept":
+    "El registro se eliminó. Sus {scans} escaneo(s) permanecen en el catálogo, con sus archivos.",
+  "deleted.with": "Con {scans} escaneo(s) y {files} archivo(s)",
+  "deleted.confirm_with":
+    "Vuelven con él {scans} escaneo(s) y {files} archivo(s), aún vinculados a él.",
+  "deleted.confirm_missing":
+    "Estos archivos no pueden volver, porque sus copias ya no están en el servidor: {files}.",
+  "deleted.restored_with": "Volvieron con él {scans} escaneo(s) y {files} archivo(s).",
   "admin.records.record_editor.delete_with_numbers_title":
     "¿Eliminarlo con sus números de identificación?",
   "admin.records.record_editor.delete_with_numbers_confirm": "Eliminarlo con sus números",

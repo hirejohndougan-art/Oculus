@@ -11,9 +11,11 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
 import {
+  INC,
   actorOf,
   ageSession,
   fullSession,
+  makeAs,
   makeWorld,
   ok,
   type World,
@@ -416,6 +418,58 @@ describe("the MCP endpoint", () => {
     expect((first.json.result as { content: { text: string }[] }).content[0]?.text).toContain(
       "notDone",
     );
+  });
+
+  it("delete_record tells what would go with an item, and asks about its files (S-929)", async () => {
+    const item = await makeAs(w, w.a, w.a1, {
+      kind: "object",
+      title: "Invented connected lantern",
+      templateKey: "t-object",
+      fields: { rights: { uri: INC } },
+    });
+    const scan = await makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      mediaType: "image/tiff",
+      title: "Invented connected scan",
+      templateKey: "t-asset",
+      represents: item,
+      fields: { rights: { uri: INC } },
+    });
+    sessions.manager = (await fullSession(w.db, w.manager, w.a)).token;
+    ok(
+      await w.service.setAssistantLevel(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        w.manager,
+        { reach: "sites", sites: [w.a1], abilities: ["read", "catalog", "delete"] },
+      ),
+    );
+    const full = await connect("manager", "full");
+    const call = async (extra: Record<string, unknown>) => {
+      const reply = await mcp(full.access, "tools/call", {
+        name: "delete_record",
+        arguments: { recordId: item, expectedVersion: 1, ...extra },
+      });
+      return JSON.parse(
+        (reply.json.result as { content: { text: string }[] }).content[0]?.text ?? "",
+      ) as Record<string, unknown>;
+    };
+    const first = await call({});
+    expect(first).toMatchObject({
+      notDone: true,
+      about: { scanCount: 1, scans: [{ id: scan, title: "Invented connected scan" }] },
+    });
+    // Confirmed without an answer about the files, it still only asks.
+    const unanswered = await call({ confirm: true });
+    expect(unanswered).toMatchObject({ notDone: true, question: { scanCount: 1 } });
+    const { seen } = unanswered.question as { seen: string };
+    expect(await call({ files: "keep", seen })).toMatchObject({
+      notDone: true,
+      with: { files: "keep" },
+    });
+    expect(await call({ files: "keep", seen, confirm: true })).toMatchObject({
+      recordId: item,
+      keptScans: [{ recordId: scan }],
+    });
   });
 
   it("asks first before update_record hides an asset, and refuses it below full access (T-132b)", async () => {
