@@ -13302,11 +13302,13 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "omeka_import.dry.too_many": "Esto es más de lo que admite una importación.",
   "omeka_import.run.title": "4. Importar",
   "omeka_import.run.lead":
-    "Agrega los registros al sitio en el que está trabajando, con las mismas comprobaciones que los registros creados a mano, y redirige las direcciones antiguas de Omeka de lo publicado. Puede detenerla y volver a iniciarla.",
+    "Agrega los registros al sitio que elija, con las mismas comprobaciones que los registros creados a mano, y redirige las direcciones antiguas de Omeka de lo publicado. Puede detenerla y volver a iniciarla.",
+  "omeka_import.run.into": "Importar en",
+  "omeka_import.run.choose": "Elija un sitio",
   "omeka_import.run.start": "Importar en este sitio",
   "omeka_import.run.confirm": "Importar ahora",
   "omeka_import.run.are_you_sure":
-    "Esto agrega registros al sitio en el que está trabajando. Al ejecutarlo de nuevo más adelante solo se actualiza lo que cambió.",
+    "Esto agrega registros a {site}. Al ejecutarlo de nuevo más adelante solo se actualiza lo que cambió.",
   "omeka_import.run.site_required": "Primero elija el sitio al que llegará el archivo.",
   "omeka_import.report.title": "La última importación",
   "omeka_import.report.summary":
@@ -14055,17 +14057,17 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "omeka_report.noted":
     "{label}: {count, plural, one {# valor va} other {# valores van}} a las notas del personal. {why}",
   "omeka_report.note.does_not_fit":
-    "El campo no admite lo escrito, como una fecha que Oculus no puede leer con certeza.",
+    "El campo no admite lo escrito: por ejemplo, una fecha que Oculus no puede leer con certeza, o más palabras de las que caben.",
   "omeka_report.note.extra_value": "El campo admite un solo valor y se usó el primero.",
   "omeka_report.note.extra_title": "Un registro tiene un solo título y se usó el primero.",
   "omeka_report.note.no_field": "La correspondencia no indica un campo para este tipo de valor.",
   "omeka_report.note.unreadable":
-    "Es un tipo de valor que Oculus no conoce, así que se conserva como lo escribió Omeka.",
+    "Un tipo de valor que Oculus no conoce, conservado como lo escribió Omeka.",
   "omeka_report.note.annotation":
-    "Son notas que Omeka guarda sobre un solo valor; el valor sí se trajo.",
-  "omeka_report.note.private_value": "Son privados en Omeka y solo los verá el personal.",
+    "Notas que Omeka guarda sobre un solo valor; el valor sí se trajo.",
+  "omeka_report.note.private_value": "Privado en Omeka: solo lo verá el personal.",
   "omeka_report.note.private_link":
-    "Nombran un objeto privado en Omeka, así que su nombre no se muestra.",
+    "Nombra un objeto privado en Omeka, así que su nombre no se muestra.",
   "omeka_report.note.unmapped": "La correspondencia no les da un lugar.",
   "omeka_report.example": "{text} (Omeka {id})",
   "omeka_report.counted": "{text}: {count, number}",
@@ -14088,7 +14090,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "omeka_report.private_title":
     "{count, plural, one {# registro es público} other {# registros son públicos}} en Omeka con un título privado. El título va a las notas del personal y el registro queda como borrador: póngale un título que el público pueda ver.",
   "omeka_report.private":
-    "Privados en Omeka y borradores privados aquí: {items, number} objetos, {sets, number} conjuntos de objetos, {media, number} elementos multimedia.",
+    "Privados en Omeka y borradores privados aquí: {items, plural, one {# objeto} other {# objetos}}, {sets, plural, one {# conjunto de objetos} other {# conjuntos de objetos}} y {media, plural, one {# elemento multimedia} other {# elementos multimedia}}.",
   "omeka_report.none_private":
     "Nada de lo leído es privado en Omeka. Si el sitio tiene objetos privados, la clave no pudo verlos: léalo de nuevo con la clave de un usuario que sí pueda.",
   "omeka_report.media": "elemento multimedia {id}",
@@ -14114,7 +14116,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "omeka_report.unknown_item_sets":
     "{count, plural, one {# objeto está} other {# objetos están}} en un conjunto que no se leyó, quizá uno privado.",
   "omeka_report.untitled":
-    "{count, plural, one {# registro no tiene} other {# registros no tienen}} título y se llamará «Untitled» con su número de Omeka.",
+    "{count, plural, one {# registro no tiene título y se llamará «Untitled» con su número de Omeka.} other {# registros no tienen título y se llamarán «Untitled» con sus números de Omeka.}}",
   "omeka_report.more": "y {count, number} más",
   "omeka_report.more_in_file": "y {count, number} más, en el informe descargado",
   "omeka_report.private_note":

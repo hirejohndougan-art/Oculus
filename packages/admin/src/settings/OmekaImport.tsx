@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import { t } from "../i18n";
+import { useMe } from "../frame/useMe";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
 import { OmekaDryRunReport, type DryRun } from "./OmekaDryRunReport";
@@ -45,7 +46,12 @@ export interface OmekaStatus {
 type Target =
   | { readonly to: "title" }
   | { readonly to: "rights" }
-  | { readonly to: "field"; readonly field: string };
+  | {
+      readonly to: "field";
+      readonly field?: string;
+      readonly uriField?: string;
+      readonly resourceField?: string;
+    };
 
 interface Mapping {
   readonly templateKey: string;
@@ -81,7 +87,11 @@ const n = (value: unknown): number => (typeof value === "number" ? value : 0);
 function targetText(target: Target): string {
   if (target.to === "title") return t("omeka_import.mapping.title_target");
   if (target.to === "rights") return t("omeka_import.mapping.rights_target");
-  return t("omeka_import.mapping.field_target", { field: target.field });
+  // Words, addresses and links to other items may each have a field of their own.
+  const fields = [target.field, target.uriField, target.resourceField].filter(
+    (f) => f !== undefined,
+  );
+  return t("omeka_import.mapping.field_target", { field: fields.join(", ") });
 }
 
 function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void }) {
@@ -132,6 +142,8 @@ function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void })
 
 export function OmekaImport() {
   const queries = useQueryClient();
+  const me = useMe();
+  const [siteId, setSiteId] = useState("");
   const reauth = useReauthenticated(t("omeka_import.reauth"));
   const [address, setAddress] = useState("");
   const [identity, setIdentity] = useState("");
@@ -231,6 +243,14 @@ export function OmekaImport() {
     }
   }
 
+  // System settings belong to no site, so the one the archive comes into is chosen here (T-100).
+  const sites = (me.data?.sites ?? []).filter(
+    (site) => site.organizationId === me.data?.organizationId,
+  );
+  const only = sites.length === 1 ? sites[0]?.siteId : undefined;
+  const chosen = siteId === "" ? (only ?? "") : siteId;
+  const siteName = sites.find((site) => site.siteId === chosen)?.siteName ?? "";
+
   const startRead = () =>
     act(async () => {
       await api("/api/omeka-import/read", {
@@ -259,7 +279,7 @@ export function OmekaImport() {
   const runImport = () =>
     act(async () => {
       setConfirming(false);
-      await api("/api/omeka-import/run", { body: {} });
+      await api("/api/omeka-import/run", { body: {}, site: chosen });
     });
   const saveMapping = () =>
     act(async () => {
@@ -487,9 +507,30 @@ export function OmekaImport() {
         <section aria-labelledby="omeka-run">
           <h3 id="omeka-run">{t("omeka_import.run.title")}</h3>
           <p>{t("omeka_import.run.lead")}</p>
+          <p>
+            <label>
+              {t("omeka_import.run.into")}{" "}
+              <select
+                value={chosen}
+                disabled={busy || confirming}
+                onChange={(e) => {
+                  setSiteId(e.target.value);
+                }}
+              >
+                {only === undefined ? (
+                  <option value="">{t("omeka_import.run.choose")}</option>
+                ) : null}
+                {sites.map((site) => (
+                  <option key={site.siteId} value={site.siteId}>
+                    {site.siteName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </p>
           {confirming ? (
             <>
-              <Note tone="amber">{t("omeka_import.run.are_you_sure")}</Note>
+              <Note tone="amber">{t("omeka_import.run.are_you_sure", { site: siteName })}</Note>
               <div className={styles.actions}>
                 <Button variant="primary" isDisabled={busy} onPress={() => void runImport()}>
                   {t("omeka_import.run.confirm")}
@@ -508,7 +549,7 @@ export function OmekaImport() {
             <div className={styles.actions}>
               <Button
                 variant="primary"
-                isDisabled={busy || snap?.finishedAt === null}
+                isDisabled={busy || chosen === "" || snap?.finishedAt === null}
                 onPress={() => {
                   setConfirming(true);
                 }}

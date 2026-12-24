@@ -244,9 +244,12 @@ export function dryRunReport(dry: DryRun): readonly ReportSection[] {
 
   const stopped = (reason: string) => {
     const all = (r.cannotPublish ?? []).filter((c) => c.reason === reason);
-    return all.map((c) =>
-      t("omeka_report.example", { text: c.title ?? "", id: String(c.omekaId) }),
-    );
+    return all.map((c) => {
+      const id = String(c.omekaId);
+      const title = c.title ?? "";
+      // "Untitled (Omeka item 203)" names its number already.
+      return title.endsWith(` ${id})`) ? title : t("omeka_report.example", { text: title, id });
+    });
   };
   const secret = stopped("private_title");
   const noRights = stopped("no_rights");

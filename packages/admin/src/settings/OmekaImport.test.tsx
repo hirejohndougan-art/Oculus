@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ORG_A,
   SITE_1,
+  SITE_2,
   fakeServer,
   me,
   renderAt,
@@ -54,6 +55,8 @@ const MAPPING = {
     "dcterms:title": { to: "title" },
     "dcterms:rights": { to: "rights" },
     "dcterms:description": { to: "field", field: "description" },
+    "dcterms:subject": { to: "field", field: "subject", uriField: "subject_uri" },
+    "dcterms:relation": { to: "field", resourceField: "related_items" },
   },
 };
 
@@ -144,6 +147,8 @@ describe("Import from Omeka S", () => {
     renderAt("/settings/omeka-import");
     expect(await screen.findByText("the field description")).toBeTruthy();
     expect(screen.getByText("dcterms:rights")).toBeTruthy();
+    expect(screen.getByText("the field subject, subject_uri")).toBeTruthy();
+    expect(screen.getByText("the field related_items")).toBeTruthy();
     expect(await screen.findByText(/6 made, 0 updated/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Do a dry run" }));
     expect(await screen.findByText(/3 records from items, 2 collections/)).toBeTruthy();
@@ -155,6 +160,34 @@ describe("Import from Omeka S", () => {
       expect(sent.some((s) => s.method === "POST" && s.path === "/api/omeka-import/run")).toBe(
         true,
       );
+    });
+    // The one site there is: sent, or the server refuses the import (T-100).
+    const ran = sent.find((s) => s.path === "/api/omeka-import/run");
+    expect(ran?.headers["x-oculus-site"]).toBe(SITE_1);
+  });
+
+  it("asks which site the archive comes into when there are several (T-100)", async () => {
+    const user = userEvent.setup();
+    const second = { ...A1, siteId: SITE_2, siteName: "Second invented site" };
+    const sent = server(READY, {
+      "GET /api/me": [200, { ...me([A1, second]), systemAdmin: true }],
+      "POST /api/omeka-import/run": [202, READY],
+    });
+    renderAt("/settings/omeka-import");
+    const start = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Import into this site",
+    });
+    expect(start.disabled).toBe(true);
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Import into" }),
+      "Second invented site",
+    );
+    await user.click(start);
+    expect(screen.getByText(/This adds records to Second invented site/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Import now" }));
+    await waitFor(() => {
+      const ran = sent.find((s) => s.path === "/api/omeka-import/run");
+      expect(ran?.headers["x-oculus-site"]).toBe(SITE_2);
     });
   });
 
@@ -254,7 +287,7 @@ describe("Import from Omeka S", () => {
       "https://e.org/old: 1",
       "lost.tif, of item 203: Omeka no longer has it",
       "media 304, of item 203: it has no file or address",
-      "Untitled (Omeka item 204) (Omeka 204)",
+      "Untitled (Omeka item 204)",
       /the key couldn't see them/,
     ]) {
       expect(screen.getByText(words)).toBeTruthy();
@@ -267,7 +300,7 @@ describe("Import from Omeka S", () => {
     const text = await new Promise<string>((resolve) => {
       const reader = new FileReader();
       reader.onload = () => {
-        resolve(String(reader.result));
+        resolve(typeof reader.result === "string" ? reader.result : "");
       };
       reader.readAsText(saved[0] ?? new Blob());
     });

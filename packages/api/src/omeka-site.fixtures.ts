@@ -396,13 +396,14 @@ export interface OmekaStandIn {
 /** Serves the invented site on this machine. */
 export async function startOmekaStandIn(): Promise<OmekaStandIn> {
   const asked: URL[] = [];
-  let data: OmekaSiteData | undefined;
+  // Its addresses need the port, known only once it listens.
+  const site: { data?: OmekaSiteData } = {};
   let origin = "";
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", origin);
     asked.push(url);
     const path = url.pathname.replace(/^\/omeka/u, "");
-    const list = data?.resources[/^\/api\/([a-z_]+)$/u.exec(path)?.[1] ?? ""];
+    const list = site.data?.resources[/^\/api\/([a-z_]+)$/u.exec(path)?.[1] ?? ""];
     if (list !== undefined) {
       const { searchParams: q } = url;
       const known =
@@ -420,13 +421,14 @@ export async function startOmekaStandIn(): Promise<OmekaStandIn> {
         .end(JSON.stringify(seen.slice(from, from + per)));
       return;
     }
-    const file = data?.files[path];
+    const file = site.data?.files[path];
     if (file === undefined) res.writeHead(404).end();
     else res.writeHead(200, { "content-length": String(file.length) }).end(file);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  data = omekaSiteData(`${origin}/omeka`);
+  const data = omekaSiteData(`${origin}/omeka`);
+  site.data = data;
   return {
     address: `${origin}/omeka`,
     data,

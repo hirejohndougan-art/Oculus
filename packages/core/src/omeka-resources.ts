@@ -153,6 +153,7 @@ function positiveId(value: unknown): number | undefined {
 function text(value: unknown, max = MAX_OMEKA_TEXT): string | undefined {
   if (typeof value !== "string") return undefined;
   // A word processor's soft line break is a line break; other control characters go.
+  // eslint-disable-next-line no-control-regex
   const t = withoutBadText(value.replace(/[\u000b\u000c]/gu, "\n")).trim();
   return t.length === 0 || t.length > max ? undefined : t;
 }
@@ -313,7 +314,9 @@ function plainValue(raw: Record<string, unknown>): OmekaValue | undefined {
     };
   }
   const inner = own(raw, "@value");
-  const html = own(raw, "type") === "html" || /#HTML$/u.test(String(own(raw, "@type") ?? ""));
+  const datatype = own(raw, "@type");
+  const html =
+    own(raw, "type") === "html" || (typeof datatype === "string" && datatype.endsWith("#HTML"));
   const literal =
     typeof inner === "number" || typeof inner === "boolean"
       ? String(inner)

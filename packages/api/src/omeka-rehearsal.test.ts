@@ -228,7 +228,7 @@ describe("the Omeka S import, rehearsed (T-100)", () => {
     const depot = await made(200);
     expect(depot.state).toBe("published");
     expect(depot.record.fields.creator).toEqual(["Invented Studio"]);
-    expect(String(depot.record.fields.staff_notes)).toContain("Class in Omeka: Still Image");
+    expect(depot.record.fields.staff_notes).toContain("Class in Omeka: Still Image");
     // The file Omeka showed it by is made first, so staff see it first.
     const [front, back] = [await made(301), await made(300)];
     expect(front.record.createdAt < back.record.createdAt).toBe(true);

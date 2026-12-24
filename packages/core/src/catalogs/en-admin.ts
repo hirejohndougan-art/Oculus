@@ -12276,17 +12276,16 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "omeka_report.noted":
     "{label}: {count, plural, one {# value goes} other {# values go}} to the staff notes. {why}",
   "omeka_report.note.does_not_fit":
-    "The field can't take what was written, such as a date Oculus can't read for certain.",
+    "The field can't take what was written: a date Oculus can't read for certain, say, or more words than it holds.",
   "omeka_report.note.extra_value": "The field takes one value, and the first was used.",
   "omeka_report.note.extra_title": "A record has one title, and the first was used.",
   "omeka_report.note.no_field": "The mapping names no field for this kind of value.",
-  "omeka_report.note.unreadable":
-    "It is a kind of value Oculus doesn't know, so it is kept as Omeka wrote it.",
+  "omeka_report.note.unreadable": "A kind of value Oculus doesn't know, kept as Omeka wrote it.",
   "omeka_report.note.annotation":
-    "These are notes Omeka keeps on a single value; the value itself came over.",
-  "omeka_report.note.private_value": "They are private in Omeka, and only staff will see them.",
+    "Notes Omeka keeps on a single value; the value itself came over.",
+  "omeka_report.note.private_value": "Private in Omeka: only staff will see this.",
   "omeka_report.note.private_link":
-    "They name an item that is private in Omeka, so its name isn't shown.",
+    "Names an item that is private in Omeka, so its name isn't shown.",
   "omeka_report.note.unmapped": "The mapping gives them no place.",
   "omeka_report.example": "{text} (Omeka {id})",
   "omeka_report.counted": "{text}: {count, number}",
@@ -12309,7 +12308,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "omeka_report.private_title":
     "{count, plural, one {# record is} other {# records are}} public in Omeka with a private title. The title goes to the staff notes and the record stays a draft: give it a title the public may see.",
   "omeka_report.private":
-    "Private in Omeka, and private drafts here: {items, number} items, {sets, number} item sets, {media, number} media.",
+    "Private in Omeka, and private drafts here: {items, plural, one {# item} other {# items}}, {sets, plural, one {# item set} other {# item sets}} and {media, number} media.",
   "omeka_report.none_private":
     "Nothing read is private in Omeka. If the site has private items, the key couldn't see them: read it again with a key of a user who can.",
   "omeka_report.media": "media {id}",
@@ -12334,7 +12333,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "omeka_report.unknown_item_sets":
     "{count, plural, one {# item is} other {# items are}} in an item set that wasn't read, perhaps a private one.",
   "omeka_report.untitled":
-    "{count, plural, one {# record has} other {# records have}} no title and will be called “Untitled” with its Omeka number.",
+    "{count, plural, one {# record has no title and will be called “Untitled” with its Omeka number.} other {# records have no title and will be called “Untitled” with their Omeka numbers.}}",
   "omeka_report.more": "and {count, number} more",
   "omeka_report.more_in_file": "and {count, number} more, in the downloaded report",
   "omeka_report.private_note":

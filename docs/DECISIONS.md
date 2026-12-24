@@ -6727,3 +6727,13 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** System settings › Languages fetches Oculus's words as the admin's other files are fetched, writes a language's file, checks one that comes back and saves the accepted texts as a file, all in the system manager's own browser.
 - **Why.** The server holds only the words it writes (D-791) and its one-file bundle has no room for the rest; the words are no secret; and a stranger's file that never reaches the server can't harm it.
 - **Nothing is kept or installed.** Accepted texts ship only through a reviewed change in the repository.
+
+## D-881: What an Omeka import does with what doesn't fit, and with what is private (T-100; 2026-12-24, chat L22; builds on D-526, D-527)
+- **Nothing goes missing unsaid.** Values of kinds Oculus doesn't know, notes on a value and the item's class go to the staff notes; what can't be kept (language marks, own thumbnails, further item sets) is counted in the report.
+- **Dates in words are read** by `edtfFromText`, as the PastPerfect import does, with the words kept in the staff notes. No order is assumed for 5/4/1912: it stays in the notes.
+- **A private title is never a title.** Omeka's display title can be one, so such a record is "Untitled" and a draft; a private item's name isn't written into a public field, and the report quotes nothing private.
+
+## D-882: An Omeka site is read again from the start, and the import's site is chosen on its own screen (T-100; 2026-12-24, chat L22; builds on D-528)
+- **"Read it again" starts over** (`fresh`): the old snapshot waits in `earlier/`, its unchanged originals are used again, and it comes back if Omeka turns the new read away before an item is read.
+- **The site** is a choice on the import screen, sent as `X-Oculus-Site`. System settings belong to no site, so the import could never be started from the admin before.
+- **A template that isn't for all three record kinds** stops the import before anything is made, and the dry run says so.
