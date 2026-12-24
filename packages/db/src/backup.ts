@@ -1148,6 +1148,13 @@ export interface RestoreOptions {
    */
   onCommitted?: () => void;
   log?: (message: string) => void;
+  /**
+   * The host owns schema `public` and grants on it (D-225, S-887:
+   * `OCULUS_HOST_MANAGED_SCHEMA=on`, as SiteGround): the empty-target check
+   * then passes the schema's owner, comment and grants to named roles, as
+   * setup's does. Everything else is still refused.
+   */
+  hostManagedSchema?: boolean;
 }
 
 export interface RestoreResult {
@@ -1426,14 +1433,22 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
         `An earlier restore into the target database did not finish, and it is still marked so. A restore never overwrites a database. ${RESTORE_UNFINISHED_MESSAGE}`,
       );
     }
-    const contents = await contentsOf(session);
+    const contents = await contentsOf(session, {
+      hostManagedSchema: options.hostManagedSchema === true,
+    });
     if (Object.keys(contents).length > 0) {
       const found = Object.entries(contents)
         .map(([kind, count]) => `${String(count)} ${kind.replaceAll("_", " ")}`)
         .join(", ");
+      // Only the host's own schema (SiteGround's, D-225): say how to allow it.
+      const hostHint =
+        options.hostManagedSchema !== true &&
+        Object.keys(contents).every((kind) => kind === "public_schema_changes")
+          ? " If your host owns schema public (as SiteGround does) and the database is otherwise new, set OCULUS_HOST_MANAGED_SCHEMA=on and restore again."
+          : "";
       throw new BackupError(
         "target_not_empty",
-        `The target database is not as CREATE DATABASE made it (${found}); a restore never overwrites a database. Create a new empty one (CREATE DATABASE ... TEMPLATE template0) and restore into that.`,
+        `The target database is not as CREATE DATABASE made it (${found}); a restore never overwrites a database. Create a new empty one (CREATE DATABASE ... TEMPLATE template0) and restore into that.${hostHint}`,
       );
     }
     if (stopped(signal)) throw interrupted("nothing was restored.");

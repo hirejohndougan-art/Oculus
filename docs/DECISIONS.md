@@ -6755,6 +6755,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Dates in words are read** by `edtfFromText`, as the PastPerfect import does, with the words kept in the staff notes. No order is assumed for 5/4/1912: it stays in the notes.
 - **A private title is never a title.** Omeka's display title can be one, so such a record is "Untitled" and a draft; a private item's name isn't written into a public field, and the report quotes nothing private.
 
+## D-961: A restore takes a host-owned `public` when asked, as setup does (S-887; 2026-12-24, chat L30; changes D-225's "Restore … never pass it")
+- `npm run restore` and `db:restore` read `OCULUS_HOST_MANAGED_SCHEMA` (`on`/`off`, else a usage error) and pass it to the empty-target check (`contentsOf`) only. Off, a target refused only for its `public` schema names the setting.
+- Nothing else is loosened: the restoring role must still be plain with nothing on another database, CREATE for PUBLIC and any other role's object are still refused, and the check against the manifest is unchanged. Tested on a local stand-in for SiteGround's layout, not on the host.
+
 ## D-882: An Omeka site is read again from the start, and the import's site is chosen on its own screen (T-100; 2026-12-24, chat L22; builds on D-528)
 - **"Read it again" starts over** (`fresh`): the old snapshot waits in `earlier/`, its unchanged originals are used again, and it comes back if Omeka turns the new read away before an item is read.
 - **The site** is a choice on the import screen, sent as `X-Oculus-Site`. System settings belong to no site, so the import could never be started from the admin before.

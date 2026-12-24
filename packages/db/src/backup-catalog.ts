@@ -263,11 +263,11 @@ export async function objectSummaries(db: Queryable): Promise<ObjectSummaries> {
  * database, its subscriptions, and any change to the public schema's owner,
  * privileges or comment.
  *
- * With `hostManagedSchema` (setup only, D-225: `OCULUS_HOST_MANAGED_SCHEMA=on`
+ * With `hostManagedSchema` (setup and restore, D-225: `OCULUS_HOST_MANAGED_SCHEMA=on`
  * on a shared host that owns `public`, as SiteGround does), the public
  * schema's owner, comment and grants to named roles are the host's and not
  * counted; `public_schema_changes` then counts only a missing `public` or
- * PUBLIC holding CREATE on it. Restore never passes it.
+ * PUBLIC holding CREATE on it. Restore passes it only when asked (S-887).
  */
 export async function contentsOf(
   db: Queryable,

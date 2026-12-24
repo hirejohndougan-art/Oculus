@@ -45,7 +45,12 @@ import { isKnownTimeZone } from "./organization-time-zone.js";
 import { DATABASE_URL_VARIABLE } from "./migrate-cli.js";
 import type { ExpectedRoles } from "./catalog-fingerprint.js";
 import { contentsOf } from "./backup-catalog.js";
-import { HOST_WRITER_CREATE_VARIABLE, hostWriterCreateFrom } from "./host-writer-create.js";
+import {
+  HOST_MANAGED_SCHEMA_VARIABLE,
+  HOST_WRITER_CREATE_VARIABLE,
+  hostManagedSchemaFrom,
+  hostWriterCreateFrom,
+} from "./host-writer-create.js";
 import { createRevokesFor, grantIdentityRead, identityGrantHint } from "./roles.js";
 import { sql } from "./sql.js";
 
@@ -81,17 +86,9 @@ export const SETUP_READER_ROLE_VARIABLE = "OCULUS_PUBLIC_READER_ROLE";
  * rights there (D-225, SiteGround); `off` or unset otherwise. Anything else
  * is a usage error.
  */
-export const HOST_MANAGED_SCHEMA_VARIABLE = "OCULUS_HOST_MANAGED_SCHEMA";
-
-/** `OCULUS_HOST_MANAGED_SCHEMA`'s value: true, false, or undefined when it isn't `on` or `off`. */
-export function hostManagedSchemaFrom(
-  env: Readonly<Record<string, string | undefined>>,
-): boolean | undefined {
-  const value = (env[HOST_MANAGED_SCHEMA_VARIABLE] ?? "").trim().toLowerCase();
-  if (value === "" || value === "off") return false;
-  if (value === "on") return true;
-  return undefined;
-}
+// Read by setup and by restore (S-887); kept beside the writer's setting so
+// the restore command needs nothing of setup's.
+export { HOST_MANAGED_SCHEMA_VARIABLE, hostManagedSchemaFrom } from "./host-writer-create.js";
 
 /** How many times a time zone Oculus doesn't know is asked for again. */
 const TIME_ZONE_TRIES = 3;
