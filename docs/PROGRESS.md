@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-24 05:50 CT · L24: three live-record jobs prepared, none done
+
+- No code and no live change. S-437e: all 33 cemetery scans are upside down; 33 calls, as each scan is its own record. S-192: 6 items ready to swap; the 23 "not copied yet" items in PLACEHOLDER-FIXES.md are all in Oculus, 5 already hidden, 14 with public scans that Omeka's public list leaves out (John to decide). S-426: the 24 records in the eight smallest collections are unchanged since December 23. Exact steps and undo: project doc claude/oculus-live-changes-ready.md.
+
 ## 2026-12-24 05:36 CT · L23: S-034f, S-176 and T-051 built and held
 
 - S-034f (autopilot/S-034f): the Windows window checklist is a program now, run by GitHub on Windows 11 and Windows Server 2025; it found no fault in Oculus. S-176 and T-051 (autopilot/S-176): one read-only command for the server's remaining set-up. Full gate passed on both branches together with main: 13,565 tests, 25 browser tests (lint run a package at a time). New follow-up: S-887. Each has a short step left for John.
