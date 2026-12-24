@@ -1,0 +1,34 @@
+name: windows window
+
+# S-034f: checks the desktop version's Edge window on a real Windows machine.
+on:
+  push:
+    branches: ["autopilot/S-034f"]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, OSArchitecture | Format-List | Out-String)
+          foreach ($p in "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") { if (Test-Path $p) { "$p $((Get-Item $p).VersionInfo.ProductVersion)" } }
+          "node $(node -v) git $(git --version)"
+          "PGBIN=$env:PGBIN PGROOT=$env:PGROOT PGDATA=$env:PGDATA"
+          Get-Service *postgres* | Format-Table Name, Status, StartType
+          Get-ChildItem "$env:ProgramFiles\PostgreSQL" -ErrorAction SilentlyContinue
+          "session $((Get-Process -Id $PID).SessionId) interactive $([Environment]::UserInteractive) user $env:USERNAME"
+          query session
+          Get-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Edge -ErrorAction SilentlyContinue
+          Get-Process explorer, msedge -ErrorAction SilentlyContinue
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          exit 0
