@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-24 17:40 CT · L30: S-877, S-867 and S-887 built and held
+
+- L30: a Local Contexts Hub key per organization from the server's environment (autopilot/S-877, D-960); the update script refuses a version needing a newer Node.js (autopilot/S-867, the same lines as S-140, so S-140 merges onto it cleanly); restoring a backup on a host that owns `public` (autopilot/S-887, D-961, tested on a local stand-in for SiteGround). Full gate passed on the three combined (throwaway, not pushed), its steps run one at a time with ESLint a package at a time (the whole run ran out of memory): 13,573 tests passed, 23 skipped, 25 end-to-end, budgets passed, none raised.
+
 ## 2026-12-24 15:15 CT · S-907 merged (chat with John)
 
 - Merged, not reviewed: S-907a, S-907b and S-907c (John: "Begin the merge"). Every gate step passed on the merged tree: 13,592 tests, 26 browser tests, lint (a package at a time), types, build, budgets, audit and licenses. The run was stopped by a two-hour limit during the browser tests, so those were run again whole, with the steps after them. No migration. Left for the next merge: the seven tasks held meanwhile by chats L29 and L30.
