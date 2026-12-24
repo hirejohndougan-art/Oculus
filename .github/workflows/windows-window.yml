@@ -87,21 +87,13 @@ jobs:
       - name: Install and build, as the first start does
         run: node scripts/desktop-update.mjs
       # Windows 11 greets this machine's new user with a page over the whole
-      # screen ("Microsoft account"), which takes every click and key. It isn't
-      # allowed to start, and explorer starts again without it. Where the page
-      # stays all the same, the check says which steps it couldn't try.
-      - name: Clear the desktop
+      # screen ("Microsoft account") that comes back however it is ended, and
+      # takes every click and key: the check says which steps it couldn't try
+      # there. The Windows Server machine has no such page and tries them all.
+      - name: Close Windows's notice about its paging file
         shell: pwsh
         run: |
-          $rule = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WWAHost.exe"
-          New-Item $rule -Force | Out-Null
-          Set-ItemProperty $rule Debugger "$env:SystemRoot\System32\systray.exe"
-          Stop-Process -Name WWAHost, SystemPropertiesPerformance -Force -ErrorAction SilentlyContinue
-          Start-Sleep 5
-          Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
-          Start-Sleep 15
-          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 15 }
-          "welcome page: $(@(Get-Process WWAHost -ErrorAction SilentlyContinue).Count)"
+          Stop-Process -Name SystemPropertiesPerformance -Force -ErrorAction SilentlyContinue
           exit 0
       - name: Check the window
         run: node scripts/windows-window-check.mjs --throwaway-computer --pictures pictures

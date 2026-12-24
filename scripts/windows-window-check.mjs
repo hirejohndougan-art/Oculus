@@ -359,9 +359,11 @@ async function main(args) {
   /** Opens an ordinary Edge window, as a person's everyday one. */
   const everyday = async () => {
     spawn(edge, ["--no-first-run", "about:blank"], { stdio: "ignore", detached: true }).unref();
+    let seen = [];
     return until(
       async () => {
         const { processes, windows } = await look();
+        seen = windows.map((w) => `${w.class} ${w.title}`);
         const pids = new Set(
           processes.filter((p) => !usesProfile(p.command, profile)).map((p) => p.pid),
         );
@@ -369,8 +371,9 @@ async function main(args) {
           (w) => pids.has(w.pid) && w.class === "Chrome_WidgetWin_1" && w.title !== "",
         );
       },
-      30_000,
-      "The everyday Edge didn't open.",
+      // A new user's first ordinary Edge sets itself up for a while.
+      120_000,
+      () => `The everyday Edge didn't open: ${JSON.stringify(seen)}`,
     );
   };
   const stillThere = async (w) => (await look()).windows.some((x) => x.handle === w.handle);
