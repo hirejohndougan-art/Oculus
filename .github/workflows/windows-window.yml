@@ -27,8 +27,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # PostgreSQL for the Windows 11 machine, which has none: its installer hangs
-  # on that ARM machine, so the copy GitHub keeps on Windows Server goes over.
+  # PostgreSQL for the Windows 11 machine, which has none: its installer
+  # had not finished there after nine minutes, so the copy GitHub keeps on Windows Server goes over.
   postgres:
     runs-on: windows-2025
     timeout-minutes: 15
@@ -73,10 +73,12 @@ jobs:
           $data = "C:\oculus-postgres"
           $password = "Invented" + [guid]::NewGuid().ToString("N")
           "::add-mask::$password"
-          Set-Content -NoNewline "$env:RUNNER_TEMP\password" $password
-          & "$bin\initdb.exe" -D $data -U postgres -A scram-sha-256 -E UTF8 --locale=C --pwfile="$env:RUNNER_TEMP\password"
+          $file = "C:\oculus-password.txt"
+          Set-Content -Path $file -Value $password
+          Test-Path $file
+          & "$bin\initdb.exe" -D $data -U postgres -A scram-sha-256 -E UTF8 --locale=C "--pwfile=$file"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Remove-Item "$env:RUNNER_TEMP\password"
+          Remove-Item $file
           icacls $data /grant "*S-1-5-20:(OI)(CI)F" /T /Q
           & "$bin\pg_ctl.exe" register -N oculus-postgres -D $data
           if ($LASTEXITCODE -ne 0) { exit 1 }
