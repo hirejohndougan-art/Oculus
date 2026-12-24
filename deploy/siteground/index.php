@@ -38,6 +38,10 @@ $env['HOME'] = $env['HOME'] ?? $home;
 // ten threads by default; one request needs few: one in libuv's pool, one for
 // V8's (with --v8-pool-size=1 below). Set to more in oculus.env if needed.
 $env['UV_THREADPOOL_SIZE'] = $env['UV_THREADPOOL_SIZE'] ?? '1';
+// One malloc arena: glibc otherwise reserves about 64 MB for each thread, and
+// a request past the host's memory limit died with "Oculus gave no answer"
+// (2026-12-23). Set to more in oculus.env if needed.
+$env['MALLOC_ARENA_MAX'] = $env['MALLOC_ARENA_MAX'] ?? '1';
 
 // The host's page cache (SiteGround's Dynamic Cache) must never keep an
 // answer for the next visitor: everything is private and unstored unless

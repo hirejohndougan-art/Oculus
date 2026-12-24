@@ -8,6 +8,7 @@
 import { Worker } from "node:worker_threads";
 import type { PdfAnswer, PdfJob, PdfLimits } from "./pdf-pages-worker.js";
 import { wasmMemoryMb } from "./ocr-wasm.js";
+import { WORKER_CODE_RANGE_MB } from "./worker-memory.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -42,7 +43,10 @@ export async function readPdfPages(
       {
         workerData: job,
         execArgv: fromSource ? ["--experimental-strip-types"] : [],
-        resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB },
+        resourceLimits: {
+          maxOldGenerationSizeMb: WORKER_HEAP_MB,
+          codeRangeSizeMb: WORKER_CODE_RANGE_MB,
+        },
         env: {},
         stdout: true,
         stderr: true,
