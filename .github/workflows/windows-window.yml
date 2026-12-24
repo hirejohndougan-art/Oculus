@@ -1,0 +1,106 @@
+name: windows window
+
+# S-034f: the desktop version's Edge window, checked on real Windows: DESKTOP.md's
+# "Checking the window on a real Windows 11", done by scripts/windows-window-check.mjs.
+# Windows 11 is GitHub's ARM machine (its only Windows 11 for public
+# repositories); Windows Server 2025 runs the same Edge on an Intel machine.
+# Run when what it checks changes, on the first of each month (a new Edge can
+# change what the window does), and by hand.
+on:
+  push:
+    branches: [main, "autopilot/S-034f*"]
+    paths:
+      - ".github/workflows/windows-window.yml"
+      - "scripts/windows-window*"
+      - "scripts/start-oculus.cmd"
+      - "scripts/desktop-*.mjs"
+      - "packages/api/src/desktop*.ts"
+  schedule:
+    - cron: "23 9 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-window-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # PostgreSQL for the Windows 11 machine, which has none: its installer
+  # had not finished there after nine minutes, so the copy GitHub keeps on Windows Server goes over.
+  postgres:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory postgres | Out-Null
+          foreach ($part in "bin", "lib", "share") { Copy-Item -Recurse "$env:PGROOT\$part" "postgres\$part" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postgres
+          path: postgres
+          retention-days: 1
+
+  window:
+    needs: postgres
+    name: window (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        if: matrix.os == 'windows-11-arm'
+        with:
+          name: postgres
+          path: C:\Program Files\PostgreSQL\17
+      # A new server of this machine's own, thrown away with it, as a Windows
+      # service like the installer's, with a password made up here.
+      - name: PostgreSQL
+        shell: pwsh
+        run: |
+          $bin = "C:\Program Files\PostgreSQL\17\bin"
+          $data = "C:\oculus-postgres"
+          $password = "Invented" + [guid]::NewGuid().ToString("N")
+          "::add-mask::$password"
+          $file = "C:\oculus-password.txt"
+          Set-Content -Path $file -Value $password
+          Test-Path $file
+          & "$bin\initdb.exe" -D $data -U postgres -A scram-sha-256 -E UTF8 --locale=C "--pwfile=$file"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-Item $file
+          icacls $data /grant "*S-1-5-20:(OI)(CI)F" /T /Q
+          & "$bin\pg_ctl.exe" register -N oculus-postgres -D $data
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Start-Service oculus-postgres
+          "OCULUS_CHECK_POSTGRES_PASSWORD=$password" >> $env:GITHUB_ENV
+      - name: Install and build, as the first start does
+        run: node scripts/desktop-update.mjs
+      # Windows 11 greets this machine's new user with a page over the whole
+      # screen ("Microsoft account") that comes back however it is ended, and
+      # takes every click and key: the check says which steps it couldn't try
+      # there. The Windows Server machine has no such page and tries them all.
+      - name: Close Windows's notice about its paging file
+        shell: pwsh
+        run: |
+          Stop-Process -Name SystemPropertiesPerformance -Force -ErrorAction SilentlyContinue
+          exit 0
+      - name: Check the window
+        run: node scripts/windows-window-check.mjs --throwaway-computer --pictures pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: pictures
+          retention-days: 7
+          if-no-files-found: ignore

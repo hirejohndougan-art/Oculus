@@ -110,16 +110,25 @@ Afterwards, anyone whose set-up was turned off must sign in with their password 
 
 ## Checking the window on a real Windows 11 (S-034f)
 
-Oculus's own tests can't run Edge on Windows, so these checks need a person at a Windows 11 computer, once, and again after a big Edge or Windows update. The launcher opens Edge with its own profile in `%LOCALAPPDATA%\Oculus\window` and `--app`, `--no-first-run`, `--no-default-browser-check`, `--disable-extensions`, `--disable-background-mode` and `--disable-sync`, and stops Oculus when that Edge process ends. (If that process ends within 3 seconds, the launcher takes it as handed to an Edge that was already running: it says "The window opened in a browser that was already running" and keeps Oculus running until Ctrl+C. That message in any step below is a failure to note.) Do these checks with `OCULUS_DESKTOP_HOME` and `OCULUS_DESKTOP_BROWSER` not set, so the launcher uses its usual folder and Edge. Write down the Windows version (Start, type `winver`) and Edge's (`edge://version` in your everyday Edge) before starting.
+**A program checks it.** `.github/workflows/windows-window.yml` runs `scripts/windows-window-check.mjs` on two of GitHub's machines, a Windows 11 and a Windows Server 2025, whenever the launcher changes on `main`, on the first of each month (a new Edge can change what the window does) and by hand (Actions › windows window › Run workflow). Each makes a PostgreSQL of its own, starts Oculus with `scripts\start-oculus.cmd` from nothing, answers the setup questions with invented names, and looks at the real Edge window. It checks that:
 
-1. **First run of a new window profile.** With Oculus stopped, delete the folder `%LOCALAPPDATA%\Oculus\window`. Double-click `scripts\start-oculus.cmd`. It should open straight at Oculus's sign-in screen: no Edge welcome page, no "sign in to sync", no "make Edge your default browser", no "import your data". Note anything else that appears.
-2. **Closing ends it promptly.** Close the Oculus window with its X. Within about 5 seconds the black window should say "Stopping Oculus…" and close. In Task Manager, Details tab (right-click a column heading, Select columns, tick Command line), no `msedge.exe` whose command line contains `Oculus\window` should be left. Note how long it took.
-3. **With Edge's background settings on.** In your everyday Edge, open `edge://settings/system` and turn on **Startup boost** and **Continue running background extensions and apps when Microsoft Edge is closed**. Repeat steps 1 and 2. The result should be the same. (Turn the settings back the way you had them afterwards.)
-4. **With your everyday Edge open.** Open Edge as usual, then start Oculus. Oculus should get its own window (not a tab in your Edge). Closing the Oculus window should stop Oculus and leave your Edge open; closing your Edge should leave Oculus running.
-5. **Other ways of closing.** Repeat step 2 closing with Alt+F4, and with the taskbar (right-click Oculus's icon, Close window).
-6. **A restart with Oculus open.** Restart Windows with Oculus open. Afterwards `scripts\start-oculus.cmd` should start Oculus normally (no "Oculus is already starting"), and the window should not offer to restore pages.
+- the first start, and one with a new window profile, open straight at the sign-in screen, with nothing of Edge's own (no welcome page, sync, default browser or import question) and no address bar;
+- the window's X stops Oculus: "Stopping Oculus…" within 5 seconds, the black window gone, and no `msedge.exe` left with Oculus's profile (about a second in the first runs);
+- Alt+F4 and the taskbar's **Close window** do the same;
+- all of that holds with Edge's Startup boost and its background running turned on;
+- with an everyday Edge open, Oculus has its own window, and closing either leaves the other;
+- a second start opens a second window, and only closing the last one stops Oculus;
+- after everything is ended at once with Oculus open, the next start works, with no "Oculus is already starting" and no offer to restore pages.
 
-If any step goes differently, the black window's last lines and the step number are what's needed. Until these pass, if closing the window ever leaves the black window running, click it and press Ctrl+C.
+GitHub's Windows 11 machine shows its new user a "Microsoft account" page over the whole screen, so the mouse and keyboard can't be tried there: that machine closes the window with the message its X sends, and says Alt+F4 and the taskbar were not tried. The Windows Server machine, with the same Edge and nothing over the screen, tries them all with a real mouse and keyboard. The pictures each run takes are kept for a week on the run's page.
+
+**What still needs a person, once (needs John), about 3 minutes** on a Windows 11 computer with Oculus set up, since GitHub's machines are set up fresh each time and can't restart:
+
+1. Double-click `scripts\start-oculus.cmd`. The Oculus window should show the sign-in screen and nothing else.
+2. Restart Windows with the window still open, then double-click it again. It should open as before, with no question about restoring pages.
+3. Close the window with its X. The black window should close by itself within about 5 seconds.
+
+If a step goes differently, the black window's last lines and the step's number are what's needed. (In the taskbar, hovering over Oculus's button may say "Microsoft Edge": the window is Edge's.) If closing the window ever leaves the black window running, click it and press Ctrl+C.
 
 ## What the desktop version doesn't do yet
 

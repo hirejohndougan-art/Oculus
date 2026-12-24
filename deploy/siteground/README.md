@@ -144,6 +144,8 @@ file. Create it only when you migrate or update, and delete it afterwards.
 
 Errors from Node go to `~/oculus-cgi.log`.
 
+**What is left to do?** `node ~/oculus-app/packages/api/dist/server-check-cli.js` looks at the database's version, restoring, backups from cron, the OAI-PMH line, new crashes and the always-running app, changes nothing and says what to do in plain words (S-176, docs/SERVER-CHECK.md).
+
 ### The support request (if SiteGround ever agrees)
 
 > Hello. On my PostgreSQL database `DBNAME`, the database user `WRITER` must

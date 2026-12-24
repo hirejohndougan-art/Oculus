@@ -886,8 +886,10 @@ export {
   executable,
   findTools,
   findToolsAtLeast,
+  restoreRoleProblems,
   toolMajor,
 } from "./backup.js";
+export { contentsOf } from "./backup-catalog.js";
 export {
   RESTORE_MARK_SCHEMA,
   RESTORE_UNFINISHED_MESSAGE,
