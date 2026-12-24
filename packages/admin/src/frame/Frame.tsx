@@ -312,7 +312,8 @@ export function Frame() {
           label: t("frame.nav.capture"),
           icon: "photograph",
         }),
-        ...link(viewer && creates("object"), {
+        // The person's own unfinished wizards (S-931b): anyone who may start one.
+        ...link((viewer && creates("object")) || (siteLinks && may?.donors === true), {
           to: `${site}/wizards`,
           label: t("frame.nav.wizards"),
           icon: "compass",

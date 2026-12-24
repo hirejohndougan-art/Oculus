@@ -128,8 +128,10 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
   await accessible(page, "People");
 
-  // Invite someone.
-  await press(page.getByRole("link", { name: "Invite someone" }));
+  // Invite someone, with the full form rather than the wizard (S-931a).
+  await press(page.getByRole("link", { name: "Add a team member" }));
+  await expect(page.getByRole("heading", { level: 1, name: "Add a team member" })).toBeVisible();
+  await press(page.getByRole("button", { name: "Use the full form" }));
   await expect(page.getByRole("heading", { level: 1, name: "Invite someone" })).toBeVisible();
   await accessible(page, "Invite someone");
   await typeInto(page.getByLabel(/Their email address/), "new.volunteer@example.org");

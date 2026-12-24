@@ -47,6 +47,7 @@ import {
   useIdentifierTypes,
 } from "./queries";
 import { t } from "../i18n";
+import { UseWizard } from "../wizard/AreaWizards";
 
 const DAY_HELP = () => t("admin.accessions.accession_form.a_day_written_yyyy_mm_dd");
 
@@ -131,7 +132,14 @@ export function AccessionScreen(props: { readonly isNew?: boolean }) {
   const { accessionId } = useParams();
   const isNew = props.isNew === true;
   const reply = useAccession(isNew ? undefined : accessionId);
-  if (isNew) return <AccessionForm key="new" />;
+  if (isNew) {
+    return (
+      <>
+        <UseWizard job="add-donation" />
+        <AccessionForm key="new" />
+      </>
+    );
+  }
   if (reply.error !== null) {
     const missing = reply.error instanceof ApiError && reply.error.status === 404;
     const refused = reply.error instanceof ApiError && reply.error.status === 403;

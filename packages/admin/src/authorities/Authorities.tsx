@@ -28,6 +28,7 @@ import {
   type AuthorityParams,
 } from "./queries";
 import { t } from "../i18n";
+import { AreaWizards } from "../wizard/AreaWizards";
 
 const START: AuthorityParams = { kind: "agent", attention: "", q: "", after: undefined };
 
@@ -97,16 +98,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
             })}
           </p>
         </div>
-        {/* New authorities through the usual new-record form, agent preselected (T-138b2). */}
         <div className={styles.actions}>
-          <TextLink href={`/sites/${props.siteId}/records/new?kind=agent`}>
-            {"+ "}
-            {t("admin.authorities.authorities.new_person_family_or_organization")}
-          </TextLink>
-          {/* The same, one question at a time (T-138g). */}
-          <TextLink href={`/sites/${props.siteId}/wizards/add-person`}>
-            {t("admin.authorities.authorities.add_a_person_guided")}
-          </TextLink>
           <TextLink href={`/sites/${siteId}/data-cleaning`}>
             {t("admin.authorities.authorities.data_cleaning")}
           </TextLink>
@@ -115,6 +107,15 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
           </TextLink>
         </div>
       </div>
+      {/* A new person: the wizard (T-138g) or the usual new-record form (T-138b2), as last picked. */}
+      <AreaWizards
+        home="people"
+        siteId={siteId}
+        main={{
+          key: "add-person",
+          label: t("admin.authorities.authorities.new_person_family_or_organization"),
+        }}
+      />
       <EacCpfImport siteId={props.siteId} />
 
       <form

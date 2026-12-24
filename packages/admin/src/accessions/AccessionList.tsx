@@ -25,6 +25,7 @@ import {
 import { useAccessionPages } from "./queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { t } from "../i18n";
+import { AreaWizards } from "../wizard/AreaWizards";
 
 export const DONOR_ONLY = () =>
   t("admin.accessions.accession_list.only_people_with_the_donor_relations");
@@ -104,11 +105,12 @@ export function AccessionList() {
           <TextLink href="/accessions/register">
             {t("admin.accessions.accession_list.print_accession_register")}
           </TextLink>
-          <TextLink href="/accessions/new">
-            {t("admin.accessions.accession_list.log_an_accession")}
-          </TextLink>
         </div>
       </div>
+      {/* The wizard or the accession form, as last picked (S-931), for those who may see donors. */}
+      {pages.data === undefined ? null : (
+        <AreaWizards home="donations" main={{ key: "add-donation" }} />
+      )}
       {pages.data === undefined && failed !== null ? failed : null}
       {loaded.length === 0 ? null : (
         <div

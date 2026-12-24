@@ -990,6 +990,12 @@ export interface SiteAbilities {
    * manager (always the full form) and with no working site.
    */
   readonly roles: readonly string[];
+  /**
+   * Whether they may change donors, accessions and deeds of gift on the
+   * working site (S-931c): the admin offers those wizards from this. A hint
+   * only; every save is checked as before.
+   */
+  readonly donors: boolean;
 }
 
 /** A page of the items list (T-046): records with their state, newest change first or by title. */
@@ -7471,6 +7477,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             value: Object.freeze({
               createKinds: Object.freeze(kinds),
               edit: (site !== null || access.value.systemManager) && onSite("records.edit"),
+              donors: (site !== null || access.value.systemManager) && onSite("donors.edit"),
               review: holdsAnywhere(access.value, "records.publish"),
               design:
                 site !== null &&

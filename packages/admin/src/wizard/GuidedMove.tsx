@@ -33,6 +33,7 @@ import {
 import { DayInput, todayText } from "./AddLoan";
 import { Wizard } from "./Wizard";
 import type { WizardStep } from "./model";
+import { useStartItem } from "./startItem";
 
 export const MOVE_OBJECTS = "move-objects";
 
@@ -676,7 +677,9 @@ export function GuidedMove(props: { readonly siteId: string; readonly draftId?: 
   const navigate = useNavigate();
   const me = useMe();
   const storage = useStorage();
-  if (me.isPending || storage.isPending) return <p role="status">{t("common.loading")}</p>;
+  const start = useStartItem(siteId, props.draftId);
+  if (me.isPending || storage.isPending || start.pending)
+    return <p role="status">{t("common.loading")}</p>;
   if (me.data?.organizationId === undefined || storage.isError) {
     return (
       <>
@@ -693,7 +696,10 @@ export function GuidedMove(props: { readonly siteId: string; readonly draftId?: 
       title={t("admin.wizard.move.title")}
       lead={t("admin.wizard.move.lead")}
       steps={MOVE_STEPS}
-      initial={EMPTY}
+      initial={
+        start.item === undefined ? EMPTY : { ...EMPTY, moving: [{ kind: "item", ...start.item }] }
+      }
+      again={EMPTY}
       draftId={props.draftId ?? undefined}
       decode={decodeMove}
       encode={(a) => ({ ...a, moving: a.moving.map((m) => ({ ...m })) })}

@@ -9,6 +9,7 @@ import styles from "./People.module.css";
 import { grantText, refused, siteNames, usePeople } from "./shared";
 import { when } from "./types";
 import { t } from "../i18n";
+import { AreaWizards } from "../wizard/AreaWizards";
 
 export function PeopleList() {
   const { me } = useOutletContext<FrameContext>();
@@ -40,10 +41,14 @@ export function PeopleList() {
               : t("admin.people.people_list.people_who_work_on_the")}
           </p>
         </div>
-        {rights.manageAccounts ? (
-          <TextLink href="/people/invite">{t("admin.people.people_list.invite_someone")}</TextLink>
-        ) : null}
       </div>
+      {rights.manageAccounts || rights.manageSites.length > 0 ? (
+        <AreaWizards
+          home="team"
+          main={{ key: "add-team-member" }}
+          noForm={!rights.manageAccounts}
+        />
+      ) : null}
       {people.data.truncated ? (
         <Note tone="blue">{t("admin.people.people_list.only_the_first_2_000")}</Note>
       ) : null}

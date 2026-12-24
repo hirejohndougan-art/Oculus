@@ -110,7 +110,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Todas las personas de esta organización.",
   "admin.people.people_list.people_who_work_on_the":
     "Personas que trabajan en los sitios que usted administra, y personas que aún no tienen rol.",
-  "admin.people.people_list.invite_someone": "Invitar a alguien",
   "admin.people.people_list.only_the_first_2_000": "Solo se muestran las primeras 2000 personas.",
   "admin.people.people_list.name": "Nombre",
   "admin.people.people_list.email": "Correo electrónico",
@@ -836,7 +835,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.accessions.accession_list.log_new_arrivals_here_first":
     "Registre aquí primero lo que llega: una caja de materiales donados es un solo ingreso, antes de catalogar cada objeto que contiene. Así se mantiene la cadena de custodia desde el donante hasta el estante.",
   "admin.accessions.accession_list.print_accession_register": "Imprimir el libro de ingresos",
-  "admin.accessions.accession_list.log_an_accession": "Registrar un ingreso",
   "admin.accessions.accession_list.filter_accessions": "Filtrar ingresos",
   "admin.accessions.accession_list.number_donor_or_materials": "Número, donante o materiales",
   "admin.accessions.accession_list.deed_of_gift": "Escritura de donación",
@@ -862,7 +860,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.accessions.deeds.deeds_of_gift": "Escrituras de donación",
   "admin.accessions.deeds.the_legal_record_that_a":
     "El registro legal de que un donante entregó los materiales. Adjunte la copia firmada al ingreso cuando regrese.",
-  "admin.accessions.deeds.log_an_accession": "Registrar un ingreso",
   "admin.accessions.deeds.loading": "Cargando…",
   "admin.accessions.deeds.no_accessions_yet": "Todavía no hay ingresos.",
   "admin.accessions.deeds.deeds_those_still_waiting_first": "Escrituras, primero las pendientes",
@@ -1562,7 +1559,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.assistant.connections.ended_to_locale_date_string": "Finalizada {toLocaleDateString}",
   "admin.authorities.authorities.nothing": "Nada",
   "admin.authorities.authorities.authorities": "Autoridades",
-  "admin.authorities.authorities.add_a_person_guided": "Agregar una persona, con guía",
   "admin.authorities.authorities.data_cleaning": "Limpieza de datos",
   "admin.authorities.authorities.link_typed_names": "Enlazar nombres escritos",
   "admin.authorities.authorities.kind": "Clase",
@@ -7593,15 +7589,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.wizard.add_person.a_new_person": "Una nueva persona",
   "admin.wizard.add_person.save_and_add_another": "Guardar y agregar otra",
   "admin.wizard.unfinished_wizards.wizards": "Asistentes",
-  "admin.wizard.unfinished_wizards.start_one": "Comenzar uno",
   "admin.wizard.unfinished_wizards.unfinished_wizards": "Asistentes sin terminar",
   "admin.wizard.unfinished_wizards.loading": "Cargando…",
   "admin.wizard.unfinished_wizards.none_wizards_you_stop_before":
     "Ninguno. Los asistentes que deje antes de guardar se conservan aquí.",
   "admin.wizard.unfinished_wizards.delete": "Eliminar",
   "admin.wizard.unfinished_wizards.item_records": "Registros de objetos",
-  "admin.wizard.unfinished_wizards.guided_one_question_at_a_time":
-    "Guiado, una pregunta a la vez, para {siteName}. Cada respuesta se guarda sobre la marcha, así que puede detenerse y continuar aquí más tarde. Solo usted ve sus asistentes sin terminar.",
   "admin.wizard.unfinished_wizards.label_a_wizard_no_longer_offered":
     "{label} (un asistente que ya no se ofrece)",
   "admin.wizard.unfinished_wizards.saved_updated_at": "guardado {updatedAt}",
@@ -7639,8 +7632,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.wizard.wizard.standard_asks_for_this": "{standard} pide esto.",
   "admin.wizard.wizard.you_answered_not_sure_type_an":
     "Usted respondió «No estoy seguro». Escriba una respuesta y elija Siguiente para cambiarlo.",
-  "admin.wizard.wizard.full_form_button_your_answers_are":
-    "{fullFormButton} · Sus respuestas se guardan después de cada paso, así que puede detenerse y continuar más tarde desde {link}.",
   "admin.wizard.wizard.your_answers_couldn_t_be_saved":
     "Sus respuestas no se pudieron guardar para más tarde en este momento: siguen aquí. {keepProblem}",
   "admin.wizard.wizard.edit_name_of": "Editar: {nameOf}",
@@ -8950,7 +8941,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "wizard.term.problem": "La búsqueda no respondió. Use sus propias palabras por ahora.",
   "wizard.term.no_lookup":
     "Escriba las palabras que usaría para describirlo. Alguien del personal las relaciona después con las palabras normalizadas.",
-  "wizard.plain.item_kind.question": "¿Qué tipo de cosa es?",
+  "wizard.plain.item_kind.question": "¿Qué tipo le corresponde mejor?",
   "wizard.plain.item_kind.why": "Determina qué preguntas vienen después.",
   "wizard.plain.item_kind.explain":
     "Elija el tipo que mejor corresponda: una fotografía, una carta u otro papel, un objeto, un libro, una grabación. Si ninguno corresponde, elija No estoy seguro.",
@@ -9127,6 +9118,87 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Las notas son para el personal y no se muestran al público a menos que el personal lo decida.",
   "wizard.plain.notes.example":
     "La esquina está rota; la donante dice que el hombre de la izquierda es su abuelo.",
+  // S-931: wizards on their own screens, and "What do you have?".
+  "wizard.here.pick_up": "Continúe donde lo dejó",
+  "wizard.here.drafts_lead":
+    "Lo que empezó para {siteName} y no ha terminado, guardado a medida que avanzaba. Solo usted lo ve. Para empezar algo nuevo, use el botón de su propia pantalla: los objetos en Registros de objetos, los préstamos en Libro de préstamos, las donaciones en Ingresos, y así sucesivamente.",
+  "wizard.here.use_the_wizard": "Usar el asistente",
+  "wizard.here.with_this_item": "Con este objeto",
+  "wizard.here.move": "Mover",
+  "wizard.here.lend": "Prestar",
+  "wizard.here.deaccession": "Dar de baja",
+  "wizard.have.question": "¿Qué tiene?",
+  "wizard.have.why":
+    "Elija lo que más se le parezca. Oculus lo usa para hacer las preguntas adecuadas, y puede cambiarlo antes de guardar.",
+  "wizard.have.choose":
+    "Primero elija una de estas opciones. Si ninguna le convence, elija la más parecida.",
+  "wizard.have.photo.label": "Una foto",
+  "wizard.have.photo.hint": "Una copia en papel, una diapositiva, un negativo",
+  "wizard.have.document.label": "Un documento",
+  "wizard.have.document.hint": "Una carta, una escritura, un periódico",
+  "wizard.have.object.label": "Un objeto que se puede tomar en las manos",
+  "wizard.have.object.hint": "Una herramienta, un uniforme, un letrero",
+  "wizard.have.recording.label": "Una grabación",
+  "wizard.have.recording.hint": "Una cinta, un video",
+  "wizard.have.container.label": "Una caja, carpeta o álbum",
+  "wizard.have.container.hint": "Algo que contiene muchas cosas y se describe como una sola",
+  "wizard.have.person.label": "Una persona, familia o grupo",
+  "wizard.have.person.hint": "Alguien de quien tratan sus objetos, o que los hizo",
+  "wizard.have.place.label": "Un lugar o edificio",
+  "wizard.have.place.hint": "Un pueblo, una calle, una casa, una iglesia",
+  "wizard.have.event.label": "Un acontecimiento",
+  "wizard.have.event.hint": "Una tormenta, un desfile, un día de inauguración",
+  "wizard.have.not_sure.label": "No estoy seguro",
+  "wizard.have.not_sure.hint": "Un par de preguntas fáciles lo resolverán",
+  "wizard.have.ask_why":
+    "No hay respuestas incorrectas: elija la más parecida y cámbiela después si hace falta.",
+  "wizard.have.like.question": "¿Cómo es?",
+  "wizard.have.like.one.label": "Una sola cosa que puedo tomar en las manos",
+  "wizard.have.like.one.hint": "Una imagen, un papel, una cinta o un objeto",
+  "wizard.have.like.many.label": "Muchas cosas guardadas juntas",
+  "wizard.have.like.many.hint": "Una caja de cartas, una carpeta de papeles, un álbum de fotos",
+  "wizard.have.like.none.label": "No es una cosa: es alguien, un sitio o algo que ocurrió",
+  "wizard.have.like.none.hint": "Quiere un registro sobre eso para que sus objetos lo mencionen",
+  "wizard.have.which.question": "¿Qué se le parece más?",
+  "wizard.have.which.photo.label": "Es una imagen tomada con una cámara",
+  "wizard.have.which.photo.hint": "En papel, película o vidrio",
+  "wizard.have.which.document.label": "Es sobre todo escritura o impresión",
+  "wizard.have.which.document.hint": "Escrito a mano, a máquina o impreso, en papel",
+  "wizard.have.which.recording.label": "Hay que reproducirlo",
+  "wizard.have.which.recording.hint": "Se necesita un aparato para oírlo o verlo",
+  "wizard.have.which.object.label": "Nada de esto, o no lo sé",
+  "wizard.have.which.object.hint": "Cualquier otra cosa que se pueda tomar en las manos",
+  "wizard.have.which.person.label": "Alguien",
+  "wizard.have.which.person.hint": "Una persona, una familia, un club o un negocio",
+  "wizard.have.which.place.label": "Un sitio",
+  "wizard.have.which.place.hint": "Se podría encontrar en un mapa",
+  "wizard.have.which.event.label": "Algo que ocurrió",
+  "wizard.have.which.event.hint": "Tiene una fecha, o duró un tiempo",
+  "wizard.have.fill.type.photo": "Imagen fija",
+  "wizard.have.fill.type.document": "Texto",
+  "wizard.have.fill.type.object": "Objeto físico",
+  "wizard.have.fill.format.photo": "Fotografía",
+  "wizard.have.fill.format.document": "Documento",
+  "wizard.have.fill.format.recording": "Grabación",
+  "wizard.add_item.which_type": "¿Qué tipo es?",
+  "wizard.add_item.back_to_items": "Volver a los registros de objetos",
+  "wizard.add_item.recording_question": "Agregue la grabación, o una foto de ella",
+  "wizard.add_item.recording_why":
+    "Si la tiene como archivo de sonido o video, agréguela aquí. Una foto de la cinta o de su etiqueta también ayuda. También puede agregarlas después desde el registro.",
+  "wizard.add_item.parent_question": "¿Forma parte de una colección?",
+  "wizard.add_item.parent_why":
+    "Una caja o carpeta se encuentra mejor dentro de la colección a la que pertenece. Puede archivarla después.",
+  "wizard.add_item.parent_find": "Buscar la colección",
+  "wizard.add_item.parent_chosen": "Forma parte de: {title}",
+  "records.kind_hint.object": "Una sola cosa: una foto, una carta, una herramienta, una cinta",
+  "records.kind_hint.archival_unit":
+    "Una caja, carpeta o álbum con muchas cosas, o toda una colección",
+  "records.kind_hint.digital_asset": "Un archivo de escaneo, foto o grabación de algo",
+  "records.kind_hint.agent": "Alguien de quien tratan sus objetos, o que los hizo",
+  "records.kind_hint.place": "Un pueblo, una calle, un edificio",
+  "records.kind_hint.event": "Algo que ocurrió: una tormenta, un desfile",
+  "admin.wizard.wizard.your_answers_are_saved":
+    "Sus respuestas se guardan después de cada paso, así que puede detenerse y continuar más tarde desde la pantalla donde empezó, o desde {link}.",
   "wizard.add_item.files_question": "Agregar una foto o escaneo",
   "wizard.add_item.files_why":
     "Una foto o escaneo permite ver el objeto sin manipularlo. También puede agregarlo más tarde desde el registro.",
@@ -9739,7 +9811,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Una caja y un estante son la forma en que la siguiente persona lo vuelve a encontrar.",
   "admin.wizard.add_item.rights_decide_who_may_see_it":
     "Los derechos determinan quién puede verlo y usarlo, y si puede publicarse.",
-  "admin.wizard.add_item.what_is_it": "¿Qué es?",
   "admin.wizard.add_item.it_decides_which_questions_are_asked":
     "Determina qué preguntas se hacen y cómo se lista el objeto.",
   "admin.wizard.add_item.what_is_it_called": "¿Cómo se llama?",

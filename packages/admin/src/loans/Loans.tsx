@@ -26,6 +26,7 @@ import {
 import { useLoans, useOverdue, useRecordTitles, useUnexplained } from "./queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { t } from "../i18n";
+import { AreaWizards } from "../wizard/AreaWizards";
 
 export const LOANS_NOT_PERMITTED = () => t("admin.loans.loans.you_can_t_see_loans_you");
 
@@ -105,6 +106,7 @@ export function LoanBook() {
         title={t("admin.loans.loans.loans")}
         lead={t("admin.loans.loans.objects_borrowed_from_others_and")}
       />
+      {loans.data === undefined ? null : <AreaWizards home="loans" />}
       <Tabs />
       {loans.error === null ? null : failure(loans.error)}
       {restrictedNote(all)}

@@ -22,6 +22,8 @@ declare const styles: {
   readonly gray: string;
   readonly green: string;
   readonly grid: string;
+  readonly have: string;
+  readonly haves: string;
   readonly header: string;
   readonly inherited: string;
   readonly issues: string;

@@ -25,6 +25,7 @@ import { MarkDeed } from "./MarkDeed";
 import { DEED_LABELS, dayText, deedHolds, type AccessionLink } from "./model";
 import { deedHistoryKey, readDeedHistory, useAccession } from "./queries";
 import { t } from "../i18n";
+import { AreaWizards } from "../wizard/AreaWizards";
 
 export function Deeds() {
   const { pages, rows, failed, more } = useAccessionRows();
@@ -43,8 +44,10 @@ export function Deeds() {
           <h1 className={frame.pageTitle}>{t("admin.accessions.deeds.deeds_of_gift")}</h1>
           <p className={frame.lead}>{t("admin.accessions.deeds.the_legal_record_that_a")}</p>
         </div>
-        <TextLink href="/accessions/new">{t("admin.accessions.deeds.log_an_accession")}</TextLink>
       </div>
+      {pages.data === undefined ? null : (
+        <AreaWizards home="deeds" main={{ key: "deed-of-gift" }} />
+      )}
       {held === undefined ? null : (
         <HeldBack key={held.key} recordIds={held.ids} links={held.links} />
       )}

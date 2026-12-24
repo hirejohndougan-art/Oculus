@@ -61,6 +61,7 @@ import {
   type StarterSummary,
 } from "./model";
 import { t } from "../i18n";
+import { AreaWizards } from "../wizard/AreaWizards";
 
 const LIST_KEY = ["deed-templates"] as const;
 
@@ -175,10 +176,13 @@ export function DeedTemplateList() {
     <section aria-labelledby="deeds-title">
       {title}
       <p className={records.lead}>{t("admin.deeds.deed_templates.the_forms_donors_fill_in")}</p>
+      {list.data === undefined ? null : (
+        <AreaWizards home="deed-forms" main={{ key: "add-deed-form" }} />
+      )}
       <div className={records.panel}>
         <div className={records.actions}>
           <Button
-            variant="primary"
+            variant="secondary"
             isDisabled={create.isPending}
             onPress={() => {
               create.mutate({ template: blankTemplate() });

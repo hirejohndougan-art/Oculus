@@ -61,8 +61,9 @@ describe("Item records", () => {
     expect(container.querySelector("img")).toBeNull();
     const list = sent.find((s) => s.path.startsWith("/api/records?"));
     expect(list?.headers["x-oculus-site"]).toBe(SITE_1);
+    // The wizard at first (S-931a).
     expect(screen.getByRole("link", { name: "+ Catalog an item" }).getAttribute("href")).toBe(
-      `/sites/${SITE_1}/records/new`,
+      `/sites/${SITE_1}/wizards/add-item`,
     );
     // Only the editor's route in the address.
     expect(router.state.location.pathname).toBe(`/sites/${SITE_1}`);

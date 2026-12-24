@@ -13,6 +13,7 @@ import styles from "./People.module.css";
 import { PEOPLE_KEY, refused, usePeople } from "./shared";
 import { when } from "./types";
 import { t } from "../i18n";
+import { UseWizard } from "../wizard/AreaWizards";
 
 export function Invite() {
   const people = usePeople();
@@ -74,6 +75,7 @@ export function Invite() {
       <div>
         <h1 className={frame.pageTitle}>{t("admin.people.invite.invite_someone")}</h1>
         <p className={frame.lead}>{t("admin.people.invite.they_get_an_email_with")}</p>
+        <UseWizard job="add-team-member" />
       </div>
       {reauth.form}
       <form

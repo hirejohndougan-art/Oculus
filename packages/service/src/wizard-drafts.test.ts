@@ -212,7 +212,22 @@ describe("unfinished wizards (T-179)", () => {
     ]);
   });
 
-  it("is saved only by people who may make records", async () => {
+  it("is kept for people who log donations but make no records (S-931b)", async () => {
+    const w = await world();
+    const donors = await folks.member(w.org, `wdonor-${String(count)}`);
+    await grant(service, w.root, w.org, {
+      userId: donors,
+      role: "donor_relations",
+      siteId: w.s1,
+    });
+    const me = at(w.org, donors, w.s1);
+    const id = newRecordId();
+    ok(await service.saveWizardDraft(me, id, body({ wizard: "add-donation" })));
+    expect(ok(await service.listWizardDrafts(me)).map((d) => d.wizard)).toEqual(["add-donation"]);
+    expect(ok(await service.listWizardDrafts(at(w.org, w.cataloger, w.s1)))).toEqual([]);
+  });
+
+  it("is saved only by people who may do what a wizard does", async () => {
     const w = await world();
     const r = at(w.org, w.reader, w.s1);
     // Listing and deleting one's own needs no more than working on the site.

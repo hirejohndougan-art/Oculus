@@ -362,6 +362,31 @@
   background: var(--accent-wash);
   font-weight: 600;
 }
+.option:has([slot="description"]) {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding-block: 6px;
+}
+.haves {
+  display: grid;
+  gap: 4px;
+}
+.have {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: var(--control-height);
+  padding: 8px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.have:has(:checked) {
+  background: var(--accent-wash);
+}
+.have > span > * {
+  display: block;
+}
 .issues {
   margin: 0;
   padding-left: 20px;

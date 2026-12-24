@@ -1,33 +1,24 @@
 /**
- * Unfinished wizards (T-179, D-385): the person's own wizards on this site
- * that were stopped before saving, newest first, each to pick up where it
- * was left or to delete. Only their names are listed; the answers are read
- * when one is opened. Nobody else sees them.
+ * The Wizards page (T-179, D-385; S-931b): everything the person started on
+ * this site and hasn't finished, newest first, each to pick up where it was
+ * left or to delete. A wizard is started from the screen for its area
+ * (S-931c), so nothing is started here. Only their names are listed; the
+ * answers are read when one is opened. Nobody else sees them.
  */
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
-import { deleteWizardDraft, listWizardDrafts } from "./drafts";
-import { WIZARDS, wizardEntry } from "./registry";
+import { DraftList, draftsKey } from "./DraftList";
+import { listWizardDrafts } from "./drafts";
 import { t } from "../i18n";
-
-function when(stamp: string): string {
-  const d = new Date(stamp);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
 
 export function UnfinishedWizards(props: { readonly siteId: string; readonly siteName: string }) {
   const { siteId } = props;
-  const client = useQueryClient();
-  const key = ["wizard-drafts", siteId];
-  const drafts = useQuery({ queryKey: key, queryFn: () => listWizardDrafts(siteId) });
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
-
+  const drafts = useQuery({
+    queryKey: draftsKey(siteId),
+    queryFn: () => listWizardDrafts(siteId),
+  });
   return (
     <div>
       <div className={styles.header}>
@@ -38,26 +29,10 @@ export function UnfinishedWizards(props: { readonly siteId: string; readonly sit
           </TextLink>
           <h1 className={styles.pageTitle}>{t("admin.wizard.unfinished_wizards.wizards")}</h1>
           <p className={styles.lead}>
-            {t("admin.wizard.unfinished_wizards.guided_one_question_at_a_time", {
-              siteName: props.siteName,
-            })}
+            {t("wizard.here.drafts_lead", { siteName: props.siteName })}
           </p>
         </div>
       </div>
-      {WIZARDS().length === 0 ? null : (
-        <section className={styles.panel} aria-labelledby="wizards-start">
-          <h2 id="wizards-start" className={styles.sectionTitle}>
-            {t("admin.wizard.unfinished_wizards.start_one")}
-          </h2>
-          <ul>
-            {WIZARDS().map((w) => (
-              <li key={w.key}>
-                <TextLink href={w.path(siteId)}>{w.label}</TextLink>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       <section className={styles.panel} aria-labelledby="wizards-unfinished">
         <h2 id="wizards-unfinished" className={styles.sectionTitle}>
           {t("admin.wizard.unfinished_wizards.unfinished_wizards")}
@@ -71,60 +46,12 @@ export function UnfinishedWizards(props: { readonly siteId: string; readonly sit
             {t("admin.wizard.unfinished_wizards.none_wizards_you_stop_before")}
           </p>
         ) : (
-          <ul aria-label={t("admin.wizard.unfinished_wizards.unfinished_wizards")}>
-            {drafts.data.drafts.map((d) => {
-              const w = wizardEntry(d.wizard);
-              return (
-                <li key={d.id}>
-                  {w === undefined ? (
-                    <>
-                      {t("admin.wizard.unfinished_wizards.label_a_wizard_no_longer_offered", {
-                        label: d.label,
-                      })}
-                    </>
-                  ) : (
-                    <TextLink href={w.path(siteId, d.id)}>
-                      {w.label}: {d.label}
-                    </TextLink>
-                  )}{" "}
-                  <span className={styles.meta}>
-                    {t("admin.wizard.unfinished_wizards.saved_updated_at", {
-                      updatedAt: when(d.updatedAt),
-                    })}
-                  </span>{" "}
-                  <Button
-                    variant="link"
-                    isDisabled={busy}
-                    aria-label={t(
-                      "admin.wizard.unfinished_wizards.delete_the_unfinished_wizard_label",
-                      { label: d.label },
-                    )}
-                    onPress={() => {
-                      setBusy(true);
-                      setProblem(undefined);
-                      deleteWizardDraft(siteId, d.id, d.version)
-                        .then(() => client.invalidateQueries({ queryKey: key }))
-                        .catch((error: unknown) => {
-                          setProblem(problemText(error));
-                        })
-                        .finally(() => {
-                          setBusy(false);
-                        });
-                    }}
-                  >
-                    {t("admin.wizard.unfinished_wizards.delete")}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+          <DraftList
+            label={t("admin.wizard.unfinished_wizards.unfinished_wizards")}
+            drafts={drafts.data.drafts.map((d) => ({ ...d, siteId }))}
+          />
         )}
       </section>
-      {problem === undefined ? null : (
-        <Note tone="amber" alert>
-          {problem}
-        </Note>
-      )}
     </div>
   );
 }

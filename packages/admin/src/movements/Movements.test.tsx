@@ -84,7 +84,7 @@ describe("intake and exit (T-168c)", () => {
     const { container } = renderAt("/intakes");
     expect(await screen.findByRole("link", { name: "E-2026-1 <b>" })).toBeTruthy();
     expect(container.querySelector("tbody b")).toBeNull();
-    await userEvent.click(screen.getByRole("link", { name: "New intake" }));
+    await userEvent.click(screen.getByRole("link", { name: "+ New intake" }));
     await userEvent.type(await screen.findByLabelText("Entry number"), "E-9");
     await userEvent.type(screen.getByLabelText("Object 1"), "A brass bell");
     await userEvent.click(screen.getByRole("button", { name: "Enter intake" }));

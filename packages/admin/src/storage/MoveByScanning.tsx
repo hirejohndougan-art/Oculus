@@ -10,6 +10,7 @@ import { useRef, useState } from "react";
 import { api, ApiError, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { AreaWizards } from "../wizard/AreaWizards";
 import type { ListedRecord } from "../records/model";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
@@ -132,6 +133,7 @@ export function MoveByScanning(props: { readonly siteId: string }) {
   return (
     <>
       <p>{t("scan_move.help")}</p>
+      <AreaWizards home="moves" siteId={props.siteId} />
       {thing === null ? null : (
         <p role="status">{t("scan_move.chosen", { what: nameOf(thing) })}</p>
       )}

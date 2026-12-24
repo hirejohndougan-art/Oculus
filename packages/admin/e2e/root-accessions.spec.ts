@@ -37,8 +37,11 @@ test("a system manager logs an accession, marks its deed signed and saves the do
   await expect(page.getByRole("heading", { level: 1, name: "Accessions" })).toBeVisible();
   await accessible(page, "Accessions");
 
-  // Log an accession.
-  await press(page, "Log an accession", "link");
+  // The main button opens the wizard at first; its link goes to the full form (S-931a).
+  await press(page, "+ Log a donation", "link");
+  await expect(page.getByRole("heading", { level: 1, name: "Log a donation" })).toBeVisible();
+  await accessible(page, "Log a donation, step by step");
+  await press(page, "Use the full form");
   await expect(page.getByRole("heading", { level: 1, name: "Log an accession" })).toBeVisible();
   await accessible(page, "Log an accession");
   await typeInto(page, "Find the donor in the catalog", "Marsh");

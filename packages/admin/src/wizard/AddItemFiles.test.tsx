@@ -7,10 +7,24 @@
 import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SITE_1, fakeServer, me, renderAt, type Sent } from "../testing.fixtures";
+import {
+  SITE_1,
+  answerWhatYouHave,
+  fakeServer,
+  me,
+  renderAt,
+  type Sent,
+} from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import type { FieldDefinition, FieldTemplate } from "../records/model";
-import { dateNoteField, decodeItem, itemDraft, itemSteps, type ItemAnswers } from "./AddItem";
+import {
+  EMPTY_ITEM,
+  dateNoteField,
+  decodeItem,
+  itemDraft,
+  itemSteps,
+  type ItemAnswers,
+} from "./AddItem";
 
 afterEach(() => {
   cleanup();
@@ -152,6 +166,7 @@ describe("Catalog an item: photos, batch mode and the date's note (S-471)", () =
     const sent = server();
     const uploads = fakeXhr();
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
     await screen.findByRole("heading", { name: "Add a photo or scan" });
     await chooseFiles([photo("front.jpg"), photo("back.jpg")]);
     expect(screen.getByText("front.jpg")).toBeTruthy();
@@ -186,6 +201,7 @@ describe("Catalog an item: photos, batch mode and the date's note (S-471)", () =
     const sent = server();
     const uploads = fakeXhr();
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
     await chooseFiles([photo("a.jpg"), photo("b.jpg"), photo("c.jpg")]);
     await user.click(screen.getByRole("checkbox", { name: "Make a separate item for each photo" }));
     await throughTheRest(user, "Harbor photos");
@@ -218,6 +234,7 @@ describe("Catalog an item: photos, batch mode and the date's note (S-471)", () =
 
     const steps = itemSteps(ITEM, false);
     const answers: ItemAnswers = {
+      ...EMPTY_ITEM,
       typeKey: "",
       title: "An invented view",
       fields: { description: "", notes: "Torn corner", date: "192X" },

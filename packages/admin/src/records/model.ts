@@ -403,6 +403,8 @@ export interface SiteAbilities {
   readonly view?: boolean;
   /** The roles they hold on the working site, for a new record's screen (T-155e); absent from an older server. */
   readonly roles?: readonly string[];
+  /** Whether they may change donors, accessions and deeds there (S-931c); absent from an older server. */
+  readonly donors?: boolean;
 }
 
 export interface Issue {

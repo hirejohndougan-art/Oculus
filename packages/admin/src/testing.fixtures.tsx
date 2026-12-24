@@ -128,3 +128,10 @@ export async function openNavGroup(name: string): Promise<HTMLElement> {
   if (button.getAttribute("aria-expanded") !== "true") fireEvent.click(button);
   return nav;
 }
+
+/** Answers "Catalog an item"'s first question, "What do you have?" (S-931d), and goes on. */
+export async function answerWhatYouHave(name = "A photo"): Promise<void> {
+  await screen.findByRole("heading", { name: "What do you have? (required)" });
+  fireEvent.click(screen.getByRole("radio", { name }));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+}

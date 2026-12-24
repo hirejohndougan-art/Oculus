@@ -17,6 +17,7 @@
  * does: an address typed into an unfinished wizard is kept for its owner
  * only, and can be deleted from "Unfinished wizards".
  */
+import { useNavigate } from "react-router";
 import { useState } from "react";
 import { ApiError, api } from "../api";
 import { t } from "../i18n";
@@ -229,6 +230,7 @@ export function AddTeamMember(props: {
   const people = usePeople();
   const roles = useRoles();
   const me = useMe();
+  const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
@@ -489,7 +491,8 @@ export function AddTeamMember(props: {
         }}
         answerText={(step, a) => memberAnswerText(step, a, names)}
         fullForm={() => {
-          window.location.assign(`/people`);
+          // Inviting is a system manager's form; a site manager gives roles from each person's page.
+          void navigate(rights.manageAccounts ? "/people/invite" : "/people");
         }}
         save={save}
         madeWhat=""

@@ -16,13 +16,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { dayText } from "../accessions/model";
 import print from "../accessions/Printouts.module.css";
-import { Link as AriaLink } from "react-aria-components";
 import { Button, Note, TextLink } from "../components/ui";
-import ui from "../components/ui.module.css";
 import frame from "../frame/Frame.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { AreaWizards, UseWizard } from "../wizard/AreaWizards";
 import { Choice, TextInput } from "../records/controls";
 import { RecordPicker } from "../records/RecordPicker";
 import { useStorage } from "../storage/queries";
@@ -180,6 +179,9 @@ const CONFIG = {
   },
 } as const;
 
+/** The wizard for each (T-191), beside its form (S-931). */
+const MOVEMENT_WIZARDS = { intake: "add-object-entry", exit: "add-object-exit" } as const;
+
 const enc = encodeURIComponent;
 const listKey = (kind: MovementKind) => ["movements", kind] as const;
 const oneKey = (kind: MovementKind, id: string) => ["movements", kind, id] as const;
@@ -230,11 +232,13 @@ export function MovementList(props: { readonly kind: MovementKind }) {
     <>
       <Heading kind={kind} />
       {list.error === null ? null : failure(list.error)}
-      <div className={styles.actions}>
-        <AriaLink className={`${ui.button} ${ui.primary}`} href={`${c.route}/new`}>
-          {t("admin.movements.movements.new_title", { title: c.title.toLowerCase() })}
-        </AriaLink>
-      </div>
+      <AreaWizards
+        home={kind === "intake" ? "intakes" : "exits"}
+        main={{
+          key: MOVEMENT_WIZARDS[kind],
+          label: t("admin.movements.movements.new_title", { title: c.title.toLowerCase() }),
+        }}
+      />
       {/* What is due back (S-631), with its reminder. */}
       <ReturnsDueLazy kind={kind} />
       {list.data === undefined ? null : list.data.length === 0 ? (
@@ -409,17 +413,20 @@ export function MovementScreen(props: { readonly kind: MovementKind; readonly is
     );
   }
   return (
-    <MovementForm
-      key={`${id}-${String(read.data?.version)}`}
-      kind={kind}
-      stored={read.data}
-      sites={me.data?.sites ?? []}
-      onSaved={async (view) => {
-        await queries.invalidateQueries({ queryKey: listKey(kind) });
-        queries.setQueryData(oneKey(kind, view.movement.id), view);
-        if (props.isNew === true) await navigate(`${c.route}/${view.movement.id}`);
-      }}
-    />
+    <>
+      {props.isNew === true ? <UseWizard job={MOVEMENT_WIZARDS[kind]} /> : null}
+      <MovementForm
+        key={`${id}-${String(read.data?.version)}`}
+        kind={kind}
+        stored={read.data}
+        sites={me.data?.sites ?? []}
+        onSaved={async (view) => {
+          await queries.invalidateQueries({ queryKey: listKey(kind) });
+          queries.setQueryData(oneKey(kind, view.movement.id), view);
+          if (props.isNew === true) await navigate(`${c.route}/${view.movement.id}`);
+        }}
+      />
+    </>
   );
 }
 

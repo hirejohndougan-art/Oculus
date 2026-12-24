@@ -131,7 +131,7 @@ describe("Wizard (T-179)", () => {
     await user.type(screen.getByLabelText("Answer"), "b");
     await user.click(screen.getByRole("button", { name: "Back to the review" }));
     expect(await screen.findByText("Invented Bob")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Use the full form instead" }));
+    await user.click(screen.getByRole("button", { name: "Use the full form" }));
     expect(p.fullForm).toHaveBeenCalledWith({ name: "Invented Bob", dates: "1901" }, []);
     // A save that fails says so, keeping the answers on screen.
     expect(sent.some((s) => s.method === "PUT")).toBe(true);
