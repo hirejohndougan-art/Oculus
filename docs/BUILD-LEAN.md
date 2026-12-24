@@ -61,7 +61,7 @@ Notes for each chat:
 - **L23:** S-034f: an automated check of the Edge app window on GitHub's Windows machine, if the branch may add a workflow; the check on a real PC stays (needs John). S-176 and T-051: one read-only command that checks the server's remaining setup (PostgreSQL version, `pg_dump` in cron, the OAI-PMH line, the always-running app) and prints no secrets; running it stays (needs John).
 - **L24:** no code. Read the live records and files only, and write the exact changes for John to approve. It changes no live record.
 - **L25:** all three parts on one branch, `autopilot/S-907`, one held line per part. Extend the edit bar (editor-bar.ts, OpenSite.tsx, ViewPublicSite.tsx); don't make a second bar. Keep changes to `Frame.tsx` small.
-- **L26:** S-847 is pushed on `autopilot/S-847` but was never held: finish and hold it. The memory fix is on `autopilot/worker-memory` and has no roadmap ID: test it fully and hold it.
+- **L26:** nothing left to build: S-847 and the memory fix are both on main (John, 2026-12-23). Stop and say so.
 
 Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
 
