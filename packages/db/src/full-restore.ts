@@ -348,6 +348,9 @@ export async function restoreFullBackup(options: FullRestoreOptions): Promise<Fu
       file: dbFile,
       ...(options.allowSuperuser === undefined ? {} : { allowSuperuser: options.allowSuperuser }),
       ...(options.noPrivileges === undefined ? {} : { noPrivileges: options.noPrivileges }),
+      ...(options.hostManagedSchema === undefined
+        ? {}
+        : { hostManagedSchema: options.hostManagedSchema }),
       ...(options.env === undefined ? {} : { env: options.env }),
       ...(options.tempDir === undefined ? {} : { tempDir: options.tempDir }),
       ...(signal === undefined ? {} : { signal }),

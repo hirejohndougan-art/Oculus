@@ -25,6 +25,19 @@
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
+/** A shared host owns schema `public` (D-225): setup and restore (S-887) accept it. */
+export const HOST_MANAGED_SCHEMA_VARIABLE = "OCULUS_HOST_MANAGED_SCHEMA";
+
+/** `OCULUS_HOST_MANAGED_SCHEMA`'s value: true, false, or undefined when it isn't `on` or `off`. */
+export function hostManagedSchemaFrom(
+  env: Readonly<Record<string, string | undefined>>,
+): boolean | undefined {
+  const value = (env[HOST_MANAGED_SCHEMA_VARIABLE] ?? "").trim().toLowerCase();
+  if (value === "" || value === "off") return false;
+  if (value === "on") return true;
+  return undefined;
+}
+
 export const HOST_WRITER_CREATE_VARIABLE = "OCULUS_ALLOW_HOST_WRITER_CREATE";
 
 /** The setting's value: true for `on`, false for `off` or unset, undefined otherwise. */

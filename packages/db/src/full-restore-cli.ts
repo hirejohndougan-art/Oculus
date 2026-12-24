@@ -12,7 +12,8 @@
  *   `--database-only`).
  *
  * The database is the empty one in OCULUS_DATABASE_URL, restored by a plain
- * role (never printed). SIGINT, SIGTERM and SIGHUP stop it; a second exits
+ * role (never printed); `OCULUS_HOST_MANAGED_SCHEMA=on` on a host that owns
+ * schema public (D-225, S-887). SIGINT, SIGTERM and SIGHUP stop it; a second exits
  * at once. Exit codes: 0 done, 1 refused, failed or stopped, 2 usage.
  */
 import { randomBytes } from "node:crypto";
@@ -22,6 +23,7 @@ import { pathToFileURL } from "node:url";
 import { BackupError } from "./backup.js";
 import { filePath, hideSecrets, runRestoreCli, type CliOptions } from "./backup-cli.js";
 import { FullBackupError } from "./full-backup.js";
+import { HOST_MANAGED_SCHEMA_VARIABLE, hostManagedSchemaFrom } from "./host-writer-create.js";
 import { isArchive, joinParts, partOf, restoreFullBackup } from "./full-restore.js";
 import { DATABASE_URL_VARIABLE } from "./migrate-cli.js";
 
@@ -91,6 +93,11 @@ export async function runFullRestoreCli(
       }
       return await runRestoreCli([...passOn, file], env, out, err, options);
     }
+    const hostManagedSchema = hostManagedSchemaFrom(env);
+    if (hostManagedSchema === undefined) {
+      err(`${HOST_MANAGED_SCHEMA_VARIABLE} is "on" or "off" (or not set, which is off).`);
+      return 2;
+    }
     const url = env[DATABASE_URL_VARIABLE];
     if (url === undefined || url.trim() === "") {
       err(`${DATABASE_URL_VARIABLE} is not set. Set it to the empty database to restore into.`);
@@ -104,6 +111,7 @@ export async function runFullRestoreCli(
       env,
       allowSuperuser: passOn.includes("--allow-superuser"),
       noPrivileges: passOn.includes("--no-privileges"),
+      hostManagedSchema,
       databaseOnly,
       ...(filesInto === undefined ? {} : { filesInto }),
       log: safe.out,

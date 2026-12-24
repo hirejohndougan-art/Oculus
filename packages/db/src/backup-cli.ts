@@ -1,7 +1,9 @@
 /**
  * `npm run db:backup -- <new file>` and
  * `npm run db:restore -- [--allow-superuser] [--no-privileges] <file>`
- * (D-064), for the database named by OCULUS_DATABASE_URL. The URL is never
+ * (D-064), for the database named by OCULUS_DATABASE_URL. On a host that
+ * owns schema public (SiteGround), `OCULUS_HOST_MANAGED_SCHEMA=on` lets the
+ * restore take a database whose `public` is the host's (D-225, S-887). The URL is never
  * printed or put on a command line. A relative path is taken from the
  * directory npm was run in (INIT_CWD), else the current one. SIGINT, SIGTERM
  * and SIGHUP stop the tool, remove every temporary file and exit 1; a second
@@ -17,6 +19,7 @@ import { pathToFileURL } from "node:url";
 import { backup, restore, BackupError } from "./backup.js";
 import { redact, secretsOf } from "./backup-connection.js";
 import { DATABASE_URL_VARIABLE } from "./migrate-cli.js";
+import { HOST_MANAGED_SCHEMA_VARIABLE, hostManagedSchemaFrom } from "./host-writer-create.js";
 
 type Line = (line: string) => void;
 
@@ -137,6 +140,12 @@ export async function runRestoreCli(
     );
     return 2;
   }
+  // A host that owns schema public (D-225, S-887): as setup reads it.
+  const hostManagedSchema = hostManagedSchemaFrom(env);
+  if (hostManagedSchema === undefined) {
+    err(`${HOST_MANAGED_SCHEMA_VARIABLE} is "on" or "off" (or not set, which is off).`);
+    return 2;
+  }
   const connectionString = databaseUrl(env, err);
   if (connectionString === undefined) return 2;
   const safe = hideSecrets(connectionString, out, err);
@@ -147,6 +156,7 @@ export async function runRestoreCli(
       env,
       allowSuperuser,
       noPrivileges,
+      hostManagedSchema,
       ...(options.onCommitted === undefined ? {} : { onCommitted: options.onCommitted }),
       log: safe.out,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
