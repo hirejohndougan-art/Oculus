@@ -31,6 +31,17 @@ public static class Desk {
     EnumWindows((h, l) => { if (IsWindowVisible(h)) all.Add(h); return true; }, IntPtr.Zero);
     return all;
   }
+  [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint f, bool i, uint a);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr h, int i, StringBuilder s, int n, out int need);
+  [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr h);
+  // The desktop that takes the mouse and keyboard: "Default", or "Winlogon" when the screen is locked.
+  public static string InputDesktop() {
+    var d = OpenInputDesktop(0, false, 1);
+    if (d == IntPtr.Zero) return "none, error " + Marshal.GetLastWin32Error();
+    var s = new StringBuilder(256); int need;
+    GetUserObjectInformation(d, 2, s, 512, out need); CloseDesktop(d);
+    return s.ToString();
+  }
   public static string Title(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
   public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
   public static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
@@ -78,6 +89,16 @@ function Invoke-Command2($c) {
     'windows' {
       return @([Desk]::Visible() | ForEach-Object {
           @{ handle = $_.ToInt64(); pid = [int][Desk]::Pid($_); title = [Desk]::Title($_); class = [Desk]::Class($_) } })
+    }
+    'desk' {
+      # What is on the screen, front first, for a step that went wrong.
+      $front = [Desk]::GetForegroundWindow()
+      $all = @([Desk]::Visible() | ForEach-Object {
+          $r = New-Object Desk+Rect
+          [void][Desk]::GetWindowRect($_, [ref]$r)
+          $owner = (Get-Process -Id ([Desk]::Pid($_)) -ErrorAction SilentlyContinue).ProcessName
+          "$owner | $([Desk]::Class($_)) | $([Desk]::Title($_)) | $($r.L),$($r.T) to $($r.R),$($r.B)" })
+      return @{ input = [Desk]::InputDesktop(); front = "$([Desk]::Class($front)) | $([Desk]::Title($front))"; windows = $all }
     }
     'text' {
       $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$c.handle)
@@ -143,7 +164,8 @@ function Invoke-Command2($c) {
           }
         }
       }
-      return @{ done = $false; why = 'no Close window in the menu'; names = $seen }
+      $open = @([Desk]::Visible() | ForEach-Object { "$([Desk]::Class($_)) $([Desk]::Title($_))" })
+      return @{ done = $false; why = 'no Close window in the menu'; names = $seen; open = $open }
     }
     'picture' {
       $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

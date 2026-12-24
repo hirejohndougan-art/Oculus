@@ -326,7 +326,7 @@ async function main(args) {
     if (!answer.done) await picture("taskbar-failed");
     must(
       answer.done,
-      `The taskbar: ${answer.why}: ${JSON.stringify(list(answer.names).slice(0, 80))}`,
+      `The taskbar: ${answer.why}: ${JSON.stringify(list(answer.names).slice(0, 80))} ${JSON.stringify(list(answer.open))}`,
     );
   };
   /** Opens an ordinary Edge window, as a person's everyday one. */
@@ -480,6 +480,7 @@ async function main(args) {
 
   const failed = [];
   try {
+    console.log(`On the screen: ${JSON.stringify(await helper.ask({ do: "desk" }), undefined, 1)}`);
     for (const [name, step] of steps) {
       console.log(`\n--- ${name}`);
       const before = runs.length;
@@ -496,6 +497,10 @@ async function main(args) {
           );
         }
         await picture(`failed-${String(failed.length)}`).catch(() => {});
+        await helper
+          .ask({ do: "desk" })
+          .then((desk) => console.log(`    On the screen: ${JSON.stringify(desk, undefined, 1)}`))
+          .catch(() => {});
         // The next step starts from nothing running.
         for (const run of runs) {
           if (run.endedAt === undefined) {
