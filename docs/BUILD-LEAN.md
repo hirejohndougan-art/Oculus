@@ -30,6 +30,7 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L22 | Local Contexts Hub and the Omeka dry run (added as L21) | S-612, T-100 | 0900 to 0909 | D-880 to D-889 | S-877 to S-886 | Dec 23, 11:20 PM |
 | L23 | Windows 11 check and server setup check (added as L21) | S-034f, S-176, T-051 | 0910 to 0919 | D-890 to D-899 | S-887 to S-896 | Dec 24, 2:20 AM |
 | L24 | Live record changes, prepared for John's yes (added as L21) | S-192, S-437e, S-426 | none | none | S-897 to S-906 | Dec 24, 5:20 AM |
+| L25 | Edit an item from its public page, and view it from the admin (added 2026-12-23; John, 19:13 CT) | S-907a, S-907b, S-907c | 0920 to 0929 | D-900 to D-909 | S-908 to S-917 | Dec 24, 8:20 AM |
 
 Notes for each chat:
 
@@ -58,6 +59,7 @@ Notes for each chat:
 - **L22:** S-612: build from the Hub's published guide against a stand-in, with one command John can run with his own key; the check with a real sandbox account stays (needs John). T-100: rehearse the dry run on made-up data on a throwaway install, fix what fails, and write the report it will make; the Society's real data and key stay (needs John).
 - **L23:** S-034f: an automated check of the Edge app window on GitHub's Windows machine, if the branch may add a workflow; the check on a real PC stays (needs John). S-176 and T-051: one read-only command that checks the server's remaining setup (PostgreSQL version, `pg_dump` in cron, the OAI-PMH line, the always-running app) and prints no secrets; running it stays (needs John).
 - **L24:** no code. Read the live records and files only, and write the exact changes for John to approve. It changes no live record.
+- **L25:** all three parts on one branch, `autopilot/S-907`, one held line per part. Extend the edit bar (editor-bar.ts, OpenSite.tsx, ViewPublicSite.tsx); don't make a second bar. Keep changes to `Frame.tsx` small.
 
 Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
 
