@@ -296,7 +296,7 @@ describe("the question (S-929a)", () => {
   it("refuses an answer it can't read", async () => {
     const { item } = await lantern("Invented misread lantern");
     const bad = async (options: Record<string, unknown>) =>
-      codes(await service.deleteRecord(ctx(), item, { expectedVersion: 1, ...options } as never));
+      codes(await service.deleteRecord(ctx(), item, { expectedVersion: 1, ...options }));
     expect(await bad({ files: "both", seen: "x" })).toEqual(["invalid_option"]);
     expect(await bad({ files: "delete" })).toEqual(["invalid_option"]);
     expect(await bad({ seen: "x" })).toEqual(["invalid_option"]);
@@ -432,8 +432,8 @@ describe("delete the files too", () => {
           label: "Invented weeder",
           description: "Deletes, never edits.",
           permissions: ["records.view", "records.delete"],
-        } as never,
-        { expectedVersion: 0 } as never,
+        },
+        { expectedVersion: 0 },
       ),
     );
     const weeder = await w.member(w.a, "Weeder");
@@ -581,7 +581,7 @@ describe("delete the files too", () => {
     expect(number?.value).toBe("S929.1");
   });
 
-  it("the other refusals hold: something linking to a scan, an exhibition, a volunteer's page, a NAGPRA mark", async () => {
+  it("the other refusals hold: exhibitions, loans, accessions, something needing a scan, a volunteer's page, a NAGPRA mark", async () => {
     // One stands for loans, accessions and the rest: record-delete.ts asks
     // all of them of every record, scans too.
     const l = await lantern("Invented needed lantern");
@@ -606,6 +606,51 @@ describe("delete the files too", () => {
     expect(codes(await answer(l.item, "delete"))).toEqual(["in_exhibition"]);
     expect(codes(await answer(l.item, "keep"))).toEqual(["in_exhibition"]);
     expect(await everything()).toBe(before);
+
+    // On a loan, and in an accession: refused with either answer.
+    const person = await makeAs(w, w.a, w.a1, {
+      kind: "agent",
+      agentType: "person",
+      title: "Invented Lender",
+      templateKey: await agentTemplate(),
+      fields: { rights: { uri: INC } },
+    });
+    const lent = await lantern("Invented lent lantern");
+    ok(
+      await service.saveLoan(
+        ctx(),
+        null,
+        {
+          direction: "in",
+          number: "LI-929",
+          agentId: person,
+          beginOn: "2026-01-01",
+          endOn: "2026-06-01",
+          status: "agreed",
+          statusOn: "2025-12-31",
+          items: [{ recordId: lent.item }],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const given = await lantern("Invented given lantern");
+    ok(
+      await service.createAccession(ctx(), {
+        number: { type: "object_number", value: "ACC-929" },
+        sourceAgent: { recordId: person, label: "Invented Lender" },
+        receivedOn: "2026-02-01",
+        materials: "Invented lanterns.",
+        method: "gift",
+        deedStatus: "missing",
+        records: [{ recordId: given.item, label: "Invented given lantern" }],
+      }),
+    );
+    const kept = await everything();
+    for (const files of ["delete", "keep"] as const) {
+      expect(codes(await answer(lent.item, files))).toEqual(["on_loan"]);
+      expect(codes(await answer(given.item, files))).toEqual(["in_accession"]);
+    }
+    expect(await everything()).toBe(kept);
 
     // Something still needs a scan: a scan of it.
     const n = await lantern("Invented copied lantern");

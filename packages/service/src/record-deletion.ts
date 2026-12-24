@@ -421,10 +421,8 @@ async function keepScans(
       );
       continue;
     }
-    const { represents: _item, ...draft } = stored.value.record as unknown as Record<
-      string,
-      unknown
-    >;
+    const draft: Record<string, unknown> = { ...stored.value.record };
+    delete draft.represents;
     const saved = await steps.save(
       scan.id,
       draft,

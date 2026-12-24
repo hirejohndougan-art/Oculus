@@ -6339,7 +6339,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     async restoreDeletedRecord(context, recordId, restoreOptions) {
-      let filesBack = false;
       const done = await run("restoreDeletedRecord", context, async (tx, who) => {
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
@@ -6402,7 +6401,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }),
         );
         if (!withIt.ok) return withIt;
-        filesBack = !check && withIt.value.files > 0;
         if (check) {
           // Everything the restore does, its terms too, undone (S-556b).
           await tx.execute(sql`ROLLBACK TO SAVEPOINT oculus_restore_check`);
@@ -6425,7 +6423,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }),
         };
       });
-      if (done.ok && filesBack) scanQueue?.kick();
+      if (done.ok && done.value.checked !== true && done.value.files > 0) scanQueue?.kick();
       return done;
     },
 
