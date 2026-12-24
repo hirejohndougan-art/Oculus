@@ -367,9 +367,8 @@ async function main(args) {
         const pids = new Set(
           processes.filter((p) => !usesProfile(p.command, profile)).map((p) => p.pid),
         );
-        return windows.find(
-          (w) => pids.has(w.pid) && w.class === "Chrome_WidgetWin_1" && w.title !== "",
-        );
+        // A new user's first one can have no title yet: Edge is still asking its own questions.
+        return windows.find((w) => pids.has(w.pid) && w.class === "Chrome_WidgetWin_1");
       },
       // A new user's first ordinary Edge sets itself up for a while.
       120_000,
