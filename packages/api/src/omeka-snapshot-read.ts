@@ -22,6 +22,8 @@
  *   worked out, and kept under `files/<media id>` only when it matches the
  *   `o:sha256` Omeka recorded. A mismatch, a file Omeka lost (404) or one
  *   that can't be fetched is a problem in the manifest; the read goes on.
+ *   One an earlier snapshot holds (`earlierFiles`) with the checksum Omeka
+ *   gives is used again, not downloaded again.
  * - **Memory**: one page (at most `MAX_OMEKA_PAGE_BYTES`) at a time.
  *
  * Refusals and problems are codes only, never an address or anything the
@@ -29,7 +31,17 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  link,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import {
@@ -103,6 +115,8 @@ export interface OmekaReadOptions {
   /** False: read the metadata only. */
   readonly downloadFiles?: boolean;
   readonly maxFileBytes?: number;
+  /** An earlier snapshot's `files` folder, whose originals may be used again. */
+  readonly earlierFiles?: string;
   readonly signal?: AbortSignal;
   /** For tests: the GET used (the real one checks addresses as described above). */
   readonly get?: RawGet;
@@ -189,6 +203,23 @@ async function sha256Of(path: string): Promise<{ sha256: string; bytes: number }
     } finally {
       await handle.close();
     }
+  } catch {
+    return undefined;
+  }
+}
+
+/** An earlier snapshot's original put at `target` when it is the one Omeka has now. */
+async function useAgain(
+  earlier: string,
+  target: string,
+  expected: string,
+): Promise<{ sha256: string; bytes: number } | undefined> {
+  const there = await sha256Of(earlier);
+  if (there?.sha256 !== expected) return undefined;
+  try {
+    // The same file under both names while the earlier snapshot may still be put back.
+    await link(earlier, target).catch(() => copyFile(earlier, target));
+    return there;
   } catch {
     return undefined;
   }
@@ -415,6 +446,14 @@ export async function readOmekaSnapshot(options: OmekaReadOptions): Promise<Omek
               manifest = { ...manifest, files: { ...manifest.files, [String(id)]: there } };
               continue;
             }
+          }
+          const again =
+            options.earlierFiles === undefined || expected === undefined
+              ? undefined
+              : await useAgain(join(options.earlierFiles, String(id)), target, expected);
+          if (again !== undefined) {
+            manifest = { ...manifest, files: { ...manifest.files, [String(id)]: again } };
+            continue;
           }
           const problem = await downloadOriginal(
             address,

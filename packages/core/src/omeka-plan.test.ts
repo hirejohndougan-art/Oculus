@@ -8,8 +8,9 @@ import {
   OMEKA_TEST_TEMPLATE,
 } from "./omeka.fixtures.js";
 import { defaultOmekaMapping, omekaPropertyUses, type OmekaMapping } from "./omeka-mapping.js";
-import { omekaHtmlText, planOmekaImport, type OmekaPlanInput } from "./omeka-plan.js";
+import { planOmekaImport, type OmekaPlanInput } from "./omeka-plan.js";
 import {
+  omekaHtmlText,
   parseOmekaItem,
   parseOmekaItemSet,
   parseOmekaMedia,
