@@ -132,6 +132,35 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh and the web folder (S-18
     expect(existsSync(lock)).toBe(false);
   });
 
+  it("never installs a version that needs a newer Node.js than the server has (S-140)", () => {
+    const origin = join(home, "origin");
+    const needs = (range: string): void => {
+      writeFileSync(join(origin, "package.json"), JSON.stringify({ engines: { node: range } }));
+      commit(origin, `needs ${range}`);
+    };
+    const running = (): string => git(join(home, "oculus-app"), "rev-parse", "HEAD");
+    const before = running();
+    const [major = "", minor = ""] = process.versions.node.split(".");
+    for (const range of [
+      `>=${String(Number(major) + 1)}`,
+      `>=${major}.${String(Number(minor) + 1)}`,
+    ]) {
+      needs(range);
+      const run = runUpdate();
+      expect(run.status).toBe(1);
+      expect(run.stdout).toContain(
+        `needs Node.js ${range.slice(2)} or newer, and this server has ${process.versions.node}`,
+      );
+      expect(running()).toBe(before);
+    }
+    for (const range of [`>=${major}.${minor}`, ">=18", "*"]) {
+      needs(range);
+      const run = runUpdate();
+      expect(run.stdout, range).toContain("now running");
+    }
+    expect(running()).not.toBe(before);
+  });
+
   it("asks an always-running app in this account to restart (S-186d)", async () => {
     const heard = join(home, "heard-hup");
     const child = spawn("bash", [
