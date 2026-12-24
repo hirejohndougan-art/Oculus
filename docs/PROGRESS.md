@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-24 05:36 CT · L23: S-034f, S-176 and T-051 built and held
+
+- S-034f (autopilot/S-034f): the Windows window checklist is a program now, run by GitHub on Windows 11 and Windows Server 2025; it found no fault in Oculus. S-176 and T-051 (autopilot/S-176): one read-only command for the server's remaining set-up. Full gate passed on both branches together with main: 13,565 tests, 25 browser tests (lint run a package at a time). New follow-up: S-887. Each has a short step left for John.
+
 ## 2026-12-24 03:55 CT · Ten held tasks merged (chat with John)
 
 - Merged, not reviewed: S-928, S-930, S-929a, S-929b, S-612, T-100, S-931a to S-931d (John: "get the rest ready to merge and merge them"). Full gate on the merged tree: 13,534 tests, 25 browser tests, lint (a package at a time), types, build, budgets, audit and licenses passed. Migration 0950 is new, so the live site needs its update installed by hand. S-612 still needs John's Hub account and T-100 the Society's data. S-139 and S-140 stay held.
