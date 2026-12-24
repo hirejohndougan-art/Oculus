@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-24 17:35 CT · S-983 built and held (chat with John)
+
+- The browser's triangle is gone from everything that opens, public and staff (autopilot/S-983). 757 tests passed over the public pages and the admin; full gate not run yet.
+
 ## 2026-12-24 17:30 CT · L29: S-942, S-932, S-879 and S-878 built and held
 
 - L29: a restore brings back a deleted record's NAGPRA mark (autopilot/S-942; the rest of its line is follow-up S-953); one remembered site for the wizards, lastSite.ts gone (autopilot/S-932); a site choice on the newspaper import (autopilot/S-879); an item's files in their own order, Up and Down on its Files panel, the Omeka import keeping Omeka's order (autopilot/S-878, migration 0960, D-950). Full gate on the four together on a local throwaway branch: passed, 13,580 tests, 0 failed. Nothing merged.
