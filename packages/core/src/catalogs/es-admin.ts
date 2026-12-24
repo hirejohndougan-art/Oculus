@@ -3483,6 +3483,15 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.item_files.adding_name": "Agregando {name}",
   "admin.records.item_files.sent_of_size_text": "{sent} de {sizeText}",
   "admin.records.item_files.n_files": "{count, plural, one {# archivo} other {# archivos}}",
+  "admin.records.item_files.order_lead":
+    "El sitio público los muestra en este orden, y el primero es la imagen principal del objeto.",
+  "admin.records.item_files.up": "Subir",
+  "admin.records.item_files.down": "Bajar",
+  "admin.records.item_files.move_up": "Subir {title}",
+  "admin.records.item_files.move_down": "Bajar {title}",
+  "admin.records.item_files.order_not_permitted":
+    "No se pudo guardar el orden: en un objeto publicado, solo quienes pueden publicar aquí pueden cambiarlo.",
+  "admin.records.item_files.order_failed": "No se pudo guardar el orden: {problem}",
   "admin.records.item_list.item_records_every_photo_letter":
     "Registros de objetos: cada foto, carta, mapa, grabación y objeto de este sitio. Búsquelos o filtre la lista por estado y tipo.",
   "admin.records.item_list.add_many_files": "Agregar muchos archivos",

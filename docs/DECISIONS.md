@@ -6755,3 +6755,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **"Read it again" starts over** (`fresh`): the old snapshot waits in `earlier/`, its unchanged originals are used again, and it comes back if Omeka turns the new read away before an item is read.
 - **The site** is a choice on the import screen, sent as `X-Oculus-Site`. System settings belong to no site, so the import could never be started from the admin before.
 - **A template that isn't for all three record kinds** stops the import before anything is made, and the dry run says so.
+
+## D-950: An item's scans have their own order, kept beside the records, and the import never undoes staff's (S-878; 2026-12-24, chat L29; builds on D-224)
+- **Migration 0960.** `scan_order` gives a scan its place among its item's scans; the public pages, the main picture and the staff list read it, and scans with no place come after by title. Not a record field, so ordering needs no new version of every scan.
+- **Who:** the item's edit permission; on a published item also `mayChangePublicOutput`, as a picture's adjustments (D-430).
+- **The Omeka import** sets Omeka's order with `onlyIfNone`: an order staff set is kept on a re-run.
+- *Rejected:* a number field on each scan (a version per scan for every move, and the public field lists would show it).

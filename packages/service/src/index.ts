@@ -514,6 +514,7 @@ export type {
   RecordPositionOperations,
   RecordPositionView,
 } from "./record-positions.js";
+export type { ScanOrderOperations, ScanOrderResult } from "./scan-order.js";
 export type { IncidentPictures } from "./incidents.js";
 export type {
   OwnPersonnelProfile,

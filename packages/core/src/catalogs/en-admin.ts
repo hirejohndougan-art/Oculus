@@ -3165,6 +3165,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.item_files.adding_name": "Adding {name}",
   "admin.records.item_files.sent_of_size_text": "{sent} of {sizeText}",
   "admin.records.item_files.n_files": "{count, plural, one {# file} other {# files}}",
+  "admin.records.item_files.order_lead":
+    "The public site shows them in this order, and the first is the item's main picture.",
+  "admin.records.item_files.up": "Up",
+  "admin.records.item_files.down": "Down",
+  "admin.records.item_files.move_up": "Move {title} up",
+  "admin.records.item_files.move_down": "Move {title} down",
+  "admin.records.item_files.order_not_permitted":
+    "The order couldn't be saved: on a published item, only people who may publish here can change it.",
+  "admin.records.item_files.order_failed": "The order couldn't be saved: {problem}",
   "admin.records.item_list.item_records_every_photo_letter":
     "Item records: every photo, letter, map, recording and object on this site. Search them, or narrow the list by status and type.",
   "admin.records.item_list.add_many_files": "Add many files",
