@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-24 02:50 CT · L22: S-612 and T-100 built and held
+
+- Held: S-612 (the Local Contexts Hub check, `npm run hub:check`) and T-100 (the Omeka import rehearsed on an invented site; its faults fixed; a dry-run report in plain words). Both together on a local branch: 13,404 tests, types, lint (in groups, for memory), build, budgets, 24 browser tests, audit and licenses passed. Not settled: the Hub key's header, published nowhere readable from the build. Filed: S-877, S-878, S-879.
+
 ## 2026-12-24 02:35 CT · S-930, S-929a and S-929b built and held (chat L28)
 
 - L28: held on autopilot/S-930 and autopilot/S-929; nothing merged. Both combined and tested in parts: every gate step passes, 13,402 tests and 24 browser tests; two first-setup tests time out on that machine under load, with or without these branches. S-942 filed.
