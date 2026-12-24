@@ -363,6 +363,7 @@ describe("npm run desktop:two-step-reset", () => {
       // set the password, and goes on once that is done.
       const held = run([CONFIRMATION]);
       expect(await held.done).toBe(1);
+      expect(held.lines.join("\n")).toContain("Backup saved:");
       expect(held.lines.join("\n")).toContain("npm run db:manager-password");
       expect(await live()).toBe(1);
       const answers = [
@@ -387,8 +388,6 @@ describe("npm run desktop:two-step-reset", () => {
       const r = run([CONFIRMATION]);
       expect(await r.done, r.lines.join("\n")).toBe(0);
       const printed = r.lines.join("\n");
-      expect(printed).toContain("Backup saved:");
-      expect(printed).toContain("Updated the database");
       expect(printed).toContain("Done: 1 set-up revoked");
       expect(readdirSync(join(folder, "backups")).some((f) => f.endsWith(".oculus-backup"))).toBe(
         true,
@@ -398,6 +397,10 @@ describe("npm run desktop:two-step-reset", () => {
         SELECT count(*)::int AS n FROM public.system_events
         WHERE kind = 'second_factors_key_lost'`);
       expect(logged?.n).toBe(1);
+      // The launcher's next start brings in what the first run stopped at.
+      expect((await migrate({ connectionString: old.url })).applied).toEqual([
+        "0891_end_scrypt_passwords.sql",
+      ]);
     } finally {
       await oldDb.close();
       await old.drop();
