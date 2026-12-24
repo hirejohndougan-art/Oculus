@@ -6,9 +6,8 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
-**Being merged next (chat with John, 2026-12-24):** T-167c, in the Blueprint repository. S-139 and S-140 stay held: each waits for its own date or condition below.
+S-139 and S-140 stay held: each waits for its own date or condition below.
 
-- T-167c · an "Oculus Collection" widget in Blueprint: search, newest records, one collection or one item · **in the Blueprint repository**, branch feature/oculus-collection-widget · 5cadc76 · built on Blueprint main 221cc3e, so it isn't part of an Oculus batch test (no migration or decision) · tests passed 974, Blueprint's own; needs its review before the merge
 - S-139 · the end of old-style (scrypt) passwords: an email first, then whoever still has one chooses a new password · autopilot/S-139-email (step 1, 2126a0434), then autopilot/S-139 (step 2, 5cb0c26f1, which holds step 1) · built on main 789b0fe0b · migrations 0890 (step 1) and 0891 (step 2), D-870 · full gate passed on each step: 13,374 tests on step 1, 13,386 on step 2, 0 failed (lint run a package at a time) · **not for a general merge: waits for six months after the Society's Omeka cutover (the date in CUTOVER.md).** Then two updates: merge step 1 alone and update the live site, so the email goes out; at least 30 days later merge step 2. A system manager signs in once before step 2, or it refuses to install. Renumber both migrations above main's highest then, and run db:fingerprints
 - S-140 · password hashing by Node itself, with no added package · autopilot/S-140 · 2caa46525 · built on main 789b0fe0b, apart from S-139 (passwords.test.ts will need both sides kept) · no migration, D-871 · full gate passed under Node 24.24: 13,372 tests, 0 failed (lint run a package at a time) · **not for a general merge: waits for SiteGround to offer Node.js 24.7 or newer.** Check `node -v` on the server first: on an older one nobody could sign in with a password. S-867 first makes the update script refuse that by itself
 
@@ -44,3 +43,4 @@ One line per task, in the order built. See BUILD-LEAN.md.
 - 2026-12-23 (John: "if you can merge and do it"): S-847, gated on main; baseline 13,367 to 13,370.
 - 2026-12-24 (John: "Merge"): S-952, Claude reads the server's logs; its code is the tree gated on the branch, since main had only docs since; baseline 13,370 to 13,382. Its migration is 0881, so **main's highest migration is now 0881**.
 - 2026-12-24 (John: "get the rest ready to merge and merge them"): S-928, S-930, S-929a, S-929b, S-612, T-100, S-931a, S-931b, S-931c, S-931d, gated together on the merged tree (autopilot/merge-dec24); baseline 13,382 to 13,534. S-929's migration is 0950, so **main's highest migration is now 0950**: a held or new task with a lower number is renumbered above it as it merges. S-907 builds on this main: Frame.tsx and RecordEditor.tsx both changed.
+- 2026-12-24 (same words from John): T-167c, on Blueprint's main after Blueprint's own full gate (991 tests). Not in a Blueprint release yet.
