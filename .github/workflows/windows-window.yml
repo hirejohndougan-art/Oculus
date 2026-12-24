@@ -94,24 +94,21 @@ jobs:
           $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement"
           New-Item $key -Force | Out-Null
           Set-ItemProperty $key ScoobeSystemSettingEnabled 0
-          Stop-Process -Name SystemPropertiesPerformance -Force -ErrorAction SilentlyContinue
-          # What shows the page, ended until it stays away (explorer brings it back once or twice).
-          Add-Type -Namespace Desk -Name Front -MemberDefinition @"
-          [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
-          [DllImport("user32.dll")] public static extern System.IntPtr FindWindow(string c, string t);
-          [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);
-          "@
-          for ($i = 0; $i -lt 8; $i++) {
-            [uint32]$front = 0
-            [void][Desk.Front]::GetWindowThreadProcessId([Desk.Front]::GetForegroundWindow(), [ref]$front)
-            $over = [Desk.Front]::FindWindow("Shell_OOBEProxy", $null)
-            "in front: $((Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName); welcome page there: $($over -ne 0)"
-            if ($over -eq 0) { break }
-            Get-CimInstance Win32_Process | Where-Object { $_.Name -match "WWAHost|OOBE|CloudExperience|UserOOBEBroker" } | ForEach-Object { "  ending $($_.Name) $($_.CommandLine)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-            if ($i -eq 3) { "  starting explorer again"; Stop-Process -Name explorer -Force }
-            Start-Sleep 5
+          $oobe = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE"
+          Get-ItemProperty $oobe -ErrorAction SilentlyContinue | Format-List
+          # Explorer opens the page when it starts and this is there.
+          Remove-ItemProperty $oobe -Name LaunchUserOOBE -ErrorAction SilentlyContinue
+          $page = "WWAHost", "UserOOBEBroker", "CloudExperienceHost*"
+          for ($i = 0; $i -lt 5; $i++) {
+            Stop-Process -Name ($page + "SystemPropertiesPerformance") -Force -ErrorAction SilentlyContinue
+            Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+            Start-Sleep 12
+            if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 12 }
+            $left = @(Get-Process -Name $page -ErrorAction SilentlyContinue)
+            "try $i, still there: $($left.ProcessName -join ', ')"
+            if (-not $left) { break }
           }
-          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 10 }
+          Get-CimInstance Win32_Process | Where-Object { $_.SessionId -ne 0 } | Format-Table Name, ProcessId, ParentProcessId -AutoSize
           exit 0
       - name: Check the window
         run: node scripts/windows-window-check.mjs --throwaway-computer --pictures pictures
