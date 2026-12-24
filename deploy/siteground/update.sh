@@ -455,6 +455,13 @@ if ! { git fetch -q origin "$BRANCH" && git checkout -q --force --detach "$NEW";
   say "update: couldn't check out ${NEW:0:8} in $NEXT; nothing changed."
   exit 1
 fi
+# A version that needs a newer Node than this server has (its package.json's
+# engines, ">=<major>.<minor>") is never installed (S-140, D-871).
+NEEDS="$("$NODE" -e 'const w=/^>=(\d+)(?:\.(\d+))?/.exec(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).engines?.node??"");const [a,b]=process.versions.node.split(".").map(Number);if(w&&(a<+w[1]||(a===+w[1]&&b<+(w[2]??0)))){process.stdout.write(w[0].slice(2)+" or newer, and this server has "+process.versions.node);process.exitCode=3}' "$NEXT/package.json" 2>>"$LOG")"
+if [ $? -eq 3 ]; then
+  say "update: ${NEW:0:8} needs Node.js $NEEDS; the site stays on ${CUR:0:8}. Choose a newer Node.js at the host first."
+  exit 1
+fi
 # Built once, elsewhere (S-188c, D-309): the archive for this commit, when
 # GitHub has published it. The wait for it is counted from when this server
 # first saw the commit.
