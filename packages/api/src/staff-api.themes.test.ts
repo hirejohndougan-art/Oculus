@@ -154,6 +154,19 @@ function themeFile(key: string, version = "1.0.0", colors: Partial<typeof COLORS
   };
 }
 
+it("draws each theme's preview picture (S-975)", async () => {
+  const listed = await call("GET", "/api/themes/starters", { as: "root" });
+  const key = (listed.json.themes as { key: string }[] | undefined)?.[0]?.key ?? "reading-room";
+  for (const theme of [key, "reading-room"]) {
+    const drawn = await call("GET", `/api/themes/${theme}/preview.svg`, { as: "root" });
+    expect(drawn.status, theme).toBe(200);
+    expect(drawn.res.headers["content-type"]).toMatch(/^image\/svg\+xml/);
+    expect(drawn.res.body).toMatch(/^<svg[\s>]/);
+  }
+  expect((await call("GET", "/api/themes/no-such/preview.svg", { as: "root" })).status).toBe(404);
+  expect((await call("GET", `/api/themes/${key}/preview.svg`)).status).toBe(401);
+});
+
 describe("theme routes: the usual gates", () => {
   it("need a session, and CSRF for every change", async () => {
     for (const [method, url] of [

@@ -593,13 +593,62 @@ describe("a real site through /archives/ (D-230)", () => {
     expect([taken.status, taken.headers.location]).toEqual([303, `/archives/records/${id}`]);
     const cookie = String(taken.headers["set-cookie"]).split(";")[0] ?? "";
     expect(cookie).toMatch(/^__Host-oculus_editor-archives=/);
-    const shown = await once("GET", `/archives/records/${id}`, { cookie });
+    const shown = await once("GET", `/archives/records/${id}`, { cookie: `${session}; ${cookie}` });
     expect(shown.status).toBe(200);
     // The admin's own address, never put under the site's name.
     expect(shown.body).toContain(`href="${ADMIN}/sites/${w.a1}/records/${id}"`);
     expect(shown.body).toContain("Edit item");
-    expect(shown.body).toContain('action="/archives/site/editor/leave"');
     expect((await once("GET", `/archives/records/${id}`)).body).not.toContain("editor-bar");
+    const hidden = 'action="/archives/site/editor/leave"';
+
+    // Signed in to the admin: the bar on every page, with no pass and nothing to hide it (S-973).
+    const seen = async () =>
+      (
+        await w.db.rows<{ at: string }>(
+          sql`SELECT max(last_seen_at)::text AS at FROM public.sessions`,
+        )
+      )[0]?.at;
+    const before = await seen();
+    for (const url of ["/archives/", "/archives/browse", `/archives/records/${id}`]) {
+      const mine = await once("GET", url, { cookie: session });
+      expect(mine.status, url).toBe(200);
+      expect(mine.body, url).toContain('class="editor-bar"');
+      expect(mine.body, url).not.toContain(hidden);
+      expect(mine.headers["cache-control"], url).toBe("no-store");
+    }
+    expect((await once("GET", "/archives/nothing-here", { cookie: session })).body).toContain(
+      'class="editor-bar"',
+    );
+    // Reading the public site isn't work in the admin: the idle limit runs on.
+    expect(await seen()).toBe(before);
+
+    // Someone signed in who may edit nothing there, and a made-up session, see the plain page.
+    const plain = (await once("GET", `/archives/records/${id}`)).body;
+    const nobody = await fullSession(w.db, w.other, w.a);
+    for (const token of [nobody.token, "invented"]) {
+      const theirs = await once("GET", `/archives/records/${id}`, {
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+      });
+      expect(theirs.body).toBe(plain);
+    }
+
+    // Signed out: gone at once, a pass's cookie left over included.
+    const out = await once(
+      "POST",
+      "/api/sign-out",
+      {
+        origin: ADMIN,
+        cookie: session,
+        "content-type": "application/json",
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+      },
+      "{}",
+    );
+    expect(out.status).toBeLessThan(300);
+    for (const kept of [session, cookie, `${session}; ${cookie}`]) {
+      const after = await once("GET", `/archives/records/${id}`, { cookie: kept });
+      expect(after.body).toBe(plain);
+    }
   }, 60_000);
 
   it("serves the site's home page under the name, every root-relative link kept under it", async () => {

@@ -275,6 +275,10 @@ export default defineConfig({
       "@oculus/service/bag-check": fileURLToPath(
         new URL("./packages/service/src/bag-check.ts", import.meta.url),
       ),
+      // Moving every site to the page builder, in the background job (S-974).
+      "@oculus/service/blueprint-move": fileURLToPath(
+        new URL("./packages/service/src/site-blueprint-move.ts", import.meta.url),
+      ),
       "@oculus/service/operator-tool": fileURLToPath(
         new URL("./packages/service/src/operator-tool.ts", import.meta.url),
       ),

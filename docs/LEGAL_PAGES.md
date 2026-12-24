@@ -175,7 +175,7 @@ The privacy notice above is true only while these stay true. A change to any of 
 | Forms collect name, email, optional phone and the message; staff-only; spam checks use timing and address | Fixed fields per form kind; kept as Public submissions for the site's managers; per-address limits | D-173 |
 | The deed keeps signature, date, time and address; permanent; donor staff only | What a signed submission keeps as proof; the donor register's access rule | D-150, D-148 |
 | Addresses are used briefly to slow heavy use; the log records pages and times | Per-address rate limits held in memory (`rate-limit.ts`); the request logger records the method and path only (`server.ts`, rule 8) | D-051 |
-| (Not said, because it isn't a visitor's cookie) | A signed-in editor who opens the site from the admin gets a session-long cookie that only shows the edit bar | D-166 |
+| (Not said, because it isn't a visitor's cookie) | A signed-in editor who opens the site from the admin gets a session-long cookie that only shows the edit bar; at a path on the admin's host the sign-in cookie itself decides | D-166, D-970 |
 
 Not covered, on purpose: **how long form submissions are kept** (Oculus has no automatic deletion of Public submissions yet; the notice asks the organization to state a period, so either a retention setting is built or the organization deletes by hand: a question for John); **the staff side** (staff accounts, sessions and audit trails belong in an internal notice for staff and volunteers, not on the public site); **hosting and email providers** (the organization names its own).
 

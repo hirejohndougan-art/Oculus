@@ -464,7 +464,13 @@ export {
   type PageRevisionEntry,
   type StoredPageRevision,
 } from "./site-page-revisions.js";
-export { markSiteDocument, markUncheckedSites, type CheckedDocument } from "./site-checks.js";
+export {
+  markSiteDocument,
+  markUncheckedSites,
+  sitesNotInBlueprint,
+  type CheckedDocument,
+  type SiteNotInBlueprint,
+} from "./site-checks.js";
 // A site's Advanced design setting (T-131f): its screen and the design's publish checks (T-131t).
 export {
   readAdvancedDesign,

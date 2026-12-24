@@ -74,6 +74,7 @@
 import { UsageCounter } from "./usage-counter.js";
 import { cardCopiesDir, clearCardCopies } from "./static-cache.js";
 import { authorityLookupsEnabled } from "./authority-lookup-api.js";
+import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import { PATH_SITE_HOST_SUFFIX, pathSiteSettings } from "./path-sites.js";
 import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
@@ -1426,7 +1427,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   const siteCheckPass =
     options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
       ? import("@oculus/db/on-demand")
-          .then(({ markUncheckedSites }) => markUncheckedSites(options.db))
+          .then(async ({ markUncheckedSites }) => {
+            await markUncheckedSites(options.db);
+            // Every live site to the page builder's format, looking the same (S-974, D-970).
+            const { moveSitesToBlueprint } = await import("@oculus/service/blueprint-move");
+            await moveSitesToBlueprint(options.db, (error) => {
+              log({ event: "service_error", operation: "blueprintMove", ...redactedError(error) });
+            });
+          })
           .catch((error: unknown) => {
             log({ event: "service_error", operation: "siteCheckPass", ...redactedError(error) });
           })
@@ -1673,7 +1681,24 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
           },
-          ...(editorPasses === undefined ? {} : { editor: editorPasses }),
+          ...(editorPasses === undefined
+            ? {}
+            : {
+                editor: {
+                  ...editorPasses,
+                  // S-973: the staff session itself, for sites at a path here.
+                  signedIn: (cookies: string, site: PublicSite) => {
+                    if (!site.origin.endsWith(PATH_SITE_HOST_SUFFIX)) return "pass";
+                    const token = readOculusCookie(cookies, OCULUS_COOKIES.session);
+                    if (token === undefined) return undefined;
+                    return import("./editor-session.js").then(({ signedInMay }) =>
+                      signedInMay(options.db, service, token, site, (error) => {
+                        log({ event: "session_error", ...redactedError(error) });
+                      }),
+                    );
+                  },
+                },
+              }),
           // The sitemap's records (T-088c4a): the background count's, under its freshness rules.
           ...(publicSubjects === undefined
             ? {}

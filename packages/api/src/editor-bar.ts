@@ -26,6 +26,10 @@
  *   so there a pass could be taken twice within `EDITOR_PASS_TTL_MS`, which
  *   gives nothing more than the bar. It may outlive a sign-out by up to
  *   `EDITOR_BAR_TTL_MS`.
+ * - **A site at a path on the admin's own host** (D-230) needs no pass: the
+ *   staff session comes with the request, so the bar shows on every page for
+ *   as long as someone who may edit the site is signed in, and goes when
+ *   they sign out (S-973, D-970). It has no "Hide this bar" there.
  * - Every page is `Cache-Control: no-store` (pages.ts), so a page drawn
  *   with the bar is never kept by a cache and shown to someone else.
  * - Tokens are compared in constant time; passes are refused when
@@ -220,6 +224,8 @@ export interface EditorBarLinks {
   readonly record?: EditRecord;
   /** What the person may do (S-907b): only those links are drawn. */
   readonly may: EditorMay;
+  /** Shown because of the staff session itself (S-973): there is nothing to hide it with. */
+  readonly signedIn?: boolean;
 }
 
 /** The words on the bar's link to a record, by what the public page shows it to be (S-907a). */
@@ -273,8 +279,12 @@ export function editorBar(links: EditorBarLinks, language?: string): SafeHtml {
         ? html`<a href="${design}">${pt(language, "public.editor_bar.design")}</a>`
         : ""
     }
-    <form method="post" action="/site/editor/leave">
-      <button type="submit">${pt(language, "public.editor_bar.hide")}</button>
-    </form>
+    ${
+      links.signedIn === true
+        ? ""
+        : html`<form method="post" action="/site/editor/leave">
+            <button type="submit">${pt(language, "public.editor_bar.hide")}</button>
+          </form>`
+    }
   </div>`;
 }

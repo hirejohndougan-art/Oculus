@@ -5,7 +5,7 @@
  * Loaded on demand (`@oculus/db/on-demand`, S-188's start-up budget); the
  * public host's reading side is public-look.ts.
  */
-import { SITE_CHECK_VERSION, type OrganizationId, type SiteId } from "@oculus/core";
+import { SITE_CHECK_VERSION, type OrganizationId, type SiteId, type UserId } from "@oculus/core";
 import { markableParts } from "@oculus/core/site-checks";
 import type { Database, Queryable } from "./client.js";
 import { sitePartMark } from "./public-look.js";
@@ -75,4 +75,46 @@ export async function markUncheckedSites(db: Database, limit = 100): Promise<num
     });
   }
   return rows.length;
+}
+
+/** A site whose live pages, header or footer aren't in the page builder's format (S-974). */
+export interface SiteNotInBlueprint {
+  readonly organizationId: OrganizationId;
+  readonly siteId: SiteId;
+  /** Who last published each part (the other's publisher where one has none). */
+  readonly pagesBy: UserId;
+  readonly headerFooterBy: UserId;
+}
+
+/** Those sites, oldest change first, at most `limit`: the background job's. */
+export async function sitesNotInBlueprint(
+  db: Queryable,
+  limit = 100,
+): Promise<readonly SiteNotInBlueprint[]> {
+  const rows = await db.rows<{
+    organization_id: OrganizationId;
+    site_id: SiteId;
+    pages_by: UserId;
+    header_footer_by: UserId;
+  }>(sql`
+    SELECT s.organization_id, s.id AS site_id,
+           coalesce(p.changed_by, h.changed_by) AS pages_by,
+           coalesce(h.changed_by, p.changed_by) AS header_footer_by
+    FROM public.sites s
+    LEFT JOIN public.site_pages p ON p.organization_id = s.organization_id AND p.site_id = s.id
+    LEFT JOIN public.site_header_footers h
+      ON h.organization_id = s.organization_id AND h.site_id = s.id
+    WHERE jsonb_path_exists(p.pages, '$.pages[*] ? (!exists(@.blueprint))')
+       OR jsonb_path_exists(h.document, '$.header.layout')
+       OR jsonb_path_exists(h.document, '$.footer.layout')
+    ORDER BY least(p.changed_at, h.changed_at), s.id
+    LIMIT ${limit}`);
+  return rows.map((r) =>
+    Object.freeze({
+      organizationId: r.organization_id,
+      siteId: r.site_id,
+      pagesBy: r.pages_by,
+      headerFooterBy: r.header_footer_by,
+    }),
+  );
 }
