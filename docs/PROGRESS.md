@@ -10,7 +10,7 @@ Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive
 
 ## 2026-12-23 21:30 CT · Merge of S-847 (chat with John)
 
-- On main: S-847, storage and format alerts in the bell. No review yet. The full gate runs on main after this merge.
+- On main: S-847, storage and format alerts in the bell. No review yet. Full gate on main at 5496c4048: every step passed except 4 prepared-transaction tests in migrate.test.ts, because the test database was started without `max_prepared_transactions`; with it set, that whole file passes (56). 13,370 tests in all, build, budgets, browser tests, audit and licenses. Baseline raised from 13,367.
 
 ## 2026-12-23 20:50 CT · S-847 built and held (chat with John)
 
