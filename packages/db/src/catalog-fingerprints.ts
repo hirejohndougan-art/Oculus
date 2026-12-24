@@ -3559,7 +3559,7 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
   "0950_deletion_files.sql": {
     file: "de2af5c0e12b6843660c5a14f72de12383a7fc67c4978bf5a30f48c3b7b6c810",
     tables: "166b8e44e6ad12af8d81ee7de4f45d4c7c9765787c79885966310493ddd081ff",
-    columns: "df50516ece7ea29f6fb6afda07a27d12bd0dca8af4d569aba3e97279098a3e12",
+    columns: "82f62dff4d2cd18e5653542ebc93c299f842c416eadcf030c4fb76ca53ac04ad",
     constraints: "d6ca3690444f412de27d6089dee067f6e5e18af7ff2fdd6202df807f77577af1",
     indexes: "985210fc67981eb4baa5c2fe210b538e075e85cb14312738ae51634ba44c8dbe",
     views: "8333ace9cbf432e72ab783686a13b8329718d424e5da71e323894f1868bb872e",
