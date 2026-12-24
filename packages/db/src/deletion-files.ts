@@ -1,0 +1,323 @@
+/**
+ * What a deletion takes with it (S-929, D-930, 0950): the scans deleted
+ * together with the item they show, and the files taken off each record as
+ * it is deleted. A restore brings back exactly those (the service's
+ * record-deletion.ts), and `stored_content_kept` keeps their contents from
+ * the purge (S-052) while the deletion can be undone.
+ *
+ * Loaded when used, never at start-up. The caller holds the records' rows
+ * (`FOR UPDATE`) and, before a file is taken or put back, the organization's
+ * file lock. STAFF ONLY.
+ */
+import { createHash } from "node:crypto";
+import type { OrganizationId, RecordId } from "@oculus/core";
+import type { Queryable } from "./client.js";
+import { sql } from "./sql.js";
+
+/** A scan of an item, and the IDs of its files. */
+export interface ItemScan {
+  readonly id: RecordId;
+  readonly title: string;
+  readonly version: number;
+  readonly state: string;
+  readonly fileIds: readonly string[];
+}
+
+/** An item's scans and own files as they are now. */
+export interface ItemHoldings {
+  readonly scans: readonly ItemScan[];
+  /** The files on the record itself (a digital asset's own). */
+  readonly fileIds: readonly string[];
+  /**
+   * Stands for exactly these scans, versions, states and files: sent back
+   * with the answer, so a scan or file added or changed by someone else
+   * between the question and the answer is noticed.
+   */
+  readonly seen: string;
+}
+
+/** Reads what the record holds; `lock` takes its scans' rows `FOR UPDATE`, in ID order. */
+export async function readItemHoldings(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  options: { readonly lock?: boolean } = {},
+): Promise<ItemHoldings> {
+  const rows = await db.rows<{ id: RecordId; title: string; version: number; state: string }>(sql`
+    SELECT id::text AS id, title, version, workflow_state AS state FROM public.records
+    WHERE organization_id = ${organizationId}::uuid AND represents_id = ${recordId}::uuid
+    ORDER BY id
+    ${options.lock === true ? sql`FOR UPDATE` : sql``}`);
+  // A new statement, so files attached while the locks were waited for are seen.
+  const files = await db.rows<{ id: string; record_id: string }>(sql`
+    SELECT id::text AS id, record_id::text AS record_id FROM public.stored_files
+    WHERE organization_id = ${organizationId}::uuid
+      AND record_id = ANY (${[recordId, ...rows.map((r) => r.id)]}::uuid[])
+    ORDER BY id`);
+  const byRecord = new Map<string, string[]>();
+  for (const f of files) {
+    const held = byRecord.get(f.record_id);
+    if (held === undefined) byRecord.set(f.record_id, [f.id]);
+    else held.push(f.id);
+  }
+  const scans = rows.map((r) => Object.freeze({ ...r, fileIds: byRecord.get(r.id) ?? [] }));
+  const fileIds = byRecord.get(recordId) ?? [];
+  const seen = createHash("sha256")
+    .update(JSON.stringify([fileIds, scans.map((s) => [s.id, s.version, s.state, s.fileIds])]))
+    .digest("hex");
+  return Object.freeze({ scans, fileIds, seen });
+}
+
+/**
+ * Keeps what goes with these files' rows (`deletion_file_parts`): called
+ * just before the rows are deleted.
+ */
+export async function keepFileParts(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  fileIds: readonly string[],
+): Promise<void> {
+  if (fileIds.length === 0) return;
+  const mine = sql`p.organization_id = ${organizationId}::uuid
+    AND p.file_id = ANY (${[...fileIds]}::uuid[])`;
+  await tx.execute(sql`
+    INSERT INTO public.deletion_file_parts (organization_id, file_id, kind, part, content)
+    SELECT p.organization_id, p.file_id, 'text', p.page, to_jsonb(p) - 'search_document'
+    FROM public.file_texts p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.file_id, 'words', p.page, to_jsonb(p)
+    FROM public.file_text_words p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.file_id, 'track',
+           (row_number() OVER (PARTITION BY p.file_id ORDER BY p.id))::integer, to_jsonb(p)
+    FROM public.recording_tracks p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.file_id, 'adjustment', 1, to_jsonb(p)
+    FROM public.image_adjustments p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.file_id, 'tag',
+           (row_number() OVER (PARTITION BY p.file_id ORDER BY p.id))::integer, to_jsonb(p)
+    FROM public.photo_tags p WHERE ${mine}`);
+}
+
+/** Whether any of these records carries the NAGPRA mark (T-171b1), which goes with its row. */
+export async function anyNagpraMark(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly RecordId[],
+): Promise<boolean> {
+  const rows = await db.rows(sql`
+    SELECT 1 FROM public.record_nagpra_marks
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ANY (${[...recordIds]}::uuid[])
+    LIMIT 1`);
+  return rows.length > 0;
+}
+
+/** Pages volunteers typed for these files that nobody has reviewed yet. */
+export async function unreviewedPages(
+  db: Queryable,
+  organizationId: OrganizationId,
+  fileIds: readonly string[],
+): Promise<number> {
+  if (fileIds.length === 0) return 0;
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.transcriptions
+    WHERE organization_id = ${organizationId}::uuid AND state = 'pending'
+      AND file_id = ANY (${[...fileIds]}::uuid[])`);
+  return row?.n ?? 0;
+}
+
+/** Notes the files the record's deletion took, once its deletion version is stored. */
+export async function noteDeletionFiles(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  version: number,
+  files: readonly { readonly id: string; readonly sha256: string }[],
+): Promise<void> {
+  if (files.length === 0) return;
+  await tx.execute(sql`
+    INSERT INTO public.deletion_files (organization_id, record_id, deletion_version, file_id, sha256)
+    SELECT ${organizationId}::uuid, ${recordId}::uuid, ${version}, f.id, f.sha256
+    FROM unnest(${files.map((f) => f.id)}::uuid[], ${files.map((f) => f.sha256)}::text[])
+      AS f(id, sha256)`);
+}
+
+/** Ties the scans' deletions to their item's, once all are stored. */
+export async function noteDeletedTogether(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  item: { readonly recordId: RecordId; readonly version: number },
+  scans: readonly { readonly recordId: RecordId; readonly version: number }[],
+): Promise<void> {
+  if (scans.length === 0) return;
+  await tx.execute(sql`
+    INSERT INTO public.deletion_sets (organization_id, item_id, item_version, scan_id, scan_version)
+    SELECT ${organizationId}::uuid, ${item.recordId}::uuid, ${item.version}, s.id, s.version
+    FROM unnest(${scans.map((s) => s.recordId)}::uuid[], ${scans.map((s) => s.version)}::integer[])
+      AS s(id, version)`);
+}
+
+/**
+ * The scans deleted together with the item's deletion `version`, that are
+ * still deleted by that same deletion, in ID order, with their titles and
+ * home sites as deleted.
+ */
+export async function scansDeletedWith(
+  db: Queryable,
+  organizationId: OrganizationId,
+  itemId: RecordId,
+  version: number,
+): Promise<
+  readonly { readonly recordId: RecordId; readonly title: string; readonly siteId: string | null }[]
+> {
+  const rows = await db.rows<{ id: RecordId; title: string | null; site_id: string | null }>(sql`
+    SELECT s.scan_id::text AS id, v.record ->> 'title' AS title, v.record ->> 'siteId' AS site_id
+    FROM public.deletion_sets s
+    JOIN public.record_versions v
+      ON v.organization_id = s.organization_id AND v.record_id = s.scan_id
+     AND v.version = s.scan_version
+    WHERE s.organization_id = ${organizationId}::uuid AND s.item_id = ${itemId}::uuid
+      AND s.item_version = ${version}
+      AND NOT EXISTS (SELECT 1 FROM public.record_versions w
+                      WHERE w.organization_id = s.organization_id AND w.record_id = s.scan_id
+                        AND w.version > s.scan_version)
+    ORDER BY s.scan_id`);
+  return rows.map((r) =>
+    Object.freeze({ recordId: r.id, title: r.title ?? "", siteId: r.site_id }),
+  );
+}
+
+/** A file a deletion took, as it was (0617). */
+export interface DeletionFile {
+  readonly fileId: string;
+  readonly sha256: string;
+  readonly size: number;
+  readonly mediaType: string;
+  readonly claimedType: string | null;
+  readonly name: string;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  /** The copy's own time when it was taken off (0039), if it was read. */
+  readonly copyMtimeNs: bigint | null;
+}
+
+/** The files the record's deletion `version` took, oldest first. */
+export async function filesDeletedWith(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  version: number,
+): Promise<readonly DeletionFile[]> {
+  const rows = await db.rows<{
+    file_id: string;
+    sha256: string;
+    size: number;
+    media_type: string;
+    claimed_type: string | null;
+    name: string;
+    created_by: string;
+    created_at: string;
+    copy_mtime_ns: string | null;
+  }>(sql`
+    SELECT r.file_id::text AS file_id, r.sha256, r.byte_size::float8 AS size, r.media_type,
+           r.claimed_type, r.original_name AS name, r.created_by,
+           to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+           (SELECT e.copy_mtime_ns::text FROM public.stored_file_events e
+            WHERE e.organization_id = r.organization_id AND e.record_id = r.record_id
+              AND e.file_id = r.file_id AND e.kind = 'removed'
+            ORDER BY e.occurred_at DESC LIMIT 1) AS copy_mtime_ns
+    FROM public.deletion_files d
+    JOIN public.removed_files r
+      ON r.organization_id = d.organization_id AND r.file_id = d.file_id
+    WHERE d.organization_id = ${organizationId}::uuid AND d.record_id = ${recordId}::uuid
+      AND d.deletion_version = ${version}
+    ORDER BY r.created_at, r.file_id`);
+  return rows.map((r) =>
+    Object.freeze({
+      fileId: r.file_id,
+      sha256: r.sha256,
+      size: r.size,
+      mediaType: r.media_type,
+      claimedType: r.claimed_type,
+      name: r.name,
+      createdBy: r.created_by,
+      createdAt: r.created_at,
+      copyMtimeNs: r.copy_mtime_ns === null ? null : BigInt(r.copy_mtime_ns),
+    }),
+  );
+}
+
+/**
+ * Puts back what `keepFileParts` kept of `oldId`, on the file attached again
+ * as `newId`, and empties what was kept. A tag's person deleted since stays
+ * tagged by name. A file whose text came back isn't read by the machine again.
+ */
+export async function putFilePartsBack(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  oldId: string,
+  newId: string,
+): Promise<void> {
+  const [any] = await tx.rows<{ texts: number; parts: number }>(sql`
+    SELECT count(*) FILTER (WHERE kind = 'text')::integer AS texts, count(*)::integer AS parts
+    FROM public.deletion_file_parts
+    WHERE organization_id = ${organizationId}::uuid AND file_id = ${oldId}::uuid`);
+  if ((any?.parts ?? 0) === 0) return;
+  const org = sql`${organizationId}::uuid`;
+  const file = sql`${newId}::uuid`;
+  const mine = (kind: string) =>
+    sql`p.organization_id = ${org} AND p.file_id = ${oldId}::uuid AND p.kind = ${kind}`;
+  await tx.execute(sql`
+    INSERT INTO public.file_texts (organization_id, file_id, page, text, source, languages, engine,
+                                   confidence, public, saved_by)
+    SELECT ${org}, ${file}, r.page, r.text, r.source, r.languages, r.engine, r.confidence,
+           r.public, r.saved_by
+    FROM public.deletion_file_parts p, jsonb_populate_record(NULL::public.file_texts, p.content) r
+    WHERE ${mine("text")}`);
+  await tx.execute(sql`
+    INSERT INTO public.file_text_words (organization_id, file_id, page, width, height, words)
+    SELECT ${org}, ${file}, r.page, r.width, r.height, r.words
+    FROM public.deletion_file_parts p,
+         jsonb_populate_record(NULL::public.file_text_words, p.content) r
+    WHERE ${mine("words")}`);
+  await tx.execute(sql`
+    INSERT INTO public.recording_tracks (organization_id, id, file_id, kind, language, label, vtt,
+                                         cue_count, saved_by)
+    SELECT ${org}, r.id, ${file}, r.kind, r.language, r.label, r.vtt, r.cue_count, r.saved_by
+    FROM public.deletion_file_parts p,
+         jsonb_populate_record(NULL::public.recording_tracks, p.content) r
+    WHERE ${mine("track")}`);
+  await tx.execute(sql`
+    INSERT INTO public.image_adjustments (organization_id, file_id, record_id, recipe, adjusted_by)
+    SELECT ${org}, ${file}, r.record_id, r.recipe, r.adjusted_by
+    FROM public.deletion_file_parts p,
+         jsonb_populate_record(NULL::public.image_adjustments, p.content) r
+    WHERE ${mine("adjustment")}`);
+  await tx.execute(sql`
+    INSERT INTO public.photo_tags (organization_id, id, file_id, page, x, y, w, h, person_id, name,
+                                   unidentified, note, staff_only, version, updated_by, created_at,
+                                   updated_at)
+    SELECT ${org}, r.id, ${file}, r.page, r.x, r.y, r.w, r.h, a.id,
+           CASE WHEN r.person_id IS NULL OR a.id IS NOT NULL THEN r.name
+                ELSE coalesce(nullif(btrim(left(regexp_replace(
+                       (SELECT v.record ->> 'title' FROM public.record_versions v
+                        WHERE v.organization_id = ${org} AND v.record_id = r.person_id
+                        ORDER BY v.version DESC LIMIT 1), '[[:cntrl:]]', ' ', 'g'), 200)), ''), '?')
+           END,
+           r.unidentified, r.note, r.staff_only, r.version, u.id, r.created_at, r.updated_at
+    FROM public.deletion_file_parts p
+    CROSS JOIN LATERAL jsonb_populate_record(NULL::public.photo_tags, p.content) r
+    LEFT JOIN public.records a
+      ON a.organization_id = ${org} AND a.id = r.person_id AND a.kind = 'agent'
+    LEFT JOIN public.users u ON u.id = r.updated_by
+    WHERE ${mine("tag")}`);
+  if ((any?.texts ?? 0) > 0) {
+    await tx.execute(sql`
+      DELETE FROM public.file_text_wanted
+      WHERE organization_id = ${org} AND file_id = ${file}`);
+  }
+  await tx.execute(sql`
+    DELETE FROM public.deletion_file_parts
+    WHERE organization_id = ${org} AND file_id = ${oldId}::uuid`);
+}

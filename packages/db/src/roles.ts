@@ -240,6 +240,11 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   record_versions: ["INSERT"],
   // S-584 (0616): deletions past the days marked final by the cleanup; never changed.
   final_deletions: ["INSERT"],
+  // S-929 (0950): what a deletion took with it, only added to; what was kept of
+  // its files is emptied when they are back or the deletion is final.
+  deletion_sets: ["INSERT"],
+  deletion_files: ["INSERT"],
+  deletion_file_parts: ["INSERT", "DELETE"],
   identifier_types: ["INSERT", "UPDATE"],
   identifier_holdings: ["INSERT", "UPDATE", "DELETE"],
   record_identifiers: ["INSERT", "DELETE"],

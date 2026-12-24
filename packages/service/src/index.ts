@@ -521,3 +521,4 @@ export type {
   PersonnelProfileView,
   SitePersonnelView,
 } from "./personnel.js";
+export type { AskedFile, DeletionQuestion, DeletionWithFiles } from "./record-deletion.js";

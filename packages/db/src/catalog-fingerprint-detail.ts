@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0880_treatment_approver.sql";
+export const CATALOG_DETAIL_MIGRATION = "0950_deletion_files.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -74,6 +74,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_template_versions: "032ad477338fb4bc",
     deed_templates: "e717474c438d12ae",
     definition_events: "f1b41d2ee8d3d84f",
+    deletion_file_parts: "f4f325be75c990d4",
+    deletion_files: "d7da23de5395f4ba",
+    deletion_sets: "44dc7fd2a0f09fba",
     desktop_install: "0eacf6f82146aa36",
     documentation_plans: "493fef85969546eb",
     documentation_projects: "7917946664ddc178",
@@ -447,6 +450,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_template_versions: "78761956a93dfc9f",
     deed_templates: "9ed905fd5e6ef213",
     definition_events: "2a7ed5df765dff0d",
+    deletion_file_parts: "57a808385b4075bc",
+    deletion_files: "94168830238ea17c",
+    deletion_sets: "8c3e6b66c8086812",
     desktop_install: "c660f4b77f6873da",
     documentation_plans: "f8f7c7e5bd9c8536",
     documentation_projects: "4793cd4edd025864",
@@ -812,6 +818,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_template_versions: "1664adc16bdcb1bc",
     deed_templates: "b4689b45f46965da",
     definition_events: "e850654fe6f4b138",
+    deletion_file_parts: "f12ec0ccc11d422f",
+    deletion_files: "e0ad9696903c7424",
+    deletion_sets: "e8db2e82484a874a",
     desktop_install: "df01f57c9c12e1fa",
     documentation_plans: "3438e52657d1d82a",
     documentation_projects: "156f9caa81f6631b",
@@ -1174,6 +1183,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_template_versions: "62889cc286566215",
     deed_templates: "902b25647189a033",
     definition_events: "c3e4076f65256cae",
+    deletion_file_parts: "6b7eb07c6287c624",
+    deletion_files: "6c0d2ba435e693a8",
+    deletion_sets: "fe991a5e148cbf04",
     desktop_install: "53eab1bc64453e55",
     documentation_plans: "e94fb5594a5bcbe2",
     documentation_projects: "6b08f6bd084e144c",
@@ -1525,6 +1537,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     definition_lock: "0edf8872bc1a5130",
     definition_versions_append_only: "f2651b980ada3489",
     deleted_record_days: "1e27840b8f8e9e4c",
+    deletion_files_check: "60dc65460524c714",
+    deletion_sets_check: "af7b297bbed67644",
     desktop_install_marked: "7c504bf0b27e3951",
     documentation_guard: "368e97347771acdc",
     donor_contacts_guard: "7d193d739a5d6e49",
@@ -1843,7 +1857,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stage_sets_guard: "12b37cf49ed86927",
     storage_moves_guard: "19bf1f2c6472293c",
     storage_versioned_guard: "e0e8eb5274b328fa",
-    stored_content_kept: "6599d6842e5a3a1a",
+    stored_content_kept: "c7e97fc5f6261e23",
     stored_content_same_size: "555874eb1f3c51cb",
     stored_file_events_stamp: "5bb8ef7874e7342a",
     stored_file_holds_guard: "9ae3cfb62da96573",
@@ -1935,6 +1949,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_submissions: "a33876a8621c3698",
     deed_templates: "d990e7aec9e8f3e2",
     definition_events: "273f8cb4bf3235d3",
+    deletion_files: "9dda9dab2a50e571",
+    deletion_sets: "1ddbe6e81f89f45a",
     documentation_plans: "8ca20788bae53041",
     documentation_projects: "92a7c32dad14e393",
     donor_contacts: "4263a6621c78c8ac",
