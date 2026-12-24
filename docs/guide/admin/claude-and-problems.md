@@ -41,6 +41,15 @@ Besides the Claude panel inside Oculus, staff can connect **Claude's own apps** 
 - **Your connections:** account menu › **Claude connections**, with **Disconnect**. System managers see everyone's under System settings › Claude.
 - Everything Claude does through the connector is in **What Claude has done**, like the panel's.
 
+### Letting Claude read the server's logs
+
+On shared hosting a crash can end Oculus before it can record anything; only the server's log files show it. Under System settings › Claude, below the connector's switch, tick **Claude can read the server's log files** and save. It is off until you do.
+
+- Only a system manager's connection can use it, at any access.
+- Claude can read the end of three files: failed pages (`~/oculus-cgi.log`), the background jobs (`~/oculus-cron.log`) and updates (`~/oculus-update.log`). It can't change them, or open any other file. If the cron line writes its log elsewhere, put that whole path in `~/oculus.env` as `OCULUS_CRON_LOG`.
+- Passwords, keys, email and network addresses are blanked out first. Blanking is careful but can't know every private thing a log might hold, so turn the switch off again if you don't need it.
+- Each reading is in **What Claude has done**. If Oculus is down altogether, so is this: read the files over SSH.
+
 ## The Problems list
 
 **System settings › Problems** lists what Oculus noticed wrong with itself:
@@ -49,6 +58,7 @@ Besides the Claude panel inside Oculus, staff can connect **Claude's own apps** 
 - **A request**: a request that failed with a server error.
 - **The admin in a browser**: an error in someone's admin screen.
 - **A check**: one of Oculus's checks on itself that failed.
+- **Something that died** (shared hosting): the next background run lists background jobs that stopped partway and pages that gave no answer, with `out_of_memory` where the log says so. Oculus itself couldn't record these.
 
 Each problem shows where it happened, the error's name and code, how many times it happened and when, and the places in Oculus's code involved. **It never holds a record, a person, or what anyone typed**: Oculus keeps only those facts, and the database refuses anything else.
 

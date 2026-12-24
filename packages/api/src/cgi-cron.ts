@@ -26,7 +26,13 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { openDatabase, recordCronEnd, recordCronStart, type DatabaseOptions } from "@oculus/db";
+import {
+  openDatabase,
+  readCronRuns,
+  recordCronEnd,
+  recordCronStart,
+  type DatabaseOptions,
+} from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
@@ -99,12 +105,19 @@ export async function runCgiCron(
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   let started = false;
+  let crashWatchOver: () => void = () => undefined;
   try {
     const refusal = await writerConnectionRefusal(db, env);
     if (refusal !== undefined) throw new Error(refusal);
     // Before the server starts, so this run's own host check sees it (T-111e).
+    const last = await readCronRuns(db);
     await recordCronStart(db);
     started = true;
+    // What died since the last run without a word to the database (S-928).
+    const { watchForCrashes } = await import("./crash-watch.js");
+    crashWatchOver = await watchForCrashes(db, env, {
+      lastRunAt: last === undefined ? undefined : Date.now() - last.sinceStartSeconds * 1000,
+    });
     // Bodies index.php spooled for requests that never ended cleanly (the
     // PHP process killed): it deletes its own otherwise (S-199, D-282).
     await sweepSpooledBodies(bodyDirOf(env));
@@ -153,6 +166,7 @@ export async function runCgiCron(
     await mailer?.close().catch(() => undefined);
     await publicDb?.close().catch(() => undefined);
     await db.close().catch(() => undefined);
+    crashWatchOver();
   }
 }
 

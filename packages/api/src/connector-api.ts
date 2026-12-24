@@ -135,6 +135,8 @@ export interface ConnectorOptions {
   readonly kickDownloads?: () => void;
   /** Updates, for `update_status` and `check_for_updates` (D-246). */
   readonly updates?: { readonly gitStatusFile?: string; readonly checker?: UpdateChecker };
+  /** The server's settings, where it keeps log files, for `read_server_log` (S-928, D-920). */
+  readonly logsEnv?: Readonly<Record<string, string | undefined>>;
 }
 
 /** The database, with transactions (a code is redeemed in one). */
@@ -201,6 +203,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     ...(options.downloadQueue === undefined ? {} : { queue: options.downloadQueue }),
     ...(options.kickDownloads === undefined ? {} : { kick: options.kickDownloads }),
     ...(options.updates === undefined ? {} : { updates: options.updates }),
+    ...(options.logsEnv === undefined ? {} : { logsEnv: options.logsEnv }),
   };
   const tools: readonly AssistantTool[] = [...ASSISTANT_TOOLS, ...connectorUploadTools(uploadDeps)];
 

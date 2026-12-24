@@ -106,13 +106,27 @@ describe("validateAssistantLevel", () => {
 });
 
 describe("validateAssistantSettings and the key", () => {
-  it("takes the four settings and nothing else (the connector off when left out)", () => {
+  it("takes the five settings and nothing else (the connector and the logs off when left out)", () => {
     expect(
       validateAssistantSettings({ enabled: true, model: "claude-opus-5-5", confirm: "risky_only" }),
     ).toEqual({
       ok: true,
-      value: { enabled: true, model: "claude-opus-5-5", confirm: "risky_only", connector: false },
+      value: {
+        enabled: true,
+        model: "claude-opus-5-5",
+        confirm: "risky_only",
+        connector: false,
+        serverLogs: false,
+      },
     });
+    expect(
+      validateAssistantSettings({
+        enabled: false,
+        model: "claude-opus-5-5",
+        confirm: "risky_only",
+        serverLogs: "yes",
+      }).ok,
+    ).toBe(false);
     expect(
       validateAssistantSettings({
         enabled: false,

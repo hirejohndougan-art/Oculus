@@ -31,6 +31,7 @@ interface StoredClaude {
     readonly model: Model;
     readonly confirm: Confirm;
     readonly connector?: boolean;
+    readonly serverLogs?: boolean;
   };
   readonly key: { readonly hint: string; readonly setAt: string } | null;
   readonly version: number;
@@ -193,12 +194,13 @@ function SwitchForm(props: { readonly stored: StoredClaude }) {
   const [model, setModel] = useState<Model>(stored.settings.model);
   const [confirm, setConfirm] = useState<Confirm>(stored.settings.confirm);
   const [connector, setConnector] = useState(stored.settings.connector === true);
+  const [serverLogs, setServerLogs] = useState(stored.settings.serverLogs === true);
   const [apiKey, setApiKey] = useState("");
   const [removeKey, setRemoveKey] = useState(false);
   const save = useMutation({
     mutationFn: () => {
       const body = {
-        settings: { enabled: removeKey ? false : enabled, model, confirm, connector },
+        settings: { enabled: removeKey ? false : enabled, model, confirm, connector, serverLogs },
         ...(removeKey ? { apiKey: null } : apiKey.trim() === "" ? {} : { apiKey: apiKey.trim() }),
       };
       return stored.version === 0
@@ -312,6 +314,16 @@ function SwitchForm(props: { readonly stored: StoredClaude }) {
               name: <strong>{CONNECTOR_ADDRESS()}</strong>,
             })}
           </Note>
+        ) : null}
+        {connector ? (
+          <Check
+            label={t("admin.settings.claude_settings.server_logs")}
+            isSelected={serverLogs}
+            onChange={setServerLogs}
+          />
+        ) : null}
+        {connector ? (
+          <p className={records.lead}>{t("admin.settings.claude_settings.server_logs_help")}</p>
         ) : null}
         {needsKey ? null : <Problems error={save.error} />}
         <div aria-live="polite">

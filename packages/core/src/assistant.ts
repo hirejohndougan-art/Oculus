@@ -209,6 +209,11 @@ export interface AssistantSettings {
    * Needs no API key. Left out when saved: off.
    */
   readonly connector: boolean;
+  /**
+   * Claude may read the end of the server's log files through the connector
+   * (S-928, D-920), for a system manager. Left out when saved: off.
+   */
+  readonly serverLogs: boolean;
 }
 
 export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = Object.freeze({
@@ -216,6 +221,7 @@ export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = Object.freeze({
   model: DEFAULT_ASSISTANT_MODEL,
   confirm: "every_change",
   connector: false,
+  serverLogs: false,
 });
 
 export function validateAssistantSettings(input: unknown): Validated<AssistantSettings> {
@@ -224,7 +230,7 @@ export function validateAssistantSettings(input: unknown): Validated<AssistantSe
   }
   const issues: Issue[] = [];
   for (const key of Object.keys(input)) {
-    if (key !== "enabled" && key !== "model" && key !== "confirm" && key !== "connector") {
+    if (!["enabled", "model", "confirm", "connector", "serverLogs"].includes(key)) {
       issues.push(issue([key], "unknown_setting", "Not a Claude setting."));
     }
   }
@@ -250,6 +256,9 @@ export function validateAssistantSettings(input: unknown): Validated<AssistantSe
   if (input.connector !== undefined && typeof input.connector !== "boolean") {
     issues.push(issue(["connector"], "invalid_connector", "On or off: true or false."));
   }
+  if (input.serverLogs !== undefined && typeof input.serverLogs !== "boolean") {
+    issues.push(issue(["serverLogs"], "invalid_server_logs", "On or off: true or false."));
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -258,6 +267,7 @@ export function validateAssistantSettings(input: unknown): Validated<AssistantSe
       model: input.model as AssistantModel,
       confirm: input.confirm as AssistantConfirmMode,
       connector: input.connector === true,
+      serverLogs: input.serverLogs === true,
     }),
   };
 }

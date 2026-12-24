@@ -4705,6 +4705,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.claude_settings.claude_connector": "Claude connector",
   "admin.settings.claude_settings.lets_staff_connect_claude_s":
     "Lets staff connect Claude's own apps (claude.ai, the desktop and phone apps, Claude Code) to Oculus, each signing in with their Oculus account (\"Sign in with Oculus\"). It needs no API key: Claude works on each person's own Claude plan. The same levels below decide what it may do, and each person chooses read-only, changes, or everything when they connect.",
+  "admin.settings.claude_settings.server_logs": "Claude can read the server's log files",
+  "admin.settings.claude_settings.server_logs_help":
+    "For system managers' connections only. When a page or a background job crashes, Claude can read the end of the server's page, job and update logs to find out why. It can't change them or open any other file, and passwords, keys, email and network addresses are blanked out first. Each time is listed under What Claude has done.",
   "admin.settings.claude_settings.staff_can_connect_claude_s":
     "Staff can connect Claude's apps to Oculus",
   "admin.settings.claude_settings.saved": "Saved.",

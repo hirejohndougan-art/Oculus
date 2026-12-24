@@ -4,7 +4,7 @@
 // app, address and file here is invented.
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -102,6 +102,7 @@ beforeAll(async () => {
           worker.kick();
         },
         updates: { gitStatusFile: join(gitStatusDir, "oculus-update-status.json") },
+        logsEnv: { HOME: gitStatusDir, OCULUS_SMTP_PASSWORD: "invented-pass" },
       },
     }),
   });
@@ -623,6 +624,58 @@ describe("site images and the logo", () => {
       done: true,
       logo: { description: "The invented society's seal" },
     });
+  });
+});
+
+describe("the server's logs (S-928)", () => {
+  const switchLogs = async (serverLogs: boolean) => {
+    const ctx = { organizationId: w.a, actor: actorOf(w.root) };
+    const { version, settings } = ok(await service.readAssistantSettings(ctx));
+    ok(
+      await service.changeAssistantSettings(
+        ctx,
+        { settings: { ...settings, serverLogs } },
+        { expectedVersion: version },
+        keyring,
+      ),
+    );
+  };
+
+  it("are read only while the switch is on, by a system manager, cleaned, and logged", async () => {
+    writeFileSync(
+      join(gitStatusDir, "oculus-cgi.log"),
+      "sign-in with invented-pass\nFATAL ERROR: JavaScript heap out of memory\n",
+    );
+    const root = await connect("read", "root");
+    const off = await call(root.access, "read_server_log", { log: "pages" });
+    expect(off.isError).toBe(true);
+    expect(JSON.stringify(off.value)).toContain("server_logs_off");
+    expect(JSON.stringify(off.value)).not.toContain("FATAL");
+
+    await switchLogs(true);
+    const read = await call(root.access, "read_server_log", { log: "pages" });
+    expect(read.isError).toBe(false);
+    expect(read.value.lines).toEqual([
+      "sign-in with [hidden]",
+      "FATAL ERROR: JavaScript heap out of memory",
+    ]);
+    const none = await call(root.access, "read_server_log", { log: "jobs" });
+    expect(JSON.stringify(none.value)).toContain("no_log");
+
+    // Someone who isn't a system manager, whatever their connection.
+    const cataloger = await connect("full");
+    const refused = await call(cataloger.access, "read_server_log", { log: "pages" });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.value)).not.toContain("FATAL");
+    // Never a path.
+    const path = await call(root.access, "read_server_log", { log: "../oculus.env" });
+    expect(path.isError).toBe(true);
+
+    const [action] = await w.db.rows<{ n: string }>(sql`
+      SELECT count(*)::text AS n FROM public.assistant_actions WHERE tool = 'read_server_log'`);
+    expect(Number(action?.n)).toBeGreaterThanOrEqual(2);
+    await switchLogs(false);
+    expect((await call(root.access, "read_server_log", { log: "pages" })).isError).toBe(true);
   });
 });
 

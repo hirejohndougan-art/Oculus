@@ -80,10 +80,34 @@ describe("System settings › Claude", () => {
         model: "claude-opus-5-5",
         confirm: "every_change",
         connector: false,
+        serverLogs: false,
       },
       apiKey: "sk-ant-invented-key-1234",
     });
     expect(screen.queryByDisplayValue(/sk-ant/)).toBeNull();
+  });
+
+  it("lets Claude read the server's logs only once that is ticked (S-928)", async () => {
+    const stored = { ...ON, settings: { ...ON.settings, connector: true } };
+    const sent = server({
+      "GET /api/system/assistant": [200, stored],
+      "PUT /api/system/assistant": [200, { ...stored, version: 2 }],
+      "GET /api/system/assistant/levels": [200, { people: [] }],
+      "GET /api/system/connections": [200, { connections: [] }],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/claude");
+    const box = await screen.findByRole("checkbox", {
+      name: "Claude can read the server's log files",
+    });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    await user.click(box);
+    await user.click(screen.getByRole("button", { name: "Save Claude settings" }));
+    await vi.waitFor(() => {
+      expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({
+        settings: { connector: true, serverLogs: true },
+      });
+    });
   });
 
   it("saves a person's level for chosen sites", async () => {

@@ -334,6 +334,10 @@ const COVERED = [
   // a wait was tried as: `preservation` and `tiff` for every stored row. The
   // tables are 0574's, after the seed's schema: a test of its own below.
   "0854_normalization_rules.sql",
+  // 0881 (S-928) adds assistant_settings.server_logs, off for every saved
+  // row; the settings are otherwise unchanged. The table is 0260's, after
+  // the seed's schema.
+  "0881_server_logs_switch.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

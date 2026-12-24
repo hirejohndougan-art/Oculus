@@ -70,6 +70,7 @@ const NEVER_SAVED: StoredAssistantSettings = Object.freeze({
     model: "claude-opus-5-5",
     confirm: "every_change",
     connector: false,
+    serverLogs: false,
   }),
   key: null,
   version: 0,
@@ -82,6 +83,7 @@ interface SettingsRow {
   model: AssistantSettings["model"];
   confirm: AssistantSettings["confirm"];
   connector: boolean;
+  server_logs: boolean;
   api_key_hint: string | null;
   api_key_set_at: string | null;
   version: number;
@@ -104,13 +106,13 @@ export async function readAssistantSettings(
   const rows = await db.rows<SettingsRow>(
     options.lock === true
       ? sql`
-          SELECT enabled, model, confirm, connector, api_key_hint,
+          SELECT enabled, model, confirm, connector, server_logs, api_key_hint,
                  ${KEY_SET_AT} AS api_key_set_at, version,
                  changed_by::text AS changed_by, ${CHANGED_AT} AS changed_at
           FROM public.assistant_settings WHERE organization_id = ${organizationId}::uuid
           FOR UPDATE`
       : sql`
-          SELECT enabled, model, confirm, connector, api_key_hint,
+          SELECT enabled, model, confirm, connector, server_logs, api_key_hint,
                  ${KEY_SET_AT} AS api_key_set_at, version,
                  changed_by::text AS changed_by, ${CHANGED_AT} AS changed_at
           FROM public.assistant_settings WHERE organization_id = ${organizationId}::uuid`,
@@ -123,6 +125,7 @@ export async function readAssistantSettings(
       model: row.model,
       confirm: row.confirm,
       connector: row.connector,
+      serverLogs: row.server_logs,
     }),
     key:
       row.api_key_hint === null || row.api_key_set_at === null
@@ -177,23 +180,23 @@ export async function writeAssistantSettings(
   if (current.version === 0) {
     await db.execute(sql`
       INSERT INTO public.assistant_settings
-        (organization_id, enabled, model, confirm, connector, api_key_sealed, api_key_hint,
+        (organization_id, enabled, model, confirm, connector, server_logs, api_key_sealed, api_key_hint,
          api_key_set_at, version, changed_by)
       VALUES (${organizationId}::uuid, ${enabled}, ${settings.model}, ${settings.confirm},
-              ${settings.connector},
+              ${settings.connector}, ${settings.serverLogs},
               ${sealed ?? null}, ${key?.hint ?? null},
               CASE WHEN ${sealed !== undefined} THEN clock_timestamp() END, 1, ${changedBy}::uuid)`);
   } else if (key === undefined) {
     await db.execute(sql`
       UPDATE public.assistant_settings
       SET enabled = ${enabled}, model = ${settings.model}, confirm = ${settings.confirm},
-          connector = ${settings.connector}, version = version + 1, changed_by = ${changedBy}::uuid, changed_at = clock_timestamp()
+          connector = ${settings.connector}, server_logs = ${settings.serverLogs}, version = version + 1, changed_by = ${changedBy}::uuid, changed_at = clock_timestamp()
       WHERE organization_id = ${organizationId}::uuid`);
   } else {
     await db.execute(sql`
       UPDATE public.assistant_settings
       SET enabled = ${enabled}, model = ${settings.model}, confirm = ${settings.confirm},
-          connector = ${settings.connector}, api_key_sealed = ${sealed ?? null}, api_key_hint = ${key?.hint ?? null},
+          connector = ${settings.connector}, server_logs = ${settings.serverLogs}, api_key_sealed = ${sealed ?? null}, api_key_hint = ${key?.hint ?? null},
           api_key_set_at = CASE WHEN ${sealed !== undefined} THEN clock_timestamp() END,
           version = version + 1, changed_by = ${changedBy}::uuid, changed_at = clock_timestamp()
       WHERE organization_id = ${organizationId}::uuid`);
@@ -203,6 +206,7 @@ export async function writeAssistantSettings(
     model: settings.model,
     confirm: settings.confirm,
     connector: settings.connector,
+    serverLogs: settings.serverLogs,
   };
   const before = current.settings;
   if (
@@ -210,7 +214,8 @@ export async function writeAssistantSettings(
     before.enabled !== after.enabled ||
     before.model !== after.model ||
     before.confirm !== after.confirm ||
-    before.connector !== after.connector
+    before.connector !== after.connector ||
+    before.serverLogs !== after.serverLogs
   ) {
     await logEvent(db, organizationId, "settings", null, after, changedBy);
   }

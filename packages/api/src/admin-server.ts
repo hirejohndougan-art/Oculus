@@ -1972,6 +1972,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                       downloadWorker.kick();
                     },
                   }),
+              // read_server_log (S-928): shared hosting's scripts keep log files.
+              ...(options.servingMode === "one-request" ? { logsEnv: env } : {}),
               // update_status and check_for_updates (D-246).
               ...(updates === null
                 ? {}
