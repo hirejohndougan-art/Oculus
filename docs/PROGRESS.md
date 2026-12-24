@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 23:30 CT · S-952, the server's logs for Claude (chat with John)
+
+- Built and held on autopilot/server-logs; nothing merged. Full gate on the branch: 13,382 tests, build, budgets, 24 browser tests, audit and licenses.
+
 ## 2026-12-23 22:15 CT · S-928 built and held (chat with John)
 
 - Held on autopilot/S-928: the site chosen in the admin stays chosen until another is chosen. All admin tests, build and budgets pass; the full gate waits for its batch.
