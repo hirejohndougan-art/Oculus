@@ -30,7 +30,7 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L22 | Local Contexts Hub and the Omeka dry run (added as L21) | S-612, T-100 | 0900 to 0909 | D-880 to D-889 | S-877 to S-886 | Dec 23, 11:20 PM |
 | L23 | Windows 11 check and server setup check (added as L21) | S-034f, S-176, T-051 | 0910 to 0919 | D-890 to D-899 | S-887 to S-896 | Dec 24, 2:20 AM |
 | L24 | Live record changes, prepared for John's yes (added as L21) | S-192, S-437e, S-426 | none | none | S-897 to S-906 | Dec 24, 5:20 AM |
-| L25 | Edit an item from its public page, and view it from the admin (added 2026-12-23; John, 19:13 CT) | S-907a, S-907b, S-907c | 0920 to 0929 | D-900 to D-909 | S-908 to S-917 | Dec 24, 8:20 AM |
+| L25 | Edit an item from its public page, and view it from the admin (added 2026-12-23; John, 19:13 CT) | S-907a, S-907b, S-907c | 0920 to 0929 | D-900 to D-909 | S-908 to S-917 | not scheduled yet |
 
 Notes for each chat:
 
