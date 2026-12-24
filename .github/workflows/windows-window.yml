@@ -86,6 +86,19 @@ jobs:
           "OCULUS_CHECK_POSTGRES_PASSWORD=$password" >> $env:GITHUB_ENV
       - name: Install and build, as the first start does
         run: node scripts/desktop-update.mjs
+      # Windows 11 greets this machine's new user with a page over the whole
+      # screen ("Microsoft account"), which takes every click.
+      - name: Clear the desktop
+        shell: pwsh
+        run: |
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement"
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key ScoobeSystemSettingEnabled 0
+          Stop-Process -Name WWAHost, SystemPropertiesPerformance -Force -ErrorAction SilentlyContinue
+          Stop-Process -Name explorer -Force
+          Start-Sleep 10
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 10 }
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
       - name: Check the window
         run: node scripts/windows-window-check.mjs --throwaway-computer --pictures pictures
       - uses: actions/upload-artifact@v4

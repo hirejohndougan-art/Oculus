@@ -150,7 +150,8 @@ function Invoke-Command2($c) {
       for ($i = 0; $i -lt 20; $i++) {
         Start-Sleep -Milliseconds 300
         $seen = @()
-        foreach ($h in [Desk]::Visible()) {
+        # The menu is the front window, and not in Windows's list of ordinary ones.
+        foreach ($h in @([Desk]::GetForegroundWindow()) + @([Desk]::Visible())) {
           if ([Desk]::Class($h) -eq 'Chrome_WidgetWin_1') { continue }
           try { $root = [System.Windows.Automation.AutomationElement]::FromHandle($h) } catch { continue }
           foreach ($e in (Get-Elements $root)) {
