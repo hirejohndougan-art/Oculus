@@ -50,7 +50,10 @@ export interface CleanupRunnerOptions {
 
 async function forgetReadingRoomNames(db: Queryable): Promise<unknown> {
   const { forgetOldReadingRoomNames } = await import("@oculus/db/researchers");
-  return forgetOldReadingRoomNames(db);
+  await forgetOldReadingRoomNames(db);
+  // What sites counted of their visitors, past the time each keeps it (T-203).
+  const { forgetOldInsights } = await import("@oculus/db/insights");
+  return forgetOldInsights(db);
 }
 
 export function startCleanup(options: CleanupRunnerOptions): CleanupRunner {

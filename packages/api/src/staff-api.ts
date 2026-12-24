@@ -5257,6 +5257,83 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // Visitor analytics and heatmaps (T-203, D-970), for a site's managers.
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/insights",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const format = queryText(request, "format");
+        if (format !== undefined && format !== "csv") throw new Refusal(400, "bad_query");
+        const result = await service.siteInsights(context, {
+          siteId: request.params.siteId ?? "",
+          from: queryText(request, "from"),
+          to: queryText(request, "to"),
+        });
+        if (format === "csv" && result.ok) {
+          const bytes = new TextEncoder().encode(insightsCsv(result.value));
+          return fileReply({
+            body: bytes,
+            size: bytes.byteLength,
+            mediaType: "text/csv",
+            fileName: `visitors-${result.value.from}-to-${result.value.to}.csv`,
+            disposition: "attachment",
+          });
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:siteId/insights",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.eraseSiteInsights(context, request.params.siteId ?? "");
+        return answer(result, reply, () => ({ erased: true }));
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/heatmaps",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteHeatmaps(context, request.params.siteId ?? "");
+        return answer(result, reply, (pages) => ({ pages }));
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/insight-settings",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.insightSettings(context, request.params.siteId ?? "");
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:siteId/insight-settings",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(
+          body,
+          ["counting", "heatmaps", "notice", "words", "keepDays", "googleId"],
+          reply,
+        );
+        if (extra) return extra;
+        const siteId = request.params.siteId ?? "";
+        const result = await service.saveInsightSettings(context, siteId, body);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // The Google Analytics measurement ID every site shares: system managers.
+    {
+      method: "PUT",
+      path: "/api/system/google-analytics",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["googleId"], reply);
+        if (extra) return extra;
+        const result = await service.setSharedGoogleAnalytics(context, body.googleId ?? null);
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // Putting a damaged copy back from the other copy (S-542, D-623): a
     // system manager, with a recent sign-in; the other copy is read again
     // and found right before anything is written.
@@ -6399,6 +6476,41 @@ function usageCell(value: string | number | null): string {
   let text = String(value ?? "").replace(/\r\n|\r|\n/g, " ");
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
+}
+
+/** A site's visitors as CSV (T-203): the days, then each list under its own heading. */
+export function insightsCsv(report: {
+  readonly daily: readonly { day: string; visitors: number; views: number }[];
+  readonly pages: readonly { address: string; title: string | null; count: number }[];
+  readonly links: readonly { kind: string; target: string; label: string; count: number }[];
+  readonly forms: readonly { address: string; count: number }[];
+  readonly sources: readonly { source: string; count: number }[];
+  readonly campaigns: readonly { campaign: string; source: string; count: number }[];
+  readonly devices: readonly { device: string; count: number }[];
+}): string {
+  const rows: (readonly (string | number | null)[])[] = [
+    ["day", "visitors", "page views"],
+    ...report.daily.map((d) => [d.day, d.visitors, d.views]),
+    [],
+    ["page", "title", "views"],
+    ...report.pages.map((p) => [p.address, p.title, p.count]),
+    [],
+    ["link", "kind", "words", "clicks"],
+    ...report.links.map((l) => [l.target, l.kind, l.label, l.count]),
+    [],
+    ["form", "sent"],
+    ...report.forms.map((f) => [f.address, f.count]),
+    [],
+    ["source", "visits"],
+    ...report.sources.map((s) => [s.source, s.count]),
+    [],
+    ["campaign", "source", "visits"],
+    ...report.campaigns.map((c) => [c.campaign, c.source, c.count]),
+    [],
+    ["device", "visits"],
+    ...report.devices.map((d) => [d.device, d.count]),
+  ];
+  return `\uFEFF${rows.map((row) => row.map(usageCell).join(",")).join("\r\n")}\r\n`;
 }
 
 /** A site's statistics as CSV (T-151): the periods, then each list under its own heading. */

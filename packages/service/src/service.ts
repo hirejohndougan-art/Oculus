@@ -267,6 +267,7 @@ import type { SiteLanguageOperations } from "./site-languages.js";
 import type { PreservationOperations } from "./preservation.js";
 import type { FixityRepairOperations } from "./fixity-repair.js";
 import type { UsageStatisticsOperations } from "./usage-statistics.js";
+import type { InsightOperations } from "./insights.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
 import type { ArchivematicaOperations } from "./archivematica.js";
@@ -1187,6 +1188,7 @@ export interface RecordService
     PreservationOperations,
     FixityRepairOperations,
     UsageStatisticsOperations,
+    InsightOperations,
     PreservationCopyOperations,
     BagOperations,
     ArchivematicaOperations,
@@ -8364,6 +8366,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<UsageStatisticsOperations>(
       async () => (await import("./usage-statistics.js")).usageStatisticsOperations(run),
       ["usageStatistics"],
+    ),
+    // Visitor analytics, heatmaps and Google Analytics (T-203, D-970), for a site's managers.
+    ...onDemand<InsightOperations>(
+      async () => (await import("./insights.js")).insightOperations(run),
+      [
+        "siteInsights",
+        "siteHeatmaps",
+        "siteHeatmap",
+        "insightSettings",
+        "saveInsightSettings",
+        "eraseSiteInsights",
+        "setSharedGoogleAnalytics",
+      ],
     ),
     // Preservation copies (T-144b4, D-546): the background pass, and a file's copy.
     ...onDemand<PreservationCopyOperations>(

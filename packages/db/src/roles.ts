@@ -527,6 +527,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Usage statistics (T-151, D-631): counters added to in batches by the
   // public server (one row per site, day, kind and subject).
   usage_counts: ["INSERT", "UPDATE"],
+  // Visitor analytics, heatmaps and Google Analytics (T-203, D-970): old rows are deleted on time.
+  organization_google_analytics: ["INSERT", "UPDATE"],
+  site_insights: ["INSERT", "UPDATE"],
+  insight_visits: ["INSERT", "UPDATE", "DELETE"],
+  insight_counts: ["INSERT", "UPDATE", "DELETE"],
+  insight_spots: ["INSERT", "UPDATE", "DELETE"],
   // Spreadsheets saved as drafts (T-116 part, 0626): by hash, added to on a
   // second save the person meant.
   spreadsheet_import_files: ["INSERT", "UPDATE"],
@@ -1387,6 +1393,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   // T-172c (D-658): whether a site lets the public sign in, and whether the
   // visitor whose session this transaction names may see a protocol's records.
   "public.public_visitor_sign_in(uuid, uuid)",
+  // T-203 (D-970): what a site's pages count, and its Google Analytics IDs.
+  "public.public_site_insights(uuid, uuid)",
   "public.visitor_sees_protocol(uuid, uuid)",
 ]);
 

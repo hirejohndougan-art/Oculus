@@ -6768,3 +6768,11 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Choice.** `POST /api/sites/:id/editor-pass` also answers those who may edit the site's records; the pass and the bar's cookie carry two signed bits (design, records), and the bar draws only those links. A public page's reply names its record (`editRecord`), never in the body. The admin still checks every link.
 - **Viewable or not is asked of the public reader** (`GET /api/records/:id/public-page`), never worked out from the record's state, so the admin's button can't open a page a visitor wouldn't find.
 - **Limits.** The bits are the site's, not each record's: someone who edits one unit sees Edit item elsewhere, and the admin opens it read only or as not found. A shared item has no Edit item (it is its home site's). A lost role leaves the bar up to 8 hours, as D-166.
+
+## D-970 — Visitor analytics, heatmaps and Google Analytics on the public sites (T-203; 2026-12-24, chat with John; amends D-631 and D-147)
+
+- **Two counts, kept apart:** Usage (D-631) still tracks no one. Visitors is new, off until a site manager turns it on, and uses a random, signed ID in a cookie of that site's own that no script reads, a year at most; the database holds a keyed hash. No name, IP address or user agent is stored, and nobody's path through the site. A notice says so; a site may ask first instead. Do Not Track, Global Privacy Control, bots and staff with the edit bar aren't counted. Rows are deleted after 90 to 800 days, the site's choice.
+- **One message a page,** sent as it is left, so a one-request host answers one small request more. Pages sign their address and layout; limits per address and per day keep a script from filling the tables.
+- **Heatmaps** are clicks on a 40 by 40 grid of the part clicked, by the page's shape: a changed layout starts a new map. The map is drawn on the public host, for the edit bar's holder, over the page in a frame that only its own site may show.
+- **Google Analytics:** one ID for the organization (system managers) and an additional one per site; both follow the same notice. Google's addresses are allowed by the security policy only on pages that use it, and it is told each address without its query, never a form's or an account's page.
+- *Rejected:* Google Tag Manager (it can run any script); counting without the notice.

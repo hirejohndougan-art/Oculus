@@ -1683,6 +1683,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // request that draws a form and the one that takes it agree even
           // when each is its own process (one-request mode).
           formSeal: new FormSeal(sealKeyFor(keys, "deed form")),
+          // Visitor analytics (T-203): what signs a page's messages and hashes a visitor's ID.
+          insightsKey: sealKeyFor(keys, "visitor insights"),
           forms: {
             seal: new SubmissionSeal(sealKeyFor(keys, "site form")),
             submit: (context, siteId, pageId, answers, sealNonce) =>

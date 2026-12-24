@@ -1,11 +1,17 @@
-/** Usage statistics (T-151): the site's screen, fetched when it is opened. */
-import { lazy, Suspense } from "react";
+/** Usage statistics (T-151) and visitors (T-203): the site's screens, fetched when one is opened. */
+import { lazy, Suspense, type ComponentType } from "react";
 import { t } from "../i18n";
 
-const Screen = lazy(() => import("./Statistics").then((m) => ({ default: m.Statistics })));
+const screens = {
+  usage: lazy(() => import("./Statistics").then((m) => ({ default: m.Statistics }))),
+  visitors: lazy(() => import("./Visitors").then((m) => ({ default: m.Visitors }))),
+  heatmaps: lazy(() => import("./Heatmaps").then((m) => ({ default: m.Heatmaps }))),
+  settings: lazy(() => import("./InsightSettings").then((m) => ({ default: m.InsightSettings }))),
+} satisfies Record<string, ComponentType>;
 
-/** `/sites/:siteId/statistics`. */
-export function StatisticsLazy() {
+/** `/sites/:siteId/statistics`, and `/visitors`, `/heatmaps` and `/settings` under it. */
+export function StatisticsLazy(props: { readonly screen?: keyof typeof screens }) {
+  const Screen = screens[props.screen ?? "usage"];
   return (
     <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
       <Screen />
