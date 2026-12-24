@@ -1,4 +1,4 @@
-// The server check (S-176, T-051, D-890) on a local stand-in for the shared
+// The server check (S-176, T-051) on a local stand-in for the shared
 // host: a home folder with an oculus.env and a log, a real PostgreSQL with
 // the plain writer a host makes, and the real always-running app. Every value
 // is invented.

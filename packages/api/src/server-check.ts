@@ -1,5 +1,5 @@
 /**
- * What `npm run server:check` looks at (S-176, T-051, D-890): the parts of a
+ * What `npm run server:check` looks at (S-176, T-051): the parts of a
  * shared host's set-up that only the real server can show, each with what to
  * do in plain words. It changes nothing: files are only opened for reading,
  * the database's transactions are read only, and the always-running app is
