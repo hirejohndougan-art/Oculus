@@ -1223,6 +1223,18 @@ function Editor(props: EditorProps) {
           </div>
         )}
       </div>
+      {/* What can be done with the whole record, above its tabs: printing it (S-557, S-930). */}
+      {reply === undefined ? null : (
+        <div className={styles.recordTools}>
+          <PrintRecordsLazy
+            key={`print-${reply.record.id}`}
+            target={{ recordId: reply.record.id }}
+            name={reply.record.title}
+            siteId={siteId}
+            bare
+          />
+        </div>
+      )}
       {moves.length > 0 && dirty ? (
         <p className={styles.meta}>
           {t("admin.records.record_editor.save_or_discard_your_changes")}
@@ -1838,16 +1850,6 @@ function Editor(props: EditorProps) {
           {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
           {reply?.record.kind === "agent" ? <EacCpfPanel recordId={reply.record.id} /> : null}
           {reply === undefined ? null : <StoragePanel recordId={reply.record.id} />}
-
-          {/* Printed as a sheet or a card (S-557). */}
-          {reply === undefined ? null : (
-            <PrintRecordsLazy
-              key={`print-${reply.record.id}`}
-              target={{ recordId: reply.record.id }}
-              name={reply.record.title}
-              siteId={siteId}
-            />
-          )}
 
           {/* A BagIt bag of it (S-539): system managers. */}
           {reply === undefined ? null : (

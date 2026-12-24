@@ -24,6 +24,19 @@
   align-items: center;
   gap: 10px;
 }
+/* The record screen's row of buttons under its title (S-930). It keeps a
+   button's height while they load, so nothing below it jumps; one that opens
+   takes the whole row. */
+.recordTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: var(--control-height);
+}
+.recordTools > .panel {
+  flex: 1 1 100%;
+}
 .filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

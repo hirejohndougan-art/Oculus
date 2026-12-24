@@ -51,6 +51,7 @@ declare const styles: {
   readonly proposals: string;
   readonly recordTab: string;
   readonly recordTabs: string;
+  readonly recordTools: string;
   readonly red: string;
   readonly screenNote: string;
   readonly search: string;
