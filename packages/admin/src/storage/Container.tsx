@@ -136,6 +136,8 @@ export function ContainerScreen() {
                   ? undefined
                   : `${data.profile.name} (${sizeText(data.profile)})`,
               ],
+              [t("admin.storage.container.environment"), data.location.environment],
+              [t("admin.storage.container.security"), data.location.security],
               [t("admin.storage.container.staff_note"), data.location.note],
             ]
               .filter((pair): pair is [string, string] => pair[1] !== undefined)

@@ -12,6 +12,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { BookedNoteLazy } from "../bookings/lazy";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { RecordPicker, type Picked } from "../records/RecordPicker";
@@ -109,6 +110,12 @@ export default function BookVisit(props: {
               }}
             />
           </div>
+          <BookedNoteLazy
+            recordIds={objects.map((o) => o.id)}
+            from={date}
+            to={date}
+            nameOf={(id) => objects.find((o) => o.id === id)?.title ?? t("admin.uses.unseen")}
+          />
           <div aria-live="polite">
             {book.error === null ? null : (
               <Note tone="amber" alert>

@@ -34,6 +34,18 @@ describe("nextTreatment", () => {
     });
   });
 
+  it("sends the day to look at it again, and takes an emptied one off (S-634)", () => {
+    const form = { ...workForm(STORED), recallOn: " 2028-12-01 " };
+    expect(nextTreatment(STORED, form, "completed", { withCost: true }).recallOn).toBe(
+      "2028-12-01",
+    );
+    const again = { ...STORED, recallOn: "2028-12-01" };
+    expect(workForm(again).recallOn).toBe("2028-12-01");
+    expect(
+      nextTreatment(again, { ...workForm(again), recallOn: "" }, "approved", { withCost: true }),
+    ).not.toHaveProperty("recallOn");
+  });
+
   it("leaves the cost to the server for someone who can't see it", () => {
     const body = nextTreatment(STORED, workForm(STORED), "approved", { withCost: false });
     expect(body.cost).toBeUndefined();

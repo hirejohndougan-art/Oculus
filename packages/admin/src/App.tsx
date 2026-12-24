@@ -89,6 +89,7 @@ import { ReadingRoomLazy } from "./readingroom/lazy";
 import { DeletedRecordsLazy } from "./deleted/lazy";
 import { NotificationsLazy } from "./notifications/lazy";
 import { InsuranceLazy } from "./conservation/lazy";
+import { CareDueLazy } from "./bookings/lazy";
 import { PageBuilderLazy } from "./builder/lazy";
 import { SiteDesignLazy } from "./sitedesign/lazy";
 import { ItemMessagesLazy } from "./itemmessages/lazy";
@@ -509,6 +510,8 @@ export const ROUTES: RouteObject[] = [
           { path: "donors/:agentId", element: <DonorScreen /> },
           // A thank-you and receipt letter for one gift (T-142g1).
           { path: "donors/:agentId/gifts/:giftId/letter", element: <GiftLetter /> },
+          // Treatments and valuations due a second look (S-634).
+          { path: "storage/care-due", element: <CareDueLazy /> },
           // Loans in and out (T-076b2).
           { path: "loans", element: <LoanBook /> },
           { path: "loans/overdue", element: <OverdueLoans /> },

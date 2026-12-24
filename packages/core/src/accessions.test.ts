@@ -393,3 +393,31 @@ describe("the deed check (mockup Deeds)", () => {
     expect(codes(publish(view, holding("missing", vase.id)))).toEqual(["deed_not_signed"]);
   });
 });
+
+describe("who authorised an acquisition, and its funding (S-634)", () => {
+  it("keeps a person or committee, the day and the source of the money", () => {
+    const made = ok(
+      validateAccession(
+        accession({
+          authorisedBy: "Invented Collections Committee",
+          authorisedOn: "2026-03-02",
+          funding: "Invented Friends' acquisition fund",
+        }),
+      ),
+    );
+    expect(made.authorisedBy).toBe("Invented Collections Committee");
+    expect(made.funding).toBe("Invented Friends' acquisition fund");
+    // Someone may be known without the day.
+    expect(codes(validateAccession(accession({ authorisedBy: "Ada Invented" })))).toEqual([]);
+  });
+
+  it("refuses a day with nobody, a bad day, several lines and too much text", () => {
+    const check = (over: Record<string, unknown>) => codes(validateAccession(accession(over)));
+    expect(check({ authorisedOn: "2026-03-02" })).toEqual(["required"]);
+    expect(check({ authorisedBy: "Ada", authorisedOn: "March" })).toEqual(["invalid_date"]);
+    expect(check({ authorisedBy: "Ada\nBo" })).toEqual(["control_characters"]);
+    expect(check({ authorisedBy: "x".repeat(201) })).toEqual(["too_long"]);
+    expect(check({ funding: " " })).toHaveLength(1);
+    expect(check({ funding: "x".repeat(1001) })).toEqual(["too_long"]);
+  });
+});

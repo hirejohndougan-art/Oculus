@@ -198,8 +198,30 @@ interface LoanBase {
   readonly note?: string;
 }
 
+/**
+ * What was found out before saying yes to a loan request (S-634, Spectrum's
+ * loans out): the borrower, the venue and its facilities. At least one of
+ * the three is written, by someone, on a day.
+ */
+export interface LoanAssessment {
+  /** Who looked into it: a name, one line. */
+  readonly assessedBy: string;
+  /** The day it was done, `YYYY-MM-DD`. */
+  readonly assessedOn: string;
+  /** The borrower: who they are, what they borrowed before. */
+  readonly borrower?: string;
+  /** The venue: the building, the room, who can reach the item. */
+  readonly venue?: string;
+  /** Its facilities: environment, security, cases, handling, fire. */
+  readonly facilities?: string;
+}
+
 export interface LoanOut extends LoanBase {
   readonly direction: "out";
+  /** Where it will be shown or used: a place record (S-634). */
+  readonly venueId?: RecordId;
+  /** The assessment of the request (S-634). */
+  readonly assessment?: LoanAssessment;
   readonly items: readonly LoanOutItem[];
 }
 
@@ -339,10 +361,10 @@ const ITEM_VALUES = 13;
 const ITEM_CHARS = 450;
 const LOAN_LIMITS = {
   maxDepth: 3,
-  maxValues: 51 + ITEM_VALUES * MAX_LOAN_ITEMS,
+  maxValues: 60 + ITEM_VALUES * MAX_LOAN_ITEMS,
   maxStringLength: MAX_STORAGE_NOTE_LENGTH,
   maxKeyLength: 64,
-  maxTotalChars: 10_000 + ITEM_CHARS * MAX_LOAN_ITEMS,
+  maxTotalChars: 17_000 + ITEM_CHARS * MAX_LOAN_ITEMS,
 } as const;
 
 const LOAN_KEYS = [
@@ -361,9 +383,14 @@ const LOAN_KEYS = [
   "insurance",
   "authorisedBy",
   "authorisedOn",
+  "venueId",
+  "assessment",
   "note",
   "items",
 ] as const;
+
+const ASSESSMENT_TEXTS = ["borrower", "venue", "facilities"] as const;
+const ASSESSMENT_KEYS = ["assessedBy", "assessedOn", ...ASSESSMENT_TEXTS] as const;
 
 /** Per direction: the keys an item may have besides its move links. */
 const SETTLE_KEYS = {
@@ -498,6 +525,18 @@ export function validateLoan(input: unknown, now: Date = new Date()): Validated<
       issues.add(["authorisedOn"], "future_date", "A loan can't be authorised after today.");
     }
     checkValuation(d.valuation, issues);
+    if (direction === "out") {
+      if (d.venueId !== undefined && !isRecordId(d.venueId)) {
+        issues.add(["venueId"], "invalid_id", "venueId must be the record ID of a place.");
+      }
+      checkAssessment(d.assessment, time, issues);
+    } else {
+      for (const key of ["venueId", "assessment"] as const) {
+        if (d[key] !== undefined) {
+          issues.add([key], "loan_out_only", "Only a loan out has a venue and an assessment.");
+        }
+      }
+    }
     if (knownDirection) {
       checkItems(
         d.items,
@@ -512,6 +551,57 @@ export function validateLoan(input: unknown, now: Date = new Date()): Validated<
     if (issues.count > 0) return { ok: false, issues: issues.items };
     return { ok: true, value: view.copy as unknown as Loan };
   }, "This loan could not be read as plain data.");
+}
+
+/** Checks a loan request's assessment (S-634). */
+function checkAssessment(value: JsonValue | undefined, time: number, issues: IssueList): void {
+  if (value === undefined) return;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    issues.add(
+      ["assessment"],
+      "not_an_object",
+      "The assessment says who did it, when, and what they found.",
+    );
+    return;
+  }
+  const a = value as Readonly<Record<string, JsonValue | undefined>>;
+  for (const key of Object.keys(a)) {
+    if (!(ASSESSMENT_KEYS as readonly string[]).includes(key)) {
+      issues.add(["assessment", key], "unknown_property", "Not a part of an assessment.");
+    }
+  }
+  checkLine(
+    a.assessedBy,
+    ["assessment", "assessedBy"],
+    "assessor's name",
+    MAX_AUTHORISER_LENGTH,
+    true,
+    issues,
+  );
+  if (!isIsoDay(a.assessedOn)) {
+    issues.add(
+      ["assessment", "assessedOn"],
+      "invalid_date",
+      "Give the day of the assessment, written YYYY-MM-DD.",
+    );
+  } else if (a.assessedOn > dayAfter(time)) {
+    issues.add(["assessment", "assessedOn"], "future_date", "It can't be assessed after today.");
+  }
+  checkText(a.borrower, ["assessment", "borrower"], "What was found about the borrower", issues);
+  checkText(a.venue, ["assessment", "venue"], "What was found about the venue", issues);
+  checkText(
+    a.facilities,
+    ["assessment", "facilities"],
+    "What was found about the facilities",
+    issues,
+  );
+  if (ASSESSMENT_TEXTS.every((key) => a[key] === undefined)) {
+    issues.add(
+      ["assessment"],
+      "nothing_found",
+      "Say what was found about the borrower, the venue or its facilities.",
+    );
+  }
 }
 
 type SettledBy = LoanItemState["settledBy"];

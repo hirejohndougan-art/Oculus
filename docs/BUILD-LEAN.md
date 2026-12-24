@@ -26,6 +26,12 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L18 | Finding aids, Omeka file and printing (added 2026-12-23 00:39 CT) | S-127d, S-121, S-122, S-525 | 0850 to 0859 | D-840 to D-849 | S-837 to S-846 | 4:50 AM |
 | L19 | Follow-ups: forms, sign-in secrets, reading room, notifications, printing (added 2026-12-23 13:18 CT; John: "Schedule these all to build by dividing them into chats. Remember to build and hold") | S-677, S-797, S-747, S-817, S-837 | 0860 to 0869 | D-850 to D-859 | S-847 to S-856 | 1:50 PM |
 | L20 | Follow-ups: PDFs, deleted records, packs, the one-file server (added 2026-12-23 13:18 CT, as L19) | S-667, S-717, S-727, S-757 | 0870 to 0879 | D-860 to D-869 | S-857 to S-866 | 2:20 PM |
+| L21 | Password hashing (added 2026-12-23 19:10 CT; John: "everything else that we have left needs to be scheduled to be built. But don't merge those things") | S-139, S-140 | 0890 to 0899 | D-870 to D-879 | S-867 to S-876 | Dec 23, 8:20 PM |
+| L22 | Local Contexts Hub and the Omeka dry run (added as L21) | S-612, T-100 | 0900 to 0909 | D-880 to D-889 | S-877 to S-886 | Dec 23, 11:20 PM |
+| L23 | Windows 11 check and server setup check (added as L21) | S-034f, S-176, T-051 | 0910 to 0919 | D-890 to D-899 | S-887 to S-896 | Dec 24, 2:20 AM |
+| L24 | Live record changes, prepared for John's yes (added as L21) | S-192, S-437e, S-426 | none | none | S-897 to S-906 | Dec 24, 5:20 AM |
+| L25 | Edit an item from its public page, and view it from the admin (added 2026-12-23; John, 19:13 CT) | S-907a, S-907b, S-907c | 0920 to 0929 | D-900 to D-909 | S-908 to S-917 | Dec 24, 8:20 AM |
+| L26 | Storage alerts in the bell, and the SiteGround memory fix (added 2026-12-23; John, 20:29 CT: "Schedule them") | S-847 | 0930 to 0939 | D-910 to D-919 | S-918 to S-927 | Dec 24, 11:20 AM |
 
 Notes for each chat:
 
@@ -49,6 +55,13 @@ Notes for each chat:
 - **L18:** S-127d was built once (commit 2251ef3a) and then reverted on main: bring it back from that commit, fit it to today's main and test it. Fonts stay an optional download, never in the repository. S-122: all or nothing stays; measure before raising the cap. S-525: made-up snapshots only.
 - **L19:** S-797 builds on S-655 and S-445 (both on main). S-747: fix the lock so the plain writer role can forget old names; prove it with the writer role in the test, not the owner. S-837: fonts stay an optional download, never in the repo.
 - **L20:** S-727 builds on `autopilot/T-200` (T-200e is held there) and S-520. S-757: measure on a local stand-in for the shared host and say so; never raise a budget. S-717 and S-757 are marked BUILD LATER / OPTIONAL on their lines; John asked for them now.
+- **L21 to L24 (John, 2026-12-23 19:10 CT): "Regardless of where they are, if they are on the to-do list, they need to be scheduled and they need to be built."** This lifts "AFTER THE BUILD", "OPTIONAL" and "Also never T-051, S-034f, S-176, S-139 or S-140" for these tasks, for building only. It lifts none of the rules under Never: no live server or live site is changed, and nothing is merged.
+- **L21:** S-139: build the end of scrypt hashes (migration, forced reset for people who still have one, an email to them first), held until John's date, six months after the Omeka cutover. S-140: `crypto.argon2` in place of argon2-pool.ts, tested under Node 24.7 or newer, held until SiteGround offers it. Each says on its HELD.md line what it must wait for: **neither goes into a "merge what you can".**
+- **L22:** S-612: build from the Hub's published guide against a stand-in, with one command John can run with his own key; the check with a real sandbox account stays (needs John). T-100: rehearse the dry run on made-up data on a throwaway install, fix what fails, and write the report it will make; the Society's real data and key stay (needs John).
+- **L23:** S-034f: an automated check of the Edge app window on GitHub's Windows machine, if the branch may add a workflow; the check on a real PC stays (needs John). S-176 and T-051: one read-only command that checks the server's remaining setup (PostgreSQL version, `pg_dump` in cron, the OAI-PMH line, the always-running app) and prints no secrets; running it stays (needs John).
+- **L24:** no code. Read the live records and files only, and write the exact changes for John to approve. It changes no live record.
+- **L25:** all three parts on one branch, `autopilot/S-907`, one held line per part. Extend the edit bar (editor-bar.ts, OpenSite.tsx, ViewPublicSite.tsx); don't make a second bar. Keep changes to `Frame.tsx` small.
+- **L26:** S-847 is pushed on `autopilot/S-847` but was never held: finish and hold it. The memory fix is on `autopilot/worker-memory` and has no roadmap ID: test it fully and hold it.
 
 Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
 

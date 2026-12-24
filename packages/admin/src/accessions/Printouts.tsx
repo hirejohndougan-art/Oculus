@@ -21,6 +21,7 @@ import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import type { FrameContext } from "../frame/Frame";
+import { useDeaccessions } from "../deaccessions/queries";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { DONOR_ONLY } from "./AccessionList";
@@ -98,6 +99,9 @@ export function AccessionRegister() {
     queryKey: [...ACCESSIONS_KEY, "register"],
     queryFn: readWholeRegister,
   });
+  // What left again (S-634); people who may not read deaccessions are told so.
+  const left = useDeaccessions();
+  const deaccessions = left.data?.deaccessions.map((v) => v.deaccession) ?? [];
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const today = localDay();
@@ -157,9 +161,12 @@ export function AccessionRegister() {
               </Button>
               <Button
                 variant="secondary"
-                isDisabled={rows.length === 0}
+                isDisabled={rows.length === 0 || left.isPending}
                 onPress={() => {
-                  download(registerCsv(rows), registerFileName(me.organizationName, today));
+                  download(
+                    registerCsv(rows, deaccessions),
+                    registerFileName(me.organizationName, today),
+                  );
                 }}
               >
                 {t("admin.accessions.printouts.download_as_csv")}
@@ -174,6 +181,9 @@ export function AccessionRegister() {
                 })}
               </Note>
             </div>
+          )}
+          {left.error === null ? null : (
+            <Note tone="amber">{t("admin.accessions.printouts.no_deaccessions")}</Note>
           )}
           <section className={print.sheet} aria-labelledby="register-title">
             <h2 id="register-title" className={print.sheetTitle}>
@@ -207,7 +217,7 @@ export function AccessionRegister() {
                 </thead>
                 <tbody>
                   {rows.map((accession) => {
-                    const cells = registerRow(accession);
+                    const cells = registerRow(accession, deaccessions);
                     return (
                       <tr key={accession.id}>
                         {cells.map((text, i) =>

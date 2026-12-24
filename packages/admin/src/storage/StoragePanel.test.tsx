@@ -40,7 +40,7 @@ describe("the record's storage panel", () => {
             since: "2026-12-01",
             away: false,
           },
-          history: [],
+          history: [{ authorisedBy: "Someone Before" }, { authorisedBy: "Ada Invented" }],
         },
       ],
       [`GET /api/records/${RECORD}/extent`]: [
@@ -57,7 +57,9 @@ describe("the record's storage panel", () => {
     show();
     const link = await screen.findByRole("link", { name: "Invented Room › Box 12" });
     expect(link.getAttribute("href")).toBe(`/storage/locations/${BOX}`);
-    expect(screen.getByText(/Folder 3 since 2026-12-01/)).toBeTruthy();
+    expect(screen.getByText(/Folder 3 since 2026-12-01/).textContent).toContain(
+      "move authorised by Ada Invented",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Calculate extent" }));
     const status = await screen.findByText(/Draft extent/);
     expect(status.textContent).toContain("1.2 cubic feet (2 containers)");

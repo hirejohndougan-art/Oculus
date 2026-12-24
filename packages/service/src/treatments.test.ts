@@ -382,6 +382,37 @@ describe("conservation treatments (T-170a)", () => {
     }
   });
 
+  it("is never approved by the one who proposed it, however much they may do (S-634)", async () => {
+    const w = await world();
+    const c = at(w.org, w.manager);
+    const { treatment } = ok(
+      await service.saveTreatment(c, null, proposal(w), { expectedVersion: 0 }),
+    );
+    const approve = (by: UserId) =>
+      service.saveTreatment(
+        at(w.org, by),
+        treatment.id,
+        proposal(w, {
+          status: "approved",
+          approval: { by, on: "2026-11-05" },
+          recallOn: "2028-11-05",
+        }),
+        { expectedVersion: 1 },
+      );
+    expect(codes(await approve(w.manager))).toEqual(["own_proposal"]);
+    const approved = ok(await approve(w.reviewer));
+    expect(approved.treatment.recallOn).toBe("2028-11-05");
+  });
+
+  it("never takes a care task's mark from a person, so the proposer still can't approve (S-634)", async () => {
+    const w = await world();
+    const c = at(w.org, w.manager);
+    const marked = { ...proposal(w), careTaskId: newRecordId() };
+    expect(codes(await service.saveTreatment(c, null, marked, { expectedVersion: 0 }))).toEqual([
+      "invalid_request",
+    ]);
+  });
+
   it("is kept by the database for every writer: versions in order, steps, and nothing changed or deleted", async () => {
     const w = await world();
     const made = ok(
@@ -409,6 +440,44 @@ describe("conservation treatments (T-170a)", () => {
         w.manager,
       ),
     ).rejects.toThrow(/recorded by the one who saves it/);
+    // Nor may the proposer approve it, whoever writes the row (S-634).
+    await expect(
+      insert(
+        2,
+        { ...t, status: "approved", approval: { by: w.manager, on: "2026-11-05" } },
+        w.manager,
+      ),
+    ).rejects.toThrow(/someone other than its proposer/);
+    // A care task's finished treatment is signed off by its one person who
+    // may publish (S-634, John 2026-12-23: "One"), but only when it names a
+    // care task of the same record; any other mark changes nothing.
+    const careTask = async (recordId: string) => {
+      const id = newRecordId();
+      await s.owner.execute(sql`
+        INSERT INTO public.care_tasks (organization_id, id, record_id, what, every_months,
+          next_due, created_by, changed_by)
+        VALUES (${w.org}::uuid, ${id}::uuid, ${recordId}::uuid, 'Oil the leather', 12,
+          '2027-11-05', ${w.manager}::uuid, ${w.manager}::uuid)`);
+      return id;
+    };
+    const alone = async (careTaskId: string) => {
+      const one = { ...t, id: newRecordId(), careTaskId };
+      const put = (version: number, definition: Record<string, unknown>) =>
+        s.writer.execute(sql`
+          INSERT INTO public.conservation_treatments (organization_id, id, version, definition, saved_by)
+          VALUES (${w.org}::uuid, ${one.id}::uuid, ${version}::integer,
+                  ${JSON.stringify(definition)}::jsonb, ${w.manager}::uuid)`);
+      await put(1, one);
+      return put(2, { ...one, status: "approved", approval: { by: w.manager, on: "2026-11-05" } });
+    };
+    await expect(alone(await careTask(w.vase))).resolves.toBeDefined();
+    await expect(alone(newRecordId())).rejects.toThrow(/someone other than its proposer/);
+    await expect(alone(await careTask(w.person))).rejects.toThrow(
+      /someone other than its proposer/,
+    );
+    await expect(
+      insert(2, { ...t, careTaskId: await careTask(w.vase) }, w.manager),
+    ).rejects.toThrow(/never change/);
     // The writer may only add versions; even the owner can't change or delete one.
     for (const db of [s.writer, s.owner]) {
       await expect(

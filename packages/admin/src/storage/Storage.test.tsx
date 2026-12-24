@@ -218,6 +218,8 @@ describe("locationToSave", () => {
     indicator: "1",
     barcode: "X-1",
     profileId: PROFILE,
+    environment: "",
+    security: "",
     note: "",
   };
 
@@ -228,6 +230,25 @@ describe("locationToSave", () => {
       level: 1,
       parentId: ROOM,
     });
+  });
+
+  it("sends its environment and security, never for an outside place (S-634)", () => {
+    const care = { ...form, environment: " 18 degrees ", security: "Two keys" };
+    expect(locationToSave(undefined, care)).toMatchObject({
+      environment: "18 degrees",
+      security: "Two keys",
+    });
+    const outside = locationToSave(undefined, { ...care, kind: "external" });
+    expect(outside).toEqual({ kind: "external", name: "Shelf B" });
+    // An emptied box takes the stored value off.
+    const stored = {
+      id: BOX,
+      kind: "storage" as const,
+      name: "Shelf B",
+      level: 1,
+      security: "Old",
+    };
+    expect(locationToSave(stored, form)).not.toHaveProperty("security");
   });
 
   it("keeps an outside location's agent, which the form doesn't show", () => {

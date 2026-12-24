@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Accession, AccessionView } from "./model";
 import {
   csvCell,
+  deaccessionText,
   defaultLetter,
   deedText,
   localDay,
@@ -82,7 +83,46 @@ describe("the register's order and range", () => {
       "Invented letters",
       "Signed",
       "1",
+      "",
     ]);
+  });
+});
+
+describe("what was deaccessioned from an accession (S-634)", () => {
+  const box = acc("2026.1", "2026-01-01", {
+    records: [
+      { recordId: "a", label: "Kettle" },
+      { recordId: "b", label: "Cup" },
+    ],
+  });
+  const left = (status: string, recordIds: string[], completedOn?: string) => ({
+    number: "D-1",
+    status,
+    recordIds,
+    ...(completedOn === undefined ? {} : { completedOn }),
+  });
+
+  it("names each completed one with its day, and says when one is only approved", () => {
+    expect(deaccessionText(box, [left("completed", ["a", "z"], "2026-06-01")])).toBe(
+      "D-1: 1 of 2, 2026-06-01",
+    );
+    expect(deaccessionText(box, [left("approved", ["a", "b"])])).toBe(
+      "D-1: 2 of 2, approved, not yet carried out",
+    );
+    expect(registerCsv([box], [left("completed", ["a"], "2026-06-01")])).toContain(
+      '"D-1: 1 of 2, 2026-06-01"',
+    );
+  });
+
+  it("leaves out proposals, refusals and other accessions' records", () => {
+    expect(
+      deaccessionText(box, [
+        left("proposed", ["a"]),
+        left("rejected", ["a"]),
+        left("cancelled", ["a"]),
+        left("completed", ["z"]),
+      ]),
+    ).toBe("");
   });
 });
 
@@ -113,9 +153,9 @@ describe("the register's CSV", () => {
     ]);
     const lines = csv.split("\r\n");
     expect(lines[0]).toBe(
-      "Accession,Received,Donor or source,Method,Materials,Deed of gift,Records",
+      "Accession,Received,Donor or source,Method,Materials,Deed of gift,Records,Deaccessioned",
     );
-    expect(lines[1]).toBe("2026.1,2026-01-01,'=cmd|' /C calc'!A0,Gift,Invented letters,Signed,0");
+    expect(lines[1]).toBe("2026.1,2026-01-01,'=cmd|' /C calc'!A0,Gift,Invented letters,Signed,0,");
     expect(lines[2]).toBe("");
   });
 

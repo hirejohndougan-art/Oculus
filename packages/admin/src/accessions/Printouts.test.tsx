@@ -140,9 +140,9 @@ describe("the accession register", () => {
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const text = await made[0]?.text();
     expect(text?.split("\r\n").slice(0, 3)).toEqual([
-      "Accession,Received,Donor or source,Method,Materials,Deed of gift,Records",
-      "2025.040,2025-04-02,Invented Estate,Bequest,Invented letters and photographs,Deed missing,0",
-      "2026.014,2026-10-01,Invented Family,Gift,Invented letters and photographs,Signed 2026-10-03,0",
+      "Accession,Received,Donor or source,Method,Materials,Deed of gift,Records,Deaccessioned",
+      "2025.040,2025-04-02,Invented Estate,Bequest,Invented letters and photographs,Deed missing,0,",
+      "2026.014,2026-10-01,Invented Family,Gift,Invented letters and photographs,Signed 2026-10-03,0,",
     ]);
     await waitFor(() => {
       expect(revokeObjectURL).toHaveBeenCalledWith("blob:invented");
