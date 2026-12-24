@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-24 01:55 CT · Chat L21: S-139 and S-140 built and held
+
+- Held, neither for a general merge. S-139 (old-style passwords end: an email first, then a forced reset that refuses to lock out the last system manager; 0890, 0891, D-870) waits for six months after the Omeka cutover and goes in as two updates 30 days apart. S-140 (Node's own `crypto.argon2`, D-871) waits for SiteGround's Node 24.7. Full gate passed on each branch: 13,374 and 13,386 tests for S-139's two steps, 13,372 for S-140 under Node 24.24; lint ran a package at a time (8 GB machine). Filed S-867, the update script's Node.js check. No review yet.
+
 ## 2026-12-24 01:30 CT · L27: S-931a, S-931b, S-931c and S-931d built and held (chat L27)
 
 - All four on autopilot/S-931; nothing merged. Full gate on the branch: 13,450 tests, build, budgets, 25 browser tests, audit and licenses; lint passed a package at a time. S-932 filed.
