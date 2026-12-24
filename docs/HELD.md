@@ -7,6 +7,7 @@ One line per task, in the order built. See BUILD-LEAN.md.
 ## Held tasks (counted in batches of 10)
 
 - T-167c · an "Oculus Collection" widget in Blueprint: search, newest records, one collection or one item · **in the Blueprint repository**, branch feature/oculus-collection-widget · 5cadc76 · built on Blueprint main 221cc3e, so it isn't part of an Oculus batch test (no migration or decision) · tests passed 974, Blueprint's own; needs its review before the merge
+- S-928 · the site chosen in the admin stays chosen until another is chosen · autopilot/S-928 · 5961027 · built on main 5496c40 (no migration or decision; changes Frame.tsx, which S-907 also will) · tests passed 1,830, the whole admin
 
 **Batches tested (check run 2026-12-23 6 CT, one full gate on all 20 together from main 46164889b; T-167c and the T-200 parts are the Blueprint chat's, not in these):**
 
