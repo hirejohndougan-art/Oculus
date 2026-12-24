@@ -43,7 +43,6 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { argon2OnMainThread } from "@oculus/core";
 import { eadOnCallingThread } from "@oculus/service";
 import { openDatabase, type Database } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
@@ -200,10 +199,8 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
     });
   const maxEnvelope = options.maxEnvelopeBytes ?? DEFAULT_MAX_ENVELOPE_BYTES;
   const maxAtOnce = options.maxAtOnce ?? DEFAULT_MAX_AT_ONCE;
-  // One request per process in one-request mode; here, the same reason
-  // holds for every request: shared hosting may refuse a worker thread (D-241).
-  argon2OnMainThread(true);
-  // EAD files too, with smaller limits (S-174, D-272).
+  // Shared hosting may refuse a worker thread (D-241), so EAD files are read
+  // on this thread, with smaller limits (S-174, D-272).
   eadOnCallingThread(true);
   const url = env.OCULUS_DATABASE_URL?.trim() ?? "";
   const now = options.now ?? Date.now;

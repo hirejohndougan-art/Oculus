@@ -76,7 +76,7 @@ export async function bundleCgi({ entry = ENTRY, outfile = OUTFILE } = {}) {
     bundle: true,
     platform: "node",
     format: "esm",
-    target: "node22",
+    target: "node24",
     sourcemap: true,
     // S-757: without the spaces and indents the bundle is about a quarter
     // smaller and loads about a tenth faster. Lines are kept short, so a

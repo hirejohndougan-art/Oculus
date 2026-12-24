@@ -5,7 +5,7 @@
  * **Hashing.** Argon2id (D-202) with OWASP's m=19456 KiB, t=2, p=1, a
  * 16-byte random salt and a 32-byte key, stored as one PHC-format string:
  * `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>` (standard base64 without
- * padding). It runs in worker threads (argon2-pool.ts), never on the event
+ * padding). It runs on Node's thread pool (argon2.ts), never on the event
  * loop. Hashes made before U-004 are scrypt (`$scrypt$ln=14,r=8,p=5$…`,
  * D-052): they are still checked, with the async `crypto.scrypt`, and a
  * right password for one `needsRehash`, so sign-in stores an Argon2id hash
@@ -39,7 +39,7 @@
  * letters taken out, fewer than `MIN_PASSWORD_LENGTH` characters remain.
  */
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
-import { MAX_ARGON2_WORKERS, runArgon2id } from "./argon2-pool.js";
+import { runArgon2id } from "./argon2.js";
 import { COMMON_PASSWORDS_TEXT } from "./common-passwords.js";
 import { issue, type Issue, type Validated } from "./issues.js";
 
@@ -58,7 +58,7 @@ const SALT_BYTES = 16;
 const KEY_BYTES = 32;
 
 /** Password jobs (a hash, or a whole check) allowed at once in this process. */
-export const MAX_CONCURRENT_HASHES = MAX_ARGON2_WORKERS;
+export const MAX_CONCURRENT_HASHES = 4;
 /** Password jobs allowed to wait for a slot; more are refused. */
 export const MAX_QUEUED_HASHES = 64;
 
@@ -275,7 +275,7 @@ let dummy: Promise<string> | undefined;
 
 /**
  * A hash of a random password nobody knows, made once per process with
- * today's settings. Sign-in awaits it first, so the password workers are
+ * today's settings. Sign-in awaits it first, so Node's thread pool is
  * started before anything differs between a known and an unknown address.
  */
 export function dummyPasswordHash(): Promise<string> {
@@ -336,8 +336,8 @@ export function verifyPasswordAllowing(
 ): Promise<PasswordCheck> {
   const parsed = parseStoredHash(stored, allowedScrypt);
   const text = passwordText(password);
-  // An empty password can't be anyone's (MIN_PASSWORD_LENGTH), and the
-  // Argon2id library refuses one: it is checked like an unknown user's.
+  // An empty password can't be anyone's (MIN_PASSWORD_LENGTH): it is
+  // checked like an unknown user's.
   const usable =
     parsed !== undefined &&
     text !== undefined &&

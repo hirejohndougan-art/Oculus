@@ -6727,3 +6727,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** System settings › Languages fetches Oculus's words as the admin's other files are fetched, writes a language's file, checks one that comes back and saves the accepted texts as a file, all in the system manager's own browser.
 - **Why.** The server holds only the words it writes (D-791) and its one-file bundle has no room for the rest; the words are no secret; and a stranger's file that never reaches the server can't harm it.
 - **Nothing is kept or installed.** Accepted texts ship only through a reviewed change in the repository.
+
+## D-871 — Argon2id comes from Node's own `crypto.argon2`, and Oculus needs Node 24.7 (S-140; 2026-12-23, chat L21; replaces D-202's `hash-wasm` and D-241's switch; amends D-006)
+- **Choice.** `packages/core/src/argon2.ts` calls `crypto.argon2` on libuv's thread pool; `hash-wasm`, its worker threads and `argon2OnMainThread` are gone. `engines` is `>=24.7`.
+- **Nothing stored changes:** six vectors of the reference implementation, RFC 9106's, and hashes `hash-wasm` made all check; 200 random inputs gave the same bytes in both (measured 2026-12-23, Node 24.24: 21 ms a hash against 55 ms).
+- **An older Node** fails each password check with a message naming the version, and leaves the public pages up. `update.sh` refuses a version whose `engines` floor the server's Node doesn't meet, but the script that installs S-140 is the one before it: check `node -v` on the server first (S-867).

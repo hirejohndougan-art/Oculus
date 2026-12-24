@@ -6,7 +6,7 @@ These steps are for Windows 11. On a Mac or Linux they are the same, except that
 
 ## What you need, once
 
-1. **Node.js 22 or newer** (26 is best) from https://nodejs.org/, and **Git** from https://git-scm.com/.
+1. **Node.js 24.7 or newer** (26 is best) from https://nodejs.org/, and **Git** from https://git-scm.com/.
 2. **PostgreSQL 15 or newer** from https://www.postgresql.org/download/windows/ (the EDB installer, about 10 minutes). It asks you to choose a password for the `postgres` account. Write it down; you need it once, below.
 3. **Edge or Chrome.** Windows 11 already has Edge. Oculus opens in an Edge window with no tabs or address bar.
 

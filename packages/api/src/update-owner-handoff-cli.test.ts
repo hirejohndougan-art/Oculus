@@ -129,7 +129,7 @@ describe("receive with the saved owner's sign-in, run as update.sh runs it (S-62
         bundle: false,
         format: "esm",
         platform: "node",
-        target: "node22",
+        target: "node24",
         logLevel: "silent",
       });
     for (const pkg of ["core", "db"]) {

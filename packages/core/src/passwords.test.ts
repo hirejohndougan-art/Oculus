@@ -4,14 +4,9 @@
 // U-004 changed what a new hash is (Argon2id, not scrypt), so the tests
 // that pinned a new hash's scrypt form now pin its Argon2id form, and
 // scrypt hashes are made here the way every hash before U-004 was made.
-import { scrypt } from "node:crypto";
+import { argon2Sync, scrypt } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import {
-  argon2OnMainThread,
-  argon2WorkersAlive,
-  endIdleArgon2Workers,
-  runArgon2id,
-} from "./argon2-pool.js";
+import { runArgon2id } from "./argon2.js";
 import {
   ALLOWED_ARGON2ID_SETTINGS,
   ALLOWED_SCRYPT_SETTINGS,
@@ -65,70 +60,145 @@ async function workOf(call: () => Promise<unknown>): Promise<{ argon2: number; s
   return { argon2: passwordWorkCount() - a, scrypt: scryptWorkCount() - s };
 }
 
-describe("Argon2id itself", () => {
-  it("gives the reference implementation's answer (argon2 test.c, Argon2id v19)", async () => {
-    // From the Argon2 reference implementation's tests (P-H-C/phc-winner-argon2,
-    // src/test.c): "password", "somesalt", t=2, m=2^16, p=1, 32 bytes.
-    const key = await runArgon2id({
-      password: Buffer.from("password"),
-      salt: Buffer.from("somesalt"),
-      m: 65536,
-      t: 2,
-      p: 1,
-      length: 32,
-    });
-    expect(key.toString("hex")).toBe(
-      "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7",
-    );
+const reference = (password: string, salt: string, t: number, m: number): Promise<Buffer> =>
+  runArgon2id({
+    password: Buffer.from(password),
+    salt: Buffer.from(salt),
+    m,
+    t,
+    p: 1,
+    length: 32,
   });
 
-  it("gives the same answer on the main thread, with no worker (one-request hosting, D-241)", async () => {
-    endIdleArgon2Workers();
-    argon2OnMainThread(true);
-    try {
-      const key = await runArgon2id({
-        password: Buffer.from("password"),
-        salt: Buffer.from("somesalt"),
-        m: 65536,
-        t: 2,
-        p: 1,
-        length: 32,
-      });
-      expect(key.toString("hex")).toBe(
+describe("Argon2id itself", () => {
+  it("gives the reference implementation's answers (argon2 test.c, Argon2id v19)", async () => {
+    // From the Argon2 reference implementation's tests (P-H-C/phc-winner-argon2,
+    // src/test.c): t, m in KiB, p=1, 32 bytes.
+    for (const [password, salt, t, m, answer] of [
+      [
+        "password",
+        "somesalt",
+        2,
+        65536,
         "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7",
-      );
-      expect(argon2WorkersAlive()).toBe(0);
-    } finally {
-      argon2OnMainThread(false);
+      ],
+      [
+        "password",
+        "somesalt",
+        2,
+        256,
+        "9dfeb910e80bad0311fee20f9c0e2b12c17987b4cac90c2ef54d5b3021c68bfe",
+      ],
+      [
+        "password",
+        "somesalt",
+        1,
+        65536,
+        "f6a5adc1ba723dddef9b5ac1d464e180fcd9dffc9d1cbf76cca2fed795d9ca98",
+      ],
+      [
+        "password",
+        "somesalt",
+        4,
+        65536,
+        "9025d48e68ef7395cca9079da4c4ec3affb3c8911fe4f86d1a2520856f63172c",
+      ],
+      [
+        "differentpassword",
+        "somesalt",
+        2,
+        65536,
+        "0b84d652cf6b0c4beaef0dfe278ba6a80df6696281d7e0d2891b817d8c458fde",
+      ],
+      [
+        "password",
+        "diffsalt",
+        2,
+        65536,
+        "bdf32b05ccc42eb15d58fd19b1f856b113da1e9a5874fdcc544308565aa8141c",
+      ],
+    ] as const) {
+      expect((await reference(password, salt, t, m)).toString("hex")).toBe(answer);
     }
   });
 
-  it("fails only the job that failed, and keeps working after it", async () => {
-    // The library refuses a salt under 8 bytes: that job fails, nothing else.
-    await expect(
-      runArgon2id({
-        password: Buffer.from("x"),
-        salt: Buffer.from("short"),
-        m: 19456,
-        t: 2,
-        p: 1,
-        length: 32,
-      }),
-    ).rejects.toThrow(/Argon2id failed/);
-    await expect(hashPassword("still working afterwards")).resolves.toMatch(PHC);
-    expect(argon2WorkersAlive()).toBeLessThanOrEqual(MAX_CONCURRENT_HASHES);
+  it("gives RFC 9106's answer (section 5.3, with a secret and associated data)", () => {
+    const key = argon2Sync("argon2id", {
+      message: Buffer.alloc(32, 1),
+      nonce: Buffer.alloc(16, 2),
+      secret: Buffer.alloc(8, 3),
+      associatedData: Buffer.alloc(12, 4),
+      memory: 32,
+      passes: 3,
+      parallelism: 4,
+      tagLength: 32,
+    });
+    expect(key.toString("hex")).toBe(
+      "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659",
+    );
   });
 
-  it("starts new threads at once after idle ones end, even while they are still shutting down", async () => {
-    await Promise.all(Array.from({ length: MAX_CONCURRENT_HASHES }, () => hashPassword("warm up")));
-    endIdleArgon2Workers();
-    expect(argon2WorkersAlive()).toBe(0);
-    // The ended threads' exits haven't been seen yet: a full set of new
-    // jobs must still find room.
-    const hashes = await Promise.all(
-      Array.from({ length: MAX_CONCURRENT_HASHES }, () => hashPassword("right after")),
-    );
-    for (const h of hashes) expect(h).toMatch(PHC);
+  it("accepts the hashes stored before S-140, which hash-wasm made, and wants none re-hashed", async () => {
+    // Made with hash-wasm 4.13.0 from these passwords, with salts of 5s, 6s and 7s.
+    for (const [password, stored] of [
+      [
+        "Bayou Lantern 1897",
+        "$argon2id$v=19$m=19456,t=2,p=1$BQUFBQUFBQUFBQUFBQUFBQ$DhvxqwuWhnJqQKMfyLJsbkdwdL4ZLCgX1f2qThhEAPk",
+      ],
+      [
+        "caf\u00e9 au lait at noon",
+        "$argon2id$v=19$m=19456,t=2,p=1$BgYGBgYGBgYGBgYGBgYGBg$k1D8QRwIbd3VC+2cQ0pxNnpfx08JVFHGkGgp6RW4JKs",
+      ],
+      [
+        "x".repeat(MAX_PASSWORD_BYTES),
+        "$argon2id$v=19$m=19456,t=2,p=1$BwcHBwcHBwcHBwcHBwcHBw$qklgPdPuQJ7jwDDWeSiJEMQmtjAi86VP5bxYlkDVlhA",
+      ],
+    ] as const) {
+      expect(await verifyPassword(password, stored)).toEqual({ ok: true, needsRehash: false });
+      expect((await verifyPassword(`${password.slice(1)}y`, stored)).ok).toBe(false);
+    }
+  });
+
+  it("starts no worker thread, which shared hosting refuses (D-241)", async () => {
+    let started = 0;
+    const count = (): void => {
+      started += 1;
+    };
+    process.on("worker", count);
+    try {
+      await Promise.all(
+        Array.from({ length: MAX_CONCURRENT_HASHES }, () => hashPassword("no one")),
+      );
+    } finally {
+      process.off("worker", count);
+    }
+    expect(started).toBe(0);
+  });
+
+  it("fails only the job that failed, and keeps working after it", async () => {
+    // Node refuses a salt under 8 bytes: that job fails, nothing else.
+    const good = hashPassword("running beside it");
+    await expect(reference("x", "short", 2, 19456)).rejects.toThrow(/Argon2id failed/);
+    await expect(good).resolves.toMatch(PHC);
+    await expect(hashPassword("still working afterwards")).resolves.toMatch(PHC);
+  });
+
+  it("says which Node.js it needs where crypto.argon2 is missing, and passes on what fails inside it", async () => {
+    const job = {
+      password: Buffer.from("password"),
+      salt: Buffer.from("somesalt"),
+      m: 256,
+      t: 2,
+      p: 1,
+      length: 32,
+    };
+    // `null` stands for an older Node here: `undefined` would take the default.
+    await expect(runArgon2id(job, null)).rejects.toThrow(/needs Node\.js 24\.7 or newer/);
+    await expect(
+      runArgon2id(job, (_algorithm, _parameters, done) => {
+        done(new Error("invented failure"), Buffer.alloc(0));
+      }),
+    ).rejects.toThrow("Argon2id failed: invented failure");
   });
 
   it("runs off the event loop: timers keep firing while hashes run", async () => {
@@ -143,7 +213,6 @@ describe("Argon2id itself", () => {
       clearInterval(timer);
     }
     expect(ticks).toBeGreaterThan(3);
-    expect(argon2WorkersAlive()).toBeLessThanOrEqual(MAX_CONCURRENT_HASHES);
   });
 });
 
@@ -427,7 +496,6 @@ describe("hashPassword and verifyPassword", () => {
     );
     expect(busy).toHaveLength(5);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(total - 5);
-    expect(argon2WorkersAlive()).toBeLessThanOrEqual(MAX_CONCURRENT_HASHES);
     // Afterwards the slots are free again.
     await expect(hashPassword("after the burst")).resolves.toMatch(PHC);
   }, 60_000);

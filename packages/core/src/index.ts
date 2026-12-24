@@ -774,8 +774,6 @@ export type {
   PasswordContext,
   ScryptSettings,
 } from "./passwords.js";
-// One-request hosting computes Argon2id on the main thread (D-241).
-export { argon2OnMainThread } from "./argon2-pool.js";
 export {
   throttleAttempt,
   throttleDelaySeconds,

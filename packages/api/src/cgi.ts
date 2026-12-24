@@ -40,7 +40,6 @@ import { realpathSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
-import { argon2OnMainThread } from "@oculus/core";
 import { eadOnCallingThread } from "@oculus/service";
 import { pathToFileURL } from "node:url";
 import { openDatabase, recordProblem, type Database, type DatabaseOptions } from "@oculus/db";
@@ -254,10 +253,9 @@ export async function answerCgiRequest(
 `);
   },
 ): Promise<CgiAnswer> {
-  // One request per process: password hashing on this thread, never a
-  // worker thread, whose V8 shared hosting may refuse memory for (D-241).
-  argon2OnMainThread(true);
-  // EAD files too, with smaller limits (S-174, D-272).
+  // One request per process: EAD files are read on this thread, never a
+  // worker thread, whose V8 shared hosting may refuse memory for (D-241),
+  // with smaller limits (S-174, D-272).
   eadOnCallingThread(true);
   const method = request.method.toUpperCase();
   if (!METHODS.has(method)) return errorAnswer(405, "Method not allowed");

@@ -37,7 +37,7 @@ In one-request mode the server starts afresh for each page, from one bundled fil
 
 These are the steps the project's commands support. They are not yet tested on every kind of server (a plain Ubuntu server, Docker and a second shared host are still to be installed and checked: roadmap T-197).
 
-1. **Install the needs above.** Node.js 22 or newer and PostgreSQL 15 or newer, with the client tools.
+1. **Install the needs above.** Node.js 24.7 or newer and PostgreSQL 15 or newer, with the client tools.
 2. **Get Oculus** from `https://github.com/hirejohndougan-art/Oculus` and build it: `git clone …`, then in the folder `npm ci` and `npm run build`.
 3. **Make the database and its roles**, as [PostgreSQL setup](postgresql.md) says: an owner role, a writer role and, for public sites, a public reader role.
 4. **Run the first setup**: `OCULUS_DATABASE_URL=<the owner's URL> npm run setup`. It applies the migrations and asks for the organization, the first site, the first system manager's name and email, the time zone and a password. It refuses a database that holds anything Oculus didn't make.
