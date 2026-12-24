@@ -65,6 +65,34 @@ export function parseEnvFile(text: string): Record<string, string> {
   return values;
 }
 
+/** The most one WebAssembly memory may take in the background jobs: 128 MB, in 64 KB pages. */
+export const JOBS_WASM_PAGES = 2048;
+const WASM_PAGES = /^--wasm-max-mem-pages=(\d+)$/;
+
+/**
+ * The background jobs' command with a smaller `--wasm-max-mem-pages` than
+ * the host's cron line asks for (S-976, D-971). Node reserves the whole
+ * amount for a small helper of its own in the main thread, and for each
+ * thread's WebAssembly: at the 1 GB the line said, a run reading a page
+ * passed SiteGround's limit and died. 128 MB reads a letter page at 600 dpi.
+ * Changed here because the cron line is typed in the host's own panel. An
+ * install that sets `OCULUS_OCR_MEMORY_MB` keeps its line as it is.
+ */
+export function jobsCommand(
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): readonly string[] {
+  if ((env.OCULUS_OCR_MEMORY_MB ?? "").trim() !== "") return args;
+  const script = args.findIndex((a) => !a.startsWith("-"));
+  if (script < 0 || !/(?:^|[\\/])cgi-cron\.js$/.test(args[script] ?? "")) return args;
+  return args.map((a, i) => {
+    const pages = i < script ? WASM_PAGES.exec(a)?.[1] : undefined;
+    return pages !== undefined && Number(pages) > JOBS_WASM_PAGES
+      ? `--wasm-max-mem-pages=${String(JOBS_WASM_PAGES)}`
+      : a;
+  });
+}
+
 /** Runs `with-env <file> -- <command> [args…]`; resolves with the exit code. */
 export async function runWithEnv(
   args: readonly string[],
@@ -89,7 +117,7 @@ export async function runWithEnv(
   }
   Object.assign(merged, parseEnvFile(text));
   return new Promise((resolve) => {
-    const child = spawn(command, rest, {
+    const child = spawn(command, jobsCommand(rest, merged), {
       env: merged,
       stdio: file === "-" ? ["ignore", "inherit", "inherit"] : "inherit",
     });

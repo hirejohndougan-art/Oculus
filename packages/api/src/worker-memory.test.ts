@@ -53,7 +53,7 @@ const { ok } = await readPdfPages({}, process.argv[2], process.argv[3], limits, 
 console.log(JSON.stringify({ ok, added: most - before }));
 `,
     );
-    const flags = ["--v8-pool-size=1", "--disable-wasm-trap-handler", "--wasm-max-mem-pages=16384"];
+    const flags = ["--v8-pool-size=1", "--disable-wasm-trap-handler", "--wasm-max-mem-pages=2048"];
     const out = execFileSync(process.execPath, [...flags, join(dir, "run.mjs"), pdf, dir], {
       env: { MALLOC_ARENA_MAX: "1", UV_THREADPOOL_SIZE: "1" },
       encoding: "utf8",
