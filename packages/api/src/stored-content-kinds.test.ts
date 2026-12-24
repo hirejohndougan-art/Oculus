@@ -614,8 +614,10 @@ describe("every kind of stored file is in what the file jobs read (S-077)", () =
     expect([...(await viewReads("fixity_contents")), ...FIXITY_HOLDERS_BESIDE_VIEW].sort()).toEqual(
       [...held, ...fixityExtras].sort(),
     );
+    // Besides the holders: an infected content, and one a deletion took while
+    // that deletion is neither final nor undone (S-929).
     expect(bodyReads(await functionBody("stored_content_kept"))).toEqual(
-      [...held, "deletion_files", "file_scans"].sort(),
+      [...held, "deletion_files", "file_scans", "final_deletions", "record_versions"].sort(),
     );
     expect(bodyReads(await functionBody("stored_content_same_size"))).toEqual(
       held.filter((name) => !(name in NOT_ONE_SIZE)),
