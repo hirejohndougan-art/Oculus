@@ -19,6 +19,7 @@ import {
   TextArea,
   TextField,
 } from "react-aria-components";
+import { ChooseMark } from "../components/ui";
 import ui from "../components/ui.module.css";
 import { STATE_LABELS, STATE_TONES, isWorkflowState } from "./model";
 import styles from "./Records.module.css";
@@ -120,7 +121,7 @@ export function Choice(props: {
               : defaultChildren
           }
         </SelectValue>
-        <span aria-hidden="true">▾</span>
+        <ChooseMark />
       </AriaButton>
       {props.help === undefined ? null : (
         <Text slot="description" className={ui.help}>
