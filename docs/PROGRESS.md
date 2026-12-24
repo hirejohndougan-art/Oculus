@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 19:35 CT · Merge of S-634 (chat with John)
+
+- On main: S-634. With the 17 merged just before, the whole suite passed (13,367, none failing), with types, lint, build, budgets, 24 browser tests, audit and licenses. Fixed in the merge: its words come from the catalog, with Spanish drafts, and the accession form's authorised-on help reads as words again. No review yet.
+
 ## 2026-12-23 18:00 CT · Check run 2026-12-23 15 CT (end note)
 
 - Tested the 15 unreported held lines (S-421b to S-757) together from main 4e8c614a2: lint (in groups), types, build, budgets, 23 browser tests, audit and licences passed; 13,293 tests passed, only es.test.ts failed (S-467's Spanish for words added since), as John's merge chat found and fixed while this ran. All are merged now; no chat stopped; every task in both tables is merged or held (S-634, fixed), so this schedule is turned off.
