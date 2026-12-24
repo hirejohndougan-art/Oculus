@@ -60,11 +60,13 @@ describe("seal keys from the secret key", () => {
     const make = new EditorPasses({ key: sealKeyFor(process(), "editor pass"), clock: () => T0 });
     const take = new EditorPasses({ key: sealKeyFor(process(), "editor pass"), clock: () => T0 });
     const stranger = new EditorPasses({ key: randomBytes(32), clock: () => T0 });
-    const pass = make.issuePass(SITE);
-    expect(stranger.takePass(pass, SITE)).toBe(false);
-    expect(take.takePass(pass, SITE)).toBe(true);
+    // What its holder may do goes with it (S-907b).
+    const may = { design: false, records: true };
+    const pass = make.issuePass(SITE, may);
+    expect(stranger.takePass(pass, SITE)).toBeUndefined();
+    expect(take.takePass(pass, SITE)).toEqual(may);
     // The bar's cookie, set by one request, is shown by the next.
-    expect(take.barShown(make.barCookie(SITE), SITE)).toBe(true);
-    expect(stranger.barShown(make.barCookie(SITE), SITE)).toBe(false);
+    expect(take.barShown(make.barCookie(SITE, may), SITE)).toEqual(may);
+    expect(stranger.barShown(make.barCookie(SITE, may), SITE)).toBeUndefined();
   });
 });

@@ -1,17 +1,18 @@
 // The edit bar on the public sites (T-087a, D-166) through the real admin
-// server: a site's manager asks the admin for a pass (anyone else gets the
-// unknown path's 404, a change without CSRF is refused), the public host
+// server: a site's manager, or someone who edits its records (S-907b), asks
+// the admin for a pass (anyone else gets the unknown path's 404, a change without CSRF is refused), the public host
 // takes it once and sets the bar's cookie, pages then show the bar (Edit
-// page on the site's own pages only), another site's host never does, a
+// page on the site's own pages, Edit item on a record's, S-907a), another site's host never does, a
 // forged or missing cookie shows nothing, and "Hide this bar" clears it.
 // Every name and record is invented.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { csrfTokenFor, newSiteId } from "@oculus/core";
+import { csrfTokenFor, newSiteId, type RecordId } from "@oculus/core";
 import {
   grantPublicReaderRole,
+  insertTemplateVersion,
   openDatabase,
   sql,
   type Database,
@@ -26,10 +27,14 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { EDITOR_BAR_MARKER } from "./pages.js";
 import { CSRF_HEADER } from "./staff-api.js";
 import {
+  INC,
+  OBJECT_FIELDS,
   actorOf,
   fullSession,
+  makeAs,
   makeObject,
   makeWorld,
+  objectDraft,
   ok,
   publishAs,
   type World,
@@ -136,6 +141,7 @@ beforeAll(async () => {
   for (const [name, user] of [
     ["manager", w.manager],
     ["cataloger", w.cataloger],
+    ["reader", w.reader],
   ] as const) {
     tokens[name] = (await fullSession(w.db, user, w.a)).token;
   }
@@ -151,6 +157,17 @@ beforeAll(async () => {
     ),
   );
   ok(await w.service.publishSiteDesign(as, w.a1));
+  // A record's page needs its template's Dublin Core mapping (T-080b).
+  for (const template of ["t-object", "t-asset", "t-unit"]) {
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        template,
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+  }
 }, 120_000);
 
 afterAll(async () => {
@@ -182,9 +199,10 @@ describe("the editor pass in the admin", () => {
     expect(home.endsWith("&to=%2F")).toBe(true);
   });
 
-  it("answers the unknown path's 404 to anyone who can't change the site's design", async () => {
+  it("answers the unknown path's 404 to anyone who can't change the site's design or records", async () => {
     for (const [who, site] of [
-      ["cataloger", w.a1],
+      ["reader", w.a1],
+      ["cataloger", w.a2],
       ["stranger", w.a1],
       ["manager", w.a2],
       ["manager", "not-a-site"],
@@ -268,21 +286,14 @@ describe("the edit bar on the public host", () => {
     expect(missing.statusCode).toBe(404);
     expect(missing.body).toContain('class="editor-bar"');
     expect(missing.body).not.toContain("Edit page");
-    // A record's page needs its template's Dublin Core mapping (T-080b).
-    ok(
-      await w.service.saveDublinCoreMapping(
-        { organizationId: w.a, actor: actorOf(w.root) },
-        "t-object",
-        { entries: [{ field: "rights", term: "rights" }] },
-        { expectedVersion: 0 },
-      ),
-    );
     const record = (await makeObject(w, w.a, w.a1, "An invented public lantern")).id;
     await publishAs(w, w.a, record);
     const item = await get(`/records/${record}`, { cookie });
     expect(item.statusCode).toBe(200);
     expect(item.body).toContain('class="editor-bar"');
     expect(item.body).not.toContain("Edit page");
+    expect(item.body).toContain("Edit item");
+    expect(item.body).toContain(`href="${ADMIN}/sites/${w.a1}/records/${record}"`);
     // JSON replies are never touched.
     expect(
       (await get(`/records/${record}`, { cookie, accept: "application/json" })).body,
@@ -333,5 +344,220 @@ describe("the edit bar on the public host", () => {
       payload: "",
     });
     expect(cross.statusCode).toBe(403);
+  });
+});
+
+/** The bar's cookie for `who` on the first site. */
+async function barOf(who: string): Promise<string> {
+  const link = passPath((await askPass(who, w.a1)).json<{ url: string }>().url);
+  return cookieFrom((await get(link)).headers["set-cookie"]);
+}
+
+/** The page's own edit bar, or "" when it has none. */
+function barIn(body: string): string {
+  const at = body.indexOf('<div\n    class="editor-bar"');
+  return at < 0 ? "" : body.slice(at, body.indexOf("</form>", at)).replace(/\s+/g, " ");
+}
+
+const recordLink = (id: string) => `href="${ADMIN}/sites/${w.a1}/records/${id}"`;
+
+describe("Edit item on the public host (S-907)", () => {
+  it("gives someone who edits records the bar, with no Design link", async () => {
+    const id = (await makeObject(w, w.a, w.a1, "An invented public kettle")).id;
+    await publishAs(w, w.a, id);
+    const cookie = await barOf("cataloger");
+    const item = barIn((await get(`/records/${id}`, { cookie })).body);
+    expect(item).toContain("Edit item");
+    expect(item).toContain(recordLink(id));
+    expect(item).not.toContain("/design");
+    const about = barIn((await get("/about", { cookie })).body);
+    expect(about).toContain("Hide this bar");
+    expect(about).not.toContain("Edit page");
+    expect(about).not.toContain("/design");
+    // The book view is the same record's page.
+    expect(barIn((await get(`/records/${id}?book=1`, { cookie })).body)).toContain(recordLink(id));
+  });
+
+  it("leaves a visitor's record page as it is, byte for byte", async () => {
+    const id = (await makeObject(w, w.a, w.a1, "An invented public jug")).id;
+    await publishAs(w, w.a, id);
+    const cookie = await barOf("manager");
+    const seen = (await get(`/records/${id}`)).body;
+    expect(seen).not.toContain("editor-bar");
+    expect(seen).not.toContain(ADMIN);
+    const withBar = (await get(`/records/${id}`, { cookie })).body;
+    const from = withBar.indexOf('<div\n    class="editor-bar"');
+    const to = withBar.indexOf("</div>", from) + "</div>".length;
+    expect(withBar.slice(0, from) + withBar.slice(to)).toBe(seen);
+    // Another site's cookie, and one for this site sent there, change nothing.
+    expect((await get(`/records/${id}`, { cookie: `${EDITOR}=${"B".repeat(75)}` })).body).toBe(
+      seen,
+    );
+    expect((await get("/", { cookie, host: "[::1]" })).body).toBe(
+      (await get("/", { host: "[::1]" })).body,
+    );
+  });
+
+  it("opens the scan from a scan's page, its item beside it, and the collection from its page", async () => {
+    const rights = { rights: { uri: INC } };
+    const item = (await makeObject(w, w.a, w.a1, "An invented public map")).id;
+    const scan = await makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      title: "An invented scan of a map",
+      templateKey: "t-asset",
+      mediaType: "image/tiff",
+      represents: item,
+      fields: rights,
+    });
+    const fonds = await makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      title: "An invented fonds",
+      templateKey: "t-unit",
+      level: "fonds",
+      fields: rights,
+    });
+    await publishAs(w, w.a, item);
+    await publishAs(w, w.a, scan);
+    await publishAs(w, w.a, fonds);
+    const cookie = await barOf("cataloger");
+    const onScan = barIn((await get(`/records/${scan}`, { cookie })).body);
+    expect(onScan).toContain("Edit scan");
+    expect(onScan).toContain(recordLink(scan));
+    expect(onScan).toContain("Edit its item");
+    expect(onScan).toContain(recordLink(item));
+    const onFonds = barIn((await get(`/records/${fonds}`, { cookie })).body);
+    expect(onFonds).toContain("Edit collection");
+    expect(onFonds).toContain(recordLink(fonds));
+  });
+
+  it("says nothing of a record that isn't public", async () => {
+    const id = (await makeObject(w, w.a, w.a1, "An invented secret kettle")).id;
+    const cookie = await barOf("manager");
+    const page = await get(`/records/${id}`, { cookie });
+    expect(page.statusCode).toBe(404);
+    expect(barIn(page.body)).toContain("Hide this bar");
+    expect(page.body).not.toContain(id);
+    expect(page.body).not.toContain("secret kettle");
+    expect(page.body).not.toContain("Edit item");
+  });
+
+  it("takes a pass in the path too, on to the home page (the desktop)", async () => {
+    const pass = new URL((await askPass("cataloger", w.a1)).json<{ url: string }>().url)
+      .searchParams;
+    const link = `/site/editor/${pass.get("pass") ?? ""}`;
+    expect((await get(link, { host: "[::1]" })).statusCode).toBe(403);
+    const taken = await get(link);
+    expect([taken.statusCode, taken.headers.location]).toEqual([303, "/"]);
+    expect(cookieFrom(taken.headers["set-cookie"])).toContain(EDITOR);
+    expect((await get(link)).statusCode).toBe(403);
+    expect((await get("/site/editor/not-a-pass")).statusCode).toBe(403);
+  });
+});
+
+describe("a record's public page, asked by the admin (S-907c)", () => {
+  async function ask(who: string, id: string) {
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/records/${id}/public-page`,
+      headers: {
+        host: "localhost",
+        accept: "application/json",
+        ...(who === "" ? {} : { cookie: `${OCULUS_COOKIES.session}=${tokens[who] ?? ""}` }),
+      },
+    });
+    return [res.statusCode, res.json<Record<string, unknown>>()] as const;
+  }
+  const root = () => ({ organizationId: w.a, actor: actorOf(w.root) });
+
+  it("follows the record: draft, in review, published, withdrawn", async () => {
+    const id = (await makeObject(w, w.a, w.a1, "An invented lamp")).id as RecordId;
+    const url = `${PUBLIC}/records/${id}`;
+    expect(await ask("cataloger", id)).toEqual([200, { reason: "draft" }]);
+    ok(await w.service.submitForReview(root(), id, { expectedVersion: 1 }));
+    expect(await ask("cataloger", id)).toEqual([200, { reason: "ready_for_review" }]);
+    const waiting = ok(await w.service.readRecord(root(), id));
+    ok(await w.service.publish(root(), id, { expectedVersion: waiting.version }));
+    expect(await ask("cataloger", id)).toEqual([200, { url }]);
+    // The address it gives is there for a visitor.
+    expect((await get(new URL(url).pathname)).statusCode).toBe(200);
+    const live = ok(await w.service.readRecord(root(), id));
+    ok(await w.service.withdraw(root(), id, { expectedVersion: live.version }));
+    expect(await ask("cataloger", id)).toEqual([200, { reason: "withdrawn" }]);
+    expect((await get(new URL(url).pathname)).statusCode).toBe(404);
+  });
+
+  it("tells editors, not readers, that a change waits for approval", async () => {
+    const made = await makeObject(w, w.a, w.a1, "An invented clock");
+    const id = made.id as RecordId;
+    await publishAs(w, w.a, id);
+    ok(await w.service.changeApprovalStep(root(), true));
+    try {
+      const read = ok(await w.service.readRecord(root(), id));
+      ok(
+        await w.service.proposeRecordChange(
+          { ...root(), actor: actorOf(w.cataloger), siteId: w.a1 },
+          id,
+          { ...read.record, title: "An invented tall clock" },
+          { expectedVersion: read.version },
+        ),
+      );
+      const url = `${PUBLIC}/records/${id}`;
+      expect(await ask("cataloger", id)).toEqual([200, { url, pendingChange: true }]);
+      expect(await ask("reader", id)).toEqual([200, { url }]);
+    } finally {
+      ok(await w.service.changeApprovalStep(root(), false));
+    }
+  });
+
+  it("says why a published record has no public page, as a visitor finds it", async () => {
+    // Its template has no Dublin Core mapping (D-096).
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-unmapped",
+        organizationId: w.a,
+        label: "Unmapped",
+        appliesTo: ["object"],
+        fields: OBJECT_FIELDS,
+      }),
+    );
+    const unmapped = await makeAs(w, w.a, w.a1, {
+      ...objectDraft("An invented unmapped box"),
+      templateKey: "t-unmapped",
+    });
+    await publishAs(w, w.a, unmapped);
+    expect(await ask("cataloger", unmapped)).toEqual([200, { reason: "no_mapping" }]);
+    expect((await get(`/records/${unmapped}`)).statusCode).toBe(404);
+    // Kept to a group by its protocol (T-172): published, but not for anyone.
+    const kept = (await makeObject(w, w.a, w.a1, "An invented kept basket")).id as RecordId;
+    await publishAs(w, w.a, kept);
+    expect((await ask("cataloger", kept))[1]).toEqual({ url: `${PUBLIC}/records/${kept}` });
+    const group = ok(
+      await w.service.saveVisitorGroup(root(), w.a1, null, { name: "Clan", kind: "community" }),
+    )[0];
+    const protocol = ok(
+      await w.service.saveCulturalProtocol(root(), w.a1, null, {
+        name: "Clan only",
+        access: "strict",
+        groupIds: [group?.id ?? ""],
+      }),
+    )[0];
+    ok(await w.service.setRecordProtocol(root(), kept, { protocolId: protocol?.id ?? null }));
+    expect(await ask("cataloger", kept)).toEqual([200, { reason: "not_shown" }]);
+    const cookie = await barOf("manager");
+    const page = await get(`/records/${kept}`, { cookie });
+    expect(page.statusCode).toBe(404);
+    expect(page.body).not.toContain("kept basket");
+    expect(page.body).not.toContain("Edit item");
+    // A record on a site with no public address.
+    const nowhere = await makeAs(w, w.b, w.b1, objectDraft("An invented library lamp"));
+    await publishAs(w, w.b, nowhere);
+    expect(await ask("stranger", nowhere)).toEqual([200, { reason: "no_public_address" }]);
+  });
+
+  it("is for those who may view the record", async () => {
+    const id = (await makeObject(w, w.a, w.a1, "An invented bell")).id;
+    expect((await ask("stranger", id))[0]).toBe(404);
+    expect((await ask("", id))[0]).toBe(401);
+    expect((await ask("cataloger", "not-a-record"))[0]).toBe(404);
   });
 });

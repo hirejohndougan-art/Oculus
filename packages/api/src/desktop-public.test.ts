@@ -391,6 +391,22 @@ describe("the open-in-the-default-browser route", () => {
     expect(opened).toHaveLength(3);
   });
 
+  it("opens the site with an editor pass's characters in the path, and nothing else (S-907b)", async () => {
+    const { token } = await fullSession(w.db, w.cataloger, w.a);
+    const headers = {
+      cookie: `${OCULUS_COOKIES.session}=${token}`,
+      [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+    };
+    now += 5000;
+    const before = opened.length;
+    for (const pass of ["", "a/b", "../x", "a?b", "a b", "a".repeat(201), 3, null]) {
+      expect([pass, (await post({ siteId: w.a1, pass }, headers)).statusCode]).toEqual([pass, 400]);
+    }
+    expect(opened).toHaveLength(before);
+    expect((await post({ siteId: w.a1, pass: "aB3-_x" }, headers)).statusCode).toBe(200);
+    expect(opened.slice(before)).toEqual(["http://localhost:4781/site/editor/aB3-_x"]);
+  });
+
   it("says when the browser could not be started, so the admin shows its own link (S-116)", async () => {
     const { token } = await fullSession(w.db, w.cataloger, w.a);
     const headers = {

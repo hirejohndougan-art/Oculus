@@ -11075,6 +11075,23 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{batch}: the Newspaper title and Newspaper issue templates aren't there yet. A system manager adds them (or imports a batch first).",
   // The record editor's tabs (S-620).
   "records.tabs.label": "Parts of this record",
+  "records.view_public.view": "View on public site",
+  "records.view_public.blocked":
+    "Your browser didn't open a new tab. Allow new tabs for this site, then try again.",
+  "records.view_public.draft": "Not on the public site: this record is a draft.",
+  "records.view_public.ready_for_review":
+    "Not on the public site yet: this record is waiting for review.",
+  "records.view_public.withdrawn": "Not on the public site: this record is unpublished.",
+  "records.view_public.no_site": "Not on a public site: this record belongs to no site.",
+  "records.view_public.no_public_address": "This record's site has no public address yet.",
+  "records.view_public.no_mapping":
+    "Published, but no public site shows it: its template has no Dublin Core mapping.",
+  "records.view_public.not_shown":
+    "Published, but its access settings, rights or donation papers keep it off the public site.",
+  "records.view_public.unsaved":
+    "The public page shows the last published version, without your unsaved changes.",
+  "records.view_public.pending":
+    "The public page shows the last published version. A change is waiting for approval.",
   "records.tabs.details": "Details",
   "records.tabs.files": "Files",
   "records.tabs.access": "Access and rights",

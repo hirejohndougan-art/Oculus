@@ -9,10 +9,18 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
+import { noteSession } from "../assistant/connectReturn";
 import type { Me } from "../types";
 
 export const ME_KEY = ["me"] as const;
 
 export function useMe() {
-  return useQuery({ queryKey: ME_KEY, queryFn: () => api<Me>("/api/me", { background: true }) });
+  return useQuery({
+    queryKey: ME_KEY,
+    queryFn: async () => {
+      const me = await api<Me>("/api/me", { background: true });
+      noteSession();
+      return me;
+    },
+  });
 }

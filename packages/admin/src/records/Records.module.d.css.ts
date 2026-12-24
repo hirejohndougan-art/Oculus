@@ -80,6 +80,7 @@ declare const styles: {
   readonly version: string;
   readonly versionTitle: string;
   readonly versions: string;
+  readonly viewPublic: string;
   readonly viewerControls: string;
   readonly viewerDialog: string;
   readonly viewerHeader: string;

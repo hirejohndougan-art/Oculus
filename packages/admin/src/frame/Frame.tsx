@@ -225,7 +225,7 @@ export function Frame() {
   }, [userId]);
 
   if (ended) {
-    // "Connect Claude" opened before signing in (T-128): come back to it.
+    // "Connect Claude" (T-128) or an edit bar's link (S-907a) opened before signing in: come back to it.
     rememberConnectReturn(location.pathname);
     return <Navigate to="/sign-in" replace />;
   }

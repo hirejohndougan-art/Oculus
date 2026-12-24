@@ -34,6 +34,13 @@
   gap: 10px;
   min-height: var(--control-height);
 }
+.viewPublic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  max-width: 100%;
+}
 .recordTools > .panel {
   flex: 1 1 100%;
 }

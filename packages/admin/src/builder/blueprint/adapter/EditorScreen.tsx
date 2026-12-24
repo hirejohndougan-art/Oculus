@@ -13,7 +13,7 @@ import { Note, TextLink } from "../../../components/ui";
 import type { FrameContext } from "../../../frame/Frame";
 import { adminLanguage, t } from "../../../i18n";
 import records from "../../../records/Records.module.css";
-import { passLink } from "../../../sitedesign/OpenSite";
+import { passLink } from "../../../frame/openPublic";
 import type {
   SiteDesignDraft,
   SiteThemeUnreadable,

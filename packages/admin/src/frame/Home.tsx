@@ -17,7 +17,7 @@ export function Home() {
   const only = me.sites.length === 1 ? me.sites[0] : lastSite;
   const elsewhere = only !== undefined && only.organizationId !== me.organizationId;
 
-  // Back to "Connect Claude" after signing in for it (T-128).
+  // Back to "Connect Claude" (T-128) or an edit bar's link (S-907a) after signing in for it.
   const [back] = useState(connectReturn);
   const tried = useRef(false);
   useEffect(() => {

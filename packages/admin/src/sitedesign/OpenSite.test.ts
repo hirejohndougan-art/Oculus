@@ -1,7 +1,7 @@
 // The pass link the admin follows (T-087a, D-166): only the server's
 // `/site/editor` on an http(s) origin, nothing else.
 import { describe, expect, it } from "vitest";
-import { passLink } from "./OpenSite";
+import { passLink } from "../frame/openPublic";
 
 describe("passLink", () => {
   it("takes the server's pass links", () => {

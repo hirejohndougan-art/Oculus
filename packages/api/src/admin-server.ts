@@ -89,6 +89,7 @@ import {
   RESTORE_UNFINISHED_MESSAGE,
   sealKeyFor,
   readHostChecks,
+  readPublicRecord,
   restoreUnfinished,
   visitorReads,
   saveHostChecks,
@@ -120,6 +121,8 @@ import {
 import type { FastifyInstance } from "fastify";
 import { ADMIN_ORIGIN_ENV, loadAdminFiles, type AdminFiles } from "./admin-files.js";
 import { EditorPasses } from "./editor-bar.js";
+import type { PublicShowing } from "./themes-api.js";
+import type { RecordId } from "@oculus/core";
 import { FormSeal } from "./deed-form-page.js";
 import { SubmissionSeal } from "./site-form-page.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
@@ -159,7 +162,9 @@ import {
   publicOriginKey,
   publicOriginsBySite,
   publicSitesFromEnv,
+  type PublicSite,
 } from "./public-sites.js";
+import { Refusal } from "./errors.js";
 import type { OculusRoute } from "./routes.js";
 import { UPLOAD_TIMEOUTS, buildServer, type ServerOptions } from "./server.js";
 import { signInRoutes, type SignInApiOptions } from "./sign-in-api.js";
@@ -654,6 +659,36 @@ export function clientAddressProblem(
     "OCULUS_TRUSTED_PROXY to its address; facing clients directly, set OCULUS_CLIENT_ADDRESS=direct. " +
     "Otherwise every client shares one sign-in throttle (D-068)."
   );
+}
+
+/**
+ * Whether anyone may see a record on a site now (S-907c), asked as the
+ * site's own pages ask: through the public reader, within their count of
+ * reads at once (`503 busy` past it).
+ */
+function showsPublicly(
+  db: Database,
+  sites: readonly PublicSite[],
+  slots: ReadSlots,
+): (siteId: string, recordId: string) => Promise<PublicShowing> {
+  return async (siteId, recordId) => {
+    const site = sites.find((s) => s.siteId === siteId);
+    if (site === undefined) return "not_shown";
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const read = await readPublicRecord(
+        db,
+        site.organizationId,
+        site.siteId,
+        recordId as RecordId,
+        { baseUrl: `${site.origin}/records/` },
+      );
+      if (read.ok) return "shown";
+      return read.issues.some((i) => i.code === "no_mapping") ? "no_mapping" : "not_shown";
+    } finally {
+      slots.give();
+    }
+  };
 }
 
 /** Builds the admin's server, ready to `listen` (or `inject` in tests). */
@@ -2114,6 +2149,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             editor: {
               passes: editorPasses.passes,
               sites: publicSites,
+              ...(publicDb === undefined
+                ? {}
+                : { shown: showsPublicly(publicDb, publicSites, publicSlots) }),
               ...(pages === undefined ? {} : { preview: pages.preview }),
             },
           }),

@@ -196,7 +196,17 @@ describe("dates, types and lists in the visitor's language (S-466)", () => {
     expect(eventTime(event as never, "UTC", "es")).toBe(
       "jueves 10 de diciembre de 2026, de 18:00 a 19:30 UTC",
     );
-    const bar = editorBar({ adminOrigin: "https://a.example", siteId: ID }, "es").toString();
+    const bar = editorBar(
+      {
+        adminOrigin: "https://a.example",
+        siteId: ID,
+        may: { design: true, records: true },
+        record: { id: ID, as: "scan", itemId: ID },
+      },
+      "es",
+    ).toString();
     expect(bar).toContain("Ocultar esta barra");
+    expect(bar).toContain("Editar la digitalización");
+    expect(bar).not.toMatch(/Edit |You can/);
   });
 });

@@ -1,15 +1,18 @@
 /**
  * "View public site" (T-070, D-109): opens the site's public home page in a
- * new tab, exactly as a visitor reaches it. The address is the one the
- * server checked at startup (`GET /api/me`'s `publicOrigin`), reduced here
- * to its bare origin, so nothing of the session, the admin or the page
- * goes with it: no query, no fragment, `rel="noopener noreferrer"` (no
- * `window.opener`, no Referer). A site with no public address shows the
+ * new tab, with the edit bar for those who may edit the site (S-907b,
+ * openPublic.ts) and exactly as a visitor reaches it for anyone else. The
+ * link's own address is the one the server checked at startup (`GET
+ * /api/me`'s `publicOrigin`), reduced here to its bare origin, so nothing of
+ * the session, the admin or the page goes with it: no query, no fragment,
+ * `rel="noopener noreferrer"` (no `window.opener`, no Referer); a click with
+ * Ctrl, Shift or the like, and a blocked tab, follow it as it is. A site with no public address shows the
  * button disabled with the reason, rather than hiding it.
  *
  * On the desktop (T-071) the launcher opens public sites itself
  * (`desktopOpen`): a click asks it to open the site in the default browser
- * (it opens its own address for that site, never one sent from here), and
+ * (it opens its own address for that site, never one sent from here, only
+ * the pass is), and
  * follows the ordinary link if it can't (except after a 429: the launcher
  * opened it a moment ago).
  */
@@ -18,6 +21,7 @@ import { Link } from "react-router";
 import { ApiError, api } from "../api";
 import { Note } from "../components/ui";
 import styles from "./Frame.module.css";
+import { newTab, withEditBar } from "./openPublic";
 import { t } from "../i18n";
 import { tx } from "../tx";
 
@@ -121,10 +125,29 @@ export function ViewPublicSite(props: {
     );
   }
   function click(event: MouseEvent<HTMLAnchorElement>) {
-    if (props.desktopOpen !== true || address === undefined) return;
+    if (address === undefined) return;
+    const plain = address;
+    if (props.desktopOpen !== true) {
+      // A new window, a background tab, a download: the browser's own, as asked.
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const tab = newTab();
+      if (tab === undefined) return;
+      event.preventDefault();
+      void withEditBar(props.siteId, plain).then((link) => {
+        tab.location.replace(link);
+      });
+      return;
+    }
     event.preventDefault();
-    const fallback = address;
-    api<{ opened?: boolean }>("/api/desktop/public-site", { body: { siteId: props.siteId } })
+    let fallback = plain;
+    withEditBar(props.siteId, plain)
+      .then((link) => {
+        fallback = link;
+        const pass = link === plain ? null : new URL(link).searchParams.get("pass");
+        return api<{ opened?: boolean }>("/api/desktop/public-site", {
+          body: { siteId: props.siteId, ...(pass === null ? {} : { pass }) },
+        });
+      })
       .then((reply) => {
         // S-116: the launcher says when it could not start a browser; open the link here.
         if (reply.opened === false) window.open(fallback, "_blank", "noopener,noreferrer");

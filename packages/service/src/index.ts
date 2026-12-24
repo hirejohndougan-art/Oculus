@@ -21,6 +21,7 @@ export type {
   RestoreOptions,
   DeleteOptions,
   ReadRecord,
+  RecordPublicState,
   RecordScreen,
   FindingAidFile,
   FindingAidPrint,

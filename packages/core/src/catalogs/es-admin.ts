@@ -11105,6 +11105,25 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "newspaper_import.job.templates_missing":
     "{batch}: las plantillas de título de periódico y número de periódico todavía no existen. Un administrador del sistema las agrega (o importa primero un lote).",
   "records.tabs.label": "Partes de este registro",
+  "records.view_public.view": "Ver en el sitio público",
+  "records.view_public.blocked":
+    "El navegador no abrió una pestaña nueva. Permita las pestañas nuevas para este sitio e inténtelo de nuevo.",
+  "records.view_public.draft": "No está en el sitio público: este registro es un borrador.",
+  "records.view_public.ready_for_review":
+    "Todavía no está en el sitio público: este registro espera revisión.",
+  "records.view_public.withdrawn": "No está en el sitio público: este registro no está publicado.",
+  "records.view_public.no_site":
+    "No está en un sitio público: este registro no pertenece a ningún sitio.",
+  "records.view_public.no_public_address":
+    "El sitio de este registro todavía no tiene dirección pública.",
+  "records.view_public.no_mapping":
+    "Publicado, pero ningún sitio público lo muestra: su plantilla no tiene correspondencia con Dublin Core.",
+  "records.view_public.not_shown":
+    "Publicado, pero su configuración de acceso, sus derechos o los documentos de donación lo mantienen fuera del sitio público.",
+  "records.view_public.unsaved":
+    "La página pública muestra la última versión publicada, sin sus cambios no guardados.",
+  "records.view_public.pending":
+    "La página pública muestra la última versión publicada. Un cambio espera aprobación.",
   "records.tabs.details": "Detalles",
   "records.tabs.files": "Archivos",
   "records.tabs.access": "Acceso y derechos",
