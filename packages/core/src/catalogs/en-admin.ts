@@ -8546,6 +8546,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "labels.hub.found":
     "{count} Labels and Notices in “{title}”. Using them replaces this project's Labels on the record.",
   "labels.hub.use": "Use these",
+  "labels.hub.not_found": "The Hub has no project with that ID, or the project is private there.",
+  "labels.hub.refused":
+    "The Hub didn't accept this server's key for that project. Tell a system manager.",
+  "labels.hub.unavailable":
+    "The Local Contexts Hub can't be reached just now. Try again later, or enter the Labels by hand.",
   "labels.hub.unmatched": "Not recognized, add by hand if needed: {names}",
   "labels.hub.off":
     "Fetching from the Local Contexts Hub isn't set up on this server: enter Labels by hand.",

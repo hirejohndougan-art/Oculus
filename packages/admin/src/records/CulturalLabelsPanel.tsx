@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CULTURAL_LABEL_KINDS } from "@oculus/core/cultural-labels";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import styles from "./Records.module.css";
@@ -50,6 +50,21 @@ const input = (l: LabelInput): LabelInput => ({
   language: l.language,
   projectId: l.projectId,
 });
+
+/** Why a fetch from the Hub failed, in words staff can act on (S-612). */
+function hubProblem(error: unknown): string {
+  switch (error instanceof ApiError ? error.code : "") {
+    case "hub_project_not_found":
+      return t("labels.hub.not_found");
+    case "hub_refused":
+      return t("labels.hub.refused");
+    case "hub_unavailable":
+    case "hub_busy":
+      return t("labels.hub.unavailable");
+    default:
+      return serverWords(error);
+  }
+}
 
 export function CulturalLabelsPanel(props: { readonly siteId: string; readonly recordId: string }) {
   const queries = useQueryClient();
@@ -246,7 +261,7 @@ export function CulturalLabelsPanel(props: { readonly siteId: string; readonly r
                   {t("labels.hub.fetch")}
                 </Button>
                 {fetchHub.isError ? (
-                  <Note tone="amber">{problemText(fetchHub.error)}</Note>
+                  <Note tone="amber">{hubProblem(fetchHub.error)}</Note>
                 ) : fetchHub.data === undefined ? null : (
                   <div role="status">
                     <p>

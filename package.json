@@ -45,6 +45,7 @@
     "holds": "node packages/api/dist/holds-cli.js",
     "bag:check": "node packages/api/dist/bag-check-cli.js",
     "host:check": "node packages/api/dist/host-check-cli.js",
+    "hub:check": "node packages/api/dist/hub-check-cli.js",
     "desktop:database": "node packages/api/dist/desktop-database-cli.js",
     "desktop:password": "node packages/api/dist/desktop-password-cli.js",
     "desktop:reseal-secrets": "node packages/api/dist/desktop-reseal-secrets-cli.js",

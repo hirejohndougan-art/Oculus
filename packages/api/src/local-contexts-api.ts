@@ -24,7 +24,8 @@
  * and `OCULUS_LOCAL_CONTEXTS_HUB=sandbox` to try the Hub's sandbox. A host
  * that blocks outgoing connections (T-111), or a Hub that is down or in
  * maintenance, answers 503 `hub_unavailable`: Labels are then entered by
- * hand, as before.
+ * hand, as before. `hub_refused` (503) is the Hub not taking the key; try it
+ * with `npm run hub:check` (S-612, `hub-check-cli.ts`).
  */
 import type { HubHost } from "@oculus/core/local-contexts-hub";
 import { Refusal } from "./errors.js";
@@ -94,6 +95,7 @@ export function localContextsApiRoutes(shared: Shared): OculusRoute[] {
         if (apiKey === undefined) throw new Refusal(404, "hub_off");
         const {
           HUB_HOSTS,
+          HUB_KEY_HEADER,
           MAX_HUB_REPLY_BYTES,
           hubProjectId,
           hubProjectUrl,
@@ -129,15 +131,17 @@ export function localContextsApiRoutes(shared: Shared): OculusRoute[] {
             {
               accept: "application/json",
               "user-agent": "Oculus (collections software)",
-              "x-api-key": apiKey,
+              [HUB_KEY_HEADER]: apiKey,
             },
             controller.signal,
           );
           let body: unknown;
           try {
-            // No redirect is followed. 404: no such public project (or not ours to read).
-            if (answer.status === 404 || answer.status === 403 || answer.status === 401) {
-              throw new Refusal(404, "hub_project_not_found");
+            // No redirect is followed. 404: no such project, or a private one.
+            if (answer.status === 404) throw new Refusal(404, "hub_project_not_found");
+            // The key wasn't taken, or this project isn't open to it (S-612).
+            if (answer.status === 401 || answer.status === 403) {
+              throw new Refusal(503, "hub_refused");
             }
             if (answer.status !== 200) throw new Unavailable(`status ${String(answer.status)}`);
             const type = answer.header("content-type") ?? "";
@@ -164,7 +168,10 @@ export function localContextsApiRoutes(shared: Shared): OculusRoute[] {
           return found;
         } catch (error) {
           if (error instanceof Refusal) {
-            log({ event: "local_contexts_fetch_failed", code: "not_found" });
+            log({
+              event: "local_contexts_fetch_failed",
+              code: error.code === "hub_refused" ? "refused" : "not_found",
+            });
             throw error;
           }
           // Why only: never the key, the project or the reply's text.

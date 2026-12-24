@@ -83,6 +83,45 @@ describe("labelsFromHubProject", () => {
     expect(found?.unmatched).toEqual(["TK Family"]);
   });
 
+  it("reads the guide's spelling, by the Label's type when a community renamed it (S-612)", () => {
+    const found = labelsFromHubProject(
+      {
+        unique_id: ID,
+        title: "Invented Valley Archive",
+        project_privacy: "Public",
+        tk_labels: [
+          {
+            unique_id: "11111111-1111-4111-8111-111111111111",
+            name: "Invented Name For Seasons",
+            label_type: "seasonal",
+            language_tag: "en",
+            language: "English",
+            label_text: "Only in winter.",
+            community: "Invented River People",
+            translations: [{ translated_name: "Invierno", language_tag: "es" }],
+          },
+          // The type wins over a name that reads like another Label.
+          { name: "TK Family", label_type: "clan", community: "Invented River People" },
+          { name: "Invented", label_type: "tk_multiple_community", community: "Two Peoples" },
+          { name: "Invented Other", label_type: "invented_type", community: "Two Peoples" },
+        ],
+        bc_labels: [
+          { name: "Invented", label_type: "commercialization", community: "Invented Hill Clan" },
+          // A TK-only type among the BC Labels isn't a BC Label.
+          { name: "Odd one", label_type: "seasonal", community: "Invented Hill Clan" },
+        ],
+      },
+      ID,
+    );
+    expect(found?.labels.map((l) => [l.code, l.community, l.text, l.language])).toEqual([
+      ["tk_seasonal", "Invented River People", "Only in winter.", "en"],
+      ["tk_clan", "Invented River People", "", null],
+      ["tk_multiple_communities", "Two Peoples", "", null],
+      ["bc_open_to_commercialization", "Invented Hill Clan", "", null],
+    ]);
+    expect(found?.unmatched).toEqual(["Invented Other", "Odd one"]);
+  });
+
   it("matches the Collections Care Notices by name, with or without Notice (S-610)", () => {
     const found = labelsFromHubProject(
       {

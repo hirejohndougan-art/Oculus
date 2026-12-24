@@ -6727,3 +6727,9 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** System settings › Languages fetches Oculus's words as the admin's other files are fetched, writes a language's file, checks one that comes back and saves the accepted texts as a file, all in the system manager's own browser.
 - **Why.** The server holds only the words it writes (D-791) and its one-file bundle has no room for the rest; the words are no secret; and a stranger's file that never reaches the server can't harm it.
 - **Nothing is kept or installed.** Accepted texts ship only through a reviewed change in the repository.
+
+## D-880: The Hub fetch is checked by a person's own command, and one key serves the install (S-612; 2026-12-23, chat L22; builds on D-601)
+- **What the public pages settle:** the address `/api/v2/projects/<ID>/` (GBIF's guide) and the field names (Local Contexts' v1 guide). A Label is matched by `label_type` before its name, since a community may rename one. The key's header isn't published where it could be read, so `x-api-key` stays a guess, in one constant (`HUB_KEY_HEADER`).
+- **`npm run hub:check`** tries all of it with a person's own sandbox key and never prints the key; it also tries `Authorization: Api-Key`, so a wrong header is named rather than guessed again.
+- **A refused key is `hub_refused`,** no longer "no such project", so staff know whom to tell.
+- **No key per organization for now:** any key reads every public project, and only an account's own others need its key (filed as S-877).
