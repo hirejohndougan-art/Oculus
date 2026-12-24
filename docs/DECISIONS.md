@@ -6746,6 +6746,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **A refused key is `hub_refused`,** no longer "no such project", so staff know whom to tell.
 - **No key per organization for now:** any key reads every public project, and only an account's own others need its key (filed as S-877).
 
+## D-960: An organization's own Hub key is in the server's environment, not the database (S-877; 2026-12-24, chat L30; changes D-880's last point)
+- `OCULUS_LOCAL_CONTEXTS_API_KEYS` (`<organization ID>=<key>`) gives an organization its own account's key; the rest use the shared key. Keys stay where the shared one is, set by whoever runs the server, never stored, sealed or shown in Oculus (as S-540's own Archivematica folders).
+- A setting that can't be read turns the fetch off for every organization it doesn't name (`keys_unreadable` on the status), never quietly the shared key. An organization named twice gets neither key.
+
 ## D-881: What an Omeka import does with what doesn't fit, and with what is private (T-100; 2026-12-24, chat L22; builds on D-526, D-527)
 - **Nothing goes missing unsaid.** Values of kinds Oculus doesn't know, notes on a value and the item's class go to the staff notes; what can't be kept (language marks, own thumbnails, further item sets) is counted in the report.
 - **Dates in words are read** by `edtfFromText`, as the PastPerfect import does, with the words kept in the staff notes. No order is assumed for 5/4/1912: it stays in the notes.

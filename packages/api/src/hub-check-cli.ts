@@ -8,9 +8,12 @@
  *   npm run hub:check                      a project of the key's own account
  *   npm run hub:check -- <project ID>      this project
  *   npm run hub:check -- --live [ID]       the live Hub instead of the sandbox
+ *   npm run hub:check -- --organization <organization ID> [ID]
+ *                                          that organization's own key (S-877)
  *
  * The key is asked for (typing isn't shown), or read from
- * `OCULUS_LOCAL_CONTEXTS_API_KEY`. It goes only to the Hub's one host over
+ * `OCULUS_LOCAL_CONTEXTS_API_KEY`, or with `--organization` from that
+ * organization's entry in `OCULUS_LOCAL_CONTEXTS_API_KEYS`. It goes only to the Hub's one host over
  * HTTPS, is stored nowhere and is **never printed**; anything the Hub sends
  * back is shown as field names only, and one that holds the key isn't shown.
  * It reads and changes nothing in Oculus: no database, no settings.
@@ -30,7 +33,12 @@ import {
   type HubHost,
 } from "@oculus/core/local-contexts-hub";
 import { terminalAsk, type Ask } from "@oculus/db";
-import { HUB_TIMEOUT_MS, localContextsOptions } from "./local-contexts-api.js";
+import {
+  HUB_TIMEOUT_MS,
+  LOCAL_CONTEXTS_KEYS_ENV,
+  localContextsOptions,
+  localContextsOwnKeys,
+} from "./local-contexts-api.js";
 import { httpsGet, type HttpGet } from "./update-github.js";
 
 export interface HubCheckIo {
@@ -39,7 +47,8 @@ export interface HubCheckIo {
   readonly ask: Ask;
 }
 
-const USAGE = "Usage: npm run hub:check -- [--live] [project ID]";
+const USAGE =
+  "Usage: npm run hub:check -- [--live] [--organization <organization ID>] [project ID]";
 
 /** The other place Django REST Framework services commonly take a key. */
 const OTHER_HEADER = "authorization";
@@ -205,6 +214,19 @@ export async function runHubCheck(
 ): Promise<number> {
   const rest = args.filter((a) => a !== "--live");
   const host: HubHost = args.includes("--live") ? "live" : "sandbox";
+  // --organization <ID>: that organization's own key (S-877).
+  const at = rest.indexOf("--organization");
+  let organization: string | undefined;
+  if (at >= 0) {
+    const named = (rest[at + 1] ?? "").trim().toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(named)) {
+      io.err(USAGE);
+      io.err("An organization ID looks like 8-4-4-4-12 letters and digits.");
+      return 2;
+    }
+    organization = named;
+    rest.splice(at, 2);
+  }
   let id = rest[0] === undefined ? undefined : hubProjectId(rest[0]);
   if (rest.length > 1 || (rest.length === 1 && id === undefined)) {
     io.err(USAGE);
@@ -212,8 +234,20 @@ export async function runHubCheck(
     if (rest.length === 1) io.err("A project ID looks like 8-4-4-4-12 letters and digits.");
     return 2;
   }
+  let fromEnv = (env.OCULUS_LOCAL_CONTEXTS_API_KEY ?? "").trim();
+  if (organization !== undefined) {
+    const own = localContextsOwnKeys(env);
+    fromEnv = own.keys.get(organization) ?? "";
+    if (fromEnv === "") {
+      io.out(
+        own.malformed
+          ? `${LOCAL_CONTEXTS_KEYS_ENV} has an entry that can't be read, so this organization's key wasn't found there.`
+          : `${LOCAL_CONTEXTS_KEYS_ENV} has no key for this organization.`,
+      );
+    }
+  }
   const typed =
-    (env.OCULUS_LOCAL_CONTEXTS_API_KEY ?? "").trim() ||
+    fromEnv ||
     (await io.ask("Your Local Contexts Hub API key (not shown as you type): ", { secret: true }));
   const key = localContextsOptions({ OCULUS_LOCAL_CONTEXTS_API_KEY: typed }).apiKey;
   if (key === undefined) {
