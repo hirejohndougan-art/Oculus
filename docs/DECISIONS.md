@@ -6755,3 +6755,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **"Read it again" starts over** (`fresh`): the old snapshot waits in `earlier/`, its unchanged originals are used again, and it comes back if Omeka turns the new read away before an item is read.
 - **The site** is a choice on the import screen, sent as `X-Oculus-Site`. System settings belong to no site, so the import could never be started from the admin before.
 - **A template that isn't for all three record kinds** stops the import before anything is made, and the dry run says so.
+
+## D-900 — The edit bar for people who edit records, and what its pass carries (2026-12-24, S-907, L25; adds to D-166)
+- **Choice.** `POST /api/sites/:id/editor-pass` also answers those who may edit the site's records; the pass and the bar's cookie carry two signed bits (design, records), and the bar draws only those links. A public page's reply names its record (`editRecord`), never in the body. The admin still checks every link.
+- **Viewable or not is asked of the public reader** (`GET /api/records/:id/public-page`), never worked out from the record's state, so the admin's button can't open a page a visitor wouldn't find.
+- **Limits.** The bits are the site's, not each record's: someone who edits one unit sees Edit item elsewhere, and the admin opens it read only or as not found. A shared item has no Edit item (it is its home site's). A lost role leaves the bar up to 8 hours, as D-166.

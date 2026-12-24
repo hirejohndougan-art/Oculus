@@ -23,6 +23,7 @@ import {
 } from "react-router";
 import { RouterProvider as AriaRouterProvider } from "react-aria-components";
 import { ApiError } from "./api";
+import { rememberConnectReturn } from "./assistant/connectReturn";
 import { endSession, isSessionEnded, isSignInPath } from "./session";
 import { setSessionEnding } from "./idle/unsaved";
 import { announceSignedOut } from "./idle/channel";
@@ -343,6 +344,8 @@ function SessionWatch() {
     const handler = () => {
       if (handled) return;
       handled = true;
+      // A link opened signed out (T-128, S-907a): this may leave the page before the frame notes it.
+      rememberConnectReturn(pathname);
       // The session is gone for every tab of this browser (they share the
       // cookie): tell them (T-062, D-098).
       announceSignedOut(queries.getQueryData<Me>(ME_KEY)?.sessionMarker, "ended");
