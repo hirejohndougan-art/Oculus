@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-24 03:55 CT · Ten held tasks merged (chat with John)
+
+- Merged, not reviewed: S-928, S-930, S-929a, S-929b, S-612, T-100, S-931a to S-931d (John: "get the rest ready to merge and merge them"). Full gate on the merged tree: 13,534 tests, 25 browser tests, lint (a package at a time), types, build, budgets, audit and licenses passed. Migration 0950 is new, so the live site needs its update installed by hand. S-612 still needs John's Hub account and T-100 the Society's data. S-139 and S-140 stay held.
+
 ## 2026-12-24 02:50 CT · L22: S-612 and T-100 built and held
 
 - Held: S-612 (the Local Contexts Hub check, `npm run hub:check`) and T-100 (the Omeka import rehearsed on an invented site; its faults fixed; a dry-run report in plain words). Both together on a local branch: 13,404 tests, types, lint (in groups, for memory), build, budgets, 24 browser tests, audit and licenses passed. Not settled: the Hub key's header, published nowhere readable from the build. Filed: S-877, S-878, S-879.
