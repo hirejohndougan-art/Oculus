@@ -103,7 +103,11 @@ export interface OmekaMapping {
   readonly mediaField: string;
 }
 
-/** How a property is used across a snapshot's items (and item sets and media). */
+/**
+ * How a property is used across a snapshot's items (and item sets and media).
+ * Public values only: a private one goes to the staff notes whatever the
+ * mapping says, so it needs no field.
+ */
 export interface OmekaPropertyUse {
   readonly term: string;
   readonly label: string;
@@ -128,6 +132,7 @@ export function omekaPropertyUses(
       const u = uses.get(term) ?? { resources: 0, literals: 0, uris: 0, links: 0 };
       u.resources += 1;
       for (const v of values) {
+        if (!v.public) continue;
         if (v.kind === "literal") u.literals += 1;
         else if (v.kind === "uri") u.uris += 1;
         else u.links += 1;
@@ -195,6 +200,8 @@ export function defaultOmekaMapping(
   };
   const hasRights = template.fields.some((f) => f.key === "rights" && f.kind === "rights");
   for (const use of uses.slice(0, MAX_OMEKA_MAPPED_PROPERTIES)) {
+    // Every value is private: a public field of its own would only stand empty.
+    if (use.literals + use.uris + use.links === 0) continue;
     if (use.term === "dcterms:title") {
       properties[use.term] = { to: "title" };
       continue;
@@ -216,6 +223,11 @@ export function defaultOmekaMapping(
       use.literals > 0 ||
       (use.uris > 0 && uriField === undefined) ||
       (use.links > 0 && resourceField === undefined);
+    // Past the most fields one import adds, a property is left out: its values
+    // go to the staff notes and the report names it.
+    if (textField === undefined && needsText && newFields.length >= MAX_OMEKA_NEW_FIELDS - 2) {
+      continue;
+    }
     const field = textField?.key ?? (needsText ? addField(use.term, use.label) : undefined);
     properties[use.term] = Object.freeze({
       to: "field" as const,

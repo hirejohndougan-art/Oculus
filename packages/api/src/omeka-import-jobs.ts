@@ -7,6 +7,8 @@
  *
  * ```
  * snapshot/        the snapshot (T-091), read or resumed by a read job
+ * earlier/         the snapshot a read from the start takes the place of, until
+ *                  that read ends: its originals are used again (T-100)
  * mapping.json     the mapping the admin saved (T-092); the default until then
  * report.json      the last import's report, kept for download
  * ```
@@ -29,13 +31,24 @@
  *   Both resume: a read on the same snapshot carries on where it was, an
  *   import run again finds what it made by Omeka ID.
  * - **The dry run** (`dryRun`) reads the snapshot and the mapping and
- *   answers the plan's report: counts, unmapped properties, problems.
+ *   answers the plan's report: counts, unmapped properties, problems, and
+ *   what the read itself couldn't do.
  *   Nothing is written to the catalogue.
  * - **Limits**: the snapshot is loaded page by page, keeping parsed items
  *   only; past `MAX_OMEKA_LOADED` resources of a kind it is refused
  *   (`snapshot_too_large`) before anything is planned.
  */
-import { mkdir, open, readFile, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  statfs,
+  writeFile,
+} from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import type { HoldImport, ImportHold } from "./import-lock.js";
 import { join } from "node:path";
@@ -47,6 +60,7 @@ import {
   omekaNewFieldDefinitions,
   omekaPageFile,
   omekaPropertyUses,
+  parseOmekaClass,
   parseOmekaItem,
   parseOmekaItemSet,
   parseOmekaMedia,
@@ -102,12 +116,14 @@ export const MAX_OMEKA_LOADED = {
   item_sets: 5_000,
   media: 200_000,
   properties: 10_000,
+  resource_classes: 10_000,
   sites: 1_000,
 } as const;
 /** The template the import uses when no mapping was saved (the starter's). */
 export const OMEKA_IMPORT_DEFAULT_TEMPLATE = "item";
 
 const SNAPSHOT = "snapshot";
+const EARLIER = "earlier";
 const MAPPING = "mapping.json";
 const REPORT = "report.json";
 
@@ -119,6 +135,8 @@ export interface LoadedOmekaSnapshot {
   readonly media: readonly OmekaMedia[];
   readonly sites: readonly OmekaSite[];
   readonly labels: ReadonlyMap<string, string>;
+  /** Resource classes' labels, by ID. */
+  readonly classes: ReadonlyMap<number, string>;
   /** Resources that couldn't be read as Omeka resources, by kind: left out. */
   readonly unreadable: Readonly<Record<string, number>>;
 }
@@ -172,6 +190,8 @@ export async function loadOmekaSnapshot(
   };
   const properties = await load("properties", parseOmekaProperty);
   if (typeof properties === "string") return { ok: false, code: properties };
+  const classes = await load("resource_classes", parseOmekaClass);
+  if (typeof classes === "string") return { ok: false, code: classes };
   const sites = await load("sites", parseOmekaSite);
   if (typeof sites === "string") return { ok: false, code: sites };
   const itemSets = await load("item_sets", parseOmekaItemSet);
@@ -189,6 +209,7 @@ export async function loadOmekaSnapshot(
       media,
       sites,
       labels: new Map(properties.map((p) => [p.term, p.label] as const)),
+      classes: new Map(classes.map((c) => [c.id, c.label] as const)),
       unreadable,
     },
   };
@@ -247,6 +268,31 @@ export interface OmekaDryRun {
   readonly unreadable: Readonly<Record<string, number>>;
   /** False while the snapshot's read is unfinished: the plan covers what was read. */
   readonly snapshotFinished: boolean;
+  /** The Omeka site read, and when that read ended. */
+  readonly source: string;
+  readonly readAt: string | null;
+  /** What the read couldn't do, by its code. */
+  readonly readProblems: readonly { readonly code: string; readonly count: number }[];
+  /** Kinds of which Omeka said it has more than were read. */
+  readonly short: readonly {
+    readonly resource: string;
+    readonly read: number;
+    readonly total: number;
+  }[];
+}
+
+/** What a read couldn't do, for the dry run's report. */
+function readTrouble(m: OmekaSnapshotManifest): Pick<OmekaDryRun, "readProblems" | "short"> {
+  const codes = new Map<string, number>();
+  for (const p of m.problems) codes.set(p.code, (codes.get(p.code) ?? 0) + 1);
+  return {
+    readProblems: [...codes].map(([code, count]) => ({ code, count })),
+    short: Object.entries(m.resources).flatMap(([resource, p]) =>
+      p.done && p.total !== undefined && p.total > p.count
+        ? [{ resource, read: p.count, total: p.total }]
+        : [],
+    ),
+  };
 }
 
 export interface OmekaReadInput {
@@ -257,6 +303,8 @@ export interface OmekaReadInput {
   readonly pauseMs?: unknown;
   readonly perPage?: unknown;
   readonly downloadFiles?: unknown;
+  /** Reads the site from the start, in place of the snapshot there is (T-100). */
+  readonly fresh?: unknown;
 }
 
 export type OmekaImportService = OmekaPortService &
@@ -278,7 +326,7 @@ export interface OmekaImportsOptions {
   /** One job at a time across servers (S-602); left out (tests), only in this process. */
   readonly hold?: HoldImport | undefined;
   readonly service: OmekaImportService;
-  readonly files: Pick<FileStore, "receive" | "discard">;
+  readonly files: Pick<FileStore, "receive" | "discard"> & Partial<Pick<FileStore, "maxFileBytes">>;
   /** For tests: the reader (the real one checks addresses). */
   readonly read?: (options: OmekaReadOptions) => Promise<OmekaReadResult>;
   readonly now?: () => Date;
@@ -407,6 +455,34 @@ async function putInPlace(dir: string, incoming: string): Promise<void> {
   }
   if (there) await rm(aside, { recursive: true, force: true });
 }
+
+/**
+ * Moves the snapshot aside so a read starts from nothing (T-100). The one
+ * kept aside stays the last whole one, when a read from the start is itself
+ * started again.
+ */
+async function moveAside(dir: string): Promise<void> {
+  const aside = join(dir, EARLIER);
+  if (await isFolder(aside)) await rm(join(dir, SNAPSHOT), { recursive: true, force: true });
+  else {
+    await rename(join(dir, SNAPSHOT), aside).catch((error: unknown) => {
+      if ((error as { code?: unknown }).code !== "ENOENT") throw error;
+    });
+  }
+}
+
+/** Puts the snapshot kept aside back: the read that was to replace it got nowhere. */
+async function putBack(dir: string): Promise<void> {
+  if (!(await isFolder(join(dir, EARLIER)))) return;
+  await rm(join(dir, SNAPSHOT), { recursive: true, force: true });
+  await rename(join(dir, EARLIER), join(dir, SNAPSHOT));
+}
+
+const isFolder = (path: string): Promise<boolean> =>
+  stat(path).then(
+    (found) => found.isDirectory(),
+    () => false,
+  );
 
 /** JSON with object keys sorted, to compare definitions. */
 function canonical(value: unknown): string {
@@ -674,6 +750,15 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       media: loaded.value.media,
       sites: loaded.value.sites,
       labels: loaded.value.labels,
+      classes: loaded.value.classes,
+      fileProblems: new Map(
+        loaded.value.manifest.problems.flatMap((p) =>
+          p.resource === "media" && p.id !== undefined ? [[p.id, p.code] as const] : [],
+        ),
+      ),
+      ...(options.files.maxFileBytes === undefined
+        ? {}
+        : { maxFileBytes: options.files.maxFileBytes }),
       files: loaded.value.manifest.files,
       mapping: chosen.value.mapping,
       template: chosen.value.template,
@@ -729,6 +814,7 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       const pauseMs = own(input, "pauseMs");
       const perPage = own(input, "perPage");
       const downloadFiles = own(input, "downloadFiles");
+      const fresh = own(input, "fresh") === true;
       const readOptions: OmekaReadOptions = {
         address: address.trim(),
         dir: join(dir.value, SNAPSHOT),
@@ -744,16 +830,24 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       const turn = await take(org);
       if (!turn.ok) return turn;
       start(org, "read", turn.held, async (job) => {
+        if (fresh) await moveAside(dir.value);
         const result = await read({
           ...readOptions,
+          earlierFiles: join(dir.value, EARLIER, "files"),
           signal: job.controller.signal,
           onProgress: (p: OmekaReadProgress) => {
             job.done += 1;
             job.total = Math.max(job.total, p.count);
           },
         });
-        if (result.ok) job.state = "done";
-        else {
+        if (result.ok) {
+          job.state = "done";
+          await rm(join(dir.value, EARLIER), { recursive: true, force: true });
+        } else {
+          // Turned away before it read an item: the snapshot there was is better than none.
+          if (result.code !== "stopped" && (result.manifest?.resources.items.count ?? 0) === 0) {
+            await putBack(dir.value);
+          }
           job.state = result.code === "stopped" ? "stopped" : "failed";
           job.code = result.code;
         }
@@ -820,6 +914,7 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
           });
           if (signal.aborted) throw new SnapshotZipError("stopped");
           await putInPlace(dir.value, incoming);
+          await rm(join(dir.value, EARLIER), { recursive: true, force: true });
           job.state = "done";
         } catch (error) {
           const said = (error as { code?: unknown }).code;
@@ -889,6 +984,9 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
           report: planned.value.plan.report,
           unreadable: planned.value.loaded.unreadable,
           snapshotFinished: planned.value.loaded.manifest.finishedAt !== null,
+          source: planned.value.loaded.manifest.source,
+          readAt: planned.value.loaded.manifest.finishedAt,
+          ...readTrouble(planned.value.loaded.manifest),
         }),
       };
     },
@@ -915,6 +1013,15 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       const { plan, loaded, templateKey, mapping } = planned.value;
       if (plan.report.tooMany !== undefined) {
         return giveUp(refuse([], "snapshot_too_large", LOAD_MESSAGES.snapshot_too_large));
+      }
+      if (plan.report.templateLacksKinds.length > 0) {
+        return giveUp(
+          refuse(
+            ["templateKey"],
+            "template_kinds",
+            "The template must be for objects, archival units and digital assets: an import makes all three.",
+          ),
+        );
       }
       if (loaded.manifest.finishedAt === null) {
         return giveUp(refuse([], "snapshot_unfinished", "Finish reading the Omeka site first."));

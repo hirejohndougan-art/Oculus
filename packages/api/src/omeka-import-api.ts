@@ -6,7 +6,8 @@
  *   saved, report kept, the job running or last run);
  * - `POST /api/omeka-import/read`: starts (or resumes) reading the Omeka S
  *   site into the snapshot: `{ address, keyIdentity?, keyCredential?,
- *   allowPrivate?, pauseMs?, perPage?, downloadFiles? }`. The key is taken
+ *   allowPrivate?, pauseMs?, perPage?, downloadFiles?, fresh? }` (`fresh`:
+ *   from the start, in place of the snapshot there is). The key is taken
  *   from the body only (never a query, which servers log), handed to the
  *   read and nothing else, and never answered back;
  * - `POST /api/omeka-import/upload`: an offline export instead of a read
@@ -76,6 +77,7 @@ const READ_KEYS = [
   "pauseMs",
   "perPage",
   "downloadFiles",
+  "fresh",
 ] as const;
 
 /** A refusal named by the workspace, as the staff API answers refusals. */

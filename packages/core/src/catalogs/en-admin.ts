@@ -12287,4 +12287,110 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Your ticks are kept only while this page is open. Download the accepted texts before you leave; to carry on later, check the same file again.",
   "admin.settings.translations.download_accepted":
     "{count, plural, =0 {Download the accepted texts} one {Download # accepted text} other {Download # accepted texts}}",
+  // The Omeka S dry run's report, and why a read stopped (T-100).
+  "omeka_report.section.first": "Put right first",
+  "omeka_report.section.unmapped": "What didn't map",
+  "omeka_report.section.rights": "Rights",
+  "omeka_report.section.drafts": "What stays a draft",
+  "omeka_report.section.files": "Files",
+  "omeka_report.section.also": "Also worth knowing",
+  "omeka_report.all_mapped": "Everything has a place in Oculus.",
+  "omeka_report.template_kinds":
+    "The template {template} can't hold everything an import makes. It must also be for: {kinds}. Change the template, or name another one in the mapping.",
+  "omeka_report.kind.archival_unit": "collections",
+  "omeka_report.kind.object": "items",
+  "omeka_report.kind.digital_asset": "files",
+  "omeka_report.missing_required":
+    "{count, plural, one {# record has} other {# records have}} nothing for {field}, which the template requires, so {count, plural, one {it} other {they}} can't be made. Map a property to that field, or make it optional in the template.",
+  "omeka_report.short":
+    "Omeka said it has {total, number} {what}, but {read, number} were read. Read the site again.",
+  "omeka_report.resource.items": "items",
+  "omeka_report.resource.item_sets": "item sets",
+  "omeka_report.resource.media": "media",
+  "omeka_report.unmapped":
+    "{label} ({term}) has no place in Oculus. {count, plural, one {Its # value goes} other {Its # values go}} to the staff notes. To show it, give it a field in the mapping.",
+  "omeka_report.noted":
+    "{label}: {count, plural, one {# value goes} other {# values go}} to the staff notes. {why}",
+  "omeka_report.note.does_not_fit":
+    "The field can't take what was written: a date Oculus can't read for certain, say, or more words than it holds.",
+  "omeka_report.note.extra_value": "The field takes one value, and the first was used.",
+  "omeka_report.note.extra_title": "A record has one title, and the first was used.",
+  "omeka_report.note.no_field": "The mapping names no field for this kind of value.",
+  "omeka_report.note.unreadable": "A kind of value Oculus doesn't know, kept as Omeka wrote it.",
+  "omeka_report.note.annotation":
+    "Notes Omeka keeps on a single value; the value itself came over.",
+  "omeka_report.note.private_value": "Private in Omeka: only staff will see this.",
+  "omeka_report.note.private_link":
+    "Names an item that is private in Omeka, so its name isn't shown.",
+  "omeka_report.note.unmapped": "The mapping gives them no place.",
+  "omeka_report.example": "{text} (Omeka {id})",
+  "omeka_report.counted": "{text}: {count, number}",
+  "omeka_report.unreadable_values":
+    "{count, plural, one {# value couldn't be read at all and doesn't} other {# values couldn't be read at all and don't}} come over: empty, or past what one record can hold.",
+  "omeka_report.unreadable_resources":
+    "{count, number} {what} couldn't be read and won't come over.",
+  "omeka_report.links_as_text":
+    "{count, plural, one {# link to another item is} other {# links to other items are}} kept as that item's name, because the field can't link to it.",
+  "omeka_report.classes":
+    "{count, plural, one {# record has} other {# records have}} an Omeka class. Oculus has no classes, so its name is kept in the staff notes.",
+  "omeka_report.own_thumbnails":
+    "{count, plural, one {# item or item set has} other {# items or item sets have}} a thumbnail picture of its own in Omeka. It doesn't come over; Oculus shows a picture from its files.",
+  "omeka_report.languages":
+    "{count, plural, one {# value is} other {# values are}} marked with a language in Omeka. The words come over; the language mark doesn't.",
+  "omeka_report.notes_cut":
+    "{count, plural, one {# record has} other {# records have}} more staff notes than one field can hold; the end was cut.",
+  "omeka_report.unsupported_rights":
+    "{count, plural, one {# rights address isn't one} other {# rights addresses aren't ones}} Oculus takes as a statement, such as an older Creative Commons license. It is kept as a rights note.",
+  "omeka_report.private_title":
+    "{count, plural, one {# record is} other {# records are}} public in Omeka with a private title. The title goes to the staff notes and the record stays a draft: give it a title the public may see.",
+  "omeka_report.private":
+    "Private in Omeka, and private drafts here: {items, plural, one {# item} other {# items}}, {sets, plural, one {# item set} other {# item sets}} and {media, number} media.",
+  "omeka_report.none_private":
+    "Nothing read is private in Omeka. If the site has private items, the key couldn't see them: read it again with a key of a user who can.",
+  "omeka_report.media": "media {id}",
+  "omeka_report.lost_file": "{name}, of item {item}: {why}",
+  "omeka_report.lost.file_missing": "Omeka no longer has it",
+  "omeka_report.lost.checksum_mismatch": "it isn't the file Omeka recorded, so it may be damaged",
+  "omeka_report.lost.file_too_large": "it is too large to download",
+  "omeka_report.lost.file_not_public": "its address isn't a public one",
+  "omeka_report.lost.file_unreachable": "it couldn't be downloaded",
+  "omeka_report.lost.unknown": "it has no file or address",
+  "omeka_report.too_large_files":
+    "{count, plural, one {# file is} other {# files are}} larger than this server takes. The record is made without its file.",
+  "omeka_report.reordered_files":
+    "{count, plural, one {# item has files that will} other {# items have files that will}} show in another order: Oculus's public pages list an item's files by title, not in Omeka's order.",
+  "omeka_report.orphan_media":
+    "{count, plural, one {# file belongs} other {# files belong}} to an item that wasn't read, and won't come over.",
+  "omeka_report.dates_read":
+    "{count, plural, one {# date in words was} other {# dates in words were}} read as a date. The words are kept in the staff notes.",
+  "omeka_report.date_read": "{text} becomes {read} (Omeka {id})",
+  "omeka_report.extra_item_sets":
+    "{count, plural, one {# item is} other {# items are}} in more than one item set. Each is filed in its first; the others aren't kept.",
+  "omeka_report.unknown_item_sets":
+    "{count, plural, one {# item is} other {# items are}} in an item set that wasn't read, perhaps a private one.",
+  "omeka_report.untitled":
+    "{count, plural, one {# record has no title and will be called “Untitled” with its Omeka number.} other {# records have no title and will be called “Untitled” with their Omeka numbers.}}",
+  "omeka_report.more": "and {count, number} more",
+  "omeka_report.more_in_file": "and {count, number} more, in the downloaded report",
+  "omeka_report.private_note":
+    "Private values, and what private items say, are counted here and never quoted.",
+  "omeka_report.download": "Download this report",
+  "omeka_report.file_title": "Omeka S import: what the dry run found",
+  "omeka_report.made": "Dry run done {when}",
+  "omeka_report.fresh": "Start over instead of carrying on",
+  "omeka_report.read.not_allowed":
+    "Omeka refused the API key. Check both halves of it, and that its user can still sign in.",
+  "omeka_report.read.key_incomplete":
+    "The API key isn't whole: it needs both its identity and its credential, with no spaces.",
+  "omeka_report.read.not_omeka":
+    "There is no Omeka S API at that address. Give the address of the whole Omeka S installation, not of one of its pages.",
+  "omeka_report.read.not_public":
+    "That address is on a private network. Tick the box for a test install if that is right.",
+  "omeka_report.read.redirected_away":
+    "That address leads to another site, so the key wasn't sent on. Give the address it leads to.",
+  "omeka_report.read.unreachable":
+    "The Omeka site didn't answer. Try again later, and it carries on where it was.",
+  "omeka_report.read.other_source":
+    "What was read before is from another Omeka site. Tick “Start over instead of carrying on” to read this one in its place.",
+  "omeka_report.read.unreadable_snapshot": "What was read before is damaged. Start over.",
 });

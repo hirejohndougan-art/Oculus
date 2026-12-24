@@ -6745,3 +6745,13 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **`npm run hub:check`** tries all of it with a person's own sandbox key and never prints the key; it also tries `Authorization: Api-Key`, so a wrong header is named rather than guessed again.
 - **A refused key is `hub_refused`,** no longer "no such project", so staff know whom to tell.
 - **No key per organization for now:** any key reads every public project, and only an account's own others need its key (filed as S-877).
+
+## D-881: What an Omeka import does with what doesn't fit, and with what is private (T-100; 2026-12-24, chat L22; builds on D-526, D-527)
+- **Nothing goes missing unsaid.** Values of kinds Oculus doesn't know, notes on a value and the item's class go to the staff notes; what can't be kept (language marks, own thumbnails, further item sets) is counted in the report.
+- **Dates in words are read** by `edtfFromText`, as the PastPerfect import does, with the words kept in the staff notes. No order is assumed for 5/4/1912: it stays in the notes.
+- **A private title is never a title.** Omeka's display title can be one, so such a record is "Untitled" and a draft; a private item's name isn't written into a public field, and the report quotes nothing private.
+
+## D-882: An Omeka site is read again from the start, and the import's site is chosen on its own screen (T-100; 2026-12-24, chat L22; builds on D-528)
+- **"Read it again" starts over** (`fresh`): the old snapshot waits in `earlier/`, its unchanged originals are used again, and it comes back if Omeka turns the new read away before an item is read.
+- **The site** is a choice on the import screen, sent as `X-Oculus-Site`. System settings belong to no site, so the import could never be started from the admin before.
+- **A template that isn't for all three record kinds** stops the import before anything is made, and the dry run says so.

@@ -8,11 +8,13 @@
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import { t } from "../i18n";
+import { useMe } from "../frame/useMe";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
+import { OmekaDryRunReport, type DryRun } from "./OmekaDryRunReport";
 import { OmekaUpload, uploadProblem } from "./OmekaUpload";
 
 export const OMEKA_IMPORT_KEY = ["omeka-import"] as const;
@@ -44,23 +46,36 @@ export interface OmekaStatus {
 type Target =
   | { readonly to: "title" }
   | { readonly to: "rights" }
-  | { readonly to: "field"; readonly field: string };
+  | {
+      readonly to: "field";
+      readonly field?: string;
+      readonly uriField?: string;
+      readonly resourceField?: string;
+    };
 
 interface Mapping {
   readonly templateKey: string;
   readonly properties: Readonly<Record<string, Target>>;
 }
 
-interface DryRun {
-  readonly report: {
-    readonly counts: Readonly<Record<string, number>>;
-    readonly unmappedProperties: readonly { readonly term: string }[];
-    readonly cannotPublishCount: number;
-    readonly rightsNotes: number;
-    readonly lostFileCount: number;
-    readonly tooMany?: string;
-  };
-  readonly snapshotFinished: boolean;
+/** Why a read ended early, in words, for the codes a person can do something about (T-100). */
+const READ_WORDS: Readonly<Record<string, string>> = {
+  not_allowed: "omeka_report.read.not_allowed",
+  key_incomplete: "omeka_report.read.key_incomplete",
+  bad_url: "omeka_report.read.not_omeka",
+  not_omeka: "omeka_report.read.not_omeka",
+  not_json: "omeka_report.read.not_omeka",
+  not_public: "omeka_report.read.not_public",
+  redirected_away: "omeka_report.read.redirected_away",
+  unreachable: "omeka_report.read.unreachable",
+  other_source: "omeka_report.read.other_source",
+  unreadable_snapshot: "omeka_report.read.unreadable_snapshot",
+};
+
+function failed(job: OmekaJob): string {
+  const code = job.code ?? "error";
+  const key = job.kind === "read" && Object.hasOwn(READ_WORDS, code) ? READ_WORDS[code] : undefined;
+  return key === undefined ? t("omeka_import.job.failed", { code }) : t(key);
 }
 
 interface Report {
@@ -72,7 +87,11 @@ const n = (value: unknown): number => (typeof value === "number" ? value : 0);
 function targetText(target: Target): string {
   if (target.to === "title") return t("omeka_import.mapping.title_target");
   if (target.to === "rights") return t("omeka_import.mapping.rights_target");
-  return t("omeka_import.mapping.field_target", { field: target.field });
+  // Words, addresses and links to other items may each have a field of their own.
+  const fields = [target.field, target.uriField, target.resourceField].filter(
+    (f) => f !== undefined,
+  );
+  return t("omeka_import.mapping.field_target", { field: fields.join(", ") });
 }
 
 function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void }) {
@@ -113,7 +132,7 @@ function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void })
           : (uploadProblem(job.code ?? "") ?? t("omeka_import.upload.not_whole"))
         : job.state === "stopped"
           ? t(job.code === "lock_lost" ? "import.lock_lost" : "omeka_import.job.stopped")
-          : t("omeka_import.job.failed", { code: job.code ?? "error" });
+          : failed(job);
   return (
     <Note tone={job.state === "done" ? "green" : "amber"}>
       {what}: {outcome}
@@ -123,11 +142,14 @@ function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void })
 
 export function OmekaImport() {
   const queries = useQueryClient();
+  const me = useMe();
+  const [siteId, setSiteId] = useState("");
   const reauth = useReauthenticated(t("omeka_import.reauth"));
   const [address, setAddress] = useState("");
   const [identity, setIdentity] = useState("");
   const [credential, setCredential] = useState("");
   const [allowPrivate, setAllowPrivate] = useState(false);
+  const [startOver, setStartOver] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [mappingText, setMappingText] = useState<string>();
   const [mappingNote, setMappingNote] = useState<string>();
@@ -209,7 +231,7 @@ export function OmekaImport() {
               ? t("omeka_import.run.site_required")
               : error instanceof ApiError && error.code === "running_elsewhere"
                 ? t("import.running_elsewhere")
-                : problemText(error),
+                : serverWords(error),
           );
         } finally {
           await queries.invalidateQueries({ queryKey: OMEKA_IMPORT_KEY });
@@ -221,6 +243,14 @@ export function OmekaImport() {
     }
   }
 
+  // System settings belong to no site, so the one the archive comes into is chosen here (T-100).
+  const sites = (me.data?.sites ?? []).filter(
+    (site) => site.organizationId === me.data?.organizationId,
+  );
+  const only = sites.length === 1 ? sites[0]?.siteId : undefined;
+  const chosen = siteId === "" ? (only ?? "") : siteId;
+  const siteName = sites.find((site) => site.siteId === chosen)?.siteName ?? "";
+
   const startRead = () =>
     act(async () => {
       await api("/api/omeka-import/read", {
@@ -229,10 +259,13 @@ export function OmekaImport() {
           ...(identity === "" ? {} : { keyIdentity: identity }),
           ...(credential === "" ? {} : { keyCredential: credential }),
           ...(allowPrivate ? { allowPrivate: true } : {}),
+          // A finished read is only ever read again from the start (T-100).
+          ...(snap !== null && (startOver || snap.finishedAt !== null) ? { fresh: true } : {}),
         },
       });
       setCredential("");
       setIdentity("");
+      setStartOver(false);
       setDry(undefined);
     });
   const stop = () =>
@@ -246,7 +279,7 @@ export function OmekaImport() {
   const runImport = () =>
     act(async () => {
       setConfirming(false);
-      await api("/api/omeka-import/run", { body: {} });
+      await api("/api/omeka-import/run", { body: {}, site: chosen });
     });
   const saveMapping = () =>
     act(async () => {
@@ -356,6 +389,18 @@ export function OmekaImport() {
           />{" "}
           {t("omeka_import.read.private")}
         </label>
+        {snap !== null && snap.finishedAt === null ? (
+          <label>
+            <input
+              type="checkbox"
+              checked={startOver}
+              onChange={(e) => {
+                setStartOver(e.target.checked);
+              }}
+            />{" "}
+            {t("omeka_report.fresh")}
+          </label>
+        ) : null}
         <div className={styles.actions}>
           <Button
             variant="primary"
@@ -454,43 +499,7 @@ export function OmekaImport() {
               {t("omeka_import.dry.run")}
             </Button>
           </div>
-          {dry === undefined ? null : (
-            <div role="status">
-              {dry.snapshotFinished ? null : (
-                <Note tone="amber">{t("omeka_import.dry.unfinished")}</Note>
-              )}
-              {dry.report.tooMany === undefined ? null : (
-                <Note tone="amber">{t("omeka_import.dry.too_many")}</Note>
-              )}
-              <p>
-                {t("omeka_import.dry.counts", {
-                  items: n(dry.report.counts.items),
-                  sets: n(dry.report.counts.itemSets),
-                  assets: n(dry.report.counts.assets),
-                  published: n(dry.report.counts.published),
-                  drafts: n(dry.report.counts.drafts),
-                })}
-              </p>
-              {dry.report.unmappedProperties.length === 0 ? null : (
-                <p>
-                  {t("omeka_import.dry.unmapped", {
-                    terms: dry.report.unmappedProperties.map((u) => u.term).join(", "),
-                  })}
-                </p>
-              )}
-              {dry.report.cannotPublishCount === 0 ? null : (
-                <p>
-                  {t("omeka_import.dry.cannot_publish", { count: dry.report.cannotPublishCount })}
-                </p>
-              )}
-              {dry.report.rightsNotes === 0 ? null : (
-                <p>{t("omeka_import.dry.rights_notes", { count: dry.report.rightsNotes })}</p>
-              )}
-              {dry.report.lostFileCount === 0 ? null : (
-                <p>{t("omeka_import.dry.lost_files", { count: dry.report.lostFileCount })}</p>
-              )}
-            </div>
-          )}
+          {dry === undefined ? null : <OmekaDryRunReport dry={dry} />}
         </section>
       ) : null}
 
@@ -498,9 +507,30 @@ export function OmekaImport() {
         <section aria-labelledby="omeka-run">
           <h3 id="omeka-run">{t("omeka_import.run.title")}</h3>
           <p>{t("omeka_import.run.lead")}</p>
+          <p>
+            <label>
+              {t("omeka_import.run.into")}{" "}
+              <select
+                value={chosen}
+                disabled={busy || confirming}
+                onChange={(e) => {
+                  setSiteId(e.target.value);
+                }}
+              >
+                {only === undefined ? (
+                  <option value="">{t("omeka_import.run.choose")}</option>
+                ) : null}
+                {sites.map((site) => (
+                  <option key={site.siteId} value={site.siteId}>
+                    {site.siteName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </p>
           {confirming ? (
             <>
-              <Note tone="amber">{t("omeka_import.run.are_you_sure")}</Note>
+              <Note tone="amber">{t("omeka_import.run.are_you_sure", { site: siteName })}</Note>
               <div className={styles.actions}>
                 <Button variant="primary" isDisabled={busy} onPress={() => void runImport()}>
                   {t("omeka_import.run.confirm")}
@@ -519,7 +549,7 @@ export function OmekaImport() {
             <div className={styles.actions}>
               <Button
                 variant="primary"
-                isDisabled={busy || snap?.finishedAt === null}
+                isDisabled={busy || chosen === "" || snap?.finishedAt === null}
                 onPress={() => {
                   setConfirming(true);
                 }}

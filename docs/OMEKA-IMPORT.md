@@ -69,6 +69,20 @@ An original is kept only when its SHA-256 matches the one Omeka recorded
 Omeka S gives items, item sets and media IDs from one sequence, so the
 plain number is unique across them and is the identifier's value.
 
+**What doesn't fit isn't lost** (T-100, D-881). These go to the record's
+staff notes, and the dry run's report counts them with examples: a private
+value, a property the mapping leaves out, a second value for a field that
+takes one, a value of a kind Oculus doesn't know (map coordinates, say), a
+note Omeka keeps on one value, and the item's class. A date in words
+("circa 1910", "May 4, 1912") is read as a date when it can mean one thing
+only, its words kept in the staff notes; "5/4/1912" isn't guessed. Not kept
+at all, and said in the report: the language a value is marked with, an
+item's own thumbnail picture, and item sets past the first.
+
+**Private stays private.** A record whose title is private in Omeka is
+"Untitled", a draft, its title in the staff notes. A private item's name is
+never written into another record's public field.
+
 **Re-running** the import updates what changed and never duplicates: a
 record is found by its `omeka_id` identifier, and an unchanged one is left
 alone.
@@ -116,9 +130,18 @@ private gets no redirect (D-133: it answers 404 like a missing one).
 - **System settings → Import from Omeka S** (system managers only): read
   the site (address and key; the key is used for that read and never kept),
   check the mapping (a table, and the mapping file to change it), do a dry
-  run, then import into the site you are working in. A read or an import
+  run, then import into the site you choose there. A read or an import
   can be stopped and started again. The last import's report can be
   downloaded.
+- **Reading it again** (T-100): once a read is finished, "Read it again"
+  starts from the beginning and takes the old snapshot's place when it ends.
+  Originals whose checksum hasn't changed aren't downloaded twice. If Omeka
+  turns the new read away, the old snapshot stays. An unfinished read carries
+  on, or starts over when the box is ticked.
+- **The dry run ends in a report** in plain words: what to put right first,
+  what didn't map, rights, what stays a draft, files, and what else to know.
+  "Download this report" saves it as a text file. Private values and private
+  items are counted in it, never quoted.
 - **An offline export** (for hosts that block the API; S-525, D-842): zip the
   snapshot folder (`snapshot.json`, the page folders and `files/`) and upload
   it on the same screen, up to 16 GB. Oculus checks all of it (nothing that
@@ -133,24 +156,31 @@ private gets no redirect (D-133: it answers 404 like a missing one).
 
 ## The dry run on the Society's data (T-100, John)
 
+All of it was rehearsed on 2026-12-24 on a throwaway install with an invented
+Omeka site (`packages/api/src/omeka-rehearsal.test.ts` does it again with
+every run of the tests). What is left needs the Society's own data.
+
 On a **test install**, never the live Oculus and never by a build:
 
 1. Make a read-only user in the Society's Omeka S (role "Researcher" or a
    custom read-only role) and an API key for it. Keep the key out of chats,
    tickets and files.
-2. On the test install, set `OCULUS_OMEKA_DIR` and restart. Make (or
-   restore) the template the items will use, and a site for the archive.
-3. Sign in as a system manager, choose that site, open System settings →
-   Import from Omeka S, paste the Omeka address and the key, and **Read the
-   Omeka site**. At the default pace this takes about an hour plus the
-   downloads; it can be stopped and resumed.
-4. **Check the mapping**, then **Do a dry run**. Note the counts, the
-   unmapped properties, the records that would be drafts (no rights
-   statement), unsupported rights addresses and lost files.
+2. On the test install, set `OCULUS_OMEKA_DIR` and restart. The starter
+   "Item" template works as it is; another one must be for objects, archival
+   units and digital assets, or the dry run says so. Make a site for the
+   archive.
+3. Sign in as a system manager, open System settings → Import from Omeka S,
+   paste the Omeka address and the key, and **Read the Omeka site**. At the
+   default pace this takes about an hour plus the downloads; it can be
+   stopped and resumed. No key to give? An offline export can be uploaded
+   there instead (S-525).
+4. **Check the mapping**, then **Do a dry run** and **Download this report**.
+   If it says nothing read is private but Omeka has private items, the key's
+   user can't see them: read it again with another key.
 5. Optionally **Import** on the test install and look through a sample of
    records, files and old links as [CUTOVER.md](CUTOVER.md) describes.
-6. Write down what didn't map or came out wrong; each fix goes in as a new
-   task.
+6. The report is the list of what didn't map; anything in it, or in step 5,
+   that came out wrong goes in as a new task.
 
 Rights (Q-29) are John's call: the default keeps Omeka's rights words as a
 note; a rights text can be mapped to a statement in the mapping's

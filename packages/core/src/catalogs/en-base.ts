@@ -2035,7 +2035,6 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "omeka_import.dry.run": "Do a dry run",
   "omeka_import.dry.counts":
     "{items, number} records from items, {sets, number} collections from item sets, {assets, number} files, {published, number} published and {drafts, number} drafts",
-  "omeka_import.dry.unmapped": "Properties with no place, kept in the staff notes: {terms}",
   "omeka_import.dry.cannot_publish":
     "{count, plural, one {# record public in Omeka has} other {# records public in Omeka have}} no rights statement and will be drafts.",
   "omeka_import.dry.rights_notes":
@@ -2046,11 +2045,13 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "omeka_import.dry.too_many": "This is more than one import can take.",
   "omeka_import.run.title": "4. Import",
   "omeka_import.run.lead":
-    "Adds the records to the site you are working in, through the same checks as records made by hand, and redirects the old Omeka addresses of what is published. You can stop and start again.",
+    "Adds the records to the site you choose, through the same checks as records made by hand, and redirects the old Omeka addresses of what is published. You can stop and start again.",
+  "omeka_import.run.into": "Import into",
+  "omeka_import.run.choose": "Choose a site",
   "omeka_import.run.start": "Import into this site",
   "omeka_import.run.confirm": "Import now",
   "omeka_import.run.are_you_sure":
-    "This adds records to the site you are working in. Running it again later only updates what changed.",
+    "This adds records to {site}. Running it again later only updates what changed.",
   "omeka_import.run.site_required": "Choose the site the archive comes into first.",
   "omeka_import.report.title": "The last import",
   "omeka_import.report.summary":

@@ -15,8 +15,8 @@ the servers he chooses, when he chooses.
 
 1. **The sites are ready in Oculus.** The public site the archive lands in
    exists, its pages and menus are rebuilt, and its public address is set.
-   The archive comes into the site you are **working in** when you start
-   the import (the site chooser at the top of the admin).
+   The archive comes into the site you choose under "Import into" when you
+   start the import.
 2. **The import folder is set up.** `OCULUS_OMEKA_DIR` names a folder on the
    Oculus server with room for every Omeka original (several gigabytes) plus
    the same again for the copies Oculus keeps; Oculus was restarted after it
@@ -44,10 +44,9 @@ the servers he chooses, when he chooses.
    put the site in maintenance mode with a module if you use one. Note the
    time.
 2. **Read the Omeka site again** (System settings → Import from Omeka S →
-   Read it again). A second read of the same site carries on into the same
-   snapshot. To be sure every change is in, delete the snapshot folder
-   (`<OCULUS_OMEKA_DIR>/<organization>/snapshot/`) on the server first so
-   the read starts fresh; the mapping and the last report stay.
+   Read it again). It starts from the beginning, so every change is in, and
+   downloads only files that are new or changed; the mapping and the last
+   report stay.
 3. **Dry run** again and compare with the last one: only the changes made
    since should differ.
 4. **Import.** Watch the progress; it can be stopped and started again. When
@@ -63,8 +62,8 @@ the servers he chooses, when he chooses.
    plus item sets plus media with files.
 2. **A sample of records**: open ten items you know well in Oculus, staff
    side and public side. Check the title, the description, dates, subjects,
-   the collection each is filed in, the links between items, the files in
-   their Omeka order, and that private Omeka items are not on the public
+   the collection each is filed in, the links between items, the files (the
+   public pages list them by title, not in Omeka's order: S-878), and that private Omeka items are not on the public
    site.
 3. **A sample of files**: open a few images (the viewer and the download),
    a PDF and anything unusual (an audio file). The import refused any file
