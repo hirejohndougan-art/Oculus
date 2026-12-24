@@ -1,6 +1,7 @@
 /**
  * After sign-in (D-019): with exactly one site the person goes straight to
- * it; with several, they choose; with none, they are told whom to ask.
+ * it; with several, to the one they last worked in (S-928), or they choose
+ * when there is none yet; with none, they are told whom to ask.
  */
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useOutletContext } from "react-router";
@@ -12,15 +13,15 @@ import styles from "./Frame.module.css";
 import { t } from "../i18n";
 
 export function Home() {
-  const { me, chooseSite, switching } = useOutletContext<FrameContext>();
-  const only = me.sites.length === 1 ? me.sites[0] : undefined;
+  const { me, chooseSite, switching, lastSite } = useOutletContext<FrameContext>();
+  const only = me.sites.length === 1 ? me.sites[0] : lastSite;
   const elsewhere = only !== undefined && only.organizationId !== me.organizationId;
 
   // Back to "Connect Claude" after signing in for it (T-128).
   const [back] = useState(connectReturn);
   const tried = useRef(false);
   useEffect(() => {
-    // The only site is in another organization (a system manager signed in
+    // The only (or last) site is in another organization (a system manager signed in
     // to an organization with no sites): switch there, once; if that fails
     // the frame says why and the choice below stays.
     if (back === undefined && only !== undefined && elsewhere && !switching && !tried.current) {

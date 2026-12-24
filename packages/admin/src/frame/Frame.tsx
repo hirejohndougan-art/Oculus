@@ -32,6 +32,7 @@ import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
+import { useLastSiteId } from "./workingSite";
 import { ClaudeLauncher } from "../assistant/ClaudePanel";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
@@ -67,6 +68,8 @@ export interface FrameContext {
   readonly me: Me;
   readonly chooseSite: (site: SiteChoice) => void;
   readonly switching: boolean;
+  /** The site last worked in, while it is still one of theirs (S-928). */
+  readonly lastSite?: SiteChoice | undefined;
 }
 
 export function Frame() {
@@ -98,19 +101,34 @@ export function Frame() {
   const here = signedIn?.sites.find(
     (s) => s.siteId === siteId && s.organizationId === signedIn.organizationId,
   );
+  // The site chosen stays chosen on pages with no site in their address
+  // (S-928): the sidebar keeps showing it and its links there. `here` is
+  // still only the site whose own page is open.
+  const lastSiteId = useLastSiteId(signedIn?.userId, here?.siteId);
+  const lastSite = signedIn?.sites.find((s) => s.siteId === lastSiteId);
+  const working =
+    siteId !== undefined
+      ? here
+      : lastSite?.organizationId === signedIn?.organizationId
+        ? lastSite
+        : undefined;
   // A site with a password this session hasn't entered (T-019d3): its
   // screens wait behind the password page, and nothing of it is asked for.
   const locks = useSiteLocks(signedIn !== undefined && !signedIn.systemAdmin);
-  const locked =
-    here !== undefined && !(signedIn?.systemAdmin ?? false)
+  const lockOf = (site: SiteChoice | undefined): boolean | undefined =>
+    site !== undefined && !(signedIn?.systemAdmin ?? false)
       ? locks.data === undefined
         ? // Once the question has failed, a later try (a site change, the
           // window's focus) never hides the screens again while it runs.
           locks.isError || locks.errorUpdatedAt > 0
           ? false
           : undefined
-        : locks.data.includes(here.siteId)
+        : locks.data.includes(site.siteId)
       : false;
+  const locked = lockOf(here);
+  // The working site's, for the sidebar: the same as `locked` on its pages.
+  const workingLocked = lockOf(working);
+  const open = workingLocked === false ? working : undefined;
   // Choosing another site asks again, so a password set since the page
   // loaded shows its page instead of screens the server refuses.
   const askedFor = useRef(siteId);
@@ -138,12 +156,11 @@ export function Frame() {
   const kept = here !== undefined && locked === true && screensNow === here.siteId;
   // Where a kept screen's own question shows while the screen is hidden.
   const [promptPlace, setPromptPlace] = useState<HTMLElement | null>(null);
-  const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
+  const abilities = useSiteAbilities(open?.siteId);
   const approval = useApprovalStep();
   // The people a site's managers chose to read its item messages (T-196c5):
   // asked only of those who don't manage the site (the managers always do).
-  const messageSite =
-    locked === false && abilities.data?.design === false ? here?.siteId : undefined;
+  const messageSite = abilities.data?.design === false ? open?.siteId : undefined;
   const messageReader = useQuery({
     queryKey: ["site", messageSite, "item-message-access"],
     queryFn: () =>
@@ -155,7 +172,7 @@ export function Frame() {
   });
   // The Site settings link for those who may change them (T-080f4): the
   // server answers the site's public access only to them.
-  const siteSettings = usePublicAccess(locked === false ? here?.siteId : undefined);
+  const siteSettings = usePublicAccess(open?.siteId);
   // Every link the person may see, by the sidebar's seven groups (S-561):
   // the same links, shown on the same answers from the server, as before.
   const donorLinks = useDonorLinks();
@@ -226,8 +243,8 @@ export function Frame() {
     );
   }
   const person = me.data;
-  const siteLinks = here !== undefined && locked === false;
-  const site = siteLinks ? `/sites/${here.siteId}` : "";
+  const siteLinks = open !== undefined;
+  const site = working === undefined ? "" : `/sites/${working.siteId}`;
   const may = abilities.data;
   const viewer = siteLinks && may?.view !== false;
   const creates = (kind: string) => siteLinks && may?.createKinds.includes(kind) === true;
@@ -245,7 +262,9 @@ export function Frame() {
       id: "collection",
       label: t("frame.nav.group.collection"),
       links: [
-        ...link(siteLinks, {
+        // Also the way back to a site whose password isn't entered yet, from
+        // a page outside it (S-928).
+        ...link(siteLinks || (here === undefined && workingLocked === true), {
           to: site,
           label: t("frame.nav.items"),
           icon: "catalog-card",
@@ -502,7 +521,7 @@ export function Frame() {
       });
   }
 
-  const context: FrameContext = { me: person, chooseSite, switching };
+  const context: FrameContext = { me: person, chooseSite, switching, lastSite };
   // Signing out after a period of no use (T-062, D-098). Without the
   // session's own limit and marker there is no timer: the server's limit
   // still holds, and nothing on screen guesses at it.
@@ -578,17 +597,17 @@ export function Frame() {
         {person.sites.length > 0 ? (
           <SiteSelector
             sites={person.sites}
-            current={siteId}
+            current={siteId ?? working?.siteId}
             onChoose={chooseSite}
             isDisabled={switching}
           />
         ) : null}
         <PinnedLinks links={pinnedLinks} />
-        {here === undefined ? null : (
+        {working === undefined ? null : (
           <ViewPublicSite
-            siteId={here.siteId}
-            siteName={here.siteName}
-            publicOrigin={here.publicOrigin}
+            siteId={working.siteId}
+            siteName={working.siteName}
+            publicOrigin={working.publicOrigin}
             place="sidebar"
             desktopOpen={person.opensPublicSites === "desktop"}
           />
@@ -597,7 +616,7 @@ export function Frame() {
           groups={navGroups}
           pinned={pinnedLinks}
           personId={person.userId}
-          {...(siteLinks ? { fallbackGroup: "collection" as const } : {})}
+          {...(siteLinks && here !== undefined ? { fallbackGroup: "collection" as const } : {})}
         />
       </nav>
       <div className={styles.body}>
@@ -624,13 +643,13 @@ export function Frame() {
           <NotificationBell />
           {/* Settings, by the account's name (John, 2026-12-07): the site's
               for its managers, System settings for system managers. */}
-          {person.systemAdmin || (here !== undefined && siteSettings.data !== undefined) ? (
+          {person.systemAdmin || (open !== undefined && siteSettings.data !== undefined) ? (
             // Straight to the settings (John, 2026-12-07): System settings for
             // a system manager (each site's own are on its Sites tab), else
             // the working site's.
             <Link
               className={styles.settingsButton}
-              to={person.systemAdmin ? "/settings" : `/sites/${here?.siteId ?? ""}/settings`}
+              to={person.systemAdmin ? "/settings" : `${site}/settings`}
               aria-label={t("frame.settings")}
               title={t("frame.settings")}
             >
