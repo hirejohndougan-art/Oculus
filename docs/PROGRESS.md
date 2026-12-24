@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-24 15:15 CT · S-907 merged (chat with John)
+
+- Merged, not reviewed: S-907a, S-907b and S-907c (John: "Begin the merge"). Every gate step passed on the merged tree: 13,592 tests, 26 browser tests, lint (a package at a time), types, build, budgets, audit and licenses. The run was stopped by a two-hour limit during the browser tests, so those were run again whole, with the steps after them. No migration. Left for the next merge: the seven tasks held meanwhile by chats L29 and L30.
+
 ## 2026-12-24 11:15 CT · L25: S-907 built and held
 
 - L25: Edit item in the public edit bar, the bar for record editors too, and View on public site on every record (autopilot/S-907, three held lines). Two faults found and fixed on the way: the admin refused the bar's link on sites at a path (/archives/), and a link opened signed out could be forgotten before sign-in. Full gate passed on the branch, its steps run one at a time: 13,562 tests, 26 browser tests. No follow-ups.
