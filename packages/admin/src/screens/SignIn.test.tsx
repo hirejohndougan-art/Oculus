@@ -8,6 +8,12 @@ import { CSRF, ORG_A, ORG_B, PENDING, SITE_1, fakeServer, me, renderAt } from ".
 import { CODE_AGAIN, WRONG_CODE } from "./Code";
 import { groupedKey } from "./SetUp";
 import { WRONG_PASSWORD } from "./SignIn";
+import {
+  connectReturn,
+  forgetSessionNote,
+  noteSession,
+  rememberConnectReturn,
+} from "../assistant/connectReturn";
 
 afterEach(() => {
   cleanup();
@@ -180,6 +186,66 @@ describe("signing in with the password alone (S-309)", () => {
     const posts = sent.filter((s) => s.path === "/api/sign-in/password");
     expect(posts.map((p) => p.body)).toEqual([{}, { organizationId: ORG_A }]);
     expect(sent.some((s) => s.path.startsWith("/api/sign-in/set-up"))).toBe(false);
+  });
+});
+
+describe("an edit bar's link opened signed out (S-907a)", () => {
+  const RECORD = "00000000-0000-4000-8000-0000000000c1";
+  const PATH = `/sites/${SITE_1}/records/${RECORD}`;
+
+  /** Signs in from the screen in sight, and says where that lands. */
+  async function signInFrom(path: string) {
+    let live = false;
+    fakeServer({
+      "POST /api/sign-in": () => {
+        live = true;
+        return [
+          200,
+          { next: "signed_in", session: { organizationId: ORG_A, csrfToken: "n".repeat(43) } },
+        ];
+      },
+      "GET /api/me": () => (live ? [200, ONE_SITE] : [401, { error: "unauthenticated" }]),
+    });
+    const { router } = renderAt(path);
+    await userEvent.type(await screen.findByLabelText(/^Email/), "ada@example.org");
+    await userEvent.type(screen.getByLabelText(/^Password/), "Invented river bend");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toMatch(/^\/sites\//);
+    });
+    return router.state.location.pathname;
+  }
+
+  it("asks for sign-in, then lands on that record, once", async () => {
+    forgetSessionNote();
+    expect(await signInFrom(PATH)).toBe(PATH);
+    cleanup();
+    expect(await signInFrom("/")).toBe(`/sites/${SITE_1}`);
+  });
+
+  it("never hands the next person where the last one was", async () => {
+    // This page has had a session: a record left open when it ended is forgotten.
+    noteSession();
+    expect(await signInFrom(PATH)).toBe(`/sites/${SITE_1}`);
+  });
+
+  it("keeps only a record, a page or the design, never another address", () => {
+    forgetSessionNote();
+    const page = `/sites/${SITE_1}/design/pages/${RECORD}`;
+    for (const kept of [PATH, `/sites/${SITE_1}/design`, page, `${page}/builder`]) {
+      rememberConnectReturn(kept);
+      expect(connectReturn()).toBe(kept);
+    }
+    for (const not of [
+      "/settings",
+      `/sites/${SITE_1}`,
+      `${PATH}/x`,
+      `/${PATH}`,
+      "//evil.example",
+    ]) {
+      rememberConnectReturn(not);
+      expect(connectReturn()).toBeUndefined();
+    }
   });
 });
 

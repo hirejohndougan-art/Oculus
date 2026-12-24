@@ -8,7 +8,7 @@
  * for approval, aren't on the public page yet: it says so.
  */
 import { useId, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { newTab, withEditBar } from "../frame/openPublic";
@@ -72,18 +72,17 @@ export function ViewOnPublicSite(props: {
   readonly unsaved: boolean;
 }) {
   const { recordId, siteId } = props;
-  const queries = useQueryClient();
   const noteId = useId();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const ask = {
+  const page = useQuery({
     queryKey: [...recordKey(recordId), "public-page", props.version, props.state],
     queryFn: () =>
       api<PublicPage>(`/api/records/${encodeURIComponent(recordId)}/public-page`, {
         site: siteId,
       }),
-  };
-  const page = useQuery({ ...ask, retry: false });
+    retry: false,
+  });
   const address = publicPageAddress(page.data?.url, recordId);
   const hidden = page.data !== undefined && address === undefined;
 
@@ -96,8 +95,8 @@ export function ViewOnPublicSite(props: {
     }
     setBusy(true);
     try {
-      const now = await queries.fetchQuery({ ...ask, staleTime: 0 });
-      const plain = publicPageAddress(now.url, recordId);
+      const now = await page.refetch({ throwOnError: true });
+      const plain = publicPageAddress(now.data?.url, recordId);
       if (plain === undefined) {
         // The reason shows beside the button, from the answer just read.
         tab.close();
