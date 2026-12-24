@@ -3,7 +3,7 @@
 // the site selector listing only the person's sites; straight to the only
 // site; choosing among several; switching organization for another
 // organization's site; the top bar with the person and signing out.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -21,6 +21,8 @@ import { initials } from "./Frame";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 const A1 = {
@@ -381,6 +383,89 @@ describe("the frame", () => {
     expect(initials("ada")).toBe("A");
     expect(initials("Mary Ann Invented")).toBe("MI");
     expect(initials("  ")).toBe("");
+  });
+});
+
+describe("the chosen site stays chosen (S-928)", () => {
+  const working = {
+    "GET /api/working-site": [
+      200,
+      { createKinds: ["object"], review: false, design: true, view: true },
+    ],
+  } as const;
+  const selected = (name: string) =>
+    screen.findByRole("button", { name: new RegExp(`${name}.*Site`) });
+
+  it("on a page with no site in its address, with the site's own links", async () => {
+    fakeServer({ "GET /api/me": [200, me([A1, A2])], ...working });
+    const { router } = renderAt(`/sites/${SITE_2}`);
+    await screen.findByRole("heading", { level: 1, name: "Invented second site" });
+    await act(() => router.navigate("/language"));
+    expect(await selected("Invented second site")).toBeTruthy();
+    const design = await screen.findByRole("link", { name: "Design" });
+    expect(design.getAttribute("href")).toBe(`/sites/${SITE_2}/design`);
+  });
+
+  it("after the page is loaded again, and at the next sign-in", async () => {
+    fakeServer({ "GET /api/me": [200, me([A1, A2])], ...working });
+    renderAt(`/sites/${SITE_2}`);
+    await screen.findByRole("heading", { level: 1, name: "Invented second site" });
+    cleanup();
+    renderAt("/language");
+    expect(await selected("Invented second site")).toBeTruthy();
+    cleanup();
+    // A new tab has only what the browser kept.
+    window.sessionStorage.clear();
+    const { router } = renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: "Invented second site" });
+    expect(router.state.location.pathname).toBe(`/sites/${SITE_2}`);
+  });
+
+  it("until another is chosen", async () => {
+    fakeServer({ "GET /api/me": [200, me([A1, A2])], ...working });
+    const { router } = renderAt(`/sites/${SITE_2}`);
+    await screen.findByRole("heading", { level: 1, name: "Invented second site" });
+    await act(() => router.navigate("/language"));
+    await userEvent.click(await selected("Invented second site"));
+    await userEvent.click(await screen.findByRole("option", { name: "Invented archive site" }));
+    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await act(() => router.navigate("/language"));
+    expect(await selected("Invented archive site")).toBeTruthy();
+  });
+
+  it("not for a site the person no longer has, nor for someone else", async () => {
+    fakeServer({ "GET /api/me": [200, me([A1, A2])], ...working });
+    renderAt(`/sites/${SITE_2}`);
+    await screen.findByRole("heading", { level: 1, name: "Invented second site" });
+    cleanup();
+    fakeServer({ "GET /api/me": [200, me([A1, B1])], ...working });
+    renderAt("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "Choose a site" })).toBeTruthy();
+    cleanup();
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1, A2]), userId: "00000000-0000-4000-8000-0000000000fe" }],
+      ...working,
+    });
+    renderAt("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "Choose a site" })).toBeTruthy();
+  });
+
+  it("with a locked site: the page outside it still shows, with a way back to the site", async () => {
+    window.localStorage.setItem(`oculus.site.${me([A1]).userId}`, SITE_2);
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1, A2])],
+      "GET /api/site-locks": [200, { locked: [SITE_2] }],
+      ...working,
+    });
+    renderAt("/language");
+    expect(await selected("Invented second site")).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: /^Collection/ }));
+    const back = await screen.findByRole("link", { name: "Item records" });
+    expect(back.getAttribute("href")).toBe(`/sites/${SITE_2}`);
+    expect(screen.queryByRole("link", { name: "Design" })).toBeNull();
+    expect(await screen.findByRole("heading", { level: 1, name: "Your language" })).toBeTruthy();
+    // Nothing of a locked site is asked for.
+    expect(sent.some((s) => s.path.startsWith("/api/working-site"))).toBe(false);
   });
 });
 
