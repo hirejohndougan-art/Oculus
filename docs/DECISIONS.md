@@ -6727,3 +6727,11 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** System settings › Languages fetches Oculus's words as the admin's other files are fetched, writes a language's file, checks one that comes back and saves the accepted texts as a file, all in the system manager's own browser.
 - **Why.** The server holds only the words it writes (D-791) and its one-file bundle has no room for the rest; the words are no secret; and a stranger's file that never reaches the server can't harm it.
 - **Nothing is kept or installed.** Accepted texts ship only through a reviewed change in the repository.
+
+## D-930: A deletion takes an item's scans and files only when a person answers so, all in one transaction, and records what it took (S-929; 2026-12-23, chat L28; builds on D-067, D-086, D-586)
+
+- **The answer names what was shown.** `GET /api/records/:id/deletion` gives a `seen` that stands for the item's scans, their versions and states, and every file; the DELETE sends it back with `files` (`delete` or `keep`), and anything changed since is refused (`files_changed`). Without an answer a record with scans or files is refused, as before.
+- **Migration 0950.** `deletion_sets` (scans deleted with an item) and `deletion_files` (files a deletion took) are append-only and checked by the database. `stored_content_kept` keeps a taken file until its deletion is marked final or undone; the purge marks due deletions first. `deletion_file_parts` keeps the file's page texts, captions, adjustments and tags until then.
+- **Keeping refuses a published scan**, as deleting does: untying it would change what the public sees by itself. A NAGPRA mark on the item or a scan refuses both, since a restore doesn't bring marks back (D-586's rule for protocols).
+- **A restored file has a new ID** and keeps who attached it and when; one whose copy is gone or damaged is named and the rest come back.
+- *Rejected:* restoring scans one at a time from the list (half an item back); a soft delete (every read would need to know of it).

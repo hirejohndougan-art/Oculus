@@ -1583,7 +1583,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_types_lock: "d107410c8c6f8753",
     image_adjustment_events_append_only: "3460d2905d153cfd",
     image_adjustment_events_check_new: "cfeaaab68b011fc7",
-    image_adjustments_check: "d0c62cc85dc0eb4d",
+    image_adjustments_check: "e84f4fae3dc3da84",
     image_rights_check: "3b4e5329e064ad9d",
     image_rights_events_append_only: "8a87092c2335b0ca",
     image_rights_events_check_new: "2e2c316e40a880bf",

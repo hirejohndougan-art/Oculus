@@ -163,3 +163,42 @@ AS $$
                                      AND v.record_id = x.record_id
                                      AND v.version > x.deletion_version))
 $$;
+
+-- 0546's, without its FOR SHARE on stored_files: that lock needs the UPDATE
+-- privilege, which the plain writer role never has there (a stored file's row
+-- never changes, D-086), so adjusting a picture, or putting its adjustment
+-- back with a restored file, was refused for a real server. The foreign key
+-- already holds the row until COMMIT.
+CREATE OR REPLACE FUNCTION public.image_adjustments_check() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  found_record uuid;
+  found_type text;
+  found_kind text;
+BEGIN
+  IF TG_OP = 'UPDATE' AND (NEW.organization_id IS DISTINCT FROM OLD.organization_id
+      OR NEW.file_id IS DISTINCT FROM OLD.file_id
+      OR NEW.record_id IS DISTINCT FROM OLD.record_id) THEN
+    RAISE EXCEPTION 'An adjustment stays with its file.'
+      USING ERRCODE = 'integrity_constraint_violation',
+            CONSTRAINT = 'image_adjustments_identity';
+  END IF;
+  IF NEW.adjusted_at < now() OR NEW.adjusted_at > clock_timestamp() THEN
+    RAISE EXCEPTION 'An image is adjusted when it is adjusted.'
+      USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'image_adjustments_now';
+  END IF;
+  SELECT f.record_id, f.media_type INTO found_record, found_type FROM public.stored_files f
+    WHERE f.organization_id = NEW.organization_id AND f.id = NEW.file_id;
+  SELECT r.kind INTO found_kind FROM public.records r
+    WHERE r.organization_id = NEW.organization_id AND r.id = found_record;
+  IF found_record IS DISTINCT FROM NEW.record_id OR found_kind IS DISTINCT FROM 'digital_asset'
+     OR found_type NOT IN ('image/jpeg', 'image/png', 'image/gif', 'image/webp') THEN
+    RAISE EXCEPTION 'Only an image file of a digital asset is adjusted.'
+      USING ERRCODE = 'integrity_constraint_violation',
+            CONSTRAINT = 'image_adjustments_image_file';
+  END IF;
+  RETURN NEW;
+END
+$$;

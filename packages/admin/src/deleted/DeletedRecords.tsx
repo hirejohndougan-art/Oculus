@@ -33,6 +33,9 @@ export interface DeletedEntry {
   readonly reason?: string;
   readonly deletedAt: string;
   readonly restoreUntil: string;
+  /** Deleted with it, and back with it (S-929). */
+  readonly scans?: number;
+  readonly files?: number;
 }
 
 export interface DeletedPage {
@@ -46,8 +49,20 @@ export interface Restored {
   readonly version: number;
   readonly title: string;
   readonly droppedLinks: readonly { readonly field: string; readonly count: number }[];
+  readonly scans?: number;
+  readonly files?: number;
+  /** Files whose copies are gone from the server. */
+  readonly missingFiles?: readonly string[];
   readonly checked?: true;
 }
+
+/** Whether scans or files go with it. */
+const withIt = (e: { readonly scans?: number; readonly files?: number }) =>
+  (e.scans ?? 0) > 0 || (e.files ?? 0) > 0;
+const counts = (e: { readonly scans?: number; readonly files?: number }) => ({
+  scans: e.scans ?? 0,
+  files: e.files ?? 0,
+});
 
 export const DELETED_KEY = ["deleted-records"] as const;
 
@@ -143,6 +158,16 @@ export function DeletedRecords() {
         <div aria-live="polite">
           <Note tone="green">
             {t("deleted.restored", { title: done.restored.title })}{" "}
+            {withIt(done.restored) ? (
+              <>{t("deleted.restored_with", counts(done.restored))} </>
+            ) : null}
+            {(done.restored.missingFiles?.length ?? 0) === 0 ? null : (
+              <>
+                {t("deleted.confirm_missing", {
+                  files: done.restored.missingFiles?.join(", ") ?? "",
+                })}{" "}
+              </>
+            )}
             {done.restored.droppedLinks.length === 0
               ? null
               : t("deleted.restored_dropped", { links: dropped(done.restored.droppedLinks) })}{" "}
@@ -182,6 +207,12 @@ export function DeletedRecords() {
                   {e.title}
                   <br />
                   <span className={styles.muted}>{KIND_LABELS[e.kind] ?? e.kind}</span>
+                  {withIt(e) ? (
+                    <>
+                      <br />
+                      <span className={styles.muted}>{t("deleted.with", counts(e))}</span>
+                    </>
+                  ) : null}
                 </td>
                 <td>
                   {t("deleted.by_line", { when: when(e.deletedAt), who: e.deletedBy })}
@@ -200,6 +231,16 @@ export function DeletedRecords() {
                     <div role="group" aria-label={t("deleted.confirm_label", { title: e.title })}>
                       <p>
                         {t("deleted.confirm")}{" "}
+                        {withIt(asking.check) ? (
+                          <>{t("deleted.confirm_with", counts(asking.check))} </>
+                        ) : null}
+                        {(asking.check.missingFiles?.length ?? 0) === 0 ? null : (
+                          <>
+                            {t("deleted.confirm_missing", {
+                              files: asking.check.missingFiles?.join(", ") ?? "",
+                            })}{" "}
+                          </>
+                        )}
                         {asking.check.droppedLinks.length === 0
                           ? t("deleted.confirm_no_links")
                           : t("deleted.confirm_links", {

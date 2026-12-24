@@ -11,7 +11,7 @@ Oculus keeps uploaded files (originals, deed scans, logos) in the files folder, 
 
 ## Removing files
 
-Deleting a file from a record doesn't remove it from disk at once. **Clean up removed files** in the admin, or `npm run files:purge` on the server, moves files that were removed at least 7 days ago and aren't used by anything into a trash folder, and deletes what has been in the trash for a day. `npm run files:purge -- --dry-run` says what a step would do and changes nothing. Every step that changes something goes into the change log. On a host that can't give Oculus a certain database right (SiteGround), purging answers `identity_unknown` and removed files simply stay on disk.
+Deleting a file from a record doesn't remove it from disk at once. **Clean up removed files** in the admin, or `npm run files:purge` on the server, moves files that were removed at least 7 days ago and aren't used by anything into a trash folder, and deletes what has been in the trash for a day. `npm run files:purge -- --dry-run` says what a step would do and changes nothing. Every step that changes something goes into the change log. Files deleted together with a record are left alone while that deletion can still be undone (**Deleted records**, 30 days unless you change it), then treated as any removed file. On a host that can't give Oculus a certain database right (SiteGround), purging answers `identity_unknown` and removed files simply stay on disk.
 
 ## After restoring a database or copying a folder
 

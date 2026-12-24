@@ -60,7 +60,7 @@ A **record** (`records`) is one row whatever its kind: object, archival unit (fo
 
 ### History
 
-Every write of a record adds a row to `record_versions`: the whole record as written, who wrote it, when, why, and which fields changed. The database, not the writer, makes the snapshot (`record_snapshot`) and refuses any change or deletion of a version, for every role. Restoring an old version writes it again as the next version. Deleting a record leaves its history and a deletion version.
+Every write of a record adds a row to `record_versions`: the whole record as written, who wrote it, when, why, and which fields changed. The database, not the writer, makes the snapshot (`record_snapshot`) and refuses any change or deletion of a version, for every role. Restoring an old version writes it again as the next version. Deleting a record leaves its history and a deletion version; `deletion_sets` and `deletion_files` say which scans and files it took, so a restore brings back exactly those (D-930).
 
 The same pattern repeats for everything whose history matters: accessions (`accession_versions`), loans, people and roles (`people_events`), templates and settings (`definition_events`), files (`stored_file_events`). These tables are **append-only**: triggers refuse updates and deletes. If you add a table that is a log, copy that pattern, and add it to the tests that list such tables.
 

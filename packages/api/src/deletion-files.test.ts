@@ -28,7 +28,15 @@ import { ASSISTANT_TOOLS } from "./assistant-tools.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
-import { INC, field, fullSession, makeAs, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import {
+  INC,
+  field,
+  fullSession,
+  makeAs,
+  makeWorld,
+  ok,
+  type World,
+} from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
 const DAY = 86_400_000;
@@ -357,7 +365,7 @@ describe("delete the files too", () => {
       { kind: "attached", n: 6 },
       { kind: "removed", n: 3 },
     ]);
-    const trail = ok(await service.auditTrail(ctx(), { recordId: front }));
+    const trail = ok(await service.auditTrail(ctx(), { record: front }));
     expect(JSON.stringify(trail)).toMatch(/delete/);
 
     // And round again: a second deletion and restore bring it all back too.
@@ -420,7 +428,7 @@ describe("delete the files too", () => {
       await w.service.saveCustomRole(
         ctx(),
         {
-          key: "invented-weeder",
+          key: "invented_weeder",
           label: "Invented weeder",
           description: "Deletes, never edits.",
           permissions: ["records.view", "records.delete"],
@@ -429,7 +437,7 @@ describe("delete the files too", () => {
       ),
     );
     const weeder = await w.member(w.a, "Weeder");
-    await grant(w.service, w.root, w.a, { userId: weeder, role: "invented-weeder", siteId: w.a1 });
+    await grant(w.service, w.root, w.a, { userId: weeder, role: "invented_weeder", siteId: w.a1 });
     const other = await lantern("Invented weeded lantern");
     const refused = await answer(other.item, "delete", ctx(weeder));
     expect(new Set(codes(refused))).toEqual(new Set(["scan_not_permitted"]));
@@ -581,7 +589,16 @@ describe("delete the files too", () => {
       await service.saveExhibition(
         ctx(),
         null,
-        { title: "Invented show", objects: [{ recordId: l.item }] } as never,
+        {
+          number: "EX-929",
+          title: "Invented show",
+          type: "temporary",
+          status: "planned",
+          opensOn: "2027-03-01",
+          closesOn: "2027-06-30",
+          curatorIds: [],
+          objects: [{ recordId: l.item }],
+        },
         { expectedVersion: 0 },
       ),
     );
@@ -589,6 +606,14 @@ describe("delete the files too", () => {
     expect(codes(await answer(l.item, "delete"))).toEqual(["in_exhibition"]);
     expect(codes(await answer(l.item, "keep"))).toEqual(["in_exhibition"]);
     expect(await everything()).toBe(before);
+
+    // Something still needs a scan: a scan of it.
+    const n = await lantern("Invented copied lantern");
+    await scanOf(n.back, "Invented copy of the scan");
+    const needed = await answer(n.item, "delete");
+    expect(codes(needed)).toEqual(["represented"]);
+    expect(words(needed)).toMatch(/Invented copied lantern, back/);
+    expect(await lives(n.item, n.front, n.back)).toBe(3);
 
     const m = await lantern("Invented marked lantern");
     await w.db.execute(sql`
@@ -696,6 +721,20 @@ describe("delete the files too", () => {
       wanted: 0,
       left_over: 0,
     });
+  });
+});
+
+describe("adjusting a picture as the plain writer role (S-942)", () => {
+  it("is saved: the check takes no lock the role may not", async () => {
+    const item = await objectOf("Invented adjusted lantern");
+    const scan = await scanOf(item, "Invented adjusted scan");
+    const id = await attach(scan, makePng(8, 8), "invented adjusted.png");
+    await writer.execute(sql`
+      INSERT INTO public.image_adjustments (organization_id, file_id, record_id, recipe, adjusted_by)
+      VALUES (${w.a}::uuid, ${id}::uuid, ${scan}::uuid, '{"brightness": 5}'::jsonb, ${w.root}::uuid)`);
+    ok(await answer(item, "delete"));
+    ok(await service.restoreDeletedRecord(ctx(), item));
+    expect(await namesOn(scan)).toEqual(["invented adjusted.png"]);
   });
 });
 

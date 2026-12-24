@@ -142,6 +142,10 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
     why: "an installed pack file's own SHA-256 (T-123b, D-518), not stored content",
     columns: "installed_at installed_by key name pack revision sha256 version",
   },
+  deletion_files: {
+    why: "which removed files a deletion took (S-929, D-930), not a copy; one that can still be undone keeps them by its own line in stored_content_kept",
+    columns: "deletion_version file_id organization_id record_id sha256",
+  },
   removed_files: {
     why: "what a file removed from its asset was (name, type, who attached it), kept so a restored record can be offered it back (S-582, D-591), not a copy: taking it back attaches it again as any file",
     columns:
@@ -611,7 +615,7 @@ describe("every kind of stored file is in what the file jobs read (S-077)", () =
       [...held, ...fixityExtras].sort(),
     );
     expect(bodyReads(await functionBody("stored_content_kept"))).toEqual(
-      [...held, "file_scans"].sort(),
+      [...held, "deletion_files", "file_scans"].sort(),
     );
     expect(bodyReads(await functionBody("stored_content_same_size"))).toEqual(
       held.filter((name) => !(name in NOT_ONE_SIZE)),
