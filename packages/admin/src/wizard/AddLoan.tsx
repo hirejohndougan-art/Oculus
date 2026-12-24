@@ -24,6 +24,7 @@ import styles from "../records/Records.module.css";
 import type { LoanView } from "../loans/model";
 import { Wizard, type PossibleDuplicate } from "./Wizard";
 import type { WizardStep } from "./model";
+import { useStartItem } from "./startItem";
 
 export const ADD_LOAN = "add-loan";
 
@@ -329,7 +330,9 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
   const navigate = useNavigate();
   const me = useMe();
   const abilities = useSiteAbilities(siteId);
-  if (abilities.isPending || me.isPending) return <p role="status">{t("common.loading")}</p>;
+  const start = useStartItem(siteId, props.draftId);
+  if (abilities.isPending || me.isPending || start.pending)
+    return <p role="status">{t("common.loading")}</p>;
   const organizationId = me.data?.organizationId;
   if (
     organizationId === undefined ||
@@ -350,7 +353,8 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
       title={t("wizard.add_loan.title")}
       lead={t("wizard.add_loan.lead")}
       steps={LOAN_STEPS}
-      initial={EMPTY}
+      initial={start.item === undefined ? EMPTY : { ...EMPTY, items: [start.item] }}
+      again={EMPTY}
       draftId={props.draftId ?? undefined}
       decode={decodeLoan}
       encode={(a) => ({ ...a, items: a.items.map((i) => ({ ...i })) })}

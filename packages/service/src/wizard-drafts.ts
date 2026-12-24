@@ -5,14 +5,21 @@
  * **Whose:** a draft is its owner's alone, on the working site; nobody else
  * lists, reads, changes or deletes it (a system manager neither: it may hold
  * staff-only answers about a donor). One that isn't the reader's answers as
- * a missing one. **Who keeps one:** a person who may make records on the
- * working site, as the wizards only ever make records; losing that right
- * hides their drafts there until it comes back. Nothing here saves a
- * record: the wizard saves it through the ordinary record routes at the end.
+ * a missing one. **Who keeps one:** a person who may do what some wizard does
+ * on the working site: make or change records, log donations and deeds
+ * (S-931b), or add people. Nothing here saves a record: the wizard saves it
+ * through the ordinary routes at the end, which check it.
  *
  * STAFF ONLY.
  */
-import { grantPermissions, isRecordId, issue, type SiteId, type UserId } from "@oculus/core";
+import {
+  grantPermissions,
+  isRecordId,
+  issue,
+  type Permission,
+  type SiteId,
+  type UserId,
+} from "@oculus/core";
 import {
   MAX_OWN_WIZARD_DRAFTS,
   isWizardKey,
@@ -108,10 +115,19 @@ function view(draft: StoredWizardDraft): WizardDraftView {
 type Who = Parameters<Parameters<SiteRunner>[2]>[1];
 type Tx = Parameters<Parameters<SiteRunner>[2]>[0];
 
+/** What a wizard does (S-931b): any of these on the site lets the person keep an unfinished one. */
+const WIZARD_WORK: readonly Permission[] = [
+  "records.create",
+  "records.edit",
+  "donors.edit",
+  "site.people",
+];
+
 /**
  * The person and the working site, when they work there and (`creating`)
- * may make records there (a scoped grant counts, as the site's abilities
- * say); a refusal otherwise.
+ * may do what some wizard does there (a scoped grant counts, as the site's
+ * abilities say): make or change records, log donations, or add people; a
+ * refusal otherwise.
  */
 async function keeper(
   tx: Tx,
@@ -136,9 +152,10 @@ async function keeper(
     access.value.systemManager ||
     access.value.grants.some(
       (g) =>
-        (g.siteId === null || g.siteId === site) && grantPermissions(g).includes("records.create"),
+        (g.siteId === null || g.siteId === site) &&
+        grantPermissions(g).some((p) => WIZARD_WORK.includes(p)),
     );
-  // Saving needs the right to make records; listing, reading and deleting
+  // Saving needs a right some wizard uses; listing, reading and deleting
   // one's own drafts don't, so a person who lost it can still clear them.
   if (creating && !mayCreate) return notPermitted();
   return { ok: true, user: access.userId, site };

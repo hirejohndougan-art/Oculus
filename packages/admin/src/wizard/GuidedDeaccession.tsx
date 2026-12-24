@@ -38,6 +38,7 @@ import styles from "../records/Records.module.css";
 import { DayInput, todayText } from "./AddLoan";
 import { Wizard, type PossibleDuplicate } from "./Wizard";
 import type { WizardStep } from "./model";
+import { useStartItem } from "./startItem";
 
 export const DEACCESSION = "deaccession";
 
@@ -428,7 +429,8 @@ export function GuidedDeaccession(props: {
   const { siteId } = props;
   const navigate = useNavigate();
   const me = useMe();
-  if (me.isPending) return <p role="status">{t("common.loading")}</p>;
+  const start = useStartItem(siteId, props.draftId);
+  if (me.isPending || start.pending) return <p role="status">{t("common.loading")}</p>;
   const userId = me.data?.userId;
   if (me.data?.organizationId === undefined || userId === undefined) {
     return (
@@ -445,7 +447,8 @@ export function GuidedDeaccession(props: {
       title={t("admin.wizard.deaccession.title")}
       lead={t("admin.wizard.deaccession.lead")}
       steps={DEACCESSION_STEPS}
-      initial={EMPTY}
+      initial={start.item === undefined ? EMPTY : { ...EMPTY, records: [start.item] }}
+      again={EMPTY}
       draftId={props.draftId ?? undefined}
       decode={decodeDeaccession}
       encode={(a) => ({ ...a, records: a.records.map((r) => ({ ...r })) })}

@@ -30,6 +30,8 @@ import { Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import type { SiteAbilities } from "../records/model";
+import { ME_KEY } from "../frame/useMe";
+import type { Me } from "../types";
 import { WizardDraftKeeper, readWizardDraft } from "./drafts";
 import {
   EXPERT_STEP,
@@ -40,6 +42,7 @@ import {
   startsFirstTime,
 } from "./plain";
 import { wizardEntry } from "./registry";
+import { keepWay } from "./way";
 import {
   REVIEW_STEP,
   WizardProblem,
@@ -57,7 +60,7 @@ import {
 import { tx } from "../tx";
 
 /** The ID of each step's question, which takes the focus when the step changes. */
-const QUESTION_ID = "wizard-question";
+export const QUESTION_ID = "wizard-question";
 
 /** How a step is shown: on the first-time path (S-543) or the usual one. */
 export interface StepMode {
@@ -132,6 +135,15 @@ export interface WizardProps<A> {
    * T-194c, D-612: a field its rule hides isn't asked). Left out: `steps`.
    */
   readonly stepsFor?: (answers: A) => readonly WizardStep[];
+  /** What must be put right before leaving a step, in words; undefined when it may be left (S-931d). */
+  readonly check?: (step: WizardStep, answers: A) => string | undefined;
+  /**
+   * Whether the answers so far belong to another wizard (S-931d: a person,
+   * from "What do you have?"): what opens it, once this draft is gone.
+   */
+  readonly elsewhere?: (answers: A) => (() => void) | undefined;
+  /** The answers "Start another" and "Save and start the next" begin with, when not `initial` (S-931c). */
+  readonly again?: A;
 }
 
 export function Wizard<A>(props: WizardProps<A>) {
@@ -141,6 +153,7 @@ export function Wizard<A>(props: WizardProps<A>) {
   // The person's roles on the site, as the wizard's screen already asked for
   // them (`useSiteAbilities`), read from the cache without asking again.
   const queries = useContext(QueryClientContext);
+  const userId = queries?.getQueryData<Me>(ME_KEY)?.userId;
   const roles = queries?.getQueryData<SiteAbilities>(["site", props.siteId, "abilities"])?.roles;
   // S-543: the first-time path, on by default for people without an
   // experienced role, and the person's own choice in this browser after that.
@@ -190,9 +203,12 @@ export function Wizard<A>(props: WizardProps<A>) {
         if (back !== undefined) setAnswers(back);
         // A wizard left at its review opens at its last question, so the
         // review (and its duplicate check) is reached afresh.
-        const at = back === undefined ? first : resumeStep(allSteps, draft.contents.step);
+        // The steps of the answers read back, which this first showing's may lack.
+        const itsSteps =
+          back === undefined || props.stepsFor === undefined ? allSteps : props.stepsFor(back);
+        const at = back === undefined ? first : resumeStep(itsSteps, draft.contents.step);
         setPosition({
-          step: at === REVIEW_STEP ? (previousStep(allSteps, REVIEW_STEP) ?? first) : at,
+          step: at === REVIEW_STEP ? (previousStep(itsSteps, REVIEW_STEP) ?? first) : at,
           notSure: back === undefined ? [] : draft.contents.notSure,
         });
         setKeeper(new WizardDraftKeeper(siteId, wizard, draft.id, draft.version));
@@ -280,6 +296,18 @@ export function Wizard<A>(props: WizardProps<A>) {
   }
 
   const forward = (next: WizardPosition) => {
+    const leaving = steps.find((s) => s.key === position.step);
+    const wrong = leaving === undefined ? undefined : props.check?.(leaving, answers);
+    if (wrong !== undefined) {
+      setProblem(wrong);
+      return;
+    }
+    const open = props.elsewhere?.(answers);
+    if (open !== undefined) {
+      // Nothing of it is unfinished: the other wizard keeps its own draft.
+      void (keeper?.discard() ?? Promise.resolve()).catch(() => undefined).then(open);
+      return;
+    }
     if (returnToReview) {
       setReturnToReview(false);
       go(REVIEW_STEP, next);
@@ -322,7 +350,7 @@ export function Wizard<A>(props: WizardProps<A>) {
           : await props.save(answers, position.notSure);
       await keeper?.discard().catch(() => undefined);
       if (startNext) {
-        setAnswers(props.initial);
+        setAnswers(props.again ?? props.initial);
         setPosition({ step: first, notSure: [] });
         setKeeper(new WizardDraftKeeper(siteId, wizard, newWizardDraftId()));
         setSaved(record);
@@ -365,7 +393,7 @@ export function Wizard<A>(props: WizardProps<A>) {
           <Button
             variant="primary"
             onPress={() => {
-              setAnswers(props.initial);
+              setAnswers(props.again ?? props.initial);
               setKeeper(new WizardDraftKeeper(siteId, wizard, newWizardDraftId()));
               setSaved(undefined);
               setPosition({ step: first, notSure: [] });
@@ -386,6 +414,8 @@ export function Wizard<A>(props: WizardProps<A>) {
     <Button
       variant="link"
       onPress={() => {
+        // What this job's main button opens for them from now on (S-931a).
+        keepWay(userId, props.wizard, "form");
         props.fullForm(answers, position.notSure);
       }}
     >
@@ -411,6 +441,7 @@ export function Wizard<A>(props: WizardProps<A>) {
           </TextLink>
           <h1 className={styles.pageTitle}>{props.title}</h1>
           <p className={styles.lead}>{props.lead}</p>
+          <p>{fullFormButton}</p>
           <label>
             <input
               type="checkbox"
@@ -561,8 +592,7 @@ export function Wizard<A>(props: WizardProps<A>) {
         )}
       </section>
       <p>
-        {tx("admin.wizard.wizard.full_form_button_your_answers_are", {
-          fullFormButton,
+        {tx("admin.wizard.wizard.your_answers_are_saved", {
           link: (
             <TextLink href={`/sites/${siteId}/wizards`}>
               {t("admin.wizard.wizard.unfinished_wizards")}

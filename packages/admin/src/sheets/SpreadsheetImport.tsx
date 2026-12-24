@@ -16,6 +16,7 @@ import { ApiError } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { localToday } from "../events/RecordEvents";
 import { t } from "../i18n";
+import { AreaWizards } from "../wizard/AreaWizards";
 import { Choice } from "../records/controls";
 import { recordPath } from "../records/model";
 import { useTemplates } from "../records/queries";
@@ -230,11 +231,12 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
       </h1>
       <p className={styles.meta}>{t("sheet.intro")}</p>
       <p className={styles.meta}>{t("sheet.cell_forms")}</p>
-      <p>
-        <TextLink href={`/sites/${props.siteId}/wizards/import-spreadsheet`}>
-          {t("admin.sheet_wizard.offer")}
-        </TextLink>
-      </p>
+      {/* This screen is the full form; the same import one question at a time (T-186). */}
+      <AreaWizards
+        home="import"
+        siteId={props.siteId}
+        main={{ key: "import-spreadsheet", label: t("admin.sheet_wizard.offer"), noPlus: true }}
+      />
       {from === undefined ? null : (
         <Note tone="blue">
           {from.file === undefined

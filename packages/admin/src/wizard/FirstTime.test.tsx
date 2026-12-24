@@ -8,7 +8,7 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SITE_1, fakeServer, me, renderAt, type Sent } from "../testing.fixtures";
+import { SITE_1, answerWhatYouHave, fakeServer, me, renderAt, type Sent } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import type { FieldDefinition, FieldTemplate } from "../records/model";
 
@@ -98,6 +98,7 @@ describe("the first-time path (S-543)", () => {
     const user = userEvent.setup();
     const sent = server(["cataloger"]);
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
     // On by default for someone without an experienced role.
     await screen.findByRole("heading", { name: "Give it a short name (required)" });
     expect(
@@ -182,6 +183,7 @@ describe("the first-time path (S-543)", () => {
       ],
     });
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
     await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Shrimp boats");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Describe it in a few sentences" });
@@ -229,6 +231,7 @@ describe("the first-time path (S-543)", () => {
     const user = userEvent.setup();
     server(["cataloger"]);
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
     await screen.findByRole("heading", { name: "Give it a short name (required)" });
     await user.type(screen.getByRole("textbox", { name: /^Title/ }), "Shrimp boats");
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -255,6 +258,7 @@ describe("the first-time path (S-543)", () => {
     const user = userEvent.setup();
     server(["site_manager"]);
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
     await screen.findByRole("heading", { name: "What is it called? (required)" });
     expect(screen.queryByRole("list", { name: "The steps" })).toBeNull();
     await user.type(screen.getByRole("textbox", { name: /^Title/ }), "Shrimp boats");

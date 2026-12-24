@@ -459,7 +459,7 @@ describe("Import a spreadsheet, step by step (T-186)", () => {
     expect(await screen.findByText(/Choose things\.csv again to go on/)).toBeTruthy();
     await upload();
     expect(await screen.findByText(/3 rows: 2 would be made, 1 refused/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Use the full form instead" }));
+    await userEvent.click(screen.getByRole("button", { name: "Use the full form" }));
     // The full screen has the file and the columns, and asks for a check before the save.
     expect(await screen.findByText(/Carried over from the step-by-step import/)).toBeTruthy();
     const material = screen.getByRole("button", { name: /Shelf mark/ });

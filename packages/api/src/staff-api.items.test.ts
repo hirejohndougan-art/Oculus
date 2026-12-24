@@ -325,12 +325,22 @@ describe("GET /api/record-types and /api/working-site", () => {
         design: boolean;
         view: boolean;
         roles: string[];
+        donors: boolean;
       }
     > = {
       // `design`: may change the site's look (`site.settings`, T-084a2b2);
       // `view`: sees the whole site, for the Authorities link (S-242);
-      // `edit`: holds records.edit somewhere on the site, for Move (S-315).
-      root: { createKinds: all, edit: true, review: true, design: true, view: true, roles: [] },
+      // `edit`: holds records.edit somewhere on the site, for Move (S-315);
+      // `donors`: may change donors and deeds, for their wizards (S-931c).
+      root: {
+        createKinds: all,
+        edit: true,
+        review: true,
+        design: true,
+        view: true,
+        roles: [],
+        donors: true,
+      },
       manager: {
         createKinds: all,
         edit: true,
@@ -338,6 +348,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         design: true,
         view: true,
         roles: ["site_manager"],
+        donors: true,
       },
       reviewer: {
         createKinds: all,
@@ -346,6 +357,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         design: false,
         view: true,
         roles: ["reviewer"],
+        donors: false,
       },
       cataloger: {
         createKinds: all,
@@ -354,6 +366,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         design: false,
         view: true,
         roles: ["cataloger"],
+        donors: false,
       },
       scanner: {
         createKinds: ["digital_asset"],
@@ -362,6 +375,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         design: false,
         view: true,
         roles: ["scanner"],
+        donors: false,
       },
       reader: {
         createKinds: [],
@@ -370,6 +384,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         design: false,
         view: true,
         roles: ["read_only"],
+        donors: false,
       },
     };
     for (const [who, abilities] of Object.entries(expected)) {
@@ -379,7 +394,7 @@ describe("GET /api/record-types and /api/working-site", () => {
     const elsewhere = await get("/api/working-site", "cataloger", w.a2);
     expect([elsewhere.status, codes(elsewhere)]).toEqual([422, ["unknown_site"]]);
     const donor = await get("/api/working-site", "donor", w.a1);
-    expect([donor.status, donor.json.view]).toEqual([200, false]);
+    expect([donor.status, donor.json.view, donor.json.donors]).toEqual([200, false, true]);
   });
 });
 

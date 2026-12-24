@@ -65,6 +65,7 @@ import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { t } from "../i18n";
+import { ItemWizardsLazy, UseWizardLazy } from "../wizard/lazy";
 import { withTranslations } from "../languageNames";
 import { KeptPromptPlace } from "../frame/kept";
 import { Button, Note, TextLink } from "../components/ui";
@@ -484,6 +485,10 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
       </>
     );
   }
+  /** "Use the wizard" (S-931a): a person's own, else the one that asks what it is. */
+  const wizardFor = (k: string) => (
+    <UseWizardLazy siteId={props.siteId} job={k === "agent" ? "add-person" : "add-item"} />
+  );
   const handedTemplate =
     handed === undefined || !kinds.includes(handed.kind)
       ? undefined
@@ -497,17 +502,20 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
       : { draft: withTemplateFields(handed, handedTemplate), template: handedTemplate });
   if (begun !== undefined) {
     return (
-      <Editor
-        siteId={props.siteId}
-        userId={props.userId}
-        template={begun.template}
-        templateMissing={false}
-        initial={begun.draft}
-        screen={screenForRoles(begun.template, abilities.data.roles)}
-        recordTypes={types.data ?? []}
-        status={status}
-        setStatus={setStatus}
-      />
+      <>
+        {wizardFor(begun.draft.kind)}
+        <Editor
+          siteId={props.siteId}
+          userId={props.userId}
+          template={begun.template}
+          templateMissing={false}
+          initial={begun.draft}
+          screen={screenForRoles(begun.template, abilities.data.roles)}
+          recordTypes={types.data ?? []}
+          status={status}
+          setStatus={setStatus}
+        />
+      </>
     );
   }
   const kindTypes = (types.data ?? []).filter((t) => t.kind === kind);
@@ -530,6 +538,7 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
         <p className={styles.lead}>
           {t("admin.records.record_editor.choose_what_you_are_cataloging")}
         </p>
+        {wizardFor(kind)}
         {senderName === undefined ? null : (
           <Note tone="blue">{t("itemmessages.contact.prefilled", { name: senderName })}</Note>
         )}
@@ -558,7 +567,11 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
             setTypeKey("");
             setTemplateKey("");
           }}
-          options={kinds.map((k) => ({ id: k, label: KIND_LABELS[k] ?? k }))}
+          options={kinds.map((k) => ({
+            id: k,
+            label: KIND_LABELS[k] ?? k,
+            hint: t(`records.kind_hint.${k}`),
+          }))}
         />
         {kindTypes.length === 0 ? null : (
           <Choice
@@ -1223,6 +1236,10 @@ function Editor(props: EditorProps) {
           </div>
         )}
       </div>
+      {/* Move, Lend and Deaccession with this item filled in (S-931c). */}
+      {reply?.can.edit === true && draft.kind === "object" ? (
+        <ItemWizardsLazy siteId={siteId} recordId={reply.record.id} />
+      ) : null}
       {moves.length > 0 && dirty ? (
         <p className={styles.meta}>
           {t("admin.records.record_editor.save_or_discard_your_changes")}

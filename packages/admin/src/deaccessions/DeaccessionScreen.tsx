@@ -32,6 +32,7 @@ import {
   type DeaccessionView,
 } from "./queries";
 import { t } from "../i18n";
+import { UseWizard } from "../wizard/AreaWizards";
 
 type Fields =
   | "number"
@@ -593,7 +594,14 @@ export function DeaccessionScreen(props: { readonly isNew?: boolean }) {
   const id = props.isNew === true ? undefined : deaccessionId;
   const valid = id !== undefined && isRecordId(id);
   const read = useDeaccession(id ?? "", valid);
-  if (props.isNew === true) return <Form view={undefined} />;
+  if (props.isNew === true) {
+    return (
+      <>
+        <UseWizard job="deaccession" />
+        <Form view={undefined} />
+      </>
+    );
+  }
   if (!valid || read.isError) {
     return (
       <>

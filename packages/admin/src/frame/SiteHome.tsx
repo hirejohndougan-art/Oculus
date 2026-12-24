@@ -6,7 +6,7 @@
  * that doesn't exist, without asking the server. Items shared with the
  * site (T-041e) have a list and a read-only view of their own.
  */
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useOutletContext, useParams, useSearchParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
 
@@ -15,6 +15,7 @@ import { isRecordId } from "../records/model";
 import { isId } from "../shares/model";
 import type { SiteChoice } from "../types";
 import type { FrameContext } from "./Frame";
+import { rememberSite } from "./lastSite";
 import { t } from "../i18n";
 import styles from "./Frame.module.css";
 import { lazyScreen } from "../lazyScreen";
@@ -103,6 +104,10 @@ function SiteGuard(props: {
   const { me, chooseSite, switching } = context;
   const { siteId } = useParams();
   const site = me.sites.find((s) => s.siteId === siteId);
+  const working = site?.organizationId === me.organizationId ? site?.siteId : undefined;
+  useEffect(() => {
+    if (working !== undefined) rememberSite(working);
+  }, [working]);
   if (site === undefined) {
     return (
       <>
@@ -454,7 +459,11 @@ export function SiteAddLoan() {
   return (
     <SiteGuard
       render={(site) => (
-        <AddLoan key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
+        <AddLoan
+          key={`${site.siteId}/${draft ?? search.get("item") ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
       )}
     />
   );
@@ -696,7 +705,11 @@ export function SiteGuidedMove() {
   return (
     <SiteGuard
       render={(site) => (
-        <GuidedMove key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
+        <GuidedMove
+          key={`${site.siteId}/${draft ?? search.get("item") ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
       )}
     />
   );
@@ -710,7 +723,7 @@ export function SiteGuidedDeaccession() {
     <SiteGuard
       render={(site) => (
         <GuidedDeaccession
-          key={`${site.siteId}/${draft ?? "new"}`}
+          key={`${site.siteId}/${draft ?? search.get("item") ?? "new"}`}
           siteId={site.siteId}
           draftId={draft}
         />

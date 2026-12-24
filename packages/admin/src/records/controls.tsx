@@ -77,6 +77,8 @@ export function TextInput(props: TextInputProps) {
 export interface ChoiceOption {
   readonly id: string;
   readonly label: string;
+  /** A few plain words under it in the open list (S-931d). */
+  readonly hint?: string;
 }
 
 /** A labelled pick list (React Aria Select). `""` is a valid id ("Any", "None"). */
@@ -110,7 +112,14 @@ export function Choice(props: {
     >
       <Label className={ui.label}>{props.label}</Label>
       <AriaButton className={styles.selectButton}>
-        <SelectValue />
+        <SelectValue>
+          {({ selectedText, defaultChildren }) =>
+            // The chosen one's name alone, never its hint.
+            props.options.some((o) => o.hint !== undefined) && selectedText !== ""
+              ? selectedText
+              : defaultChildren
+          }
+        </SelectValue>
         <span aria-hidden="true">▾</span>
       </AriaButton>
       {props.help === undefined ? null : (
@@ -128,7 +137,16 @@ export function Choice(props: {
               textValue={o.label}
               className={styles.option}
             >
-              {o.label}
+              {o.hint === undefined ? (
+                o.label
+              ) : (
+                <>
+                  <Text slot="label">{o.label}</Text>
+                  <Text slot="description" className={ui.help}>
+                    {o.hint}
+                  </Text>
+                </>
+              )}
             </ListBoxItem>
           ))}
         </ListBox>

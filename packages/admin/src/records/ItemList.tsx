@@ -26,6 +26,9 @@ import { EmptyPicture } from "../icons/EmptyPicture";
 import { ArtifactIcon } from "../icons/ArtifactIcon";
 import { artifactIconFor, isArtifactIconId } from "../icons/artifact-icons";
 import { t } from "../i18n";
+import { useMe } from "../frame/useMe";
+import { AreaWizardsLazy } from "../wizard/lazy";
+import { mayCatalog, readWay } from "../wizard/way";
 
 const START: ListParams = { q: "", state: "", type: "", sort: "updated", after: undefined };
 
@@ -65,6 +68,12 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
 
   const searching = params.q.trim() !== "";
   const canCreate = (abilities.data?.createKinds.length ?? 0) > 0;
+  // The wizard at first, then whichever the person last picked (S-931a).
+  const userId = useMe().data?.userId;
+  const catalogHref =
+    mayCatalog(abilities.data?.createKinds ?? []) && readWay(userId, "add-item") === "wizard"
+      ? `/sites/${siteId}/wizards/add-item`
+      : `/sites/${siteId}/records/new`;
   const typeLabel = (key: string | null) =>
     key === null ? "" : (types.data?.find((t) => t.key === key)?.label ?? key);
   /** The type's chosen icon (T-124i), else the guess from its name, else from the kind. */
@@ -89,10 +98,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
         </div>
         {canCreate ? (
           <div className={styles.actions}>
-            <AriaLink
-              className={`${ui.button} ${ui.primary}`}
-              href={`/sites/${siteId}/records/new`}
-            >
+            <AriaLink className={`${ui.button} ${ui.primary}`} href={catalogHref}>
               {"+ "}
               {t("admin.records.item_list.catalog_an_item")}
             </AriaLink>
@@ -108,6 +114,8 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
         ) : null}
       </div>
 
+      {/* "File records that need sorting", and the person's own unfinished wizards (S-931). */}
+      <AreaWizardsLazy home="items" siteId={siteId} skip={["add-item"]} />
       {/* Care that is due (S-555), for people who may read it. */}
       <CareDueLazy siteId={siteId} />
       {/* Rights and licenses about to end (S-629), by the same rule. */}
@@ -222,7 +230,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
               <p>{t("admin.records.item_list.this_site_has_no_records")}</p>
             )}
             {canCreate && !filtered ? (
-              <TextLink href={`/sites/${siteId}/records/new`}>
+              <TextLink href={catalogHref}>
                 {t("admin.records.item_list.catalog_the_first_item")}
               </TextLink>
             ) : null}

@@ -18,8 +18,15 @@
  * upload); batch mode, one draft item per photo with the same answers; and
  * the date helper's note ("late 1920s" beside 192X) kept in the item's date
  * note field, or its general notes when it has none.
+ *
+ * S-931d: it starts with "What do you have?" in plain words (`have.ts`),
+ * which picks the kind of record: an item, an archival unit for a box,
+ * folder or album, a place or an event, each with its own template's
+ * questions; a person goes on to the "Add a person" wizard. Type and Format
+ * are filled in from the answer where the template has them, and asked so
+ * they can be changed.
  */
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { FileTrigger } from "react-aria-components";
 import { t } from "../i18n";
@@ -27,6 +34,7 @@ import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { FieldInput } from "../records/FieldInput";
 import { Choice, TextInput } from "../records/controls";
+import { CatalogPicker } from "../accessions/CatalogPicker";
 import {
   formValueOf,
   newDraft,
@@ -43,13 +51,30 @@ import {
 } from "../records/model";
 import { useRecordTypes, useSiteAbilities, useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
-import { Wizard, type PossibleDuplicate, type SavedRecord } from "./Wizard";
+import { mayCatalog } from "./way";
+import { QUESTION_ID, Wizard, type PossibleDuplicate, type SavedRecord } from "./Wizard";
 import { DateInWordsHelper } from "./DateInWords";
 import { stepsFromTemplate, type WizardStep } from "./model";
 import { PlainTerm } from "./PlainTerm";
 import { profileOfTemplate } from "./plain";
 import { addFileToItem, scanTemplateFor } from "./itemFiles";
 import { hiddenKeys, smartRecord } from "../records/smartFields";
+import {
+  NOT_SURE,
+  asksOf,
+  fillsAs,
+  fillsOf,
+  haveHint,
+  haveLabel,
+  haveOf,
+  havesFor,
+  kindOf,
+  stillFilled,
+  typeFor,
+  type Ask,
+  type Have,
+  type HaveAnswer,
+} from "./have";
 
 export const ADD_ITEM = "add-item";
 
@@ -59,7 +84,10 @@ export interface DateNote {
   readonly note: string;
 }
 
-export interface ItemAnswers {
+export interface ItemAnswers extends HaveAnswer {
+  /** The collection or other unit a box, folder or album is part of, if any (S-931d). */
+  readonly parentId: string;
+  readonly parentTitle: string;
   readonly typeKey: string;
   readonly title: string;
   readonly fields: Readonly<Record<string, FormValue>>;
@@ -99,7 +127,7 @@ const GROUP_WHY: Readonly<Record<ItemGroup, string>> = {
 const TYPE_STEP: WizardStep = {
   key: "kind",
   get question() {
-    return t("admin.wizard.add_item.what_is_it");
+    return t("wizard.add_item.which_type");
   },
   get why() {
     return t("admin.wizard.add_item.it_decides_which_questions_are_asked");
@@ -108,6 +136,57 @@ const TYPE_STEP: WizardStep = {
   allowNotSure: true,
   plainKey: "item_kind",
 };
+
+/** "What do you have?" (S-931d), and what "I'm not sure" asks after it. */
+const HAVE_STEP: WizardStep = {
+  key: "have",
+  get question() {
+    return t("wizard.have.question");
+  },
+  get why() {
+    return t("wizard.have.why");
+  },
+  required: true,
+  allowNotSure: false,
+};
+const LIKE_STEP: WizardStep = {
+  key: "have-like",
+  get question() {
+    return t("wizard.have.like.question");
+  },
+  get why() {
+    return t("wizard.have.ask_why");
+  },
+  required: true,
+  allowNotSure: false,
+};
+const WHICH_STEP: WizardStep = {
+  key: "have-which",
+  get question() {
+    return t("wizard.have.which.question");
+  },
+  get why() {
+    return t("wizard.have.ask_why");
+  },
+  required: true,
+  allowNotSure: false,
+};
+const PARENT_STEP: WizardStep = {
+  key: "parent",
+  get question() {
+    return t("wizard.add_item.parent_question");
+  },
+  get why() {
+    return t("wizard.add_item.parent_why");
+  },
+  required: false,
+  allowNotSure: true,
+};
+
+/** The first question's steps for what was answered so far. */
+export function haveSteps(a: HaveAnswer, haves: readonly Have[]): WizardStep[] {
+  return [HAVE_STEP, ...asksOf(a, haves).map((ask) => ("like" in ask ? LIKE_STEP : WHICH_STEP))];
+}
 
 const TITLE_STEP: WizardStep = {
   key: "title",
@@ -123,7 +202,17 @@ const TITLE_STEP: WizardStep = {
 };
 
 /** The photo or scan step (S-471): optional, so Next with nothing chosen moves on. */
-export function filesStep(): WizardStep {
+export function filesStep(recording = false): WizardStep {
+  // A tape or film: its own words, on the first-time path too.
+  if (recording) {
+    return {
+      key: "files",
+      question: t("wizard.add_item.recording_question"),
+      why: t("wizard.add_item.recording_why"),
+      required: false,
+      allowNotSure: false,
+    };
+  }
   return {
     key: "files",
     question: t("wizard.add_item.files_question"),
@@ -197,13 +286,14 @@ export function itemGroupOf(field: FieldDefinition): ItemGroup | undefined {
   return undefined;
 }
 
-/** The template for items: the first item type's own, else the first for objects. */
+/** The template for a kind of record: its first type's own, else the first for that kind. */
 export function itemTemplate(
   templates: readonly TemplateSummary[],
   types: readonly RecordTypeSummary[],
+  kind = "object",
 ): FieldTemplate | undefined {
-  const forItems = templates.filter((t) => t.template.appliesTo.includes("object"));
-  const typed = types.find((t) => t.kind === "object");
+  const forItems = templates.filter((t) => t.template.appliesTo.includes(kind));
+  const typed = types.find((t) => t.kind === kind);
   return (
     forItems.find((t) => t.key === typed?.defaultTemplateKey)?.template ?? forItems[0]?.template
   );
@@ -213,18 +303,22 @@ export function itemTemplate(
 export function itemTypes(
   types: readonly RecordTypeSummary[],
   template: FieldTemplate,
+  kind = "object",
 ): RecordTypeSummary[] {
-  return types.filter((t) => t.kind === "object" && t.defaultTemplateKey === template.key);
+  return types.filter((t) => t.kind === kind && t.defaultTemplateKey === template.key);
 }
 
 export function itemSteps(
   template: FieldTemplate,
   hasTypes: boolean,
   offersFiles = false,
+  have?: Have,
 ): WizardStep[] {
   const groupOf = new Map<string, ItemGroup>();
   for (const f of template.fields) {
-    const g = itemGroupOf(f) ?? (f.required ? "what" : undefined);
+    // Type and Format are asked when an answer fills them, so they can be changed (S-931d).
+    const filled = have !== undefined && kindOf(have) === "object" && fillsAs(f) !== undefined;
+    const g = itemGroupOf(f) ?? (f.required || filled ? "what" : undefined);
     if (g !== undefined) groupOf.set(f.key, g);
   }
   const asked = stepsFromTemplate(template, { only: (f) => groupOf.has(f.key) }).map((s) => {
@@ -240,18 +334,90 @@ export function itemSteps(
     profile === undefined ? step : { ...step, plainProfile: profile };
   return [
     ...(hasTypes ? [own(TYPE_STEP)] : []),
-    ...(offersFiles ? [own(filesStep())] : []),
+    ...(offersFiles ? [own(filesStep(have === "recording"))] : []),
     own(TITLE_STEP),
+    ...(have === "container" ? [PARENT_STEP] : []),
     ...ordered,
   ];
 }
 
-function emptyAnswers(template: FieldTemplate): ItemAnswers {
-  return {
-    typeKey: "",
-    title: "",
-    fields: Object.fromEntries(template.fields.map((f) => [f.key, formValueOf(f, undefined)])),
+/** A new wizard's answers: nothing chosen, so no template's fields yet. */
+export const EMPTY_ITEM: ItemAnswers = Object.freeze({
+  have: "",
+  like: "",
+  which: "",
+  parentId: "",
+  parentTitle: "",
+  typeKey: "",
+  title: "",
+  fields: Object.freeze({}),
+});
+
+/** The first question's answers in stored answers; an item for a wizard left before S-931d asked it. */
+export function decodeHave(raw: unknown): HaveAnswer {
+  const a = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const text = (v: unknown, missing: string) => (typeof v === "string" ? v.slice(0, 40) : missing);
+  return { have: text(a.have, "object"), like: text(a.like, ""), which: text(a.which, "") };
+}
+
+/** What one kind of answer is asked with: its template and its types. */
+export interface Form {
+  readonly kind: string;
+  readonly template: FieldTemplate;
+  readonly types: readonly RecordTypeSummary[];
+}
+
+/** Whether a form value has the shape this field's form gives (one part or a list, text or parts). */
+function fits(field: FieldDefinition, value: FormValue | undefined): boolean {
+  if (value === undefined) return false;
+  const shape = (v: FormValue): string => {
+    const part: unknown = Array.isArray(v) ? v[0] : v;
+    const parts = typeof part === "object" && part !== null ? Object.keys(part).sort() : [];
+    return `${String(Array.isArray(v))} ${typeof part} ${parts.join(" ")}`;
   };
+  return shape(value) === shape(formValueOf(field, undefined));
+}
+
+/**
+ * The answers with the first question answered differently (S-931d): what
+ * the old answer filled in goes, what the person typed stays where the new
+ * template has the same field, and the new answer's Type, Format and the
+ * site's own type are filled in where nothing was typed.
+ */
+export function answerHave(
+  a: ItemAnswers,
+  next: HaveAnswer,
+  haves: readonly Have[],
+  formOf: (have: Have) => Form | undefined,
+): ItemAnswers {
+  const before = haveOf(a, haves);
+  const after = haveOf(next, haves);
+  const answers = { ...a, have: next.have, like: next.like, which: next.which };
+  if (before === after) return answers;
+  const old = before === undefined ? undefined : formOf(before);
+  const now = after === undefined ? undefined : formOf(after);
+  const template = now?.template ?? old?.template;
+  if (template === undefined) return answers;
+  const gone = old === undefined ? {} : fillsOf(old.template, before);
+  const fills = now === undefined ? {} : fillsOf(template, after);
+  const fields: Record<string, FormValue> = {};
+  for (const f of template.fields) {
+    const was = old?.template.fields.find((x) => x.key === f.key);
+    const same = was === undefined || (was.kind === f.kind && was.repeatable === f.repeatable);
+    const value = same && fits(f, a.fields[f.key]) ? a.fields[f.key] : undefined;
+    const typed = stillFilled(f, value, gone) ? undefined : value;
+    fields[f.key] =
+      typed !== undefined && storedValueOf(f, typed) !== undefined
+        ? typed
+        : formValueOf(f, fills[f.key]);
+  }
+  const types = now?.types ?? [];
+  const guessed = old === undefined ? "" : typeFor(old.types, before);
+  const typeKey =
+    a.typeKey !== "" && a.typeKey !== guessed && types.some((x) => x.key === a.typeKey)
+      ? a.typeKey
+      : typeFor(types, after);
+  return { ...answers, fields, typeKey };
 }
 
 /** Stored answers read back, or undefined when they aren't this wizard's shape. */
@@ -259,8 +425,9 @@ export function decodeItem(raw: unknown, template: FieldTemplate): ItemAnswers |
   if (typeof raw !== "object" || raw === null) return undefined;
   const a = raw as Record<string, unknown>;
   if (typeof a.typeKey !== "string" || typeof a.title !== "string") return undefined;
-  const empty = emptyAnswers(template);
-  const fields: Record<string, FormValue> = { ...empty.fields };
+  const fields: Record<string, FormValue> = Object.fromEntries(
+    template.fields.map((f) => [f.key, formValueOf(f, undefined)]),
+  );
   const stored = typeof a.fields === "object" && a.fields !== null ? a.fields : {};
   for (const f of template.fields) {
     const v = (stored as Record<string, unknown>)[f.key];
@@ -280,6 +447,9 @@ export function decodeItem(raw: unknown, template: FieldTemplate): ItemAnswers |
     ? a.fileNames.filter((n): n is string => typeof n === "string").slice(0, 500)
     : [];
   return {
+    ...decodeHave(raw),
+    parentId: typeof a.parentId === "string" ? a.parentId.slice(0, 80) : "",
+    parentTitle: typeof a.parentTitle === "string" ? a.parentTitle.slice(0, 500) : "",
     typeKey: a.typeKey.slice(0, 80),
     title: a.title.slice(0, 2000),
     fields,
@@ -295,8 +465,21 @@ export function itemDraft(
   notSure: readonly string[],
   template: FieldTemplate,
   steps: readonly WizardStep[],
+  kind = "object",
 ): Draft {
-  const base = newDraft("object", template, answers.typeKey);
+  // "Not sure" of the type leaves out the one the first question filled in.
+  const typeKey = notSure.includes(TYPE_STEP.key) ? "" : answers.typeKey;
+  const made = newDraft(kind, template, typeKey);
+  // A box, folder or album holds things without being a whole collection:
+  // the file level, inside the unit it was said to be part of (S-931d).
+  const base =
+    kind === "archival_unit"
+      ? {
+          ...made,
+          level: "file",
+          parentId: notSure.includes(PARENT_STEP.key) ? "" : answers.parentId,
+        }
+      : made;
   const fields: Record<string, FormValue> = { ...base.fields };
   for (const f of template.fields) {
     const step = steps.find((s) => s.fieldKey === f.key);
@@ -407,6 +590,48 @@ function FilesStep(props: {
   );
 }
 
+/**
+ * One answer among a few, each with a hint under it (S-931d): ordinary radio
+ * buttons, so the arrow keys, a screen reader and a thumb all work. The
+ * step's question names the group.
+ */
+function HaveChoices(props: {
+  readonly value: string;
+  readonly options: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly hint: string;
+  }[];
+  readonly onChange: (id: string) => void;
+}): ReactNode {
+  const name = useId();
+  return (
+    <div role="radiogroup" aria-labelledby={QUESTION_ID} className={styles.haves}>
+      {props.options.map((o) => (
+        <label key={o.id} className={styles.have}>
+          <input
+            type="radio"
+            name={name}
+            value={o.id}
+            checked={props.value === o.id}
+            aria-labelledby={`${name}-${o.id}`}
+            aria-describedby={`${name}-${o.id}-hint`}
+            onChange={() => {
+              props.onChange(o.id);
+            }}
+          />
+          <span>
+            <strong id={`${name}-${o.id}`}>{o.label}</strong>
+            <span id={`${name}-${o.id}-hint`} className={styles.meta}>
+              {o.hint}
+            </span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 export function AddItem(props: { readonly siteId: string }) {
   const { siteId } = props;
   const navigate = useNavigate();
@@ -422,7 +647,7 @@ export function AddItem(props: { readonly siteId: string }) {
   if (abilities.isPending || templates.isPending || types.isPending) {
     return <p role="status">{t("common.loading")}</p>;
   }
-  if (abilities.data?.createKinds.includes("object") !== true) {
+  if (abilities.data === undefined || !mayCatalog(abilities.data.createKinds)) {
     return (
       <>
         <h1 className={styles.pageTitle}>{t("wizard.add_item.title")}</h1>
@@ -430,39 +655,85 @@ export function AddItem(props: { readonly siteId: string }) {
       </>
     );
   }
-  const template = itemTemplate(templates.data ?? [], types.data ?? []);
-  if (template === undefined) {
+  const createKinds = abilities.data.createKinds;
+  // S-931d: only what the person may make here, and what has a template to ask with.
+  const haves = havesFor(
+    (kind) =>
+      createKinds.includes(kind) &&
+      itemTemplate(templates.data ?? [], types.data ?? [], kind) !== undefined,
+  );
+  const firstHave = haves[0];
+  if (firstHave === undefined) {
     return (
       <>
         <h1 className={styles.pageTitle}>{t("wizard.add_item.title")}</h1>
         <Note tone="amber">{t("wizard.add_item.no_template")}</Note>
-        <TextLink href={`/sites/${siteId}/wizards`}>{t("wizard.back_to_wizards")}</TextLink>
+        <TextLink href={`/sites/${siteId}`}>{t("wizard.add_item.back_to_items")}</TextLink>
       </>
     );
   }
-  const itemTemplateNow: FieldTemplate = template;
-  const kinds = itemTypes(types.data ?? [], template);
+  const formOf = (have: Have): Form | undefined => {
+    const kind = kindOf(have);
+    const template = itemTemplate(templates.data ?? [], types.data ?? [], kind);
+    return template === undefined
+      ? undefined
+      : { kind, template, types: itemTypes(types.data ?? [], template, kind) };
+  };
+  const anyForm = formOf(firstHave);
+  if (anyForm === undefined) return null;
+  /** What the answers so far are asked with; before the first answer, the first one offered. */
+  const formFor = (a: HaveAnswer): Form => {
+    const have = haveOf(a, haves);
+    return (have === undefined ? undefined : formOf(have)) ?? anyForm;
+  };
   // S-471: a photo or scan step when the site may keep scans and the person may add them.
-  const scanTemplate = abilities.data.createKinds.includes("digital_asset")
-    ? scanTemplateFor(templates.data ?? [], template.key)
-    : undefined;
-  const steps = itemSteps(template, kinds.length > 0, scanTemplate !== undefined);
-  const fieldOf = (step: WizardStep) => template.fields.find((f) => f.key === step.fieldKey);
+  const scanTemplateOf = (form: Form) =>
+    form.kind === "object" && createKinds.includes("digital_asset")
+      ? scanTemplateFor(templates.data ?? [], form.template.key)
+      : undefined;
+  const allStepsOf = (a: ItemAnswers): readonly WizardStep[] => {
+    const have = haveOf(a, haves);
+    // A person goes on to their own wizard: nothing more is asked here.
+    if (have === "person") return haveSteps(a, haves);
+    const form = formFor(a);
+    return [
+      ...haveSteps(a, haves),
+      ...itemSteps(
+        form.template,
+        form.types.length > 0,
+        scanTemplateOf(form) !== undefined,
+        have ?? firstHave,
+      ),
+    ];
+  };
+  const fieldOf = (step: WizardStep, a: ItemAnswers) =>
+    formFor(a).template.fields.find((f) => f.key === step.fieldKey);
+  const draftFrom = (a: ItemAnswers, notSure: readonly string[]) => {
+    const form = formFor(a);
+    return itemDraft(a, notSure, form.template, allStepsOf(a), form.kind);
+  };
   // Smart forms (T-194c, D-612): a field its rule hides isn't asked, and one
   // that fills itself never is.
   const stepsFor = (a: ItemAnswers): readonly WizardStep[] => {
+    const { template } = formFor(a);
     const hidden = hiddenKeys(
       template,
-      recordDraft(itemDraft(a, [], template, steps), template).fields as Readonly<
-        Record<string, unknown>
-      >,
+      recordDraft(draftFrom(a, []), template).fields as Readonly<Record<string, unknown>>,
     );
-    return steps.filter((s) => {
-      const f = fieldOf(s);
+    return allStepsOf(a).filter((s) => {
+      const f = fieldOf(s, a);
       return f === undefined || (!hidden.has(f.key) && f.calculate === undefined);
     });
   };
-  const typeLabel = (key: string) => kinds.find((t) => t.key === key)?.label ?? "";
+  const typeLabel = (a: ItemAnswers) =>
+    formFor(a).types.find((t) => t.key === a.typeKey)?.label ?? "";
+  /** Where a saved record of this kind opens. */
+  const pageOf = (kind: string, id: string) =>
+    kind === "archival_unit"
+      ? `/sites/${siteId}/collections/${id}`
+      : kind === "object"
+        ? `/sites/${siteId}/records/${id}`
+        : `/sites/${siteId}/authorities/${id}`;
   const choosePicked = (next: readonly Picked[]) => {
     setPicked(next);
     setPickedTotal(next.reduce((m, p) => Math.max(m, p.n), 0));
@@ -476,12 +747,14 @@ export function AddItem(props: { readonly siteId: string }) {
     files: readonly File[],
     forApproval: boolean,
   ): Promise<{ readonly id: string; readonly failed: readonly string[] }> {
-    const draft = { ...itemDraft(a, notSure, itemTemplateNow, steps), title };
+    const form = formFor(a);
+    const scanTemplate = scanTemplateOf(form);
+    const draft = { ...draftFrom(a, notSure), title };
     const saved = await api<{ record: { id: string }; version?: number }>("/api/records", {
       method: "POST",
       // A hidden field sends nothing, a calculated one what it works out (T-194c).
       body: {
-        record: smartRecord(recordDraft(draft, itemTemplateNow), itemTemplateNow, undefined),
+        record: smartRecord(recordDraft(draft, form.template), form.template, undefined),
       },
       site: siteId,
     });
@@ -516,7 +789,8 @@ export function AddItem(props: { readonly siteId: string }) {
       failed.length === 0
         ? what
         : t("wizard.add_item.files_failed", { what, names: failed.join(", ") });
-    if (a.batch !== true || picked.length < 2) {
+    const { kind } = formFor(a);
+    if (kind !== "object" || a.batch !== true || picked.length < 2) {
       const made = await saveOne(
         a,
         notSure,
@@ -530,7 +804,7 @@ export function AddItem(props: { readonly siteId: string }) {
         : t("wizard.add_item.saved_draft");
       return {
         title,
-        href: `/sites/${siteId}/records/${made.id}`,
+        href: pageOf(kind, made.id),
         ...(forApproval || made.failed.length > 0
           ? { madeWhat: failedNote(what, made.failed) }
           : {}),
@@ -579,17 +853,37 @@ export function AddItem(props: { readonly siteId: string }) {
       wizard={ADD_ITEM}
       title={t("wizard.add_item.title")}
       lead={t("wizard.add_item.lead")}
-      steps={steps}
+      steps={allStepsOf(EMPTY_ITEM)}
       stepsFor={stepsFor}
-      initial={emptyAnswers(template)}
+      initial={EMPTY_ITEM}
+      check={(step, a) =>
+        // Nothing is asked of a kind nobody chose: the first question is answered first.
+        (step.key === HAVE_STEP.key && a.have === "") ||
+        (step.key === LIKE_STEP.key && a.like === "") ||
+        (step.key === WHICH_STEP.key && haveOf(a, haves) === undefined)
+          ? t("wizard.have.choose")
+          : undefined
+      }
+      elsewhere={(a) =>
+        haveOf(a, haves) === "person"
+          ? () => {
+              void navigate(`/sites/${siteId}/wizards/add-person`);
+            }
+          : undefined
+      }
       draftId={draftParam ?? undefined}
-      decode={(raw) => decodeItem(raw, template)}
+      decode={(raw) => decodeItem(raw, formFor(decodeHave(raw)).template)}
       encode={(a) => ({
+        have: a.have,
+        like: a.like,
+        which: a.which,
+        parentId: a.parentId,
+        parentTitle: a.parentTitle,
         typeKey: a.typeKey,
         title: a.title,
         fields: Object.fromEntries(
-          template.fields
-            .map((f) => [f.key, storedValueOf(f, a.fields[f.key])] as const)
+          formFor(a)
+            .template.fields.map((f) => [f.key, storedValueOf(f, a.fields[f.key])] as const)
             .filter(([, v]) => v !== undefined),
         ),
         dateNotes: a.dateNotes ?? {},
@@ -598,6 +892,88 @@ export function AddItem(props: { readonly siteId: string }) {
       })}
       label={(a) => a.title.trim() || t("admin.wizard.add_item.a_new_item")}
       renderStep={(step, answers, set, mode) => {
+        const asks = asksOf(answers, haves);
+        const answer = (next: Partial<HaveAnswer>) => {
+          const { have, like, which } = answers;
+          set(answerHave(answers, { have, like, which, ...next }, haves, formOf));
+        };
+        if (step.key === HAVE_STEP.key) {
+          return (
+            <HaveChoices
+              value={answers.have}
+              options={[...haves, NOT_SURE].map((h) => ({
+                id: h,
+                label: haveLabel(h),
+                hint: haveHint(h),
+              }))}
+              onChange={(have) => {
+                answer({ have, like: "", which: "" });
+              }}
+            />
+          );
+        }
+        if (step.key === LIKE_STEP.key) {
+          return (
+            <HaveChoices
+              value={answers.like}
+              options={asks
+                .flatMap((ask: Ask) => ("like" in ask ? ask.like : []))
+                .map((like) => ({
+                  id: like,
+                  label: t(`wizard.have.like.${like}.label`),
+                  hint: t(`wizard.have.like.${like}.hint`),
+                }))}
+              onChange={(like) => {
+                answer({ like, which: "" });
+              }}
+            />
+          );
+        }
+        if (step.key === WHICH_STEP.key) {
+          return (
+            <HaveChoices
+              value={answers.which}
+              options={asks
+                .flatMap((ask: Ask) => ("which" in ask ? ask.which : []))
+                .map((h) => ({
+                  id: h,
+                  label: t(`wizard.have.which.${h}.label`),
+                  hint: t(`wizard.have.which.${h}.hint`),
+                }))}
+              onChange={(which) => {
+                answer({ which });
+              }}
+            />
+          );
+        }
+        if (step.key === PARENT_STEP.key) {
+          return (
+            <>
+              {answers.parentId === "" ? null : (
+                <p>
+                  {t("wizard.add_item.parent_chosen", { title: answers.parentTitle })}{" "}
+                  <Button
+                    variant="link"
+                    onPress={() => {
+                      set({ ...answers, parentId: "", parentTitle: "" });
+                    }}
+                  >
+                    {t("wizard.term.remove_button")}
+                  </Button>
+                </p>
+              )}
+              <CatalogPicker
+                label={t("wizard.add_item.parent_find")}
+                want="record"
+                kinds={["archival_unit"]}
+                verb={t("admin.wizard.add_loan.choose")}
+                onChoose={(hit) => {
+                  set({ ...answers, parentId: hit.recordId, parentTitle: hit.title });
+                }}
+              />
+            </>
+          );
+        }
         if (step.key === TYPE_STEP.key) {
           return (
             <Choice
@@ -606,7 +982,7 @@ export function AddItem(props: { readonly siteId: string }) {
               onChange={(v) => {
                 set({ ...answers, typeKey: v });
               }}
-              options={kinds.map((t) => ({ id: t.key, label: t.label }))}
+              options={formFor(answers).types.map((t) => ({ id: t.key, label: t.label }))}
             />
           );
         }
@@ -626,7 +1002,7 @@ export function AddItem(props: { readonly siteId: string }) {
             />
           );
         }
-        const field = fieldOf(step);
+        const field = fieldOf(step, answers);
         if (field === undefined) return null;
         const value = answers.fields[field.key] ?? formValueOf(field, undefined);
         const change = (v: FormValue) => {
@@ -671,7 +1047,15 @@ export function AddItem(props: { readonly siteId: string }) {
         );
       }}
       answerText={(step, a) => {
-        if (step.key === TYPE_STEP.key) return typeLabel(a.typeKey);
+        if (step.key === HAVE_STEP.key) return a.have === "" ? "" : haveLabel(a.have);
+        if (step.key === LIKE_STEP.key) {
+          return a.like === "" ? "" : t(`wizard.have.like.${a.like}.label`);
+        }
+        if (step.key === WHICH_STEP.key) {
+          return a.which === "" ? "" : t(`wizard.have.which.${a.which}.label`);
+        }
+        if (step.key === PARENT_STEP.key) return a.parentTitle;
+        if (step.key === TYPE_STEP.key) return typeLabel(a);
         if (step.key === "files") {
           if (picked.length === 0) return "";
           const names = picked.map((p) => p.file.name).join(", ");
@@ -680,7 +1064,7 @@ export function AddItem(props: { readonly siteId: string }) {
             : t("wizard.add_item.files_answer", { count: picked.length, names });
         }
         if (step.key === TITLE_STEP.key) return a.title.trim();
-        const field = fieldOf(step);
+        const field = fieldOf(step, a);
         if (field === undefined) return "";
         const text = valueText(storedValueOf(field, a.fields[field.key]));
         const note = field.kind === "date" ? liveDateNote(a, field) : undefined;
@@ -690,6 +1074,7 @@ export function AddItem(props: { readonly siteId: string }) {
       }}
       checkDuplicates={async (a) => {
         const title = a.title.trim();
+        const { kind } = formFor(a);
         if (title === "") return [];
         const query = new URLSearchParams({ q: title.slice(0, 200), limit: "5" });
         const reply = await api<{ records: readonly ListedRecord[] }>(
@@ -697,19 +1082,20 @@ export function AddItem(props: { readonly siteId: string }) {
           { site: siteId },
         );
         return reply.records
-          .filter(
-            (r) => r.kind === "object" && r.title.trim().toLowerCase() === title.toLowerCase(),
-          )
+          .filter((r) => r.kind === kind && r.title.trim().toLowerCase() === title.toLowerCase())
           .map((r): PossibleDuplicate => ({
             id: r.recordId,
             title: r.title,
-            href: `/sites/${siteId}/records/${r.recordId}`,
+            href: pageOf(kind, r.recordId),
           }));
       }}
       fullForm={(a, notSure) => {
-        void navigate(`/sites/${siteId}/records/new`, {
-          state: { fromWizard: itemDraft(a, notSure, template, steps) },
-        });
+        const have = haveOf(a, haves);
+        const form = `/sites/${siteId}/records/new`;
+        // Before the first answer there is no form to fill in: it asks the kind itself.
+        if (have === undefined) void navigate(form);
+        else if (have === "person") void navigate(`${form}?kind=agent`);
+        else void navigate(form, { state: { fromWizard: draftFrom(a, notSure) } });
       }}
       save={(a, notSure) => saveItem(a, notSure, false)}
       saveForApproval={(a, notSure) => saveItem(a, notSure, true)}

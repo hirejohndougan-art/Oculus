@@ -6,7 +6,7 @@
 import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SITE_1, fakeServer, me, renderAt, type Sent } from "../testing.fixtures";
+import { SITE_1, answerWhatYouHave, fakeServer, me, renderAt, type Sent } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import type { FieldDefinition, FieldTemplate } from "../records/model";
 import { decodeItem, itemGroupOf, itemSteps } from "./AddItem";
@@ -69,8 +69,10 @@ describe("Catalog an item (T-180)", () => {
     const user = userEvent.setup();
     const sent = server();
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
-    await screen.findByRole("heading", { name: "What is it?" });
-    expect(screen.getByText("Step 1 of 6")).toBeTruthy();
+    await screen.findByRole("heading", { name: "What do you have? (required)" });
+    expect(screen.getByText("Step 1 of 7")).toBeTruthy();
+    await answerWhatYouHave();
+    await screen.findByRole("heading", { name: "Which type is it?" });
     // T-124j: the wizard's icon group sits in the header of every step.
     expect(screen.getByTestId("empty-picture")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Not sure" }));
@@ -115,7 +117,8 @@ describe("Catalog an item (T-180)", () => {
       ],
     });
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
-    await screen.findByRole("heading", { name: "What is it?" });
+    await answerWhatYouHave();
+    await screen.findByRole("heading", { name: "Which type is it?" });
     await user.click(screen.getByRole("button", { name: "Not sure" }));
     await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented view");
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -136,7 +139,8 @@ describe("Catalog an item (T-180)", () => {
     cleanup();
     // With a description, the date is asked.
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
-    await screen.findByRole("heading", { name: "What is it?" });
+    await answerWhatYouHave();
+    await screen.findByRole("heading", { name: "Which type is it?" });
     await user.click(screen.getByRole("button", { name: "Not sure" }));
     await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented harbor");
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -175,7 +179,8 @@ describe("Catalog an item (T-180)", () => {
       [`POST /api/records/${NEW_ID}/submit-for-review`]: () => [200, { ok: true }],
     });
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
-    await screen.findByRole("heading", { name: "What is it?" });
+    await answerWhatYouHave();
+    await screen.findByRole("heading", { name: "Which type is it?" });
     await user.click(screen.getByRole("button", { name: "Not sure" }));
     await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented view");
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -196,7 +201,8 @@ describe("Catalog an item (T-180)", () => {
     const user = userEvent.setup();
     server();
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
-    await screen.findByRole("heading", { name: "What is it?" });
+    await answerWhatYouHave();
+    await screen.findByRole("heading", { name: "Which type is it?" });
     await user.click(screen.getByRole("button", { name: "Not sure" }));
     await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented view");
     await user.click(screen.getByRole("button", { name: "Next" }));

@@ -7,14 +7,13 @@
  * STAFF ONLY.
  */
 import { useState } from "react";
-import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
 import { Note, TextLink } from "../components/ui";
-import ui from "../components/ui.module.css";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { REASON_LABELS, STATUS_LABELS, useDeaccessions } from "./queries";
 import { t } from "../i18n";
+import { AreaWizards } from "../wizard/AreaWizards";
 
 /** The yearly report's downloads (T-146c): every deaccession completed in a year. */
 function YearReport() {
@@ -60,13 +59,14 @@ export function DeaccessionList() {
             {t("admin.deaccessions.deaccessions.records_leaving_the_collection_proposed")}
           </p>
         </div>
-        <div className={styles.actions}>
-          <AriaLink className={`${ui.button} ${ui.primary}`} href="/deaccessions/new">
-            {"+ "}
-            {t("admin.deaccessions.deaccessions.propose_a_deaccession")}
-          </AriaLink>
-        </div>
       </div>
+      <AreaWizards
+        home="deaccessions"
+        main={{
+          key: "deaccession",
+          label: t("admin.deaccessions.deaccessions.propose_a_deaccession"),
+        }}
+      />
       {list.isPending ? (
         <p role="status">{t("admin.deaccessions.deaccessions.loading_deaccessions")}</p>
       ) : list.isError ? (

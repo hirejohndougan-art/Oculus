@@ -115,7 +115,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.accession_list.log_new_arrivals_here_first":
     "Log new arrivals here first: a box of donated materials is one accession, before you catalog the individual items inside. It keeps the chain of custody from donor to shelf.",
   "admin.accessions.accession_list.print_accession_register": "Print accession register",
-  "admin.accessions.accession_list.log_an_accession": "Log an accession",
   "admin.accessions.accession_list.filter_accessions": "Filter accessions",
   "admin.accessions.accession_list.number_donor_or_materials": "Number, donor or materials",
   "admin.accessions.accession_list.deed_of_gift": "Deed of gift",
@@ -141,7 +140,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.deeds.deeds_of_gift": "Deeds of gift",
   "admin.accessions.deeds.the_legal_record_that_a":
     "The legal record that a donor gave the materials. Attach the signed copy to the accession when it comes back.",
-  "admin.accessions.deeds.log_an_accession": "Log an accession",
   "admin.accessions.deeds.loading": "Loading…",
   "admin.accessions.deeds.no_accessions_yet": "No accessions yet.",
   "admin.accessions.deeds.deeds_those_still_waiting_first": "Deeds, those still waiting first",
@@ -822,7 +820,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.assistant.connections.ended_to_locale_date_string": "Ended {toLocaleDateString}",
   "admin.authorities.authorities.nothing": "Nothing",
   "admin.authorities.authorities.authorities": "Authorities",
-  "admin.authorities.authorities.add_a_person_guided": "Add a person, guided",
   "admin.authorities.authorities.data_cleaning": "Data cleaning",
   "admin.authorities.authorities.link_typed_names": "Link typed names",
   "admin.authorities.authorities.kind": "Kind",
@@ -2301,7 +2298,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.people_list.everyone_in_this_organization": "Everyone in this organization.",
   "admin.people.people_list.people_who_work_on_the":
     "People who work on the sites you manage, and people with no role yet.",
-  "admin.people.people_list.invite_someone": "Invite someone",
   "admin.people.people_list.only_the_first_2_000": "Only the first 2,000 people are listed.",
   "admin.people.people_list.name": "Name",
   "admin.people.people_list.email": "Email",
@@ -7378,15 +7374,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.add_person.a_new_person": "A new person",
   "admin.wizard.add_person.save_and_add_another": "Save and add another",
   "admin.wizard.unfinished_wizards.wizards": "Wizards",
-  "admin.wizard.unfinished_wizards.start_one": "Start one",
   "admin.wizard.unfinished_wizards.unfinished_wizards": "Unfinished wizards",
   "admin.wizard.unfinished_wizards.loading": "Loading…",
   "admin.wizard.unfinished_wizards.none_wizards_you_stop_before":
     "None. Wizards you stop before saving are kept here.",
   "admin.wizard.unfinished_wizards.delete": "Delete",
   "admin.wizard.unfinished_wizards.item_records": "Item records",
-  "admin.wizard.unfinished_wizards.guided_one_question_at_a_time":
-    "Guided, one question at a time, for {siteName}. Every answer is saved as you go, so you can stop and pick it up here later. Only you see your unfinished wizards.",
   "admin.wizard.unfinished_wizards.label_a_wizard_no_longer_offered":
     "{label} (a wizard no longer offered)",
   "admin.wizard.unfinished_wizards.saved_updated_at": "saved {updatedAt}",
@@ -7396,7 +7389,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.wizard.loading": "Loading…",
   "admin.wizard.wizard.open_it": "Open it",
   "admin.wizard.wizard.start_another": "Start another",
-  "admin.wizard.wizard.use_the_full_form_instead": "Use the full form instead",
+  "admin.wizard.wizard.use_the_full_form_instead": "Use the full form",
   "admin.wizard.wizard.required": " (required)",
   "admin.wizard.wizard.back": "Back",
   "admin.wizard.wizard.not_sure": "Not sure",
@@ -7424,8 +7417,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.wizard.standard_asks_for_this": "{standard} asks for this.",
   "admin.wizard.wizard.you_answered_not_sure_type_an":
     "You answered “not sure”. Type an answer and choose Next to change that.",
-  "admin.wizard.wizard.full_form_button_your_answers_are":
-    "{fullFormButton} · Your answers are saved after every step, so you can stop and pick this up later from {link}.",
   "admin.wizard.wizard.your_answers_couldn_t_be_saved":
     "Your answers couldn't be saved for later just now: they are still here. {keepProblem}",
   "admin.wizard.wizard.edit_name_of": "Edit: {nameOf}",
@@ -8940,7 +8931,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "wizard.term.no_lookup":
     "Type the words you would use to describe it. A staff member matches them to the standard words later.",
   // The plain words of each kind of step (S-543): question, why, what's this, example.
-  "wizard.plain.item_kind.question": "What kind of thing is it?",
+  "wizard.plain.item_kind.question": "Which type fits it best?",
   "wizard.plain.item_kind.why": "It decides which questions come next.",
   "wizard.plain.item_kind.explain":
     "Pick the kind that fits best: a photograph, a letter or other paper, an object, a book, a recording. If none fits, choose Not sure.",
@@ -9102,6 +9093,86 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "wizard.plain.notes.example":
     "The corner is torn; the donor says the man on the left is her grandfather.",
   // Catalog an item: the photo or scan step, batch mode and the date's note (S-471, D-578).
+  // S-931: wizards on their own screens, and "What do you have?".
+  "wizard.here.pick_up": "Pick up where you left off",
+  "wizard.here.drafts_lead":
+    "What you started for {siteName} and haven't finished, saved as you went. Only you see these. To start something new, use the button on its own screen: items on Item records, loans on Loan book, donations on Accessions, and so on.",
+  "wizard.here.use_the_wizard": "Use the wizard",
+  "wizard.here.with_this_item": "With this item",
+  "wizard.here.move": "Move",
+  "wizard.here.lend": "Lend",
+  "wizard.here.deaccession": "Deaccession",
+  "wizard.have.question": "What do you have?",
+  "wizard.have.why":
+    "Pick the one that sounds most like it. Oculus uses it to ask the right questions, and you can change it before you save.",
+  "wizard.have.choose": "Choose one of these first. If none sounds right, pick the closest.",
+  "wizard.have.photo.label": "A photo",
+  "wizard.have.photo.hint": "A print, a slide, a negative",
+  "wizard.have.document.label": "A document",
+  "wizard.have.document.hint": "A letter, a deed, a newspaper",
+  "wizard.have.object.label": "An object you can hold",
+  "wizard.have.object.hint": "A tool, a uniform, a sign",
+  "wizard.have.recording.label": "A recording",
+  "wizard.have.recording.hint": "A tape, a video",
+  "wizard.have.container.label": "A box, folder or album",
+  "wizard.have.container.hint": "Something that holds many things, described as one",
+  "wizard.have.person.label": "A person, family or group",
+  "wizard.have.person.hint": "Someone your items are about, or who made them",
+  "wizard.have.place.label": "A place or building",
+  "wizard.have.place.hint": "A town, a street, a house, a church",
+  "wizard.have.event.label": "An event",
+  "wizard.have.event.hint": "A storm, a parade, an opening day",
+  "wizard.have.not_sure.label": "I'm not sure",
+  "wizard.have.not_sure.hint": "A couple of easy questions will work it out",
+  "wizard.have.ask_why":
+    "There is no wrong answer: pick the closest, and change it later if you need to.",
+  "wizard.have.like.question": "What is it like?",
+  "wizard.have.like.one.label": "One thing I can pick up",
+  "wizard.have.like.one.hint": "A single picture, paper, tape or object",
+  "wizard.have.like.many.label": "Many things kept together",
+  "wizard.have.like.many.hint": "A box of letters, a folder of papers, an album of photos",
+  "wizard.have.like.none.label": "Not a thing: someone, somewhere or something that happened",
+  "wizard.have.like.none.hint": "You want a record about it, so your items can point to it",
+  "wizard.have.which.question": "Which is closest?",
+  "wizard.have.which.photo.label": "It is a picture taken with a camera",
+  "wizard.have.which.photo.hint": "On paper, film or glass",
+  "wizard.have.which.document.label": "It is mostly writing or printing",
+  "wizard.have.which.document.hint": "Handwritten, typed or printed, on paper",
+  "wizard.have.which.recording.label": "It has to be played",
+  "wizard.have.which.recording.hint": "You need a machine to hear it or watch it",
+  "wizard.have.which.object.label": "None of these, or I can't tell",
+  "wizard.have.which.object.hint": "Anything else you can hold",
+  "wizard.have.which.person.label": "Someone",
+  "wizard.have.which.person.hint": "One person, a family, a club or a business",
+  "wizard.have.which.place.label": "Somewhere",
+  "wizard.have.which.place.hint": "You could find it on a map",
+  "wizard.have.which.event.label": "Something that happened",
+  "wizard.have.which.event.hint": "It has a date, or it went on for a while",
+  "wizard.have.fill.type.photo": "Still Image",
+  "wizard.have.fill.type.document": "Text",
+  "wizard.have.fill.type.object": "Physical Object",
+  "wizard.have.fill.format.photo": "Photograph",
+  "wizard.have.fill.format.document": "Document",
+  "wizard.have.fill.format.recording": "Recording",
+  "wizard.add_item.which_type": "Which type is it?",
+  "wizard.add_item.back_to_items": "Back to item records",
+  "wizard.add_item.recording_question": "Add the recording, or a photo of it",
+  "wizard.add_item.recording_why":
+    "If you have it as a sound or video file, add it here. A photo of the tape or its label helps too. You can also add either from the record later.",
+  "wizard.add_item.parent_question": "Is it part of a collection?",
+  "wizard.add_item.parent_why":
+    "A box or folder is easier to find inside the collection it belongs to. You can file it later.",
+  "wizard.add_item.parent_find": "Find the collection",
+  "wizard.add_item.parent_chosen": "Part of: {title}",
+  "records.kind_hint.object": "One thing: a photo, a letter, a tool, a tape",
+  "records.kind_hint.archival_unit":
+    "A box, folder or album holding many things, or a whole collection",
+  "records.kind_hint.digital_asset": "A scan, photo or recording file of something",
+  "records.kind_hint.agent": "Someone your items are about, or who made them",
+  "records.kind_hint.place": "A town, a street, a building",
+  "records.kind_hint.event": "Something that happened: a storm, a parade",
+  "admin.wizard.wizard.your_answers_are_saved":
+    "Your answers are saved after every step, so you can stop and pick this up later from the screen you started on, or from {link}.",
   "wizard.add_item.files_question": "Add a photo or scan",
   "wizard.add_item.files_why":
     "A photo or scan lets people see the item without handling it. You can also add it from the record later.",
@@ -9699,7 +9770,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "A box and shelf are how the next person finds it again.",
   "admin.wizard.add_item.rights_decide_who_may_see_it":
     "Rights decide who may see it and use it, and whether it can be published.",
-  "admin.wizard.add_item.what_is_it": "What is it?",
   "admin.wizard.add_item.it_decides_which_questions_are_asked":
     "It decides which questions are asked and how the item is listed.",
   "admin.wizard.add_item.what_is_it_called": "What is it called?",
