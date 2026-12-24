@@ -32,6 +32,8 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L24 | Live record changes, prepared for John's yes (added as L21) | S-192, S-437e, S-426 | none | none | S-897 to S-906 | Dec 24, 5:20 AM |
 | L25 | Edit an item from its public page, and view it from the admin (added 2026-12-23; John, 19:13 CT) | S-907a, S-907b, S-907c | 0920 to 0929 | D-900 to D-909 | S-908 to S-917 | Dec 24, 8:20 AM |
 | L26 | Storage alerts in the bell, and the SiteGround memory fix (added 2026-12-23; John, 20:29 CT: "Schedule them") | S-847 | 0930 to 0939 | D-910 to D-919 | S-918 to S-927 | Dec 24, 11:20 AM |
+| L27 | Wizards on the screens for their own areas (added 2026-12-23; John, 22:32 CT: "Start building now") | S-931a, S-931d, S-931b, S-931c | 0940 to 0949 | D-920 to D-929 | S-932 to S-941 | Dec 23, 10:45 PM |
+| L28 | Deleting an item asks about its files, and printing at the top of the record (added as L27) | S-930, S-929a, S-929b | 0950 to 0959 | D-930 to D-939 | S-942 to S-951 | Dec 23, 10:50 PM |
 
 Notes for each chat:
 
@@ -62,6 +64,8 @@ Notes for each chat:
 - **L24:** no code. Read the live records and files only, and write the exact changes for John to approve. It changes no live record.
 - **L25:** all three parts on one branch, `autopilot/S-907`, one held line per part. Extend the edit bar (editor-bar.ts, OpenSite.tsx, ViewPublicSite.tsx); don't make a second bar. Keep changes to `Frame.tsx` small.
 - **L26:** nothing left to build: S-847 and the memory fix are both on main (John, 2026-12-23). Stop and say so.
+- **L27:** all four parts on one branch, `autopilot/S-931`, one held line per part. L28 and L25 also change the record screen (`RecordEditor.tsx`), and S-928 (held) changes `Frame.tsx`: keep changes to both small.
+- **L28:** S-930 on `autopilot/S-930`; S-929a and S-929b on `autopilot/S-929`, from main. S-929b must not let the clean-up of removed files take a file that a restore could still need. L25 also adds a button at the top of the record screen: leave room for it.
 
 Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
 
