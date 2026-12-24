@@ -4,6 +4,7 @@ Start with the two places Oculus reports on itself, then find your symptom below
 
 - **System settings › Health and Problems** (system managers). The Problems list shows what Oculus finds wrong in itself, with what to do. **Run the checks** tries each thing the host must allow, for real, and says what is in use and what to fix.
 - **`npm run host:check`** on the server does the same from the command line. It never prints a setting's value and changes nothing. On shared hosting add `--one-request` as `deploy/siteground/README.md` shows.
+- **On shared hosting,** `node ~/oculus-app/packages/api/dist/server-check-cli.js` says what is left to set up there and how, changing nothing ([Checking the server's set-up](../../SERVER-CHECK.md)).
 
 Never paste a database URL, a secret key or a password into a message asking for help. Logs and the host check leave them out on purpose; check what you copy.
 
