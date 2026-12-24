@@ -37,6 +37,7 @@ import { monthName, pt } from "./public-words.js";
 export type MailKind =
   | "password_reset"
   | "password_changed"
+  | "old_password"
   | "two_step_setup"
   | "two_step_code"
   | "two_step_alert"
@@ -1520,6 +1521,40 @@ export function renderLoanReminder(
     parts,
     [],
     Date.now() + 7 * 24 * 60 * 60 * 1000,
+    say.language,
+  );
+}
+
+/** What `renderOldPassword` needs (S-139, D-870). */
+export interface OldPasswordMailInput {
+  /** The person whose password is stored the old way. */
+  readonly email: string;
+}
+
+/**
+ * The email before an update stops accepting passwords stored the old way
+ * (S-139, D-870): sign in once and nothing changes. No token, and no link
+ * but the sign-in page.
+ */
+export function renderOldPassword(
+  input: OldPasswordMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  return build(
+    "old_password",
+    checkAddress(input.email),
+    say("mail.old_password.subject"),
+    [
+      { text: say("mail.old_password.what") },
+      { text: say("mail.old_password.do") },
+      { link: `${origin}/sign-in` },
+      { text: say("mail.old_password.later") },
+      { text: say("mail.old_password.never_asks") },
+    ],
+    [],
+    Date.now() + NOTICE_LIFE_MS,
     say.language,
   );
 }

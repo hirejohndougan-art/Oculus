@@ -2423,6 +2423,15 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "The password of the Oculus account that uses this email address was changed with a reset link at {when}, and every session of the account was signed out.",
   "mail.changed.not_you":
     "If it wasn't you, tell your administrator at once: someone who can read your email may have changed it.",
+  "mail.old_password.subject": "Sign in to Oculus soon to keep your password",
+  "mail.old_password.what":
+    "Oculus now stores passwords in a stronger way. Yours changes over by itself when you sign in, but you haven't signed in since the new way came in.",
+  "mail.old_password.do":
+    "Please sign in once in the next few weeks. Your password stays the same, and there is nothing else to do:",
+  "mail.old_password.later":
+    'If you don\'t, a coming update will stop accepting your password. Your account and your work stay, but you will need to choose a new password with "Forgot your password?" on the sign-in page, or ask a system manager for a link.',
+  "mail.old_password.never_asks":
+    "Oculus never asks for your password by email. If you are not sure about this message, ask the person who runs Oculus for you.",
   "mail.alert.subject": "Someone may know your Oculus password",
   "mail.alert.what":
     "Someone has been entering wrong two-step sign-in codes for your Oculus account ({failures, plural, one {# wrong code} other {# wrong codes}} by {when}). Codes are asked for only after the right password, so whoever it is probably knows your password. Your two-step sign-in has kept them out.",

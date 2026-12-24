@@ -1243,6 +1243,15 @@ export const ES: MessageCatalog = Object.freeze({
     "La contraseña de la cuenta de Oculus que usa esta dirección de correo electrónico se cambió con un enlace de restablecimiento a las {when}, y se cerraron todas las sesiones de la cuenta.",
   "mail.changed.not_you":
     "Si no fue usted, avise enseguida a su administrador: puede que la haya cambiado alguien que puede leer su correo.",
+  "mail.old_password.subject": "Inicie sesión pronto en Oculus para conservar su contraseña",
+  "mail.old_password.what":
+    "Oculus guarda ahora las contraseñas de una forma más segura. La suya se cambia sola cuando inicia sesión, pero no ha iniciado sesión desde que empezó la forma nueva.",
+  "mail.old_password.do":
+    "Inicie sesión una vez en las próximas semanas. Su contraseña sigue siendo la misma y no tiene que hacer nada más:",
+  "mail.old_password.later":
+    "Si no lo hace, una próxima actualización dejará de aceptar su contraseña. Su cuenta y su trabajo se conservan, pero tendrá que elegir una contraseña nueva con «¿Olvidó su contraseña?» en la página de inicio de sesión, o pedir un enlace a un administrador del sistema.",
+  "mail.old_password.never_asks":
+    "Oculus nunca pide su contraseña por correo electrónico. Si tiene dudas sobre este mensaje, pregunte a la persona que administra Oculus.",
   "mail.alert.subject": "Puede que alguien sepa su contraseña de Oculus",
   "mail.alert.what":
     "Alguien ha estado escribiendo códigos equivocados de inicio de sesión en dos pasos para su cuenta de Oculus ({failures, plural, one {# código equivocado} other {# códigos equivocados}} hasta las {when}). Los códigos solo se piden después de la contraseña correcta, así que quien sea probablemente sabe su contraseña. Su inicio de sesión en dos pasos le ha impedido entrar.",

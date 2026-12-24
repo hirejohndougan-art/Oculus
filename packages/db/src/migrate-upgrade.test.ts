@@ -334,6 +334,9 @@ const COVERED = [
   // a wait was tried as: `preservation` and `tiff` for every stored row. The
   // tables are 0574's, after the seed's schema: a test of its own below.
   "0854_normalization_rules.sql",
+  // 0890 (S-139, L21) adds users.password_notice_at, NULL for every stored
+  // person: the scrypt test below keeps the stored values through it.
+  "0890_password_notices.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1857,9 +1860,9 @@ describe("upgrading a database that holds data", () => {
 
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0252_argon2id_passwords.sql");
-    // Columns added since (0433's users.language, NULL for every stored
-    // person) are left out: the stored values are what must survive.
-    const added = new Set(["language"]);
+    // Columns added since (0433's users.language and 0890's
+    // password_notice_at, NULL for every stored person) are left out: the stored values are what must survive.
+    const added = new Set(["language", "password_notice_at"]);
     const kept = (list: readonly { row: Record<string, unknown> }[]) =>
       list.map(({ row }) => Object.fromEntries(Object.entries(row).filter(([k]) => !added.has(k))));
     const after = await rows();

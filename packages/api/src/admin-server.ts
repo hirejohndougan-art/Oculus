@@ -125,6 +125,7 @@ import { SubmissionSeal } from "./site-form-page.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import type { UpdateJobNoticeRunner } from "./update-job-notice.js";
 import type { FixityAlertRunner } from "./fixity-alerts.js";
+import type { PasswordNoticeRunner } from "./password-notices.js";
 import type { ItemMessageAlertRunner } from "./item-message-alerts.js";
 import { startCleanup } from "./cleanup-runner.js";
 import { backupPlace, startBackupJob, type BackupJob } from "./scheduled-backups.js";
@@ -2322,6 +2323,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   let jobNotice: Promise<UpdateJobNoticeRunner> | undefined;
   let itemMessageAlerts: Promise<ItemMessageAlertRunner> | undefined;
   let fixityAlerts: Promise<FixityAlertRunner> | undefined;
+  let passwordNotices: Promise<PasswordNoticeRunner> | undefined;
   let app: FastifyInstance;
   try {
     app = await buildServer({
@@ -2387,6 +2389,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           jobNotice?.then((job) => job.stop()),
           itemMessageAlerts?.then((job) => job.stop()),
           fixityAlerts?.then((job) => job.stop()),
+          passwordNotices?.then((job) => job.stop()),
         ]);
         await ownMailer?.close();
       },
@@ -2546,6 +2549,18 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           db: options.db,
           recipients: () => systemManagerEmails(options.db),
           deliver: deliverFixityFailed,
+          log: jobLog,
+          room: () => outbox.room("notice"),
+          ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
+        }),
+      );
+      // A password still stored the old way (S-139, D-870): its owner, once,
+      // before the update that stops accepting it.
+      const deliverOldPassword = mailer.deliverOldPassword;
+      passwordNotices = import("./password-notices.js").then(({ startPasswordNotices }) =>
+        startPasswordNotices({
+          db: options.db,
+          deliver: deliverOldPassword,
           log: jobLog,
           room: () => outbox.room("notice"),
           ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),

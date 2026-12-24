@@ -991,6 +991,7 @@ export interface ApiLogRecord {
     | "alert_notices"
     // The email to sites' managers about messages from the public (item-message-alerts.ts, T-196c3): emails handed over, as `code`.
     | "fixity_alerts"
+    | "password_notices"
     | "item_message_alerts"
     // The hourly cleanup (cleanup-runner.ts, S-063): rows deleted or alerts written, as `code`.
     | "cleanup"

@@ -1367,6 +1367,12 @@ export {
 } from "./fixity-alerts.js";
 export type { FixityAlert, FixityAlertLine } from "./fixity-alerts.js";
 export {
+  MAX_PASSWORD_NOTICES,
+  claimPasswordNotices,
+  returnPasswordNotice,
+  type PasswordNotice,
+} from "./password-notices.js";
+export {
   DEFAULT_FIXITY_DAYS,
   MAX_FIXITY_DAYS,
   MIN_FIXITY_DAYS,
