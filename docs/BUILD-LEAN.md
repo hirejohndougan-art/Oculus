@@ -34,6 +34,8 @@ The 65 tasks below are **build-now by John's request**, even though their roadma
 | L26 | Storage alerts in the bell, and the SiteGround memory fix (added 2026-12-23; John, 20:29 CT: "Schedule them") | S-847 | 0930 to 0939 | D-910 to D-919 | S-918 to S-927 | Dec 24, 11:20 AM |
 | L27 | Wizards on the screens for their own areas (added 2026-12-23; John, 22:32 CT: "Start building now") | S-931a, S-931d, S-931b, S-931c | 0940 to 0949 | D-920 to D-929 | S-932 to S-941 | Dec 23, 10:45 PM |
 | L28 | Deleting an item asks about its files, and printing at the top of the record (added as L27) | S-930, S-929a, S-929b | 0950 to 0959 | D-930 to D-939 | S-942 to S-951 | Dec 23, 10:50 PM |
+| L29 | Follow-ups: file order, newspaper import, deletion and the remembered site (added 2026-12-24 12:50 CT; John: "Schedule them") | S-878, S-879, S-942, S-932 | 0960 to 0969 | D-950 to D-959 | S-953 to S-962 | Dec 24, 1:20 PM |
+| L30 | Follow-ups: Hub key, Node check on update, restore on a shared host (added as L29) | S-877, S-867, S-887 | 0970 to 0979 | D-960 to D-969 | S-963 to S-972 | Dec 24, 1:50 PM |
 
 Notes for each chat:
 
@@ -66,6 +68,9 @@ Notes for each chat:
 - **L26:** nothing left to build: S-847 and the memory fix are both on main (John, 2026-12-23). Stop and say so.
 - **L27:** all four parts on one branch, `autopilot/S-931`, one held line per part. L28 and L25 also change the record screen (`RecordEditor.tsx`), and S-928 (held) changes `Frame.tsx`: keep changes to both small.
 - **L28:** S-930 on `autopilot/S-930`; S-929a and S-929b on `autopilot/S-929`, from main. S-929b must not let the clean-up of removed files take a file that a restore could still need. L25 also adds a button at the top of the record screen: leave room for it.
+- **L29 and L30 (John, 2026-12-24 12:50 CT: "Schedule them"):** build all seven now, even where a line says BUILD LATER or OPTIONAL.
+- **L29:** S-878 and S-879 build on T-100 (on main). S-932 builds on S-928 and S-931 (both on main): keep S-928's `frame/workingSite.ts`, remove `frame/lastSite.ts`. S-907 (held) also changes `Frame.tsx` and `RecordEditor.tsx`: keep changes there small. S-942: a restore brings back the NAGPRA mark, with a test that fails without the fix.
+- **L30:** S-877 builds on S-612 (on main); never put a real key in the repo. S-867 builds from main, not from S-140 (held); write it so S-140 can keep both sides. S-887: test on a local stand-in for SiteGround's database rights; never touch the live server.
 
 Rules for these chats, with "ONE CHAT PER TASK" and "HOLD THE MERGE" below:
 
