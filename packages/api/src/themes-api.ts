@@ -97,10 +97,19 @@
  *   field it doesn't have (`unknown_template`, `unknown_field`) are `422`.
  *
  * - `POST /api/sites/:id/editor-pass` `{ path? }` (T-087a, D-166): for
- *   those who may change the site's design (as its drafts; anyone else
- *   gets `404`), a single-use link `{ url }` that opens the site's public
+ *   those who may change the site's design or edit its records (S-907b;
+ *   anyone else gets `404`), a single-use link `{ url }` that opens the site's public
  *   host with the edit bar, at `path` (a plain path on the site, `/` when
- *   not given). `409 no_public_host` when no public host shows the site.
+ *   not given), and says which of the two they may do. `409 no_public_host`
+ *   when no public host shows the site.
+ * - `GET /api/records/:id/public-page` (S-907c): whether the record can be
+ *   seen on its site's public pages now, asked through the public reader as
+ *   any visitor would be: `{ url }` (with `pendingChange: true` for its
+ *   editors while a change of it waits for approval), or `{ reason }`:
+ *   `draft`, `ready_for_review`, `withdrawn`, `no_site`,
+ *   `no_public_address`, `no_mapping` (its template has no Dublin Core
+ *   mapping) or `not_shown` (published, but its access settings, rights or
+ *   donation papers keep it off). To those who may view the record only.
  * - `GET /api/sites/:id/redirects` (`?after=<old path>`): the site's
  *   redirects from old links (T-088a, D-167), 200 a page by old path,
  *   `{ redirects: [{ from, to, changedBy, changedAt }], total, next }`.
@@ -120,7 +129,14 @@
  * A theme is data only (D-132): nothing in a request or a reply here is
  * ever run, fetched or written into a page as markup.
  */
-import { issue, STARTER_THEMES, starterTheme, starterThemeNotes } from "@oculus/core";
+import {
+  issue,
+  isSiteId,
+  STARTER_THEMES,
+  starterTheme,
+  starterThemeNotes,
+  type RecordId,
+} from "@oculus/core";
 import type { RecordService } from "@oculus/service";
 import { landingPath, type EditorPasses } from "./editor-bar.js";
 import { themePreviewSvg } from "./theme-preview.js";
@@ -159,11 +175,16 @@ import {
 
 import type { BuilderPreview } from "./public-pages.js";
 
+/** What the public reader says of a record on a site (S-907c). */
+export type PublicShowing = "shown" | "no_mapping" | "not_shown";
+
 /** What the editor pass route needs (T-087a, D-166). */
 export interface EditorPassOptions {
   readonly passes: EditorPasses;
   /** The public hosts; a site's first one is where its pass leads. */
   readonly sites: readonly PublicSiteHost[];
+  /** Whether the public reader shows a record on a site to anyone (S-907c). */
+  readonly shown?: (siteId: string, recordId: string) => Promise<PublicShowing>;
   /** Draws the page builder's own widgets as the public page would (T-199e). */
   readonly preview?: BuilderPreview;
 }
@@ -541,16 +562,47 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const extra = onlyKeys(body, ["path"], reply);
         if (extra) return extra;
         const siteId = request.params.id ?? "";
-        // Those who may change the site's design, as for its drafts.
-        const result = await service.readSiteDesignDraft(context, siteId);
-        if (!result.ok) return refused(result, reply, log);
+        // Those who may change the site's design or edit its records (S-907b).
+        if (!isSiteId(siteId)) throw new Refusal(404, "not_found");
+        const result = await service.siteAbilities({ ...context, siteId });
+        if (!result.ok) {
+          // Out of reach, locked, or not there: the unknown path's answer.
+          if (result.issues.every((i) => i.code === "unknown_site")) {
+            throw new Refusal(404, "not_found");
+          }
+          return refused(result, reply, log);
+        }
+        const may = { design: result.value.design, records: result.value.edit };
+        if (!may.design && !may.records) throw new Refusal(404, "not_found");
         const landing = body.path === undefined ? "/" : landingPath(body.path);
         if (landing === undefined) throw new Refusal(400, "invalid_path");
         const host = editor?.sites.find((s) => s.siteId === siteId);
         if (editor === undefined || host === undefined) throw new Refusal(409, "no_public_host");
-        const pass = editor.passes.issuePass(siteId);
+        const pass = editor.passes.issuePass(siteId, may);
         return {
           url: `${host.origin}/site/editor?pass=${pass}&to=${encodeURIComponent(landing)}`,
+        };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/public-page",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const id = (request.params.id ?? "") as RecordId;
+        const result = await service.recordPublicState(context, id);
+        if (!result.ok) return refused(result, reply, log);
+        const { siteId, state, pendingChange } = result.value;
+        if (state !== "published") return { reason: state };
+        if (siteId === undefined) return { reason: "no_site" };
+        const host = editor?.sites.find((s) => s.siteId === siteId);
+        if (editor?.shown === undefined || host === undefined) {
+          return { reason: "no_public_address" };
+        }
+        const shown = await editor.shown(siteId, id);
+        if (shown !== "shown") return { reason: shown };
+        return {
+          url: `${host.origin}/records/${id}`,
+          ...(pendingChange ? { pendingChange: true } : {}),
         };
       }),
     },

@@ -72,6 +72,7 @@ import { KeptPromptPlace } from "../frame/kept";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
+import { ViewOnPublicSite } from "./ViewOnPublicSite";
 import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
 import { RecordBagLazy } from "./RecordBagLazy";
@@ -1294,9 +1295,18 @@ function Editor(props: EditorProps) {
           </div>
         )}
       </div>
-      {/* What can be done with the whole record, above its tabs: printing it (S-557, S-930). */}
+      {/* What can be done with the whole record, above its tabs: seeing it
+          on the public site (S-907c), printing it (S-557, S-930). */}
       {reply === undefined ? null : (
         <div className={styles.recordTools}>
+          <ViewOnPublicSite
+            siteId={siteId}
+            recordId={reply.record.id}
+            homeSiteId={reply.record.siteId}
+            version={reply.version}
+            state={state}
+            unsaved={dirty}
+          />
           <PrintRecordsLazy
             key={`print-${reply.record.id}`}
             target={{ recordId: reply.record.id }}

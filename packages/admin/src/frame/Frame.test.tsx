@@ -136,6 +136,61 @@ describe("the frame", () => {
     expect(link.getAttribute("href")).not.toContain("f".repeat(43));
   });
 
+  it("opens the public site with the edit bar for those who may have it, plainly for others (S-907b)", async () => {
+    const PASS = "http://localhost:4781/site/editor?pass=abc&to=%2F";
+    for (const [reply, lands] of [
+      [[200, { url: PASS }], PASS],
+      [[404, { error: "not_found" }], "http://localhost:4781/"],
+    ] as const) {
+      const sent = fakeServer({
+        "GET /api/me": [200, me([{ ...A1, publicOrigin: "http://localhost:4781" } as typeof A1])],
+        [`POST /api/sites/${SITE_1}/editor-pass`]: reply,
+      });
+      const tab = { opener: {} as unknown, location: { replace: vi.fn() } };
+      const open = vi.fn(() => tab);
+      vi.stubGlobal("open", open);
+      renderAt("/");
+      const nav = await screen.findByRole("navigation", { name: "Oculus" });
+      const link = await within(nav).findByRole("link", { name: /^View public site/ });
+      link.focus();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => {
+        expect(tab.location.replace).toHaveBeenCalledWith(lands);
+      });
+      expect(open).toHaveBeenCalledWith("", "_blank");
+      expect(tab.opener).toBeNull();
+      expect(sent.find((s) => s.path.endsWith("/editor-pass"))?.body).toEqual({});
+      cleanup();
+    }
+  });
+
+  it("on the desktop, hands the launcher the pass, never an address (S-907b)", async () => {
+    vi.stubGlobal("open", vi.fn());
+    const sent = fakeServer({
+      "GET /api/me": [
+        200,
+        {
+          ...me([{ ...A1, publicOrigin: "http://localhost:4781" } as typeof A1]),
+          opensPublicSites: "desktop",
+        },
+      ],
+      [`POST /api/sites/${SITE_1}/editor-pass`]: [
+        200,
+        { url: "http://localhost:4781/site/editor?pass=aB3-_x&to=%2F" },
+      ],
+      "POST /api/desktop/public-site": [200, { opened: true }],
+    });
+    renderAt("/");
+    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    await userEvent.click(await within(nav).findByRole("link", { name: /^View public site/ }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.path === "/api/desktop/public-site")?.body).toEqual({
+        siteId: SITE_1,
+        pass: "aB3-_x",
+      });
+    });
+  });
+
   it("on the desktop, asks the launcher to open the site in the default browser (T-071)", async () => {
     const open = vi.fn();
     vi.stubGlobal("open", open);

@@ -232,5 +232,7 @@ export function newspaperPage(look: Look, data: NewspaperPageData): PageReply {
         <h1>${heading}</h1>
         ${body}`,
     }),
+    // The title's own record, for the edit bar (S-907a).
+    { editRecord: { id: titleId, as: "item" } },
   );
 }

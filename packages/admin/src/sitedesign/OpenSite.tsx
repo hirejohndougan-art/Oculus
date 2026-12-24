@@ -7,29 +7,17 @@
  * The tab is opened at the press (so the browser allows it) and sent to
  * the link once the server answers; it has no way back to this window
  * (`opener` is cleared first). The link must be the server's
- * `/site/editor` on an http(s) origin, or nothing is opened.
+ * `/site/editor` on an http(s) origin, or nothing is opened. Unlike the
+ * other ways there (openPublic.ts), trouble is said, not passed over: this
+ * button is for the bar.
  */
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
+import { newTab, passLink } from "../frame/openPublic";
 import settings from "../settings/Settings.module.css";
 import { t } from "../i18n";
-
-/** The pass link, when it is one the server would make; otherwise `undefined`. */
-export function passLink(url: unknown): string | undefined {
-  if (typeof url !== "string") return undefined;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return undefined;
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined;
-  if (parsed.username !== "" || parsed.password !== "") return undefined;
-  if (parsed.pathname !== "/site/editor") return undefined;
-  return parsed.toString();
-}
 
 /** What the problem means here. */
 function openProblem(error: unknown): string {
@@ -53,8 +41,7 @@ export function OpenSiteButton(props: { readonly siteId: string; readonly path?:
   function press() {
     setProblem(undefined);
     // Opened now, while the press still counts as the person's own.
-    const tab = window.open("", "_blank");
-    if (tab !== null) tab.opener = null;
+    const tab = newTab();
     open.mutate(undefined, {
       onSuccess: (reply) => {
         const link = passLink(reply.url);
@@ -63,7 +50,7 @@ export function OpenSiteButton(props: { readonly siteId: string; readonly path?:
           setProblem(t("admin.sitedesign.open_site.something_went_wrong_try_again"));
           return;
         }
-        if (tab === null) {
+        if (tab === undefined) {
           setProblem(t("admin.sitedesign.open_site.your_browser_didn_t_open_a"));
           return;
         }

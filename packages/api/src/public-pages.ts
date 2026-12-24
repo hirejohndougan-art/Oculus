@@ -309,6 +309,7 @@ import {
   scriptAsset,
   wantsPage,
   redirectReply,
+  type EditRecord,
   type PageReply,
   type SafeHtml,
 } from "./pages.js";
@@ -3656,6 +3657,8 @@ export interface ContentsPart {
 
 /** An archival unit's contents (T-080c): one page of its parts, or a tree of them. */
 export interface UnitContents {
+  /** The unit's own level (fonds, collection, series, file, item): the edit bar's words (S-907a). */
+  readonly level?: string;
   readonly kind: "list" | "tree";
   readonly parts: readonly ContentsPart[];
   /** The list's page (from 1), and whether pages come before and after it. */
@@ -4470,8 +4473,45 @@ export function itemPage(
         <script src="/site/search.js?v=${SEARCH_VERSION}"></script>
       </article>`,
     }),
-    { script: hasScript, recordings: recordings.length > 0 },
+    {
+      script: hasScript,
+      recordings: recordings.length > 0,
+      // A shared item's record is its home site's to edit, not this one's.
+      ...(view.sharedFrom === undefined
+        ? { editRecord: editedRecord(view, contents, naming) }
+        : {}),
+    },
   );
+}
+
+/**
+ * What the edit bar says a record's page opens (S-907a), from what the page
+ * already shows: a unit by its level, a person, group or place, a scan or a
+ * recording's file (only those have files of their own), or an item.
+ */
+function editedRecord(
+  view: PublicItemView,
+  contents: UnitContents | undefined,
+  naming: EntityNaming | undefined,
+): EditRecord {
+  const id = view.recordId;
+  const own = view.files.filter((f) => f.url.includes(`/records/${id}/files/`));
+  if (view.partOf !== undefined || own.length > 0) {
+    const pictured = own.every(
+      (f) => f.mediaType.startsWith("image/") || f.mediaType === "application/pdf",
+    );
+    const itemId = /\/records\/([0-9a-f-]{36})$/.exec(view.partOf?.url ?? "")?.[1];
+    return { id, as: pictured ? "scan" : "file", ...(itemId === undefined ? {} : { itemId }) };
+  }
+  if (contents !== undefined) {
+    const { level } = contents;
+    if (level === "fonds" || level === "collection") return { id, as: "collection" };
+    if (level === "series") return { id, as: "series" };
+    return { id, as: level === "file" ? "folder" : "item" };
+  }
+  if (naming === undefined) return { id, as: "item" };
+  if (naming.noun === "person" || naming.noun === "place") return { id, as: naming.noun };
+  return { id, as: "group" };
 }
 
 /**
@@ -6788,6 +6828,7 @@ export function publicPages(options: PublicPageOptions): {
           if (text !== undefined) parts.push({ id: child.id, ...text });
         }
         return {
+          ...(first.level === null ? {} : { level: first.level }),
           kind: "list",
           parts: await withPictures(site, parts),
           page,
@@ -6848,7 +6889,15 @@ export function publicPages(options: PublicPageOptions): {
       };
       // A finding aid's rows carry no pictures (S-432): no picture reads.
       const { parts } = await level(recordId, 1);
-      return { kind: "tree", parts, page: 1, previous: false, next: false, cut };
+      return {
+        ...(first.level === null ? {} : { level: first.level }),
+        kind: "tree",
+        parts,
+        page: 1,
+        previous: false,
+        next: false,
+        cut,
+      };
     } catch (error) {
       log({
         event: "service_error",
@@ -9249,11 +9298,27 @@ export function publicPages(options: PublicPageOptions): {
           const site = siteOf(request);
           if (editor === undefined) throw new Refusal(404, "not_found");
           const pass = request.query.pass;
-          if (!editor.passes.takePass(pass, site.siteId)) return passRefused(site);
+          const may = editor.passes.takePass(pass, site.siteId);
+          if (may === undefined) return passRefused(site);
           const to = request.query.to;
           const landing = (typeof to === "string" ? landingPath(to) : undefined) ?? "/";
-          reply.setCookie(OCULUS_COOKIES.editor, editor.passes.barCookie(site.siteId));
+          reply.setCookie(OCULUS_COOKIES.editor, editor.passes.barCookie(site.siteId, may));
           reply.status(303).header("location", landing);
+          return {};
+        },
+      },
+      {
+        // The same with the pass in the path, and on to the home page: for the
+        // desktop launcher, which hands an address to the system (S-907b).
+        method: "GET",
+        path: "/site/editor/:pass",
+        handler: (request, reply) => {
+          const site = siteOf(request);
+          if (editor === undefined) throw new Refusal(404, "not_found");
+          const may = editor.passes.takePass(request.params.pass, site.siteId);
+          if (may === undefined) return passRefused(site);
+          reply.setCookie(OCULUS_COOKIES.editor, editor.passes.barCookie(site.siteId, may));
+          reply.status(303).header("location", "/");
           return {};
         },
       },
@@ -11159,13 +11224,16 @@ export function publicPages(options: PublicPageOptions): {
         typeof request.cookie === "string" ? request.cookie : undefined,
         OCULUS_COOKIES.editor,
       );
-      if (!editor.passes.barShown(cookie, site.siteId)) return pageBodyWith(page);
+      const may = editor.passes.barShown(cookie, site.siteId);
+      if (may === undefined) return pageBodyWith(page);
       return pageBodyWith(
         page,
         editorBar(
           {
             adminOrigin: editor.adminOrigin,
             siteId: site.siteId,
+            may,
+            ...(page.editRecord === undefined ? {} : { record: page.editRecord }),
             ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
             ...(page.editInBuilder === true ? { builder: true } : {}),
           },

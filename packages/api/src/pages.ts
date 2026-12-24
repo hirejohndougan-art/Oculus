@@ -131,6 +131,18 @@ export const PAGE_SCRIPT_SECURITY_HEADERS: Readonly<Record<string, string>> = Ob
     "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 });
 
+/**
+ * The record a public page is about, for the edit bar (S-907a): its ID (in
+ * the page's own address already), what the page shows it to be, and for a
+ * scan the item its page links to.
+ */
+export interface EditRecord {
+  readonly id: string;
+  readonly as:
+    "item" | "scan" | "file" | "collection" | "series" | "folder" | "person" | "group" | "place";
+  readonly itemId?: string;
+}
+
 /** A page: made only by `pageReply` or `redirectReply`, sent only by the server. */
 export interface PageReply {
   readonly status: number;
@@ -139,6 +151,8 @@ export interface PageReply {
   readonly editPageId?: string;
   /** The page is built in the page builder: the edit bar's Edit page opens the builder (T-131q). */
   readonly editInBuilder?: true;
+  /** The site's own record the page is about: the edit bar's Edit item (S-907a). Never in the body. */
+  readonly editRecord?: EditRecord;
   /** A redirect's target (`redirectReply`): a path on the same site, sent as `Location`. */
   readonly location?: string;
   /**
@@ -338,6 +352,7 @@ export function pageReply(
   options: {
     readonly editPageId?: string;
     readonly editInBuilder?: boolean;
+    readonly editRecord?: EditRecord;
     readonly imageOrigin?: string;
     readonly script?: boolean;
     readonly videos?: boolean;
@@ -378,6 +393,9 @@ export function pageReply(
       : { formOrigins: Object.freeze([...forms]) }),
     ...(options.editPageId === undefined ? {} : { editPageId: options.editPageId }),
     ...(options.editInBuilder === true ? { editInBuilder: true as const } : {}),
+    ...(options.editRecord === undefined
+      ? {}
+      : { editRecord: Object.freeze({ ...options.editRecord }) }),
     ...(origin === undefined ? {} : { imageOrigin: origin }),
     ...(options.script === true ? { script: true as const } : {}),
     ...(options.videos === true ? { videos: true as const } : {}),

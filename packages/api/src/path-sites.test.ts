@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { newSiteId } from "@oculus/core";
+import { csrfTokenFor, newSiteId } from "@oculus/core";
 import {
   grantPublicReaderRole,
   openDatabase,
@@ -31,7 +31,17 @@ import {
   withPathSites,
   type PathSites,
 } from "./path-sites.js";
-import { makeWorld, type World } from "./staff-api.fixtures.js";
+import {
+  actorOf,
+  fullSession,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { CSRF_HEADER } from "./staff-api.js";
 import { answerWithServer } from "./cgi.js";
 import {
   PATH_SITE_HEADER,
@@ -490,6 +500,107 @@ describe("a real site through /archives/ (D-230)", () => {
     });
     return { status: answer.status, headers: answer.headers, body: answer.body.toString("utf8") };
   }
+
+  it("takes the admin's pass and draws the edit bar under the name, each request its own process (S-907)", async () => {
+    // One-request mode: every request is answered by a server of its own.
+    const fresh = () =>
+      buildAdminServer({
+        db: w.db,
+        publicDb: reader,
+        env: withPathSites(
+          {
+            NODE_ENV: "development",
+            OCULUS_ORIGINS: ADMIN,
+            OCULUS_ADMIN_ORIGIN: ADMIN,
+            OCULUS_TRUSTED_PROXY: "loopback",
+            OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+            OCULUS_FILES_DIR: filesDir,
+          },
+          p,
+        ),
+        adminFiles: loadAdminFiles(dir),
+        log: () => undefined,
+        servingMode: "one-request",
+        housekeeping: false,
+        publicAddress: (origin) => replaceStandIns(p, origin),
+      });
+    async function once(
+      method: "GET" | "POST",
+      url: string,
+      extra: Record<string, string> = {},
+      payload?: string,
+    ) {
+      const one = await fresh();
+      try {
+        const headers = { host: "oculus.example.org", accept: "text/html", ...extra };
+        const route = routePathSite(p, url, headers);
+        const site = route.kind === "site" ? route : undefined;
+        const reply = await one.inject({
+          method,
+          url: site?.url ?? url,
+          headers: { ...(site?.headers ?? headers), "x-forwarded-proto": "https" },
+          remoteAddress: "127.0.0.1",
+          ...(payload === undefined ? {} : { payload }),
+        });
+        const sent: Record<string, string | string[]> = {};
+        for (const [name, value] of Object.entries(reply.headers)) {
+          if (value !== undefined) {
+            sent[name] = Array.isArray(value) ? value.map(String) : String(value);
+          }
+        }
+        const answer = rewriteAnswer(p, site?.site, {
+          status: reply.statusCode,
+          headers: sent,
+          body: reply.rawPayload,
+        });
+        return { ...answer, body: answer.body.toString("utf8") };
+      } finally {
+        await one.close();
+      }
+    }
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-object",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const { id } = await makeObject(w, w.a, w.a1, "An invented path lantern");
+    await publishAs(w, w.a, id);
+    const { token } = await fullSession(w.db, w.cataloger, w.a);
+    const session = `${OCULUS_COOKIES.session}=${token}`;
+    const page = await once("GET", `/api/records/${id}/public-page`, {
+      accept: "application/json",
+      cookie: session,
+    });
+    expect(JSON.parse(page.body)).toEqual({ url: `${ADMIN}/archives/records/${id}` });
+    const made = await once(
+      "POST",
+      `/api/sites/${w.a1}/editor-pass`,
+      {
+        origin: ADMIN,
+        cookie: session,
+        "content-type": "application/json",
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+      },
+      JSON.stringify({ path: `/records/${id}` }),
+    );
+    const link = new URL((JSON.parse(made.body) as { url: string }).url);
+    expect(link.origin + link.pathname).toBe(`${ADMIN}/archives/site/editor`);
+    const taken = await once("GET", link.pathname + link.search);
+    expect([taken.status, taken.headers.location]).toEqual([303, `/archives/records/${id}`]);
+    const cookie = String(taken.headers["set-cookie"]).split(";")[0] ?? "";
+    expect(cookie).toMatch(/^__Host-oculus_editor-archives=/);
+    const shown = await once("GET", `/archives/records/${id}`, { cookie });
+    expect(shown.status).toBe(200);
+    // The admin's own address, never put under the site's name.
+    expect(shown.body).toContain(`href="${ADMIN}/sites/${w.a1}/records/${id}"`);
+    expect(shown.body).toContain("Edit item");
+    expect(shown.body).toContain('action="/archives/site/editor/leave"');
+    expect((await once("GET", `/archives/records/${id}`)).body).not.toContain("editor-bar");
+  }, 60_000);
 
   it("serves the site's home page under the name, every root-relative link kept under it", async () => {
     expect(await get("/archives")).toMatchObject({

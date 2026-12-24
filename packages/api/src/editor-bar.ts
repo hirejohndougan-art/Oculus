@@ -1,17 +1,20 @@
 /**
  * The edit bar on the public sites (T-087a, D-166): a signed-in editor who
  * opens a site from the admin sees a bar at the top of its public pages,
- * with Edit page (on the site's own pages) and a way back to the site's
- * Design; everyone else sees the pages as they are.
+ * with Edit page (on the site's own pages), Edit item (on a record's page,
+ * S-907) and a way back to the site's Design; everyone else sees the pages
+ * as they are.
  *
  * - **The admin's session never reaches a public host** (D-052: the admin
  *   has its own hostname). The public host learns of an editor only
  *   through an **editor pass**: `POST /api/sites/:id/editor-pass` (staff
- *   API, for those who may change the site's design) makes one, and the
- *   admin opens `<public origin>/site/editor?pass=…`. A pass names its
- *   site, lasts `EDITOR_PASS_TTL_MS` and works once.
+ *   API, for those who may change the site's design or edit its records)
+ *   makes one, and the admin opens `<public origin>/site/editor?pass=…`. A pass names its
+ *   site and which of the two its holder may do (`EditorMay`, S-907b), lasts
+ *   `EDITOR_PASS_TTL_MS` and works once.
  * - The public host then sets `__Host-oculus_editor`, a host-only cookie
- *   that ends with the browser session and names the site and the time it
+ *   that ends with the browser session and names the site, the same two
+ *   rights (the bar shows only the links they are for) and the time it
  *   runs out (`EDITOR_BAR_TTL_MS`), signed. Pages show the bar while it is
  *   valid for the host's own site; "Hide this bar" clears it.
  * - **The bar is a convenience, not an authority.** Its links lead into
@@ -29,7 +32,7 @@
  *   expired, for another site, already used, or malformed, all alike.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { html, type SafeHtml } from "./pages.js";
+import { html, type EditRecord, type SafeHtml } from "./pages.js";
 import { pt } from "./public-words.js";
 
 /** How long a pass made by the admin may wait before the public host takes it. */
@@ -38,6 +41,8 @@ export const EDITOR_PASS_TTL_MS = 2 * 60 * 1000;
 export const EDITOR_BAR_TTL_MS = 8 * 60 * 60 * 1000;
 /** The most passes remembered as used at once (each only until it would have run out). */
 export const MAX_USED_PASSES = 10_000;
+/** A pass's or a bar cookie's characters: base64url, at most 200. */
+export const EDITOR_TOKEN = /^[A-Za-z0-9_-]{1,200}$/;
 /** The longest landing path a pass may carry. */
 export const MAX_LANDING_PATH = 512;
 
@@ -46,8 +51,32 @@ const BAR = 0x62; // "b"
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAC_BYTES = 32;
 const NONCE_BYTES = 16;
-const PASS_BYTES = 1 + 16 + 6 + NONCE_BYTES + MAC_BYTES;
-const BAR_BYTES = 1 + 16 + 6 + MAC_BYTES;
+// What it is, what its holder may do, the site, when it runs out.
+const HEAD_BYTES = 1 + 1 + 16 + 6;
+const PASS_BYTES = HEAD_BYTES + NONCE_BYTES + MAC_BYTES;
+const BAR_BYTES = HEAD_BYTES + MAC_BYTES;
+
+/** What the person who asked for a pass may do on the site: which links the bar shows (S-907b). */
+export interface EditorMay {
+  /** Change the site's design: Edit page and Site design. */
+  readonly design: boolean;
+  /** Edit the site's records: Edit item. */
+  readonly records: boolean;
+}
+
+const MAY_DESIGN = 1;
+const MAY_RECORDS = 2;
+
+function mayByte(may: EditorMay): number {
+  const byte = (may.design ? MAY_DESIGN : 0) | (may.records ? MAY_RECORDS : 0);
+  if (byte === 0) throw new Error("a pass is for someone who may edit something");
+  return byte;
+}
+
+function mayOf(byte: number | undefined): EditorMay | undefined {
+  if (byte === undefined || byte < 1 || byte > (MAY_DESIGN | MAY_RECORDS)) return undefined;
+  return { design: (byte & MAY_DESIGN) !== 0, records: (byte & MAY_RECORDS) !== 0 };
+}
 
 function siteBytes(siteId: string): Buffer | undefined {
   return UUID.test(siteId) ? Buffer.from(siteId.replaceAll("-", ""), "hex") : undefined;
@@ -86,12 +115,12 @@ export class EditorPasses {
     return mac.length === MAC_BYTES && timingSafeEqual(mac, this.#mac(body));
   }
 
-  /** A new single-use pass for the site; throws for a site ID that isn't one. */
-  issuePass(siteId: string): string {
+  /** A new single-use pass for the site; throws for a site ID that isn't one, or no right at all. */
+  issuePass(siteId: string, may: EditorMay): string {
     const site = siteBytes(siteId);
     if (site === undefined) throw new Error("not a site ID");
     const body = Buffer.concat([
-      Buffer.from([PASS]),
+      Buffer.from([PASS, mayByte(may)]),
       site,
       timeBytes(this.#clock() + EDITOR_PASS_TTL_MS),
       randomBytes(NONCE_BYTES),
@@ -100,28 +129,32 @@ export class EditorPasses {
   }
 
   /**
-   * Takes a pass for the site: true once for a pass made for it that hasn't
-   * run out; false for anything else, a second use included.
+   * Takes a pass for the site: what its holder may do, once, for a pass made
+   * for it that hasn't run out; `undefined` for anything else, a second use
+   * included.
    */
-  takePass(token: unknown, siteId: string): boolean {
+  takePass(token: unknown, siteId: string): EditorMay | undefined {
     const site = siteBytes(siteId);
-    if (site === undefined || typeof token !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(token)) {
-      return false;
+    if (site === undefined || typeof token !== "string" || !EDITOR_TOKEN.test(token)) {
+      return undefined;
     }
     const bytes = Buffer.from(token, "base64url");
-    if (bytes.length !== PASS_BYTES || bytes[0] !== PASS) return false;
-    if (!this.#signed(bytes, PASS_BYTES - MAC_BYTES)) return false;
-    if (!bytes.subarray(1, 17).equals(site)) return false;
+    if (bytes.length !== PASS_BYTES || bytes[0] !== PASS) return undefined;
+    // Written one way only: no spare characters after it.
+    if (bytes.toString("base64url") !== token) return undefined;
+    if (!this.#signed(bytes, PASS_BYTES - MAC_BYTES)) return undefined;
+    const may = mayOf(bytes[1]);
+    if (may === undefined || !bytes.subarray(2, 18).equals(site)) return undefined;
     const now = this.#clock();
-    const expires = bytes.readUIntBE(17, 6);
-    if (expires <= now) return false;
+    const expires = bytes.readUIntBE(18, 6);
+    if (expires <= now) return undefined;
     this.#forgetExpired(now);
-    const nonce = bytes.subarray(23, 23 + NONCE_BYTES).toString("hex");
-    if (this.#used.has(nonce)) return false;
+    const nonce = bytes.subarray(HEAD_BYTES, HEAD_BYTES + NONCE_BYTES).toString("hex");
+    if (this.#used.has(nonce)) return undefined;
     // Full of unexpired passes (only staff can make them): refuse rather than forget one.
-    if (this.#used.size >= MAX_USED_PASSES) return false;
+    if (this.#used.size >= MAX_USED_PASSES) return undefined;
     this.#used.set(nonce, expires);
-    return true;
+    return may;
   }
 
   #forgetExpired(now: number): void {
@@ -131,28 +164,31 @@ export class EditorPasses {
   }
 
   /** The bar cookie's value for the site, running out `EDITOR_BAR_TTL_MS` from now. */
-  barCookie(siteId: string): string {
+  barCookie(siteId: string, may: EditorMay): string {
     const site = siteBytes(siteId);
     if (site === undefined) throw new Error("not a site ID");
     const body = Buffer.concat([
-      Buffer.from([BAR]),
+      Buffer.from([BAR, mayByte(may)]),
       site,
       timeBytes(this.#clock() + EDITOR_BAR_TTL_MS),
     ]);
     return Buffer.concat([body, this.#mac(body)]).toString("base64url");
   }
 
-  /** Whether a bar cookie's value is one made for the site and still running. */
-  barShown(value: string | undefined, siteId: string): boolean {
+  /**
+   * What the bar is for, when a bar cookie's value is one made for the site
+   * and still running; otherwise `undefined`, and no bar.
+   */
+  barShown(value: string | undefined, siteId: string): EditorMay | undefined {
     const site = siteBytes(siteId);
-    if (site === undefined || value === undefined || !/^[A-Za-z0-9_-]{1,200}$/.test(value)) {
-      return false;
-    }
+    if (site === undefined || value === undefined || !EDITOR_TOKEN.test(value)) return undefined;
     const bytes = Buffer.from(value, "base64url");
-    if (bytes.length !== BAR_BYTES || bytes[0] !== BAR) return false;
-    if (!this.#signed(bytes, BAR_BYTES - MAC_BYTES)) return false;
-    if (!bytes.subarray(1, 17).equals(site)) return false;
-    return bytes.readUIntBE(17, 6) > this.#clock();
+    if (bytes.length !== BAR_BYTES || bytes[0] !== BAR) return undefined;
+    if (bytes.toString("base64url") !== value) return undefined;
+    if (!this.#signed(bytes, BAR_BYTES - MAC_BYTES)) return undefined;
+    const may = mayOf(bytes[1]);
+    if (may === undefined || !bytes.subarray(2, 18).equals(site)) return undefined;
+    return bytes.readUIntBE(18, 6) > this.#clock() ? may : undefined;
   }
 }
 
@@ -180,20 +216,46 @@ export interface EditorBarLinks {
   readonly pageId?: string;
   /** The page is built in the page builder: Edit page opens the builder (T-131q). */
   readonly builder?: boolean;
+  /** The record the page is about (S-907a). */
+  readonly record?: EditRecord;
+  /** What the person may do (S-907b): only those links are drawn. */
+  readonly may: EditorMay;
 }
+
+/** The words on the bar's link to a record, by what the public page shows it to be (S-907a). */
+const EDIT_RECORD_WORDS = {
+  item: "public.editor_bar.edit_item",
+  scan: "public.editor_bar.edit_scan",
+  file: "public.editor_bar.edit_file",
+  collection: "public.editor_bar.edit_collection",
+  series: "public.editor_bar.edit_series",
+  folder: "public.editor_bar.edit_folder",
+  person: "public.editor_bar.edit_person",
+  group: "public.editor_bar.edit_group",
+  place: "public.editor_bar.edit_place",
+} as const satisfies Record<EditRecord["as"], string>;
 
 /**
  * The bar drawn at the top of a public page for an editor (D-166): a
- * labelled region, Edit page on the site's own pages, the site's Design,
- * and a form that hides it. Every value is escaped; IDs are checked again.
+ * labelled region, Edit page on the site's own pages, Edit item on a
+ * record's (named for what it opens; a scan's also links its item, S-907a),
+ * the site's Design, and a form that hides it; only the links the person may
+ * use. Every value is escaped; IDs are checked again.
  */
 export function editorBar(links: EditorBarLinks, language?: string): SafeHtml {
   if (!UUID.test(links.siteId)) throw new Error("not a site ID");
   const design = `${links.adminOrigin}/sites/${links.siteId}/design`;
   const edit =
-    links.pageId !== undefined && UUID.test(links.pageId)
+    links.may.design && links.pageId !== undefined && UUID.test(links.pageId)
       ? html`<a href="${design}/pages/${links.pageId}${links.builder === true ? "/builder" : ""}"
           >${pt(language, "public.editor_bar.edit")}</a
+        >`
+      : "";
+  const record = links.may.records ? links.record : undefined;
+  const recordLink = (id: string, words: Parameters<typeof pt>[1]): SafeHtml | "" =>
+    UUID.test(id)
+      ? html`<a href="${links.adminOrigin}/sites/${links.siteId}/records/${id}"
+          >${pt(language, words)}</a
         >`
       : "";
   return html`<div
@@ -201,9 +263,16 @@ export function editorBar(links: EditorBarLinks, language?: string): SafeHtml {
     role="region"
     aria-label="${pt(language, "public.editor_bar.label")}"
   >
-    <p>${pt(language, "public.editor_bar.lead")}</p>
-    ${edit}
-    <a href="${design}">${pt(language, "public.editor_bar.design")}</a>
+    <p>
+      ${pt(language, links.may.design ? "public.editor_bar.lead" : "public.editor_bar.lead_records")}
+    </p>
+    ${edit}${record === undefined ? "" : recordLink(record.id, EDIT_RECORD_WORDS[record.as])}
+    ${record?.itemId === undefined ? "" : recordLink(record.itemId, "public.editor_bar.edit_its_item")}
+    ${
+      links.may.design
+        ? html`<a href="${design}">${pt(language, "public.editor_bar.design")}</a>`
+        : ""
+    }
     <form method="post" action="/site/editor/leave">
       <button type="submit">${pt(language, "public.editor_bar.hide")}</button>
     </form>

@@ -29,6 +29,7 @@ import { checkCsrfToken } from "@oculus/core";
 import { resolveSession, sitesForPerson, sql, type Queryable } from "@oculus/db";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { anyFreePort } from "./desktop.js";
+import { EDITOR_TOKEN } from "./editor-bar.js";
 import { Refusal } from "./errors.js";
 import type { OculusRoute } from "./routes.js";
 import { CSRF_HEADER, objectBody } from "./staff-api.js";
@@ -246,9 +247,11 @@ export async function listenPublicPorts(
 export const OPEN_PUBLIC_SITE_PATH = "/api/desktop/public-site";
 
 /**
- * `POST /api/desktop/public-site { siteId }` (T-071, D-109): opens that
- * site's public home (`http://localhost:<port>/`, from the launcher's own
- * list, never an address from the request) in the default browser. Only on
+ * `POST /api/desktop/public-site { siteId, pass? }` (T-071, D-109): opens
+ * that site's public home (`http://localhost:<port>/`, from the launcher's own
+ * list, never an address from the request) in the default browser, with the
+ * edit bar when `pass` is an editor pass's characters (S-907b: the public
+ * host checks it). Only on
  * the launcher's own `127.0.0.1:<port>` host (and `/api` is the admin's
  * host only anyway, D-090), only for a signed-in session with its CSRF
  * token (`X-Oculus-CSRF`), at most once a second for each site, and only for a site the
@@ -288,7 +291,12 @@ export function openPublicSiteRoute(options: {
       }
       const body = objectBody(request);
       const siteId = body.siteId;
-      if (Object.keys(body).length !== 1 || typeof siteId !== "string") {
+      const pass = body.pass;
+      if (
+        Object.keys(body).length !== (pass === undefined ? 1 : 2) ||
+        typeof siteId !== "string" ||
+        (pass !== undefined && (typeof pass !== "string" || !EDITOR_TOKEN.test(pass)))
+      ) {
         throw new Refusal(400, "bad_body");
       }
       const origin = options.origins.get(siteId);
@@ -306,7 +314,9 @@ export function openPublicSiteRoute(options: {
       last.set(siteId, now);
       let started: boolean | undefined;
       try {
-        started = await options.open(`${new URL(origin).origin}/`);
+        started = await options.open(
+          `${new URL(origin).origin}/${pass === undefined ? "" : `site/editor/${pass}`}`,
+        );
       } catch {
         started = false;
       }

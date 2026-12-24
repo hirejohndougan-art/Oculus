@@ -320,6 +320,7 @@ import {
   closePendingChange,
   decidePendingChange,
   insertPendingChange,
+  hasPendingChange,
   listPendingChanges as listPendingChangesIn,
   MAX_PENDING_LIST,
   MAX_PENDING_REQUEST_BYTES,
@@ -960,6 +961,14 @@ export interface RecordScreen {
   readonly fields: readonly string[];
 }
 
+/** Where a record is on its way to its site's public pages (S-907c). */
+export interface RecordPublicState {
+  /** The record's home site; left out for a record on none. */
+  readonly siteId?: SiteId;
+  readonly state: WorkflowState;
+  readonly pendingChange: boolean;
+}
+
 /** What the person may do in the working site (T-046): which buttons the admin offers. */
 export interface SiteAbilities {
   /** The record kinds they may make there (all six, only `digital_asset` for a Scanner, or none). */
@@ -1202,6 +1211,15 @@ export interface RecordService
     ProblemOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
+  /**
+   * Where a record is on its way to its site's public pages (S-907c), for
+   * someone who may view it. `pendingChange`: a change of it waits for
+   * approval, told to those who may read proposed changes only.
+   */
+  recordPublicState(
+    context: ServiceContext,
+    recordId: RecordId,
+  ): Promise<ServiceResult<RecordPublicState>>;
   /**
    * The scans and recordings of a record (D-224): the digital assets whose
    * `represents` is it, oldest first (then by title), at most `MAX_LISTED_SCANS`, for
@@ -6560,6 +6578,43 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }),
         };
       });
+    },
+
+    async recordPublicState(context, recordId) {
+      return run(
+        "recordPublicState",
+        context,
+        async (tx, who): Promise<ServiceResult<RecordPublicState>> => {
+          if (!isRecordId(recordId)) {
+            return refusal(
+              ["recordId"],
+              "invalid_id",
+              "A record ID is a lowercase version 4 UUID.",
+            );
+          }
+          const allowed = await mayChange(tx, who, recordId, "share", []);
+          if (!allowed.ok) return allowed;
+          const state = await readWorkflowState(tx, who.organizationId, recordId);
+          if (state === undefined) return noSuchRecord();
+          const place = allowed.place;
+          const target = await allowed.checker.target({
+            kind: place.kind,
+            id: recordId,
+            parentId: place.parentId,
+            represents: place.represents,
+            siteId: place.siteId,
+          });
+          const reads = allowed.checker.allows(proposalReaders(place.kind), target);
+          return {
+            ok: true,
+            value: Object.freeze({
+              ...(place.siteId === null ? {} : { siteId: place.siteId }),
+              state: state.state,
+              pendingChange: reads && (await hasPendingChange(tx, who.organizationId, recordId)),
+            }),
+          };
+        },
+      );
     },
 
     async exportFindingAid(context, recordId, exportOptions) {
