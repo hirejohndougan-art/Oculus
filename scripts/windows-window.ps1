@@ -119,9 +119,10 @@ function Invoke-Command2($c) {
       $button = $null
       foreach ($e in (Get-Elements $bar)) {
         $names += $e.Current.Name
-        if ($null -eq $button -and $e.Current.Name -like "*$($c.title)*") { $button = $e }
+        if ($null -eq $button -and $e.Current.Name -match $c.name) { $button = $e }
       }
       if ($null -eq $button) { return @{ done = $false; why = 'no taskbar button'; names = $names } }
+      $buttonName = $button.Current.Name
       $at = Get-Middle $button
       [Desk]::Click($at[0], $at[1], $true)
       $seen = @()
@@ -137,7 +138,7 @@ function Invoke-Command2($c) {
             if ($name -match '^Close( all)? windows?$') {
               $at = Get-Middle $e
               [Desk]::Click($at[0], $at[1], $false)
-              return @{ done = $true; names = @($name) }
+              return @{ done = $true; button = $buttonName; names = @($name) }
             }
           }
         }

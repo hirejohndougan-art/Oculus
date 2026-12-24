@@ -27,7 +27,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # PostgreSQL for the Windows 11 machine, which has none: its installer hangs
+  # on that ARM machine, so the copy GitHub keeps on Windows Server goes over.
+  postgres:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory postgres | Out-Null
+          foreach ($part in "bin", "lib", "share") { Copy-Item -Recurse "$env:PGROOT\$part" "postgres\$part" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postgres
+          path: postgres
+          retention-days: 1
+
   window:
+    needs: postgres
     name: window (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -42,25 +59,28 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
-      # A PostgreSQL of this machine's own, thrown away with it, with a
-      # password made up here. Windows Server has one installed, stopped;
-      # Windows 11 gets the same installer a person would use.
+      - uses: actions/download-artifact@v4
+        if: matrix.os == 'windows-11-arm'
+        with:
+          name: postgres
+          path: C:\Program Files\PostgreSQL\17
+      # A new server of this machine's own, thrown away with it, as a Windows
+      # service like the installer's, with a password made up here.
       - name: PostgreSQL
         shell: pwsh
         run: |
+          $bin = "C:\Program Files\PostgreSQL\17\bin"
+          $data = "C:\oculus-postgres"
           $password = "Invented" + [guid]::NewGuid().ToString("N")
           "::add-mask::$password"
-          $service = Get-Service "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($service) {
-            Set-Service $service.Name -StartupType Manual
-            Start-Service $service.Name
-            & "$env:PGBIN\psql.exe" -U postgres -h localhost -d postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE postgres PASSWORD '$password'"
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          } else {
-            choco install postgresql17 -y --no-progress --params "/Password:$password"
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-            Get-Service "postgresql*"
-          }
+          Set-Content -NoNewline "$env:RUNNER_TEMP\password" $password
+          & "$bin\initdb.exe" -D $data -U postgres -A scram-sha-256 -E UTF8 --locale=C --pwfile="$env:RUNNER_TEMP\password"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-Item "$env:RUNNER_TEMP\password"
+          icacls $data /grant "*S-1-5-20:(OI)(CI)F" /T /Q
+          & "$bin\pg_ctl.exe" register -N oculus-postgres -D $data
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Start-Service oculus-postgres
           "OCULUS_CHECK_POSTGRES_PASSWORD=$password" >> $env:GITHUB_ENV
       - name: Install and build, as the first start does
         run: node scripts/desktop-update.mjs

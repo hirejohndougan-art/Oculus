@@ -141,9 +141,12 @@ function startHelper(root) {
   };
 }
 
-/** PowerShell's JSON turns a list of one into the thing itself, and of none into null. */
-const list = (value) =>
-  value === null || value === undefined ? [] : Array.isArray(value) ? value : [value];
+/** PowerShell's JSON turns a list of one into the thing itself, and of none into null or {}. */
+export function list(value) {
+  if (value === null || value === undefined) return [];
+  if (Array.isArray(value)) return value;
+  return typeof value === "object" && Object.keys(value).length === 0 ? [] : [value];
+}
 
 async function main(args) {
   if (process.platform !== "win32" || !args.includes("--throwaway-computer")) {
@@ -315,7 +318,11 @@ async function main(args) {
       "The window wouldn't come to the front.",
     );
   const byTaskbar = async () => {
-    const answer = await helper.ask({ do: "taskbar", title: "Oculus" });
+    // Windows names an app window's button after its program, not the page.
+    const answer = await helper.ask({
+      do: "taskbar",
+      name: "Oculus|^Microsoft Edge - \\d+ running",
+    });
     if (!answer.done) await picture("taskbar-failed");
     must(
       answer.done,
