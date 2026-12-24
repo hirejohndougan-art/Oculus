@@ -122,7 +122,7 @@ Afterwards, anyone whose set-up was turned off must sign in with their password 
 
 GitHub's Windows 11 machine shows its new user a "Microsoft account" page over the whole screen, so the mouse and keyboard can't be tried there: that machine closes the window with the message its X sends, and says Alt+F4 and the taskbar were not tried. The Windows Server machine, with the same Edge and nothing over the screen, tries them all with a real mouse and keyboard. The pictures each run takes are kept for a week on the run's page.
 
-**What still needs a person, once (needs John), about 3 minutes** on a Windows 11 computer with Oculus set up, since GitHub's machines have no one signed in to Windows and can't restart:
+**What still needs a person, once (needs John), about 3 minutes** on a Windows 11 computer with Oculus set up, since GitHub's machines are set up fresh each time and can't restart:
 
 1. Double-click `scripts\start-oculus.cmd`. The Oculus window should show the sign-in screen and nothing else.
 2. Restart Windows with the window still open, then double-click it again. It should open as before, with no question about restoring pages.
