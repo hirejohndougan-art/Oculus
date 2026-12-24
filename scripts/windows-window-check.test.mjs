@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  allWindowsOf,
   isSignIn,
   list,
   unwantedIn,
@@ -42,6 +43,10 @@ describe("whose Edge is it", () => {
         PROFILE,
       ),
     ).toEqual([window(1, "Oculus")]);
+    // But an untitled one is read too: Edge asks its questions in those.
+    expect(allWindowsOf([window(1, ""), window(2, "Everyday")], processes, PROFILE)).toEqual([
+      window(1, ""),
+    ]);
   });
 });
 

@@ -72,6 +72,12 @@ export function windowsOf(windows, processes, profile) {
   );
 }
 
+/** Every visible window of those processes, small untitled ones too: Edge asks its questions in them. */
+export function allWindowsOf(windows, processes, profile) {
+  const pids = new Set(processes.filter((p) => usesProfile(p.command, profile)).map((p) => p.pid));
+  return windows.filter((w) => pids.has(w.pid));
+}
+
 /** What the launcher printed that must not be there, whatever the step. */
 export function wrongLines(output) {
   return [
@@ -169,7 +175,12 @@ async function main(args) {
   const look = async () => {
     const processes = list(await helper.ask({ do: "edge" }));
     const windows = list(await helper.ask({ do: "windows" }));
-    return { processes, windows, ours: windowsOf(windows, processes, profile) };
+    return {
+      processes,
+      windows,
+      ours: windowsOf(windows, processes, profile),
+      every: allWindowsOf(windows, processes, profile),
+    };
   };
   const left = async () =>
     list(await helper.ask({ do: "edge" })).filter((p) => usesProfile(p.command, profile));
@@ -237,14 +248,14 @@ async function main(args) {
     );
     const running = Date.now();
     let texts = [];
-    let seen = { ours: [], windows: [] };
+    let seen = { ours: [], every: [], windows: [] };
     try {
       await until(
         async () => {
           seen = await look();
           if (seen.ours.length === 0) return false;
           texts = [];
-          for (const w of seen.ours)
+          for (const w of seen.every)
             texts.push(...list(await helper.ask({ do: "text", handle: w.handle })));
           return isSignIn(texts);
         },
@@ -256,7 +267,7 @@ async function main(args) {
       await sleep(4_000);
       seen = await look();
       texts = [];
-      for (const w of seen.ours)
+      for (const w of seen.every)
         texts.push(...list(await helper.ask({ do: "text", handle: w.handle })));
     } finally {
       await picture(name);

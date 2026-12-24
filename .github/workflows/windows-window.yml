@@ -94,11 +94,25 @@ jobs:
           $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement"
           New-Item $key -Force | Out-Null
           Set-ItemProperty $key ScoobeSystemSettingEnabled 0
-          Stop-Process -Name WWAHost, SystemPropertiesPerformance -Force -ErrorAction SilentlyContinue
-          Stop-Process -Name explorer -Force
-          Start-Sleep 10
+          Stop-Process -Name SystemPropertiesPerformance -Force -ErrorAction SilentlyContinue
+          # What shows the page, ended until it stays away (explorer brings it back once or twice).
+          Add-Type -Namespace Desk -Name Front -MemberDefinition @"
+          [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+          [DllImport("user32.dll")] public static extern System.IntPtr FindWindow(string c, string t);
+          [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);
+          "@
+          for ($i = 0; $i -lt 8; $i++) {
+            [uint32]$front = 0
+            [void][Desk.Front]::GetWindowThreadProcessId([Desk.Front]::GetForegroundWindow(), [ref]$front)
+            $over = [Desk.Front]::FindWindow("Shell_OOBEProxy", $null)
+            "in front: $((Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName); welcome page there: $($over -ne 0)"
+            if ($over -eq 0) { break }
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match "WWAHost|OOBE|CloudExperience|UserOOBEBroker" } | ForEach-Object { "  ending $($_.Name) $($_.CommandLine)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            if ($i -eq 3) { "  starting explorer again"; Stop-Process -Name explorer -Force }
+            Start-Sleep 5
+          }
           if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 10 }
-          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
+          exit 0
       - name: Check the window
         run: node scripts/windows-window-check.mjs --throwaway-computer --pictures pictures
       - uses: actions/upload-artifact@v4
