@@ -94,6 +94,8 @@ export function wrongLines(output) {
 }
 
 class Failed extends Error {}
+/** A step this computer couldn't try, which says nothing of Oculus either way. */
+class NotTried extends Error {}
 function must(ok, message) {
   if (!ok) throw new Failed(message);
 }
@@ -318,16 +320,30 @@ async function main(args) {
     const wrong = wrongLines(run.output);
     must(wrong.length === 0, `The black window's lines are wrong: ${wrong.join("; ")}.`);
   };
-  const byX = (w) => async () =>
-    must(
-      await helper.ask({ do: "close-button", handle: w.handle }),
-      "The window has no X to click.",
-    );
-  const byKeys = (w) => async () =>
+  /** Whether the mouse and keyboard reach the desktop, or something covers it. */
+  const covered = async () => {
+    const { front } = await helper.ask({ do: "desk" });
+    return /^Windows\.UI\.Core\.CoreWindow \| Microsoft account/.test(front);
+  };
+  const byX = (w) => async () => {
+    const how = await helper.ask({ do: "close-button", handle: w.handle });
+    must(how !== "none", "The window has no X to click.");
+    if (how === "message") {
+      must(await covered(), "The window wouldn't come to the front.");
+      console.log(
+        "    (Windows's welcome page covers the screen: closed as the X does, without the mouse)",
+      );
+    }
+  };
+  const uncovered = async () => {
+    if (await covered()) throw new NotTried("Windows's welcome page covers the screen.");
+  };
+  const byKeys = (w) => async () => {
     must(
       await helper.ask({ do: "alt-f4", handle: w.handle }),
       "The window wouldn't come to the front.",
     );
+  };
   const byTaskbar = async () => {
     // Windows names an app window's button after its program, not the page.
     const answer = await helper.ask({
@@ -390,6 +406,7 @@ async function main(args) {
     [
       "Alt+F4 stops Oculus (step 5)",
       async () => {
+        await uncovered();
         const run = start();
         await closes(run, byKeys(await opened(run, "3-alt-f4")));
       },
@@ -397,6 +414,7 @@ async function main(args) {
     [
       "The taskbar's Close window stops Oculus (step 5)",
       async () => {
+        await uncovered();
         const run = start();
         await opened(run, "4-taskbar");
         await closes(run, byTaskbar);
@@ -490,6 +508,7 @@ async function main(args) {
   ];
 
   const failed = [];
+  const notTried = [];
   try {
     console.log(`On the screen: ${JSON.stringify(await helper.ask({ do: "desk" }), undefined, 1)}`);
     for (const [name, step] of steps) {
@@ -499,6 +518,11 @@ async function main(args) {
         await step();
         console.log("    PASS");
       } catch (error) {
+        if (error instanceof NotTried) {
+          notTried.push(name);
+          console.log(`    NOT TRIED HERE: ${error.message}`);
+          continue;
+        }
         failed.push(name);
         const reason = error instanceof Failed ? error.message : (error.stack ?? String(error));
         console.log(`    FAIL: ${reason}`);
@@ -525,7 +549,7 @@ async function main(args) {
     helper.end();
   }
   console.log(
-    `\n${String(steps.length - failed.length)} of ${String(steps.length)} checks passed.${failed.length === 0 ? "" : ` Failed: ${failed.join("; ")}`}`,
+    `\n${String(steps.length - failed.length - notTried.length)} of ${String(steps.length)} checks passed.${failed.length === 0 ? "" : ` Failed: ${failed.join("; ")}.`}${notTried.length === 0 ? "" : ` Not tried here: ${notTried.join("; ")}.`}`,
   );
   return failed.length === 0 ? 0 : 1;
 }

@@ -23,6 +23,7 @@ public static class Desk {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
@@ -113,16 +114,20 @@ function Invoke-Command2($c) {
     'close-button' {
       # The X itself: the window's own title-bar button named Close, clicked with the mouse.
       $h = [IntPtr][long]$c.handle
-      [void](Select-Window $h)
+      if (-not (Select-Window $h)) {
+        # Something covers the screen: what the X sends the window (WM_SYSCOMMAND, SC_CLOSE).
+        [void][Desk]::PostMessage($h, 0x0112, [IntPtr]0xF060, [IntPtr]::Zero)
+        return 'message'
+      }
       $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
       foreach ($e in (Get-Elements $root)) {
         if ($e.Current.Name -eq 'Close' -and $e.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button) {
           $at = Get-Middle $e
           [Desk]::Click($at[0], $at[1], $false)
-          return $true
+          return 'click'
         }
       }
-      return $false
+      return 'none'
     }
     'alt-f4' {
       if (-not (Select-Window ([IntPtr][long]$c.handle))) { return $false }
