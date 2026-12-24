@@ -28,6 +28,7 @@ import {
   type OcrResult,
   type TesseractFound,
 } from "./ocr.js";
+import { WORKER_CODE_RANGE_MB } from "./worker-memory.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -143,7 +144,10 @@ export async function readPageImageWasm(
         {
           workerData: job,
           execArgv: fromSource ? ["--experimental-strip-types"] : [],
-          resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB },
+          resourceLimits: {
+            maxOldGenerationSizeMb: WORKER_HEAP_MB,
+            codeRangeSizeMb: WORKER_CODE_RANGE_MB,
+          },
           // Nothing from the parent's environment: the worker needs none.
           env: {},
           stdout: true,
