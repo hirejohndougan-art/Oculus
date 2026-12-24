@@ -81,7 +81,13 @@ function Invoke-Command2($c) {
     }
     'text' {
       $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$c.handle)
-      return @(Get-Elements $root | ForEach-Object { try { $_.Current.Name } catch { } } | Where-Object { $_ })
+      # Only what a person sees: an app window keeps a hidden address bar.
+      return @(Get-Elements $root | ForEach-Object {
+          try {
+            $c2 = $_.Current
+            $b = $c2.BoundingRectangle
+            if ($c2.Name -and -not $c2.IsOffscreen -and $b.Width -gt 1 -and $b.Height -gt 1) { $c2.Name }
+          } catch { } })
     }
     'close-button' {
       # The X itself: the window's own title-bar button named Close, clicked with the mouse.

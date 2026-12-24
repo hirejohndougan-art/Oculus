@@ -174,14 +174,17 @@ async function main(args) {
     if (pictures !== undefined)
       await helper.ask({ do: "picture", file: join(pictures, `${name}.png`) });
   };
-  const endEdge = async () => {
-    spawnSync("taskkill", ["/F", "/T", "/IM", "msedge.exe"], { stdio: "ignore" });
-    await until(
-      async () => list(await helper.ask({ do: "edge" })).length === 0,
-      15_000,
+  const endEdge = () =>
+    // Again and again: with startup boost on, Edge starts itself anew.
+    until(
+      async () => {
+        spawnSync("taskkill", ["/F", "/T", "/IM", "msedge.exe"], { stdio: "ignore" });
+        await sleep(1_000);
+        return list(await helper.ask({ do: "edge" })).length === 0;
+      },
+      30_000,
       "Edge won't end.",
     );
-  };
   const rule = (name, value) => {
     const key = "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge";
     const change =
@@ -261,7 +264,11 @@ async function main(args) {
       seen.ours.length === 1,
       `Expected one window, found ${String(seen.ours.length)}: ${JSON.stringify(seen.ours.map((w) => w.title))}`,
     );
-    must(!texts.some((t) => /^address and search bar$/i.test(t)), "The window has an address bar.");
+    must(
+      !texts.some((t) => /^address and search bar$/i.test(t)),
+      `The window shows an address bar: ${JSON.stringify(texts)}`,
+    );
+    console.log(`    in the window: ${JSON.stringify(texts)}`);
     const wrong = wrongLines(run.output);
     must(wrong.length === 0, `The black window's lines are wrong: ${wrong.join("; ")}.`);
     console.log(
