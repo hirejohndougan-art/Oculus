@@ -6,6 +6,8 @@ One line per task, in the order built. See BUILD-LEAN.md.
 
 ## Held tasks (counted in batches of 10)
 
+**Being merged now (chat with John, 2026-12-24 02:25 CT; John: "get the rest ready to merge and merge them"):** S-928, S-930, S-929a, S-929b, S-612, T-100, S-931a to S-931d, already combined on `autopilot/merge-dec24`, full gate running; and T-167c in the Blueprint repository. Other chats: don't merge these; if you have started, stop and use that branch. Keep building and holding. S-139 and S-140 stay held.
+
 - T-167c · an "Oculus Collection" widget in Blueprint: search, newest records, one collection or one item · **in the Blueprint repository**, branch feature/oculus-collection-widget · 5cadc76 · built on Blueprint main 221cc3e, so it isn't part of an Oculus batch test (no migration or decision) · tests passed 974, Blueprint's own; needs its review before the merge
 - S-928 · the site chosen in the admin stays chosen until another is chosen · autopilot/S-928 · 5961027 · built on main 5496c40 (no migration or decision; changes Frame.tsx, which S-907 also will) · tests passed 1,830, the whole admin
 - S-612 · the Local Contexts Hub fetch checked against the public guides, and one command that tries it with a person's own key · autopilot/S-612 · 911318e30 · built on main f04d9b656 · no migration, D-880 · touched tests passed 26 · needs John's free Hub sandbox account for the last check
