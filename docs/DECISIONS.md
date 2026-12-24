@@ -6728,6 +6728,6 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Why.** The server holds only the words it writes (D-791) and its one-file bundle has no room for the rest; the words are no secret; and a stranger's file that never reaches the server can't harm it.
 - **Nothing is kept or installed.** Accepted texts ship only through a reviewed change in the repository.
 
-## D-920: Claude may read the server's log files, cleaned, only while a switch is on (S-928; 2026-12-23, chat with John; builds on D-212, D-240 and D-246)
+## D-940: Claude may read the server's log files, cleaned, only while a switch is on (S-952; 2026-12-23, chat with John; builds on D-212, D-240 and D-246)
 
 A crash for memory never reaches the database, so Problems can't show it. `read_server_log` gives a system manager's connector the end of three named files (never a path), with secrets and addresses blanked out; `assistant_settings.server_logs` turns it on, off by default. Each use is in the Claude action log. The next cron run also records jobs that died partway and pages that gave no answer, as code names and counts only, never a log's line.

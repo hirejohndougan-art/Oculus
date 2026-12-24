@@ -135,7 +135,7 @@ export interface ConnectorOptions {
   readonly kickDownloads?: () => void;
   /** Updates, for `update_status` and `check_for_updates` (D-246). */
   readonly updates?: { readonly gitStatusFile?: string; readonly checker?: UpdateChecker };
-  /** The server's settings, where it keeps log files, for `read_server_log` (S-928, D-920). */
+  /** The server's settings, where it keeps log files, for `read_server_log` (S-952, D-940). */
   readonly logsEnv?: Readonly<Record<string, string | undefined>>;
 }
 

@@ -1,5 +1,5 @@
 /**
- * Crashes Oculus couldn't record itself (S-928, D-920), found by the next
+ * Crashes Oculus couldn't record itself (S-952, D-940), found by the next
  * cron run and put in the Problems list. A process the host ends for memory
  * says nothing to the database: only a log file shows it.
  *

@@ -113,7 +113,7 @@ export async function runCgiCron(
     const last = await readCronRuns(db);
     await recordCronStart(db);
     started = true;
-    // What died since the last run without a word to the database (S-928).
+    // What died since the last run without a word to the database (S-952).
     const { watchForCrashes } = await import("./crash-watch.js");
     crashWatchOver = await watchForCrashes(db, env, {
       lastRunAt: last === undefined ? undefined : Date.now() - last.sinceStartSeconds * 1000,

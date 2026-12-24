@@ -627,7 +627,7 @@ describe("site images and the logo", () => {
   });
 });
 
-describe("the server's logs (S-928)", () => {
+describe("the server's logs (S-952)", () => {
   const switchLogs = async (serverLogs: boolean) => {
     const ctx = { organizationId: w.a, actor: actorOf(w.root) };
     const { version, settings } = ok(await service.readAssistantSettings(ctx));

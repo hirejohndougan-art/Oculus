@@ -1,4 +1,4 @@
-// The end of the server's log files, cleaned (S-928). Every name, password
+// The end of the server's log files, cleaned (S-952). Every name, password
 // and address here is invented.
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

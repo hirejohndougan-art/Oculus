@@ -1,4 +1,4 @@
-// Crashes the server couldn't record itself, found by the next cron run (S-928).
+// Crashes the server couldn't record itself, found by the next cron run (S-952).
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

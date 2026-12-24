@@ -1,5 +1,5 @@
 // A background run the host kills partway is in the Problems list after the
-// next one (S-928): the whole run, over a fresh database and a writer role.
+// next one (S-952): the whole run, over a fresh database and a writer role.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import { runCgiCron } from "./cgi-cron.js";
 import { CRON_RUN_FILE } from "./crash-watch.js";
 import { makeWorld, type World } from "./staff-api.fixtures.js";
 
-const writer = `oculus_test_s928_w_${String(process.pid)}_${String(Date.now() % 100_000)}`;
+const writer = `oculus_test_s952_w_${String(process.pid)}_${String(Date.now() % 100_000)}`;
 let w: World;
 let home: string;
 

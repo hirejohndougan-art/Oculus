@@ -36,7 +36,7 @@
  * with database changes still waits for the database owner's password,
  * which Claude never handles.
  *
- * `read_server_log` (S-928, D-920) reads the end of the server's own log
+ * `read_server_log` (S-952, D-940) reads the end of the server's own log
  * files, cleaned of anything private (server-logs.ts), for a system manager
  * and only while the organization's switch for it is on.
  */
@@ -93,7 +93,7 @@ export interface ConnectorUploadDeps {
   readonly kick?: () => void;
   /** Updates: shared hosting's status file (T-129) and the GitHub checker (T-106). */
   readonly updates?: { readonly gitStatusFile?: string; readonly checker?: UpdateChecker };
-  /** The server's settings, where it keeps log files to read (`read_server_log`, S-928). */
+  /** The server's settings, where it keeps log files to read (`read_server_log`, S-952). */
   readonly logsEnv?: Readonly<Record<string, string | undefined>>;
   readonly clock?: () => number;
   /** The download's transport (tests); the real one checks every address. */

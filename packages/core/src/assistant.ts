@@ -211,7 +211,7 @@ export interface AssistantSettings {
   readonly connector: boolean;
   /**
    * Claude may read the end of the server's log files through the connector
-   * (S-928, D-920), for a system manager. Left out when saved: off.
+   * (S-952, D-940), for a system manager. Left out when saved: off.
    */
   readonly serverLogs: boolean;
 }

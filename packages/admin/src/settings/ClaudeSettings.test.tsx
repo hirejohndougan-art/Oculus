@@ -87,7 +87,7 @@ describe("System settings › Claude", () => {
     expect(screen.queryByDisplayValue(/sk-ant/)).toBeNull();
   });
 
-  it("lets Claude read the server's logs only once that is ticked (S-928)", async () => {
+  it("lets Claude read the server's logs only once that is ticked (S-952)", async () => {
     const stored = { ...ON, settings: { ...ON.settings, connector: true } };
     const sent = server({
       "GET /api/system/assistant": [200, stored],

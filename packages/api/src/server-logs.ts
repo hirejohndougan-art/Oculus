@@ -1,6 +1,6 @@
 /**
  * The end of the server's own log files, for Claude's `read_server_log`
- * (S-928, D-920), so a crash that Oculus couldn't record itself can still be
+ * (S-952, D-940), so a crash that Oculus couldn't record itself can still be
  * diagnosed. Loaded only when it is used.
  *
  * - **Three files, by name, never by path:** the pages' (`oculus-cgi.log`,
