@@ -132,7 +132,7 @@ describe("Import from Omeka S", () => {
           unreadable: {},
           report: {
             counts: { items: 3, itemSets: 2, assets: 1, published: 2, drafts: 4 },
-            unmappedProperties: [{ term: "bibo:numPages", values: 1 }],
+            unmappedProperties: [{ term: "bibo:numPages", label: "number of pages", values: 1 }],
             cannotPublishCount: 1,
             rightsNotes: 1,
             lostFileCount: 0,
@@ -155,6 +155,162 @@ describe("Import from Omeka S", () => {
       expect(sent.some((s) => s.method === "POST" && s.path === "/api/omeka-import/run")).toBe(
         true,
       );
+    });
+  });
+
+  it("ends a dry run in a report in plain words, kept as a text file (T-100)", async () => {
+    const user = userEvent.setup();
+    const saved: Blob[] = [];
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: (blob: Blob) => {
+          saved.push(blob);
+          return "blob:report";
+        },
+        revokeObjectURL: () => undefined,
+      }),
+    );
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      omekaId: 400 + i,
+      title: `Invented photograph ${String(i + 1)}`,
+      reason: "no_rights",
+    }));
+    server(READY, {
+      "POST /api/omeka-import/dry-run": [
+        200,
+        {
+          templateKey: "item",
+          snapshotFinished: true,
+          unreadable: {},
+          source: "https://omeka.invalid/omeka",
+          readAt: "2026-12-14T10:01:00.000Z",
+          readProblems: [],
+          short: [{ resource: "items", read: 3, total: 5 }],
+          report: {
+            counts: { items: 3, itemSets: 2, assets: 1, published: 2, drafts: 4 },
+            privateInOmeka: { items: 0, itemSets: 0, media: 0 },
+            templateLacksKinds: ["digital_asset"],
+            missingRequired: [{ field: "creator", label: "Creator", records: 1 }],
+            unmappedProperties: [{ term: "bibo:numPages", label: "number of pages", values: 1 }],
+            notes: [
+              {
+                reason: "unmapped",
+                term: "bibo:numPages",
+                label: "number of pages",
+                values: 1,
+                examples: [{ omekaId: 10, text: "212" }],
+              },
+              {
+                reason: "does_not_fit",
+                term: "dcterms:date",
+                label: "Date",
+                values: 2,
+                examples: [{ omekaId: 11, text: "5/4/1912" }],
+              },
+              { reason: "a_new_one", term: "x:y", label: "Odd", values: 1, examples: [] },
+            ],
+            datesRead: {
+              values: 1,
+              examples: [{ omekaId: 12, text: "circa 1910", read: "1910~" }],
+            },
+            cannotPublish: [
+              ...many,
+              { omekaId: 204, title: "Untitled (Omeka item 204)", reason: "private_title" },
+            ],
+            cannotPublishCount: 13,
+            unsupportedRights: [{ omekaId: 5, uri: "https://e.org/old" }],
+            rightsNotes: 1,
+            rightsTexts: [{ text: "Free Use", values: 1 }],
+            lostFiles: [
+              { mediaId: 303, itemOmekaId: 203, name: "lost.tif", why: "file_missing" },
+              { mediaId: 304, itemOmekaId: 203 },
+            ],
+            lostFileCount: 2,
+          },
+        },
+      ],
+    });
+    renderAt("/settings/omeka-import");
+    await user.click(await screen.findByRole("button", { name: "Do a dry run" }));
+    for (const heading of [
+      "Put right first",
+      "What didn't map",
+      "Rights",
+      "What stays a draft",
+      "Files",
+      "Also worth knowing",
+    ]) {
+      expect(await screen.findByRole("heading", { name: heading, level: 4 })).toBeTruthy();
+    }
+    for (const words of [
+      "Omeka said it has 5 items, but 3 were read. Read the site again.",
+      /It must also be for: files\./,
+      /1 record has nothing for Creator, which the template requires/,
+      "212 (Omeka 10)",
+      "5/4/1912 (Omeka 11)",
+      "circa 1910 becomes 1910~ (Omeka 12)",
+      "Free Use: 1",
+      "https://e.org/old: 1",
+      "lost.tif, of item 203: Omeka no longer has it",
+      "media 304, of item 203: it has no file or address",
+      "Untitled (Omeka item 204) (Omeka 204)",
+      /the key couldn't see them/,
+    ]) {
+      expect(screen.getByText(words)).toBeTruthy();
+    }
+    // A long list is cut on the screen, and whole in the file.
+    expect(screen.queryByText("Invented photograph 12 (Omeka 411)")).toBeNull();
+    expect(screen.getByText("and 2 more, in the downloaded report")).toBeTruthy();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    await user.click(screen.getByRole("button", { name: "Download this report" }));
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        resolve(String(reader.result));
+      };
+      reader.readAsText(saved[0] ?? new Blob());
+    });
+    expect(text).toContain("Read from https://omeka.invalid/omeka");
+    expect(text).toContain("WHAT DIDN'T MAP");
+    expect(text).toContain("    Invented photograph 12 (Omeka 411)");
+  });
+
+  it("reads a finished site again from the start, and says why a read stopped (T-100)", async () => {
+    const user = userEvent.setup();
+    const sent = server(READY, { "POST /api/omeka-import/read": [202, READY] });
+    renderAt("/settings/omeka-import");
+    await user.type(
+      await screen.findByLabelText("The Omeka S site's address"),
+      "https://omeka.invalid/omeka",
+    );
+    expect(screen.queryByRole("checkbox", { name: /Start over/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Read it again" }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.path === "/api/omeka-import/read")?.body).toEqual({
+        address: "https://omeka.invalid/omeka",
+        fresh: true,
+      });
+    });
+    cleanup();
+
+    const part = { ...READY, snapshot: { ...SNAPSHOT, finishedAt: null } };
+    const job = { kind: "read", state: "failed", stopping: false, done: 0, total: 0 };
+    const again = server(
+      { ...part, job: { ...job, code: "not_allowed" } },
+      { "POST /api/omeka-import/read": [202, part] },
+    );
+    renderAt("/settings/omeka-import");
+    expect(await screen.findByText(/Omeka refused the API key/)).toBeTruthy();
+    await user.type(screen.getByLabelText("The Omeka S site's address"), "https://o.invalid");
+    await user.click(screen.getByRole("button", { name: "Carry on reading" }));
+    await user.click(screen.getByRole("checkbox", { name: "Start over instead of carrying on" }));
+    await user.click(screen.getByRole("button", { name: "Carry on reading" }));
+    await waitFor(() => {
+      expect(again.filter((s) => s.method === "POST").map((s) => s.body)).toEqual([
+        { address: "https://o.invalid" },
+        { address: "https://o.invalid", fresh: true },
+      ]);
     });
   });
 

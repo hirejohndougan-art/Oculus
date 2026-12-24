@@ -13291,8 +13291,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "omeka_import.dry.run": "Hacer una prueba",
   "omeka_import.dry.counts":
     "{items, number} registros a partir de objetos, {sets, number} colecciones a partir de conjuntos de objetos, {assets, number} archivos, {published, number} publicados y {drafts, number} borradores",
-  "omeka_import.dry.unmapped":
-    "Propiedades sin destino, conservadas en las notas del personal: {terms}",
   "omeka_import.dry.cannot_publish":
     "{count, plural, one {# registro público en Omeka no tiene declaración de derechos y quedará como borrador.} other {# registros públicos en Omeka no tienen declaración de derechos y quedarán como borradores.}}",
   "omeka_import.dry.rights_notes":
@@ -14033,4 +14031,111 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Usted propuso este tratamiento, así que lo aprueba otra persona que pueda publicar el registro.",
   "conservation.valuation.revalue_on": "Volver a valorarlo el (AAAA-MM-DD, si se sabe)",
   "conservation.valuation.revalue": "Debe volver a valorarse el {on}",
+  "omeka_report.section.first": "Corrija esto primero",
+  "omeka_report.section.unmapped": "Lo que no tuvo correspondencia",
+  "omeka_report.section.rights": "Derechos",
+  "omeka_report.section.drafts": "Lo que queda como borrador",
+  "omeka_report.section.files": "Archivos",
+  "omeka_report.section.also": "También conviene saber",
+  "omeka_report.all_mapped": "Todo tiene un lugar en Oculus.",
+  "omeka_report.template_kinds":
+    "La plantilla {template} no admite todo lo que crea una importación. También debe servir para: {kinds}. Cambie la plantilla o indique otra en la correspondencia.",
+  "omeka_report.kind.archival_unit": "colecciones",
+  "omeka_report.kind.object": "objetos",
+  "omeka_report.kind.digital_asset": "archivos",
+  "omeka_report.missing_required":
+    "{count, plural, one {# registro no tiene} other {# registros no tienen}} nada para {field}, que la plantilla exige, así que no se {count, plural, one {puede crear} other {pueden crear}}. Asigne una propiedad a ese campo o hágalo opcional en la plantilla.",
+  "omeka_report.short":
+    "Omeka indicó que tiene {total, number} {what}, pero se leyeron {read, number}. Lea el sitio de nuevo.",
+  "omeka_report.resource.items": "objetos",
+  "omeka_report.resource.item_sets": "conjuntos de objetos",
+  "omeka_report.resource.media": "elementos multimedia",
+  "omeka_report.unmapped":
+    "{label} ({term}) no tiene lugar en Oculus. {count, plural, one {Su # valor va} other {Sus # valores van}} a las notas del personal. Para mostrarla, asígnele un campo en la correspondencia.",
+  "omeka_report.noted":
+    "{label}: {count, plural, one {# valor va} other {# valores van}} a las notas del personal. {why}",
+  "omeka_report.note.does_not_fit":
+    "El campo no admite lo escrito, como una fecha que Oculus no puede leer con certeza.",
+  "omeka_report.note.extra_value": "El campo admite un solo valor y se usó el primero.",
+  "omeka_report.note.extra_title": "Un registro tiene un solo título y se usó el primero.",
+  "omeka_report.note.no_field": "La correspondencia no indica un campo para este tipo de valor.",
+  "omeka_report.note.unreadable":
+    "Es un tipo de valor que Oculus no conoce, así que se conserva como lo escribió Omeka.",
+  "omeka_report.note.annotation":
+    "Son notas que Omeka guarda sobre un solo valor; el valor sí se trajo.",
+  "omeka_report.note.private_value": "Son privados en Omeka y solo los verá el personal.",
+  "omeka_report.note.private_link":
+    "Nombran un objeto privado en Omeka, así que su nombre no se muestra.",
+  "omeka_report.note.unmapped": "La correspondencia no les da un lugar.",
+  "omeka_report.example": "{text} (Omeka {id})",
+  "omeka_report.counted": "{text}: {count, number}",
+  "omeka_report.unreadable_values":
+    "{count, plural, one {# valor no se pudo leer y no se trae} other {# valores no se pudieron leer y no se traen}}: vacíos, o más de lo que admite un registro.",
+  "omeka_report.unreadable_resources":
+    "{count, number} {what} no se pudieron leer y no se traerán.",
+  "omeka_report.links_as_text":
+    "{count, plural, one {# enlace a otro objeto se conserva} other {# enlaces a otros objetos se conservan}} como el nombre de ese objeto, porque el campo no puede enlazarlo.",
+  "omeka_report.classes":
+    "{count, plural, one {# registro tiene} other {# registros tienen}} una clase de Omeka. Oculus no tiene clases, así que su nombre se conserva en las notas del personal.",
+  "omeka_report.own_thumbnails":
+    "{count, plural, one {# objeto o conjunto tiene} other {# objetos o conjuntos tienen}} una miniatura propia en Omeka. No se trae; Oculus muestra una imagen de sus archivos.",
+  "omeka_report.languages":
+    "{count, plural, one {# valor está marcado} other {# valores están marcados}} con un idioma en Omeka. Se traen las palabras, no la marca de idioma.",
+  "omeka_report.notes_cut":
+    "{count, plural, one {# registro tiene} other {# registros tienen}} más notas del personal de las que caben en un campo; se cortó el final.",
+  "omeka_report.unsupported_rights":
+    "{count, plural, one {# dirección de derechos no es una} other {# direcciones de derechos no son de las}} que Oculus acepta como declaración, como una licencia Creative Commons antigua. Se conserva como nota de derechos.",
+  "omeka_report.private_title":
+    "{count, plural, one {# registro es público} other {# registros son públicos}} en Omeka con un título privado. El título va a las notas del personal y el registro queda como borrador: póngale un título que el público pueda ver.",
+  "omeka_report.private":
+    "Privados en Omeka y borradores privados aquí: {items, number} objetos, {sets, number} conjuntos de objetos, {media, number} elementos multimedia.",
+  "omeka_report.none_private":
+    "Nada de lo leído es privado en Omeka. Si el sitio tiene objetos privados, la clave no pudo verlos: léalo de nuevo con la clave de un usuario que sí pueda.",
+  "omeka_report.media": "elemento multimedia {id}",
+  "omeka_report.lost_file": "{name}, del objeto {item}: {why}",
+  "omeka_report.lost.file_missing": "Omeka ya no lo tiene",
+  "omeka_report.lost.checksum_mismatch":
+    "no es el archivo que Omeka registró, así que puede estar dañado",
+  "omeka_report.lost.file_too_large": "es demasiado grande para descargarlo",
+  "omeka_report.lost.file_not_public": "su dirección no es pública",
+  "omeka_report.lost.file_unreachable": "no se pudo descargar",
+  "omeka_report.lost.unknown": "no tiene archivo ni dirección",
+  "omeka_report.too_large_files":
+    "{count, plural, one {# archivo es más grande} other {# archivos son más grandes}} de lo que admite este servidor. El registro se crea sin su archivo.",
+  "omeka_report.reordered_files":
+    "{count, plural, one {# objeto tiene archivos que se mostrarán} other {# objetos tienen archivos que se mostrarán}} en otro orden: las páginas públicas de Oculus listan los archivos por título, no en el orden de Omeka.",
+  "omeka_report.orphan_media":
+    "{count, plural, one {# archivo pertenece} other {# archivos pertenecen}} a un objeto que no se leyó y no se traerá.",
+  "omeka_report.dates_read":
+    "{count, plural, one {# fecha en palabras se leyó} other {# fechas en palabras se leyeron}} como fecha. Las palabras se conservan en las notas del personal.",
+  "omeka_report.date_read": "{text} pasa a ser {read} (Omeka {id})",
+  "omeka_report.extra_item_sets":
+    "{count, plural, one {# objeto está} other {# objetos están}} en más de un conjunto. Cada uno se archiva en el primero; los demás no se conservan.",
+  "omeka_report.unknown_item_sets":
+    "{count, plural, one {# objeto está} other {# objetos están}} en un conjunto que no se leyó, quizá uno privado.",
+  "omeka_report.untitled":
+    "{count, plural, one {# registro no tiene} other {# registros no tienen}} título y se llamará «Untitled» con su número de Omeka.",
+  "omeka_report.more": "y {count, number} más",
+  "omeka_report.more_in_file": "y {count, number} más, en el informe descargado",
+  "omeka_report.private_note":
+    "Los valores privados, y lo que dicen los objetos privados, se cuentan aquí y nunca se citan.",
+  "omeka_report.download": "Descargar este informe",
+  "omeka_report.file_title": "Importación desde Omeka S: resultado de la prueba",
+  "omeka_report.made": "Prueba hecha el {when}",
+  "omeka_report.fresh": "Empezar de nuevo en lugar de continuar",
+  "omeka_report.read.not_allowed":
+    "Omeka rechazó la clave de API. Revise sus dos partes y que su usuario todavía pueda entrar.",
+  "omeka_report.read.key_incomplete":
+    "La clave de API no está completa: necesita su identidad y su credencial, sin espacios.",
+  "omeka_report.read.not_omeka":
+    "No hay una API de Omeka S en esa dirección. Indique la dirección de toda la instalación de Omeka S, no la de una de sus páginas.",
+  "omeka_report.read.not_public":
+    "Esa dirección está en una red privada. Marque la casilla de instalación de prueba si es correcta.",
+  "omeka_report.read.redirected_away":
+    "Esa dirección lleva a otro sitio, así que no se reenvió la clave. Indique la dirección a la que lleva.",
+  "omeka_report.read.unreachable":
+    "El sitio de Omeka no respondió. Inténtelo más tarde y continuará donde estaba.",
+  "omeka_report.read.other_source":
+    "Lo leído antes es de otro sitio de Omeka. Marque «Empezar de nuevo en lugar de continuar» para leer este en su lugar.",
+  "omeka_report.read.unreadable_snapshot": "Lo leído antes está dañado. Empiece de nuevo.",
 });

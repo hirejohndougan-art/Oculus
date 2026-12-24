@@ -2035,7 +2035,6 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "omeka_import.dry.run": "Do a dry run",
   "omeka_import.dry.counts":
     "{items, number} records from items, {sets, number} collections from item sets, {assets, number} files, {published, number} published and {drafts, number} drafts",
-  "omeka_import.dry.unmapped": "Properties with no place, kept in the staff notes: {terms}",
   "omeka_import.dry.cannot_publish":
     "{count, plural, one {# record public in Omeka has} other {# records public in Omeka have}} no rights statement and will be drafts.",
   "omeka_import.dry.rights_notes":

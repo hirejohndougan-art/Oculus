@@ -99,6 +99,69 @@ describe("parsing Omeka resources", () => {
   });
 });
 
+describe("values Omeka's modules write (T-100)", () => {
+  const read = (value: unknown) => parseOmekaItem({ "o:id": 5, "local:x": [value] });
+
+  it("reads numbers, HTML and addresses that aren't web addresses as words", () => {
+    for (const [value, text] of [
+      [{ type: "numeric:integer", "@value": 0 }, "0"],
+      [{ type: "boolean", "@value": true }, "true"],
+      [{ type: "html", "@value": "<p>Two <i>words</i></p>" }, "Two words"],
+      [{ type: "uri", "@id": "urn:isbn:1", "o:label": "ISBN" }, "ISBN (urn:isbn:1)"],
+      [{ type: "literal", "@value": "one\u000btwo\u0007" }, "one\ntwo"],
+    ] as const) {
+      const item = read(value);
+      expect(item?.values["local:x"]).toEqual([{ kind: "literal", text, public: true }]);
+      expect(item?.skipped).toBe(0);
+    }
+  });
+
+  it("writes out what it can't read, and keeps a value's own notes", () => {
+    const odd = read({ "@value": { "@latitude": 1 }, is_public: false });
+    expect(odd).toMatchObject({
+      skipped: 1,
+      odd: [{ term: "local:x", text: '{"@latitude":1}', public: false }],
+    });
+    // Nothing in it: counted, nothing to write out.
+    expect(read({ "@value": "" })).toMatchObject({ skipped: 1, odd: [] });
+    const noted = read({
+      "@value": "Ada",
+      "@annotation": { "local:source": [{ "@value": "Directory" }, { "@id": "https://e.org/" }] },
+    });
+    expect(noted?.values["local:x"]?.[0]?.annotations).toEqual([
+      { term: "local:source", text: "Directory" },
+      { term: "local:source", text: "https://e.org/" },
+    ]);
+  });
+
+  it("adds no public field for a property whose every value is private", () => {
+    const item = parseOmekaItem({
+      "o:id": 5,
+      "local:phone": [{ "@value": "555-0100", is_public: false }],
+    });
+    const only = defaultOmekaMapping(
+      omekaPropertyUses(item === undefined ? [] : [item]),
+      OMEKA_TEST_TEMPLATE,
+    );
+    expect(only.properties).toEqual({});
+    expect(only.newFields.map((f) => f.key)).toEqual(["omeka_rights", "omeka_media"]);
+  });
+
+  it("stays a mapping Oculus takes however many properties there are", () => {
+    const uses = Array.from({ length: 150 }, (_, i) => ({
+      term: `local:p${String(i)}`,
+      label: `P ${String(i)}`,
+      resources: 1,
+      literals: 1,
+      uris: 0,
+      links: 0,
+    }));
+    const many = defaultOmekaMapping(uses, OMEKA_TEST_TEMPLATE);
+    expect(many.newFields).toHaveLength(100);
+    expect(validateOmekaMapping(many, OMEKA_TEST_TEMPLATE).ok).toBe(true);
+  });
+});
+
 describe("the default mapping", () => {
   const uses = omekaPropertyUses(items, labels);
   const mapping = defaultOmekaMapping(uses, OMEKA_TEST_TEMPLATE);

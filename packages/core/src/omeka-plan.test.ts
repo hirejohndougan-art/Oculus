@@ -83,17 +83,18 @@ describe("planOmekaImport", () => {
     });
   });
 
-  it("keeps private items private, extra titles and dates that aren't EDTF in the staff notes, and rights addresses as statements", () => {
+  it("keeps private items private, extra titles and a date's own words in the staff notes, and rights addresses as statements", () => {
     expect(item(11)).toMatchObject({
       title: "Letter",
       omekaPublic: false,
       publish: false,
       fields: {
         rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" },
-        staff_notes: "Brought over from Omeka S (item 11).\nTitle: A letter home\nDate: circa 1910",
+        staff_notes:
+          "Brought over from Omeka S (item 11).\nTitle: A letter home\nDate, as written in Omeka: circa 1910",
       },
     });
-    expect(item(11)?.fields.date).toBeUndefined();
+    expect(item(11)?.fields.date).toBe("1910~");
     expect(item(11)?.collectionOmekaId).toBeUndefined();
   });
 
@@ -145,16 +146,25 @@ describe("planOmekaImport", () => {
       drafts: 6,
       links: 1,
     });
-    expect(r.lostFiles).toEqual([{ mediaId: 30, itemOmekaId: 10 }]);
+    expect(r.lostFiles).toEqual([{ mediaId: 30, itemOmekaId: 10, name: "main-street-back.jpg" }]);
     expect(r.extraItemSets).toEqual([{ omekaId: 10, itemSetIds: [3] }]);
     expect(r.cannotPublish.map((c) => c.omekaId)).toEqual([2, 10, 12, 31]);
     expect(r.rightsNotes).toBe(1);
     expect(r.untitled).toBe(1);
     expect(r.notes).toEqual([
-      { reason: "does_not_fit", term: "dcterms:date", values: 1 },
-      { reason: "private_value", term: "dcterms:identifier", values: 1 },
-      { reason: "extra_title", term: "dcterms:title", values: 1 },
+      {
+        reason: "private_value",
+        term: "dcterms:identifier",
+        label: "Identifier",
+        values: 1,
+        examples: [],
+      },
+      // Item 11 is private: counted, not quoted.
+      { reason: "extra_title", term: "dcterms:title", label: "Title", values: 1, examples: [] },
     ]);
+    expect(r.datesRead).toEqual({ values: 1, examples: [] });
+    expect(r.rightsTexts).toEqual([{ text: "Free Use", values: 1 }]);
+    expect(r.privateInOmeka).toEqual({ items: 1, itemSets: 1, media: 1 });
     expect(r.unmappedProperties).toEqual([]);
   });
 
@@ -187,7 +197,9 @@ describe("planOmekaImport", () => {
     expect(p.items.find((i) => i.omekaId === 10)?.fields.staff_notes).toContain(
       "number of pages: 2",
     );
-    expect(p.report.unmappedProperties).toEqual([{ term: "bibo:numPages", values: 1 }]);
+    expect(p.report.unmappedProperties).toEqual([
+      { term: "bibo:numPages", label: "number of pages", values: 1 },
+    ]);
   });
 
   it("reports CC 3.0 and other addresses Oculus doesn't take, keeping them as a note", () => {
@@ -205,6 +217,143 @@ describe("planOmekaImport", () => {
       "https://creativecommons.org/licenses/by/3.0/us/",
     ]);
     expect(p.items[0]?.fields.rights).toBeUndefined();
+  });
+
+  const one = (raw: Record<string, unknown>): OmekaItem => {
+    const read = parseOmekaItem({ "o:id": 60, ...raw });
+    if (read === undefined) throw new Error("fixture");
+    return read;
+  };
+  const words = (value: string, more: Record<string, unknown> = {}) => [
+    { type: "literal", "@value": value, ...more },
+  ];
+  const IN_COPYRIGHT = [{ type: "uri", "@id": "http://rightsstatements.org/vocab/InC/1.0/" }];
+
+  it("never shows a private title: not as the title, not in the report, not published (T-100)", () => {
+    const secret = one({
+      "o:is_public": true,
+      "o:title": "Gift of  a private person",
+      "dcterms:title": words("Gift of a private person", { is_public: false }),
+      "dcterms:rights": IN_COPYRIGHT,
+    });
+    const p = planOmekaImport(input({ items: [secret], itemSets: [], media: [] }));
+    expect(p.items[0]).toMatchObject({ title: "Untitled (Omeka item 60)", publish: false });
+    expect(p.items[0]?.fields.staff_notes).toContain("Title: Gift of a private person");
+    expect(p.report.cannotPublish).toEqual([
+      { omekaId: 60, title: "Untitled (Omeka item 60)", reason: "private_title" },
+    ]);
+    expect(JSON.stringify(p.report)).not.toContain("private person");
+    // Omeka may show an item by another property its template names.
+    const other = one({
+      "o:title": "A private nickname",
+      "foaf:nick": words("A private nickname", { is_public: false }),
+    });
+    expect(planOmekaImport(input({ items: [other], media: [] })).items[0]?.title).toBe(
+      "Untitled (Omeka item 60)",
+    );
+  });
+
+  it("links only to a kind its field takes, and never names a private item instead (T-100)", () => {
+    const link = (id: number, name: string) => ({
+      type: "resource:item",
+      value_resource_id: id,
+      display_title: name,
+    });
+    const linking = one({
+      "o:title": "Linking",
+      "dcterms:creator": [link(10, "Main Street, looking north"), link(11, "Letter")],
+    });
+    const p = planOmekaImport(
+      input({
+        items: [...items, linking],
+        mapping: {
+          ...mapping,
+          properties: {
+            ...mapping.properties,
+            "dcterms:creator": { to: "field", field: "creator", resourceField: "creator_agent" },
+          },
+        },
+      }),
+    );
+    const planned = p.items.find((i) => i.omekaId === 60);
+    expect(planned?.links).toEqual([]);
+    expect(planned?.fields.creator).toEqual(["Main Street, looking north"]);
+    expect(planned?.fields.staff_notes).toContain("dcterms:creator: Letter");
+    expect(p.report.linksAsText).toBe(1);
+    expect(p.report.notes).toContainEqual({
+      reason: "private_link",
+      term: "dcterms:creator",
+      label: "dcterms:creator",
+      values: 1,
+      examples: [],
+    });
+  });
+
+  it("puts a title on one line, and keeps one too long whole in the staff notes (T-100)", () => {
+    const long = "Minutes of the board ".repeat(60).trim();
+    const p = planOmekaImport(
+      input({
+        items: [
+          one({ "dcterms:title": words("Parade,\r\nMain\tStreet") }),
+          one({ "o:id": 61, "dcterms:title": words(long) }),
+        ],
+        media: [],
+      }),
+    );
+    expect(p.items[0]?.title).toBe("Parade, Main Street");
+    expect(p.items[1]?.title).toHaveLength(1000);
+    expect(p.items[1]?.fields.staff_notes).toContain(long);
+  });
+
+  it("reads dates in words but guesses none (T-100)", () => {
+    const dated = (id: number, date: string) => one({ "o:id": id, "dcterms:date": words(date) });
+    const p = planOmekaImport(
+      input({ items: [dated(61, "May 4, 1912"), dated(62, "5/4/1912")], media: [] }),
+    );
+    expect(p.items.map((i) => i.fields.date)).toEqual(["1912-05-04", undefined]);
+    expect(p.report.datesRead).toEqual({
+      values: 1,
+      examples: [{ omekaId: 61, text: "May 4, 1912", read: "1912-05-04" }],
+    });
+    expect(p.report.notes).toContainEqual({
+      reason: "does_not_fit",
+      term: "dcterms:date",
+      label: "Date",
+      values: 1,
+      examples: [{ omekaId: 62, text: "5/4/1912" }],
+    });
+  });
+
+  it("puts the media Omeka shows an item by first (T-100)", () => {
+    const files = { "30": { bytes: 1, sha256: SHA }, "31": { bytes: 2, sha256: SHA } };
+    const order = (list: readonly OmekaItem[]) =>
+      planOmekaImport(input({ items: list, files })).assets.map((a) => [a.omekaId, a.order]);
+    expect(order(items)).toEqual([
+      [31, 0],
+      [30, 1],
+    ]);
+    expect(order(items.map((i) => (i.id === 10 ? { ...i, primaryMediaId: 30 } : i)))).toEqual([
+      [30, 0],
+      [31, 1],
+    ]);
+  });
+
+  it("says when the template can't hold an import, or requires what isn't there (T-100)", () => {
+    const p = planOmekaImport(
+      input({
+        template: {
+          ...OMEKA_TEST_TEMPLATE,
+          fields: OMEKA_TEST_TEMPLATE.fields.map((f) =>
+            f.key === "creator" ? { ...f, required: true } : f,
+          ),
+        },
+        maxFileBytes: 1000,
+      }),
+    );
+    expect(p.report.templateLacksKinds).toEqual(["archival_unit", "digital_asset"]);
+    // Three items, two collections and one file, none with a creator.
+    expect(p.report.missingRequired).toEqual([{ field: "creator", label: "Creator", records: 6 }]);
+    expect(p.report.tooLargeFiles).toEqual([{ mediaId: 31, bytes: 1234 }]);
   });
 
   it("refuses an archive past the limits", () => {
@@ -225,5 +374,10 @@ describe("omekaHtmlText", () => {
         '<p onclick="x()">A &amp; B</p><style>p{}</style><!-- c --><img src=x onerror=y>',
       ),
     ).toBe("A & B");
+    expect(
+      omekaHtmlText("<p>Floats&nbsp;&amp; <b>horses</b>.</p><p>It&rsquo;s &#233;t&#xe9;</p>"),
+    ).toBe("Floats & horses. It\u2019s \u00e9t\u00e9");
+    // Read once: what was written as text stays text.
+    expect(omekaHtmlText("&amp;lt;b&amp;gt;")).toBe("&lt;b&gt;");
   });
 });

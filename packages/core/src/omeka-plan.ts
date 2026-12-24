@@ -145,7 +145,7 @@ export type OmekaNoteReason =
   | "unreadable"
   | "annotation";
 
-/** One value a line of the report is about. Never a private one. */
+/** One value a line of the report is about. Never a private one, or one of a private item. */
 export interface OmekaExample {
   readonly omekaId: number;
   readonly text: string;
@@ -228,6 +228,8 @@ export interface OmekaImportReport {
   readonly lostFileCount: number;
   /** Files past the size this server takes: the record is made, the file isn't. */
   readonly tooLargeFiles: readonly { readonly mediaId: number; readonly bytes: number }[];
+  /** Items whose files the public pages, which go by title, show in another order than Omeka. */
+  readonly reorderedFiles: number;
   /** Media whose item isn't in the snapshot: not imported. */
   readonly orphanMedia: number;
   /** Items and item sets with no title: given "Untitled (Omeka …)". */
@@ -409,10 +411,12 @@ function build(
   let title: string | undefined;
   let rights: JsonValue | undefined;
   const labelOf = (term: string): string => input.labels.get(term) ?? term;
+  // The report quotes nothing of what Omeka keeps private.
+  const told = resource.public && !known.hidden.has(resource.id);
   const toNotes = (term: string, v: OmekaValue | string, reason: OmekaNoteReason): void => {
     const words = typeof v === "string" ? v : valueText(v);
     notes.push(`${labelOf(term)}: ${words}`);
-    const secret = reason === "private_value" || reason === "private_link";
+    const secret = !told || reason === "private_value" || reason === "private_link";
     tally.note(reason, term, resource.id, secret ? undefined : words);
   };
   const add = (field: string, term: string, value: JsonValue): void => {
@@ -423,7 +427,7 @@ function build(
   const rightsNote = (term: string, text: string): void => {
     add(mapping.rights.noteField, term, text);
     tally.rightsNotes += 1;
-    tally.count(tally.rightsTexts, cut(oneLine(text), 500));
+    if (told) tally.count(tally.rightsTexts, cut(oneLine(text), 500));
   };
   for (const [term, values] of Object.entries(resource.values)) {
     const target: OmekaPropertyTarget | undefined = Object.hasOwn(mapping.properties, term)
@@ -432,7 +436,7 @@ function build(
     for (const v of values) {
       for (const a of v.annotations ?? []) {
         notes.push(`${labelOf(term)}, note on “${valueText(v)}”: ${labelOf(a.term)}: ${a.text}`);
-        tally.note("annotation", term, resource.id, v.public ? a.text : undefined);
+        tally.note("annotation", term, resource.id, told && v.public ? a.text : undefined);
       }
       if (v.kind === "literal" && v.language !== undefined) {
         tally.count(tally.languages, v.language);
@@ -544,7 +548,7 @@ function build(
           e = { term: e.term, value: read.value.edtf };
           notes.push(`${labelOf(e.term)}, as written in Omeka: ${written}`);
           tally.datesRead += 1;
-          if (tally.dateExamples.length < MAX_OMEKA_EXAMPLES) {
+          if (told && tally.dateExamples.length < MAX_OMEKA_EXAMPLES) {
             tally.dateExamples.push({
               omekaId: resource.id,
               text: example(written),
@@ -645,7 +649,8 @@ export function planOmekaImport(input: OmekaPlanInput): OmekaImportPlan {
     if (lostFiles.length >= MAX_OMEKA_REPORT_ENTRIES) return;
     const why = input.fileProblems?.get(m.id);
     // An address may hold a key: only an uploaded file's name is told.
-    const name = m.source !== undefined && !/^https?:/iu.test(m.source) ? m.source : m.filename;
+    const own = m.source !== undefined && !/^https?:/iu.test(m.source) ? m.source : m.filename;
+    const name = m.public && item.public ? own : undefined;
     lostFiles.push({
       mediaId: m.id,
       itemOmekaId: item.id,
@@ -662,7 +667,7 @@ export function planOmekaImport(input: OmekaPlanInput): OmekaImportPlan {
       continue;
     }
     const position = item.mediaIds.indexOf(m.id);
-    // The media Omeka shows the item by comes first: Oculus's main picture is the first file.
+    // The media Omeka shows the item by comes first, as staff see an item's files oldest first.
     const order =
       m.id === item.primaryMediaId ? -1 : position === -1 ? item.mediaIds.length + m.id : position;
     if (m.originalUrl !== undefined) {
@@ -842,6 +847,15 @@ export function planOmekaImport(input: OmekaPlanInput): OmekaImportPlan {
     return a.order === n ? a : Object.freeze({ ...a, order: n });
   });
 
+  // The public pages list an item's files by title (S-878).
+  const titlesOf = new Map<number, string[]>();
+  for (const a of ordered) {
+    titlesOf.set(a.itemOmekaId, [...(titlesOf.get(a.itemOmekaId) ?? []), a.title]);
+  }
+  const reorderedFiles = [...titlesOf.values()].filter((titles) =>
+    titles.some((title, i) => i > 0 && title < (titles[i - 1] ?? "")),
+  ).length;
+
   const labelOf = (term: string): string => input.labels.get(term) ?? term;
   const notes = [...tally.notes.entries()]
     .map(([key, { values, examples }]) => {
@@ -918,6 +932,7 @@ export function planOmekaImport(input: OmekaPlanInput): OmekaImportPlan {
             .slice(0, MAX_OMEKA_REPORT_ENTRIES)
             .map((a) => Object.freeze({ mediaId: a.omekaId, bytes: a.file.bytes })),
     ),
+    reorderedFiles,
     orphanMedia,
     untitled: tally.untitled,
     linksAsText: tally.linksAsText,

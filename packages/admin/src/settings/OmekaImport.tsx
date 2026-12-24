@@ -8,11 +8,12 @@
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
+import { OmekaDryRunReport, type DryRun } from "./OmekaDryRunReport";
 import { OmekaUpload, uploadProblem } from "./OmekaUpload";
 
 export const OMEKA_IMPORT_KEY = ["omeka-import"] as const;
@@ -51,16 +52,24 @@ interface Mapping {
   readonly properties: Readonly<Record<string, Target>>;
 }
 
-interface DryRun {
-  readonly report: {
-    readonly counts: Readonly<Record<string, number>>;
-    readonly unmappedProperties: readonly { readonly term: string }[];
-    readonly cannotPublishCount: number;
-    readonly rightsNotes: number;
-    readonly lostFileCount: number;
-    readonly tooMany?: string;
-  };
-  readonly snapshotFinished: boolean;
+/** Why a read ended early, in words, for the codes a person can do something about (T-100). */
+const READ_WORDS: Readonly<Record<string, string>> = {
+  not_allowed: "omeka_report.read.not_allowed",
+  key_incomplete: "omeka_report.read.key_incomplete",
+  bad_url: "omeka_report.read.not_omeka",
+  not_omeka: "omeka_report.read.not_omeka",
+  not_json: "omeka_report.read.not_omeka",
+  not_public: "omeka_report.read.not_public",
+  redirected_away: "omeka_report.read.redirected_away",
+  unreachable: "omeka_report.read.unreachable",
+  other_source: "omeka_report.read.other_source",
+  unreadable_snapshot: "omeka_report.read.unreadable_snapshot",
+};
+
+function failed(job: OmekaJob): string {
+  const code = job.code ?? "error";
+  const key = job.kind === "read" && Object.hasOwn(READ_WORDS, code) ? READ_WORDS[code] : undefined;
+  return key === undefined ? t("omeka_import.job.failed", { code }) : t(key);
 }
 
 interface Report {
@@ -113,7 +122,7 @@ function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void })
           : (uploadProblem(job.code ?? "") ?? t("omeka_import.upload.not_whole"))
         : job.state === "stopped"
           ? t(job.code === "lock_lost" ? "import.lock_lost" : "omeka_import.job.stopped")
-          : t("omeka_import.job.failed", { code: job.code ?? "error" });
+          : failed(job);
   return (
     <Note tone={job.state === "done" ? "green" : "amber"}>
       {what}: {outcome}
@@ -128,6 +137,7 @@ export function OmekaImport() {
   const [identity, setIdentity] = useState("");
   const [credential, setCredential] = useState("");
   const [allowPrivate, setAllowPrivate] = useState(false);
+  const [startOver, setStartOver] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [mappingText, setMappingText] = useState<string>();
   const [mappingNote, setMappingNote] = useState<string>();
@@ -209,7 +219,7 @@ export function OmekaImport() {
               ? t("omeka_import.run.site_required")
               : error instanceof ApiError && error.code === "running_elsewhere"
                 ? t("import.running_elsewhere")
-                : problemText(error),
+                : serverWords(error),
           );
         } finally {
           await queries.invalidateQueries({ queryKey: OMEKA_IMPORT_KEY });
@@ -229,10 +239,13 @@ export function OmekaImport() {
           ...(identity === "" ? {} : { keyIdentity: identity }),
           ...(credential === "" ? {} : { keyCredential: credential }),
           ...(allowPrivate ? { allowPrivate: true } : {}),
+          // A finished read is only ever read again from the start (T-100).
+          ...(snap !== null && (startOver || snap.finishedAt !== null) ? { fresh: true } : {}),
         },
       });
       setCredential("");
       setIdentity("");
+      setStartOver(false);
       setDry(undefined);
     });
   const stop = () =>
@@ -356,6 +369,18 @@ export function OmekaImport() {
           />{" "}
           {t("omeka_import.read.private")}
         </label>
+        {snap !== null && snap.finishedAt === null ? (
+          <label>
+            <input
+              type="checkbox"
+              checked={startOver}
+              onChange={(e) => {
+                setStartOver(e.target.checked);
+              }}
+            />{" "}
+            {t("omeka_report.fresh")}
+          </label>
+        ) : null}
         <div className={styles.actions}>
           <Button
             variant="primary"
@@ -454,43 +479,7 @@ export function OmekaImport() {
               {t("omeka_import.dry.run")}
             </Button>
           </div>
-          {dry === undefined ? null : (
-            <div role="status">
-              {dry.snapshotFinished ? null : (
-                <Note tone="amber">{t("omeka_import.dry.unfinished")}</Note>
-              )}
-              {dry.report.tooMany === undefined ? null : (
-                <Note tone="amber">{t("omeka_import.dry.too_many")}</Note>
-              )}
-              <p>
-                {t("omeka_import.dry.counts", {
-                  items: n(dry.report.counts.items),
-                  sets: n(dry.report.counts.itemSets),
-                  assets: n(dry.report.counts.assets),
-                  published: n(dry.report.counts.published),
-                  drafts: n(dry.report.counts.drafts),
-                })}
-              </p>
-              {dry.report.unmappedProperties.length === 0 ? null : (
-                <p>
-                  {t("omeka_import.dry.unmapped", {
-                    terms: dry.report.unmappedProperties.map((u) => u.term).join(", "),
-                  })}
-                </p>
-              )}
-              {dry.report.cannotPublishCount === 0 ? null : (
-                <p>
-                  {t("omeka_import.dry.cannot_publish", { count: dry.report.cannotPublishCount })}
-                </p>
-              )}
-              {dry.report.rightsNotes === 0 ? null : (
-                <p>{t("omeka_import.dry.rights_notes", { count: dry.report.rightsNotes })}</p>
-              )}
-              {dry.report.lostFileCount === 0 ? null : (
-                <p>{t("omeka_import.dry.lost_files", { count: dry.report.lostFileCount })}</p>
-              )}
-            </div>
-          )}
+          {dry === undefined ? null : <OmekaDryRunReport dry={dry} />}
         </section>
       ) : null}
 
