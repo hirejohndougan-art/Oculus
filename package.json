@@ -31,6 +31,7 @@
     "nomenclature:load": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/nomenclature-cli.js",
     "db:cleanup": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/cleanup-cli.js",
     "db:require-two-step": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/require-two-step-cli.js",
+    "db:manager-password": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/manager-password-cli.js",
     "setup": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/setup-cli.js",
     "audit": "npm audit --audit-level=high",
     "licenses": "node scripts/check-licenses.mjs",

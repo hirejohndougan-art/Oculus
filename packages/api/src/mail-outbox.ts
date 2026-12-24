@@ -172,7 +172,7 @@ export type MailLane = "link" | "notice" | "bulk" | "visitor";
 export function laneOf(kind: MailKind): MailLane {
   return kind === "two_step_alert" ||
     kind === "password_changed" ||
-    kind === "old_password" ||
+    kind === "ended_password" ||
     kind === "two_step_changed" ||
     kind === "two_step_reset_by_link" ||
     kind === "deed_copy" ||

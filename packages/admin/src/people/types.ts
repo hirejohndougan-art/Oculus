@@ -23,6 +23,7 @@ export interface PersonSummary {
   readonly disabled?: boolean;
   readonly systemAdmin?: boolean;
   readonly lastSignInAt?: string | null;
+  readonly needsPassword?: true;
   readonly roles: readonly Grant[];
   readonly nameOnly?: true;
 }

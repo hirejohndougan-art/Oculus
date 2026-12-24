@@ -6727,3 +6727,8 @@ Follows D-335 (T-192a's words), D-343 (T-192e's conversion) and D-497 (T-116's c
 - **Choice.** System settings › Languages fetches Oculus's words as the admin's other files are fetched, writes a language's file, checks one that comes back and saves the accepted texts as a file, all in the system manager's own browser.
 - **Why.** The server holds only the words it writes (D-791) and its one-file bundle has no room for the rest; the words are no secret; and a stranger's file that never reaches the server can't harm it.
 - **Nothing is kept or installed.** Accepted texts ship only through a reviewed change in the repository.
+
+## D-870 — Scrypt passwords end in two updates: an email first, then a forced reset that can't lock out the last system manager (S-139; 2026-12-23, chat L21; builds on D-068, D-202)
+- **Two updates, at least 30 days apart.** Step 1 (0890, branch `autopilot/S-139-email`) emails each person who still has a scrypt hash, once: sign in and it changes over by itself. Step 2 (0891, `autopilot/S-139`) accepts and stores no scrypt at all; whoever still had one is emailed how to choose a new password.
+- **"Must choose a new password" is `users.password_hash` NULL,** which only 0891 ever sets (`users_password_kept`); the ordinary reset link ends it. Rejected: an unmatchable hash, which People couldn't show. A site's scrypt password becomes a mark that isn't a hash, so the site stays locked, never open.
+- **0891 refuses, changing nothing, while no active system manager has an Argon2id password.** One signs in with the version before, or `npm run db:manager-password` sets one's password (only for an account whose password no longer counts, never one that works). The last-system-manager guards now count only those with a password.

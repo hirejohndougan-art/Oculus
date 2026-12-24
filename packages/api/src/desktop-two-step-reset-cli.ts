@@ -304,6 +304,14 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
         out(`Updated the database (${String(migrated.applied.length)} change(s)).`);
       } catch (error) {
         const code = (error as { code?: unknown }).code;
+        const cause = (error as { cause?: { constraint?: unknown } }).cause;
+        if (cause?.constraint === "users_system_manager_password") {
+          // 0891 (S-139): the update would lock out every system manager.
+          err(
+            "The update stopped before it locked you out: your password is stored in an old form this version no longer accepts. Set a new one with npm run db:manager-password (OCULUS_DATABASE_URL is the database address in desktop.json), then run this again. No set-up was revoked.",
+          );
+          return 1;
+        }
         err(
           code === "42501"
             ? "The database refused the update: this needs the database owner's account (ownerDatabaseUrl in desktop.json, with its password in your pgpass file). No set-up was revoked."

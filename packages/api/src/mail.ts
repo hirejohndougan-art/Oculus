@@ -83,8 +83,8 @@ import {
   renderCareReminder,
   renderDateReminder,
   renderPolicyReminder,
-  renderOldPassword,
-  type OldPasswordMailInput,
+  renderEndedPassword,
+  type EndedPasswordMailInput,
   renderPasswordChanged,
   renderTwoStepChanged,
   renderPasswordReset,
@@ -392,8 +392,8 @@ export interface Mailer {
   readonly deliverInvitation: InvitationDelivery;
   /** For `completePasswordReset`'s `notifyChanged`: the notice after a reset. */
   readonly deliverPasswordChanged: PasswordChangedDelivery;
-  /** Before an update stops accepting passwords stored the old way (S-139): sign in once. */
-  readonly deliverOldPassword: (message: OldPasswordMailInput) => Promise<void>;
+  /** After an update stopped accepting a password stored the old way (S-139): choose a new one. */
+  readonly deliverEndedPassword: (message: EndedPasswordMailInput) => Promise<void>;
   /** After a move to an authenticator app (T-104d, D-220): the notice, never a code. */
   readonly deliverTwoStepChanged: TwoStepChangedDelivery;
   /** For `sendSecondStepAlertNotices` (D-077): someone is guessing codes. */
@@ -572,11 +572,11 @@ export function createMailer(options: MailerOptions): Mailer {
         (language) => renderPasswordChanged(message, origin, language),
         message.email,
       ),
-    deliverOldPassword: (message) =>
+    deliverEndedPassword: (message) =>
       hand(
-        "old_password",
+        "ended_password",
         undefined,
-        (language) => renderOldPassword(message, origin, language),
+        (language) => renderEndedPassword(message, origin, language),
         message.email,
       ),
     deliverTwoStepChanged: (message) =>

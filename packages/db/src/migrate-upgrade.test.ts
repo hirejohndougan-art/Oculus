@@ -23,7 +23,12 @@ import { BUILT_IN_ROLES, STARTER_THEMES } from "@oculus/core";
 import { sql } from "./sql.js";
 import { insertTemplateVersion } from "./catalog.js";
 import type { OrganizationId } from "@oculus/core";
-import { freshDatabase, storeDirectVersion, type TestDatabase } from "./test-database.fixtures.js";
+import {
+  freshDatabase,
+  signedInSinceScrypt,
+  storeDirectVersion,
+  type TestDatabase,
+} from "./test-database.fixtures.js";
 
 /** The schema the seed is written for: every file up to this one. */
 const SEEDED_AT = "0039_stored_file_events.sql";
@@ -337,6 +342,10 @@ const COVERED = [
   // 0890 (S-139, L21) adds users.password_notice_at, NULL for every stored
   // person: the scrypt test below keeps the stored values through it.
   "0890_password_notices.sql",
+  // 0891 (S-139, L21) ends scrypt hashes, a person's and a site's, and puts
+  // checks and a guard on both tables: end-scrypt-passwords.test.ts upgrades
+  // rows of every kind through it.
+  "0891_end_scrypt_passwords.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -541,6 +550,18 @@ async function migratedTo(last: string | undefined): Promise<{ db: Database; url
   return { db, url: test.url };
 }
 
+/**
+ * Every later migration. 0891 (S-139) refuses a database whose system
+ * managers all still have a scrypt hash, as every seed before 0252 does, so
+ * they sign in with the release before it first, as a real one's would.
+ */
+async function upgrade(url: string, db: Database): Promise<{ applied: string[] }> {
+  const before = await migrate({ connectionString: url, dir: migrationsUpTo("0891") });
+  await signedInSinceScrypt(db);
+  const rest = await migrate({ connectionString: url });
+  return { applied: [...before.applied, ...rest.applied] };
+}
+
 describe("upgrading a database that holds data", () => {
   it(`keeps rows written at ${SEEDED_AT} through every later migration`, async () => {
     const { db, url } = await migratedTo(SEEDED_AT);
@@ -549,7 +570,7 @@ describe("upgrading a database that holds data", () => {
       sql`SELECT id::text AS id, state FROM public.record_shares ORDER BY id`,
     );
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied.length).toBeGreaterThan(0);
     expect((result.applied[0] ?? "") > SEEDED_AT).toBe(true);
 
@@ -727,7 +748,7 @@ describe("upgrading a database that holds data", () => {
     );
     expect(before.some((r) => r.subject === "system_settings")).toBe(true);
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0128_theme_events.sql");
     // Every row kept; the new rows are 0266's install of Reading Room, then
     // 0269's of the nineteen others (T-110b, D-222: an install with people
@@ -814,7 +835,7 @@ describe("upgrading a database that holds data", () => {
       FROM public.record_versions v
       WHERE organization_id = ${org}::uuid ORDER BY record_id, version`);
     expect(before).toHaveLength(3);
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0123_identifier_versions.sql");
     const after = await versions();
     // Nothing else in any version changed.
@@ -860,7 +881,7 @@ describe("upgrading a database that holds data", () => {
       VALUES (${org}::uuid, 'coordinator', 'Coordinator', ARRAY['records.view', 'site.people'],
               ${user}::uuid)`;
     await expect(db.execute(coordinator)).rejects.toThrow();
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0202_custom_roles_manage_people.sql");
     expect(await rows()).toEqual(before);
     await db.execute(coordinator);
@@ -898,7 +919,7 @@ describe("upgrading a database that holds data", () => {
     await expect(
       db.execute(treasurer("treasurer", "{donors.view,finances.view,finances.edit}")),
     ).rejects.toThrow();
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0340_finances_permission.sql");
     expect(await rows()).toEqual(before);
     await db.execute(treasurer("treasurer", "{donors.view,finances.view,finances.edit}"));
@@ -938,7 +959,7 @@ describe("upgrading a database that holds data", () => {
       VALUES (${org}::uuid, ${permissions.includes("view") ? "reading" : "reading_edit"}, 'Reading room',
               ${permissions}::text[], ${user}::uuid)`;
     await expect(db.execute(reading("{researchers.view,researchers.edit}"))).rejects.toThrow();
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0354_researcher_permissions.sql");
     expect(await rows()).toEqual(before);
     await db.execute(reading("{researchers.view,researchers.edit}"));
@@ -981,7 +1002,7 @@ describe("upgrading a database that holds data", () => {
       INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
       VALUES (${org}::uuid, ${key}, 'NAGPRA officer', ${permissions}::text[], ${user}::uuid)`;
     await expect(db.execute(officer("officer", "{nagpra.view}"))).rejects.toThrow();
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0595_nagpra_marks.sql");
     expect(await rows()).toEqual(before);
     await db.execute(officer("officer", "{records.view,nagpra.view,nagpra.edit}"));
@@ -1004,7 +1025,7 @@ describe("upgrading a database that holds data", () => {
       return row?.p ?? [];
     };
     expect(await held()).not.toContain("finances.view");
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0474_site_manager_finances.sql");
     expect(await held()).toEqual(expect.arrayContaining(["finances.view", "finances.edit"]));
     const [donors] = await db.rows<{ p: string[] }>(
@@ -1034,7 +1055,7 @@ describe("upgrading a database that holds data", () => {
       db.rows<{ row: Record<string, unknown> }>(sql`
         SELECT to_jsonb(d) AS row FROM public.oai_datestamps d WHERE organization_id = ${org}::uuid`);
     const before = await rows();
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0364_oai_set_of_each_record.sql");
     expect(await rows()).toEqual(
       before.map((r) => ({
@@ -1076,7 +1097,7 @@ describe("upgrading a database that holds data", () => {
       db.rows<{ row: Record<string, unknown> }>(sql`
         SELECT to_jsonb(d) AS row FROM public.oai_datestamps d WHERE organization_id = ${org}::uuid`);
     const before = await rows();
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0580_oai_set_of_each_record_type.sql");
     expect(await rows()).toEqual(
       // 0823 (S-501) adds the kind; no record stands behind this row.
@@ -1120,7 +1141,7 @@ describe("upgrading a database that holds data", () => {
         SELECT to_jsonb(d) AS row FROM public.oai_datestamps d ORDER BY deleted`);
     const before = await rows();
     expect(before).toHaveLength(2);
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0823_kind_of_each_shown_record.sql");
     expect(await rows()).toEqual([
       { row: { ...before[0]?.row, kind: "object" } },
@@ -1155,7 +1176,7 @@ describe("upgrading a database that holds data", () => {
       INSERT INTO public.researcher_events (organization_id, researcher_id, site_id, kind, actor)
       VALUES (${org}::uuid, ${researcher}::uuid, ${site}::uuid, ${kind}, ${user}::uuid)`;
     await expect(db.execute(add("checked_out"))).rejects.toThrow();
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0381_reading_room_checkouts.sql");
     expect(await rows()).toEqual([{ kind: "visit_added" }]);
     await db.execute(add("checked_out"));
@@ -1198,7 +1219,7 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
     expect(before).toHaveLength(2);
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0204_deed_template_translations.sql");
     const after = await rows();
     // Nothing else changed; each is its own family, in its current version's language.
@@ -1259,7 +1280,7 @@ describe("upgrading a database that holds data", () => {
         FROM public.ead_imports i WHERE organization_id = ${org}::uuid ORDER BY id`);
     const before = await rows();
     expect(before).toHaveLength(2);
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0208_ead_import_originals.sql");
     expect(await rows()).toEqual(before);
     expect(
@@ -1350,7 +1371,7 @@ describe("upgrading a database that holds data", () => {
     ]);
     expect(before.events).toHaveLength(4);
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0142_file_scan_release.sql");
     // Every row as it was, the new columns empty.
     expect({ scans: await scans(), events: await events() }).toEqual(before);
@@ -1454,7 +1475,7 @@ describe("upgrading a database that holds data", () => {
     const bare = await insert("2026.002", {});
     const badDay = await insert("2026.003", { deedStatus: "signed", deedSignedOn: "2026-02-30" });
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0146_accession_deed_events.sql");
     const log = async (id: string) =>
       (
@@ -1509,7 +1530,7 @@ describe("upgrading a database that holds data", () => {
     const before = await documents();
     expect(before).toHaveLength(2);
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0155_public_search_facets.sql");
 
     // The same rows and words; no facet values until the next pass writes them.
@@ -1546,7 +1567,7 @@ describe("upgrading a database that holds data", () => {
         VALUES (${org}::uuid, ${site}::uuid, ${randomUUID()}::uuid,
           to_tsvector('simple', 'invented mill'))`);
     });
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0309_public_search_field_sorts.sql");
     expect(
       await db.rows(sql`SELECT sort_fields FROM public.public_search_documents
@@ -1576,7 +1597,7 @@ describe("upgrading a database that holds data", () => {
         VALUES (${org}::uuid, ${site}::uuid, ${record}::uuid,
           to_tsvector('simple', 'invented harbour ledger'), ARRAY['Text'], ARRAY[1950])`);
     });
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0305_public_search_research.sql");
     expect(
       await db.rows(sql`
@@ -1639,7 +1660,7 @@ describe("upgrading a database that holds data", () => {
     const before = await imports();
     expect(before).toHaveLength(2);
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0200_ead_import_scans.sql");
     expect(result.applied).toContain("0201_ead_originals_in_store.sql");
     // Every row as it was; nothing says an old original was scanned, or
@@ -1727,7 +1748,7 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
     expect(before).toHaveLength(4);
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0148_pending_changes_closed.sql");
     expect(await rows()).toEqual(before);
     expect(
@@ -1806,7 +1827,7 @@ describe("upgrading a database that holds data", () => {
     );
     expect(before).toEqual([{ n: 5 }]);
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0251_file_holds_closed.sql");
     const after = new Map((await rows()).map((r) => [r.id, r]));
     expect(after.get(holds.waiting)).toMatchObject({ state: "pending", why: null, decided: false });
@@ -1826,7 +1847,7 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([]);
   });
 
-  it("keeps scrypt password hashes, a person's and a site's, through 0252, and takes Argon2id after it", async () => {
+  it("keeps scrypt password hashes, a person's and a site's, through 0252 until 0891, and takes Argon2id after it", async () => {
     // Everything before 0252: hashes as 0009 and 0072 allowed them.
     const { db, url } = await migratedTo("0252");
     const org = randomUUID();
@@ -1858,7 +1879,8 @@ describe("upgrading a database that holds data", () => {
         UNION ALL SELECT to_jsonb(p) FROM public.site_passwords p ORDER BY 1`);
     const before = await rows();
 
-    const result = await migrate({ connectionString: url });
+    // Up to the release before 0891, which ends them (S-139: its own tests).
+    const result = await migrate({ connectionString: url, dir: migrationsUpTo("0891") });
     expect(result.applied).toContain("0252_argon2id_passwords.sql");
     // Columns added since (0433's users.language and 0890's
     // password_notice_at, NULL for every stored person) are left out: the stored values are what must survive.
@@ -1893,7 +1915,7 @@ describe("upgrading a database that holds data", () => {
         db.execute(sql`UPDATE public.users SET password_hash = ${bad} WHERE id = ${admin}::uuid`),
       ).rejects.toMatchObject({ code: "23514" });
     }
-    // And the scrypt setting every older hash has stays valid.
+    // And the scrypt setting every older hash has stays valid until 0891.
     await db.execute(
       sql`UPDATE public.users SET password_hash = ${PLACEHOLDER_HASH} WHERE id = ${admin}::uuid`,
     );
@@ -1939,7 +1961,7 @@ describe("upgrading a database that holds data", () => {
         UNION ALL SELECT to_jsonb(c) FROM public.second_step_recovery_codes c ORDER BY 1`);
     const before = await rows();
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0264_emailed_codes.sql");
     expect(await rows()).toEqual(before);
     expect(
@@ -2035,7 +2057,7 @@ describe("upgrading a database that holds data", () => {
         SELECT to_jsonb(p) AS row FROM public.second_step_passes p ORDER BY 1`);
     const before = await rows();
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0265_desktop_mark.sql");
     expect(await rows()).toEqual(before);
     expect(
@@ -2119,7 +2141,7 @@ describe("upgrading a database that holds data", () => {
         UNION ALL SELECT to_jsonb(p) FROM public.second_step_passes p ORDER BY 1`);
     const before = await rows();
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0268_authenticator_move.sql");
     expect(await rows()).toEqual(before);
     expect(
@@ -2211,7 +2233,7 @@ describe("upgrading a database that holds data", () => {
         SELECT to_jsonb(p) AS row FROM public.second_step_passes p ORDER BY 1`);
     const before = await rows();
 
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0363_sign_in_rules.sql");
     expect(await rows()).toEqual(before);
     // No rule stored: the password alone isn't allowed.
@@ -2284,7 +2306,7 @@ describe("upgrading a database that holds data", () => {
       db.rows<{ row: Record<string, unknown> }>(sql`
         SELECT to_jsonb(p) AS row FROM public.second_step_passes p ORDER BY 1`);
     const before = await rows();
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0422_set_up_from_account.sql");
     expect(await rows()).toEqual(before);
     // The purpose check now takes `enrol` (the shape alone, guard off here only).
@@ -2321,7 +2343,7 @@ describe("upgrading a database that holds data", () => {
         sql`SELECT to_jsonb(r) - 'starter_key' AS row FROM public.saved_reports r ORDER BY 1`,
       );
     const before = await rows();
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0635_organization_reports.sql");
     expect(await rows()).toEqual(before);
     const add = (owner: string | null, starter: string | null) =>
@@ -2396,7 +2418,7 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
     expect(before.links).toHaveLength(2);
     expect(before.sessions).toHaveLength(1);
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0701_deed_form_link_accessions.sql");
     expect(result.applied).toContain("0811_visitor_providers.sql");
     expect(await rows()).toEqual({
@@ -2441,7 +2463,7 @@ describe("upgrading a database that holds data", () => {
         sql`SELECT to_jsonb(s) AS row FROM public.report_shares s`,
       );
     const [before] = await rows();
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0812_report_share_replies.sql");
     expect(await rows()).toEqual([{ row: { ...before?.row, allow_reply: false } }]);
   });
@@ -2479,7 +2501,7 @@ describe("upgrading a database that holds data", () => {
       );
     const [copiesBefore, waitsBefore] = [await copies(), await waits()];
     expect([copiesBefore.length, waitsBefore.length]).toEqual([1, 3]);
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0854_normalization_rules.sql");
     expect(await copies()).toEqual(
       copiesBefore.map(({ row }) => ({ row: { ...row, role: "preservation" } })),
@@ -2510,7 +2532,7 @@ describe("upgrading a database that holds data", () => {
       );
     const before = await rows();
     expect(before).toHaveLength(3);
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0822_read_all_page_text.sql");
     expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, backlog: false } })));
   });
@@ -2553,7 +2575,7 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
     expect(before.sessions).toHaveLength(1);
     expect(before.states).toHaveLength(1);
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0834_provider_reentry.sql");
     expect(await rows()).toEqual({
       sessions: before.sessions.map(({ row }) => ({ row: { ...row, signed_in_with: null } })),
@@ -2595,7 +2617,7 @@ describe("upgrading a database that holds data", () => {
       INSERT INTO public.sync_failures (organization_id, link_id, record_id, failures, code)
       VALUES (${org}::uuid, ${link}::uuid, ${refused}::uuid, 3, 'review_required'),
              (${org}::uuid, ${link}::uuid, ${other}::uuid, 2, 'files_missing')`);
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0837_sync_reviews.sql");
     expect(
       await db.rows(sql`SELECT record_id::text AS id, failures, code FROM public.sync_failures`),
@@ -2623,7 +2645,7 @@ describe("upgrading a database that holds data", () => {
       );
     const before = await rows();
     expect(before).toHaveLength(1);
-    const result = await migrate({ connectionString: url });
+    const result = await upgrade(url, db);
     expect(result.applied).toContain("0839_archivematica_own_folders.sql");
     expect(await rows()).toEqual(before.map(({ row }) => ({ row: { ...row, own_folder: false } })));
   });

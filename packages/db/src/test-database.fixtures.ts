@@ -142,6 +142,34 @@ export function scryptHashAsBefore(password: string): Promise<string> {
   });
 }
 
+/** An Argon2id hash of nothing anyone could type, in the one form stored since 0891. */
+export const PLACEHOLDER_ARGON2ID =
+  "$argon2id$v=19$m=19456,t=2,p=1$" + "A".repeat(22) + "$" + "A".repeat(43);
+
+/**
+ * Everyone with a scrypt hash as if they had signed in with a release after
+ * U-004: for a test that upgrades an old database past 0891 (S-139), which
+ * refuses one whose system managers never did.
+ */
+export async function signedInSinceScrypt(db: Database): Promise<void> {
+  await db.execute(sql`
+    UPDATE public.users SET password_hash = ${PLACEHOLDER_ARGON2ID}
+    WHERE password_hash LIKE '$scrypt$%'`);
+}
+
+/** Takes a person's password away, as 0891 did for whoever still had a scrypt hash (S-139). */
+export async function endPassword(db: Database, userId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`ALTER TABLE public.users DISABLE TRIGGER users_password_kept`);
+    await tx.execute(sql`
+      UPDATE public.users
+      SET password_hash = NULL, password_notice_at = NULL,
+          sessions_valid_after = greatest(sessions_valid_after, clock_timestamp())
+      WHERE id = ${userId}::uuid`);
+    await tx.execute(sql`ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_password_kept`);
+  });
+}
+
 /**
  * `setUpFirstInstall` on a database migrated with an older release's files.
  * Before 0252 (U-004) the database stores only scrypt hashes, as that

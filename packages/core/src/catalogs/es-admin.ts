@@ -118,6 +118,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.people.people_list.last_signed_in": "Último acceso",
   "admin.people.people_list.disabled": "Desactivada",
   "admin.people.people_list.system_manager": "Administrador del sistema",
+  "admin.people.people_list.needs_password": "Necesita una contraseña nueva",
   "admin.people.people_list.not_shown": "No se muestra",
   "admin.people.people_list.no_role": "Sin rol",
   "admin.people.person.no_such_person": "No existe esa persona",
@@ -374,6 +375,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "La cuenta de un administrador del sistema se desactiva solo cuando otro administrador del sistema lo confirma: pídalo arriba, en Administrador del sistema.",
   "admin.people.person.a_site_you_manage": "Un sitio que usted administra",
   "admin.people.person.disabled": "Desactivada",
+  "admin.people.person.needs_password":
+    "Necesita una contraseña nueva: la anterior estaba guardada de una forma que Oculus ya no acepta. Envíe abajo un enlace para restablecerla.",
   "admin.people.person.member_since_added_at_last_signed":
     "Miembro desde {addedAt}. Último inicio de sesión: {lastSignInAt}.",
   "admin.people.person.remove_grant_text": "¿Quitar {grantText}?",

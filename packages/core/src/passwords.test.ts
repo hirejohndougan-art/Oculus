@@ -4,6 +4,7 @@
 // U-004 changed what a new hash is (Argon2id, not scrypt), so the tests
 // that pinned a new hash's scrypt form now pin its Argon2id form, and
 // scrypt hashes are made here the way every hash before U-004 was made.
+// S-139 ended them: none is accepted (D-870).
 import { scrypt } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
@@ -177,15 +178,28 @@ describe("hashPassword and verifyPassword", () => {
     }
   });
 
-  it("still accepts a scrypt hash made before U-004, and asks for it to be re-hashed", async () => {
+  it("no longer accepts a scrypt hash made before U-004, even with the right password (S-139)", async () => {
     const old = await scryptHash("Bayou Lantern 1897");
-    expect(isPasswordHash(old)).toBe(true);
+    expect(ALLOWED_SCRYPT_SETTINGS).toEqual([]);
+    expect(isPasswordHash(old)).toBe(false);
     expect(passwordHashNeedsRehash(old)).toBe(true);
-    expect(await verifyPassword("Bayou Lantern 1897", old)).toEqual({
+    for (const typed of ["Bayou Lantern 1897", "bayou lantern 1897"]) {
+      const work = await workOf(async () => {
+        expect(await verifyPassword(typed, old)).toEqual({ ok: false, needsRehash: false });
+      });
+      // Like an unknown user's: one Argon2id run, and no scrypt at all.
+      expect(work).toEqual({ argon2: 1, scrypt: 0 });
+    }
+  });
+
+  it("would re-hash an accepted scrypt hash at a right password, as it did until S-139", async () => {
+    const old = await scryptHash("Bayou Lantern 1897");
+    expect(passwordHashNeedsRehash(old, [SCRYPT_SETTINGS])).toBe(true);
+    expect(await verifyPasswordAllowing("Bayou Lantern 1897", old, [SCRYPT_SETTINGS])).toEqual({
       ok: true,
       needsRehash: true,
     });
-    expect((await verifyPassword("bayou lantern 1897", old)).ok).toBe(false);
+    expect((await verifyPasswordAllowing("bayou lantern", old, [SCRYPT_SETTINGS])).ok).toBe(false);
   });
 
   it("refuses a downgrade: a scrypt hash is never accepted once scrypt is dropped", async () => {
@@ -235,7 +249,7 @@ describe("hashPassword and verifyPassword", () => {
         });
       });
       // Never run with odd settings: at the cost of an unknown user.
-      expect(work, stored).toEqual({ argon2: 1, scrypt: 1 });
+      expect(work, stored).toEqual({ argon2: 1, scrypt: 0 });
     }
     // Only a changed key or salt still parses; both fail.
     expect(bad.filter((h) => isPasswordHash(h))).toHaveLength(2);
@@ -266,32 +280,31 @@ describe("hashPassword and verifyPassword", () => {
       const work = await workOf(async () => {
         expect((await verifyPassword(broken, stored)).ok).toBe(false);
       });
-      expect(work).toEqual({ argon2: 1, scrypt: 1 });
+      expect(work).toEqual({ argon2: 1, scrypt: 0 });
     }
     expect(passwordText("an emoji \u{1F600} pair")).toBe("an emoji \u{1F600} pair");
   });
 
-  it("costs one Argon2id run at today's settings for every check, and one scrypt run for every failure", async () => {
+  it("costs one Argon2id run at today's settings for every check, and no scrypt for any", async () => {
     await dummyPasswordHash();
     const stored = await hashPassword("one two three four five");
     const old = await scryptHash("one two three four five");
     const cases: [unknown, string | undefined, { argon2: number; scrypt: number }][] = [
       ["one two three four five", stored, { argon2: 1, scrypt: 0 }],
-      ["wrong password here", stored, { argon2: 1, scrypt: 1 }],
-      ["wrong password here", old, { argon2: 1, scrypt: 1 }],
-      ["anything at all", undefined, { argon2: 1, scrypt: 1 }],
-      ["anything at all", "$scrypt$ln=14,r=8,p=5$short$short", { argon2: 1, scrypt: 1 }],
-      ["anything at all", "$argon2id$v=19$m=19456,t=2,p=1$short$short", { argon2: 1, scrypt: 1 }],
-      ["anything at all", "plain text", { argon2: 1, scrypt: 1 }],
-      ["", stored, { argon2: 1, scrypt: 1 }],
-      ["", old, { argon2: 1, scrypt: 1 }],
-      ["x".repeat(MAX_PASSWORD_BYTES + 1), stored, { argon2: 1, scrypt: 1 }],
-      ["x".repeat(MAX_PASSWORD_BYTES + 1), old, { argon2: 1, scrypt: 1 }],
-      [12345678, stored, { argon2: 1, scrypt: 1 }],
-      [undefined, stored, { argon2: 1, scrypt: 1 }],
-      // A right password for a scrypt hash: scrypt only (sign-in then
-      // pays for the new Argon2id hash).
-      ["one two three four five", old, { argon2: 0, scrypt: 1 }],
+      ["wrong password here", stored, { argon2: 1, scrypt: 0 }],
+      ["wrong password here", old, { argon2: 1, scrypt: 0 }],
+      ["anything at all", undefined, { argon2: 1, scrypt: 0 }],
+      ["anything at all", "$scrypt$ln=14,r=8,p=5$short$short", { argon2: 1, scrypt: 0 }],
+      ["anything at all", "$argon2id$v=19$m=19456,t=2,p=1$short$short", { argon2: 1, scrypt: 0 }],
+      ["anything at all", "plain text", { argon2: 1, scrypt: 0 }],
+      ["", stored, { argon2: 1, scrypt: 0 }],
+      ["", old, { argon2: 1, scrypt: 0 }],
+      ["x".repeat(MAX_PASSWORD_BYTES + 1), stored, { argon2: 1, scrypt: 0 }],
+      ["x".repeat(MAX_PASSWORD_BYTES + 1), old, { argon2: 1, scrypt: 0 }],
+      [12345678, stored, { argon2: 1, scrypt: 0 }],
+      [undefined, stored, { argon2: 1, scrypt: 0 }],
+      // The right password for a scrypt hash: refused like any other.
+      ["one two three four five", old, { argon2: 1, scrypt: 0 }],
     ];
     for (const [password, hash, expected] of cases) {
       expect(await workOf(() => verifyPassword(password, hash)), String(hash)).toEqual(expected);
@@ -332,9 +345,8 @@ describe("hashPassword and verifyPassword", () => {
     expect(passwordHashNeedsRehash(old, WITH_PREVIOUS)).toBe(true);
   });
 
-  it("refuses every stored scrypt setting outside the accepted set, at the cost of an unknown user", async () => {
+  it("refuses every stored scrypt setting, the one from before U-004 included, at the cost of an unknown user", async () => {
     await dummyPasswordHash();
-    expect(ALLOWED_SCRYPT_SETTINGS).toEqual([{ ln: 14, r: 8, p: 5 }]);
     const old = await scryptHash("an older stored password", 12, 8, 1);
     expect(isPasswordHash(old)).toBe(false);
     expect(passwordHashNeedsRehash(old)).toBe(true);
@@ -346,7 +358,7 @@ describe("hashPassword and verifyPassword", () => {
           needsRehash: false,
         });
       }),
-    ).toEqual({ argon2: 1, scrypt: 1 });
+    ).toEqual({ argon2: 1, scrypt: 0 });
     const salt = "A".repeat(22);
     const key = "A".repeat(43);
     for (const settings of [
@@ -358,15 +370,15 @@ describe("hashPassword and verifyPassword", () => {
       "ln=14,r=8,p=6",
       "ln=13,r=8,p=5",
       "ln=14,r=9,p=5",
+      "ln=14,r=8,p=5",
     ]) {
       const stored = `$scrypt$${settings}$${salt}$${key}`;
       expect(isPasswordHash(stored)).toBe(false);
       expect(await workOf(() => verifyPassword("anything", stored))).toEqual({
         argon2: 1,
-        scrypt: 1,
+        scrypt: 0,
       });
     }
-    expect(isPasswordHash(`$scrypt$ln=14,r=8,p=5$${salt}$${key}`)).toBe(true);
     expect(isPasswordHash(`$argon2id$v=19$m=19456,t=2,p=1$${salt}$${key}`)).toBe(true);
     expect(isPasswordHash(`$argon2i$v=19$m=19456,t=2,p=1$${salt}$${key}`)).toBe(false);
   });
@@ -376,7 +388,6 @@ describe("hashPassword and verifyPassword", () => {
     const current = await hashPassword("a stored password here");
     const legacy = await scryptHash("a stored password here");
     const odd = await scryptHash("a stored password here", 11, 8, 1);
-    const previous = await scryptHash("a stored password here", 12, 8, 1);
     // Each sample times the baseline and the other check back to back, so a burst of load
     // from other work on the machine hits both; the median of the per-pair ratios is compared.
     // (Timing them in separate blocks failed on a busy two-core machine: 0.57 and 1.99.)
@@ -394,18 +405,34 @@ describe("hashPassword and verifyPassword", () => {
     };
     for (const other of [
       () => verifyPassword("wrong", undefined),
-      // The one that mattered most for U-004: a person whose hash is still
-      // scrypt, against a new hash and against nobody.
+      // A scrypt hash left over somehow, against a new one and against nobody.
       () => verifyPassword("wrong", legacy),
       () => verifyPassword("wrong", odd),
       () => verifyPassword("a stored password here", odd),
       () => verifyPassword("wrong", current.slice(0, -2)),
-      () => verifyPasswordAllowing("wrong", previous, WITH_PREVIOUS),
     ]) {
       const ratio = await ratioTo(other);
       expect(ratio).toBeGreaterThan(0.6);
       expect(ratio).toBeLessThan(1.8);
     }
+  }, 120_000);
+
+  it("takes about the same time to fail while an older setting is accepted beside today's", async () => {
+    await dummyPasswordHash();
+    const current = await hashPassword("a stored password here");
+    const previous = await scryptHash("a stored password here", 12, 8, 1);
+    const ratios: number[] = [];
+    for (let i = 0; i < 9; i++) {
+      const t0 = performance.now();
+      await verifyPasswordAllowing("wrong", current, WITH_PREVIOUS);
+      const t1 = performance.now();
+      await verifyPasswordAllowing("wrong", previous, WITH_PREVIOUS);
+      const t2 = performance.now();
+      ratios.push((t2 - t1) / (t1 - t0));
+    }
+    const ratio = ratios.sort((x, y) => x - y)[4] ?? 0;
+    expect(ratio).toBeGreaterThan(0.6);
+    expect(ratio).toBeLessThan(1.8);
   }, 120_000);
 
   it("refuses to hash what isn't a password", async () => {

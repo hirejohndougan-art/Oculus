@@ -14,6 +14,7 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { runManagerPasswordCli } from "../../db/src/manager-password-cli.js";
 import { migrate, openDatabase, setUpFirstInstall, type Database } from "@oculus/db";
 import type { UserId } from "@oculus/core";
 import {
@@ -357,6 +358,31 @@ describe("npm run desktop:two-step-reset", () => {
         sql`SELECT to_regclass('public.second_factor_key_losses') IS NOT NULL AS present`,
       );
       expect(early?.present).toBe(false);
+
+      // Nobody has signed in since scrypt ended (0891, S-139): it says how to
+      // set the password, and goes on once that is done.
+      const held = run([CONFIRMATION]);
+      expect(await held.done).toBe(1);
+      expect(held.lines.join("\n")).toContain("npm run db:manager-password");
+      expect(await live()).toBe(1);
+      const answers = [
+        "keyloss.old@example.org",
+        "Invented newer key lantern",
+        "Invented newer key lantern",
+      ];
+      const said: string[] = [];
+      const say = (line: string): void => {
+        said.push(line);
+      };
+      expect(
+        await runManagerPasswordCli(
+          { OCULUS_DATABASE_URL: old.url },
+          () => Promise.resolve(answers.shift()),
+          say,
+          say,
+        ),
+        said.join("\n"),
+      ).toBe(0);
 
       const r = run([CONFIRMATION]);
       expect(await r.done, r.lines.join("\n")).toBe(0);

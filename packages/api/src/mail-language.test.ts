@@ -11,7 +11,7 @@ import {
   renderItemMessages,
   renderLoanReminder,
   renderSecondStepAlert,
-  renderOldPassword,
+  renderEndedPassword,
   renderSystemManagerNotice,
   renderTwoStepCode,
   type RenderedMail,
@@ -152,7 +152,7 @@ describe("an email in the reader's language (S-467)", () => {
         ORIGIN,
         "es",
       ),
-      renderOldPassword({ email: TO }, ORIGIN, "es"),
+      renderEndedPassword({ email: TO }, ORIGIN, "es"),
     ];
     const english = Object.entries(EN_BASE).filter(
       ([key, words]) => key.startsWith("mail.") && !words.includes("{"),

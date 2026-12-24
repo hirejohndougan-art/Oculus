@@ -2554,13 +2554,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
         }),
       );
-      // A password still stored the old way (S-139, D-870): its owner, once,
-      // before the update that stops accepting it.
-      const deliverOldPassword = mailer.deliverOldPassword;
+      // A password that stopped working because it was stored the old way
+      // (S-139, D-870): its owner, once.
+      const deliverEndedPassword = mailer.deliverEndedPassword;
       passwordNotices = import("./password-notices.js").then(({ startPasswordNotices }) =>
         startPasswordNotices({
           db: options.db,
-          deliver: deliverOldPassword,
+          deliver: deliverEndedPassword,
           log: jobLog,
           room: () => outbox.room("notice"),
           ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),

@@ -19,10 +19,14 @@ import { openDatabase, openSession, type Database } from "./client.js";
 import { setUpFirstInstall } from "./first-setup.js";
 import { defaultMigrationsDir, migrate } from "./migrate.js";
 import { sql } from "./sql.js";
-import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
+import {
+  PLACEHOLDER_ARGON2ID,
+  freshDatabase,
+  type TestDatabase,
+} from "./test-database.fixtures.js";
 
 const FILE = "0266_reading_room_installed.sql";
-const HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
+const HASH = PLACEHOLDER_ARGON2ID;
 
 const dirs: string[] = [];
 const databases: TestDatabase[] = [];

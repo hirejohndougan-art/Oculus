@@ -31,7 +31,11 @@ import {
 } from "./scheduled-backups.js";
 import { hasActiveSecondFactor } from "./backup-links.js";
 import { sql, type Sql } from "./sql.js";
-import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
+import {
+  PLACEHOLDER_ARGON2ID,
+  freshDatabase,
+  type TestDatabase,
+} from "./test-database.fixtures.js";
 
 let testDb: TestDatabase;
 let owner: Database;
@@ -61,7 +65,7 @@ beforeAll(async () => {
     END $$`);
   });
   await owner.transaction((q) => grantWriterRole(q, role));
-  const hash = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
+  const hash = PLACEHOLDER_ARGON2ID;
   await owner.execute(sql`INSERT INTO public.users
     (id, email, display_name, password_hash, system_admin, bootstrap)
     VALUES (${ROOT}::uuid, 'root@example.org', 'Root', ${hash}, true, true)`);

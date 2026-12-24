@@ -1,10 +1,10 @@
 /**
- * The people to email about a password stored the old way (S-139, D-870).
+ * The people to email about a password that stopped working (S-139, D-870).
  *
- * A password set before U-004 is a scrypt hash until its owner next signs
- * in (accounts.ts `signIn` replaces it). Those who haven't are told once
- * that the old form is about to stop working, so that signing in once is
- * all they need to do. `users.password_notice_at` (0890) says who was told.
+ * Whoever still had a scrypt hash when 0891 ended them has no password
+ * (`users.password_hash` NULL) and must choose a new one. They were told
+ * before that update (0890) and are told once more after it.
+ * `users.password_notice_at` says who was told since.
  *
  * Addresses only ever go to the mailer: nothing here is logged or shown.
  */
@@ -36,7 +36,7 @@ export async function claimPasswordNotices(
     UPDATE public.users SET password_notice_at = clock_timestamp()
     WHERE id IN (
       SELECT u.id FROM public.users u
-      WHERE u.password_hash LIKE '$scrypt$%' AND u.password_notice_at IS NULL
+      WHERE u.password_hash IS NULL AND u.password_notice_at IS NULL
         AND u.disabled_at IS NULL
         AND (u.system_admin OR EXISTS (
           SELECT 1 FROM public.organization_members m WHERE m.user_id = u.id))

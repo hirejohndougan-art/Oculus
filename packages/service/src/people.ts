@@ -142,6 +142,8 @@ export interface PersonSummary {
   readonly disabled?: boolean;
   readonly systemAdmin?: boolean;
   readonly lastSignInAt?: string | null;
+  /** Only when true, and only for who may send them a link: must choose a new password (S-139). */
+  readonly needsPassword?: true;
   readonly roles: readonly MemberGrant[];
   readonly nameOnly?: true;
 }
@@ -432,6 +434,7 @@ function summary(
     disabled: member.disabled,
     ...(viewer.system ? { systemAdmin: member.systemAdmin } : {}),
     lastSignInAt: member.lastSignInAt,
+    ...(viewer.system && member.needsPassword ? { needsPassword: true as const } : {}),
     roles,
   });
 }

@@ -6,10 +6,9 @@
  * 16-byte random salt and a 32-byte key, stored as one PHC-format string:
  * `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>` (standard base64 without
  * padding). It runs in worker threads (argon2-pool.ts), never on the event
- * loop. Hashes made before U-004 are scrypt (`$scrypt$ln=14,r=8,p=5$…`,
- * D-052): they are still checked, with the async `crypto.scrypt`, and a
- * right password for one `needsRehash`, so sign-in stores an Argon2id hash
- * in its place. At most `MAX_CONCURRENT_HASHES` password jobs run at once,
+ * loop. Hashes made before U-004 were scrypt (`$scrypt$ln=14,r=8,p=5$…`,
+ * D-052): none is accepted any more (S-139, D-870), and whoever still had
+ * one sets a new password. At most `MAX_CONCURRENT_HASHES` password jobs run at once,
  * with at most `MAX_QUEUED_HASHES` waiting; beyond that
  * `PasswordWorkBusyError` is thrown before any work starts, so a burst of
  * sign-ins can't starve the server or grow memory without bound. Hashes
@@ -52,7 +51,7 @@ export const MAX_PASSWORD_BYTES = 1024;
 
 /** Today's Argon2id settings (D-202, OWASP): m in KiB, t passes, p lanes. */
 export const ARGON2ID_SETTINGS = Object.freeze({ m: 19456, t: 2, p: 1 });
-/** The scrypt settings every hash made before U-004 has (D-052): N = 2^ln. */
+/** The scrypt settings every hash made before U-004 had (D-052): N = 2^ln. */
 export const SCRYPT_SETTINGS = Object.freeze({ ln: 14, r: 8, p: 5 });
 const SALT_BYTES = 16;
 const KEY_BYTES = 32;
@@ -110,13 +109,11 @@ export const ALLOWED_ARGON2ID_SETTINGS: readonly Argon2idSettings[] = Object.fre
 ]);
 
 /**
- * The scrypt settings still accepted (D-068, D-202): the one setting every
- * hash made before U-004 has, kept until John chooses when people who
- * haven't signed in since must reset their password (S-139). A hash with
- * any other settings (damaged, planted or just odd) is never run: it is
- * checked like an unknown user's. The database's CHECK allows the same set.
+ * The scrypt settings still accepted: none (S-139, D-870). A scrypt hash,
+ * whatever its settings, is never run: it is checked like an unknown
+ * user's. The database refuses to store one too (`password_hash_ok`, 0891).
  */
-export const ALLOWED_SCRYPT_SETTINGS: readonly ScryptSettings[] = Object.freeze([SCRYPT_SETTINGS]);
+export const ALLOWED_SCRYPT_SETTINGS: readonly ScryptSettings[] = Object.freeze([]);
 
 function sameScrypt(a: ScryptSettings, b: ScryptSettings): boolean {
   return a.ln === b.ln && a.r === b.r && a.p === b.p;
@@ -162,8 +159,8 @@ export function isPasswordHash(stored: unknown): stored is string {
 }
 
 /**
- * True if `stored` isn't an Argon2id hash with today's settings: a scrypt
- * hash, older Argon2id settings, or a hash that can't be read.
+ * True if `stored` isn't an Argon2id hash with today's settings: older
+ * Argon2id settings, a scrypt hash, or a hash that can't be read.
  */
 export function passwordHashNeedsRehash(
   stored: unknown,
@@ -325,9 +322,9 @@ export function verifyPassword(
 }
 
 /**
- * `verifyPassword` with another accepted scrypt set: for tests of a
- * settings change and of dropping scrypt (core's own tests use it; not
- * exported from the package).
+ * `verifyPassword` with a scrypt set accepted: for tests of a settings
+ * change and of its padding (core's own tests use it; not exported from
+ * the package).
  */
 export function verifyPasswordAllowing(
   password: unknown,

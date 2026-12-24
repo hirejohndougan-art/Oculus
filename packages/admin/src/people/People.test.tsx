@@ -104,6 +104,33 @@ describe("the people list", () => {
     expect(screen.queryByText("never")).toBeNull();
   });
 
+  it("marks someone who must choose a new password, in the list and on their page (S-139)", async () => {
+    const needs = person({ needsPassword: true });
+    server(
+      SYSTEM,
+      {},
+      {
+        "GET /api/people": [
+          200,
+          {
+            people: [needs, person({ userId: GRANT, displayName: "Fine Invented" })],
+            truncated: false,
+            rights: SYSTEM,
+          },
+        ],
+        [`GET /api/people/${PERSON}`]: [200, { person: needs, rights: SYSTEM }],
+      },
+    );
+    renderAt("/people");
+    await screen.findByRole("link", { name: "Fine Invented" });
+    expect(screen.getAllByText("Needs a new password")).toHaveLength(1);
+    cleanup();
+    renderAt(`/people/${PERSON}`);
+    expect(
+      await screen.findByText(/^Needs a new password: .*Send a password reset link/),
+    ).toBeTruthy();
+  });
+
   it("offers no inviting to a site manager", async () => {
     server(SITE_MANAGER, {});
     renderAt("/people");

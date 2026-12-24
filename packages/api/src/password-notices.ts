@@ -1,6 +1,6 @@
 /**
- * The email to people whose password is stored the old way (S-139, D-870):
- * once each, that signing in once keeps it working. In the admin's process
+ * The email to people whose old password stopped working (S-139, D-870):
+ * once each, how to choose a new one. In the admin's process
  * and in each cron run, only with a real mail sender. A person is marked as
  * told before the email is handed over, and unmarked if the mailer refuses
  * it, so nobody is told twice and nobody is missed.
@@ -15,12 +15,12 @@ import {
   claimPasswordNotices,
   returnPasswordNotice,
 } from "@oculus/db/on-demand";
-import type { OldPasswordMailInput } from "./mail-messages.js";
+import type { EndedPasswordMailInput } from "./mail-messages.js";
 import { redactedError, type ApiLogRecord } from "./staff-api.js";
 
 export interface PasswordNoticeOptions {
   readonly db: Database;
-  readonly deliver: (message: OldPasswordMailInput) => Promise<void>;
+  readonly deliver: (message: EndedPasswordMailInput) => Promise<void>;
   readonly log: (record: ApiLogRecord) => void;
   /** How many more emails the mailer takes now; the rest wait for a later look. */
   readonly room?: () => number;

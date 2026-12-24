@@ -9,8 +9,8 @@
 // lock (or ends), then lets the sign-in go on: no deadlock either way, and
 // the reset's password is the one kept.
 //
-// Today only one scrypt setting is allowed (ALLOWED_SCRYPT_SETTINGS, and the
-// database's `password_hash_ok` CHECK), so no stored hash can really be an
+// Today only one Argon2id setting is allowed (ALLOWED_ARGON2ID_SETTINGS, and
+// the database's `password_hash_ok` CHECK), so no stored hash can really be an
 // old-settings one. The file's `verifyPassword` is core's own, run for real,
 // but it says `needsRehash` while `rehash.on` is set: exactly what an
 // old-settings hash makes it say, so `signIn` takes its rehash path. Every

@@ -37,7 +37,7 @@ import { monthName, pt } from "./public-words.js";
 export type MailKind =
   | "password_reset"
   | "password_changed"
-  | "old_password"
+  | "ended_password"
   | "two_step_setup"
   | "two_step_code"
   | "two_step_alert"
@@ -1525,33 +1525,33 @@ export function renderLoanReminder(
   );
 }
 
-/** What `renderOldPassword` needs (S-139, D-870). */
-export interface OldPasswordMailInput {
-  /** The person whose password is stored the old way. */
+/** What `renderEndedPassword` needs (S-139, D-870). */
+export interface EndedPasswordMailInput {
+  /** The person who must choose a new password. */
   readonly email: string;
 }
 
 /**
- * The email before an update stops accepting passwords stored the old way
- * (S-139, D-870): sign in once and nothing changes. No token, and no link
- * but the sign-in page.
+ * The email after an update stopped accepting passwords stored the old way
+ * (S-139, D-870): how to choose a new one. No token, and no link but the
+ * sign-in page.
  */
-export function renderOldPassword(
-  input: OldPasswordMailInput,
+export function renderEndedPassword(
+  input: EndedPasswordMailInput,
   origin: string,
   language?: string,
 ): RenderedMail {
   const say = mailSay(language);
   return build(
-    "old_password",
+    "ended_password",
     checkAddress(input.email),
-    say("mail.old_password.subject"),
+    say("mail.ended_password.subject"),
     [
-      { text: say("mail.old_password.what") },
-      { text: say("mail.old_password.do") },
+      { text: say("mail.ended_password.what") },
+      { text: say("mail.ended_password.do") },
       { link: `${origin}/sign-in` },
-      { text: say("mail.old_password.later") },
-      { text: say("mail.old_password.never_asks") },
+      { text: say("mail.ended_password.later") },
+      { text: say("mail.ended_password.never_asks") },
     ],
     [],
     Date.now() + NOTICE_LIFE_MS,

@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0890_password_notices.sql";
+export const CATALOG_DETAIL_MIGRATION = "0891_end_scrypt_passwords.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -726,7 +726,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     transcription_pages: "eac641c70e3101af",
     transcriptions: "657725192107fded",
     usage_counts: "bfed777fbe568353",
-    users: "b13d63d5eedfccc0",
+    users: "85053ee1efed90fa",
     visitor_accounts: "4db38ef4427079d2",
     visitor_group_events: "7d465b6667da16c1",
     visitor_group_members: "f4bbde98691ec21a",
@@ -1040,7 +1040,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_page_revisions: "ad795e80d10daa4e",
     site_pages: "fe49014418610e8f",
     site_password_events: "e78775914fa28c45",
-    site_passwords: "7aca1e6725ce8474",
+    site_passwords: "bfe2422d828cec33",
     site_public_access: "af193c6f195613f8",
     site_public_access_events: "b773117420158aec",
     site_public_path_events: "b14556193207715b",
@@ -1618,7 +1618,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     organizations_log_ead_settings: "d1fc64db148c7969",
     packs_log_removal: "a8c96c08a4ea3da7",
     packs_next_revision: "9b4369e662b40bcd",
-    password_hash_ok: "a9c98cda04ce55d3",
+    password_hash_ok: "d1d5438359b205f4",
     password_reset_has_factor: "68435cc9fa071ff8",
     password_reset_user_ok: "dac047bd95cb86f2",
     password_resets_check_change: "ea7791e85a8670af",
@@ -1879,11 +1879,12 @@ export const CATALOG_DETAIL: CatalogDetail = {
     transcriptions_no_delete: "ed4c3bfa4a86164e",
     users_check_invitation: "570067a35ad63eed",
     users_end_sessions: "a1746f89c26766dd",
-    users_last_system_admin: "da5d9b549b36173f",
+    users_last_system_admin: "542ebb58655fd233",
     users_password_changed_at: "52977c63e2458e6e",
+    users_password_kept: "8e0997e0cd63b67c",
     users_sessions_valid_after: "634673a621240a7b",
     users_system_admin_at_birth: "e71f48e153a8a384",
-    users_system_admin_change: "55a37512b39624bb",
+    users_system_admin_change: "dadb426ecc70e7a5",
     users_system_admin_disabled: "efdae464e4a19dda",
     visitor_accounts_fixed: "4f35843db356f6d4",
     visitor_group_events_append_only: "cf88cede7e03799c",
@@ -2128,7 +2129,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     terms: "b96cb57a2a338cac",
     themes: "a4f80655e5234bf1",
     transcriptions: "52bcbcfaafba7cc1",
-    users: "0b27e0c0079eb933",
+    users: "731421768496c18c",
     visitor_accounts: "21d3ad3223e86185",
     visitor_group_events: "0794f4a8da1ad7f1",
     visitor_group_members: "8f5c859902166270",

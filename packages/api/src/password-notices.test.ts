@@ -1,5 +1,5 @@
-// The email to people whose password is still stored the old way (S-139,
-// D-870): once to each who could sign in, never to anyone else, tried again
+// The email to people whose old password stopped working (S-139, D-870):
+// once to each who could sign in, never to anyone else, tried again
 // when it couldn't be handed over, and nothing but the sign-in page in it.
 // Emails go to a list here only. Every person and password is invented.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -9,16 +9,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { UserId } from "@oculus/core";
 import { sql } from "@oculus/db";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
+import { endPassword } from "../../db/src/test-database.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
-import { renderOldPassword } from "./mail-messages.js";
+import { renderEndedPassword } from "./mail-messages.js";
 import { laneOf, type MailTransport } from "./mail-outbox.js";
 import { createMailer } from "./mail.js";
 import { sendPasswordNotices, startPasswordNotices } from "./password-notices.js";
 import { makeWorld, type World } from "./staff-api.fixtures.js";
 
 const ORIGIN = "https://admin.example.org";
-const SCRYPT = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
 let w: World;
 let told: string[] = [];
 
@@ -40,11 +40,8 @@ async function email(id: UserId): Promise<string> {
   return row?.email ?? "";
 }
 
-/** As if the person hadn't signed in since before U-004. */
-const oldHash = (id: UserId) =>
-  w.db.execute(sql`
-    UPDATE public.users SET password_hash = ${SCRYPT}, password_notice_at = NULL
-    WHERE id = ${id}::uuid`);
+/** As 0891 left whoever hadn't signed in since before U-004. */
+const ended = (id: UserId) => endPassword(w.db, id);
 
 beforeAll(async () => {
   w = await makeWorld();
@@ -59,10 +56,10 @@ afterAll(async () => {
   await w.testDb.drop();
 });
 
-describe("the email about a password stored the old way (S-139)", () => {
-  it("goes once to each person who still has one and could sign in", async () => {
+describe("the email about a password that stopped working (S-139)", () => {
+  it("goes once to each person who must choose a new one and could sign in", async () => {
     expect(await look()).toBe(0);
-    for (const id of [w.root, w.cataloger, w.reader]) await oldHash(id);
+    for (const id of [w.root, w.cataloger, w.reader]) await ended(id);
     await w.db.execute(
       sql`UPDATE public.users SET disabled_at = clock_timestamp() WHERE id = ${w.reader}::uuid`,
     );
@@ -74,7 +71,7 @@ describe("the email about a password stored the old way (S-139)", () => {
   });
 
   it("tells nobody twice from two servers, and leaves the rest when there is no room", async () => {
-    for (const id of [w.manager, w.other, w.donor]) await oldHash(id);
+    for (const id of [w.manager, w.other, w.donor]) await ended(id);
     expect(await look({ room: () => 0 })).toBe(0);
     expect(await look({ room: () => 1 })).toBe(1);
     const [a, b] = await Promise.all([look(), look()]);
@@ -83,7 +80,7 @@ describe("the email about a password stored the old way (S-139)", () => {
   });
 
   it("tries again for a person whose email couldn't be handed over, and logs no address", async () => {
-    await oldHash(w.manager);
+    await ended(w.manager);
     const logged: string[] = [];
     const runner = startPasswordNotices({
       db: w.db,
@@ -100,19 +97,21 @@ describe("the email about a password stored the old way (S-139)", () => {
     expect(told).toEqual([await email(w.manager)]);
   });
 
-  it("says to sign in once, with the sign-in page and nothing secret, in English and Spanish", () => {
-    const mail = renderOldPassword({ email: "ada@example.org" }, ORIGIN);
-    expect(mail.kind).toBe("old_password");
+  it("says how to choose a new one, with the sign-in page and nothing secret", () => {
+    const mail = renderEndedPassword({ email: "ada@example.org" }, ORIGIN);
+    expect(mail.kind).toBe("ended_password");
     expect(laneOf(mail.kind)).toBe("notice");
-    expect(mail.subject).toBe("Sign in to Oculus soon to keep your password");
-    expect(mail.text).toContain("Please sign in once in the next few weeks.");
+    expect(mail.subject).toBe("Choose a new password for Oculus");
+    expect(mail.text).toContain(
+      "Your account, your work and your two-step sign-in are all still there.",
+    );
     expect(mail.text).toContain('"Forgot your password?"');
     expect(mail.text.match(/https?:\/\/\S+/g)).toEqual([`${ORIGIN}/sign-in`]);
     expect(mail.secrets).toEqual([]);
   });
 
   it("is sent by the server's background job, in the person's language, once email is set up", async () => {
-    await oldHash(w.cataloger);
+    await ended(w.cataloger);
     await w.db.execute(
       sql`UPDATE public.users SET language = 'es' WHERE id = ${w.cataloger}::uuid`,
     );
@@ -163,9 +162,7 @@ describe("the email about a password stored the old way (S-139)", () => {
     };
     try {
       expect(await run("development")).toEqual([]);
-      expect(await run("smtp")).toEqual([
-        "Inicie sesión pronto en Oculus para conservar su contraseña",
-      ]);
+      expect(await run("smtp")).toEqual(["Elija una contraseña nueva para Oculus"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

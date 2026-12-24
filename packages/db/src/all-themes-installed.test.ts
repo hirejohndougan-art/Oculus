@@ -12,10 +12,14 @@ import { tablesWithRows } from "./catalog-fingerprint.js";
 import { openDatabase, openSession, type Database } from "./client.js";
 import { defaultMigrationsDir, migrate } from "./migrate.js";
 import { sql } from "./sql.js";
-import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
+import {
+  PLACEHOLDER_ARGON2ID,
+  freshDatabase,
+  type TestDatabase,
+} from "./test-database.fixtures.js";
 
 const FILE = "0269_all_themes_installed.sql";
-const HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
+const HASH = PLACEHOLDER_ARGON2ID;
 const OTHERS = STARTER_THEMES.filter((t) => t.key !== DEFAULT_STARTER_THEME_KEY);
 
 const databases: TestDatabase[] = [];

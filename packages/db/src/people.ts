@@ -70,6 +70,8 @@ export interface Member {
   readonly disabled: boolean;
   readonly addedAt: string;
   readonly lastSignInAt: string | null;
+  /** Must choose a new password: theirs was stored the old way (S-139). */
+  readonly needsPassword: boolean;
   /** No role assignment at all, read in the same statement as the rest (T-064). */
   readonly roleless: boolean;
 }
@@ -82,6 +84,7 @@ interface MemberRow {
   disabled: boolean;
   added_at: string;
   last_sign_in_at: string | null;
+  needs_password: boolean;
   roleless: boolean;
 }
 
@@ -89,6 +92,7 @@ const MEMBER_COLUMNS = sql`
   u.id::text AS user_id, u.display_name, u.email, u.system_admin,
   u.disabled_at IS NOT NULL AS disabled, to_char(m.added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS added_at,
   to_char(u.last_sign_in_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_sign_in_at,
+  u.password_hash IS NULL AS needs_password,
   NOT EXISTS (SELECT 1 FROM public.role_assignments g
               WHERE g.organization_id = m.organization_id AND g.user_id = m.user_id) AS roleless`;
 
@@ -101,6 +105,7 @@ function memberFromRow(r: MemberRow): Member {
     disabled: r.disabled,
     addedAt: r.added_at,
     lastSignInAt: r.last_sign_in_at,
+    needsPassword: r.needs_password,
     roleless: r.roleless,
   });
 }

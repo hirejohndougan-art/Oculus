@@ -15,6 +15,7 @@ import {
   newInvitationToken,
   newOrganizationId,
   passwordWorkCount,
+  scryptWorkCount,
   throttleAccountKey,
   throttleSourceKey,
   type InvitationId,
@@ -45,7 +46,13 @@ import { openDatabase, type Database, type Queryable } from "./client.js";
 import { migrate } from "./migrate.js";
 import { WRITER_PRIVILEGES, checkWriterConnection, grantWriterRole } from "./roles.js";
 import { sql, type Sql } from "./sql.js";
-import { freshDatabase, testServerUrl, type TestDatabase } from "./test-database.fixtures.js";
+import {
+  PLACEHOLDER_ARGON2ID,
+  endPassword,
+  freshDatabase,
+  testServerUrl,
+  type TestDatabase,
+} from "./test-database.fixtures.js";
 
 // ---------------------------------------------------------------------------
 // One migrated database for the file, with its bootstrap admin, set up
@@ -56,7 +63,7 @@ const ADMIN_EMAIL = "first.admin@example.org";
 const ADMIN_PASSWORD = "a first admin passphrase, invented";
 const PASSWORD = "an invented passphrase for tests";
 /** A well-formed stored hash of no password, for direct SQL. */
-const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
+const PLACEHOLDER_HASH = PLACEHOLDER_ARGON2ID;
 
 let setup: Promise<{ testDb: TestDatabase; db: Database; admin: UserId }> | undefined;
 let db: Database;
@@ -768,7 +775,7 @@ describe("signIn", () => {
         sql`DELETE FROM public.sign_in_throttles WHERE key = ${throttleAccountKey(person.email)}`,
       );
     }
-    // Both run one scrypt (about 0.1–0.3 s); an unknown address that
+    // Both run one Argon2id (about 0.1–0.3 s); an unknown address that
     // skipped it would take a few milliseconds.
     const ratio = median(unknown) / median(known);
     expect(ratio).toBeGreaterThan(0.5);
@@ -1958,64 +1965,26 @@ describe("passwords at sign-in", () => {
     }
   });
 
-  it("moves a person with a scrypt hash from before U-004 to Argon2id at their next right sign-in (D-202)", async () => {
+  it("refuses a person whose scrypt password ended, whatever they type, at the cost of anyone's failure (S-139)", async () => {
     await ready();
     const org = await organization();
     const person = await member(org);
-    const { scrypt } = await import("node:crypto");
-    const salt = Buffer.alloc(16, 6);
-    const key = await new Promise<Buffer>((resolve, reject) => {
-      scrypt(PASSWORD, salt, 32, { N: 2 ** 14, r: 8, p: 5, maxmem: 64 * 1024 * 1024 }, (e, k) => {
-        if (e) reject(e);
-        else resolve(k);
-      });
-    });
-    const b64 = (b: Buffer) => b.toString("base64").replace(/=+$/, "");
-    const legacy = `$scrypt$ln=14,r=8,p=5$${b64(salt)}$${b64(key)}`;
-    // The database still stores the one scrypt setting every older hash has.
-    await db.execute(
-      sql`UPDATE public.users SET password_hash = ${legacy} WHERE id = ${person.userId}::uuid`,
-    );
-    const stored = async () =>
-      (
-        await db.rows<{ h: string }>(sql`
-          SELECT password_hash AS h FROM public.users WHERE id = ${person.userId}::uuid`)
-      )[0]?.h;
-    // A wrong password changes nothing, at the cost of anyone's failure.
-    const before = passwordWorkCount();
-    expect(
-      await signIn(db, { email: person.email, password: "not the password", source: source() }),
-    ).toEqual(INVALID_CREDENTIALS);
-    expect(passwordWorkCount() - before).toBe(1);
-    expect(await stored()).toBe(legacy);
-    // The right one signs in and leaves an Argon2id hash in its place.
     expect(
       await signIn(db, { email: person.email, password: PASSWORD, source: source() }),
     ).toMatchObject({ ok: true, userId: person.userId });
-    const now = await stored();
-    expect(now).toMatch(
-      /^\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$/,
-    );
-    // ... which works next time, and isn't replaced again.
-    expect(
-      await signIn(db, { email: person.email, password: PASSWORD, source: source() }),
-    ).toMatchObject({ ok: true });
-    expect(await stored()).toBe(now);
-    // No way back: the database refuses a downgrade to other scrypt
-    // settings or another Argon2 form, as it refuses any other hash.
-    for (const bad of [
-      legacy.replace("ln=14", "ln=10"),
-      (now ?? "").replace("$argon2id$", "$argon2i$"),
-      (now ?? "").replace("m=19456", "m=8"),
-      (now ?? "").replace("t=2", "t=1"),
-      (now ?? "").slice(0, -1),
-    ]) {
-      await expect(
-        db.execute(
-          sql`UPDATE public.users SET password_hash = ${bad} WHERE id = ${person.userId}::uuid`,
-        ),
-      ).rejects.toMatchObject({ code: "23514" });
+    await endPassword(db, person.userId);
+    for (const typed of [PASSWORD, "not the password", ""]) {
+      const work = passwordWorkCount();
+      const scrypt = scryptWorkCount();
+      expect(await signIn(db, { email: person.email, password: typed, source: source() })).toEqual(
+        INVALID_CREDENTIALS,
+      );
+      expect(passwordWorkCount() - work).toBe(1);
+      expect(scryptWorkCount() - scrypt).toBe(0);
     }
+    const [row] = await db.rows<{ hash: string | null }>(sql`
+      SELECT password_hash AS hash FROM public.users WHERE id = ${person.userId}::uuid`);
+    expect(row?.hash).toBeNull();
   });
 
   it("stores only hashes with allowed settings: the database refuses every other", async () => {
@@ -2031,21 +2000,40 @@ describe("passwords at sign-in", () => {
       "ln=13,r=8,p=5",
       "ln=14,r=8,p=4",
       "ln=14,r=9,p=5",
+      // The one every hash before U-004 had, until 0891 (S-139).
+      "ln=14,r=8,p=5",
     ]) {
       await expect(
         db.execute(sql`UPDATE public.users SET password_hash = ${`$scrypt$${settings}${tail}`}
           WHERE id = ${person.userId}::uuid`),
       ).rejects.toMatchObject({ code: "23514" });
     }
-    for (const settings of ["ln=14,r=8,p=5"]) {
-      await db.execute(sql`UPDATE public.users SET password_hash = ${`$scrypt$${settings}${tail}`}
-        WHERE id = ${person.userId}::uuid`);
-    }
     await expect(
       db.execute(
         sql`UPDATE public.users SET password_hash = 'plain text' WHERE id = ${person.userId}::uuid`,
       ),
     ).rejects.toMatchObject({ code: "23514" });
+    const [row] = await db.rows<{ hash: string }>(sql`
+      SELECT password_hash AS hash FROM public.users WHERE id = ${person.userId}::uuid`);
+    const now = row?.hash ?? "";
+    for (const bad of [
+      now.replace("$argon2id$", "$argon2i$"),
+      now.replace("m=19456", "m=8"),
+      now.replace("t=2", "t=1"),
+      now.slice(0, -1),
+    ]) {
+      await expect(
+        db.execute(
+          sql`UPDATE public.users SET password_hash = ${bad} WHERE id = ${person.userId}::uuid`,
+        ),
+      ).rejects.toMatchObject({ code: "23514" });
+    }
+    // Nor is a password ever taken away (0891's guard).
+    await expect(
+      db.execute(
+        sql`UPDATE public.users SET password_hash = NULL WHERE id = ${person.userId}::uuid`,
+      ),
+    ).rejects.toMatchObject({ constraint: "users_password_kept" });
   });
 });
 
@@ -2053,7 +2041,7 @@ describe("the database's own guards", () => {
   it("refuses an account made without an accepted invitation for its address", async () => {
     await ready();
     const org = await organization();
-    const hash = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
+    const hash = PLACEHOLDER_ARGON2ID;
     await expect(
       db.execute(sql`INSERT INTO public.users (id, email, display_name, password_hash)
         VALUES (gen_random_uuid(), 'direct@example.org', 'Direct', ${hash})`),
@@ -2092,7 +2080,7 @@ describe("the database's own guards", () => {
           WHERE id = ${inv.invitationId}::uuid`);
         await q.execute(sql`INSERT INTO public.users
             (id, email, display_name, password_hash, system_admin, created_by_invitation)
-          VALUES (${id}::uuid, ${inv.email}, 'Direct', ${"$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43)},
+          VALUES (${id}::uuid, ${inv.email}, 'Direct', ${PLACEHOLDER_ARGON2ID},
                   true, ${inv.invitationId}::uuid)`);
       }),
     ).rejects.toMatchObject({ code: "23000", constraint: "users_system_admin_made" });
@@ -2125,6 +2113,7 @@ describe("the database's own guards", () => {
       "users.users_last_system_admin",
       // 0015 (T-039): the password change time only moves forward.
       "users.users_password_changed_at",
+      "users.users_password_kept",
       "users.users_sessions_valid_after",
       // 0321 (T-150a): a system manager is made only through a recorded grant.
       "users.users_system_admin_at_birth",

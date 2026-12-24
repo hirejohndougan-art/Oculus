@@ -184,6 +184,9 @@ export function Person() {
                 lastSignInAt: when(person.lastSignInAt ?? null),
               })}
             </p>
+            {person.needsPassword === true ? (
+              <p>{t("admin.people.person.needs_password")}</p>
+            ) : null}
           </>
         )}
       </div>

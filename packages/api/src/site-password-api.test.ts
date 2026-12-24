@@ -280,12 +280,12 @@ describe("unlocking a site over HTTP", () => {
     // As the owner: a hash with settings today's rules don't accept.
     await w.db.execute(sql`
       UPDATE public.site_passwords
-      SET password_hash = '$scrypt$ln=10,r=8,p=1$' || repeat('A', 22) || '$' || repeat('A', 43),
+      SET password_hash = '$argon2id$v=19$m=8,t=1,p=1$' || repeat('A', 22) || '$' || repeat('A', 43),
           version = version + 1, set_at = clock_timestamp()
       WHERE site_id = ${w.a1}::uuid`);
     const told = await call("GET", `/api/sites/${w.a1}/password`, { as: "root" });
     expect(told.json).toMatchObject({ protected: true, stored: "unusable" });
-    expect(told.res.body).not.toContain("scrypt");
+    expect(told.res.body).not.toContain("argon2");
     const session = await fullSession(w.db, w.cataloger, w.a);
     const r = await call("POST", `/api/sites/${w.a1}/unlock`, {
       token: session.token,

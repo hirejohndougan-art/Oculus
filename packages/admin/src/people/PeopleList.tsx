@@ -74,6 +74,11 @@ export function PeopleList() {
                     {t("admin.people.people_list.system_manager")}
                   </span>
                 ) : null}
+                {p.needsPassword === true ? (
+                  <span className={styles.pill}>
+                    {t("admin.people.people_list.needs_password")}
+                  </span>
+                ) : null}
               </td>
               <td>
                 {p.nameOnly === true ? (

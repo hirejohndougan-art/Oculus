@@ -17,7 +17,7 @@
  * - **`signIn`** checks the throttle counters first (one per address typed,
  *   one per client address), counting the attempt up front; then reads the
  *   user and checks the password against its hash, or against the dummy
- *   hash for an unknown address, so both cost one scrypt run and give the
+ *   hash for an unknown address, so both cost one Argon2id run and give the
  *   same `invalid_credentials`. A disabled account, one with no access to
  *   the organization asked for, and one with no organization at all are
  *   refused the same way. Success says the second step is still to come
@@ -1268,7 +1268,8 @@ async function giveBackAttempt(
 
 interface UserRow {
   id: UserId;
-  password_hash: string;
+  /** NULL for a person who must choose a new password (S-139, D-870). */
+  password_hash: string | null;
   system_admin: boolean;
   disabled: boolean;
   organization_ids: OrganizationId[];
@@ -1286,8 +1287,9 @@ interface UserRow {
  *    the account instead of waiting for the account's (S-018: strangers
  *    can't keep anyone out at their usual addresses); the attempt is
  *    counted now.
- * 3. One query for the user by address, then exactly one scrypt run: the
- *    user's hash, or the dummy hash for an unknown address.
+ * 3. One query for the user by address, then exactly one Argon2id run: the
+ *    user's hash, or random inputs for an unknown address or a person who
+ *    must choose a new password (S-139).
  * 4. `invalid_credentials`, the same reply, for a wrong password, an unknown
  *    address, a disabled account, an account with no organization, and one
  *    without access to `organizationId` (for a system admin: one that
@@ -1396,7 +1398,7 @@ export async function signInChecked(
   const user = rows[0];
   let check: PasswordCheck;
   try {
-    check = await verifyPassword(password, user?.password_hash);
+    check = await verifyPassword(password, user?.password_hash ?? undefined);
   } catch (error) {
     if (error instanceof PasswordWorkBusyError) {
       await giveBackAttempt(db, accountKey, sourceKey, attempt);
@@ -1415,6 +1417,8 @@ export async function signInChecked(
         (user.system_admin && user.organization_exists) ||
         user.organization_ids.includes(organizationId));
   if (!check.ok || user === undefined || !reachable) return INVALID_CREDENTIALS;
+  const checkedHash = user.password_hash;
+  if (checkedHash === null) return INVALID_CREDENTIALS;
   // Re-entry is for the session's own person only.
   if (reauthOf !== undefined && user.id !== reauthOf) return INVALID_CREDENTIALS;
 
@@ -1427,9 +1431,9 @@ export async function signInChecked(
       if (!(error instanceof PasswordWorkBusyError)) throw error;
     }
   }
-  let verifiedHash = user.password_hash;
+  let verifiedHash = checkedHash;
   await inTransaction(db, async (tx) => {
-    verifiedHash = user.password_hash;
+    verifiedHash = checkedHash;
     await tx.execute(sql`DELETE FROM public.sign_in_throttles WHERE key = ${accountKey}`);
     // The address's counter gives this attempt back, its time too (S-091):
     // a right password from an office that shares an address doesn't start
@@ -1445,7 +1449,7 @@ export async function signInChecked(
       // meanwhile is never put back.
       const rehashed = await tx.execute(sql`
         UPDATE public.users SET password_hash = ${newHash}
-        WHERE id = ${user.id}::uuid AND password_hash = ${user.password_hash}`);
+        WHERE id = ${user.id}::uuid AND password_hash = ${checkedHash}`);
       if (rehashed === 1) verifiedHash = newHash;
     }
   });

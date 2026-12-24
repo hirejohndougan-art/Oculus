@@ -12,6 +12,7 @@
 // to system managers only. Every person, address, site and record is
 // invented (example.org, RFC 2606).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { endPassword } from "../../db/src/test-database.fixtures.js";
 import { csrfTokenFor, type RecordId, type UserId } from "@oculus/core";
 import {
   openDatabase,
@@ -303,6 +304,20 @@ describe("seeing people", () => {
     expect(full?.nameOnly).toBeUndefined();
     const rootOne = await call("GET", `/api/people/${newcomer}`, { as: "root" });
     expect(typeof (rootOne.json.person as Seen).addedAt).toBe("string");
+  });
+
+  it("tells a system manager, and only one, who must choose a new password (S-139)", async () => {
+    const userId = await w.member(w.a, "Ended");
+    const seen = async (as: string) =>
+      ((await call("GET", "/api/people", { as })).json.people as Record<string, unknown>[]).filter(
+        (p) => "needsPassword" in p,
+      );
+    expect(await seen("root")).toEqual([]);
+    await endPassword(w.db, userId);
+    expect((await seen("root")).map((p) => [p.userId, p.needsPassword])).toEqual([[userId, true]]);
+    expect(await seen("manager")).toEqual([]);
+    const one = await call("GET", `/api/people/${userId}`, { as: "root" });
+    expect(one.json.person).toMatchObject({ needsPassword: true });
   });
 
   it("refuses people who manage nobody", async () => {

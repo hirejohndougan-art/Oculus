@@ -2309,6 +2309,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.people_list.last_signed_in": "Last signed in",
   "admin.people.people_list.disabled": "Disabled",
   "admin.people.people_list.system_manager": "System manager",
+  "admin.people.people_list.needs_password": "Needs a new password",
   "admin.people.people_list.not_shown": "Not shown",
   "admin.people.people_list.no_role": "No role",
   "admin.people.people_list.n_people": "{count, plural, one {# person} other {# people}}",
@@ -2400,6 +2401,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "They can sign in again with their password and two-step sign-in.",
   "admin.people.person.a_site_you_manage": "A site you manage",
   "admin.people.person.disabled": "Disabled",
+  "admin.people.person.needs_password":
+    "Needs a new password: the old one was stored in a form Oculus no longer accepts. Send a password reset link below.",
   "admin.people.person.member_since_added_at_last_signed":
     "Member since {addedAt}. Last signed in {lastSignInAt}.",
   "admin.people.person.remove_grant_text": "Remove {grantText}?",
