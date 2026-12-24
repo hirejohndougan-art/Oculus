@@ -124,6 +124,12 @@ describe("Local Contexts Hub fetch", () => {
     logs.length = 0;
     next = () => Promise.resolve(reply(404, "{}"));
     expect((await call(`/api/local-contexts/projects/${ID}`)).status).toBe(404);
+    // A key the Hub doesn't take is said as that, not as a missing project (S-612).
+    for (const status of [401, 403]) {
+      next = () => Promise.resolve(reply(status, "{}"));
+      const refused = await call(`/api/local-contexts/projects/${ID}`);
+      expect([refused.status, refused.json.error]).toEqual([503, "hub_refused"]);
+    }
     next = () => Promise.resolve(reply(503, "maintenance", "text/html"));
     expect((await call(`/api/local-contexts/projects/${ID}`)).status).toBe(503);
     next = () => Promise.resolve(reply(200, "<html>", "text/html"));

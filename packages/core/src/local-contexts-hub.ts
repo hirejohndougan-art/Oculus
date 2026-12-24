@@ -5,15 +5,18 @@
  * `{ code, community, text, language, projectId }` entries a record's list
  * takes (`@oculus/core/cultural-labels`), which staff look over and save.
  *
- * The Hub's reply is untrusted. Only these fields are read, under both
- * spellings the Hub's versions use: the project's `unique_id` and `title`;
- * its Labels in `tklabels`/`tk_labels` and `bclabels`/`bc_labels`, each with
- * `name`, `community` (a name, or `{ name }`), `default_text` (or
- * `label_text`) and `language_tag`; its Notices in `notice`/`notices`, each
- * with `notice_type` or `name`. A Label is matched to Oculus's code by its
- * name ("TK Seasonal", with or without its short form in brackets). Anything
- * not matched is named back so staff can add it by hand; nothing else from
- * the reply (icons, addresses, people) is kept.
+ * The Hub's reply is untrusted. Only these fields are read (S-612: the names
+ * are the ones Local Contexts' own API guide lists, read 2026-12-23, first;
+ * the older spelling its wiki shows is still taken): the project's
+ * `unique_id` and `title`; its Labels in `tk_labels` and `bc_labels` (older:
+ * `tklabels`, `bclabels`), each with `label_type`, `name`, `community` (a
+ * name, or `{ name }`), `label_text` (older: `default_text`) and
+ * `language_tag`; its Notices in `notice`, each with `notice_type` or
+ * `name`. A Label is matched to Oculus's code by its type, else by its name
+ * ("TK Seasonal", with or without its short form in brackets): a community
+ * may give a Label a name of its own. Anything not matched is named back so
+ * staff can add it by hand; nothing else from the reply (icons, addresses,
+ * people) is kept.
  */
 import { CULTURAL_LABEL_KINDS, MAX_LABEL_TEXT, MAX_RECORD_LABELS } from "./cultural-labels.js";
 import type { CulturalLabelInput } from "./cultural-labels.js";
@@ -38,7 +41,17 @@ export function hubProjectId(value: unknown): string | undefined {
   return PROJECT_ID.test(id) ? id.toLowerCase() : undefined;
 }
 
-/** The Hub address for one project (v2 of its API, the default since 2025). */
+/**
+ * The header a Hub API key goes in. The guide says v2 needs a key but not
+ * where it goes; `npm run hub:check` tries it with a person's own key (S-612).
+ */
+export const HUB_KEY_HEADER = "x-api-key";
+
+/**
+ * The Hub address for one project (v2 of its API, the default since
+ * 2025-02-10). The path is the one GBIF's guide for Local Contexts projects
+ * gives; Local Contexts' own guide names the root only (S-612).
+ */
 export function hubProjectUrl(projectId: string, host: HubHost = "live"): URL {
   const id = hubProjectId(projectId);
   if (id === undefined) throw new TypeError("not a Hub project ID");
@@ -91,6 +104,33 @@ const NOTICE_NAMES: ReadonlyMap<string, string> = new Map([
   ["open to collaborate", "notice_open_to_collaboration"],
   ["open to collaboration notice", "notice_open_to_collaboration"],
 ]);
+
+/** `label_type` without its family and with one spelling of "community", so types and codes compare. */
+function plainType(type: string): string {
+  return plain(type.replace(/_/gu, " "))
+    .replace(/^(?:tk|bc) /u, "")
+    .replace(/\bcommunity\b/gu, "communities");
+}
+
+/** Oculus's code by family and Label type ("tk seasonal"), from the codes themselves. */
+const BY_TYPE: ReadonlyMap<string, string> = new Map(
+  CULTURAL_LABEL_KINDS.filter((k) => k.family !== "notice").map((k) => [
+    `${k.family} ${plainType(k.code)}`,
+    k.code,
+  ]),
+);
+/** Shorter forms a type may take, which can only mean one Label. */
+const TYPE_ALIASES: ReadonlyMap<string, string> = new Map([
+  ["commercialization", "open to commercialization"],
+  ["commercial", "open to commercialization"],
+  ["collaboration", "open to collaboration"],
+  ["research", "research use"],
+]);
+
+function labelByType(family: "tk" | "bc", type: string): string | undefined {
+  const plainOne = plainType(type);
+  return BY_TYPE.get(`${family} ${TYPE_ALIASES.get(plainOne) ?? plainOne}`);
+}
 
 /** Text on one line, control characters gone, at most `max` characters. */
 function oneLine(value: unknown, max: number): string {
@@ -175,13 +215,14 @@ export function labelsFromHubProject(
     add(NOTICE_TYPES.get(type) ?? NOTICE_NAMES.get(plain(name)) ?? noticeByName(name), name, raw);
   }
   for (const [family, keys] of [
-    ["tk", ["tklabels", "tk_labels"]],
-    ["bc", ["bclabels", "bc_labels"]],
+    ["tk", ["tk_labels", "tklabels"]],
+    ["bc", ["bc_labels", "bclabels"]],
   ] as const) {
     for (const raw of list(reply, ...keys)) {
       if (!isObject(raw)) continue;
       const name = oneLine(field(raw, "name"), 200);
-      const code = BY_NAME.get(plain(name));
+      const type = oneLine(field(raw, "label_type"), 60);
+      const code = labelByType(family, type) ?? BY_NAME.get(plain(name));
       add(code?.startsWith(`${family}_`) === true ? code : undefined, name, raw);
     }
   }

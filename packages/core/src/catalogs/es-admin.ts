@@ -8728,6 +8728,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "labels.hub.found":
     "{count} etiquetas y avisos en «{title}». Usarlos reemplaza las etiquetas de este proyecto en el registro.",
   "labels.hub.use": "Usar estos",
+  "labels.hub.not_found":
+    "El Hub no tiene ningún proyecto con ese ID, o el proyecto es privado allí.",
+  "labels.hub.refused":
+    "El Hub no aceptó la clave de este servidor para ese proyecto. Avise a un administrador del sistema.",
+  "labels.hub.unavailable":
+    "No se puede acceder al Local Contexts Hub en este momento. Inténtelo más tarde o ingrese las etiquetas a mano.",
   "labels.hub.unmatched": "No reconocidos, agréguelos a mano si es necesario: {names}",
   "labels.hub.off":
     "La obtención desde Local Contexts Hub no está configurada en este servidor: ingrese las etiquetas a mano.",

@@ -155,6 +155,27 @@ describe("CulturalLabelsPanel (T-173d)", () => {
     });
   });
 
+  it.each([
+    [404, "hub_project_not_found", /no project with that ID/],
+    [503, "hub_refused", /didn't accept this server's key/],
+    [503, "hub_unavailable", /can't be reached just now/],
+  ])("says why a fetch failed (%i %s, S-612)", async (status, error, words) => {
+    fakeServer({
+      [`GET ${PATH}`]: [200, view([], true)],
+      "GET /api/local-contexts/status": [200, { enabled: true, sandbox: true }],
+      "GET /api/local-contexts/projects/x": [status, { error }],
+    });
+    const user = userEvent.setup();
+    show();
+    await user.type(
+      await screen.findByRole("textbox", { name: "Local Contexts Hub project ID" }),
+      "x",
+    );
+    await user.click(screen.getByRole("button", { name: "Fetch from the Hub" }));
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Use these" })).toBeNull();
+  });
+
   it("says to enter Labels by hand when the Hub isn't set up", async () => {
     fakeServer({
       [`GET ${PATH}`]: [200, view([], true)],

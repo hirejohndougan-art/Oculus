@@ -6739,3 +6739,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Keeping refuses a published scan**, as deleting does: untying it would change what the public sees by itself. A NAGPRA mark on the item or a scan refuses both, since a restore doesn't bring marks back (D-586's rule for protocols).
 - **A restored file has a new ID** and keeps who attached it and when; one whose copy is gone or damaged is named and the rest come back.
 - *Rejected:* restoring scans one at a time from the list (half an item back); a soft delete (every read would need to know of it).
+
+## D-880: The Hub fetch is checked by a person's own command, and one key serves the install (S-612; 2026-12-23, chat L22; builds on D-601)
+- **What the public pages settle:** the address `/api/v2/projects/<ID>/` (GBIF's guide) and the field names (Local Contexts' v1 guide). A Label is matched by `label_type` before its name, since a community may rename one. The key's header isn't published where it could be read, so `x-api-key` stays a guess, in one constant (`HUB_KEY_HEADER`).
+- **`npm run hub:check`** tries all of it with a person's own sandbox key and never prints the key; it also tries `Authorization: Api-Key`, so a wrong header is named rather than guessed again.
+- **A refused key is `hub_refused`,** no longer "no such project", so staff know whom to tell.
+- **No key per organization for now:** any key reads every public project, and only an account's own others need its key (filed as S-877).
