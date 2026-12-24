@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-23 20:50 CT · S-847 built and held (chat with John)
+
+- Held: S-847, on `autopilot/S-847` with main 9101c4b77 merged in. The bell tells of files short of copies, off-site trouble and formats at risk. The full gate passed before that merge (13,333 tests, and the browser tests); types, 388 related tests, build and budgets passed after it. No migration or decision.
+
 ## 2026-12-23 20:45 CT · Memory fix for the live site (chat with John; he approved this one merge)
 
 - On main: after the live site was updated, pages answered "Oculus gave no answer" and the cron run died for memory on SiteGround. index.php now sets `MALLOC_ARENA_MAX=1` unless oculus.env says otherwise, and the PDF and OCR worker threads reserve 32 MB for code instead of V8's 512 (`worker-memory.ts`). Full gate on c68f01e8 plus the fix: 13,333 tests passed, build, budgets, 24 browser tests, audit and licenses. Rebased on 30946a0eb: types, build, budgets and the touched tests ran again. No review yet. The live cron run is still to be checked after the next update.
