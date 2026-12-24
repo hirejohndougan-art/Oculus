@@ -3545,7 +3545,7 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     sequences: "98e554451e6b390a5f48d9cc0c1c4e60acd3325d0dcb830f23b88d03d5fd83d9",
   },
   "0881_server_logs_switch.sql": {
-    file: "dae16bb854d4048e9fdaccf0aa218d7a09fdb3650cc9a6f93522ea8c833d35c9",
+    file: "35abfad89a50c8d2cda91fa730ab9561b50985fe95106f1b450a3b7fb060d3e6",
     tables: "dbef04da37fd78b27a7401a349c8c9591d75fe8d91d4810e51beaf612cee606d",
     columns: "cf8393620bb80d233e21a5e18c70da4cec9419eb5cc67135cdebca5a771b3ac6",
     constraints: "a06b7f59e4415da1404735c7a0e6de614021806bc62badc832fc94c32f611015",
