@@ -28,8 +28,12 @@ until a server has a Hub API key.
 |---|---|
 | `OCULUS_LOCAL_CONTEXTS_API_KEY` | The key from the Hub account. Without it the fetch is off. |
 | `OCULUS_LOCAL_CONTEXTS_HUB` | `sandbox` for the Hub's sandbox; leave it out for the live Hub. |
+| `OCULUS_LOCAL_CONTEXTS_API_KEYS` | Only when one Oculus serves several organizations: an organization's own key, as `<organization ID>=<key>`, one per line or separated by `;`. The others use `OCULUS_LOCAL_CONTEXTS_API_KEY`. |
 
-Restart Oculus after changing either. A key reads its own account's projects
+Restart Oculus after changing any of them. If `OCULUS_LOCAL_CONTEXTS_API_KEYS`
+has an entry that can't be read, the fetch is off for every organization it
+doesn't name, rather than quietly using the shared key. To try one
+organization's key: `npm run hub:check -- --organization <organization ID>`. A key reads its own account's projects
 and every public one; private projects can't be read by anyone.
 
 ## What is known about the Hub's API, and what isn't

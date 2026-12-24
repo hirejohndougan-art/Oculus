@@ -108,6 +108,30 @@ describe("npm run hub:check", () => {
     expect(hub.asked[0]?.href).toBe(`https://localcontextshub.org${PATH}`);
   });
 
+  it("takes an organization's own key with --organization (S-877)", async () => {
+    const org = "0b6c3a1e-2f4d-4e8a-9c1b-7d5e3f2a1b0c";
+    const other = "1c7d4b2f-3a5e-4f9b-8d2c-8e6f4a3b2c1d";
+    const env = {
+      OCULUS_LOCAL_CONTEXTS_API_KEY: "shared-invented-key-999",
+      OCULUS_LOCAL_CONTEXTS_API_KEYS: `${other}=another-invented-key-1; ${org.toUpperCase()}=${KEY}`,
+    };
+    const got = await run(["--organization", org, ID], standIn(), env);
+    // The stand-in takes only KEY: the shared key would be refused.
+    expect(got).toMatchObject({ code: 0, secrets: [] });
+    expect(got.text).not.toContain("shared-invented-key-999");
+    expect(got.text).not.toContain("another-invented-key-1");
+    // Not listed: said so, and the key asked for.
+    const unlisted = await run(
+      ["--organization", "2d8e5c3a-4b6f-4a0c-9e3d-9f7a5b4c3d2e", ID],
+      standIn(),
+      env,
+    );
+    expect(unlisted).toMatchObject({ code: 0, secrets: [true] });
+    expect(unlisted.text).toContain("has no key for this organization");
+    expect((await run(["--organization", "nope"], standIn())).code).toBe(2);
+    expect((await run(["--organization"], standIn())).code).toBe(2);
+  });
+
   it("names the header the Hub takes when it is the other one", async () => {
     const got = await run([ID], standIn({ header: "authorization" }));
     expect(got.code).toBe(1);
