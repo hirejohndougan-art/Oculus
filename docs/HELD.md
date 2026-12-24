@@ -15,6 +15,7 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 - S-907a · Edit item in the edit bar on a record's public page · autopilot/S-907 · 9b320358b · built on main eda00cc5; merges with main 6d5adc5d without a clash (checked, not tested together) · no migration, D-900 · full gate passed on the branch, each step run on its own because lint needs more memory than this machine has: 13,562 tests, 26 browser tests, 0 failed
 - S-907b · the edit bar for people who edit records, with only the links they may use, from every way to the public site · autopilot/S-907 (same branch and commit) · needs S-907a · also fixes the bar's button on sites at a path (/archives/), whose pass link the admin refused
 - S-907c · View on public site at the top of every record · autopilot/S-907 (same branch and commit) · needs S-907b
+- S-942 · a restore brings back a deleted record's NAGPRA mark · autopilot/S-942 · f0f8eab44 · built on main 143a02b70 · no migration, no decision · tests passed 42 (deletion-files, deleted-records, deleted-records-api; the new test fails without the fix) · the rest of S-942's line is follow-up S-953
 
 **Batches tested (check run 2026-12-23 6 CT, one full gate on all 20 together from main 46164889b; T-167c and the T-200 parts are the Blueprint chat's, not in these):**
 
