@@ -160,9 +160,9 @@ describe("each wizard on the screen for its area (S-931c)", () => {
     // Everything the screen asks for has been answered.
     await waitFor(() => {
       expect(sent.some((s) => s.path.startsWith("/api/people"))).toBe(true);
-      expect(screen.queryAllByRole("status").filter((s) => s.textContent.includes('Loading'))).toEqual(
-        [],
-      );
+      expect(
+        screen.queryAllByRole("status").filter((s) => s.textContent.includes("Loading")),
+      ).toEqual([]);
     });
     await screen.findAllByRole("heading");
     expect(started()).toEqual([]);
