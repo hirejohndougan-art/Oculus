@@ -2,7 +2,10 @@
  * Import newspaper batches (T-118b2, D-614; system managers and the working
  * site's managers): the batches copied to the server's folder, each with
  * an Import button and its last report to download, and the import's
- * progress with a stop. The server decides everything
+ * progress with a stop. System settings belong to no site, so the site
+ * the newspapers come into is chosen here (S-879, as T-100 did for the
+ * Omeka import): the batches' reports, the import and its stop are that
+ * site's. The server decides everything
  * (`/api/newspaper-import…`); this screen shows its answers and polls the
  * status while an import runs.
  */
@@ -10,6 +13,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Field, Note } from "../components/ui";
+import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
@@ -74,16 +78,56 @@ function JobLine(props: { readonly job: NewspaperJob; readonly onStop: () => voi
 export function NewspaperImport() {
   const queries = useQueryClient();
   const reauth = useReauthenticated(t("newspaper_import.reauth"));
+  const me = useMe();
   const [languages, setLanguages] = useState("eng");
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [siteId, setSiteId] = useState("");
+  // The person's sites in the organization they work in; with one, it is the one.
+  const sites = (me.data?.sites ?? []).filter(
+    (site) => site.organizationId === me.data?.organizationId,
+  );
+  const only = sites.length === 1 ? sites[0]?.siteId : undefined;
+  const chosen = siteId === "" ? (only ?? "") : siteId;
+  const site = chosen === "" ? undefined : chosen;
+  const siteName = sites.find((x) => x.siteId === chosen)?.siteName ?? "";
+  const at = site === undefined ? {} : { site };
   const status = useQuery({
-    queryKey: NEWSPAPER_IMPORT_KEY,
-    queryFn: () => api<NewspaperStatus>("/api/newspaper-import"),
+    queryKey: [...NEWSPAPER_IMPORT_KEY, site ?? null],
+    queryFn: () => api<NewspaperStatus>("/api/newspaper-import", at),
     refetchInterval: (query) => (query.state.data?.job?.state === "running" ? 2000 : false),
   });
   const s = status.data;
-  const title = <h2 className={styles.panelTitle}>{t("newspaper_import.title")}</h2>;
+  const running = s?.job?.state === "running";
+  const picker =
+    sites.length === 0 ? null : (
+      <p>
+        <label>
+          {t("newspaper_import.into")}{" "}
+          <select
+            value={chosen}
+            disabled={busy || running}
+            onChange={(e) => {
+              setSiteId(e.target.value);
+              setProblem(undefined);
+            }}
+          >
+            {only === undefined ? <option value="">{t("newspaper_import.choose")}</option> : null}
+            {sites.map((x) => (
+              <option key={x.siteId} value={x.siteId}>
+                {x.siteName}
+              </option>
+            ))}
+          </select>
+        </label>
+      </p>
+    );
+  const title = (
+    <>
+      <h2 className={styles.panelTitle}>{t("newspaper_import.title")}</h2>
+      {picker}
+    </>
+  );
   if (status.error !== null) {
     const denied = status.error instanceof ApiError && status.error.code === "not_permitted";
     return (
@@ -144,16 +188,19 @@ export function NewspaperImport() {
   }
   const run = (batch: string) =>
     act(async () => {
-      await api("/api/newspaper-import/run", { body: { batch, languages } });
+      await api("/api/newspaper-import/run", { body: { batch, languages }, ...at });
     });
   const stop = () =>
     act(async () => {
-      await api("/api/newspaper-import/stop", { body: {} });
+      await api("/api/newspaper-import/stop", { body: {}, ...at });
     }, false);
   async function download(batch: string): Promise<void> {
     let body: unknown;
     try {
-      body = await api<unknown>(`/api/newspaper-import/report?batch=${encodeURIComponent(batch)}`);
+      body = await api<unknown>(
+        `/api/newspaper-import/report?batch=${encodeURIComponent(batch)}`,
+        at,
+      );
     } catch (error) {
       setProblem(problemText(error));
       return;
@@ -167,7 +214,6 @@ export function NewspaperImport() {
     link.click();
     URL.revokeObjectURL(url);
   }
-  const running = s.job?.state === "running";
 
   return (
     <>
@@ -182,6 +228,8 @@ export function NewspaperImport() {
       )}
       {s.batches.length === 0 ? (
         <p className={styles.muted}>{t("newspaper_import.none")}</p>
+      ) : site === undefined ? (
+        <p className={styles.muted}>{t("newspaper_import.site_required")}</p>
       ) : (
         <>
           <Field
@@ -197,7 +245,7 @@ export function NewspaperImport() {
               <li key={b.name}>
                 <div className={styles.actions}>
                   <Button isDisabled={busy || running} onPress={() => void run(b.name)}>
-                    {t("newspaper_import.run", { batch: b.name })}
+                    {t("newspaper_import.run", { batch: b.name, site: siteName })}
                   </Button>
                   {b.reportKept ? (
                     <Button variant="secondary" onPress={() => void download(b.name)}>

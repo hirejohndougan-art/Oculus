@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ORG_A,
   SITE_1,
+  SITE_2,
   fakeServer,
   me,
   renderAt,
@@ -59,7 +60,7 @@ describe("Import newspaper batches", () => {
     );
     renderAt("/settings/newspaper-import");
     await userEvent.click(
-      await screen.findByRole("button", { name: "Import batch_one into this site" }),
+      await screen.findByRole("button", { name: "Import batch_one into Invented archive site" }),
     );
     expect(await screen.findByText(/running on another of this install's servers/)).toBeTruthy();
   });
@@ -95,7 +96,9 @@ describe("Import newspaper batches", () => {
     await user.clear(languages);
     await user.type(languages, "eng+spa");
     await user.click(
-      screen.getByRole("button", { name: "Import batch_invented_ver01 into this site" }),
+      screen.getByRole("button", {
+        name: "Import batch_invented_ver01 into Invented archive site",
+      }),
     );
     await waitFor(() => {
       expect(sent.some((s) => s.path === "/api/newspaper-import/run")).toBe(true);
@@ -104,11 +107,44 @@ describe("Import newspaper batches", () => {
       batch: "batch_invented_ver01",
       languages: "eng+spa",
     });
+    // The person's one site is the one it comes into (S-879).
+    expect(sent.find((s) => s.path === "/api/newspaper-import/run")?.headers["x-oculus-site"]).toBe(
+      SITE_1,
+    );
     expect(await screen.findByText("Importing batch_invented_ver01: 1 of 3 issues")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => {
       expect(sent.some((x) => x.path === "/api/newspaper-import/stop")).toBe(true);
     });
+  });
+
+  it("asks which site the newspapers come into, and sends it (S-879)", async () => {
+    const user = userEvent.setup();
+    const A2 = { ...A1, siteId: SITE_2, siteName: "Invented second site" };
+    const batches = [{ name: "batch_invented_ver02", reportKept: false }];
+    const sent = server([200, { configured: true, batches, job: null }], {
+      "GET /api/me": [200, { ...me([A1, A2]), systemAdmin: true }],
+      "POST /api/newspaper-import/run": [202, { configured: true, batches, job: null }],
+    });
+    renderAt("/settings/newspaper-import");
+    expect(await screen.findByText("Choose the site the newspapers come into first.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Import batch_invented_ver02/ })).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Import into"), "Invented second site");
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Import batch_invented_ver02 into Invented second site",
+      }),
+    );
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/newspaper-import/run")).toBe(true);
+    });
+    expect(sent.find((s) => s.path === "/api/newspaper-import/run")?.headers["x-oculus-site"]).toBe(
+      SITE_2,
+    );
+    // The list was read again for that site, whose reports it shows.
+    expect(
+      sent.some((s) => s.path === "/api/newspaper-import" && s.headers["x-oculus-site"] === SITE_2),
+    ).toBe(true);
   });
 
   it("says who may import when the server refuses", async () => {
