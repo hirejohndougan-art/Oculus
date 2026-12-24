@@ -32,6 +32,8 @@ export default function PrintRecords(props: {
   /** The record's title or the set's name. */
   readonly name: string;
   readonly siteId: string;
+  /** Only its button until it is opened, for a row of buttons (S-930). */
+  readonly bare?: boolean;
 }) {
   const { target } = props;
   const set = "setId" in target;
@@ -72,7 +74,10 @@ export default function PrintRecords(props: {
   }
 
   return (
-    <section className={styles.panel} aria-label={t("printing.title")}>
+    <section
+      {...(props.bare === true && !open ? {} : { className: styles.panel })}
+      aria-label={t("printing.title")}
+    >
       <div className={styles.actions}>
         <Button
           variant="secondary"

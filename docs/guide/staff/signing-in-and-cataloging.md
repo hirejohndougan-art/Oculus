@@ -205,7 +205,7 @@ If Oculus says you are going too fast, the batch waits a little and carries on b
 
 ## Printing records
 
-Open a record and choose **Print this record**, or open one of your sets and choose **Print this set**. Then choose a layout:
+Open a record and choose **Print this record**, at the top under its title, or open one of your sets and choose **Print this set**. Then choose a layout:
 
 - **Full sheet**: a page for each record with its main picture, ID number, place, accession and every field that has something in it. A long record runs on to another page.
 - **3 x 5 inch catalog cards**: one index card for each record. What doesn't fit is left off.

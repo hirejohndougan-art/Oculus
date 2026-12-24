@@ -300,6 +300,37 @@ describe("the record editor's form", () => {
 /** The question before an imported staff-only unit is published (S-096b). */
 const ASK_STAFF_ONLY = "Publish a unit that was marked staff-only?";
 
+describe("printing from the record screen (S-930)", () => {
+  it("has the button at the top, above the tabs and the form, on every tab", async () => {
+    server([200, recordReply()]);
+    renderAt(`${PATH}?tab=history`);
+    const title = await opened();
+    const print = await screen.findByRole("button", { name: "Print this record" });
+    const tabs = screen.getByRole("tablist");
+    const follows = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(title, print)).toBe(true);
+    expect(follows(print, tabs)).toBe(true);
+    expect(print.closest("[hidden]")).toBeNull();
+    // One button, and its choices as they were.
+    expect(screen.getAllByRole("button", { name: "Print this record" })).toHaveLength(1);
+    await userEvent.click(print);
+    expect(screen.getByRole("button", { name: /Layout/ })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: /Include staff details/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download the PDF" })).toBeTruthy();
+  });
+
+  it("isn't there for a record not saved yet", async () => {
+    server([200, recordReply()]);
+    renderAt(`/sites/${SITE_1}/records/new`);
+    await userEvent.click(await screen.findByRole("button", { name: /Kind of record/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Object" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start cataloging" }));
+    await screen.findByRole("heading", { level: 1, name: "New record" });
+    expect(screen.queryByRole("button", { name: "Print this record" })).toBeNull();
+  });
+});
+
 describe("workflow and delete", () => {
   it("publishes with If-Match and shows why it can't when the server refuses", async () => {
     const sent = server([200, recordReply({ can: ALL })], {
