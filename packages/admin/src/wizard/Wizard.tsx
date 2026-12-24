@@ -305,7 +305,7 @@ export function Wizard<A>(props: WizardProps<A>) {
     const open = props.elsewhere?.(answers);
     if (open !== undefined) {
       // Nothing of it is unfinished: the other wizard keeps its own draft.
-      void (keeper?.discard() ?? Promise.resolve()).catch(() => undefined).then(open);
+      void keeper.discard().then(open, open);
       return;
     }
     if (returnToReview) {

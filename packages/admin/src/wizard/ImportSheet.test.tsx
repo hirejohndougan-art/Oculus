@@ -469,15 +469,11 @@ describe("Import a spreadsheet, step by step (T-186)", () => {
     expect(await screen.findByText(/3 rows: 2 would be made, 1 refused/)).toBeTruthy();
   });
 
-  it("is on the list of wizards and offered by the full screen", async () => {
-    server({ "GET /api/wizard-drafts": [200, { drafts: [] }] });
-    renderAt(`/sites/${SITE_1}/wizards`);
-    const link = await screen.findByRole("link", { name: "Import a spreadsheet" });
-    expect(link.getAttribute("href")).toContain("/wizards/import-spreadsheet");
-    cleanup();
-    server();
+  it("is offered by the full screen (S-931c)", async () => {
+    server({ "GET /api/working-site": [200, { createKinds: ["object"], review: false }] });
     renderAt(`/sites/${SITE_1}/import-spreadsheet`);
-    expect(await screen.findByRole("link", { name: "Go step by step instead" })).toBeTruthy();
+    const link = await screen.findByRole("link", { name: "Go step by step instead" });
+    expect(link.getAttribute("href")).toContain("/wizards/import-spreadsheet");
   });
 });
 

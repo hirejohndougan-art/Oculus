@@ -79,7 +79,10 @@ describe("the people list", () => {
     expect(link.getAttribute("href")).toBe(`/people/${PERSON}`);
     expect(document.querySelector("b")).toBeNull();
     expect(screen.getByText("Cataloger on Invented archive site")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Invite someone" })).toBeTruthy();
+    // No wizard here (nothing said what they may do on a site): the invitation form.
+    expect(
+      (await screen.findByRole("link", { name: "+ Add a team member" })).getAttribute("href"),
+    ).toBe("/people/invite");
     const nav = screen.getByRole("list", { name: "Administration" });
     expect(
       within(nav)
@@ -108,7 +111,8 @@ describe("the people list", () => {
     server(SITE_MANAGER, {});
     renderAt("/people");
     await screen.findByRole("link", { name: "<b>Bea</b> Invented" });
-    expect(screen.queryByRole("link", { name: "Invite someone" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Add a team member/ })).toBeNull();
+    expect(document.querySelector('a[href="/people/invite"]')).toBeNull();
   });
 
   it("hides the administration links from people the server refuses", async () => {

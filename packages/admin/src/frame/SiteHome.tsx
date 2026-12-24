@@ -104,7 +104,7 @@ function SiteGuard(props: {
   const { me, chooseSite, switching } = context;
   const { siteId } = useParams();
   const site = me.sites.find((s) => s.siteId === siteId);
-  const working = site?.organizationId === me.organizationId ? site?.siteId : undefined;
+  const working = site?.organizationId === me.organizationId ? site.siteId : undefined;
   useEffect(() => {
     if (working !== undefined) rememberSite(working);
   }, [working]);

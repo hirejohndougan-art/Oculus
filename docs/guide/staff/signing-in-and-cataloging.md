@@ -84,10 +84,43 @@ If the table says "No records match", try other words or clear the filters. If i
 
 ## Cataloging a record
 
-### A new record
+### A new record, step by step
 
-1. On **Item records**, choose **New record** ("Catalog an item").
-2. **Kind of record**: what sort of thing it is. An object; an archival unit (then choose its **Level**: a fonds holds everything from one source, and series, collection, file and item sit below it); a digital file; a person, family or organization; a place; or an event.
+On **Item records**, choose **+ Catalog an item**. It opens a wizard that asks one question at a time.
+
+1. **What do you have?** Pick the one that sounds most like it: a photo, a document, an object you can hold, a recording, a box, folder or album, a person, family or group, a place or building, or an event. Oculus works out the kind of record for you. You see only what your role lets you make.
+   - **I'm not sure** asks one or two easy questions and works it out.
+   - A person goes on to the **Add a person** wizard.
+   - A photo, document or recording fills in **Type** and **Format** where your form has them. You can change both.
+2. Answer the rest, or choose **Not sure** to pass over a question. Where you can add files, choose the scan or recording, or take a photo with your phone.
+3. **Check your answers**, then **Save as a draft record**.
+
+**Stopping partway.** Your answers are saved after every step. Unfinished wizards wait in a small **Pick up where you left off** box at the top of the screen they belong to: open one, delete it, or leave it there. Only you see yours. **Wizards**, in the sidebar under Add and import, lists all of them for the site. Files you chose aren't kept, so choose them again.
+
+**The wizard or the full form.** **Use the full form**, at the top of the wizard, opens the whole form with everything you entered. **Use the wizard**, at the top of the form, goes back. The main button then opens whichever you picked last. Each computer remembers this separately for each person. Other jobs with both work the same way: a new person, a donation, an intake, an object exit, a deaccession and a new team member.
+
+**Where the other wizards are:**
+
+| Screen | What you can start there |
+|---|---|
+| Item records | Catalog an item, File records that need sorting |
+| An item's own page | **Move**, **Lend** and **Deaccession**, with that item already filled in |
+| Authorities | A new person, family or organization |
+| Accessions and Deeds | Log a donation, Get a deed of gift signed |
+| Deed of gift templates | Make a deed of gift form |
+| Loan book | Lend, Borrow, Send out, Receive, Return |
+| Intakes, Object exit | A new intake, a new object exit |
+| Deaccessions | Propose a deaccession |
+| Move by scanning | Move objects |
+| Import a spreadsheet | Go step by step instead |
+| People | Add a team member |
+
+You see only the ones your role lets you do.
+
+### A new record, on the full form
+
+1. On **Item records**, choose **+ Catalog an item**, then **Use the full form** if the wizard opens.
+2. **Kind of record**: what sort of thing it is; each choice in the list says what it is for. An object; an archival unit (then choose its **Level**: a fonds holds everything from one source, and series, collection, file and item sit below it); a digital file; a person, family or organization; a place; or an event.
 3. **Record type** (optional): your organization's own types, such as Photograph or Oral history.
 4. **Template**: which set of fields to use. Often there is only one that fits.
 5. **Title** (required).

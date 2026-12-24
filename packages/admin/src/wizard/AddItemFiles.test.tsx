@@ -7,10 +7,24 @@
 import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SITE_1, answerWhatYouHave, fakeServer, me, renderAt, type Sent } from "../testing.fixtures";
+import {
+  SITE_1,
+  answerWhatYouHave,
+  fakeServer,
+  me,
+  renderAt,
+  type Sent,
+} from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import type { FieldDefinition, FieldTemplate } from "../records/model";
-import { EMPTY_ITEM, dateNoteField, decodeItem, itemDraft, itemSteps, type ItemAnswers } from "./AddItem";
+import {
+  EMPTY_ITEM,
+  dateNoteField,
+  decodeItem,
+  itemDraft,
+  itemSteps,
+  type ItemAnswers,
+} from "./AddItem";
 
 afterEach(() => {
   cleanup();
