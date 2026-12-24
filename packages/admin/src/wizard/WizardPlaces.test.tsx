@@ -35,6 +35,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   globalThis.localStorage.clear();
+  globalThis.sessionStorage.clear();
   forgetLists();
   applyAdminLanguage("en");
 });
@@ -177,6 +178,28 @@ describe("each wizard on the screen for its area (S-931c)", () => {
       ],
     });
     renderAt("/loans");
+    const lend = await screen.findByRole("link", { name: "Lend an item" });
+    expect(lend.getAttribute("href")).toBe(`/sites/${SITE_2}/wizards/add-loan`);
+  });
+
+  it("opens it on the site the person last worked in, the frame's one remembered site (S-932)", async () => {
+    server({
+      "GET /api/me": [200, me([A1, A2])],
+    });
+    // Chosen before, in this browser: the frame's own store (workingSite.ts).
+    globalThis.localStorage.setItem(`oculus.site.${me([A1, A2]).userId}`, SITE_2);
+    renderAt("/loans");
+    const lend = await screen.findByRole("link", { name: "Lend an item" });
+    expect(lend.getAttribute("href")).toBe(`/sites/${SITE_2}/wizards/add-loan`);
+  });
+
+  it("and on a site the person just had open", async () => {
+    server({
+      "GET /api/me": [200, me([A1, A2])],
+    });
+    const { router } = renderAt(`/sites/${SITE_2}`);
+    await screen.findAllByRole("heading");
+    await router.navigate("/loans");
     const lend = await screen.findByRole("link", { name: "Lend an item" });
     expect(lend.getAttribute("href")).toBe(`/sites/${SITE_2}/wizards/add-loan`);
   });

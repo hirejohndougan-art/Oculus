@@ -7,15 +7,16 @@
  * A job with both a wizard and a full form has one main button, which opens
  * whichever way the person last picked (`way.ts`). Screens of the whole
  * organization (loans, donations, the team) name no site: their wizards
- * open on the site last worked on where the person may do them, and their
+ * open on the site last worked on (the frame's, `workingSite.ts`) where the
+ * person may do them, and their
  * unfinished ones are gathered from every site of theirs.
  */
 import { useQueries } from "@tanstack/react-query";
 import { Link as AriaLink } from "react-aria-components";
 import { api } from "../api";
 import ui from "../components/ui.module.css";
-import { lastSite } from "../frame/lastSite";
 import { useMe } from "../frame/useMe";
+import { keptSiteId } from "../frame/workingSite";
 import type { SiteAbilities } from "../records/model";
 import styles from "../records/Records.module.css";
 import { UnfinishedHere } from "./DraftList";
@@ -96,7 +97,7 @@ export function useWizardSites(siteId?: string): {
         const a = abilities[i]?.data;
         return a !== undefined && mayStart(key, a);
       });
-      const last = lastSite();
+      const last = me === undefined ? undefined : keptSiteId(me.userId);
       return last !== undefined && may.includes(last) ? last : may[0];
     },
   };
