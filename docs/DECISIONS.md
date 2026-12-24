@@ -6768,3 +6768,7 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Choice.** `POST /api/sites/:id/editor-pass` also answers those who may edit the site's records; the pass and the bar's cookie carry two signed bits (design, records), and the bar draws only those links. A public page's reply names its record (`editRecord`), never in the body. The admin still checks every link.
 - **Viewable or not is asked of the public reader** (`GET /api/records/:id/public-page`), never worked out from the record's state, so the admin's button can't open a page a visitor wouldn't find.
 - **Limits.** The bits are the site's, not each record's: someone who edits one unit sees Edit item elsewhere, and the admin opens it read only or as not found. A shared item has no Edit item (it is its home site's). A lost role leaves the bar up to 8 hours, as D-166.
+
+## D-971: The background jobs get 128 MB a WebAssembly memory, whatever the cron line says (S-976; 2026-12-24)
+- **Why.** Node reserves all of `--wasm-max-mem-pages` for its own CommonJS reader in the main thread, and again for each thread's WebAssembly. At 16384 pages (1 GB) a cron run stood at 1.75 GB of address space before any work and 2.9 GB while reading a page, and SiteGround ended it. At 2048 it peaks at 1.12 GB, and a 600 dpi letter page is still read.
+- **Where.** `with-env.js` lowers it for `cgi-cron.js`, so an update is enough and nobody edits the host's cron line. An install that sets `OCULUS_OCR_MEMORY_MB` keeps its own.
