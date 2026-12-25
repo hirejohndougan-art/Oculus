@@ -86,11 +86,13 @@ test("visitors are counted, mapped and may say no", async ({ page }) => {
       .map((a) => a[1]),
   );
   expect(configured).toEqual(["G-SHARED1234", "G-SITE00001"]);
-  // On Browse: the home page's own advanced search has a finding of its own (S-973).
   await one.shown.goto(`${publicSite}/browse`);
   await expect(one.shown.locator("#oculus-notice")).toBeVisible();
   await accessible(one.shown, "A public page with the visitor notice");
   await one.shown.goto(`${publicSite}/`);
+  // With its advanced search, folded under the search box (S-973).
+  await expect(one.shown.locator("#advanced-search")).toBeVisible();
+  await accessible(one.shown, "A public home page");
   await one.shown.screenshot({ path: join(shots, "notice.png") });
   await one.shown.getByRole("button", { name: "OK" }).click();
   await expect(one.shown.locator("#oculus-notice")).toBeHidden();
