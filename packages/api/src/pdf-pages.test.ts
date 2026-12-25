@@ -121,8 +121,8 @@ describe("a PDF's own text (T-117f)", () => {
   });
 });
 
-describe("reading a PDF in a worker (T-117f)", () => {
-  it("reads the pages in a worker thread", async () => {
+describe("reading a PDF apart from the job (T-117f)", () => {
+  it("reads the pages", async () => {
     const out = mkdtempSync(join(dir, "w-"));
     const path = join(out, "copy");
     writeFileSync(path, await invented());

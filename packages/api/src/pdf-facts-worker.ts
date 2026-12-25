@@ -1,6 +1,6 @@
 /**
- * A PDF's page count and its own title, author and producer (S-591), read in
- * a worker thread started by technical-pass.ts, so a large or hostile file
+ * A PDF's page count and its own title, author and producer (S-591), read
+ * apart from technical-pass.ts by file-job.ts, so a large or hostile file
  * can't hold up or exhaust the background job: the parent caps its time and
  * heap. pdf-lib (MIT) parses the file; nothing is drawn or decrypted.
  * Imports pdf-lib and node built-ins only (from the source, tests run it
@@ -54,9 +54,14 @@ export async function readPdfFacts(bytes: Uint8Array): Promise<PdfFacts> {
   }
 }
 
+/** One PDF's facts, for file-job.ts. */
+export function runJob(bytes: Uint8Array): Promise<PdfFacts> {
+  return readPdfFacts(bytes);
+}
+
 if (parentPort !== null) {
   const port = parentPort;
-  void readPdfFacts(workerData as Uint8Array).then((facts) => {
+  void runJob(workerData as Uint8Array).then((facts) => {
     port.postMessage(facts);
   });
 }
