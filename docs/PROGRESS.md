@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-24 22:55 CT · S-983 merged (chat with John)
+
+- Merged, not reviewed: S-983, no triangles on anything that opens. Every gate step passed on the merged tree: 13,602 tests, 26 browser tests, lint (a package at a time), types, build, budgets, audit and licenses.
+
 ## 2026-12-24 21:10 CT · S-993 built and held (chat with John)
 
 - Reading one public record no longer checks every record in the organization (autopilot/S-993, migration 0990). Full gate passed with today's main on a local throwaway branch: 13,602 tests, 0 failed. Nothing merged.
