@@ -1,6 +1,6 @@
 /**
  * Draws the pages Oculus makes itself in the order a site arranged them
- * (T-205f, D-1100). Loaded only for a site that arranged one
+ * (T-205f, T-205g, D-1100). Loaded only for a site that arranged one
  * (`readyLook`); every other page is drawn as it always was.
  *
  * The caller hands over every part already drawn, from the public output
@@ -140,4 +140,32 @@ export function arrangedRecord(
     }
     return bodies(items);
   })}`;
+}
+
+const HERO_PARTS: ReadonlySet<string> = new Set(["title", "lead", "search", "advanced", "tries"]);
+
+/** The home page: the welcome box, and each section, as arranged. */
+export function arrangedHome(
+  entries: readonly DrawnEntry[],
+  pieces: Pieces,
+  draw: DrawBlock,
+): SafeHtml {
+  return html`${runs(placed(entries, pieces, draw), (part) =>
+    HERO_PARTS.has(part) ? "hero" : undefined,
+  ).map(({ group, items }) =>
+    group === "hero" ? html`<div class="home-hero">${bodies(items)}</div>` : bodies(items),
+  )}`;
+}
+
+/** Page not found, Password and Restricted: the title, and the rest in panels. */
+export function arrangedPanel(
+  entries: readonly DrawnEntry[],
+  pieces: Pieces,
+  draw: DrawBlock,
+): SafeHtml {
+  return html`${runs(placed(entries, pieces, draw), (part) =>
+    part === "title" ? undefined : "panel",
+  ).map(({ group, items }) =>
+    group === "panel" ? html`<div class="panel">${bodies(items)}</div>` : bodies(items),
+  )}`;
 }

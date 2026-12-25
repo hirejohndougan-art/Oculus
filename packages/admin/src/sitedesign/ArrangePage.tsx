@@ -13,6 +13,7 @@ import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  CLOSED_PAGE_KEYS,
   MAX_ADDED_BLOCKS,
   PAGE_PARTS,
   isArrangedPageKey,
@@ -127,7 +128,7 @@ export function ArrangePage() {
       {back}
       <div>
         <h1 className={records.pageTitle}>{standardName(pageKey)}</h1>
-        <p className={records.lead}>{t(`page_list.where.${pageKey}`)}</p>
+        <p className={records.lead}>{pageKey === "home" ? "/" : t(`page_list.where.${pageKey}`)}</p>
       </div>
       <Editor
         key={`${siteId} ${pageKey}`}
@@ -154,6 +155,8 @@ function Editor(props: {
   const [open, setOpen] = useState<number>();
   const [said, setSaid] = useState("");
   const [saved, setSaved] = useState(false);
+  // Words only on a page seen by people the site is closed to: a link would lead nowhere.
+  const addable = CLOSED_PAGE_KEYS.has(page) ? ADDED.filter((type) => type !== "links") : ADDED;
   const added = rows.filter((r) => "block" in r).length;
 
   const save = useMutation({
@@ -343,7 +346,7 @@ function Editor(props: {
           </ol>
           <h3 className={records.sectionTitle}>{t("page_parts.add")}</h3>
           <div className={settings.row}>
-            {ADDED.map((type) => (
+            {addable.map((type) => (
               <Button
                 key={type}
                 variant="secondary"
@@ -404,14 +407,13 @@ function PartFields(props: {
   readonly onChange: (row: Row) => void;
 }) {
   const { row } = props;
-  const { key, words: max } = row.part;
+  const { key, words: max, site } = row.part;
   if (max === undefined) return <p className={records.meta}>{t("page_parts.filled_in")}</p>;
+  const help = site === true ? "words_site" : key === "about" ? "words_type" : "words_help";
   return (
     <TextInput
       label={t("page_parts.words")}
-      help={t(key === "about" ? "page_parts.words_type" : "page_parts.words_help", {
-        type: "{type}",
-      })}
+      help={t(`page_parts.${help}`, { type: "{type}", site: "{site}" })}
       value={row.words}
       maxLength={max}
       onChange={(words) => {

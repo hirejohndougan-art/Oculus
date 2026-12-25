@@ -1,4 +1,4 @@
-// The pages Oculus draws, arranged by a site (T-205f), through the whole admin
+// The pages Oculus draws, arranged by a site (T-205f, T-205g), through the whole admin
 // server and a public reader: a draft changes nothing visitors see; published,
 // the item page is in the site's order; and nothing that isn't public is
 // named, however it was put there. Every name is invented.
@@ -11,7 +11,9 @@ import { PAGE_PARTS } from "@oculus/core/page-part-list";
 import {
   grantPublicReaderRole,
   openDatabase,
+  readPublicAccess,
   sql,
+  writePublicAccess,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -41,6 +43,15 @@ async function withRole(q: Queryable, statement: string, role: string): Promise<
   await q.execute(sql`DO $$ BEGIN
     EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
   END $$`);
+}
+
+/** Sets the public site's access (as the service stores it). */
+async function setAccess(access: "open" | "password" | "restricted"): Promise<void> {
+  const now = await readPublicAccess(w.db, w.a, w.a1);
+  const done = await w.db.transaction((tx) =>
+    writePublicAccess(tx, w.a, w.a1, access, now?.version ?? 0, w.root),
+  );
+  if (!done.ok) throw new Error(JSON.stringify(done.issues));
 }
 
 beforeAll(async () => {
@@ -164,5 +175,65 @@ describe("an arranged item page on its public host (T-205f)", () => {
     expect(gone.statusCode).toBe(404);
     expect(gone.body).toBe(never.body);
     expect(gone.body).not.toContain("The open one");
+  });
+});
+
+describe("arranged system pages on their public host (T-205g)", () => {
+  it("say the same for every missing address", async () => {
+    await save({
+      not_found: [...usual("not_found"), { block: { type: "text", paragraphs: ["Write to us."] } }],
+    });
+    await publish();
+    const secretly = await get(`/records/${secret}`);
+    const nothing = await get("/no-such-page");
+    expect([secretly.statusCode, nothing.statusCode]).toEqual([404, 404]);
+    expect(nothing.body).toContain("Write to us.");
+    expect(nothing.body).toContain('id="missing-q"');
+    expect(secretly.body).toBe(nothing.body);
+    expect(nothing.body).not.toContain("lantern");
+  });
+
+  it("name the site and no record to someone kept out, whatever the menus link to", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveSiteMenusDraft(
+        as,
+        w.a1,
+        {
+          main: [
+            { label: "Our invented lantern", link: { type: "record", recordId: published } },
+            { label: "Home", link: { type: "home" } },
+          ],
+          footer: [],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const site = "{site} opens in spring.";
+    await save({
+      password: [
+        { part: "form" },
+        { part: "message", words: site },
+        { part: "title" },
+        { part: "ask", off: true },
+      ],
+      restricted: [{ part: "message", words: site }, { part: "title" }],
+    });
+    await publish();
+    const open = (await get("/no-such-page")).body;
+    expect(open).toContain("Our invented lantern");
+    const name = /<title>[^<]* · ([^<]+)<\/title>/.exec(open)?.[1] ?? "?";
+    for (const access of ["password", "restricted"] as const) {
+      await setAccess(access);
+      const record = await get(`/records/${published}`);
+      const nothing = await get("/no-such-page");
+      expect([record.statusCode, nothing.statusCode]).toEqual([403, 403]);
+      expect(record.body).toContain(`${name} opens in spring.`);
+      expect(record.body).not.toMatch(/lantern/i);
+      expect(record.body).not.toContain("Ask ");
+      const strip = (body: string) => body.replace(/name="return" value="[^"]*"/, "");
+      expect(strip(record.body)).toBe(strip(nothing.body));
+    }
+    await setAccess("open");
   });
 });

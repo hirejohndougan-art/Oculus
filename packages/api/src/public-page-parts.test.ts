@@ -3,7 +3,17 @@
 // draws nothing. Every value is invented.
 import { beforeAll, describe, expect, it } from "vitest";
 import { PAGE_PARTS } from "@oculus/core/page-part-list";
-import { DEFAULT_LOOK, itemPage, loadPageParts, type Look } from "./public-pages.js";
+import {
+  DEFAULT_LOOK,
+  defaultHomePage,
+  itemPage,
+  loadPageParts,
+  notFoundPage,
+  passwordPage,
+  restrictedPage,
+  type HomeContent,
+  type Look,
+} from "./public-pages.js";
 import type { DrawnEntry } from "./public-page-parts.js";
 
 const RECORD = "0b0e0c4a-1111-4222-8333-444455556666";
@@ -172,5 +182,86 @@ describe("arranging a record's page", () => {
     ]);
     expect(body.match(/id="item-tab"/g)).toHaveLength(1);
     expect(body.match(/class="item-folds"/g)).toHaveLength(2);
+  });
+});
+
+describe("Home and the system pages, arranged (T-205g)", () => {
+  const HOME: HomeContent = {
+    recent: [{ id: OTHER, title: "Invented kettle" }],
+    random: [{ id: RECORD, title: "Invented lamp" }],
+    facets: {
+      types: [{ value: "Letter", count: 2 }],
+      subjects: [{ value: "Railroads", count: 1 }],
+      decades: [{ value: "1910", count: 3 }],
+    } as unknown as NonNullable<HomeContent["facets"]>,
+  };
+  const pages = {
+    home: (l: Look) => defaultHomePage(l, HOME),
+    not_found: notFoundPage,
+    password: (l: Look) => passwordPage(l, { state: { kind: "wrong" }, returnTo: "/x" }),
+    restricted: restrictedPage,
+  };
+  type Page = keyof typeof pages;
+  const body = (page: Page, entries?: readonly DrawnEntry[]) =>
+    pages[page](look(entries === undefined ? undefined : { [page]: entries })).body;
+  const inMain = (text: string) =>
+    text
+      .slice(text.indexOf("<main"), text.indexOf("</main>"))
+      .replace(/\s+/g, " ")
+      .replace(/> /g, ">")
+      .replace(/ </g, "<");
+
+  it("read as they do unarranged in their usual order, page not found with its search box", () => {
+    const hero = (text: string) =>
+      inMain(text)
+        .replace('<section class="home-hero" aria-labelledby="home-title">', "<HERO>")
+        .replace('<div class="home-hero">', "<HERO>")
+        .replace(/<\/p><\/(section|div)><section/, "</p></HERO><section");
+    expect(hero(body("home", usual("home")))).toBe(hero(body("home")));
+    for (const page of ["password", "restricted"] as const) {
+      expect(inMain(body(page, usual(page)))).toBe(inMain(body(page)));
+    }
+    const search = /<form class="page-search".*?<\/form>/;
+    expect(inMain(body("not_found"))).not.toMatch(search);
+    const found = inMain(body("not_found", usual("not_found")));
+    expect(found).toMatch(search);
+    expect(found.replace(search, "")).toBe(inMain(body("not_found")));
+  });
+
+  it.each(["home", "not_found", "password", "restricted"] as const)(
+    "keep every part of %s when turned round, under one heading",
+    (page) => {
+      const turned = inMain(body(page, usual(page).reverse()));
+      expect(turned.match(/<h1/g)).toHaveLength(1);
+      const words = (text: string) => [...text.matchAll(/>([^<>]+)</g)].map((m) => m[1]).sort();
+      expect(words(turned)).toEqual(words(inMain(body(page, usual(page)))));
+      expect(pages[page](look({ [page]: usual(page) })).status).toBe(
+        page === "home" ? 200 : page === "not_found" ? 404 : 403,
+      );
+    },
+  );
+
+  it("say the site's own words, with its name where {site} stands", () => {
+    const with_ = (page: Page, key: string, words: string) =>
+      body(
+        page,
+        usual(page).map((e) => ("part" in e && e.part === key ? { ...e, words } : e)),
+      );
+    expect(with_("restricted", "message", "{site} <is> closed.")).toContain(
+      "Invented Society &lt;is&gt; closed.",
+    );
+    expect(with_("password", "title", "Members only")).toContain("<title>Error: Members only");
+    expect(with_("not_found", "home", "Start again")).toContain(">Start again</a>");
+    expect(with_("home", "recent", "Just in")).toMatch(/id="home-recent">\s*Just in\s*</);
+    // What replaces {site} is text, not a pattern.
+    const odd = { ...look({ restricted: [{ part: "message", words: "At {site}" }] }) };
+    expect(restrictedPage({ ...odd, siteName: "A $& B" }).body).toContain("At A $&amp; B");
+  });
+
+  it("keep what went wrong with the password box", () => {
+    const turned = body("password", [...usual("password")].reverse());
+    const text = inMain(turned);
+    expect(text.indexOf('id="password-error"')).toBeLessThan(text.indexOf("<form"));
+    expect(text.indexOf('id="password-error"')).toBeGreaterThan(text.indexOf("Don"));
   });
 });

@@ -128,6 +128,43 @@ describe("a stored arrangement", () => {
   });
 });
 
+describe("Home and the system pages (T-205g)", () => {
+  it("lock what John locked", () => {
+    const locked = (key: ArrangedPageKey) =>
+      PAGE_PARTS[key].filter((p) => p.locked === true).map((p) => p.key);
+    expect(locked("home")).toEqual(["title", "search", "types", "recent"]);
+    expect(locked("not_found")).toEqual(["title", "message", "search", "home"]);
+    expect(locked("password")).toEqual(["title", "message", "form"]);
+    expect(locked("restricted")).toEqual(["title", "message"]);
+  });
+
+  it("keep the site's name on the pages people kept out see", () => {
+    for (const key of ["password", "restricted"] as const) {
+      expect(codes({ [key]: [{ part: "message", words: "Closed for now." }] })).toEqual([
+        `site_name_missing pageParts/${key}/0/words`,
+      ]);
+      expect(codes({ [key]: [{ part: "message", words: "{site} is closed for now." }] })).toEqual(
+        [],
+      );
+    }
+  });
+
+  it("take no link on those pages, and none to a record on page not found", () => {
+    const recordId = "0b0e0c4a-1111-4222-8333-444455556666";
+    const links = (link: object) => [{ block: { type: "links", items: [{ label: "x", link }] } }];
+    for (const key of ["password", "restricted"]) {
+      expect(codes({ [key]: links({ type: "home" }) })).toEqual([
+        `not_here pageParts/${key}/0/block/type`,
+      ]);
+      expect(codes({ [key]: [{ block: { type: "text", paragraphs: ["Call us."] } }] })).toEqual([]);
+    }
+    expect(codes({ not_found: links({ type: "record", recordId }) })).toEqual([
+      "not_here pageParts/not_found/0/block/items",
+    ]);
+    expect(codes({ not_found: links({ type: "search", query: "depot" }) })).toEqual([]);
+  });
+});
+
 describe("a list being saved", () => {
   it("names every part it leaves out: a locked one stays, another is left out by saying so", () => {
     const list = usual("item").filter((p) => p.part !== "rights" && p.part !== "subjects");

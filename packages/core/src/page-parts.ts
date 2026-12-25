@@ -1,10 +1,13 @@
 /**
- * How a site arranged the pages Oculus draws itself (T-205f, D-1100): `{ item: [entry, …], … }`, each entry one of
+ * How a site arranged the pages Oculus draws itself (T-205f, T-205g,
+ * D-1100): `{ item: [entry, …], home: […], … }`, each entry one of
  *
  * - `{ part, words?, off? }`: one of the page's own parts (page-part-list.ts),
  *   where it now goes. `words` is its new wording. `off: true` leaves out a
  *   part that isn't locked;
- * - `{ block }`: something the site added: a heading, text, or a list of links.
+ * - `{ block }`: something the site added: a heading, text, or a list of links
+ *   (words only on the password and restricted pages, and no link to a record
+ *   on the page-not-found page: none of the three names a record).
  *
  * It is kept with the header and footer (`SiteHeaderFooter.pageParts`),
  * which every page already reads, so it is drafted and published with them
@@ -19,6 +22,7 @@
  */
 import { isPlainObject, issue, type Issue } from "./issues.js";
 import {
+  CLOSED_PAGE_KEYS,
   MAX_ADDED_BLOCKS,
   PAGE_PARTS,
   isArrangedPageKey,
@@ -75,17 +79,34 @@ function checkEntry(
   if (value.block !== undefined) {
     onlyKeys(value, ["block"], path, issues);
     const type = isPlainObject(value.block) ? value.block.type : undefined;
-    if (type !== "heading" && type !== "text" && type !== "links") {
+    const closed = CLOSED_PAGE_KEYS.has(key);
+    if (type !== "heading" && type !== "text" && (type !== "links" || closed)) {
       issues.push(
         issue(
           [...path, "block", "type"],
           "not_here",
-          "Headings, text and lists of links can be added to this page.",
+          closed
+            ? `The page "${pageName(key)}" is seen by people the site is closed to, so only headings and text can be added to it.`
+            : "Headings, text and lists of links can be added to this page.",
         ),
       );
       return undefined;
     }
     const block = checkBlock(value.block, [...path, "block"], issues);
+    if (
+      key === "not_found" &&
+      block?.type === "links" &&
+      block.items.some((i) => i.link.type === "record")
+    ) {
+      issues.push(
+        issue(
+          [...path, "block", "items"],
+          "not_here",
+          `The page "${pageName(key)}" never names a record, so its links go to pages, searches and web addresses.`,
+        ),
+      );
+      return undefined;
+    }
     return block === undefined ? undefined : Object.freeze({ block: block as AddedBlock });
   }
   onlyKeys(value, ["part", "words", "off"], path, issues);
@@ -120,6 +141,16 @@ function checkEntry(
     }
     words = checkPlainText(value.words, part.words, [...path, "words"], issues, "The wording");
     if (words === undefined) return undefined;
+    if (part.site === true && !words.includes("{site}")) {
+      issues.push(
+        issue(
+          [...path, "words"],
+          "site_name_missing",
+          `Keep {site} in the wording: it stands for the site's name, which the page "${pageName(key)}" always shows.`,
+        ),
+      );
+      return undefined;
+    }
   }
   return Object.freeze({
     part: part.key,
@@ -145,7 +176,7 @@ export function checkPageParts(
 ): PageParts | undefined {
   if (value === undefined || value === null) return undefined;
   if (!isPlainObject(value)) {
-    issues.push(issue(path, "not_an_object", "The arranged pages are { item, … }."));
+    issues.push(issue(path, "not_an_object", "The arranged pages are { item, home, … }."));
     return undefined;
   }
   const out: Partial<Record<ArrangedPageKey, readonly PageEntry[]>> = {};

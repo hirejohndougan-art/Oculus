@@ -2623,7 +2623,10 @@ interface Arranged {
   readonly words: (part: string) => string | undefined;
   /** Whether the site left the part out. */
   readonly off: (part: string) => boolean;
-  readonly draw: (how: "arrangedRecord", pieces: Pieces) => SafeHtml;
+  readonly draw: (
+    how: "arrangedRecord" | "arrangedHome" | "arrangedPanel",
+    pieces: Pieces,
+  ) => SafeHtml;
 }
 
 /** How the site arranged a page; undefined when it didn't, and the page is drawn as usual. */
@@ -3431,62 +3434,66 @@ export function defaultMainMenu(language?: string): readonly DrawnLink[] {
  * live page at `/` replaces it.
  */
 export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }): PageReply {
+  const arranged = arrangedPage(look, "home");
   const lead =
     look.search?.description !== undefined && look.search.description !== ""
       ? look.search.description
       : pt(look.language, "public.home.lead", { site: look.siteName });
   const types = home.facets?.types ?? [];
   const tries = (home.facets?.subjects ?? []).slice(0, 4);
-  const hero = html`<section class="home-hero" aria-labelledby="home-title">
-    <h1 id="home-title">${look.siteName}</h1>
-    <p class="home-lead">${lead}</p>
-    <form class="home-search" action="/search" method="get" role="search">
-      <div class="home-search-q">
-        <label for="home-q">${pt(look.language, "public.search.label")}</label>
-        <input
-          id="home-q"
-          name="q"
-          type="search"
-          maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
-          placeholder="${pt(look.language, "public.search.placeholder")}"
-        />
-      </div>
-      ${
-        types.length === 0
-          ? ""
-          : html`<div class="home-search-type">
-              <label for="home-type">${pt(look.language, "public.search.type")}</label>
-              <select id="home-type" name="type">
-                <option value="">${pt(look.language, "public.search.all_types")}</option>
-                ${types.map(
-                  (t) =>
-                    html`<option value="${t.value}">
-                      ${facetLabel("type", t.value, look.language)}
-                    </option>`,
-                )}
-              </select>
-            </div>`
-      }
-      <button type="submit">${pt(look.language, "public.search.submit")}</button>
-    </form>
-    ${advancedPanel({}, home.facets, {}, false, home.facets?.decades, look.language)}
+  const title = html`<h1 id="home-title">${look.siteName}</h1>`;
+  const searchLabel = arranged?.words("search") ?? pt(look.language, "public.search.label");
+  const leadHtml = html`<p class="home-lead">${arranged?.words("lead") ?? lead}</p>`;
+  const search = html`<form class="home-search" action="/search" method="get" role="search">
+    <div class="home-search-q">
+      <label for="home-q">${searchLabel}</label>
+      <input
+        id="home-q"
+        name="q"
+        type="search"
+        maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+        placeholder="${pt(look.language, "public.search.placeholder")}"
+      />
+    </div>
     ${
-      tries.length === 0
+      types.length === 0
         ? ""
-        : html`<p class="home-tries">
-            <span>${pt(look.language, "public.home.try")}</span>
-            ${tries.map(
-              (t) => html`<a href="${searchHref("", { subject: t.value })}">${t.value}</a>`,
-            )}
-          </p>`
+        : html`<div class="home-search-type">
+            <label for="home-type">${pt(look.language, "public.search.type")}</label>
+            <select id="home-type" name="type">
+              <option value="">${pt(look.language, "public.search.all_types")}</option>
+              ${types.map(
+                (t) =>
+                  html`<option value="${t.value}">
+                    ${facetLabel("type", t.value, look.language)}
+                  </option>`,
+              )}
+            </select>
+          </div>`
     }
-  </section>`;
+    <button type="submit">${pt(look.language, "public.search.submit")}</button>
+  </form>`;
+  const advanced = advancedPanel({}, home.facets, {}, false, home.facets?.decades, look.language);
+  const triesHtml =
+    tries.length === 0
+      ? ""
+      : html`<p class="home-tries">
+          <span>${pt(look.language, "public.home.try")}</span>
+          ${tries.map(
+            (t) => html`<a href="${searchHref("", { subject: t.value })}">${t.value}</a>`,
+          )}
+        </p>`;
+  const headings = {
+    types: arranged?.words("types") ?? pt(look.language, "public.home.browse_collection"),
+    recent: arranged?.words("recent") ?? pt(look.language, "public.home.recent"),
+    random: arranged?.words("random") ?? pt(look.language, "public.home.random"),
+  };
   const typeTiles =
     types.length === 0
       ? ""
       : html`<section class="home-section" aria-labelledby="home-types">
           <div class="home-section-head">
-            <h2 id="home-types">${pt(look.language, "public.home.browse_collection")}</h2>
+            <h2 id="home-types">${headings.types}</h2>
             <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
           <ul class="home-tiles">
@@ -3521,7 +3528,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
         </section>`
       : html`<section class="home-section" aria-labelledby="home-recent">
           <div class="home-section-head">
-            <h2 id="home-recent">${pt(look.language, "public.home.recent")}</h2>
+            <h2 id="home-recent">${headings.recent}</h2>
             <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
           ${homeCards(home.recent, look.search, look.language)}
@@ -3531,17 +3538,34 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
       ? ""
       : html`<section class="home-section" aria-labelledby="home-random">
           <div class="home-section-head">
-            <h2 id="home-random">${pt(look.language, "public.home.random")}</h2>
+            <h2 id="home-random">${headings.random}</h2>
             <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
           ${homeCards(home.random, look.search, look.language)}
         </section>`;
-  const decades = decadesBlockHtml(undefined, home.facets?.decades, look.language);
+  const decades = decadesBlockHtml(arranged?.words("decades"), home.facets?.decades, look.language);
   return pageReply(
     200,
     layout(look, {
       title: look.siteName,
-      main: html`${hero}${typeTiles}${random}${recent}${decades}`,
+      main:
+        arranged === undefined
+          ? html`<section class="home-hero" aria-labelledby="home-title">
+                ${title} ${leadHtml} ${search} ${advanced} ${triesHtml}
+              </section>
+              ${typeTiles}${random}${recent}${decades}`
+          : // Arranged by the site (T-205g).
+            arranged.draw("arrangedHome", {
+              title,
+              lead: leadHtml,
+              search,
+              advanced,
+              tries: triesHtml,
+              types: typeTiles,
+              random,
+              recent,
+              decades,
+            }),
       banner: true,
     }),
     { script: true },
@@ -3652,26 +3676,51 @@ async function cardPicture(
 }
 
 export function notFoundPage(look: Look): PageReply {
+  const { language } = look;
+  const arranged = arrangedPage(look, "not_found");
+  const heading = arranged?.words("title") ?? pt(language, "public.not_found.title");
+  const title = html`<h1>${heading}</h1>`;
+  const message = html`<p>
+    ${arranged?.words("message") ?? pt(language, "public.not_found.text")}
+  </p>`;
+  // On every missing page alike (D-133): it says nothing about this address.
+  const account =
+    look.visitorSignIn === true
+      ? html`<p>
+          ${pt(language, "public.account.not_found")}
+          <a href="/site/account">${pt(language, "public.account.link")}</a>
+        </p>`
+      : "";
+  const homeWords =
+    arranged?.words("home") ?? pt(language, "public.go_home", { site: look.siteName });
+  const home = html`<p><a href="/">${homeWords}</a></p>`;
   return pageReply(
     404,
     layout(look, {
-      title: pt(look.language, "public.not_found.title"),
-      main: html`<h1>${pt(look.language, "public.not_found.title")}</h1>
-        <div class="panel">
-          <p>${pt(look.language, "public.not_found.text")}</p>
-          ${
-            // On every missing page alike (D-133): it says nothing about this address.
-            look.visitorSignIn === true
-              ? html`<p>
-                  ${pt(look.language, "public.account.not_found")}
-                  <a href="/site/account">${pt(look.language, "public.account.link")}</a>
-                </p>`
-              : ""
-          }
-          <p>
-            <a href="/">${pt(look.language, "public.go_home", { site: look.siteName })}</a>
-          </p>
-        </div>`,
+      title: heading,
+      main:
+        arranged === undefined
+          ? html`${title}
+              <div class="panel">${message} ${account} ${home}</div>`
+          : arranged.draw("arrangedPanel", {
+              title,
+              message,
+              // A new site has this from the start, and any other once it arranges the page (T-205g).
+              search: html`<form class="page-search" action="/search" method="get" role="search">
+                <label for="missing-q"
+                  >${arranged.words("search") ?? pt(language, "public.search.label")}</label
+                >
+                <input
+                  id="missing-q"
+                  name="q"
+                  type="search"
+                  maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+                />
+                <button type="submit">${pt(language, "public.search.submit")}</button>
+              </form>`,
+              account,
+              home,
+            }),
     }),
   );
 }
@@ -3964,8 +4013,9 @@ function namingHtml(
   named?: string,
 ): SafeHtml {
   if (naming.records.length === 0 && !naming.previous) return html``;
+  const heading = named ?? pt(language, "public.naming.title", { noun: naming.noun });
   return html`<section class="panel" aria-labelledby="item-naming">
-    <h2 id="item-naming">${named ?? pt(language, "public.naming.title", { noun: naming.noun })}</h2>
+    <h2 id="item-naming">${heading}</h2>
     <ul class="contents">
       ${naming.records.map((p) =>
         p.relations === undefined || p.relations.length === 0
@@ -6062,29 +6112,39 @@ export function passwordPage(
   }
   const invalid =
     state.kind === "ask" ? "" : html` aria-invalid="true" aria-describedby="password-error"`;
+  const { language } = look;
+  const arranged = arrangedPage(look, "password");
+  const heading = arranged?.words("title") ?? pt(language, "public.password.title");
+  const title = html`<h1>${heading}</h1>`;
+  const message = html`<p>
+    ${arranged?.words("message") ?? pt(language, "public.password.lead", { site: look.siteName })}
+  </p>`;
+  const form = html`<form method="post" action="/site/unlock">
+    <input type="hidden" name="return" value="${returnTo}" />
+    <label for="site-password">${pt(language, "public.password.label")}</label>
+    <input
+      type="password"
+      id="site-password"
+      name="password"
+      autocomplete="current-password"
+      maxlength="1024"
+      required${invalid}
+    />
+    <button type="submit">${pt(language, "public.password.open")}</button>
+  </form>`;
+  const ask = html`<p class="muted">
+    ${arranged?.words("ask") ?? pt(language, "public.password.ask", { site: look.siteName })}
+  </p>`;
   return pageReply(
     403,
     layout(look, {
-      title: `${state.kind === "ask" ? "" : pt(look.language, "public.password.error_prefix")}${pt(look.language, "public.password.title")}`,
-      main: html`<h1>${pt(look.language, "public.password.title")}</h1>
-        <div class="panel">
-          <p>${pt(look.language, "public.password.lead", { site: look.siteName })}</p>
-          ${error}
-          <form method="post" action="/site/unlock">
-            <input type="hidden" name="return" value="${returnTo}" />
-            <label for="site-password">${pt(look.language, "public.password.label")}</label>
-            <input
-              type="password"
-              id="site-password"
-              name="password"
-              autocomplete="current-password"
-              maxlength="1024"
-              required${invalid}
-            />
-            <button type="submit">${pt(look.language, "public.password.open")}</button>
-          </form>
-          <p class="muted">${pt(look.language, "public.password.ask", { site: look.siteName })}</p>
-        </div>`,
+      title: `${state.kind === "ask" ? "" : pt(language, "public.password.error_prefix")}${heading}`,
+      main:
+        arranged === undefined
+          ? html`${title}
+              <div class="panel">${message} ${error} ${form} ${ask}</div>`
+          : // What went wrong stays with the box it is about, wherever that goes.
+            arranged.draw("arrangedPanel", { title, message, form: html`${error} ${form}`, ask }),
     }),
   );
 }
@@ -6096,14 +6156,22 @@ export function passwordPage(
  * nowhere inside the site (all of it is closed). `403`.
  */
 export function restrictedPage(look: Look): PageReply {
+  const { language } = look;
+  const arranged = arrangedPage(look, "restricted");
+  const heading = arranged?.words("title") ?? pt(language, "public.restricted.title");
+  const title = html`<h1>${heading}</h1>`;
+  const message = html`<p>
+    ${arranged?.words("message") ?? pt(language, "public.restricted.text", { site: look.siteName })}
+  </p>`;
   return pageReply(
     403,
     layout(look, {
-      title: pt(look.language, "public.restricted.title"),
-      main: html`<h1>${pt(look.language, "public.restricted.title")}</h1>
-        <div class="panel">
-          <p>${pt(look.language, "public.restricted.text", { site: look.siteName })}</p>
-        </div>`,
+      title: heading,
+      main:
+        arranged === undefined
+          ? html`${title}
+              <div class="panel">${message}</div>`
+          : arranged.draw("arrangedPanel", { title, message }),
     }),
   );
 }
@@ -7993,10 +8061,16 @@ export function publicPages(options: PublicPageOptions): {
     return origin === undefined ? undefined : byOrigin.get(origin);
   };
 
-  /** The look for a locked site's pages; the default one (named) when it can't be read. */
+  /**
+   * The look for a locked site's pages; the default one (named) when it can't
+   * be read. No link to a record in its menus, header or footer (T-205g): a
+   * link's words name the record, and someone kept out may not be told it.
+   */
   const lookFor = async (site: PublicSite): Promise<Look | undefined> => {
     const stored = await read(site);
-    return stored === undefined ? undefined : siteLook(stored, logoServed(stored), now());
+    return stored === undefined
+      ? undefined
+      : siteLook({ ...stored, publicRecords: [] }, logoServed(stored), now());
   };
 
   /**
