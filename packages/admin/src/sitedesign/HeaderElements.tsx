@@ -24,7 +24,7 @@ import {
   withWords,
   wordsOf,
   type HeaderAddition,
-} from "./headerElements";
+} from "./headerWidgets";
 import { useSecondaryMenus } from "./secondaryMenus";
 import type { BuiltPart } from "./types";
 
