@@ -4,9 +4,9 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
-## 2026-12-24 21:10 CT · S-993 built and held (chat with John)
+## 2026-12-24 22:00 CT · S-993 merged (chat with John)
 
-- Reading one public record no longer checks every record in the organization (autopilot/S-993, migration 0990). Full gate passed with today's main on a local throwaway branch: 13,602 tests, 0 failed. Nothing merged.
+- Reading one public record no longer checks every record in the organization (migration 0951, renumbered from 0990). Full gate passed before the merge: 13,602 tests, 0 failed.
 
 ## 2026-12-24 17:35 CT · S-983 built and held (chat with John)
 
