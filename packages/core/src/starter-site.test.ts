@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { validateSiteHeaderFooter } from "./site-header-footer.js";
-import { menuPageIds, validateSiteMenus } from "./site-menus.js";
+import {
+  MENU_STANDARD_PAGES,
+  menuItemLinks,
+  menuPageIds,
+  validateSiteMenus,
+} from "./site-menus.js";
 import { legalPlaceholdersLeft } from "./legal-starters.js";
 import { pageBlocks, pageLinkIds, validateSitePages } from "./site-pages.js";
 import { keptPageAt } from "./standard-page-list.js";
@@ -50,6 +55,48 @@ describe("starterSite (S-195)", () => {
     const ids = new Set(site.pages.pages.map((p) => p.id));
     for (const id of menuPageIds(site.menus)) expect(ids.has(id)).toBe(true);
     expect(site.menus.main[0]).toEqual({ label: "Home", link: { type: "home" } });
+  });
+
+  it("starts with the standard main menu, which holds every standard page (T-205c)", () => {
+    expect(site.menus.main.map((i) => [i.label, i.children?.map((c) => c.label)])).toEqual([
+      ["Home", undefined],
+      ["Browse", undefined],
+      ["Search", undefined],
+      [
+        "Explore",
+        [
+          "Collections",
+          "Subjects",
+          "People",
+          "Places",
+          "Books",
+          "Newspapers",
+          "Dictionary",
+          "Research",
+          "Timeline",
+        ],
+      ],
+      ["News & Events", ["News", "Events"]],
+      [
+        "About",
+        [
+          "About us",
+          "Contact",
+          "How to read our records",
+          "Deed of gift",
+          "Privacy",
+          "Terms of use",
+          "Accessibility",
+          "Archivists",
+          "Resources",
+          "Donate Materials",
+        ],
+      ],
+    ]);
+    const linked = menuItemLinks(site.menus.main).flatMap(({ item }) =>
+      item.link.type === "standard" ? [item.link.page] : [],
+    );
+    expect([...linked].sort()).toEqual(MENU_STANDARD_PAGES.map((p) => p.key).sort());
   });
 
   it("locks what each standard page always keeps (T-205a)", () => {

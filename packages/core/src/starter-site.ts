@@ -40,10 +40,14 @@ import {
 } from "./legal-starter-words.js";
 import { readingPage } from "./reading-page.js";
 import type { SiteHeaderFooter } from "./site-header-footer.js";
-import type { MenuItem, SiteMenus } from "./site-menus.js";
-import { LEGAL_PAGES, READING_PAGE_ADDRESS } from "./site-page-parts.js";
+import type { MenuItem, SiteMenuEntry, SiteMenus } from "./site-menus.js";
+import {
+  KEPT_PAGES,
+  LEGAL_PAGES,
+  READING_PAGE_ADDRESS,
+  type StandardPageKey,
+} from "./site-page-parts.js";
 import type { PageBlock, PageLock, SitePage, SitePages } from "./site-pages.js";
-import { KEPT_PAGES } from "./site-page-parts.js";
 
 /** What the public pages draw the same as the simple editor's blocks. */
 const PLAIN_LOOK = { spacing: 1, corner: 4, borderWidth: 1 };
@@ -126,15 +130,50 @@ export function starterSite(newId: () => string): StarterSite {
   const to = (key: StarterPageKey): MenuItem["link"] => ({ type: "page", pageId: ids[key] });
   const pages = starterPages(ids);
 
+  const standard = (label: string, page: StandardPageKey): SiteMenuEntry => ({
+    label,
+    link: { type: "standard", page },
+  });
+  // The standard main menu (T-205c; John, 2026-12-25): every permanent page, each in the
+  // menu only while it is public. The four optional pages sit where he put them.
   const menus: SiteMenus = {
     main: [
       { label: "Home", link: { type: "home" } },
-      { label: "About", link: to("about") },
-      { label: "Collections", link: to("collections") },
-      { label: "Research", link: to("research") },
-      { label: "Timeline", link: to("timeline") },
-      { label: "Donate Materials", link: to("donate") },
-      { label: "Contact", link: to("contact") },
+      standard("Browse", "browse"),
+      standard("Search", "search"),
+      {
+        label: "Explore",
+        children: [
+          standard("Collections", "collections"),
+          standard("Subjects", "subjects"),
+          standard("People", "people"),
+          standard("Places", "places"),
+          standard("Books", "books"),
+          standard("Newspapers", "newspapers"),
+          standard("Dictionary", "dictionary"),
+          { label: "Research", link: to("research") },
+          { label: "Timeline", link: to("timeline") },
+        ],
+      },
+      {
+        label: "News & Events",
+        children: [standard("News", "news"), standard("Events", "events")],
+      },
+      {
+        label: "About",
+        children: [
+          standard("About us", "about"),
+          standard("Contact", "contact"),
+          standard("How to read our records", "reading"),
+          standard("Deed of gift", "deed"),
+          standard("Privacy", "privacy"),
+          standard("Terms of use", "terms"),
+          standard("Accessibility", "accessibility"),
+          { label: "Archivists", link: to("archivists") },
+          { label: "Resources", link: to("resources") },
+          { label: "Donate Materials", link: to("donate") },
+        ],
+      },
     ],
     footer: [
       { label: "About", link: to("about") },

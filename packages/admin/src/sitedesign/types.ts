@@ -303,7 +303,9 @@ export type MenuLink =
   | { readonly type: "record"; readonly recordId: string }
   | { readonly type: "search"; readonly query: string }
   | { readonly type: "page"; readonly pageId: string }
-  | { readonly type: "url"; readonly url: string };
+  | { readonly type: "url"; readonly url: string }
+  /** A standard page (T-205c), by its key: a menu's links only. */
+  | { readonly type: "standard"; readonly page: string };
 
 export interface MenuItem {
   readonly label: string;

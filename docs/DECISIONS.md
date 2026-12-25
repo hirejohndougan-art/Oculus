@@ -6810,3 +6810,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - A published page can't link to a draft; a standard page visitors already see can't go back to being one.
 - An existing site's missing standard pages are offered in Design > Pages as drafts and stored once someone opens one (`missingStandardPages`). *Rejected:* writing them into every site's draft by migration, which would show unpublished changes no one made.
 - A legal page locks one box around its text, so paragraphs can go but not all of them.
+
+## D-1012: A menu links to a standard page by its key, not its address (T-205c; 2026-12-25, group G3)
+- `{ type: "standard", page: "browse" }`, menus only. The public pages work out where it goes and leave it out while the page is hidden, a draft or missing; a heading with nothing left goes too.
+- So `/newspapers` (the titles shown) and `/deed-of-gift` (the forms offered) now exist. A site's own page or redirect at `/newspapers` still wins.
+- *Rejected:* a page link by ID, which refuses to publish while the page isn't live.

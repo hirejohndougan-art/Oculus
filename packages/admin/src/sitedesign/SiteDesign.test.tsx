@@ -1262,6 +1262,76 @@ describe("menus (T-084c)", () => {
   });
 });
 
+describe("standard pages in the menus (T-205c)", () => {
+  it("are chosen by name, name the link, and say when the menu doesn't show them", async () => {
+    const pages = {
+      pages: [{ id: "p1", title: "Contact", address: "/contact", blocks: [] }],
+      hidden: ["books"],
+    };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/menus`]: [
+        200,
+        {
+          menus: {
+            main: [
+              {
+                label: "Explore",
+                children: [{ label: "Our books", link: { type: "standard", page: "books" } }],
+              },
+            ],
+            footer: [],
+          },
+          version: 1,
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages, version: 1 }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, menus: null } }],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => [
+        200,
+        {
+          menus: { menus: put.body, version: 1, basedOn: 1, changedAt: "2026-12-25T10:00:00.000Z" },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/menus`);
+    const books = await screen.findByRole("group", { name: "Explore › Our books" });
+    expect(
+      await within(books).findByText("This page is hidden, so the menu doesn't show it."),
+    ).toBeTruthy();
+    // A new link, to a page the site hasn't published.
+    await userEvent.click(screen.getByRole("button", { name: "Add a link to the main menu" }));
+    const added = screen.getByRole("group", { name: "Main menu: link 2" });
+    await userEvent.click(within(added).getByRole("button", { name: /Goes to/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "A standard page" }));
+    await userEvent.click(within(added).getByRole("button", { name: /The standard page/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Privacy" }));
+    const privacy = screen.getByRole("group", { name: "Main menu: Privacy" });
+    expect(
+      within(privacy).getByText("This page isn't public yet, so the menu doesn't show it."),
+    ).toBeTruthy();
+    // One that is public has no note.
+    await userEvent.click(within(privacy).getByRole("button", { name: /The standard page/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Contact" }));
+    const contact = screen.getByRole("group", { name: "Main menu: Contact" });
+    expect(within(contact).queryByText(/doesn't show it/)).toBeNull();
+    // Out of the drop-down to the top, as any link.
+    await userEvent.click(
+      within(books).getByRole("button", { name: "Take Our books out of the drop-down" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    await screen.findByText("Menus saved in the draft. Publish to show them.");
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      main: [
+        { label: "Explore", link: { type: "home" } },
+        { label: "Our books", link: { type: "standard", page: "books" } },
+        { label: "Contact", link: { type: "standard", page: "contact" } },
+      ],
+      footer: [],
+    });
+  });
+});
+
 describe("drop-down menus (T-131v)", () => {
   const LIVE = {
     menus: {

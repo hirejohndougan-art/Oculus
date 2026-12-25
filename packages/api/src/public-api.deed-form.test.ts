@@ -262,12 +262,28 @@ describe("the deed of gift form page", () => {
   });
 });
 
+describe("the Deed of gift page (T-205c)", () => {
+  it("lists the approved forms the site offers, and nothing not offered", async () => {
+    const r = await page("/deed-of-gift");
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain("<h1>Deed of gift</h1>");
+    const listed = [...r.body.matchAll(/href="\/deed-of-gift\/([0-9a-f-]{36})"/g)].map((m) => m[1]);
+    expect(listed).toEqual([templateId]);
+    expect(r.body).not.toContain(unapproved);
+    // No Contact page on this site: no link to one.
+    expect(r.body).not.toContain('href="/contact"');
+    expect(r.body).not.toMatch(/<script/i);
+  });
+});
+
 describe("the deed form hidden (T-205a)", () => {
   it("is not found and takes nothing, until it is shown again", async () => {
     const seal = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
     const before = await submissions();
     await hideStandardPages(w, ["deed"]);
     const missing = await page("/no-such-page");
+    const list = await page("/deed-of-gift");
+    expect([list.statusCode, list.body]).toEqual([404, missing.body]);
     const shown = await page(`/deed-of-gift/${templateId}`);
     expect([shown.statusCode, shown.body]).toEqual([404, missing.body]);
     const sent = await post(`/deed-of-gift/${templateId}`, good(seal), "198.51.100.77");

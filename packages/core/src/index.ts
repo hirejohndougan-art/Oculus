@@ -1228,7 +1228,16 @@ export {
   type StandardPageKey,
   type StandardPageKind,
 } from "./site-page-parts.js";
-export type { MenuItem, MenuLink, MenuName, SiteMenuItem, SiteMenus } from "./site-menus.js";
+export {
+  MENU_STANDARD_PAGES,
+  type MenuItem,
+  type MenuLink,
+  type MenuName,
+  type SiteMenuEntry,
+  type SiteMenuItem,
+  type SiteMenuLink,
+  type SiteMenus,
+} from "./site-menus.js";
 export {
   EMPTY_PAGES,
   LEGAL_PAGES,

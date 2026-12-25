@@ -1614,7 +1614,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "save_site_menus_draft",
         "saveSiteMenusDraft",
         "menus",
-        "Saves a site's menus as its draft (read_site_menus for the shape).",
+        "Saves a site's menus as its draft (read_site_menus for the shape). A link { type: 'standard', page } goes to a standard page by its key (browse, search, subjects, people, places, collections, about, contact, reading, privacy, terms, accessibility, news, events, books, newspapers, dictionary, deed) and leaves the menu while that page is hidden or not published.",
       ],
       [
         "save_site_pages_draft",

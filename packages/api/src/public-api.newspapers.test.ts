@@ -314,9 +314,28 @@ describe("a title's public pages (T-118)", () => {
   });
 });
 
+describe("the Newspapers page (T-205c)", () => {
+  it("lists the titles the site shows, by their public titles, and nothing else", async () => {
+    const res = await get("/newspapers");
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain("<h1>Newspapers</h1>");
+    const listed = [...res.body.matchAll(/href="\/newspapers\/([0-9a-f-]{36})"/g)].map((m) => m[1]);
+    expect([...listed].sort()).toEqual([id("title"), id("other")].sort());
+    expect(res.body).not.toContain(id("hidden"));
+    expect(res.body).not.toMatch(/<script/i);
+    expect((await get("/newspapers?page=1")).statusCode).toBe(200);
+    for (const url of ["/newspapers?page=2", "/newspapers?page=0", "/newspapers?page=1&page=1"]) {
+      expect((await get(url)).statusCode, url).toBe(404);
+    }
+  });
+});
+
 describe("Newspapers hidden (T-205a)", () => {
   it("takes the title's list of issues with it, and no page links there", async () => {
     await hideStandardPages(w, ["newspapers"]);
+    const missing = await get("/no-such-page");
+    const list = await get("/newspapers");
+    expect([list.statusCode, list.body]).toEqual([404, missing.body]);
     for (const url of [`/newspapers/${id("title")}`, `/newspapers/${id("title")}?year=1925`]) {
       const r = await get(url);
       expect([url, r.statusCode, r.body.includes("Gazette")]).toEqual([url, 404, false]);

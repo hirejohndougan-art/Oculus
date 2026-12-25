@@ -122,7 +122,7 @@ describe("createSite with the starter page set (S-195)", () => {
       "/terms-of-use",
       "/accessibility",
     ]);
-    expect(draft.menus?.menus.main.map((i) => i.label)).toContain("Collections");
+    expect(draft.menus?.menus.main.map((i) => i.label)).toContain("Explore");
     expect(draft.headerFooter?.headerFooter.footer.blocks).toHaveLength(1);
     // Nothing public until a manager publishes.
     expect((await readSitePages(s.owner, o.id, site.id)).version).toBe(0);
@@ -227,7 +227,10 @@ describe("createSite with the starter page set (S-195)", () => {
       ),
     );
     ok(await service.publishSiteDesign(o.as, site.id));
-    const back = await save([{ ...about, draft: true }, page("Other")]);
+    const back = await save([
+      { ...about, draft: true },
+      { ...visit, draft: true },
+    ]);
     expect(back.ok ? [] : back.issues.map((i) => i.code)).toEqual(["standard_page"]);
   });
 

@@ -13,6 +13,11 @@
  * - `page`: one of the site's own pages, by its ID (T-084d2, D-161; the
  *   service checks the page exists, and the public pages leave out a link
  *   to one that doesn't);
+ * - `standard`: one of the standard pages (T-205c), by its key: a list
+ *   Oculus draws (Browse, News) or a page of the site's own at a fixed
+ *   address (Contact, Privacy). It follows the page, and the public pages
+ *   leave it out while the site hides the page or has not published it.
+ *   Menus only: a page's own links don't have it;
  * - `url`: a web address, `http:` or `https:` only, with no user name or
  *   password in it (never `javascript:`, `data:` or the like), at most
  *   2,000 characters.
@@ -24,6 +29,7 @@
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
 import { isRecordId } from "./record-id.js";
+import { STANDARD_PAGES, type StandardPage, type StandardPageKey } from "./site-page-parts.js";
 
 export const MENU_NAMES = Object.freeze(["main", "footer"] as const);
 export type MenuName = (typeof MENU_NAMES)[number];
@@ -45,6 +51,20 @@ export interface MenuItem {
   readonly link: MenuLink;
 }
 
+/** The standard pages a menu may link to: those with an address, Home apart (it has a link type of its own). */
+export const MENU_STANDARD_PAGES: readonly StandardPage[] = Object.freeze(
+  STANDARD_PAGES.filter((p) => p.address !== "" && p.key !== "home"),
+);
+
+/** Where a menu's link may go: anywhere a page's link may, or to a standard page (T-205c). */
+export type SiteMenuLink = MenuLink | { readonly type: "standard"; readonly page: StandardPageKey };
+
+/** One link of a site's menu. */
+export interface SiteMenuEntry {
+  readonly label: string;
+  readonly link: SiteMenuLink;
+}
+
 /** At most this many sub-items under one main-menu item, and links in all of a menu (T-131v). */
 export const MAX_MENU_SUBITEMS = 12;
 export const MAX_MENU_LINKS = 100;
@@ -57,9 +77,9 @@ export const MAX_MENU_LINKS = 100;
 export interface SiteMenuItem {
   readonly label: string;
   /** Left out on a heading that only opens its sub-items. */
-  readonly link?: MenuLink;
+  readonly link?: SiteMenuLink;
   /** Its drop-down's links, one level only; left out when it has none. */
-  readonly children?: readonly MenuItem[];
+  readonly children?: readonly SiteMenuEntry[];
 }
 
 export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>>;
@@ -67,8 +87,8 @@ export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>>;
 /** Every link in a menu's items, sub-items included, each with where it is (`[i]`, `[i, "children", j]`). */
 export function menuItemLinks(
   items: readonly SiteMenuItem[],
-): readonly { readonly path: readonly (string | number)[]; readonly item: MenuItem }[] {
-  const out: { path: (string | number)[]; item: MenuItem }[] = [];
+): readonly { readonly path: readonly (string | number)[]; readonly item: SiteMenuEntry }[] {
+  const out: { path: (string | number)[]; item: SiteMenuEntry }[] = [];
   items.forEach((item, i) => {
     if (item.link !== undefined)
       out.push({ path: [i], item: { label: item.label, link: item.link } });
@@ -219,6 +239,28 @@ export function checkMenuLink(
   }
 }
 
+/** One link of a menu, checked: a standard page (T-205c), or what `checkMenuLink` allows. */
+function checkSiteMenuLink(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+): SiteMenuLink | undefined {
+  if (!isPlainObject(value) || value.type !== "standard") return checkMenuLink(value, path, issues);
+  onlyKeys(value, ["type", "page"], path, issues);
+  const page = MENU_STANDARD_PAGES.find((p) => p.key === value.page);
+  if (page === undefined) {
+    issues.push(
+      issue(
+        [...path, "page"],
+        "invalid_standard_page",
+        `Choose one of the standard pages: ${MENU_STANDARD_PAGES.map((p) => p.key).join(", ")}.`,
+      ),
+    );
+    return undefined;
+  }
+  return Object.freeze({ type: "standard", page: page.key });
+}
+
 /** Checks a site's menus (untrusted) and returns a frozen copy, or every problem. Never throws. */
 export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
   try {
@@ -235,7 +277,7 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
     onlyKeys(data, MENU_NAMES, [], issues);
     const out: Record<MenuName, SiteMenuItem[]> = { main: [], footer: [] };
     /** One link `{ label, link }`, checked. */
-    const linkItem = (item: unknown, path: (string | number)[]): MenuItem | undefined => {
+    const linkItem = (item: unknown, path: (string | number)[]): SiteMenuEntry | undefined => {
       if (!isPlainObject(item)) {
         issues.push(issue(path, "not_an_object", "A menu link is { label, link }."));
         return undefined;
@@ -248,7 +290,7 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
         issues,
         "A label",
       );
-      const link = checkMenuLink(item.link, [...path, "link"], issues);
+      const link = checkSiteMenuLink(item.link, [...path, "link"], issues);
       return label === undefined || link === undefined ? undefined : Object.freeze({ label, link });
     };
     for (const name of MENU_NAMES) {
@@ -293,7 +335,9 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
           "A label",
         );
         const link =
-          item.link === undefined ? undefined : checkMenuLink(item.link, [...path, "link"], issues);
+          item.link === undefined
+            ? undefined
+            : checkSiteMenuLink(item.link, [...path, "link"], issues);
         const kids = item.children;
         if (!Array.isArray(kids) || kids.length === 0 || kids.length > MAX_MENU_SUBITEMS) {
           issues.push(
@@ -305,7 +349,7 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
           );
           return;
         }
-        const children: MenuItem[] = [];
+        const children: SiteMenuEntry[] = [];
         kids.forEach((child: unknown, j) => {
           const childPath = [...path, "children", j];
           if (isPlainObject(child) && child.children !== undefined) {

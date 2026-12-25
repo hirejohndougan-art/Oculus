@@ -11,6 +11,7 @@ import {
   type SiteMenus,
 } from "./site-menus.js";
 import type { Validated } from "./issues.js";
+import { validateSitePages } from "./site-pages.js";
 
 const RECORD = "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c";
 
@@ -129,5 +130,39 @@ describe("links to the site's own pages (T-084d2)", () => {
         validateSiteMenus({ main: [{ label: "x", link: { type: "page", pageId: "/about" } }] }),
       ),
     ).toEqual(["main.0.link.pageId:invalid_page"]);
+  });
+});
+
+describe("links to the standard pages (T-205c)", () => {
+  const link = (page: unknown, extra: object = {}) => ({
+    label: "x",
+    link: { type: "standard", page, ...extra },
+  });
+  it("take a page that has an address, at the top or in a drop-down", () => {
+    const r = validateSiteMenus({
+      main: [link("browse"), { label: "More", children: [link("privacy"), link("deed")] }],
+      footer: [link("contact")],
+    });
+    expect(codes(r)).toEqual([]);
+  });
+  it("refuse any other key, and more than the key", () => {
+    for (const bad of ["home", "item", "password", "elsewhere", "__proto__", 3, null]) {
+      expect(codes(validateSiteMenus({ main: [link(bad)] }))).toEqual([
+        "main.0.link.page:invalid_standard_page",
+      ]);
+    }
+    expect(codes(validateSiteMenus({ main: [link("news", { url: "/x" })] }))).toEqual([
+      "main.0.link.url:unknown_key",
+    ]);
+  });
+  it("are a menu's alone: a page's own links refuse them", () => {
+    const page = {
+      id: RECORD,
+      title: "Visit",
+      address: "/visit",
+      blocks: [{ type: "links", items: [link("news")] }],
+    };
+    const r = validateSitePages({ pages: [page] });
+    expect(r.ok ? [] : r.issues.map((i) => i.code)).toEqual(["unknown_link"]);
   });
 });

@@ -140,7 +140,11 @@ import {
   type RichBlock,
   type RichRun,
   type HeaderFooterWidget,
+  type SiteMenuEntry,
   type SiteMenuItem,
+  type SiteMenuLink,
+  hiddenPagesOf,
+  standardPage,
   type HideablePageKey,
   SPACER_SIZES,
   builderBlockMediaIds,
@@ -793,14 +797,24 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
 
 /**
  * Where a link goes, or `undefined` when it may not be shown: a record that
- * isn't public on the site, a page that isn't live (D-159, D-161).
+ * isn't public on the site, a page that isn't live (D-159, D-161), a
+ * standard page the site hides (`hidden`) or hasn't published (T-205c).
  */
 export function hrefOf(
-  link: MenuItem["link"],
+  link: SiteMenuLink,
   publicRecords: ReadonlySet<string>,
   pageAddresses: Readonly<Record<string, string>>,
+  hidden: ReadonlySet<string> = new Set(),
 ): string | undefined {
   switch (link.type) {
+    case "standard": {
+      const page = standardPage(link.page);
+      if (page === undefined || hidden.has(page.key)) return undefined;
+      // One of the site's own is there only while it is live.
+      return page.kind !== "own" || Object.values(pageAddresses).includes(page.address)
+        ? page.address
+        : undefined;
+    }
     case "home":
       return "/";
     case "record":
@@ -820,13 +834,14 @@ export function hrefOf(
 
 /** The links of a list that may be shown, in order. */
 export function drawnLinks(
-  items: readonly MenuItem[],
+  items: readonly SiteMenuEntry[],
   publicRecords: ReadonlySet<string>,
   pageAddresses: Readonly<Record<string, string>>,
+  hidden?: ReadonlySet<string>,
 ): readonly DrawnLink[] {
   const out: DrawnLink[] = [];
   for (const item of items) {
-    const href = hrefOf(item.link, publicRecords, pageAddresses);
+    const href = hrefOf(item.link, publicRecords, pageAddresses, hidden);
     if (href !== undefined) out.push(Object.freeze({ label: item.label, href }));
   }
   return Object.freeze(out);
@@ -841,12 +856,14 @@ export function drawnMenu(
   items: readonly SiteMenuItem[],
   records: ReadonlySet<string>,
   addresses: Readonly<Record<string, string>>,
+  hidden?: ReadonlySet<string>,
 ): readonly DrawnMenuItem[] {
   const out: DrawnMenuItem[] = [];
   for (const item of items) {
-    const href = item.link === undefined ? undefined : hrefOf(item.link, records, addresses);
+    const href =
+      item.link === undefined ? undefined : hrefOf(item.link, records, addresses, hidden);
     const children =
-      item.children === undefined ? [] : drawnLinks(item.children, records, addresses);
+      item.children === undefined ? [] : drawnLinks(item.children, records, addresses, hidden);
     if (children.length > 0) {
       out.push(
         Object.freeze({ label: item.label, ...(href === undefined ? {} : { href }), children }),
@@ -868,11 +885,12 @@ function menusOf(stored: PublicSiteLook): Look["menus"] {
   if (stored.menus === null || stored.menus === undefined) return undefined;
   const menus = validateSiteMenus(stored.menus);
   if (!menus.ok) return undefined;
+  const hidden = hiddenPagesOf(stored.hiddenPages);
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
   return Object.freeze({
-    main: drawnMenu(menus.value.main, records, addresses),
-    footer: drawnMenu(menus.value.footer, records, addresses),
+    main: drawnMenu(menus.value.main, records, addresses, hidden),
+    footer: drawnMenu(menus.value.footer, records, addresses, hidden),
   });
 }
 
@@ -6219,6 +6237,7 @@ export interface PublicPageOptions {
   readonly deedForms?: Pick<
     RecordService,
     | "deedFormForSite"
+    | "deedFormsForSite"
     | "submitDeedForm"
     | "mayAddDeedFormFile"
     | "addDeedFormFile"
@@ -11608,7 +11627,71 @@ export function publicPages(options: PublicPageOptions): {
       if (drawn === "unavailable") return undefined;
       if (drawn !== undefined) return drawn;
     }
+    // Two standard lists (T-205c), after the site's own pages and redirects for the same reason.
+    const list = /^\/(newspapers|deed-of-gift)\/?(?:[?#]|$)/.exec(request.url ?? "")?.[1];
+    if (list !== undefined && !hides(stored, list === "newspapers" ? "newspapers" : "deed")) {
+      const drawn = await standardList(site, stored, look, list, request.url ?? "");
+      if (drawn === "unavailable") return undefined;
+      if (drawn !== undefined) return drawn;
+    }
     return notFoundPage(look);
+  }
+
+  /** The site's newspaper titles, or the deed forms it offers (T-205c); `undefined`: no such page of them. */
+  async function standardList(
+    site: PublicSite,
+    stored: PublicSiteLook,
+    look: Look,
+    list: string,
+    url: string,
+  ): Promise<PageReply | undefined | "unavailable"> {
+    const { deedFormsPage, newspapersPage } = await import("./public-standard-lists.js");
+    if (list === "deed-of-gift") {
+      const found = await options.deedForms?.deedFormsForSite(
+        { organizationId: site.organizationId, actor: DEED_FORM_ACTOR },
+        site.siteId,
+      );
+      // An install without the online form has no such page, as before.
+      if (found?.ok !== true) return undefined;
+      const contact = Object.values(stored.pageAddresses ?? {}).includes("/contact");
+      return deedFormsPage(look, found.value, contact);
+    }
+    const listDb = options.listDb;
+    if (listDb === undefined) return undefined;
+    const asked = new URLSearchParams(/\?([^#]*)/.exec(url)?.[1] ?? "").getAll("page");
+    const page = asked.length > 1 ? "bad" : parseBrowsePage(asked[0]);
+    if (page === "bad") return undefined;
+    if (!slots.take()) return "unavailable";
+    try {
+      const { listShownNewspaperTitles } = await import("@oculus/db/newspapers");
+      const found = await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        return listShownNewspaperTitles(tx, site.organizationId, site.siteId, {
+          offset: (page - 1) * BROWSE_PAGE_SIZE,
+          limit: BROWSE_PAGE_SIZE,
+        });
+      });
+      const pages = Math.max(1, Math.ceil(found.total / BROWSE_PAGE_SIZE));
+      if (page > pages) return undefined;
+      const titles: { id: string; title: string }[] = [];
+      for (const id of found.ids) {
+        // Through the public reader: only a title public now, by its public title.
+        const title = (await partText(site, id))?.title;
+        if (title !== undefined) titles.push({ id, title });
+      }
+      return newspapersPage(look, titles, { page, pages });
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicNewspaper",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
   }
 
   /** Counts a page drawn for a visitor by its address (S-626): how many, never who. */

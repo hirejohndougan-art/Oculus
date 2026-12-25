@@ -6,12 +6,14 @@
  */
 import { ApiError } from "../api";
 import { Choice, TextInput } from "../records/controls";
-import type { MenuItem, SitePage } from "./types";
+import { STANDARD_PAGES } from "@oculus/core/standard-page-list";
+import records from "../records/Records.module.css";
+import type { MenuItem, SitePage, SitePages } from "./types";
 import { t } from "../i18n";
 
 export type LinkType = MenuItem["link"]["type"];
 
-/** One link as edited: the value is the record ID, the page's ID, the search or the address. */
+/** One link as edited: the value is the record ID, the page's ID, the standard page's key, the search or the address. */
 export interface LinkRow {
   readonly key: number;
   readonly label: string;
@@ -30,6 +32,12 @@ export const LINK_CHOICES: readonly { id: LinkType; label: string }[] = [
     id: "page",
     get label() {
       return t("admin.sitedesign.links.one_of_the_site_s_pages");
+    },
+  },
+  {
+    id: "standard",
+    get label() {
+      return t("standard_pages.link");
     },
   },
   {
@@ -82,7 +90,9 @@ export function linkRowOf(item: MenuItem): LinkRow {
           ? link.query
           : link.type === "url"
             ? link.url
-            : "";
+            : link.type === "standard"
+              ? link.page
+              : "";
   return { key: newKey(), label: item.label, type: link.type, value };
 }
 
@@ -97,7 +107,9 @@ export function linkItemOf(row: LinkRow): MenuItem {
           ? { type: "search" as const, query: value }
           : row.type === "url"
             ? { type: "url" as const, url: value }
-            : { type: "home" as const };
+            : row.type === "standard"
+              ? { type: "standard" as const, page: value }
+              : { type: "home" as const };
   return { label: row.label, link };
 }
 
@@ -116,14 +128,42 @@ export function reasonsAt(error: unknown, prefix: readonly (string | number)[]):
   return out;
 }
 
+/** A standard page a menu may link to; `away` says why the menu doesn't show it now, if it doesn't. */
+export interface StandardChoice {
+  readonly id: string;
+  readonly label: string;
+  readonly away?: string;
+}
+
+/** A standard page's name, in the person's language. */
+export function standardName(key: string): string {
+  return t(`standard_pages.name.${key}`);
+}
+
+/** The standard pages a menu may link to, as the site's pages (the draft's, else the live ones) have them. */
+export function standardChoices(pages: SitePages): readonly StandardChoice[] {
+  return STANDARD_PAGES.filter((p) => p.address !== "" && p.key !== "home").map((p) => {
+    const own = pages.pages.find((x) => x.address === p.address);
+    const away = pages.hidden?.some((h) => h === p.key)
+      ? t("standard_pages.away_hidden")
+      : p.kind === "own" && (own === undefined || own.draft === true)
+        ? t("standard_pages.away_draft")
+        : undefined;
+    return { id: p.key, label: standardName(p.key), ...(away === undefined ? {} : { away }) };
+  });
+}
+
 /** The label, where the link goes, and what it needs for that. */
 export function LinkFields(props: {
   readonly row: LinkRow;
   readonly pages: readonly SitePage[];
   readonly maxLabel: number;
+  /** The standard pages it may go to (T-205c): a menu's links; left out, there is no such choice. */
+  readonly standard?: readonly StandardChoice[];
   readonly onChange: (row: LinkRow) => void;
 }) {
-  const { row, pages } = props;
+  const { row, pages, standard } = props;
+  const chosen = row.type === "standard" ? standard?.find((s) => s.id === row.value) : undefined;
   return (
     <>
       <TextInput
@@ -138,13 +178,29 @@ export function LinkFields(props: {
       <Choice
         label={t("admin.sitedesign.links.goes_to")}
         value={row.type}
-        options={LINK_CHOICES}
+        options={LINK_CHOICES.filter((c) => c.id !== "standard" || standard !== undefined)}
         onChange={(value) => {
           const type = LINK_CHOICES.find((c) => c.id === value)?.id ?? "home";
           props.onChange({ ...row, type, value: "" });
         }}
       />
-      {row.type === "home" ? null : row.type === "page" ? (
+      {row.type === "home" ? null : row.type === "standard" ? (
+        <>
+          <Choice
+            label={t("standard_pages.which")}
+            value={row.value}
+            placeholder={t("admin.sitedesign.links.choose_a_page")}
+            options={(standard ?? []).map(({ id, label }) => ({ id, label }))}
+            onChange={(value) => {
+              const name = standard?.find((s) => s.id === value)?.label ?? "";
+              // A link still without words of its own is named after the page.
+              const unnamed = row.label.trim() === "" || row.label === chosen?.label;
+              props.onChange({ ...row, value, label: unnamed ? name : row.label });
+            }}
+          />
+          {chosen?.away === undefined ? null : <p className={records.meta}>{chosen.away}</p>}
+        </>
+      ) : row.type === "page" ? (
         <Choice
           label={t("admin.sitedesign.links.the_page")}
           value={row.value}

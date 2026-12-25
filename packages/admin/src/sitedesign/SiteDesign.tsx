@@ -216,7 +216,8 @@ export function SiteDesign() {
     siteId,
     theme.data !== undefined && (tab === "menus" || tab === "headers-footers"),
   );
-  const linkPages = (drafts.data?.draft.pages?.pages ?? livePages.data?.pages)?.pages ?? [];
+  const linkSet = drafts.data?.draft.pages?.pages ?? livePages.data?.pages ?? { pages: [] };
+  const linkPages = linkSet.pages;
   if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/themes`} replace />;
   const known = TABS.find((t) => t.path === tab);
   const heading = (
@@ -285,7 +286,7 @@ export function SiteDesign() {
           draft={drafts.data.draft.theme?.settings ?? null}
         />
       ) : known.path === "menus" ? (
-        <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkPages} />
+        <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkSet} />
       ) : known.path === "search" ? (
         <SearchTab
           siteId={siteId}

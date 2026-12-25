@@ -75,6 +75,36 @@ function checkIds(organizationId: string, siteId: string, titleId: string): void
 }
 
 /**
+ * A page of the newspaper titles the site shows (T-205c), by title, and how
+ * many there are in all: candidates, as the module's note says, so the
+ * caller reads each through the public reader and shows only that.
+ */
+export async function listShownNewspaperTitles(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  page: { readonly offset: number; readonly limit: number },
+): Promise<{ readonly ids: readonly string[]; readonly total: number }> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const { offset, limit } = page;
+  if (!Number.isInteger(offset) || offset < 0 || offset > 100_000) bad();
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
+  const shown = sql`
+    FROM public.records t
+    JOIN public.public_search_documents s
+      ON s.organization_id = t.organization_id AND s.record_id = t.id AND s.site_id = ${siteId}::uuid
+    WHERE t.organization_id = ${organizationId}::uuid
+      AND t.kind = 'archival_unit' AND t.template_key = ${NEWSPAPER_TITLE_TEMPLATE}`;
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT t.id::text AS id ${shown} ORDER BY lower(t.title), t.id OFFSET ${offset} LIMIT ${limit}`);
+  const [count] = await db.rows<{ n: string }>(sql`SELECT count(*)::text AS n ${shown}`);
+  return Object.freeze({
+    ids: Object.freeze(rows.map((r) => r.id)),
+    total: Number(count?.n ?? 0),
+  });
+}
+
+/**
  * The years of newspaper title `titleId`'s issues the site shows, oldest
  * first, with how many in each, and how many have no date the index holds
  * (or one outside years 1 to 9999). `undefined` when the site doesn't show
