@@ -132,8 +132,131 @@ export function ArrangePage() {
       {back}
       <div>
         <h1 className={records.pageTitle}>{standardName(pageKey)}</h1>
-        <p className={records.lead}>
-          {whereOf(pageKey)}</p>
+        <p className={records.lead}>{whereOf(pageKey)}</p>
+      </div>
+      <Editor
+        key={`${siteId} ${pageKey}`}
+        siteId={siteId}
+        page={pageKey}
+        draft={draft}
+        start={draft?.headerFooter ?? live.data.headerFooter}
+      />
+    </>
+  );
+}
+
+function Editor(props: {
+  readonly siteId: string;
+  readonly page: ArrangedPageKey;
+  readonly draft: HeaderFooterDraftView | null;
+  readonly start: SiteHeaderFooter;
+}) {
+  const { siteId, page, draft, start } = props;
+  const queries = useQueryClient();
+  const [{ rows, off }, setParts] = useState(() => startOf(page, start.pageParts?.[page]));
+  const [open, setOpen] = useState<number>();
+  const [said, setSaid] = useState("");
+  const [saved, setSaved] = useState(false);
+  // Words only on a page seen by people the site is closed to: a link would lead nowhere.
+  const addable = CLOSED_PAGE_KEYS.has(page) ? ADDED.filter((type) => type !== "links") : ADDED;
+  const added = rows.filter((r) => "block" in r).length;
+
+  const save = useMutation({
+    mutationFn: async (entries: readonly PageEntry[] | undefined) => {
+      const others = Object.entries(start.pageParts ?? {}).filter(([key]) => key !== page);
+      const parts = Object.fromEntries([
+        ...others,
+        ...(entries === undefined ? [] : [[page, entries] as const]),
+      ]);
+      const reply = await api<{ headerFooter: HeaderFooterDraftView }>(
+        `/api/sites/${encodeURIComponent(siteId)}/design/header-footer`,
+        {
+          method: "PUT",
+          body: { ...start, pageParts: Object.keys(parts).length === 0 ? null : parts },
+          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
+        },
+      );
+      queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
+        draft: { theme: null, ...old?.draft, headerFooter: reply.headerFooter },
+      }));
+    },
+    onSuccess: () => {
+      setSaved(true);
+    },
+  });
+
+  function change(next: { rows?: readonly Row[]; off?: readonly PagePart[] }, words = "") {
+    setSaved(false);
+    save.reset();
+    setSaid(words);
+    setParts((old) => ({ rows: [...(next.rows ?? old.rows)], off: [...(next.off ?? old.off)] }));
+  }
+  function moveTo(from: number, to: number) {
+    const row = rows[from];
+    if (row === undefined || to < 0 || to >= rows.length || from === to) return;
+    const list = rows.filter((_, i) => i !== from);
+    list.splice(to, 0, row);
+    change(
+      { rows: list },
+      t("page_parts.moved", { name: nameOf(row), n: to + 1, count: rows.length }),
+    );
+  }
+  function takeOff(row: Row) {
+    change(
+      {
+        rows: rows.filter((r) => r.key !== row.key),
+        ...("part" in row ? { off: [...off, row.part] } : {}),
+      },
+      t("page_parts.taken_off", { name: nameOf(row) }),
+    );
+  }
+  function add(row: Row) {
+    change(
+      {
+        rows: [...rows, row],
+        ...("part" in row ? { off: off.filter((p) => p.key !== row.part.key) } : {}),
+      },
+      t("page_parts.added", { name: nameOf(row) }),
+    );
+    setOpen(row.key);
+  }
+  const edit = (row: Row) => {
+    change({ rows: rows.map((r) => (r.key === row.key ? row : r)) });
+  };
+
+  // Dragging by the handle: the row follows the pointer over the others. The arrows do the same.
+  const dragged = useRef<number>(undefined);
+  const drag = {
+    onPointerMove: (event: PointerEvent) => {
+      const from = rows.findIndex((r) => r.key === dragged.current);
+      if (from < 0) return;
+      const over = document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest<HTMLElement>("[data-row]")?.dataset.row;
+      const to = rows.findIndex((r) => String(r.key) === over);
+      if (to >= 0) moveTo(from, to);
+    },
+    onPointerUp: () => {
+      dragged.current = undefined;
+    },
+    onPointerCancel: () => {
+      dragged.current = undefined;
+    },
+  };
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate(entriesOf(rows, off));
+      }}
+    >
+      <div className={styles.columns}>
+        <section className={styles.parts} aria-labelledby="parts-title">
+          <h2 id="parts-title" className={records.sectionTitle}>
+            {t("page_parts.title")}
+          </h2>
+          <p className={records.meta}>{t("page_parts.lead")}</p>
           <ol className={styles.list}>
             {rows.map((row, i) => {
               const name = nameOf(row);
