@@ -50,7 +50,9 @@ declare const styles: {
   readonly legend: string;
   readonly listbox: string;
   readonly meta: string;
+  readonly moreAbout: string;
   readonly moreButton: string;
+  readonly moreItem: string;
   readonly openedField: string;
   readonly option: string;
   readonly pageImage: string;

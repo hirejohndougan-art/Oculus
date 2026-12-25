@@ -1468,6 +1468,7 @@ function Editor(props: EditorProps) {
                 siteId={siteId}
                 recordId={reply.record.id}
                 wizards={can.edit && draft.kind === "object"}
+                published={state === "published"}
                 isDisabled={busy}
                 onPrint={() => {
                   setPrinting(true);

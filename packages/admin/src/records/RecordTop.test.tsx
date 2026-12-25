@@ -206,10 +206,11 @@ describe("the More menu", () => {
         "Move",
         "Lend",
         "Deaccession",
-        "Duplicate this record",
+        "Duplicate this recordA new draft with the same fields, without identifiers or files.",
         "Delete this record",
       ]);
     });
+    expect(screen.getByRole("menuitem", { name: "Duplicate this record" })).toBeTruthy();
     first.unmount();
     vi.unstubAllGlobals();
     server(0, {}, { edit: false, history: false, publish: false, delete: false });

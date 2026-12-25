@@ -906,6 +906,18 @@
 .moreButton {
   white-space: nowrap;
 }
+/* An item of More: its name, and under it what it does, where that isn't plain. */
+.moreItem {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  max-width: 320px;
+  padding-block: 6px;
+}
+.moreAbout {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
 .recordTop {
   display: flex;
   flex-wrap: wrap;
