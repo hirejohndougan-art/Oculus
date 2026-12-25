@@ -14,6 +14,9 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 - S-932 · one remembered site: the wizards open on the frame's site (workingSite.ts), lastSite.ts removed · autopilot/S-932 · 68d52fe60 · built on main abb57d8dd · no migration, no decision · tests passed 259 (admin wizard and frame tests; the new test fails without the change); build and budgets passed, none raised
 - S-879 · the newspaper import gets a site choice in the admin · autopilot/S-879 · 4640bb7c6 · built on main 807cfbc4d · no migration, no decision · tests passed 18 (NewspaperImport, i18n en and es); i18n-literals, build and budgets passed, none raised
 - S-878 · an item's files in their own order on the public page (Up and Down on the item's Files panel; the Omeka import keeps Omeka's order) · autopilot/S-878 · b4ff5f7ec · built on main e9b4510c3 · migration 0960, D-950 · tests passed 538 (scan-order, public scans, Omeka import and port, migrate, fingerprints, roles, deletion files, service, admin records and i18n); build and budgets passed, none raised · **L29's four gated together** (local throwaway branch on main efeb5b024, never pushed): full gate passed, 13,580 tests, 0 failed, 25 browser tests; lint run a package at a time, and four desktop CLI test files run on the gate's own throwaway server (they need its password sign-in)
+- T-204a · the back end's short menu: nine areas, their pages as tabs, one Add button · autopilot/T-204a · 971d18d11 · built on main 2a1e1ac70 · no migration, D-980 · every admin test (1,939) and the phone, sign-in, people, settings and accessions browser tests passed; full gate with T-204c, below
+- T-204b · a record's Details tab holds only its details; care, rights, work and history have tabs of their own · autopilot/T-204b · 5426ef3e9 · built on T-204a · no migration, no decision · 737 record tests and 9 browser tests passed; full gate with T-204c, below
+- T-204c · a record's fields as lines changed in place, empty ones as Add buttons · autopilot/T-204c · b54951cec · built on T-204b · no migration, no decision · 727 tests and 7 browser tests passed; full gate on this branch, which holds all three, running late on 2026-12-24
 
 **Batches tested (check run 2026-12-23 6 CT, one full gate on all 20 together from main 46164889b; T-167c and the T-200 parts are the Blueprint chat's, not in these):**
 
@@ -25,6 +28,9 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 
 - T-116 (the rest) · autopilot/T-116-rest · finished and merged to main on 2026-12-22, so T-186 can build now, from main
 - T-172c · autopilot/T-172c · finished and merged to main on 2026-12-22, so T-172e can build now, from main
+- T-203a · visitor analytics on each site's Statistics screen · autopilot/T-203 · d61d7b28 · built on main 7b200e9e · migration 0980, decision D-970 · full gate passed on the branch: 13,618 tests, 27 browser tests, lint on the changed files
+- T-203b · heatmaps drawn over the public pages · autopilot/T-203 · d61d7b28 · built on main 7b200e9e, with T-203a on the same branch · same tests
+- T-203c · Google Analytics: one ID for every site and an additional one per site · autopilot/T-203 · d61d7b28 · built on main 7b200e9e, with T-203a on the same branch · same tests
 
 ## Merged
 
