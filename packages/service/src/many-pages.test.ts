@@ -83,7 +83,7 @@ describe("a site of 10,000 pages and 1,000 exhibits (T-208d)", () => {
     const pages = [newPage("/one-more"), newPage("/and-another")];
     const [cover, second] = pages.map((p) => p.id);
     const globals = Array.from({ length: 60 }, (_, n) => ({
-      id: randomUUID() as string,
+      id: randomUUID(),
       name: `Block ${String(n)}`,
       blocks: [{ type: "text", paragraphs: ["Invented."] }],
     }));

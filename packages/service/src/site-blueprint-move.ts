@@ -188,7 +188,7 @@ async function move(
   let draftPages = 0;
 
   // Only the pages still in an older form are read, a few at a time, however many the site has (T-208d).
-  const moved = async (parts: readonly { readonly id: string; readonly document: unknown }[]) => {
+  const moved = (parts: readonly { readonly id: string; readonly document: unknown }[]) => {
     const before = new Map<string, SitePage>();
     for (const { id, document } of parts) {
       const read = validateSitePage(document);
@@ -202,12 +202,12 @@ async function move(
   };
   const older = await olderPages(tx, organizationId, siteId);
   for (const ids of await partBatches(tx, organizationId, siteId, older)) {
-    const live = await moved(await readSiteParts(tx, organizationId, siteId, ids, true));
+    const live = moved(await readSiteParts(tx, organizationId, siteId, ids, true));
     // Only what the draft changes is its own; the rest is the live pages.
     const own = (await readPartStates(tx, organizationId, siteId, ids))
       .filter((p) => p.drafted && !p.removed)
       .map((p) => p.id);
-    const drafted = await moved(await readSiteParts(tx, organizationId, siteId, own));
+    const drafted = moved(await readSiteParts(tx, organizationId, siteId, own));
     if (live.pages.length + drafted.pages.length === 0) continue;
     await insertPageRevisions(
       tx,

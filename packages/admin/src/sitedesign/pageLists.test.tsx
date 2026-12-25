@@ -241,11 +241,14 @@ describe("a site with many exhibits (T-208c)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Edit Exhibit 001" }));
     const field = await screen.findByRole("combobox", { name: /A page to add/ });
     await userEvent.click(field);
-    await userEvent.click(await screen.findByRole("option", { name: "Page 330 (/page-330)" }, { timeout: 5000 }));
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Page 330 (/page-330)" }, { timeout: 5000 }),
+    );
     expect(screen.queryByText("Nothing matches. Try another word.")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add the page" }));
     await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
     await screen.findByText("Exhibits saved in the draft. Publish to show them.");
-    expect((store.whole().exhibits[0] as { pageIds: string[] }).pageIds).toHaveLength(327);
+    const saved = store.whole().exhibits[0] as unknown as { pageIds: string[] };
+    expect(saved.pageIds).toHaveLength(327);
   });
 });
