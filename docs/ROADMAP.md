@@ -306,7 +306,7 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
 
 ## Headers, menus and online exhibits (John, 2026-12-25 03:57 CT)
 
-The plan and what exists today are in the project doc `oculus-online-exhibits.md`. Standard for every site.
+The plan and what exists today are in the project doc `oculus-online-exhibits.md`. Standard for every site. John (2026-12-25, about 04:50 CT): start building T-205 to T-209 now, without waiting for his approval of the mockup. The mockup of these screens is linked in that doc; follow it for layout, and John may still change it. Merging stays on hold.
 
 - [ ] T-206 **Headers and extra menus anyone can edit.** John: "let the user change it or reshape and add and remove elements in the header, but the menu for the site or the exhibit must always be present." This entry is the brief; build the parts. deps: -
   - [ ] T-206a **The menu is locked in the header.** The main menu's element can be moved and restyled, never removed, in the editor, the service and the Claude connector alike (T-205a's rules). A header saved without one gets it back where the standard header has it. Everything else in the site's header can be added, moved or removed. The footer is always the main site's, one for the whole site. deps: T-205a
