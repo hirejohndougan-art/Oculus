@@ -128,7 +128,7 @@ describe("Make a bag on a record", () => {
       "POST /api/records/check": [200, { issues: [] }],
       [`GET ${BAGS}`]: [200, VIEW],
     });
-    renderAt(`/sites/${SITE_1}/records/${RECORD_ID}`);
+    renderAt(`/sites/${SITE_1}/records/${RECORD_ID}?tab=workflow`);
     expect(await screen.findByRole("heading", { name: "Make a bag", hidden: true })).toBeTruthy();
   });
 });

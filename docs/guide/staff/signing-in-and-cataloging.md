@@ -162,6 +162,20 @@ Oculus checks the fields as you go and when you save. A problem appears **beside
 
 **You can read but not edit?** "You can read this record. Your role doesn't include editing it" means exactly that. Ask a site manager if you think your role should.
 
+### The other tabs of a record
+
+A record opens on **Details**, with what it is and says about itself. Everything else about it is in the tabs beside that:
+
+- **Files**: its photos, scans and recordings, and the people tagged in them.
+- **Text**: the words in its pages, and volunteer transcription.
+- **Storage and care**: where it is kept, its condition, treatments, valuations, checks and damage.
+- **Rights and access**: who may see it and where it is shown, rights, copies, cultural labels and NAGPRA.
+- **Gift and deed**: the gift it came in, for people who work with donors.
+- **Work and sharing**: its working stage, exhibitions and shared reports.
+- **History**: what was done to it, and its earlier versions.
+
+You see only the tabs that fit the kind of record and what your role allows.
+
 ### ID numbers
 
 <!-- On main when this was written, a record's ID numbers were entered through fields of the kind "ID number" in its template; the screens for ID number types were under System settings (S-103a and S-103b were improving them on branches). -->

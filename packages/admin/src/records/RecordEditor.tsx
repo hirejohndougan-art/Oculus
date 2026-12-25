@@ -192,9 +192,8 @@ export const RECORD_TABS = [
   "details",
   "files",
   "text",
+  "care",
   "access",
-  "images",
-  "community",
   "donation",
   "workflow",
   "history",
@@ -209,12 +208,10 @@ function tabLabel(tab: RecordTab): string {
       return t("records.tabs.files");
     case "text":
       return t("records.tabs.text");
+    case "care":
+      return t("records.tabs.care");
     case "access":
       return t("records.tabs.access");
-    case "images":
-      return t("records.tabs.images");
-    case "community":
-      return t("records.tabs.community");
     case "donation":
       return t("records.tabs.donation");
     case "workflow":
@@ -231,7 +228,6 @@ function tabLabel(tab: RecordTab): string {
  */
 export function recordTabs(
   kind: string | undefined,
-  can: { readonly edit: boolean; readonly publish: boolean; readonly history: boolean },
   has: {
     readonly deed: boolean;
     readonly stage: boolean;
@@ -249,15 +245,27 @@ export function recordTabs(
     // Page text (S-624): a digital asset's page images and PDFs; volunteer
     // transcription for every other kind.
     text: kind === "digital_asset" ? has.pages === true : has.transcription === true,
-    access: can.edit || can.publish,
-    images: kind === "digital_asset" && can.edit,
+    // Where it is kept and the care it is given: anything but a person or a place (T-204b).
+    care: kind !== "agent" && kind !== "place",
     // Cultural labels and NAGPRA's handling instructions are for anyone who sees the record.
-    community: true,
+    access: true,
     donation: has.deed,
-    workflow: has.stage,
-    history: can.history,
+    // Exhibitions, shared reports and the working stage.
+    workflow: has.stage || ["digital_asset", "object", "archival_unit"].includes(kind),
+    // What was done to it is for anyone who sees the record; its versions by permission.
+    history: true,
   };
   return RECORD_TABS.filter((tab) => shown[tab]);
+}
+
+/** Tabs that joined others (T-204b), for saved links: the pictures' and the community's. */
+const MOVED_TABS: Readonly<Record<string, RecordTab>> = { images: "files", community: "access" };
+
+/** The tab an address asks for, by today's name or the one it had before T-204b. */
+export function tabOfName(name: string | null): RecordTab | undefined {
+  if (name === null) return undefined;
+  if (Object.hasOwn(MOVED_TABS, name)) return MOVED_TABS[name];
+  return (RECORD_TABS as readonly string[]).includes(name) ? (name as RecordTab) : undefined;
 }
 
 /** Old links to a panel (its heading's anchor, or a recording's moment) open its tab. */
@@ -267,8 +275,9 @@ export function tabOfHash(hash: string): RecordTab | undefined {
   if (["files-title", "item-files-title"].includes(anchor)) return "files";
   if (anchor === "transcription-title") return "text";
   if (anchor === "history-title") return "history";
-  if (anchor === "nagpra-title") return "community";
-  return (RECORD_TABS as readonly string[]).includes(anchor) ? (anchor as RecordTab) : undefined;
+  if (anchor === "nagpra-title") return "access";
+  if (anchor === "storage-title") return "care";
+  return tabOfName(anchor);
 }
 
 interface Status {
@@ -1207,7 +1216,7 @@ function Editor(props: EditorProps) {
     retry: false,
     enabled: kind !== undefined && kind !== "digital_asset",
   });
-  const tabs = recordTabs(kind, can, {
+  const tabs = recordTabs(kind, {
     deed: deed.data !== undefined,
     stage: stage.data?.set != null,
     pages: (files.data?.files ?? []).some((f) => hasPages(f.mediaType) && f.nagpraKept !== true),
@@ -1215,7 +1224,11 @@ function Editor(props: EditorProps) {
       transcription.data !== undefined && (transcription.data.canChange || transcription.data.open),
   });
   const location = useLocation();
-  const asked = search.get("tab") ?? tabOfHash(location.hash) ?? "details";
+  // A visitor's message opens beside the photo tagger, on the Files tab (T-196c4).
+  const asked =
+    tabOfName(search.get("tab")) ??
+    tabOfHash(location.hash) ??
+    (besideMessage === undefined ? "details" : "files");
   const openTab: RecordTab = tabs.find((tab) => tab === asked) ?? "details";
   // A tab's panels mount when it is first opened and stay mounted, so nothing typed is lost.
   const [opened, setOpened] = useState<ReadonlySet<RecordTab>>(() => new Set([openTab]));
@@ -1251,7 +1264,15 @@ function Editor(props: EditorProps) {
         hidden={openTab !== tab}
         className={styles.tabPanel}
       >
-        {tab === "details" ? content : <Suspense fallback={null}>{content}</Suspense>}
+        {tab === "details" ? (
+          content
+        ) : (
+          <>
+            {/* Said only when no panel has anything for this person (the style sheet hides it otherwise). */}
+            <p className={styles.tabEmpty}>{t("records.tabs.nothing")}</p>
+            <Suspense fallback={null}>{content}</Suspense>
+          </>
+        )}
       </div>
     );
 
@@ -1955,137 +1976,6 @@ function Editor(props: EditorProps) {
           ) : null}
           {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
           {reply?.record.kind === "agent" ? <EacCpfPanel recordId={reply.record.id} /> : null}
-          {reply === undefined ? null : <StoragePanel recordId={reply.record.id} />}
-
-          {/* A BagIt bag of it (S-539): system managers. */}
-          {reply === undefined ? null : (
-            <RecordBagLazy
-              key={`bag-${reply.record.id}`}
-              recordId={reply.record.id}
-              siteId={siteId}
-              isUnit={reply.record.kind === "archival_unit"}
-            />
-          )}
-
-          {/* Its exhibition history (T-154b): only exhibitions the person sees whole. */}
-          {reply !== undefined ? <RecordExhibitions recordId={reply.record.id} /> : null}
-
-          {/* What was done to it and when (T-159b1, D-331): staff who may view it read, editors add. */}
-          {reply !== undefined ? (
-            <RecordEvents
-              key={`events-${reply.record.id}`}
-              recordId={reply.record.id}
-              canAdd={can.edit}
-              userId={props.userId}
-            />
-          ) : null}
-
-          {/* Its treatments, valuations and policies (T-170d1): each panel only when the server answers. */}
-          {reply !== undefined &&
-          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
-            <RecordConservationLazy
-              key={`conservation-${reply.record.id}`}
-              recordId={reply.record.id}
-              canEdit={can.edit}
-              canPublish={can.publish}
-              userId={props.userId}
-              siteId={props.siteId}
-            />
-          ) : null}
-
-          {/* The care it is given again and again (S-555): only when the server answers. */}
-          {reply !== undefined &&
-          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
-            <>
-              {/* Damage and loss it was part of (S-628). */}
-              <RecordIncidentsLazy
-                key={`incidents-${reply.record.id}`}
-                recordId={reply.record.id}
-              />
-              {/* Its condition, what it needs and its checks (S-632, T-076b4). */}
-              <ConditionPanelLazy key={`condition-${reply.record.id}`} recordId={reply.record.id} />
-              <CarePanelLazy
-                key={`care-${reply.record.id}`}
-                recordId={reply.record.id}
-                siteId={props.siteId}
-              />
-              {/* How soon it is saved in an emergency (S-627). */}
-              <SalvagePanelLazy key={`salvage-${reply.record.id}`} recordId={reply.record.id} />
-            </>
-          ) : null}
-
-          {/* Who holds rights in it, permissions and licenses (S-629): only when the server answers. */}
-          {reply !== undefined &&
-          (reply.record.kind === "object" ||
-            reply.record.kind === "archival_unit" ||
-            reply.record.kind === "digital_asset") ? (
-            <>
-              <RecordRightsLazy
-                key={`rights-${reply.record.id}`}
-                recordId={reply.record.id}
-                title={reply.record.title}
-                siteId={siteId}
-                canEdit={can.edit}
-              />
-              {/* A file as a copy, and requests for copies (S-630), by the same rule. */}
-              <RecordCopiesLazy
-                key={`copies-${reply.record.id}`}
-                recordId={reply.record.id}
-                siteId={siteId}
-                kind={reply.record.kind}
-              />
-            </>
-          ) : null}
-
-          {/* Its assessments (T-134, D-405): staff who may view it read, editors add. */}
-          {reply !== undefined &&
-          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
-            <TargetAssessments
-              key={`assessments-${reply.record.id}`}
-              target={{ recordId: reply.record.id }}
-              canAdd={can.edit}
-              userId={props.userId}
-            />
-          ) : null}
-
-          {/* Its reports shared with people without an account (T-176b2, D-681): only when the server answers. */}
-          {reply !== undefined &&
-          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
-            <ReportSharesLazy
-              key={`report-shares-${reply.record.id}`}
-              target={{ recordId: reply.record.id }}
-              siteId={siteId}
-              templateKey={reply.record.templateKey}
-            />
-          ) : null}
-
-          {/* People tagged in its photos (T-195c, D-471): only when it has images or tags. */}
-          {reply !== undefined &&
-          (reply.record.kind === "object" ||
-            reply.record.kind === "archival_unit" ||
-            reply.record.kind === "digital_asset") ? (
-            <>
-              {besideMessage === undefined ? null : (
-                <ItemMessageBeside
-                  siteId={siteId}
-                  recordId={reply.record.id}
-                  messageId={besideMessage}
-                />
-              )}
-              <PhotoTagger
-                key={`tags-${reply.record.id}`}
-                siteId={siteId}
-                recordId={reply.record.id}
-                kind={reply.record.kind}
-                title={reply.record.title}
-                canEdit={can.edit}
-                fromMessage={
-                  besideMessage === undefined ? undefined : { siteId, messageId: besideMessage }
-                }
-              />
-            </>
-          ) : null}
-
           {/* What visitors sent about it (T-196b): only when there is something to read. */}
           {reply !== undefined ? (
             <ItemMessageCount
@@ -2093,6 +1983,17 @@ function Editor(props: EditorProps) {
               siteId={siteId}
               recordId={reply.record.id}
             />
+          ) : null}
+
+          {/* Its own position on a map (S-493, D-484): any record but a place. */}
+          {reply !== undefined && reply.record.kind !== "place" ? (
+            <Suspense fallback={null}>
+              <PositionPanel
+                key={`${reply.record.id}-position`}
+                siteId={siteId}
+                recordId={reply.record.id}
+              />
+            </Suspense>
           ) : null}
         </>,
       )}
@@ -2130,6 +2031,53 @@ function Editor(props: EditorProps) {
               published={state === "published"}
             />
           ) : null}
+
+          {/* Turning and fixing the pictures (S-437c, D-430): the server says who may. */}
+          {reply?.record.kind === "digital_asset" && can.edit ? (
+            <Suspense fallback={null}>
+              <ImageAdjustmentsPanel
+                key={`${reply.record.id}-adjust`}
+                siteId={siteId}
+                recordId={reply.record.id}
+              />
+            </Suspense>
+          ) : null}
+
+          {/* The sign-in screens' pictures (T-124k2, D-409): system managers only (the server says). */}
+          {reply?.record.kind === "digital_asset" ? (
+            <SignInPicturePanel
+              key={`${reply.record.id}-sign-in`}
+              siteId={siteId}
+              recordId={reply.record.id}
+            />
+          ) : null}
+
+          {/* People tagged in its photos (T-195c, D-471): only when it has images or tags. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" ||
+            reply.record.kind === "archival_unit" ||
+            reply.record.kind === "digital_asset") ? (
+            <>
+              {besideMessage === undefined ? null : (
+                <ItemMessageBeside
+                  siteId={siteId}
+                  recordId={reply.record.id}
+                  messageId={besideMessage}
+                />
+              )}
+              <PhotoTagger
+                key={`tags-${reply.record.id}`}
+                siteId={siteId}
+                recordId={reply.record.id}
+                kind={reply.record.kind}
+                title={reply.record.title}
+                canEdit={can.edit}
+                fromMessage={
+                  besideMessage === undefined ? undefined : { siteId, messageId: besideMessage }
+                }
+              />
+            </>
+          ) : null}
         </>,
       )}
       {tabPanel(
@@ -2149,6 +2097,58 @@ function Editor(props: EditorProps) {
               onCloseFile={() => {
                 void navigate(textHref(undefined), { replace: true, preventScrollReset: true });
               }}
+            />
+          ) : null}
+        </>,
+      )}
+      {tabPanel(
+        "care",
+        <>
+          {/* Where it is kept, and the care it is given (T-204b). */}
+          {reply === undefined ? null : <StoragePanel recordId={reply.record.id} />}
+
+          {/* Its treatments, valuations and policies (T-170d1): each panel only when the server answers. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+            <RecordConservationLazy
+              key={`conservation-${reply.record.id}`}
+              recordId={reply.record.id}
+              canEdit={can.edit}
+              canPublish={can.publish}
+              userId={props.userId}
+              siteId={props.siteId}
+            />
+          ) : null}
+
+          {/* The care it is given again and again (S-555): only when the server answers. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+            <>
+              {/* Damage and loss it was part of (S-628). */}
+              <RecordIncidentsLazy
+                key={`incidents-${reply.record.id}`}
+                recordId={reply.record.id}
+              />
+              {/* Its condition, what it needs and its checks (S-632, T-076b4). */}
+              <ConditionPanelLazy key={`condition-${reply.record.id}`} recordId={reply.record.id} />
+              <CarePanelLazy
+                key={`care-${reply.record.id}`}
+                recordId={reply.record.id}
+                siteId={props.siteId}
+              />
+              {/* How soon it is saved in an emergency (S-627). */}
+              <SalvagePanelLazy key={`salvage-${reply.record.id}`} recordId={reply.record.id} />
+            </>
+          ) : null}
+
+          {/* Its assessments (T-134, D-405): staff who may view it read, editors add. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+            <TargetAssessments
+              key={`assessments-${reply.record.id}`}
+              target={{ recordId: reply.record.id }}
+              canAdd={can.edit}
+              userId={props.userId}
             />
           ) : null}
         </>,
@@ -2196,35 +2196,30 @@ function Editor(props: EditorProps) {
               />
             </Suspense>
           ) : null}
-        </>,
-      )}
-      {tabPanel(
-        "images",
-        <>
-          {/* Turning and fixing the pictures (S-437c, D-430): the server says who may. */}
-          {reply?.record.kind === "digital_asset" && can.edit ? (
-            <Suspense fallback={null}>
-              <ImageAdjustmentsPanel
-                key={`${reply.record.id}-adjust`}
-                siteId={siteId}
+
+          {/* Who holds rights in it, permissions and licenses (S-629): only when the server answers. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" ||
+            reply.record.kind === "archival_unit" ||
+            reply.record.kind === "digital_asset") ? (
+            <>
+              <RecordRightsLazy
+                key={`rights-${reply.record.id}`}
                 recordId={reply.record.id}
+                title={reply.record.title}
+                siteId={siteId}
+                canEdit={can.edit}
               />
-            </Suspense>
+              {/* A file as a copy, and requests for copies (S-630), by the same rule. */}
+              <RecordCopiesLazy
+                key={`copies-${reply.record.id}`}
+                recordId={reply.record.id}
+                siteId={siteId}
+                kind={reply.record.kind}
+              />
+            </>
           ) : null}
 
-          {/* The sign-in screens' pictures (T-124k2, D-409): system managers only (the server says). */}
-          {reply?.record.kind === "digital_asset" ? (
-            <SignInPicturePanel
-              key={`${reply.record.id}-sign-in`}
-              siteId={siteId}
-              recordId={reply.record.id}
-            />
-          ) : null}
-        </>,
-      )}
-      {tabPanel(
-        "community",
-        <>
           {/* Its cultural protocol (T-172d, D-507): the server says who may set or change it. */}
           {reply !== undefined && (can.edit || can.publish) ? (
             <Suspense fallback={null}>
@@ -2241,17 +2236,6 @@ function Editor(props: EditorProps) {
             <Suspense fallback={null}>
               <CommunityRecordsPanel
                 key={`${reply.record.id}-voices`}
-                siteId={siteId}
-                recordId={reply.record.id}
-              />
-            </Suspense>
-          ) : null}
-
-          {/* Its own position on a map (S-493, D-484): any record but a place. */}
-          {reply !== undefined && reply.record.kind !== "place" ? (
-            <Suspense fallback={null}>
-              <PositionPanel
-                key={`${reply.record.id}-position`}
                 siteId={siteId}
                 recordId={reply.record.id}
               />
@@ -2307,11 +2291,45 @@ function Editor(props: EditorProps) {
               userId={props.userId}
             />
           ) : null}
+
+          {/* Its exhibition history (T-154b): only exhibitions the person sees whole. */}
+          {reply !== undefined ? <RecordExhibitions recordId={reply.record.id} /> : null}
+
+          {/* Its reports shared with people without an account (T-176b2, D-681): only when the server answers. */}
+          {reply !== undefined &&
+          (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+            <ReportSharesLazy
+              key={`report-shares-${reply.record.id}`}
+              target={{ recordId: reply.record.id }}
+              siteId={siteId}
+              templateKey={reply.record.templateKey}
+            />
+          ) : null}
+
+          {/* A BagIt bag of it (S-539): system managers. */}
+          {reply === undefined ? null : (
+            <RecordBagLazy
+              key={`bag-${reply.record.id}`}
+              recordId={reply.record.id}
+              siteId={siteId}
+              isUnit={reply.record.kind === "archival_unit"}
+            />
+          )}
         </>,
       )}
       {tabPanel(
         "history",
         <>
+          {/* What was done to it and when (T-159b1, D-331): staff who may view it read, editors add. */}
+          {reply !== undefined ? (
+            <RecordEvents
+              key={`events-${reply.record.id}`}
+              recordId={reply.record.id}
+              canAdd={can.edit}
+              userId={props.userId}
+            />
+          ) : null}
+
           {reply !== undefined && can.history ? (
             <HistoryPanel
               siteId={siteId}

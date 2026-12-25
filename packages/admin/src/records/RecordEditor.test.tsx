@@ -33,7 +33,7 @@ import {
   recordReply,
 } from "./records.fixtures";
 import { forgetLists } from "./listMemory";
-import { recordTabs, tabOfHash } from "./RecordEditor";
+import { recordTabs, tabOfHash, tabOfName } from "./RecordEditor";
 
 afterEach(() => {
   cleanup();
@@ -1163,37 +1163,38 @@ describe("the approval step (S-085b)", () => {
 
 describe("the record editor's tabs (S-620)", () => {
   it("shows a tab only when it has something for that kind of record", () => {
-    const editor = { edit: true, publish: false, history: true };
     const none = { deed: false, stage: false };
-    expect(recordTabs(undefined, editor, none)).toEqual(["details"]);
-    expect(recordTabs("object", editor, none)).toEqual([
+    expect(recordTabs(undefined, none)).toEqual(["details"]);
+    expect(recordTabs("object", none)).toEqual([
       "details",
       "files",
+      "care",
       "access",
-      "community",
+      "workflow",
       "history",
     ]);
-    expect(recordTabs("digital_asset", editor, { deed: true, stage: true })).toEqual([
+    expect(recordTabs("digital_asset", { deed: true, stage: true })).toEqual([
       "details",
       "files",
+      "care",
       "access",
-      "images",
-      "community",
       "donation",
       "workflow",
       "history",
     ]);
-    expect(recordTabs("object", { edit: false, publish: false, history: false }, none)).toEqual([
-      "details",
-      "files",
-      "community",
-    ]);
+    // A person or a place is kept on no shelf.
+    expect(recordTabs("agent", none)).toEqual(["details", "access", "history"]);
   });
 
   it("opens Details first, and the tab in the address or an old panel link", async () => {
     expect(tabOfHash("#history-title")).toBe("history");
     expect(tabOfHash(`#play=${RECORD_ID}&t=12`)).toBe("files");
-    expect(tabOfHash("#nagpra-title")).toBe("community");
+    expect(tabOfHash("#nagpra-title")).toBe("access");
+    expect(tabOfHash("#storage-title")).toBe("care");
+    // The tabs that joined others (T-204b), in saved links.
+    expect(tabOfName("images")).toBe("files");
+    expect(tabOfName("community")).toBe("access");
+    expect(tabOfName("constructor")).toBeUndefined();
     expect(tabOfHash("#somewhere")).toBeUndefined();
 
     server([200, recordReply({ can: CATALOGER })]);

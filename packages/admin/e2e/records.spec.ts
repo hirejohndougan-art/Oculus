@@ -147,6 +147,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
 
   // Items shared with the site (T-041e): none yet, and the editor (who sees
   // the whole site) may see them.
+  await openArea(page, "Public site");
   await press(page, "Shared with this site", "link");
   await expect(
     page.getByRole("heading", { level: 1, name: "Shared with this site" }),

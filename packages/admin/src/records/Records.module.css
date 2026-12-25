@@ -791,6 +791,14 @@
 .tabPanel[hidden] {
   display: none;
 }
+/* Said only when no panel in the tab has anything for this person (T-204b). */
+.tabEmpty {
+  margin: 0;
+  color: var(--text-muted);
+}
+.tabEmpty:not(:only-child) {
+  display: none;
+}
 
 /* The Text tab's files (S-624): a name and its state, wrapping on a phone. */
 .textFiles {

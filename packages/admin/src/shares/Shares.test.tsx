@@ -385,7 +385,7 @@ describe("a shared item", () => {
 });
 
 describe("sharing on a record's screen", () => {
-  // The Access and rights tab (S-620).
+  // The Rights and access tab (S-620).
   const PATH = `/sites/${SITE_1}/records/${RECORD_ID}?tab=access`;
   const API = `/api/records/${RECORD_ID}`;
   const mine = {

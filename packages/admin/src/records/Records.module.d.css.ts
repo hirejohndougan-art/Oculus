@@ -62,6 +62,7 @@ declare const styles: {
   readonly select: string;
   readonly selectButton: string;
   readonly stack: string;
+  readonly tabEmpty: string;
   readonly tabPanel: string;
   readonly table: string;
   readonly tableWrap: string;
