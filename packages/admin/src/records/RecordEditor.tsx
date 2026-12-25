@@ -23,6 +23,10 @@
  *   `/api/organization/approval-step`, S-085b), Publish is offered only for
  *   a record that is ready for review, and a line says why it is missing.
  * - Leaving with unsaved changes asks first (in the app and on reload).
+ * - Each kind of record has its own facts first and its own tabs (T-204i): a
+ *   collection what is in it and its finding aid; a person, place or event
+ *   the records that use it, and a person also who they are related to and,
+ *   for people who work with donors, their contact details.
  * - Under the title, tabs (S-620): Details (the form and the panels about the
  *   object itself), then Files, Text (S-624: page text and volunteer
  *   transcription; the open file in `?file=`), Access and rights, Images, Community,
@@ -64,6 +68,8 @@ import { createPortal } from "react-dom";
 import { Link, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuthorityUses } from "../authorities/queries";
+import { useCollectionUnit } from "../collections/queries";
 import { ApiError, api, problemText } from "../api";
 import { t } from "../i18n";
 import { ItemWizardsLazy, UseWizardLazy } from "../wizard/lazy";
@@ -75,6 +81,7 @@ import { FieldInput } from "./FieldInput";
 import {
   EmptyFields,
   FieldLine,
+  FieldTags,
   NamedRecord,
   OpenedField,
   keepEveryFieldOpen,
@@ -83,8 +90,11 @@ import {
   type EmptyField,
 } from "./FieldLines";
 import { ViewOnPublicSite } from "./ViewOnPublicSite";
+import { PanelLines } from "./RecordPanel";
 import { KeyFacts } from "./KeyFacts";
 import { ScanFlow } from "./ScanFlow";
+import { PLAYABLE, servable, type StoredFileEntry } from "./FilesPanel";
+import { RecordingTop } from "./RecordingTop";
 import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
 import { RecordBagLazy } from "./RecordBagLazy";
@@ -203,9 +213,24 @@ const DeedOfGiftPanel = lazy(() =>
   import("../accessions/DeedScans").then((m) => ({ default: m.DeedOfGiftPanel })),
 );
 
+// The tabs of a collection, a person, a place or an event (T-204i).
+const AuthorityScreen = lazy(() =>
+  import("../authorities/AuthorityScreen").then((m) => ({ default: m.AuthorityScreen })),
+);
+const CollectionScreen = lazy(() =>
+  import("../collections/Collections").then((m) => ({ default: m.CollectionScreen })),
+);
+const DonorDetails = lazy(() =>
+  import("../accessions/Donors").then((m) => ({ default: m.DonorDetails })),
+);
+
 /** The record editor's tabs (S-620), in order. */
 export const RECORD_TABS = [
   "details",
+  "parts",
+  "aid",
+  "related",
+  "used",
   "files",
   "text",
   "care",
@@ -216,10 +241,18 @@ export const RECORD_TABS = [
 ] as const;
 export type RecordTab = (typeof RECORD_TABS)[number];
 
-function tabLabel(tab: RecordTab): string {
+function tabLabel(tab: RecordTab, kind: string | undefined): string {
   switch (tab) {
     case "details":
       return t("records.tabs.details");
+    case "parts":
+      return t("records.tabs.parts");
+    case "aid":
+      return t("records.tabs.aid");
+    case "related":
+      return t("records.tabs.related");
+    case "used":
+      return t("records.tabs.used");
     case "files":
       return t("records.tabs.files");
     case "text":
@@ -229,7 +262,7 @@ function tabLabel(tab: RecordTab): string {
     case "access":
       return t("records.tabs.access");
     case "donation":
-      return t("records.tabs.donation");
+      return kind === "agent" ? t("records.tabs.donor") : t("records.tabs.donation");
     case "workflow":
       return t("records.tabs.workflow");
     case "history":
@@ -251,11 +284,19 @@ export function recordTabs(
     readonly pages?: boolean;
     /** Volunteer transcription has something for this person (open, or theirs to open). */
     readonly transcription?: boolean;
+    /** What uses a person, place or event was answered (T-204i). */
+    readonly uses?: boolean;
+    /** The person works with donors: someone's contact details. */
+    readonly donors?: boolean;
   },
 ): RecordTab[] {
   if (kind === undefined) return ["details"];
   const shown: Record<RecordTab, boolean> = {
     details: true,
+    parts: kind === "archival_unit",
+    aid: kind === "archival_unit",
+    related: kind === "agent" && has.uses === true,
+    used: ["agent", "place", "event"].includes(kind) && has.uses === true,
     // A digital asset's files, or an item's scans.
     files: ["digital_asset", "object", "archival_unit"].includes(kind),
     // Page text (S-624): a digital asset's page images and PDFs; volunteer
@@ -265,7 +306,7 @@ export function recordTabs(
     care: kind !== "agent" && kind !== "place",
     // Cultural labels and NAGPRA's handling instructions are for anyone who sees the record.
     access: true,
-    donation: has.deed,
+    donation: kind === "agent" ? has.donors === true : has.deed,
     // Exhibitions, shared reports and the working stage.
     workflow: has.stage || ["digital_asset", "object", "archival_unit"].includes(kind),
     // What was done to it is for anyone who sees the record; its versions by permission.
@@ -1332,7 +1373,7 @@ function Editor(props: EditorProps) {
   const files = useQuery({
     queryKey: filesKey(recordId),
     queryFn: () =>
-      api<{ files: readonly { readonly mediaType: string; readonly nagpraKept?: true }[] }>(
+      api<{ files: readonly StoredFileEntry[] }>(
         `/api/records/${encodeURIComponent(recordId)}/files`,
         { site: siteId },
       ),
@@ -1349,12 +1390,26 @@ function Editor(props: EditorProps) {
     retry: false,
     enabled: kind !== undefined && kind !== "digital_asset",
   });
+  const named = kind === "agent" || kind === "place" || kind === "event";
+  // Who and what uses it, and what a collection holds: their tabs' own first page (T-204i).
+  const uses = useAuthorityUses(siteId, recordId, undefined, named);
+  const unit = useCollectionUnit(siteId, recordId, kind === "archival_unit");
+  const abilities = useSiteAbilities(kind === "agent" ? siteId : undefined);
+  const recording = files.data?.files.find((f) => PLAYABLE.has(f.mediaType) && servable(f));
+  /** What a field of the template says, as saved; undefined when it has no such field. */
+  const savedText = (keys: readonly string[]): string | undefined => {
+    const found = (template?.fields ?? []).filter((f) => keys.includes(f.key));
+    if (found.length === 0) return undefined;
+    return found.map((f) => lineText(f, start.fields[f.key])).find((x) => x !== "") ?? "";
+  };
   const tabs = recordTabs(kind, {
     deed: deed.data !== undefined,
     stage: stage.data?.set != null,
     pages: (files.data?.files ?? []).some((f) => hasPages(f.mediaType) && f.nagpraKept !== true),
     transcription:
       transcription.data !== undefined && (transcription.data.canChange || transcription.data.open),
+    uses: uses.data !== undefined,
+    donors: abilities.data?.donors === true,
   });
   const location = useLocation();
   // A visitor's message opens beside the photo tagger, on the Files tab (T-196c4).
@@ -1407,7 +1462,9 @@ function Editor(props: EditorProps) {
           <>
             {/* Said only when no panel has anything for this person (the style sheet hides it otherwise). */}
             <p className={styles.tabEmpty}>{t("records.tabs.nothing")}</p>
-            <Suspense fallback={null}>{content}</Suspense>
+            <PanelLines value={!everyField}>
+              <Suspense fallback={null}>{content}</Suspense>
+            </PanelLines>
           </>
         )}
       </div>
@@ -1417,9 +1474,21 @@ function Editor(props: EditorProps) {
     <>
       <div className={styles.header}>
         <div>
-          <TextLink href={`/sites/${siteId}`}>
+          <TextLink
+            href={
+              named
+                ? `/sites/${siteId}/authorities`
+                : kind === "archival_unit"
+                  ? `/sites/${siteId}/collections`
+                  : `/sites/${siteId}`
+            }
+          >
             {"← "}
-            {t("admin.records.record_editor.item_records")}
+            {named
+              ? t("records.back.names")
+              : kind === "archival_unit"
+                ? t("records.back.collections")
+                : t("admin.records.record_editor.item_records")}
           </TextLink>
           <h1 className={styles.pageTitle}>{title}</h1>
           <p className={styles.meta}>
@@ -1722,24 +1791,37 @@ function Editor(props: EditorProps) {
       ) : null}
 
       {/* Its pictures and what is asked of it first (T-204e). */}
-      {reply === undefined ||
-      !["object", "archival_unit", "digital_asset"].includes(reply.record.kind) ? null : (
+      {reply === undefined ? null : (
         <div className={styles.recordTop}>
-          <ScanFlow
-            key={`flow-${reply.record.id}`}
-            siteId={siteId}
-            recordId={reply.record.id}
-            kind={reply.record.kind}
-          />
+          {named ? null : recording !== undefined ? (
+            <RecordingTop
+              recordId={reply.record.id}
+              file={recording}
+              captionsHref={`${tabHref("files")}#play=${recording.id}`}
+            />
+          ) : (
+            <ScanFlow
+              key={`flow-${reply.record.id}`}
+              siteId={siteId}
+              recordId={reply.record.id}
+              kind={reply.record.kind}
+            />
+          )}
           <KeyFacts
             siteId={siteId}
             recordId={reply.record.id}
+            kind={reply.record.kind}
             version={reply.version}
             state={state}
             parentId={reply.record.parentId ?? reply.record.represents}
-            isScan={reply.record.kind === "digital_asset"}
+            fieldText={savedText}
             rights={rightsInWords}
             deed={deed.data}
+            files={files.data?.files}
+            recording={recording}
+            uses={uses.data}
+            unit={unit.data?.unit}
+            position={[start.lat, start.lng].filter((x) => x.trim() !== "").join(", ")}
             tabHref={tabHref}
           />
         </div>
@@ -1767,10 +1849,10 @@ function Editor(props: EditorProps) {
                 replace
                 preventScrollReset
                 {...(unsaved
-                  ? { "aria-label": t("records.tabs.unsaved", { tab: tabLabel(tab) }) }
+                  ? { "aria-label": t("records.tabs.unsaved", { tab: tabLabel(tab, kind) }) }
                   : {})}
               >
-                {tabLabel(tab)}
+                {tabLabel(tab, kind)}
                 {unsaved ? <span className={styles.unsavedDot} aria-hidden="true" /> : null}
               </Link>
             );
@@ -2112,9 +2194,27 @@ function Editor(props: EditorProps) {
                 return asLine(
                   `fields.${field.key}`,
                   field.label,
-                  text === "" && above !== undefined
-                    ? t("records.lines.inherited", { value: valueText(above.value) })
-                    : text,
+                  text === "" && above !== undefined ? (
+                    t("records.lines.inherited", { value: valueText(above.value) })
+                  ) : field.repeatable && text !== "" ? (
+                    <FieldTags
+                      field={field}
+                      value={draft.fields[field.key]}
+                      siteId={siteId}
+                      onChange={
+                        readOnly
+                          ? undefined
+                          : (value) => {
+                              setDraft((d) => ({
+                                ...d,
+                                fields: { ...d.fields, [field.key]: value },
+                              }));
+                            }
+                      }
+                    />
+                  ) : (
+                    text
+                  ),
                   <FieldInput
                     key={field.key}
                     field={translatedField(field, template)}
@@ -2210,14 +2310,6 @@ function Editor(props: EditorProps) {
             )}
           </form>
 
-          {reply?.record.kind === "archival_unit" && can.edit ? (
-            <p>
-              <TextLink href={`/sites/${siteId}/records/${reply.record.id}/rapid-entry`}>
-                {t("admin.records.record_editor.add_many_records_below_this")}
-              </TextLink>
-            </p>
-          ) : null}
-          {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
           {reply?.record.kind === "agent" ? <EacCpfPanel recordId={reply.record.id} /> : null}
           {/* What visitors sent about it (T-196b): only when there is something to read. */}
           {reply !== undefined ? (
@@ -2241,6 +2333,44 @@ function Editor(props: EditorProps) {
         </>,
       )}
       {tabPanel(
+        "parts",
+        reply === undefined ? null : (
+          <>
+            <CollectionScreen
+              key={`parts-${reply.record.id}`}
+              siteId={siteId}
+              recordId={reply.record.id}
+              onRecord={{
+                unsaved: dirty,
+                onMoved: (text) => {
+                  setStatus({ tone: "green", text });
+                },
+              }}
+            />
+            {can.edit ? (
+              <p>
+                <TextLink href={`/sites/${siteId}/records/${reply.record.id}/rapid-entry`}>
+                  {t("admin.records.record_editor.add_many_records_below_this")}
+                </TextLink>
+              </p>
+            ) : null}
+          </>
+        ),
+      )}
+      {tabPanel("aid", reply === undefined ? null : <EadPanel recordId={reply.record.id} />)}
+      {tabPanel(
+        "related",
+        reply === undefined ? null : (
+          <AuthorityScreen siteId={siteId} recordId={reply.record.id} part="related" />
+        ),
+      )}
+      {tabPanel(
+        "used",
+        reply === undefined ? null : (
+          <AuthorityScreen siteId={siteId} recordId={reply.record.id} part="used" />
+        ),
+      )}
+      {tabPanel(
         "files",
         <>
           {reply?.record.kind === "digital_asset" ? (
@@ -2249,6 +2379,7 @@ function Editor(props: EditorProps) {
               recordId={reply.record.id}
               version={reply.version}
               canUpload={can.edit}
+              moment={location.hash}
               canPublish={can.publish}
               published={state === "published"}
               {...(tabs.includes("text")
@@ -2512,7 +2643,9 @@ function Editor(props: EditorProps) {
         "donation",
         <>
           {/* The deed of gift of the accession that produced it (T-066b): only for people who work with donors. */}
-          {reply !== undefined ? (
+          {reply?.record.kind === "agent" ? (
+            <DonorDetails key={`donor-${reply.record.id}`} agentId={reply.record.id} onRecord />
+          ) : reply !== undefined ? (
             <DeedOfGiftPanel
               key={`deed-${reply.record.id}`}
               recordId={reply.record.id}

@@ -10,8 +10,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { Button, TextLink } from "../components/ui";
 import { t } from "../i18n";
-import { isRecordId, storedValueOf, valueText } from "./model";
-import type { FieldDefinition, FormValue } from "./model";
+import { isRecordId, recordPath, storedValueOf, valueText } from "./model";
+import type { FieldDefinition, FormValue, PartValue } from "./model";
 import { rightsOptions } from "./rightsChoices";
 import styles from "./Records.module.css";
 
@@ -37,25 +37,81 @@ export function keepEveryFieldOpen(open: boolean): void {
   }
 }
 
+/** The kinds known by a name: their addresses and codes are for the opened field. */
+const NAMED: ReadonlySet<string> = new Set(["controlled_term", "link", "place", "record_link"]);
+
+/** One value of a field, in words. */
+function oneText(field: FieldDefinition, one: unknown): string {
+  if (typeof one === "string") {
+    if (field.kind === "list") return field.options?.find((o) => o.value === one)?.label ?? one;
+    return one;
+  }
+  if (typeof one === "boolean")
+    return one ? t("admin.records.field_input.yes") : t("admin.records.field_input.no");
+  if (field.kind === "rights" && typeof one === "object" && one !== null) {
+    const { uri, ...rest } = one as { uri?: string };
+    const name = rightsOptions(uri ?? "").find((o) => o.id === uri)?.label;
+    return valueText({ ...(name === undefined ? { uri } : { label: name }), ...rest });
+  }
+  if (NAMED.has(field.kind) && typeof one === "object" && one !== null) {
+    const { label, url, uri, recordId } = one as Record<string, string | undefined>;
+    return label ?? url ?? uri ?? recordId ?? "";
+  }
+  return valueText(one);
+}
+
 /** What a field holds, in words for its line; nothing when it is empty. */
 export function lineText(field: FieldDefinition, value: FormValue | undefined): string {
   const stored = storedValueOf(field, value);
   if (stored === undefined) return "";
-  const each = (one: unknown): string => {
-    if (typeof one === "string") {
-      if (field.kind === "list") return field.options?.find((o) => o.value === one)?.label ?? one;
-      return one;
-    }
-    if (typeof one === "boolean")
-      return one ? t("admin.records.field_input.yes") : t("admin.records.field_input.no");
-    if (field.kind === "rights" && typeof one === "object" && one !== null) {
-      const { uri, ...rest } = one as { uri?: string };
-      const name = rightsOptions(uri ?? "").find((o) => o.id === uri)?.label;
-      return valueText({ ...(name === undefined ? { uri } : { label: name }), ...rest });
-    }
-    return valueText(one);
-  };
-  return Array.isArray(stored) ? stored.map(each).join("; ") : each(stored);
+  return Array.isArray(stored)
+    ? stored.map((one) => oneText(field, one)).join("; ")
+    : oneText(field, stored);
+}
+
+/**
+ * A repeatable field's values as tags (subjects, places, related items): one
+ * that names a record opens it, and each can be taken off, unsaved until Save.
+ */
+export function FieldTags(props: {
+  readonly field: FieldDefinition;
+  readonly value: FormValue | undefined;
+  readonly siteId: string;
+  /** Nothing for someone who may only read. */
+  readonly onChange?: ((value: FormValue) => void) | undefined;
+}) {
+  const { field, onChange } = props;
+  const values = (Array.isArray(props.value) ? props.value : []) as readonly PartValue[];
+  return (
+    <ul className={styles.tags}>
+      {values.map((value, index) => {
+        const stored = storedValueOf({ ...field, repeatable: false }, value);
+        if (stored === undefined) return null;
+        const text = oneText(field, stored);
+        const linked =
+          typeof value === "string"
+            ? undefined
+            : recordPath(props.siteId, (value.recordId ?? "").trim());
+        return (
+          <li key={`${String(index)}-${text}`} className={styles.fieldTag}>
+            {linked === undefined ? text : <TextLink href={linked}>{text}</TextLink>}
+            {onChange === undefined ? null : (
+              <button
+                type="button"
+                className={styles.fieldTagOff}
+                aria-label={t("records.lines.take_off", { value: text, field: field.label })}
+                onClick={() => {
+                  onChange(values.filter((_, i) => i !== index));
+                }}
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 /** Longer than this, a line shows its start, and all of it when asked. */

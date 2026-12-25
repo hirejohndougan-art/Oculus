@@ -50,7 +50,7 @@ A note or unit marked internal in the file puts its notes into a **staff-only** 
 
 ## Exporting a finding aid
 
-Open an **archival unit** and find the **Finding aid (EAD)** panel. Two links: **Download EAD 2002 (for TARO)** and **Download EAD3**. You get an XML file of that unit and every unit below it on the same site that you may see (a unit you can't see is left out together with everything below it). Drafts are included.
+Open an **archival unit** and choose its **Finding aid** tab. Two links: **Download EAD 2002 (for TARO)** and **Download EAD3**. You get an XML file of that unit and every unit below it on the same site that you may see (a unit you can't see is left out together with everything below it). Drafts are included.
 
 **This is the staff copy.** It contains staff-only values, each marked internal, and drafts, and its header says so. **Don't publish it as it is.** The files are also **not yet ready to submit to TARO**: the agency and country codes it asks for aren't filled in. A public export for visitors exists on the server but nothing links to it yet.
 

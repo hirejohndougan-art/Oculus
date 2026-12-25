@@ -13,11 +13,11 @@
  * - Each citation's Copy button (S-204, S-625) appears only with the script,
  *   and copies the citation's text, with its italics for a word processor
  *   where the browser can. The day it was read is set to the visitor's own.
- * - The item page's tabs (S-204, S-625) switch without a reload: every panel
- *   is in the page; a click shows its panel, hides the others, moves
- *   `aria-current` and puts the tab's own address in the address bar
- *   (`replaceState`), so a shared link still opens the same tab. A click
- *   with a modifier key (new tab or window) is left to the browser.
+ * - The item page's folds (T-204j) keep the address in step: opening one
+ *   puts its own address in the address bar (`replaceState`), shutting it
+ *   takes it out, so a shared link opens the same part. "Cite this" opens the
+ *   citations in place and moves there. A click with a modifier key (new tab
+ *   or window) is left to the browser.
  *
  * Only its own origin is asked (`connect-src 'self'`); answers are kept per
  * page, so typing back and forth asks once per word. Without the script the
@@ -170,25 +170,35 @@ export const SEARCH_SCRIPT = `"use strict";
       box.appendChild(said);
     })(cites[m]);
   }
-  var tabs = document.querySelectorAll(".item-tabs a[data-tab]");
-  function showTab(name) {
-    var panels = document.querySelectorAll(".tab-panel[data-panel]");
-    for (var p = 0; p < panels.length; p++) {
-      panels[p].hidden = panels[p].getAttribute("data-panel") !== name;
-    }
-    for (var t = 0; t < tabs.length; t++) {
-      if (tabs[t].getAttribute("data-tab") === name) tabs[t].setAttribute("aria-current", "page");
-      else tabs[t].removeAttribute("aria-current");
-    }
+  function keepFold(name) {
+    if (!window.history || !history.replaceState || typeof URL !== "function") return;
+    var here = new URL(location.href);
+    if (name) here.searchParams.set("tab", name);
+    else here.searchParams.delete("tab");
+    here.hash = name ? "item-panel-" + name : "";
+    history.replaceState(null, "", here.pathname + here.search + here.hash);
   }
-  for (var q = 0; q < tabs.length; q++) {
-    tabs[q].addEventListener("click", function (event) {
+  var folds = document.querySelectorAll("details.item-fold[data-panel]");
+  for (var f = 0; f < folds.length; f++) {
+    (function (fold) {
+      var s = fold.querySelector("summary");
+      // Told by the press, not by "toggle": a fold the page opens itself says nothing.
+      if (s) s.addEventListener("click", function () { keepFold(fold.open ? "" : fold.getAttribute("data-panel")); });
+    })(folds[f]);
+  }
+  var openers = document.querySelectorAll("a[data-fold]");
+  for (var q = 0; q < openers.length; q++) {
+    openers[q].addEventListener("click", function (event) {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      var name = this.getAttribute("data-tab") || "";
-      if (!document.querySelector('.tab-panel[data-panel="' + name + '"]')) return;
+      var name = this.getAttribute("data-fold") || "";
+      var fold = document.getElementById("item-panel-" + name);
+      if (!fold) return;
       event.preventDefault();
-      showTab(name);
-      if (window.history && history.replaceState) history.replaceState(null, "", this.getAttribute("href"));
+      fold.open = true;
+      var s = fold.querySelector("summary");
+      if (s) s.focus();
+      if (fold.scrollIntoView) fold.scrollIntoView({ block: "start" });
+      keepFold(name);
     });
   }
 })();

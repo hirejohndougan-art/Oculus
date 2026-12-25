@@ -13,6 +13,7 @@ import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { useCulturalProtocols } from "../sitesettings/CulturalProtocolsSection";
 import { issuesIn, whenText } from "./model";
+import { RecordPanel } from "./RecordPanel";
 import styles from "./Records.module.css";
 
 interface RecordProtocolView {
@@ -97,10 +98,11 @@ export function CulturalProtocolPanel(props: {
   const choices = (protocols.data ?? []).filter((p) => p.id !== current?.id);
 
   return (
-    <section className={styles.panel} aria-labelledby="cultural-protocol-title">
-      <h2 id="cultural-protocol-title" className={styles.sectionTitle}>
-        {t("protocols.record.title")}
-      </h2>
+    <RecordPanel
+      titleId="cultural-protocol-title"
+      title={t("protocols.record.title")}
+      status={read.data === undefined ? undefined : (current?.name ?? t("records.panel.none"))}
+    >
       <p className={styles.meta}>{t("protocols.record.help")}</p>
       <div ref={statusRef} tabIndex={-1} aria-live="polite" aria-atomic="true">
         {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
@@ -167,6 +169,6 @@ export function CulturalProtocolPanel(props: {
           )}
         </>
       )}
-    </section>
+    </RecordPanel>
   );
 }

@@ -12,6 +12,7 @@ import { CULTURAL_LABEL_KINDS } from "@oculus/core/cultural-labels";
 import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { RecordPanel } from "./RecordPanel";
 import styles from "./Records.module.css";
 
 interface LabelView {
@@ -112,10 +113,13 @@ export function CulturalLabelsPanel(props: { readonly siteId: string; readonly r
   const current = (view?.labels ?? []).map(input);
 
   return (
-    <section className={styles.panel} aria-labelledby="cultural-labels-title">
-      <h2 id="cultural-labels-title" className={styles.sectionTitle}>
-        {t("labels.record.title")}
-      </h2>
+    <RecordPanel
+      titleId="cultural-labels-title"
+      title={t("labels.record.title")}
+      status={
+        view === undefined ? undefined : t("records.panel.count", { count: view.labels.length })
+      }
+    >
       <p className={styles.meta}>{t("labels.record.help")}</p>
       {view === undefined ? (
         read.isError ? (
@@ -304,6 +308,6 @@ export function CulturalLabelsPanel(props: { readonly siteId: string; readonly r
           </div>
         </>
       )}
-    </section>
+    </RecordPanel>
   );
 }

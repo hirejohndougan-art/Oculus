@@ -10,6 +10,7 @@ import { api } from "../api";
 import { Button } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice } from "../records/controls";
 import { AddCareTask, CareTasks, MoreNote } from "./CareTasks";
@@ -37,10 +38,11 @@ export default function CarePanel(props: {
   if (data === undefined) return null;
   const titleId = `care-${recordId ?? locationId ?? ""}`;
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.sectionTitle}>
-        {t("care.panel")}
-      </h2>
+    <RecordPanel
+      titleId={titleId}
+      title={t("care.panel")}
+      status={t("records.panel.count", { count: data.tasks.length })}
+    >
       <MoreNote more={data.more} />
       <CareTasks
         label={t("care.panel")}
@@ -83,6 +85,6 @@ export default function CarePanel(props: {
           </Button>
         </div>
       )}
-    </section>
+    </RecordPanel>
   );
 }

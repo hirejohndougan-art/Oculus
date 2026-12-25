@@ -21,6 +21,7 @@ import { fileUrl } from "../records/FileViewer";
 import { RecordPicker } from "../records/RecordPicker";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import { recordPath, whenText } from "../records/model";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { stageErrorText } from "../stages/model";
@@ -367,10 +368,11 @@ export function PhotoTagger(props: Props) {
   };
 
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.sectionTitle}>
-        {t("phototags.title")}
-      </h2>
+    <RecordPanel
+      titleId={titleId}
+      title={t("phototags.title")}
+      alwaysOpen={props.fromMessage !== undefined}
+    >
       <p className={styles.meta}>{t("phototags.lead")}</p>
       {all.length > 1 ? (
         <Choice
@@ -528,6 +530,6 @@ export function PhotoTagger(props: Props) {
       >
         {removing === undefined ? null : t("phototags.remove_text", { name: tagLabel(removing) })}
       </ConfirmPanel>
-    </section>
+    </RecordPanel>
   );
 }
