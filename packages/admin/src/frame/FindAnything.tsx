@@ -197,7 +197,7 @@ export function FindAnything(props: {
         className={styles.box}
         type="search"
         autoComplete="off"
-        placeholder={t("find.label")}
+        placeholder={t("find.example")}
         value={query}
         aria-describedby={`${id}-count`}
         onFocus={() => {

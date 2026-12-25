@@ -275,7 +275,7 @@ describe("the short menu and its areas' tabs (T-204a)", () => {
     expect(design.closest("[data-area]")).toBeNull();
     expect(design.closest("[data-pinned]")).not.toBeNull();
     // The one search finds it too.
-    await userEvent.type(screen.getByRole("searchbox", { name: /^Find an item/ }), "design");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search everything" }), "design");
     const results = screen.getByRole("list", { name: "Pages" });
     expect(
       within(results)

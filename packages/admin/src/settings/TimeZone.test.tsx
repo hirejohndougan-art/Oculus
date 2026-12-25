@@ -65,7 +65,7 @@ describe("time zone settings", () => {
       await screen.findByText("The time zone is UTC. Today is Tuesday, December 1, 2026 there."),
     ).toBeTruthy();
     expect(screen.getByText("For Invented Archive only.")).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "All settings" });
+    const nav = await screen.findByRole("navigation", { name: "All settings" });
     expect(within(nav).getByRole("link", { name: "Time zone" })).toBeTruthy();
     await user.type(field(), "  America/Chicago ");
     await user.click(screen.getByRole("button", { name: "Change the time zone" }));

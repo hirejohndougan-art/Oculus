@@ -65,7 +65,7 @@ function open(extra: Parameters<typeof fakeServer>[0] = {}, path = `/sites/${SIT
   });
   return { sent, ...renderAt(path) };
 }
-const box = () => screen.findByRole("searchbox", { name: "Find an item, person, box or page" });
+const box = () => screen.findByRole("searchbox", { name: "Search everything" });
 
 describe("the one search", () => {
   it("finds items, people and boxes together, names as text, asking once typing rests", async () => {
