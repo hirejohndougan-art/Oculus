@@ -761,7 +761,7 @@ describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
     const look = lookOf(stored({ siteName: "DHS Archives" }), false);
     const home = defaultHomePage(look);
     expect(home.body).toContain(
-      '<details id="advanced-search" class="advanced-search" aria-label="Advanced search">',
+      '<details id="advanced-search" class="advanced-search" aria-label="Advanced search" >',
     );
     expect(home.body).toMatch(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/);
     expect(home.script).toBe(true);

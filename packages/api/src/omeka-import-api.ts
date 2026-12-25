@@ -17,7 +17,11 @@
  *   arrived; checked and unpacked after that, as a job;
  * - `GET`/`PUT /api/omeka-import/mapping`: the mapping (saved, else the
  *   default) and saving one (`{ mapping }`, checked against its template);
- * - `POST /api/omeka-import/dry-run`: the plan's report, nothing written;
+ * - `POST /api/omeka-import/dry-run`: the plan's report, nothing written, with
+ *   the records that may be the same items copied by hand (`copies`, S-1005);
+ * - `PUT /api/omeka-import/copies`: whether each is (`{ answers: [{ omekaId,
+ *   recordId, same }] }`); the import waits for all of them (`409
+ *   copies_unanswered`);
  * - `POST /api/omeka-import/run`: starts the import into the working site;
  * - `POST /api/omeka-import/stop`: asks the running read or import to stop;
  * - `GET /api/omeka-import/report`: the last import's report (JSON), for
@@ -93,7 +97,12 @@ const answer =
         reply.status(503);
         return { error: code };
       }
-      if (code === "job_running" || code === "running_elsewhere" || code === "snapshot_exists") {
+      if (
+        code === "job_running" ||
+        code === "running_elsewhere" ||
+        code === "snapshot_exists" ||
+        code === "copies_unanswered"
+      ) {
         reply.status(409);
         return { error: code };
       }
@@ -196,6 +205,16 @@ export function omekaImportApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("import", true, async (_request, reply, { context }) =>
         answer(reply, log)(await imports.dryRun(context)),
       ),
+    },
+    {
+      method: "PUT",
+      path: "/api/omeka-import/copies",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["answers"], reply);
+        if (extra !== undefined) return extra;
+        return answer(reply, log)(await imports.saveCopies(context, body.answers));
+      }),
     },
     {
       method: "POST",

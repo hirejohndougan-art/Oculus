@@ -6810,3 +6810,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **A page still waiting for review** refuses the deletion with either answer, as it did for files taken.
 - **A marked record** is refused by a plain delete too, with the words and the masking D-930 uses. One deleted before this still gets its mark back (S-942).
 - *Rejected:* deleting a marked record and trusting the restore: a deletion past its days would lose the mark for good.
+
+## D-992: The Omeka import asks about records copied by hand, and leaves the confirmed ones alone (S-1005; 2026-12-25, group G1; builds on D-526, D-527)
+- **A likely match** is a record with no `omeka_id` whose words say it came "from Omeka … item N". A person answers yes or no to each; the import refuses to start while one is unanswered. Nothing is matched by title or by itself.
+- **A yes changes nothing on the record.** Staff have usually improved it since, and an ordinary re-run would lay Omeka's values over theirs. Only files it lacks are added (compared by content, or by the media number in a scan's notes), and old addresses redirect to it.
+- **The answers live in the import's folder** (`copies.json`), not as an `omeka_id` on the record, which would make the next run update it. If the folder is lost they are asked again.

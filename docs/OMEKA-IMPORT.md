@@ -142,6 +142,14 @@ private gets no redirect (D-133: it answers 404 like a missing one).
   what didn't map, rights, what stays a draft, files, and what else to know.
   "Download this report" saves it as a text file. Private values and private
   items are counted in it, never quoted.
+- **Items copied by hand before** (S-1005, D-992): the dry run lists every
+  record whose staff notes say it came from an Omeka item ("Copied from Omeka S
+  item #979") and that the import didn't make itself. Say of each whether it is
+  that item; the import doesn't start while one is unanswered. A yes leaves the
+  record as it is: not retitled, refiled, relinked or published. Its files that
+  are the same as Omeka's aren't added again; ones it lacks are, as scans of
+  it, and the item's old Omeka addresses lead to it. A no imports the item as a
+  new record. The answers are kept in `copies.json` for the next run.
 - **An offline export** (for hosts that block the API; S-525, D-842): zip the
   snapshot folder (`snapshot.json`, the page folders and `files/`) and upload
   it on the same screen, up to 16 GB. Oculus checks all of it (nothing that

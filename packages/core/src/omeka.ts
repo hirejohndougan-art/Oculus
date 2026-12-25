@@ -9,3 +9,4 @@ export * from "./omeka-mapping.js";
 export * from "./omeka-plan.js";
 export * from "./omeka-redirects.js";
 export * from "./omeka-files.js";
+export * from "./omeka-copies.js";

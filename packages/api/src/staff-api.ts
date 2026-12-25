@@ -428,6 +428,7 @@ export const OMEKA_IMPORT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/omeka-import/mapping" },
   { method: "PUT", path: "/api/omeka-import/mapping" },
   { method: "POST", path: "/api/omeka-import/dry-run" },
+  { method: "PUT", path: "/api/omeka-import/copies" },
   { method: "POST", path: "/api/omeka-import/run" },
   { method: "POST", path: "/api/omeka-import/stop" },
   { method: "GET", path: "/api/omeka-import/report" },

@@ -8,6 +8,7 @@
  */
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import type { LikelyCopy } from "./OmekaCopies";
 import styles from "../people/People.module.css";
 
 interface Example {
@@ -76,6 +77,8 @@ export interface DryRun {
     readonly tooMany?: string;
   };
   readonly unreadable?: Readonly<Record<string, number>>;
+  /** Records that may be the same items, copied by hand before (S-1005). */
+  readonly copies?: readonly LikelyCopy[];
   readonly snapshotFinished: boolean;
   readonly source?: string;
   readonly readAt?: string | null;
@@ -170,6 +173,7 @@ export function dryRunReport(dry: DryRun): readonly ReportSection[] {
     ...(r.missingRequired ?? []).map((m) => ({
       text: t("omeka_report.missing_required", { count: m.records, field: m.label }),
     })),
+    ...when(dry.copies?.filter((c) => c.same === null).length, "omeka_copies.in_report"),
     ...(dry.short ?? []).map((s) => ({
       text: t("omeka_report.short", {
         what: words(RESOURCE_WORDS, s.resource),

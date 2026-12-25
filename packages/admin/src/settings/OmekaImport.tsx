@@ -14,6 +14,7 @@ import { t } from "../i18n";
 import { useMe } from "../frame/useMe";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
+import { OmekaCopies } from "./OmekaCopies";
 import { OmekaDryRunReport, type DryRun } from "./OmekaDryRunReport";
 import { OmekaUpload, uploadProblem } from "./OmekaUpload";
 
@@ -231,7 +232,9 @@ export function OmekaImport() {
               ? t("omeka_import.run.site_required")
               : error instanceof ApiError && error.code === "running_elsewhere"
                 ? t("import.running_elsewhere")
-                : serverWords(error),
+                : error instanceof ApiError && error.code === "copies_unanswered"
+                  ? t("omeka_copies.unanswered")
+                  : serverWords(error),
           );
         } finally {
           await queries.invalidateQueries({ queryKey: OMEKA_IMPORT_KEY });
@@ -499,7 +502,17 @@ export function OmekaImport() {
               {t("omeka_import.dry.run")}
             </Button>
           </div>
-          {dry === undefined ? null : <OmekaDryRunReport dry={dry} />}
+          {dry === undefined ? null : (
+            <>
+              <OmekaDryRunReport dry={dry} />
+              <OmekaCopies
+                copies={dry.copies ?? []}
+                onAnswered={(copies) => {
+                  setDry({ ...dry, copies });
+                }}
+              />
+            </>
+          )}
         </section>
       ) : null}
 
@@ -575,6 +588,9 @@ export function OmekaImport() {
               failures: n(result.failureCount),
             })}
           </p>
+          {n(result.alreadyHere) === 0 ? null : (
+            <p>{t("omeka_copies.result", { count: n(result.alreadyHere) })}</p>
+          )}
           <div className={styles.actions}>
             <Button variant="secondary" onPress={() => void download()}>
               {t("omeka_import.report.download")}
