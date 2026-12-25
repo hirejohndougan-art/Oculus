@@ -22,7 +22,6 @@
 import { close as closeFd, read as readFd } from "node:fs";
 import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
-import { Worker } from "node:worker_threads";
 import {
   BUILT_IN_READER,
   fromExiftool,
@@ -39,8 +38,8 @@ import type { Database } from "@oculus/db";
 import type { ContentToDescribe } from "@oculus/db/on-demand";
 import type { FileStore } from "@oculus/service";
 import { runOperatorTool } from "@oculus/service/operator-tool";
+import { runFileJob } from "./file-job.js";
 import type { PdfFacts } from "./pdf-facts-worker.js";
-import { WORKER_CODE_RANGE_MB } from "./worker-memory.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -139,41 +138,18 @@ export function toolAnswer(tool: ToolName, output: string): ToolAnswer | undefin
   return tool === "exiftool" ? fromExiftool(json) : fromFfprobe(json);
 }
 
-/** Counts a PDF's pages in a worker of its own; undefined when it can't. */
-async function pdfFacts(bytes: Uint8Array, signal?: AbortSignal): Promise<PdfFacts> {
-  return new Promise((resolve) => {
-    const fromSource = import.meta.url.endsWith(".ts");
-    const worker = new Worker(
-      new URL(`./pdf-facts-worker${fromSource ? ".ts" : ".js"}`, import.meta.url),
-      {
-        workerData: bytes,
-        execArgv: fromSource ? ["--experimental-strip-types"] : [],
-        resourceLimits: {
-          maxOldGenerationSizeMb: PDF_HEAP_MB,
-          codeRangeSizeMb: WORKER_CODE_RANGE_MB,
-        },
-        env: {},
-        stdout: true,
-        stderr: true,
-      },
-    );
-    worker.stdout.resume();
-    worker.stderr.resume();
-    const finish = (facts: PdfFacts) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", stop);
-      void worker.terminate();
-      resolve(facts);
-    };
-    const stop = () => {
-      finish({ ok: false });
-    };
-    const timer = setTimeout(stop, TOOL_TIMEOUT_MS);
-    signal?.addEventListener("abort", stop, { once: true });
-    worker.once("message", finish);
-    worker.once("error", stop);
-    worker.once("exit", stop);
+/**
+ * A PDF's facts, read apart from the job (S-994): `ok: false` when it can't
+ * be read; undefined when the host refused the reader, which says nothing of the file.
+ */
+async function pdfFacts(bytes: Uint8Array, signal?: AbortSignal): Promise<PdfFacts | undefined> {
+  const done = await runFileJob<PdfFacts>("pdf-facts-worker", bytes, {
+    heapMb: PDF_HEAP_MB,
+    timeoutMs: TOOL_TIMEOUT_MS,
+    ...(signal === undefined ? {} : { signal }),
   });
+  if (done.ok) return done.answer;
+  return done.why === "refused" ? undefined : { ok: false };
 }
 
 export interface TechnicalPassOptions {
@@ -227,11 +203,15 @@ export async function describeWaitingContents(
     if (batch.length === 0) break;
     for (const content of batch) {
       if (stopped() || deadline - now() < MIN_LEFT_MS) break outer;
+      // A PDF is noted before it is read (S-994): should reading it ever end
+      // this process, the next run goes on to the other files.
+      const noted = content.mediaType === "application/pdf";
+      if (noted) await noteUndescribedContent(db, content.organizationId, content.sha256);
       const found = await describe(options, content, tools, failures);
       // Closed in the middle of a file: it is read whole next time.
       if (stopped()) break outer;
       if (found === undefined) {
-        await noteUndescribedContent(db, content.organizationId, content.sha256);
+        if (!noted) await noteUndescribedContent(db, content.organizationId, content.sha256);
         unreadable++;
         continue;
       }
@@ -245,7 +225,7 @@ export async function describeWaitingContents(
       } catch {
         // One file whose result can't be kept never holds up the rest: it
         // waits (and if the database itself is gone, this throws too).
-        await noteUndescribedContent(db, content.organizationId, content.sha256);
+        if (!noted) await noteUndescribedContent(db, content.organizationId, content.sha256);
         unreadable++;
       }
     }
@@ -335,18 +315,20 @@ async function describe(
   if (kind === "document") {
     if (metadata.document?.pages === undefined) await ask("ghostscript");
     if (metadata.document?.pages === undefined) {
-      metadata = await countPages(options, content, metadata);
+      const counted = await countPages(options, content, metadata);
+      if (counted === undefined) return undefined;
+      metadata = counted;
     }
   }
   return { metadata, readers, rested };
 }
 
-/** A PDF's pages by Oculus's own reader, or why not. */
+/** A PDF's pages by Oculus's own reader, or why not; undefined to try again later. */
 async function countPages(
   options: TechnicalPassOptions,
   content: ContentToDescribe,
   metadata: TechnicalMetadata,
-): Promise<TechnicalMetadata> {
+): Promise<TechnicalMetadata | undefined> {
   if (content.bytes > PDF_MAX_BYTES) {
     return withUnread(metadata, { part: "document", why: "too_large" });
   }
@@ -355,6 +337,7 @@ async function countPages(
     .catch(() => undefined);
   const facts =
     bytes === undefined ? ({ ok: false } as const) : await pdfFacts(bytes, options.signal);
+  if (facts === undefined) return undefined;
   if (!facts.ok) return withUnread(metadata, { part: "document", why: "damaged" });
   const text = (value: string | undefined) => (value === undefined ? undefined : tagText(value));
   const [title, author, producer, creator] = [

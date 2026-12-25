@@ -300,6 +300,32 @@ describe("reading a file's technical metadata (S-591)", () => {
     expect(report.ok && report.value.technical.waiting).toBe(2);
     expect(report.ok && report.value.technical.incomplete).toBeGreaterThanOrEqual(4);
   });
+
+  it("notes a PDF before reading it, so one that ends the job isn't first again (S-994)", async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([120, 120]);
+    doc.setSubject("Invented for S-994");
+    const body = Buffer.from(await doc.save());
+    await stored(body, "noted.pdf");
+    const file = sha(body);
+    const waits = async () =>
+      (
+        await w.db.rows(
+          sql`SELECT 1 FROM public.file_technical_waits WHERE sha256 = ${file} AND retry_at > clock_timestamp()`,
+        )
+      ).length;
+    let whileRead = -1;
+    const watching: FileStore = {
+      ...store,
+      readContent: async (...args) => {
+        if (args[1] === file) whileRead = await waits();
+        return store.readContent(...args);
+      },
+    };
+    await pass({ store: watching });
+    expect(whileRead).toBe(1);
+    expect(await waits()).toBe(0);
+  });
 });
 
 describe("the operator's programs (S-591)", () => {

@@ -29,7 +29,7 @@
  * and checked against the limits first, and a TIFF's pages read and saved
  * one by one (S-414, D-439).
  * A host with no command reads with the built-in WebAssembly engine
- * (T-117c, D-438: ocr-wasm.ts, a worker thread with time and memory caps). Files a
+ * (T-117c, D-438: ocr-wasm.ts, run apart with time and memory caps). Files a
  * virus scan hasn't found clean (pending, failed, infected, released) are
  * never handed to the decoders (`wantedFileTexts`).
  */
