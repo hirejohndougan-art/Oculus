@@ -213,8 +213,7 @@ describe("Import from Omeka S", () => {
     expect(screen.getByRole("link", { name: "Another depot" }).getAttribute("href")).toBe(
       `/sites/${SITE_1}/records/${String(B)}`,
     );
-    const puts = () =>
-      sent.filter((s) => s.path === "/api/omeka-import/copies").map((s) => s.body as unknown);
+    const puts = () => sent.filter((s) => s.path === "/api/omeka-import/copies").map((s) => s.body);
 
     // A yes says no to the item's other likely record.
     const depot = screen.getByRole("radiogroup", { name: "Is Another depot Omeka item 10?" });
