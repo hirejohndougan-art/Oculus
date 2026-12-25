@@ -72,7 +72,7 @@
  *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
  *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
-import type { UsageCounter, UsageRequest } from "./usage-counter.js";
+import { isVisitor, type UsageCounter, type UsageRequest } from "./usage-counter.js";
 import { PUBLIC_ICON_FILES, loadPublicIcons } from "./public-icons.js";
 import { createHash } from "node:crypto";
 import {
@@ -5965,6 +5965,8 @@ export const UNLOCK_PATH = "/site/unlock";
 
 /** Where a popup's Close button posts (T-088g2, D-203). */
 export const POPUP_CLOSE_PATH = "/site/popup/close";
+/** How long a visitor's analytics ID and their answer to the notice are kept (T-203): one year. */
+const INSIGHT_COOKIE_SECONDS = 365 * 24 * 60 * 60;
 /** How long a closed popup stays closed: one year (the cookie's limit is 400 days). */
 export const POPUP_CLOSED_SECONDS = 365 * 24 * 60 * 60;
 /** The most closed popups the cookie remembers: 12 IDs of 36 characters and their separators fit its 512. */
@@ -6210,6 +6212,11 @@ export interface PublicPageOptions {
    * `deliverDeedCopy` when mail is set up (D-085). Left out, no copy is sent.
    */
   readonly deliverDeedCopy?: (message: DeedCopyMailInput) => Promise<void>;
+  /**
+   * Visitor analytics (T-203, D-970): the install's key for them. Left out
+   * (or with no `accessDb`), no site counts anything.
+   */
+  readonly insightsKey?: Uint8Array;
   /** The form seal's key (tests); a fresh random key per process otherwise. */
   readonly formSeal?: FormSeal;
   /**
@@ -6439,7 +6446,12 @@ export function publicPages(options: PublicPageOptions): {
    * with the edit bar for an editor of the host's site (D-166), else without.
    */
   readonly pageBody: (
-    request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
+    request: {
+      readonly protocol: string;
+      readonly host: string;
+      readonly cookie: unknown;
+      readonly url?: string;
+    },
     page: PageReply,
   ) => string;
 } {
@@ -6535,9 +6547,22 @@ export function publicPages(options: PublicPageOptions): {
   const lookCacheMs = Math.max(0, Math.min(MAX_LOOK_CACHE_MS, options.lookCacheMs ?? 0));
   const looks = new Map<string, { readonly at: number; readonly look: PublicSiteLook }>();
 
+  // Visitor analytics (T-203): its module, loaded once a site counts
+  // something, and what each site counts as its look was last read. A page's
+  // look is always read before the page is sent (`pageBody`).
+  let insights: typeof import("./public-insights.js") | undefined;
+  const loadInsights = async () => (insights ??= await import("./public-insights.js"));
+  const counting = new Map<string, PublicSiteLook["insights"]>();
+  const mapAsked = (url: string | undefined): boolean =>
+    url !== undefined && /[?&]oculus-map=1(?:&|$)/.test(url);
+
   /** The site's look; `undefined` when it can't be read now (no slot free, a fault). */
   const read = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
     const look = await readLook(site);
+    if (options.insightsKey !== undefined && look !== undefined) {
+      counting.set(site.siteId, look.insights);
+      if (look.insights !== undefined || mapAsked(visitorRequest()?.url)) await loadInsights();
+    }
     // The catalogs of the languages the site offers its visitors (T-139a4b),
     // so the page and the switcher's names show in them; loaded once each.
     if (look !== undefined) {
@@ -8445,6 +8470,18 @@ export function publicPages(options: PublicPageOptions): {
     if (site === undefined) throw new Refusal(404, "not_found");
     if (!limiter.take(clientKey(request.ip), "public")) throw new Refusal(429, "rate_limited");
     return site;
+  };
+
+  /** The click map's site, for someone with the edit bar's cookie who may change the design (T-203). */
+  const mapStart = (
+    request: OculusRequest,
+  ): { readonly site: PublicSite; readonly db: Database } => {
+    const site = siteOf(request);
+    const may = editor?.passes.barShown(request.cookies[OCULUS_COOKIES.editor], site.siteId);
+    if (may?.design !== true || options.accessDb === undefined) {
+      throw new Refusal(404, "not_found");
+    }
+    return { site, db: options.accessDb };
   };
 
   /**
@@ -11037,6 +11074,145 @@ export function publicPages(options: PublicPageOptions): {
           return SEARCH_ASSET;
         },
       },
+      // Visitor analytics (T-203, D-970): the script a counted page loads, its
+      // one message, the visitor's answer to the notice, and the click map
+      // for those who may change the site's design (the edit bar's cookie).
+      {
+        method: "GET",
+        path: "/site/insights.js",
+        handler: async (request) => {
+          siteOf(request);
+          return (await loadInsights()).INSIGHTS_ASSET;
+        },
+      },
+      {
+        method: "POST",
+        path: "/site/insights/hit",
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const { accessDb, insightsKey: key } = options;
+          reply.status(204);
+          if (accessDb === undefined || key === undefined) return undefined;
+          const on = (await read(site))?.insights;
+          if (
+            on?.counting !== true ||
+            !isVisitor({ headers: request.headers }) ||
+            request.cookies[OCULUS_COOKIES.insightsChoice] === "essential" ||
+            (on.ask && request.cookies[OCULUS_COOKIES.insightsChoice] !== "all")
+          ) {
+            return undefined;
+          }
+          const client = `${site.siteId} ${clientKey(request.ip)}`;
+          if (!(await deedTake(`insights ${client}`, 300, 10 * 60_000))) return undefined;
+          const { readHit } = await loadInsights();
+          const answer = await readHit({
+            body: request.body,
+            key,
+            site,
+            ownHost: new URL(site.origin).hostname,
+            insights: on,
+            cookie: request.cookies[OCULUS_COOKIES.insights],
+            now: now(),
+            mayBeNew: () => deedTake(`insights-new ${client}`, 300, 24 * 60 * 60_000),
+          });
+          if (answer.visit === undefined) return undefined;
+          try {
+            const { addInsights } = await import("@oculus/db/insights");
+            await addInsights(accessDb, answer.visit);
+          } catch (error) {
+            throw failed("addInsights", error);
+          }
+          if (answer.cookie !== undefined) {
+            reply.setCookie(OCULUS_COOKIES.insights, answer.cookie, {
+              maxAgeSeconds: INSIGHT_COOKIE_SECONDS,
+            });
+          }
+          return undefined;
+        },
+      },
+      {
+        method: "POST",
+        path: "/site/insights/choice",
+        handler: (request, reply) => {
+          siteOf(request);
+          const body = request.body as { readonly choice?: unknown } | undefined;
+          const choice = body?.choice;
+          if (choice !== "all" && choice !== "essential") throw new Refusal(400, "bad_request");
+          reply.setCookie(OCULUS_COOKIES.insightsChoice, choice, {
+            maxAgeSeconds: INSIGHT_COOKIE_SECONDS,
+          });
+          // Declined: they are forgotten here at once.
+          if (choice === "essential") reply.clearCookie(OCULUS_COOKIES.insights);
+          reply.status(204);
+          return undefined;
+        },
+      },
+      ...["/site/heatmap", "/site/heatmap/:device", "/site/heatmap/:device/*"].map(
+        (path): OculusRoute => ({
+          method: "GET",
+          path,
+          handler: async (request) => {
+            const { site, db } = mapStart(request);
+            const stored = await read(site);
+            if (stored === undefined) throw new Refusal(503, "unavailable");
+            const module = await loadInsights();
+            const device = request.params.device ?? request.query.device ?? "desktop";
+            const asked = request.query.page ?? `/${request.params["*"] ?? ""}`;
+            const page = module.countedAddress(typeof asked === "string" ? asked : undefined);
+            if (page === undefined || !module.isMapDevice(device)) {
+              throw new Refusal(404, "not_found");
+            }
+            const { heatmapPages } = await import("@oculus/db/insights");
+            return module.heatmapPage({
+              siteName: stored.siteName,
+              language: siteLook(stored, false).language,
+              pages: await heatmapPages(db, site.organizationId, site.siteId),
+              page,
+              device,
+            });
+          },
+        }),
+      ),
+      {
+        method: "GET",
+        path: "/site/heatmap-data",
+        handler: async (request) => {
+          const { site, db } = mapStart(request);
+          const module = await loadInsights();
+          const { page, device, layout } = request.query;
+          if (
+            typeof page !== "string" ||
+            page.length > 200 ||
+            !module.isMapDevice(device) ||
+            typeof layout !== "string" ||
+            !/^[0-9a-f]{16}$/.test(layout)
+          ) {
+            throw new Refusal(400, "bad_query");
+          }
+          const { heatmapOf, INSIGHT_DEVICES } = await import("@oculus/db/insights");
+          const number = INSIGHT_DEVICES.indexOf(device) as 0 | 1 | 2;
+          return module.mapAnswer(
+            await heatmapOf(db, site.organizationId, site.siteId, page, number, layout),
+          );
+        },
+      },
+      {
+        method: "GET",
+        path: "/site/heatmap.js",
+        handler: async (request) => {
+          siteOf(request);
+          return (await loadInsights()).HEATMAP_ASSET;
+        },
+      },
+      {
+        method: "GET",
+        path: "/site/heatmap.css",
+        handler: async (request, reply) => {
+          siteOf(request);
+          reply.type("text/css; charset=utf-8");
+          return (await loadInsights()).HEATMAP_STYLE;
+        },
+      },
       // "Who's in this photo"'s outlines (T-195b), loaded only by a page that lists tags.
       {
         method: "GET",
@@ -11222,14 +11398,20 @@ export function publicPages(options: PublicPageOptions): {
     },
     gate,
     pageBody(request, page) {
-      const site = editor === undefined ? undefined : siteAt(request.protocol, request.host);
-      if (editor === undefined || site === undefined) return pageBodyWith(page);
+      const site = siteAt(request.protocol, request.host);
+      if (site === undefined) return pageBodyWith(page);
+      const plain = () => pageBodyWith(page, undefined, tailOf(site, request, page));
+      if (editor === undefined) return plain();
       const cookie = readOculusCookie(
         typeof request.cookie === "string" ? request.cookie : undefined,
         OCULUS_COOKIES.editor,
       );
       const may = editor.passes.barShown(cookie, site.siteId);
-      if (may === undefined) return pageBodyWith(page);
+      if (may === undefined) return plain();
+      // In the click map's frame (T-203): the page as visitors see it, no bar.
+      if (may.design && mapAsked(request.url) && insights !== undefined) {
+        return pageBodyWith(page, undefined, insights.mapTail(page.body));
+      }
       return pageBodyWith(
         page,
         editorBar(
@@ -11260,6 +11442,30 @@ export function publicPages(options: PublicPageOptions): {
       return drawn;
     },
   };
+
+  /** What a page ends with where the site counts its visitors (T-203); nothing for a page not found. */
+  function tailOf(
+    site: PublicSite,
+    request: { readonly cookie: unknown; readonly url?: string },
+    page: PageReply,
+  ): SafeHtml | undefined {
+    const on = counting.get(site.siteId);
+    const key = options.insightsKey;
+    if (on === undefined || key === undefined || insights === undefined) return undefined;
+    if (page.status !== 200 || request.url === undefined) return undefined;
+    return insights.insightsTail({
+      insights: on,
+      key,
+      siteId: site.siteId,
+      url: request.url,
+      body: page.body,
+      choice: readOculusCookie(
+        typeof request.cookie === "string" ? request.cookie : undefined,
+        OCULUS_COOKIES.insightsChoice,
+      ),
+      language: /<html\s+lang="([\w-]+)"/.exec(page.body)?.[1],
+    });
+  }
 
   async function answerPage(
     request: Parameters<ReturnType<typeof publicPages>["notFoundPage"]>[0],

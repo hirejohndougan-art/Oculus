@@ -560,6 +560,36 @@ export const ES: MessageCatalog = Object.freeze({
   "public.institution.access_conditions": "Visitas y acceso",
   "public.institution.accessibility": "Accesibilidad",
   "public.institution.holdings": "Nuestros fondos",
+  "public.insights.label": "Recuento de visitas",
+  "public.insights.notice":
+    "Este sitio cuenta las visitas con una cookie para saber qué páginas son útiles. No contiene datos personales.",
+  "public.insights.notice_google":
+    "Este sitio usa Google Analytics, que guarda cookies, para saber qué páginas son útiles.",
+  "public.insights.notice_both":
+    "Este sitio cuenta las visitas con una cookie propia y con Google Analytics para saber qué páginas son útiles.",
+  "public.insights.ok": "De acuerdo",
+  "public.insights.accept": "Aceptar",
+  "public.insights.decline": "No me cuenten",
+  "public.heatmap.title": "Mapa de calor",
+  "public.heatmap.lead":
+    "Dónde hicieron clic los visitantes en esta página. Cuanto más rojo, más clics. Los enlaces no funcionan dentro del mapa.",
+  "public.heatmap.page": "Página",
+  "public.heatmap.device": "Vista en",
+  "public.heatmap.computer": "Computadora",
+  "public.heatmap.tablet": "Tableta",
+  "public.heatmap.phone": "Teléfono",
+  "public.heatmap.show": "Mostrar",
+  "public.heatmap.older":
+    "El diseño de la página cambió después de estos clics, así que algunos pueden estar fuera de lugar. Con los próximos clics empieza un mapa nuevo.",
+  "public.heatmap.failed":
+    "No se pudo dibujar el mapa. Ábralo otra vez desde Estadísticas en Oculus.",
+  "public.heatmap.frame": "La página con sus clics",
+  "public.heatmap.clicks": "Clics en este mapa",
+  "public.heatmap.scroll": "Hasta dónde baja la gente",
+  "public.heatmap.third": "Más allá del primer tercio",
+  "public.heatmap.half": "Hasta la mitad",
+  "public.heatmap.most": "Casi toda",
+  "public.heatmap.end": "Hasta el final",
   "public.popup.cookie":
     "Al cerrar este cuadro se guarda una pequeña cookie en su navegador para que no vuelva a aparecer. La cookie solo guarda qué cuadros cerró y no se usa para nada más.",
   "public.exhibit.contents": "En esta exposición",

@@ -6779,3 +6779,11 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Who:** the item's edit permission; on a published item also `mayChangePublicOutput`, as a picture's adjustments (D-430).
 - **The Omeka import** sets Omeka's order with `onlyIfNone`: an order staff set is kept on a re-run.
 - *Rejected:* a number field on each scan (a version per scan for every move, and the public field lists would show it).
+
+## D-970 — Visitor analytics, heatmaps and Google Analytics on the public sites (T-203; 2026-12-24, chat with John; amends D-631 and D-147)
+
+- **Two counts, kept apart:** Usage (D-631) still tracks no one. Visitors is new, off until a site manager turns it on, and uses a random, signed ID in a cookie of that site's own that no script reads, a year at most; the database holds a keyed hash. No name, IP address or user agent is stored, and nobody's path through the site. A notice says so; a site may ask first instead. Do Not Track, Global Privacy Control, bots and staff with the edit bar aren't counted. Rows are deleted after 90 to 800 days, the site's choice.
+- **One message a page,** sent as it is left, so a one-request host answers one small request more. Pages sign their address and layout; limits per address and per day keep a script from filling the tables.
+- **Heatmaps** are clicks on a 40 by 40 grid of the part clicked, by the page's shape: a changed layout starts a new map. The map is drawn on the public host, for the edit bar's holder, over the page in a frame that only its own site may show.
+- **Google Analytics:** one ID for the organization (system managers) and an additional one per site; both follow the same notice. Google's addresses are allowed by the security policy only on pages that use it, and it is told each address without its query, never a form's or an account's page.
+- *Rejected:* Google Tag Manager (it can run any script); counting without the notice.

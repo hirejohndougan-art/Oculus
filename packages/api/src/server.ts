@@ -290,7 +290,13 @@ export interface ServerOptions {
    * without it, `pageBodyWith(page)`: the page with no bar.
    */
   readonly pageBody?: (
-    request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
+    request: {
+      readonly protocol: string;
+      readonly host: string;
+      readonly cookie: unknown;
+      /** The path and query asked for (T-203: the page as counted). */
+      readonly url?: string;
+    },
     page: PageReply,
   ) => string;
   /**
@@ -871,7 +877,12 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     pageBodyOption === undefined
       ? pageBodyWith(page)
       : pageBodyOption(
-          { protocol: request.protocol, host: request.host, cookie: request.headers.cookie },
+          {
+            protocol: request.protocol,
+            host: request.host,
+            cookie: request.headers.cookie,
+            url: request.url,
+          },
           page,
         );
   // With an upload route, Node's whole-request limit (one per server) is the
