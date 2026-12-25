@@ -133,6 +133,12 @@ export async function openArea(name: string): Promise<HTMLElement> {
   return screen.findByRole("navigation", { name });
 }
 
+/** Opens a record's More menu (T-204e) and chooses from it. */
+export async function chooseFromMore(name: string): Promise<void> {
+  fireEvent.click(await screen.findByRole("button", { name: "More" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name }));
+}
+
 /** Opens the top bar's Add menu (T-204a) and returns it. */
 export async function openAddMenu(): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole("button", { name: "Add" }));

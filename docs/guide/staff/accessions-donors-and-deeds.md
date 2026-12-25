@@ -134,7 +134,7 @@ A **loan** is one agreement with one lender (a loan in) or one borrower (a loan 
 
 **A loan out, start to finish** (each step is on the loan's own page, under **Next steps**):
 
-1. **Lend an item**, on the **Loan book** or as **Lend** on the item's own page, records the request.
+1. **Lend an item**, on the **Loan book** or as **Lend** under **More** on the item's own page, records the request.
    **Venue and assessment** (optional) is where you say which place it will be shown at, and what you found out about the borrower, the venue and its facilities before saying yes. People who may only view the loan don't see it.
 2. **Print the loan agreement** fills in your own wording. Change that wording at **See the wording**; the starter is a place to begin, not legal advice.
 3. **Record the signed agreement** marks the loan as agreed. Nothing can leave before that.

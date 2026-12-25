@@ -83,6 +83,8 @@ import {
   type EmptyField,
 } from "./FieldLines";
 import { ViewOnPublicSite } from "./ViewOnPublicSite";
+import { KeyFacts } from "./KeyFacts";
+import { ScanFlow } from "./ScanFlow";
 import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
 import { RecordBagLazy } from "./RecordBagLazy";
@@ -102,7 +104,9 @@ import {
   draftOf,
   fieldsShown,
   formValueOf,
+  issueTarget,
   issuesByTarget,
+  storedValueOf,
   valueText,
   issuesIn,
   onlyHoldsNumbers,
@@ -149,6 +153,7 @@ import styles from "./Records.module.css";
 import { MissingNote } from "../inventories/MissingNote";
 
 /** Turning and fixing pictures (S-437c): its own chunk, loaded on a digital asset's screen. */
+const RecordMenu = lazy(() => import("./RecordMenu"));
 const ImageAdjustmentsPanel = lazy(() =>
   import("./ImageAdjustmentsPanel").then((m) => ({ default: m.ImageAdjustmentsPanel })),
 );
@@ -691,6 +696,9 @@ function Editor(props: EditorProps) {
   // opened by hand (it takes the focus), and whether this browser opens them all.
   const [openFields, setOpenFields] = useState<ReadonlySet<string>>(new Set());
   const [focusField, setFocusField] = useState<string>();
+  // The field just closed: its line's button has the focus again.
+  const [closedField, setClosedField] = useState<string>();
+  const [printing, setPrinting] = useState(false);
   const [everyField, setEveryField] = useState(readEveryFieldOpen);
   const [conflict, setConflict] = useState<{ changed: readonly string[] }>();
   const [moveIssues, setMoveIssues] = useState<readonly string[]>([]);
@@ -757,6 +765,46 @@ function Editor(props: EditorProps) {
   if (troubled.some((k) => !openFields.has(k))) {
     setOpenFields(new Set([...openFields, ...troubled]));
   }
+  /** Whether this field (or property) differs from what is saved. */
+  const differs = (key: string): boolean => {
+    if (key === "coordinates") return draft.lat !== start.lat || draft.lng !== start.lng;
+    const fieldKey = key.startsWith("fields.") ? key.slice("fields.".length) : undefined;
+    if (fieldKey === undefined) {
+      return draft[key as keyof Draft] !== start[key as keyof Draft];
+    }
+    const field = template?.fields.find((f) => f.key === fieldKey);
+    return (
+      field !== undefined &&
+      JSON.stringify(storedValueOf(field, draft.fields[fieldKey])) !==
+        JSON.stringify(storedValueOf(field, start.fields[fieldKey]))
+    );
+  };
+  const changes = !dirty
+    ? 0
+    : [
+        ...["title", "recordTypeKey", "level", "parentId", "mediaType", "represents", "agentType"],
+        "coordinates",
+        ...(template?.fields ?? []).map((f) => `fields.${f.key}`),
+      ].filter(differs).length;
+  /** Back to a line, with what was typed; a field with a problem stays open. */
+  const closeField = (key: string) => {
+    setClosedField(key);
+    setOpenFields((keys) => new Set([...keys].filter((k) => k !== key)));
+  };
+  /** Back to a line, with what is saved. */
+  const cancelField = (key: string) => {
+    setDraft((d) => {
+      if (key === "coordinates") return { ...d, lat: start.lat, lng: start.lng };
+      if (!key.startsWith("fields.")) return { ...d, [key]: start[key as keyof Draft] };
+      const fieldKey = key.slice("fields.".length);
+      const saved = start.fields[fieldKey];
+      const others = Object.fromEntries(Object.entries(d.fields).filter(([k]) => k !== fieldKey));
+      return { ...d, fields: saved === undefined ? others : { ...others, [fieldKey]: saved } };
+    });
+    // Its problem goes with what was typed.
+    setIssues((all) => all.filter((i) => issueTarget(i, fieldKeys) !== key));
+    closeField(key);
+  };
   const openField = (key: string) => {
     setFocusField(key);
     setOpenFields((keys) => new Set([...keys, key]));
@@ -781,7 +829,17 @@ function Editor(props: EditorProps) {
     if (!asLines) return input;
     if (openFields.has(key)) {
       return (
-        <OpenedField key={key} focus={focusField === key}>
+        <OpenedField
+          key={key}
+          label={label}
+          focus={focusField === key}
+          onDone={() => {
+            closeField(key);
+          }}
+          onCancel={() => {
+            cancelField(key);
+          }}
+        >
           {input}
         </OpenedField>
       );
@@ -796,6 +854,7 @@ function Editor(props: EditorProps) {
         key={key}
         label={label}
         staffOnly={how.staffOnly === true}
+        focus={closedField === key}
         onOpen={
           closed
             ? undefined
@@ -1327,6 +1386,10 @@ function Editor(props: EditorProps) {
     else next.set("file", fileId);
     return `${location.pathname}?${next.toString()}`;
   };
+  // The rights statement as saved, for the key facts; none when the template has no such field.
+  const rightsField = template?.fields.find((f) => f.kind === "rights");
+  const rightsInWords =
+    rightsField === undefined ? undefined : lineText(rightsField, start.fields[rightsField.key]);
   const tabbed = tabs.length > 1;
   /** One tab's panel: hidden while another tab is open; not there until first opened. */
   const tabPanel = (tab: RecordTab, content: ReactNode) =>
@@ -1371,47 +1434,112 @@ function Editor(props: EditorProps) {
             {reply === undefined ? null : <StatePill state={state} />}
           </p>
         </div>
-        {moves.length === 0 ? null : (
-          <div
-            className={styles.actions}
-            role="group"
-            aria-label={t("admin.records.record_editor.status")}
-          >
-            {moves.map((m) => (
-              <Button
-                key={m}
-                variant={m === "publish" ? "primary" : "secondary"}
-                isDisabled={busy || dirty}
-                onPress={() => void move(m)}
+        {reply === undefined ? null : (
+          <div className={styles.recordTools}>
+            <ViewOnPublicSite
+              siteId={siteId}
+              recordId={reply.record.id}
+              homeSiteId={reply.record.siteId}
+              version={reply.version}
+              state={state}
+              unsaved={dirty}
+            />
+            {moves.length === 0 ? null : (
+              <div
+                className={styles.actions}
+                role="group"
+                aria-label={t("admin.records.record_editor.status")}
               >
-                {MOVE_LABELS[m]}
-              </Button>
-            ))}
+                {moves.map((m) => (
+                  <Button
+                    key={m}
+                    variant={m === "publish" ? "primary" : "secondary"}
+                    isDisabled={busy || dirty}
+                    onPress={() => void move(m)}
+                  >
+                    {MOVE_LABELS[m]}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {/* Printing (S-557), the wizards about it (S-931c), a copy, deleting (T-204e). */}
+            <Suspense fallback={null}>
+              <RecordMenu
+                siteId={siteId}
+                recordId={reply.record.id}
+                wizards={can.edit && draft.kind === "object"}
+                isDisabled={busy}
+                onPrint={() => {
+                  setPrinting(true);
+                }}
+                onDuplicate={
+                  can.edit && reply.record.kind !== "digital_asset"
+                    ? () => void duplicate()
+                    : undefined
+                }
+                onDelete={can.delete ? () => void askToDelete() : undefined}
+              />
+            </Suspense>
           </div>
         )}
       </div>
-      {/* What can be done with the whole record, above its tabs: seeing it
-          on the public site (S-907c), printing it (S-557, S-930). */}
-      {reply === undefined ? null : (
-        <div className={styles.recordTools}>
-          <ViewOnPublicSite
-            siteId={siteId}
-            recordId={reply.record.id}
-            homeSiteId={reply.record.siteId}
-            version={reply.version}
-            state={state}
-            unsaved={dirty}
+      {reply !== undefined && printing ? (
+        <PrintRecordsLazy
+          key={`print-${reply.record.id}`}
+          target={{ recordId: reply.record.id }}
+          name={reply.record.title}
+          siteId={siteId}
+          onClose={() => {
+            setPrinting(false);
+          }}
+        />
+      ) : null}
+      <ConfirmPanel
+        isOpen={askDelete}
+        title={t("admin.records.record_editor.delete_this_record_2")}
+        confirmLabel={t("admin.records.record_editor.delete_the_record")}
+        danger
+        busy={busy}
+        onCancel={() => {
+          setAskDelete(false);
+        }}
+        onConfirm={() => void remove({})}
+      >
+        <p>{t("admin.records.record_editor.it_disappears_from_the_catalog")}</p>
+      </ConfirmPanel>
+      {askFiles === undefined ? null : (
+        <Suspense fallback={null}>
+          <DeleteWithFiles
+            recordId={recordId}
+            question={askFiles.question}
+            changed={askFiles.changed}
+            busy={busy}
+            onAnswer={(files) => void remove({ answer: { files, seen: askFiles.question.seen } })}
+            onCancel={() => {
+              setAskFiles(undefined);
+            }}
           />
-          <PrintRecordsLazy
-            key={`print-${reply.record.id}`}
-            target={{ recordId: reply.record.id }}
-            name={reply.record.title}
-            siteId={siteId}
-            bare
-          />
-        </div>
+        </Suspense>
       )}
-      {/* Move, Lend and Deaccession with this item filled in (S-931c). */}
+      <ConfirmPanel
+        isOpen={askDeleteNumbers}
+        title={t("admin.records.record_editor.delete_with_numbers_title")}
+        confirmLabel={t("admin.records.record_editor.delete_with_numbers_confirm")}
+        danger
+        busy={busy}
+        onCancel={() => {
+          setAskDeleteNumbers(false);
+        }}
+        onConfirm={() =>
+          void remove({
+            dropNumbers: true,
+            ...(filesAnswer === undefined ? {} : { answer: filesAnswer }),
+          })
+        }
+      >
+        <p>{t("admin.records.record_editor.delete_with_numbers_lead")}</p>
+      </ConfirmPanel>
+      {/* The person's unfinished wizards about it (S-931c). */}
       {reply?.can.edit === true && draft.kind === "object" ? (
         <ItemWizardsLazy siteId={siteId} recordId={reply.record.id} />
       ) : null}
@@ -1591,6 +1719,30 @@ function Editor(props: EditorProps) {
       {props.templateMissing ? (
         <Note tone="amber">{t("admin.records.record_editor.this_record_s_template_can")}</Note>
       ) : null}
+
+      {/* Its pictures and what is asked of it first (T-204e). */}
+      {reply === undefined ||
+      !["object", "archival_unit", "digital_asset"].includes(reply.record.kind) ? null : (
+        <div className={styles.recordTop}>
+          <ScanFlow
+            key={`flow-${reply.record.id}`}
+            siteId={siteId}
+            recordId={reply.record.id}
+            kind={reply.record.kind}
+          />
+          <KeyFacts
+            siteId={siteId}
+            recordId={reply.record.id}
+            version={reply.version}
+            state={state}
+            parentId={reply.record.parentId ?? reply.record.represents}
+            isScan={reply.record.kind === "digital_asset"}
+            rights={rightsInWords}
+            deed={deed.data}
+            tabHref={tabHref}
+          />
+        </div>
+      )}
 
       {tabbed ? (
         <div
@@ -2012,10 +2164,15 @@ function Editor(props: EditorProps) {
             props.templateMissing ||
             (asLines && !dirty && openFields.size === 0) ? null : (
               <div className={dirty ? styles.saveBar : styles.saveArea}>
+                {changes === 0 ? null : (
+                  <strong className={styles.saveCount} role="status">
+                    {t("records.lines.unsaved", { count: changes })}
+                  </strong>
+                )}
                 {state === "published" ? (
-                  <Note tone="amber">
+                  <p className={styles.saveNote}>
                     {t("admin.records.record_editor.this_record_is_published_when")}
-                  </Note>
+                  </p>
                 ) : null}
                 <div className={styles.actions}>
                   <Button
@@ -2050,88 +2207,6 @@ function Editor(props: EditorProps) {
                 </div>
               </div>
             )}
-
-            {reply !== undefined && can.edit && reply.record.kind !== "digital_asset" ? (
-              <div className={styles.actions}>
-                <Button
-                  variant="secondary"
-                  isDisabled={busy}
-                  onPress={() => {
-                    void duplicate();
-                  }}
-                >
-                  {t("admin.records.record_editor.duplicate_this_record")}
-                </Button>
-                <span className={styles.meta}>
-                  {t("admin.records.record_editor.a_new_draft_with_the")}
-                </span>
-              </div>
-            ) : null}
-            {reply !== undefined && can.delete ? (
-              <div className={styles.actions}>
-                <Button
-                  variant="secondary"
-                  isDisabled={busy}
-                  onPress={() => {
-                    void askToDelete();
-                  }}
-                >
-                  {t("admin.records.record_editor.delete_this_record")}
-                </Button>
-                {state === "published" ? (
-                  <span className={styles.meta}>
-                    {t("admin.records.record_editor.a_published_record_must_be")}
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
-            <ConfirmPanel
-              isOpen={askDelete}
-              title={t("admin.records.record_editor.delete_this_record_2")}
-              confirmLabel={t("admin.records.record_editor.delete_the_record")}
-              danger
-              busy={busy}
-              onCancel={() => {
-                setAskDelete(false);
-              }}
-              onConfirm={() => void remove({})}
-            >
-              <p>{t("admin.records.record_editor.it_disappears_from_the_catalog")}</p>
-            </ConfirmPanel>
-            {askFiles === undefined ? null : (
-              <Suspense fallback={null}>
-                <DeleteWithFiles
-                  recordId={recordId}
-                  question={askFiles.question}
-                  changed={askFiles.changed}
-                  busy={busy}
-                  onAnswer={(files) =>
-                    void remove({ answer: { files, seen: askFiles.question.seen } })
-                  }
-                  onCancel={() => {
-                    setAskFiles(undefined);
-                  }}
-                />
-              </Suspense>
-            )}
-            <ConfirmPanel
-              isOpen={askDeleteNumbers}
-              title={t("admin.records.record_editor.delete_with_numbers_title")}
-              confirmLabel={t("admin.records.record_editor.delete_with_numbers_confirm")}
-              danger
-              busy={busy}
-              onCancel={() => {
-                setAskDeleteNumbers(false);
-              }}
-              onConfirm={() =>
-                void remove({
-                  dropNumbers: true,
-                  ...(filesAnswer === undefined ? {} : { answer: filesAnswer }),
-                })
-              }
-            >
-              <p>{t("admin.records.record_editor.delete_with_numbers_lead")}</p>
-            </ConfirmPanel>
           </form>
 
           {reply?.record.kind === "archival_unit" && can.edit ? (

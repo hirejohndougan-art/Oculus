@@ -105,7 +105,7 @@ On **Item records**, choose **+ Catalog an item**. It opens a wizard that asks o
 | Screen | What you can start there |
 |---|---|
 | Item records | Catalog an item, File records that need sorting |
-| An item's own page | **Move**, **Lend** and **Deaccession**, with that item already filled in |
+| An item's own page, under **More** | **Move**, **Lend** and **Deaccession**, with that item already filled in |
 | Authorities | A new person, family or organization |
 | Accessions and Deeds | Log a donation, Get a deed of gift signed |
 | Deed of gift templates | Make a deed of gift form |
@@ -131,7 +131,7 @@ A new record is a **draft**: only staff can see it.
 
 ### The fields
 
-A saved record shows each field that has something in it on **one line**. Choose **Change** beside a line to edit it there; **Save changes** stays in sight at the foot of the screen until you save. Fields with nothing in them wait as buttons under the lines: choose one to fill it in. If you would rather have the whole form in front of you, choose **Open every field**; this browser remembers it.
+A saved record shows each field that has something in it on **one line**. Choose **Edit** beside a line to open it there, then **Done**, or **Cancel** to put back what it said. A dark bar at the foot of the screen counts what you have changed; nothing is kept until you choose **Save changes** in it. Fields with nothing in them wait as buttons under the lines: choose one to fill it in. If you would rather have the whole form in front of you, choose **Open every field**; this browser remembers it.
 
 The form is built from the record's template, so different kinds of record show different fields. Each field shows:
 
@@ -163,6 +163,12 @@ Oculus checks the fields as you go and when you save. A problem appears **beside
 **Two people, one record.** If someone else saved the record while you had it open, Oculus doesn't let your save overwrite theirs. It tells you the record was changed elsewhere and offers to load the latest version. Note what you were changing, reload, and make your change again. This is rare, and it means nobody's work is lost silently.
 
 **You can read but not edit?** "You can read this record. Your role doesn't include editing it" means exactly that. Ask a site manager if you think your role should.
+
+### The top of a record
+
+An item, a collection unit or a scan opens with its **pictures** in a dark strip. Swipe or drag, use the arrows, or choose a picture at the side to go to the next one. **Zoom in** enlarges the one in the middle. **Turn** shows it turned; choose **Save it turned** to keep it that way everywhere. The uploaded file is never changed.
+
+Beside the pictures are the **key facts**: where it is, what it is filed in, what the public may do with it, who can see it, its condition and its gift. Choose one to go to where it is kept or changed. **More**, at the top, prints, moves, lends, deaccessions, duplicates or deletes the record.
 
 ### The other tabs of a record
 
@@ -210,7 +216,7 @@ You type the translation yourself; Oculus never translates by machine. Visitors 
 
 ### Deleting
 
-**Delete this record** is at the bottom of the editor, if your role allows it. Oculus asks you to confirm. A published record must be unpublished first. The record's history is kept, and it can be restored for some days (30, unless your system manager chose another number).
+**Delete this record** is under **More**, at the top of the record, if your role allows it. Oculus asks you to confirm. A published record must be unpublished first. The record's history is kept, and it can be restored for some days (30, unless your system manager chose another number).
 
 **If the record has scans or files,** Oculus says how many, shows them, and asks what to do. Nothing is chosen for you:
 
@@ -265,7 +271,7 @@ If Oculus says you are going too fast, the batch waits a little and carries on b
 
 ## Printing records
 
-Open a record and choose **Print this record**, at the top under its title, or open one of your sets and choose **Print this set**. Then choose a layout:
+Open a record and choose **More**, then **Print this record**, or open one of your sets and choose **Print this set**. Then choose a layout:
 
 - **Full sheet**: a page for each record with its main picture, ID number, place, accession and every field that has something in it. A long record runs on to another page.
 - **3 x 5 inch catalog cards**: one index card for each record. What doesn't fit is left off.

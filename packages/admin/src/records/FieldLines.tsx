@@ -61,6 +61,16 @@ export function lineText(field: FieldDefinition, value: FormValue | undefined): 
 /** Longer than this, a line shows its start, and all of it when asked. */
 const LONG = 420;
 
+/** Once, when asked: the focus goes to the button inside. */
+function useFocusBack(wanted: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const first = useRef(wanted);
+  useEffect(() => {
+    if (first.current) ref.current?.querySelector<HTMLElement>(":scope > button")?.focus();
+  }, []);
+  return ref;
+}
+
 /** One field that isn't being changed: its name, what it holds, and Change. */
 export function FieldLine(props: {
   readonly label: string;
@@ -68,12 +78,15 @@ export function FieldLine(props: {
   readonly staffOnly?: boolean;
   /** Nothing for someone who may only read. */
   readonly onOpen?: (() => void) | undefined;
+  /** Its field was just closed: the focus comes back to its button. */
+  readonly focus?: boolean;
 }) {
   const id = useId();
+  const ref = useFocusBack(props.focus === true);
   const [whole, setWhole] = useState(false);
   const long = typeof props.children === "string" && props.children.length > LONG;
   return (
-    <div className={styles.fieldLine} role="group" aria-labelledby={id}>
+    <div ref={ref} className={styles.fieldLine} role="group" aria-labelledby={id}>
       <span id={id} className={styles.fieldLineName}>
         {props.label}
         {props.staffOnly === true ? (
@@ -107,7 +120,14 @@ export function FieldLine(props: {
 }
 
 /** A field opened from its line or its Add button: the focus goes into it. */
-export function OpenedField(props: { readonly focus: boolean; readonly children: ReactNode }) {
+export function OpenedField(props: {
+  readonly label: string;
+  readonly focus: boolean;
+  readonly children: ReactNode;
+  /** Back to a line with what was typed, or with what it held before. */
+  readonly onDone: () => void;
+  readonly onCancel: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const focus = useRef(props.focus);
   useEffect(() => {
@@ -117,8 +137,24 @@ export function OpenedField(props: { readonly focus: boolean; readonly children:
       ?.focus();
   }, []);
   return (
-    <div ref={ref} className={styles.wide}>
-      {props.children}
+    <div className={styles.openedField}>
+      <div ref={ref}>{props.children}</div>
+      <div className={styles.actions}>
+        <Button
+          variant="secondary"
+          aria-label={t("records.lines.done_with", { field: props.label })}
+          onPress={props.onDone}
+        >
+          {t("records.lines.done")}
+        </Button>
+        <Button
+          variant="link"
+          aria-label={t("records.lines.cancel_field", { field: props.label })}
+          onPress={props.onCancel}
+        >
+          {t("common.cancel")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -156,18 +192,23 @@ export function EmptyFields(props: {
   );
 }
 
-/** Another record a field names, by its title, linked; its ID when it can't be read. */
-export function NamedRecord(props: { readonly siteId: string; readonly recordId: string }) {
-  const id = props.recordId.trim();
-  const found = useQuery({
-    queryKey: ["record-title", props.siteId, id],
+/** The title of another record this one names. */
+export function useRecordTitle(siteId: string, id: string) {
+  return useQuery({
+    queryKey: ["record-title", siteId, id],
     queryFn: () =>
       api<{ record: { title: string } }>(`/api/records/${encodeURIComponent(id)}`, {
-        site: props.siteId,
+        site: siteId,
       }).then((reply) => reply.record.title),
     enabled: isRecordId(id),
     retry: false,
   });
+}
+
+/** Another record a field names, by its title, linked; its ID when it can't be read. */
+export function NamedRecord(props: { readonly siteId: string; readonly recordId: string }) {
+  const id = props.recordId.trim();
+  const found = useRecordTitle(props.siteId, id);
   if (!isRecordId(id)) return <>{id}</>;
   return <TextLink href={`/sites/${props.siteId}/records/${id}`}>{found.data ?? id}</TextLink>;
 }

@@ -12,6 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  chooseFromMore,
   SITE_1,
   SITE_2,
   fakeServer,
@@ -329,23 +330,24 @@ describe("the record editor's form", () => {
 const ASK_STAFF_ONLY = "Publish a unit that was marked staff-only?";
 
 describe("printing from the record screen (S-930)", () => {
-  it("has the button at the top, above the tabs and the form, on every tab", async () => {
+  it("is in More at the top, above the tabs and the form, on every tab", async () => {
     server([200, recordReply()]);
     renderAt(`${PATH}?tab=history`);
     const title = await opened();
-    const print = await screen.findByRole("button", { name: "Print this record" });
+    const more = await screen.findByRole("button", { name: "More" });
     const tabs = screen.getByRole("tablist");
     const follows = (a: Element, b: Element) =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    expect(follows(title, print)).toBe(true);
-    expect(follows(print, tabs)).toBe(true);
-    expect(print.closest("[hidden]")).toBeNull();
-    // One button, and its choices as they were.
-    expect(screen.getAllByRole("button", { name: "Print this record" })).toHaveLength(1);
-    await userEvent.click(print);
-    expect(screen.getByRole("button", { name: /Layout/ })).toBeTruthy();
+    expect(follows(title, more)).toBe(true);
+    expect(follows(more, tabs)).toBe(true);
+    expect(more.closest("[hidden]")).toBeNull();
+    await chooseFromMore("Print this record");
+    // Its choices as they were.
+    expect(await screen.findByRole("button", { name: /Layout/ })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: /Include staff details/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Download the PDF" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Close printing" }));
+    expect(screen.queryByRole("button", { name: "Download the PDF" })).toBeNull();
   });
 
   it("isn't there for a record not saved yet", async () => {
@@ -355,7 +357,7 @@ describe("printing from the record screen (S-930)", () => {
     await userEvent.click(await screen.findByRole("option", { name: "Object" }));
     await userEvent.click(screen.getByRole("button", { name: "Start cataloging" }));
     await screen.findByRole("heading", { level: 1, name: "New record" });
-    expect(screen.queryByRole("button", { name: "Print this record" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 });
 
@@ -603,7 +605,7 @@ describe("workflow and delete", () => {
     });
     const { router } = renderAt(PATH);
     await opened();
-    await userEvent.click(screen.getByRole("button", { name: "Delete this record" }));
+    await chooseFromMore("Delete this record");
     const dialog = await screen.findByRole("region", { name: "Delete this record?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete the record" }));
     await waitFor(() => {
@@ -618,7 +620,7 @@ describe("workflow and delete", () => {
   /** Opens the question about the record's files (S-929). */
   async function askedAboutFiles() {
     await opened();
-    await userEvent.click(screen.getByRole("button", { name: "Delete this record" }));
+    await chooseFromMore("Delete this record");
     return screen.findByRole("region", { name: "Delete its files too?" });
   }
 

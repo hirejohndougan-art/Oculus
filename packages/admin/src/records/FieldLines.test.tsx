@@ -57,7 +57,7 @@ describe("a record's details as lines", () => {
     const sent = server(EDIT, { [`PUT ${API}`]: [200, { version: 4 }] });
     renderAt(PATH, { lines: true });
     await opened();
-    await userEvent.click(within(line("Title")).getByRole("button", { name: "Change Title" }));
+    await userEvent.click(within(line("Title")).getByRole("button", { name: "Edit Title" }));
     const title = screen.getByRole<HTMLInputElement>("textbox", { name: /^Title/ });
     expect(document.activeElement).toBe(title);
     await userEvent.type(title, " of tin");
@@ -73,7 +73,7 @@ describe("a record's details as lines", () => {
     server(EDIT);
     renderAt(PATH, { lines: true });
     await opened();
-    await userEvent.click(screen.getByRole("button", { name: "Change Title" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Title" }));
     await userEvent.type(screen.getByRole("textbox", { name: /^Title/ }), "x");
     await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(within(line("Title")).getByText("An invented lantern")).toBeTruthy();
@@ -89,7 +89,7 @@ describe("a record's details as lines", () => {
     });
     renderAt(PATH, { lines: true });
     await opened();
-    await userEvent.click(screen.getByRole("button", { name: "Change Title" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Title" }));
     await userEvent.type(screen.getByRole("textbox", { name: /^Title/ }), "x");
     expect(screen.queryByRole("textbox", { name: /^Note/ })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -102,7 +102,7 @@ describe("a record's details as lines", () => {
     renderAt(PATH, { lines: true });
     await opened();
     expect(within(line("Title")).getByText("An invented lantern")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^(Change|Add) / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(Edit|Add) / })).toBeNull();
     expect(screen.queryByRole("group", { name: "Nothing recorded yet for" })).toBeNull();
   });
 

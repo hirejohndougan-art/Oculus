@@ -34,10 +34,13 @@ export default function PrintRecords(props: {
   readonly siteId: string;
   /** Only its button until it is opened, for a row of buttons (S-930). */
   readonly bare?: boolean;
+  /** Opened from a menu (T-204e): open from the start, and Close takes it away. */
+  readonly onClose?: () => void;
 }) {
   const { target } = props;
   const set = "setId" in target;
-  const [open, setOpen] = useState(false);
+  const { onClose } = props;
+  const [open, setOpen] = useState(onClose !== undefined);
   const [layout, setLayout] = useState(set ? "list" : "sheet");
   const [staff, setStaff] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -82,11 +85,18 @@ export default function PrintRecords(props: {
         <Button
           variant="secondary"
           expanded={open}
-          onPress={() => {
-            setOpen(!open);
-          }}
+          onPress={
+            onClose ??
+            (() => {
+              setOpen(!open);
+            })
+          }
         >
-          {set ? t("printing.open_set") : t("printing.open")}
+          {onClose !== undefined
+            ? t("printing.close")
+            : set
+              ? t("printing.open_set")
+              : t("printing.open")}
         </Button>
       </div>
       {!open ? null : (

@@ -36,7 +36,7 @@ const line = (page: Page, field: string) => page.getByRole("group", { name: fiel
 
 /** Replaces a field's text by keyboard, opening its line first, then leaves it (the server checks it). */
 async function retype(page: Page, label: string, text: string) {
-  await press(page, `Change ${label}`);
+  await press(page, `Edit ${label}`);
   await expect(page.getByRole("textbox", { name: label, exact: true })).toBeFocused();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type(text);
@@ -117,7 +117,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   // Publish; then the editor warns that saves go live at once.
   await press(page, "Publish");
   await expect(page.getByText("Published. It is on the public site now.")).toBeVisible();
-  await press(page, "Change Description");
+  await press(page, "Edit Description");
   await expect(page.getByText(/This record is published\. When you save/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Unpublish" })).toBeVisible();
 
