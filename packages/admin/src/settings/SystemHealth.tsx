@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Button, Note } from "../components/ui";
 import records from "../records/Records.module.css";
+import { SavedPages } from "./SavedPages";
 import { Problems as Refusals } from "./Settings";
 import styles from "./Settings.module.css";
 import { t } from "../i18n";
@@ -119,87 +120,90 @@ export function SystemHealth() {
   const last = checks[0];
   const busy = check.isPending;
   return (
-    <section className={records.panel} aria-labelledby="health-title" aria-busy={busy}>
-      <h2 id="health-title" className={records.sectionTitle}>
-        {t("admin.settings.system_health.health")}
-      </h2>
-      <p className={records.lead}>
-        {t("admin.settings.system_health.what_this_server_lets_oculus")}
-      </p>
-      <div className={records.actions}>
-        <Button
-          variant="secondary"
-          isDisabled={busy}
-          onPress={() => {
-            check.mutate();
-          }}
-        >
-          {busy
-            ? t("admin.settings.system_health.checking")
-            : t("admin.settings.system_health.check_now")}
-        </Button>
-        {last === undefined ? null : (
-          <span className={records.lead}>
-            {t("admin.settings.system_health.last_checked_value_oculus_version", {
-              value: new Date(last.checkedAt).toLocaleString(),
-              version: last.version,
-            })}
-          </span>
-        )}
-      </div>
-      <Refusals error={check.error} />
-      {saved.data === undefined || (none && checks.length === 0) ? (
-        saved.error === null && check.error === null ? (
-          <p role="status">{t("admin.settings.system_health.checking_this_can_take_up")}</p>
-        ) : (
-          <Refusals error={saved.error} />
-        )
-      ) : (
-        <>
-          {summary === undefined ? null : (
-            <div role="status">
-              <Note tone={summary.tone}>{summary.text}</Note>
-            </div>
-          )}
-          <ul
-            className={styles.fieldList}
-            aria-label={t("admin.settings.system_health.each_feature")}
+    <>
+      <section className={records.panel} aria-labelledby="health-title" aria-busy={busy}>
+        <h2 id="health-title" className={records.sectionTitle}>
+          {t("admin.settings.system_health.health")}
+        </h2>
+        <p className={records.lead}>
+          {t("admin.settings.system_health.what_this_server_lets_oculus")}
+        </p>
+        <div className={records.actions}>
+          <Button
+            variant="secondary"
+            isDisabled={busy}
+            onPress={() => {
+              check.mutate();
+            }}
           >
-            {probes.map((p) => (
-              <li key={p.feature + p.label}>
-                <h3 className={records.sectionTitle}>{p.label}</h3>
-                <Note tone={STATUS[p.status].tone}>
-                  <strong>{STATUS[p.status].word}.</strong>{" "}
-                  {p.using === "none" ? null : (
-                    <>{t("admin.settings.system_health.in_use_using", { using: p.using })} </>
+            {busy
+              ? t("admin.settings.system_health.checking")
+              : t("admin.settings.system_health.check_now")}
+          </Button>
+          {last === undefined ? null : (
+            <span className={records.lead}>
+              {t("admin.settings.system_health.last_checked_value_oculus_version", {
+                value: new Date(last.checkedAt).toLocaleString(),
+                version: last.version,
+              })}
+            </span>
+          )}
+        </div>
+        <Refusals error={check.error} />
+        {saved.data === undefined || (none && checks.length === 0) ? (
+          saved.error === null && check.error === null ? (
+            <p role="status">{t("admin.settings.system_health.checking_this_can_take_up")}</p>
+          ) : (
+            <Refusals error={saved.error} />
+          )
+        ) : (
+          <>
+            {summary === undefined ? null : (
+              <div role="status">
+                <Note tone={summary.tone}>{summary.text}</Note>
+              </div>
+            )}
+            <ul
+              className={styles.fieldList}
+              aria-label={t("admin.settings.system_health.each_feature")}
+            >
+              {probes.map((p) => (
+                <li key={p.feature + p.label}>
+                  <h3 className={records.sectionTitle}>{p.label}</h3>
+                  <Note tone={STATUS[p.status].tone}>
+                    <strong>{STATUS[p.status].word}.</strong>{" "}
+                    {p.using === "none" ? null : (
+                      <>{t("admin.settings.system_health.in_use_using", { using: p.using })} </>
+                    )}
+                    {p.detail}
+                  </Note>
+                  {p.previous === undefined ? null : (
+                    <p>
+                      {tx("admin.settings.system_health.name_to_locale_date_string_it", {
+                        name: <strong>{t("admin.settings.system_health.changed")}</strong>,
+                        toLocaleDateString: new Date(p.previous.at).toLocaleDateString(),
+                        word: STATUS[p.previous.status].word,
+                        using: p.previous.using,
+                      })}
+                    </p>
                   )}
-                  {p.detail}
-                </Note>
-                {p.previous === undefined ? null : (
-                  <p>
-                    {tx("admin.settings.system_health.name_to_locale_date_string_it", {
-                      name: <strong>{t("admin.settings.system_health.changed")}</strong>,
-                      toLocaleDateString: new Date(p.previous.at).toLocaleDateString(),
-                      word: STATUS[p.previous.status].word,
-                      using: p.previous.using,
-                    })}
-                  </p>
-                )}
-                {p.fix === undefined || p.status === "ok" ? null : (
-                  <p>
-                    <strong>
-                      {p.status === "fallback"
-                        ? t("admin.settings.system_health.to_do_better")
-                        : t("admin.settings.system_health.how_to_fix")}
-                    </strong>
-                    {p.fix}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
+                  {p.fix === undefined || p.status === "ok" ? null : (
+                    <p>
+                      <strong>
+                        {p.status === "fallback"
+                          ? t("admin.settings.system_health.to_do_better")
+                          : t("admin.settings.system_health.how_to_fix")}
+                      </strong>
+                      {p.fix}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      <SavedPages />
+    </>
   );
 }

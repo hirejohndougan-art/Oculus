@@ -1,0 +1,381 @@
+// S-1004 (D-983): deploy/siteground/index.php saves a public page Oculus
+// says is everyone's and answers the next visitors from it without starting
+// Oculus. Run by PHP's own little web server where php is installed, against
+// a stand-in for Node that notes each time it is started. Every value is
+// invented.
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { clearCardCopies, pathSiteMark, setSavedPages } from "./static-cache.js";
+import { BOT_AGENT } from "./usage-counter.js";
+
+const INDEX = fileURLToPath(new URL("../../../deploy/siteground/index.php", import.meta.url));
+const SITE = "00000000-0000-4000-8000-00000000000a";
+const OTHER = "00000000-0000-4000-8000-00000000000b";
+const VISIT = { organizationId: OTHER, siteId: SITE, kind: "page", subject: "/about" };
+const FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
+
+function hasPhp(): boolean {
+  try {
+    execFileSync("php", ["-v"], { encoding: "utf8" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let home: string;
+let web: string;
+let cache: string;
+let port: number;
+let php: ChildProcess;
+
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => {
+        resolve(typeof address === "object" && address !== null ? address.port : 0);
+      });
+    });
+  });
+
+/** The answer the stand-in gives next, after `slow` seconds. */
+function answerWith(
+  body: string,
+  headers: Record<string, string> = {},
+  { status = 200, slow = 0 }: { status?: number; slow?: number } = {},
+): void {
+  writeFileSync(
+    join(home, "answer.json"),
+    JSON.stringify({ status, headers, body: Buffer.from(body).toString("base64") }),
+  );
+  writeFileSync(join(home, "slow"), String(slow));
+}
+
+const savable = (note: object = { seconds: 3600 }, siteId = SITE, name = "archives") => ({
+  "content-type": "text/html; charset=utf-8",
+  "content-security-policy": "default-src 'none'; script-src 'self'",
+  "cache-control": "no-store",
+  "x-oculus-static": "page",
+  "x-oculus-page-keep": JSON.stringify(note),
+  "x-oculus-path-site": pathSiteMark({ name, siteId }),
+});
+
+const starts = () => readFileSync(join(home, "starts"), "utf8").length;
+const settings = (more = "") => {
+  writeFileSync(
+    join(home, "oculus.env"),
+    `OCULUS_NODE_BIN='${join(home, "node.sh")}'\nOCULUS_APP_DIR='${home}'\n${more}`,
+  );
+};
+const version = (sha: string) => {
+  writeFileSync(join(home, ".git", "HEAD"), `${sha.repeat(40)}\n`);
+};
+
+async function ask(
+  uri: string,
+  headers: Record<string, string> = {},
+  method = "GET",
+): Promise<{ status: number; body: string; headers: Headers }> {
+  const reply = await fetch(`http://127.0.0.1:${String(port)}${uri}`, {
+    method,
+    redirect: "manual",
+    headers: { accept: "text/html,*/*;q=0.8", "user-agent": FIREFOX, ...headers },
+  });
+  return { status: reply.status, body: await reply.text(), headers: reply.headers };
+}
+
+const pages = (name = "archives") => {
+  try {
+    return readdirSync(join(cache, name, "card", "page"));
+  } catch {
+    return [];
+  }
+};
+const visits = () => {
+  try {
+    return readFileSync(join(home, ".oculus-saved-visits"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+  } catch {
+    return [];
+  }
+};
+
+describe.skipIf(!hasPhp())("index.php's saved pages (S-1004)", () => {
+  beforeAll(async () => {
+    home = mkdtempSync(join(tmpdir(), "oculus-saved-pages-"));
+    web = join(home, "www", "site", "public_html");
+    cache = join(web, "oculus-cache");
+    mkdirSync(web, { recursive: true });
+    mkdirSync(join(home, ".git"));
+    writeFileSync(join(web, "index.php"), readFileSync(INDEX));
+    writeFileSync(
+      join(home, "router.php"),
+      `<?php\nif (!isset($_SERVER['HTTP_X_PLAIN'])) $_SERVER['HTTPS'] = 'on';\nunset($_SERVER['HTTP_X_PLAIN']);\nrequire '${web}/index.php';\n`,
+    );
+    const node = join(home, "node.sh");
+    writeFileSync(
+      node,
+      `#!/bin/sh\ncat > '${home}/seen.json'\nprintf x >> '${home}/starts'\ncp '${home}/answer.json' '${home}/answer.'$$\nsleep "$(cat '${home}/slow')"\ncat '${home}/answer.'$$\nrm '${home}/answer.'$$\n`,
+    );
+    chmodSync(node, 0o700);
+    port = await freePort();
+    settings();
+    php = spawn("php", ["-S", `127.0.0.1:${String(port)}`, "-t", web, join(home, "router.php")], {
+      stdio: "ignore",
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", PHP_CLI_SERVER_WORKERS: "4" },
+      detached: true,
+    });
+    writeFileSync(join(home, "starts"), "");
+    answerWith("ready");
+    for (let i = 0; ; i++) {
+      try {
+        await ask("/archives/");
+        break;
+      } catch (error) {
+        if (i > 100) throw error;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+  });
+
+  beforeEach(() => {
+    rmSync(cache, { recursive: true, force: true });
+    rmSync(join(home, ".oculus-saved-visits"), { force: true });
+    writeFileSync(join(home, "starts"), "");
+    settings();
+    version("a");
+  });
+
+  afterAll(() => {
+    try {
+      if (php.pid !== undefined) process.kill(-php.pid);
+    } catch {
+      // Gone already.
+    }
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it("answers the next visitors itself, with the same page and the same rules", async () => {
+    answerWith("<p>Caf\u00e9 one</p>", savable());
+    const first = await ask("/archives/about");
+    expect([first.status, first.body, starts()]).toEqual([200, "<p>Caf\u00e9 one</p>", 1]);
+    answerWith("<p>two</p>", savable());
+    const next = await ask("/archives/about");
+    expect([next.status, next.body, starts()]).toEqual([200, "<p>Caf\u00e9 one</p>", 1]);
+    expect(next.headers.get("x-oculus-saved")).toBe("1");
+    for (const name of ["content-type", "content-security-policy", "cache-control"]) {
+      expect(next.headers.get(name), name).toBe(first.headers.get(name));
+    }
+    expect(next.headers.get("cache-control")).toBe("private, no-store");
+    // What Oculus tells the front never reaches a browser.
+    for (const reply of [first, next]) {
+      for (const name of ["x-oculus-static", "x-oculus-page-keep", "x-oculus-path-site"]) {
+        expect(reply.headers.get(name), name).toBeNull();
+      }
+    }
+    // Under a name the web server refuses, so only index.php sends it.
+    expect(pages()).toHaveLength(1);
+    expect(pages()[0]).toMatch(/^\.ht[0-9a-f]{64}\.json$/);
+  });
+
+  it("asks Oculus for anyone with one of its cookies, and never saves their page", async () => {
+    answerWith("everyone's", savable());
+    await ask("/archives/about");
+    answerWith("staff's", savable());
+    for (const cookie of [
+      "__Host-oculus_session=abc",
+      "x=1; __Host-oculus_visitor-archives=abc",
+      "__Host-oculus_editor=abc",
+      "__Host-oculus_language-archives=es",
+    ]) {
+      expect((await ask("/archives/about", { cookie })).body, cookie).toBe("staff's");
+      await ask("/archives/other", { cookie });
+    }
+    expect(pages()).toHaveLength(1);
+    expect((await ask("/archives/about")).body).toBe("everyone's");
+    expect((await ask("/archives/about", { cookie: "theme=dark" })).body).toBe("everyone's");
+  });
+
+  it("asks Oculus for anything that isn't a plain page request", async () => {
+    answerWith("saved", savable());
+    await ask("/archives/about");
+    answerWith("asked", savable());
+    const cases: [string, Record<string, string>, string?][] = [
+      ["/archives/about", { accept: "application/json" }],
+      ["/archives/about", { accept: "text/html;q=0.1,application/json" }],
+      ["/archives/about", { accept: "text/html;q=0" }],
+      ["/archives/about", { authorization: "Bearer x" }],
+      ["/archives/about", { range: "bytes=0-3" }],
+      ["/archives/about", { "x-plain": "1" }],
+      ["/archives/about?x=1", {}],
+      ["/archives/About", {}],
+      ["/archives/about/", {}],
+      ["/archives/%61bout", {}],
+    ];
+    for (const [uri, headers] of cases) {
+      expect((await ask(uri, headers)).body, uri + JSON.stringify(headers)).toBe("asked");
+    }
+    expect(pages()).toHaveLength(1);
+  });
+
+  it("saves nothing Oculus didn't mark, nor a failure or a page that sets a cookie", async () => {
+    const plain = { ...savable(), "x-oculus-static": "", "x-oculus-page-keep": "" };
+    answerWith("a", plain);
+    await ask("/archives/a");
+    answerWith("b", { ...savable(), "set-cookie": "a=b" });
+    await ask("/archives/b");
+    answerWith("c", savable(), { status: 404 });
+    await ask("/archives/c");
+    for (const note of [{}, { seconds: 0 }, { seconds: 7 * 3600 }, { seconds: "3600" }]) {
+      answerWith("d", savable(note));
+      await ask("/archives/d");
+    }
+    // Another site's name than the address's.
+    answerWith("e", savable({ seconds: 3600 }, SITE, "library"));
+    await ask("/archives/e");
+    expect(pages()).toEqual([]);
+  });
+
+  it("forgets every page after any change, whoever makes it", async () => {
+    answerWith("before", savable());
+    await ask("/archives/about");
+    await ask("/archives/");
+    expect(pages()).toHaveLength(2);
+    answerWith("{}");
+    await ask("/api/records/1/withdraw", {}, "POST");
+    expect(pages()).toEqual([]);
+    answerWith("after", savable());
+    expect((await ask("/archives/about")).body).toBe("after");
+    // And when Oculus itself takes the copies away (a background change).
+    clearCardCopies(web);
+    answerWith("later", savable());
+    expect((await ask("/archives/about")).body).toBe("later");
+  });
+
+  it("keeps them through a bot's request for a program Oculus never had", async () => {
+    answerWith("before", savable());
+    await ask("/archives/about");
+    answerWith("no", {}, { status: 404 });
+    await ask("/wp-login.php", {}, "POST");
+    await ask("/archives/xmlrpc.php", {}, "POST");
+    expect(pages()).toHaveLength(1);
+    await ask("/api/x.php", {}, "POST");
+    expect(pages()).toEqual([]);
+  });
+
+  it("is off while System settings has it off", async () => {
+    answerWith("one", savable());
+    await ask("/archives/about");
+    setSavedPages({ OCULUS_WEB_DIR: web }, false);
+    answerWith("two", savable());
+    expect((await ask("/archives/about")).body).toBe("two");
+    expect(pages()).toEqual([]);
+    setSavedPages({ OCULUS_WEB_DIR: web }, true);
+    await ask("/archives/about");
+    expect(pages()).toHaveLength(1);
+  });
+
+  it("never keeps a page drawn while a change was made", async () => {
+    answerWith("withdrawn since", savable(), { slow: 1 });
+    const slow = ask("/archives/about");
+    await new Promise((r) => setTimeout(r, 300));
+    answerWith("{}");
+    await ask("/api/records/1/withdraw", {}, "POST");
+    expect((await slow).body).toBe("withdrawn since");
+    expect(pages()).toEqual([]);
+  });
+
+  it("shows one only for its time, its version of Oculus and its site", async () => {
+    answerWith("one", savable({ seconds: 1 }));
+    await ask("/archives/about");
+    await new Promise((r) => setTimeout(r, 2100));
+    answerWith("two", savable());
+    expect((await ask("/archives/about")).body).toBe("two");
+    version("b");
+    answerWith("three", savable());
+    expect((await ask("/archives/about")).body).toBe("three");
+    // The name given to another site: its first answer clears the old pages.
+    answerWith("not saved", savable({ seconds: 3600 }, OTHER));
+    await ask("/archives/new", { cookie: "__Host-oculus_session=x" });
+    expect(pages()).toEqual([]);
+  });
+
+  it("is off when any of its switches is", async () => {
+    answerWith("one", savable());
+    await ask("/archives/about");
+    answerWith("two", savable());
+    for (const name of ["OCULUS_PAGE_COPIES", "OCULUS_CARD_COPIES", "OCULUS_STATIC_CACHE"]) {
+      settings(`${name}='off'\n`);
+      expect((await ask("/archives/about")).body, name).toBe("two");
+    }
+    settings();
+    expect((await ask("/archives/about")).body).toBe("one");
+  });
+
+  it("never reads or writes through a link", async () => {
+    answerWith("one", savable());
+    await ask("/archives/about");
+    const [name = ""] = pages();
+    const file = join(cache, "archives", "card", "page", name);
+    const outside = join(home, "outside.json");
+    writeFileSync(outside, readFileSync(file));
+    rmSync(file);
+    symlinkSync(outside, file);
+    answerWith("two", savable());
+    expect((await ask("/archives/about")).body).toBe("two");
+    expect(readFileSync(outside, "utf8")).toContain("one");
+  });
+
+  it("notes a visit to a saved page, never who made it", async () => {
+    answerWith("page", savable({ seconds: 3600, visit: VISIT, bots: BOT_AGENT.source }));
+    await ask("/archives/about");
+    // Oculus counted that one itself.
+    expect(visits()).toEqual([]);
+    await ask("/archives/about", { referer: "https://www.Example.org/a?b=c" });
+    await ask("/archives/about", { referer: `http://127.0.0.1:${String(port)}/archives/` });
+    await ask("/archives/about", {
+      "user-agent": "Googlebot/2.1 (+http://www.google.com/bot.html)",
+    });
+    await ask("/archives/about", { "sec-purpose": "prefetch" });
+    expect(starts()).toBe(1);
+    const d = new Date().toISOString().slice(0, 10);
+    expect(visits()).toEqual([
+      { d, visit: VISIT, from: "example.org" },
+      { d, visit: VISIT },
+    ]);
+    expect(statSync(join(home, ".oculus-saved-visits")).mode & 0o077).toBe(0);
+  });
+
+  it("tells Oculus it saves pages, only for a request whose page it would", async () => {
+    const told = () =>
+      (JSON.parse(readFileSync(join(home, "seen.json"), "utf8")) as { pageCopies?: unknown })
+        .pageCopies;
+    answerWith("x");
+    await ask("/archives/about");
+    expect(told()).toBe(true);
+    await ask("/archives/about", { cookie: "__Host-oculus_session=x" });
+    expect(told()).toBe(false);
+    expect(existsSync(join(cache, "archives"))).toBe(false);
+  });
+});

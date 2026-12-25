@@ -65,8 +65,11 @@ import {
   PATH_SITE_HEADER,
   STATIC_MARK_HEADER,
   CARD_COPY_HEADER,
+  PAGE_COPY_HEADER,
+  PAGE_KEEP_HEADER,
   cardCopiesDir,
   clearCardCopies,
+  isStrayRequest,
   VERSIONED_CACHE_CONTROL,
   pathSiteMark,
   staticMarkOf,
@@ -125,6 +128,8 @@ export interface CgiRequest {
    * it on to a browser.
    */
   readonly pathSiteMarks?: unknown;
+  /** The front saves whole pages (S-1004): it takes `PAGE_KEEP_HEADER` off and keeps the copy. */
+  readonly pageCopies?: unknown;
   /**
    * S-560: set by index.php when the one-file bundle died without an answer
    * and this run of the unbundled files is answering the same request again;
@@ -395,7 +400,7 @@ export async function answerWithServer(
     // S-258 (D-390): any change takes the web server's card copies away
     // once Oculus has finished it (its transaction committed), whatever
     // happens to the PHP front meanwhile; index.php also does, around it.
-    if (method !== "GET" && method !== "HEAD") {
+    if (method !== "GET" && method !== "HEAD" && !isStrayRequest(request.url)) {
       const web = cardCopiesDir(env);
       if (web !== undefined) clearCardCopies(web);
     }
@@ -525,10 +530,19 @@ async function answerRouted(
     if (lower === STATIC_MARK_HEADER || lower === PATH_SITE_HEADER || lower === CARD_COPY_HEADER) {
       continue;
     }
+    // A page the front may save (S-1004): told only to a front that saves
+    // pages, as its own header; an older one gets the page alone.
+    if (lower === PAGE_KEEP_HEADER) continue;
+    if (lower === PAGE_COPY_HEADER) {
+      if (mark === "page" && request.pageCopies === true) outHeaders[PAGE_KEEP_HEADER] = value;
+      continue;
+    }
     if (mark === "versioned" && lower === "cache-control") continue;
     outHeaders[name] = value;
   }
-  if (mark !== undefined) outHeaders[STATIC_MARK_HEADER] = mark;
+  if (mark !== undefined && (mark !== "page" || request.pageCopies === true)) {
+    outHeaders[STATIC_MARK_HEADER] = mark;
+  }
   // Which site holds this name now, for the web server's copies (S-233,
   // D-310): index.php keeps them by it and clears them when it changes;
   // "none" when the request was routed and no path site holds its path.

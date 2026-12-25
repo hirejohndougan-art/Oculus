@@ -72,7 +72,7 @@
  * `NODE_ENV` gets the strict checks.
  */
 import { UsageCounter } from "./usage-counter.js";
-import { cardCopiesDir, clearCardCopies } from "./static-cache.js";
+import { cardCopiesDir, clearCardCopies, savedPagesState, setSavedPages } from "./static-cache.js";
 import { authorityLookupsEnabled } from "./authority-lookup-api.js";
 import { PATH_SITE_HOST_SUFFIX, pathSiteSettings } from "./path-sites.js";
 import type { ToolSetting } from "./assistant-tools.js";
@@ -1197,7 +1197,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     ? startDownloadWorker({
         queue: downloadQueue,
         run: (job, signal) =>
-          runDownloadJob(service, { db: options.db, files, keyring: keys }, job, signal),
+          // A file added in the background is a change no request makes: the
+          // saved pages and cards go once it is done (S-1004).
+          runDownloadJob(service, { db: options.db, files, keyring: keys }, job, signal).finally(
+            () => {
+              const web = cardCopiesDir(env);
+              if (web !== undefined) clearCardCopies(web);
+            },
+          ),
         ...(cronRun ? {} : { everyMs: DOWNLOADS_EVERY_MS }),
         onError: (error) => {
           log({ event: "service_error", operation: "connectorDownloads", ...redactedError(error) });
@@ -1624,6 +1631,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       : undefined;
   // The public sites' server-built pages (T-080a, D-147): the stylesheet,
   // the logo and the page-not-found page, on public hosts only.
+  let publicFaultAt: number | undefined;
+  const publicLog: typeof log = (record) => {
+    if (record.event === "service_error") publicFaultAt = Date.now();
+    log(record);
+  };
   const pages =
     publicDb === undefined || publicSites.length === 0
       ? undefined
@@ -1641,10 +1653,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           accessDb: options.db,
           // S-258: cards' copies in the web folder, when Oculus reaches it.
           cardCopies: cardCopiesDir(env) !== undefined,
+          faultedAt: () => publicFaultAt,
           sites: publicSites,
           // The install's portal page (T-161b, D-489).
           ...(portalSiteId === undefined ? {} : { portalSiteId }),
-          log,
+          log: publicLog,
           slots: publicSlots,
           limiter: publicLimiter,
           // The online deed of gift form (T-067c1, D-150), as system:deed-form.
@@ -2092,6 +2105,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         // (T-111d, D-239); the saved results.
         hostCheck: () => checkHost("asked"),
         savedHostChecks,
+        // The front's saved pages (S-1004).
+        savedPages: {
+          state: () => savedPagesState(env),
+          set: (on) => setSavedPages(env, on),
+        },
         // Oculus's checks on itself (T-107d, D-212), in plain words.
         checks: async () => {
           // With the shared host's own CREATE allowed when the install says so
@@ -2235,7 +2253,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           sites: publicSites,
           // The install's portal (T-161, D-489): a public site of this server.
           ...(portalSiteId === undefined ? {} : { portalSiteId }),
-          log,
+          log: publicLog,
           slots: publicSlots,
           limiter: publicLimiter,
           ...(apiKeys === undefined ? {} : { apiKeys }),
@@ -2381,7 +2399,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           : [],
       ...(pages === undefined
         ? {}
-        : { notFoundPage: pages.notFoundPage, pageBody: pages.pageBody }),
+        : {
+            notFoundPage: pages.notFoundPage,
+            pageBody: pages.pageBody,
+            pageCopy: pages.pageCopy,
+          }),
       ...(pages?.gate === undefined ? {} : { publicGate: pages.gate }),
       // Stopped before the server's close finishes: the public counts and
       // the scans running now (S-040 review L5).

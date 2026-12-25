@@ -19,6 +19,11 @@
  * - `POST /api/system/health` — the host check now (T-111c, D-238), saved;
  *   answers as GET. System managers only, both; warnings and stops go to
  *   the Problems list.
+ * - `GET /api/system/saved-pages` — the public pages the front keeps for the
+ *   next visitors (S-1004): `savedPages` `{ on, serverOff, pages }`, or null
+ *   where no front keeps any; `PUT` `{ on }` turns them on or off, and
+ *   `POST /api/system/saved-pages/clear` takes every one away. Each answers
+ *   as GET. System managers only.
  * - `POST /api/system/problems/:id/diagnose` — starts a conversation with
  *   Claude about the problem (409 when the person has no Claude); answers
  *   as a conversation turn.
@@ -33,6 +38,7 @@ import type { RecordService } from "@oculus/service";
 import { isUserId } from "@oculus/core";
 import type { Agent } from "./assistant-agent.js";
 import type { SavedHostCheck } from "@oculus/db";
+import type { SavedPagesState } from "./static-cache.js";
 import type { HostProbe } from "./host-check.js";
 import { Refusal } from "./errors.js";
 import { bugReportLink, framesOf, type ProblemRecorder } from "./problems.js";
@@ -58,6 +64,12 @@ export interface SelfCheck {
 }
 
 export interface ProblemsApiOptions {
+  /** The front's saved pages (S-1004); left out, there are none. */
+  readonly savedPages?: {
+    readonly state: () => SavedPagesState | undefined;
+    /** Whether it was done. */
+    readonly set: (on: boolean) => boolean;
+  };
   readonly recorder?: ProblemRecorder;
   /** Oculus's checks on itself (admin-server.ts builds them from what it knows). */
   readonly checks?: () => Promise<readonly SelfCheck[]>;
@@ -184,6 +196,42 @@ export function problemsApiRoutes(options: ProblemsApiOptions, shared: Shared): 
         return {
           checks: options.savedHostChecks === undefined ? [] : await options.savedHostChecks(),
         };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/saved-pages",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const allowed = await service.listProblems(context, { state: "open" });
+        if (!allowed.ok) return refused(allowed, reply, log);
+        return { savedPages: options.savedPages?.state() ?? null };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/system/saved-pages",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const allowed = await service.listProblems(context, { state: "open" });
+        if (!allowed.ok) return refused(allowed, reply, log);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["on"], reply);
+        if (extra) return extra;
+        if (typeof body.on !== "boolean") throw new Refusal(400, "bad_request");
+        if (options.savedPages?.set(body.on) !== true) throw new Refusal(503, "unavailable");
+        return { savedPages: options.savedPages.state() ?? null };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/saved-pages/clear",
+      handler: signedIn("write", true, async (_request, reply, { context }) => {
+        const allowed = await service.listProblems(context, { state: "open" });
+        if (!allowed.ok) return refused(allowed, reply, log);
+        const now = options.savedPages?.state();
+        if (now === undefined || options.savedPages?.set(now.on) !== true) {
+          throw new Refusal(503, "unavailable");
+        }
+        return { savedPages: options.savedPages.state() ?? null };
       }),
     },
     {

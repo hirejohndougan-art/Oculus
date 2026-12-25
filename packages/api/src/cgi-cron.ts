@@ -125,6 +125,15 @@ export async function runCgiCron(
     // Oculus didn't see (S-258, D-390).
     const web = cardCopiesDir(env);
     if (web !== undefined) removeOldCardCopies(web);
+    // Visits to saved pages, which Oculus never saw (S-1004): never the
+    // reason the run fails.
+    try {
+      const { countSavedVisits, savedVisitsFile } = await import("./saved-visits.js");
+      const { addUsageCounts } = await import("@oculus/db/on-demand");
+      await countSavedVisits(savedVisitsFile(env), (rows) => addUsageCounts(db, rows));
+    } catch {
+      err("Oculus could not count the visits to saved pages.");
+    }
     mailer = mailerFromEnv(serverEnv, { log: defaultLog });
     app = await buildAdminServer({
       db,

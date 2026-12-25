@@ -170,6 +170,7 @@ import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, SHARED_REPORT_PREFIX, loggedPath, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
 import { untilAborted } from "./abortable.js";
+import { PAGE_COPY_HEADER } from "./static-cache.js";
 import type { UsageRequest } from "./usage-counter.js";
 import {
   checkRoute,
@@ -293,6 +294,21 @@ export interface ServerOptions {
     request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
     page: PageReply,
   ) => string;
+  /**
+   * What the front is told when a page may be saved for the next visitors
+   * (S-1004, `PAGE_COPY_HEADER`), or undefined; `routed` when a route
+   * answered, not one of the site's own pages.
+   */
+  readonly pageCopy?: (
+    request: {
+      readonly protocol: string;
+      readonly host: string;
+      readonly url: string;
+      readonly cookie: unknown;
+      readonly routed: boolean;
+    },
+    page: PageReply,
+  ) => Promise<string | undefined>;
   /**
    * A public host's gate (T-080f3, D-152): asked before every route and the
    * page-not-found page, for every request this server takes. An answer
@@ -571,6 +587,11 @@ function addRoute(
   downloadsClosed: { value: boolean },
   uploadHandlerMs: number,
   pageBody: (request: FastifyRequest, page: PageReply) => string,
+  pageCopy: (
+    request: FastifyRequest,
+    page: PageReply,
+    routed: boolean,
+  ) => Promise<string | undefined>,
 ): void {
   const credentials = route.credentials === true;
   const handler = route.handler;
@@ -698,6 +719,9 @@ function addRoute(
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
         pageReplies.set(request, page);
         if (page.location !== undefined) void reply.header("location", page.location);
+        const copy = await pageCopy(request, page, true);
+        if (ended()) return undefined;
+        if (copy !== undefined) void reply.header(PAGE_COPY_HEADER, copy);
         return reply.code(page.status).send(pageBody(request, page));
       }
       if (script !== undefined) {
@@ -866,6 +890,28 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
   const origins = originsFromEnv(env);
   const appRoutes = (options.routes ?? []).map(checkRoute);
   // A page's body as sent (T-087a, D-166): the edit bar for an editor on a public host.
+  // Never the reason a page fails (S-1004): one that can't be asked isn't saved.
+  const pageCopy = async (
+    request: FastifyRequest,
+    page: PageReply,
+    routed: boolean,
+  ): Promise<string | undefined> => {
+    if (options.pageCopy === undefined || request.method !== "GET") return undefined;
+    try {
+      return await options.pageCopy(
+        {
+          protocol: request.protocol,
+          host: request.host,
+          url: request.url,
+          cookie: request.headers.cookie,
+          routed,
+        },
+        page,
+      );
+    } catch {
+      return undefined;
+    }
+  };
   const pageBodyOption = options.pageBody;
   const pageBody = (request: FastifyRequest, page: PageReply): string =>
     pageBodyOption === undefined
@@ -1314,7 +1360,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           },
         },
       }).then(
-        (page) => {
+        async (page) => {
           if (page === undefined || !isPageReply(page)) {
             return reply.code(404).send({ error: "not_found" });
           }
@@ -1322,6 +1368,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           // A site's redirect from an old link (T-088a, D-167): its target
           // was checked again when the reply was made (`redirectReply`).
           if (page.location !== undefined) void reply.header("location", page.location);
+          const copy = await pageCopy(request, page, false);
+          if (copy !== undefined) void reply.header(PAGE_COPY_HEADER, copy);
           return reply.code(page.status).send(pageBody(request, page));
         },
         () => reply.code(404).send({ error: "not_found" }),
@@ -1351,6 +1399,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     downloadsClosed,
     uploadTimeouts.request,
     pageBody,
+    pageCopy,
   );
   for (const route of appRoutes) {
     addRoute(
@@ -1361,6 +1410,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       downloadsClosed,
       uploadTimeouts.request,
       pageBody,
+      pageCopy,
     );
   }
 

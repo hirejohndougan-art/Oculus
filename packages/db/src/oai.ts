@@ -1274,6 +1274,9 @@ export async function countShownOnSite(
   return Number(rows[0]?.n ?? "0");
 }
 
+/** The most records picked at random at once (S-1004: a saved page carries 40). */
+const MAX_RANDOM_SHOWN = 60;
+
 /**
  * A few records the site shows, picked at random (S-189: the home page's
  * "From the collection"), leaving out scans whose item is published on the
@@ -1289,7 +1292,7 @@ export async function listRandomShownOnSite(
   kind?: "object" | "archival_unit" | "agent" | "place" | "event",
 ): Promise<string[]> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
-  if (!Number.isInteger(limit) || limit < 1 || limit > 24) bad();
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_RANDOM_SHOWN) bad();
   if (
     kind !== undefined &&
     !["object", "archival_unit", "agent", "place", "event"].includes(kind)

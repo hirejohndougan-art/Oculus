@@ -24,7 +24,7 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 RewriteCond %{QUERY_STRING} ^v=([0-9a-f]{16})$
 RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/v/%1/$2 -f
 RewriteCond %{QUERY_STRING} ^v=([0-9a-f]{16})$
-RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/(site\.css|site/zoom\.js|site/search\.js)$ oculus-cache/$1/v/%1/$2 [L]
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/(site\.css|site/zoom\.js|site/search\.js|site/random\.js)$ oculus-cache/$1/v/%1/$2 [L]
 RewriteCond %{QUERY_STRING} ^$
 RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/$2 -f
 RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/(site/fonts/[A-Za-z0-9][A-Za-z0-9._-]*\.woff2|site/(?:artifact-icons|blueprint)/[a-z0-9][a-z0-9-]*\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$ oculus-cache/$1/$2 [L]

@@ -229,6 +229,23 @@ copies are removed the first time one of its pages is asked for. Copy the
 new `index.php` into `public_html` when you update past S-233; until then the
 old one keeps copies only for the names in `OCULUS_PATH_SITES`, as before.
 
+**Whole pages** (S-1004, D-983) are kept there too, in
+`oculus-cache/<site name>/card/page/`: the sites' own pages, Browse and the
+other lists, and each record's page. `index.php` answers the next visitors
+from them in a few milliseconds, without starting Oculus; its answer carries
+`X-Oculus-Saved: 1`. Only a visitor with none of Oculus's cookies gets one or
+has one made, only on a site open to everyone, and never a page with a form.
+They go with the cards: any change made through Oculus takes every one away
+at once, and so does a file added in the background. A list or one of the
+site's own pages is shown for an hour at most, a record's page for six, and
+none after an update. System settings > Health shows how many are kept, with
+a switch and **Clear saved pages**; `OCULUS_PAGE_COPIES='off'` in
+`~/oculus.env` turns them off on the server. Visits to them are noted in
+`~/.oculus-saved-visits` (the page, the day and the referring site, nothing
+about the visitor) until the background job adds them to the statistics.
+Saved pages need `OCULUS_WEB_DIR`, and stop with `OCULUS_CARD_COPIES='off'`
+or `OCULUS_STATIC_CACHE='off'` too.
+
 To check it: open a public page, then in the browser's developer tools
 (Network) reload; `site.css` should answer in a few milliseconds, and the
 folder `public_html/oculus-cache/` should hold the site's name.

@@ -11017,6 +11017,20 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, =0 {Nothing to ask for: every file is read, waiting or being checked.} one {# file asked for. The background job reads everything waiting in {time}.} other {# files asked for. The background job reads everything waiting in {time}.}}",
   "page_text.button": "Read the text of every file not read yet",
   "page_text.every_site": "Every site",
+  "saved_pages.clear": "Clear saved pages",
+  "saved_pages.cleared": "Cleared. Each page is saved again when someone next visits it.",
+  "saved_pages.count":
+    "{count, plural, =0 {No page is saved now.} one {# page is saved now.} other {# pages are saved now.}}",
+  "saved_pages.lead":
+    "The web server keeps finished copies of your public pages, so visitors get them at once. A copy is thrown away as soon as anything is changed in Oculus, and after six hours at most. Signed-in people, password-protected sites and pages with a form never use one.",
+  "saved_pages.off": "Saved pages are off, so Oculus makes every page as it is asked for.",
+  "saved_pages.server_off":
+    "Saved pages are turned off on the server itself (OCULUS_PAGE_COPIES=off in its settings file).",
+  "saved_pages.title": "Saved pages",
+  "saved_pages.turn_off": "Turn off",
+  "saved_pages.turn_on": "Turn on",
+  "saved_pages.turned_off": "Turned off.",
+  "saved_pages.turned_on": "Turned on.",
   "page_text.include_stopped": "Also try the files that stopped again",
   "page_text.lead":
     "The words on scanned pages and in PDFs are read by machine so searches can find them. A file is read soon after it is added. Files added before this existed, or whose reading stopped, wait until someone asks. Pages a person has checked are never changed.",
