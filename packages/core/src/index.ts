@@ -1285,6 +1285,7 @@ export type {
   GlobalBlockPlacement,
   SitePageBlock,
   Exhibit,
+  ExhibitWords,
 } from "./site-pages.js";
 export {
   STARTER_THEMES,

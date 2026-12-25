@@ -16,7 +16,7 @@ export * from "./rich-text.js";
 import { canonicalJson, type SitePartKind } from "./site-check-marks.js";
 import type { Validated } from "./issues.js";
 import { validateSiteHeaderFooter } from "./site-header-footer.js";
-import { validateExhibit, validateGlobalBlock, validateSitePage } from "./site-pages.js";
+import { validateExhibitWords, validateGlobalBlock, validateSitePage } from "./site-pages.js";
 
 /** The full check of one part, as the public pages need it. */
 export function checkSitePart(kind: SitePartKind, value: unknown): Validated<unknown> {
@@ -26,7 +26,7 @@ export function checkSitePart(kind: SitePartKind, value: unknown): Validated<unk
     case "global":
       return validateGlobalBlock(value);
     case "exhibit":
-      return validateExhibit(value);
+      return validateExhibitWords(value);
     case "header_footer":
       return validateSiteHeaderFooter(value);
   }

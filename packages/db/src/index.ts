@@ -1121,6 +1121,8 @@ export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
 export {
   readPublicMapTiles,
   readPublicPlacePoints,
+  listPublicPages,
+  readPublicPageAddresses,
   readPublicSitePage,
   readPublicSiteMedia,
   type PublicPlacePoint,

@@ -10,7 +10,13 @@ import { markable, markableParts } from "@oculus/core/site-checks";
 import type { Database, Queryable } from "./client.js";
 import { sitePartMark } from "./public-look.js";
 import { readSiteHeaderFooter } from "./site-header-footers.js";
-import { lockSitePages, readSiteParts, uncheckedParts, writePartMarks } from "./site-page-parts.js";
+import {
+  lockSitePages,
+  ownDocument,
+  readSiteParts,
+  uncheckedParts,
+  writePartMarks,
+} from "./site-page-parts.js";
 import { sql } from "./sql.js";
 
 /** Which of a site's documents; its pages, global blocks and exhibits keep their marks on their own rows (T-208a). */
@@ -42,10 +48,11 @@ export async function markSiteParts(
       tx,
       organizationId,
       siteId,
-      parts.map(({ id, kind, document }) => ({
-        id,
-        mark: markable(kind, document) ? sitePartMark(kind, document) : null,
-      })),
+      parts.map(({ id, kind, document }) => {
+        // As the public host is given it: an exhibit's own words, its pages apart.
+        const own = ownDocument({ kind, value: document as object });
+        return { id, mark: markable(kind, own) ? sitePartMark(kind, own) : null };
+      }),
     );
   }
 }

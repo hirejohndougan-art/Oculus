@@ -249,7 +249,8 @@ describe("a public page trusts the mark of a check it passed (S-551)", () => {
       [
         ...PAGES.pages.map((p) => sitePartMark("page", p)),
         ...PAGES.globals.map((g) => sitePartMark("global", g)),
-        ...PAGES.exhibits.map((e) => sitePartMark("exhibit", e)),
+        // An exhibit's own words: its pages are rows of their own (T-208b).
+        ...PAGES.exhibits.map((e) => sitePartMark("exhibit", { id: e.id, title: e.title })),
       ].sort(),
     );
     expect((await marksOf("header_footer"))?.marks).toEqual([

@@ -14,7 +14,7 @@ import {
   pageAt,
   pageMediaIds,
   pageRecordIds,
-  validateExhibit,
+  validateExhibitWords,
   validateSitePages,
   type SitePages,
 } from "./site-pages.js";
@@ -527,10 +527,14 @@ describe("exhibits (T-088i1)", () => {
     expect(codes({ pages, exhibits: "x" })).toEqual(["not_a_list"]);
   });
 
-  it("checks one stored exhibit on its own", () => {
-    expect(validateExhibit(exhibit()).ok).toBe(true);
-    expect(validateExhibit({ ...exhibit(), id: "x" }).ok).toBe(false);
-    expect(validateExhibit(null).ok).toBe(false);
+  it("checks one stored exhibit's own words, its pages apart (T-208b)", () => {
+    const { coverPageId, pageIds, ...words } = exhibit();
+    expect(validateExhibitWords(words)).toEqual({ ok: true, value: words });
+    expect(validateExhibitWords({ ...words, id: "x" }).ok).toBe(false);
+    expect(validateExhibitWords({ ...words, summary: 7 }).ok).toBe(false);
+    expect(validateExhibitWords({ ...words, coverPageId }).ok).toBe(false);
+    expect(validateExhibitWords({ ...words, pageIds }).ok).toBe(false);
+    expect(validateExhibitWords(null).ok).toBe(false);
   });
 });
 

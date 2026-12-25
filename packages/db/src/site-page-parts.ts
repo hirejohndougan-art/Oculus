@@ -246,8 +246,8 @@ export type PartToSave =
   | { readonly kind: "global"; readonly value: GlobalBlock }
   | { readonly kind: "exhibit"; readonly value: Exhibit };
 
-/** An exhibit's own row: everything but its pages, which are rows of their own. */
-function ownDocument(part: PartToSave): object {
+/** What a part's own row holds: of an exhibit, everything but its pages, which are rows of their own. */
+export function ownDocument(part: { readonly kind: PartKind; readonly value: object }): object {
   if (part.kind !== "exhibit") return part.value;
   const own: Partial<Record<keyof Exhibit, unknown>> = { ...part.value };
   delete own.coverPageId;

@@ -28,6 +28,7 @@ import {
   type Queryable,
 } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
+import { clearSitePages, fillSite } from "../../db/src/site-page-parts.fixtures.js";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { pngOf } from "../../service/src/images.fixtures.js";
@@ -1544,6 +1545,51 @@ describe("a sitemap past one file's limit (S-440c)", () => {
     // A site within one file has no parts.
     expect((await get("/sitemap.xml?part=1")).statusCode).toBe(404);
     expect((await get("/sitemap.xml")).body).toContain("<urlset ");
+  });
+
+  it("gives its own pages as many parts as they need, each page once (T-208b)", async () => {
+    await clearSitePages(w.db, w.a1);
+    await fillSite(
+      w.db,
+      { organizationId: w.a, siteId: w.a1, by: w.root },
+      { pages: 7, exhibits: 0 },
+    );
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const big = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: publicPages({
+        db: reader,
+        sites,
+        listDb: w.db,
+        sitemapLimits: { whole: 5, part: 3 },
+      }).routes,
+    });
+    const urlsOf = async (url: string) => {
+      const answer = await big.inject({ method: "GET", url, headers: { host: "127.0.0.1" } });
+      expect(answer.statusCode, url).toBe(200);
+      return [...answer.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1] ?? "");
+    };
+    try {
+      const parts = await urlsOf("/sitemap.xml");
+      const listed: string[][] = [];
+      for (const part of parts) listed.push(await urlsOf(part.slice(PUBLIC.length)));
+      expect(listed.slice(0, 3)).toEqual([
+        [`${PUBLIC}/`, `${PUBLIC}/p/1`, `${PUBLIC}/p/2`, `${PUBLIC}/p/3`],
+        [`${PUBLIC}/p/4`, `${PUBLIC}/p/5`, `${PUBLIC}/p/6`],
+        [`${PUBLIC}/p/7`],
+      ]);
+      expect(
+        listed
+          .slice(3)
+          .flat()
+          .every((u) => u.includes("/records/")),
+      ).toBe(true);
+      expect(new Set(listed.flat()).size).toBe(listed.flat().length);
+    } finally {
+      await big.close();
+      await clearSitePages(w.db, w.a1);
+    }
   });
 });
 

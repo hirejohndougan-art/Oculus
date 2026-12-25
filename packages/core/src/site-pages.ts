@@ -491,11 +491,60 @@ function isDay(value: unknown): value is string {
   return day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
+/** What an exhibit says of itself: everything but which pages it leads through. */
+export type ExhibitWords = Omit<Exhibit, "coverPageId" | "pageIds">;
+
 /**
- * One exhibit's own shape, checked (untrusted), without looking its pages
- * up: `validateSitePages` checks those against the site's pages; the
- * public pages check what the database gives them with this alone.
+ * An exhibit's own words, checked (untrusted). Its pages are rows of their
+ * own (T-208a): the public pages check what the database gives them with
+ * this alone.
  */
+function checkExhibitWords(
+  value: Record<string, unknown>,
+  path: (string | number)[],
+  issues: Issue[],
+): ExhibitWords | undefined {
+  const before = issues.length;
+  const id = value.id;
+  if (!isRecordId(id)) {
+    issues.push(issue([...path, "id"], "invalid_id", "An exhibit's ID is a random UUID."));
+  }
+  const title = checkPlainText(value.title, MAX_PAGE_TITLE, [...path, "title"], issues, "A title");
+  const summary =
+    value.summary === undefined
+      ? undefined
+      : checkPlainText(
+          value.summary,
+          MAX_EXHIBIT_SUMMARY,
+          [...path, "summary"],
+          issues,
+          "A summary",
+        );
+  for (const key of ["opensOn", "closesOn"] as const) {
+    if (value[key] !== undefined && !isDay(value[key])) {
+      issues.push(
+        issue([...path, key], "invalid_day", "A day is written YYYY-MM-DD, such as 2026-11-30."),
+      );
+    }
+  }
+  const opensOn = isDay(value.opensOn) ? value.opensOn : undefined;
+  const closesOn = isDay(value.closesOn) ? value.closesOn : undefined;
+  if (opensOn !== undefined && closesOn !== undefined && closesOn < opensOn) {
+    issues.push(
+      issue([...path, "closesOn"], "closes_before_opening", "It can't close before it opens."),
+    );
+  }
+  if (issues.length > before || !isRecordId(id) || title === undefined) return undefined;
+  return Object.freeze({
+    id,
+    title,
+    ...(summary === undefined ? {} : { summary }),
+    ...(opensOn === undefined ? {} : { opensOn }),
+    ...(closesOn === undefined ? {} : { closesOn }),
+  });
+}
+
+/** One exhibit whole, checked (untrusted), without looking its pages up. */
 function checkExhibitShape(
   value: unknown,
   path: (string | number)[],
@@ -512,11 +561,7 @@ function checkExhibitShape(
     path,
     issues,
   );
-  const id = value.id;
-  if (!isRecordId(id)) {
-    issues.push(issue([...path, "id"], "invalid_id", "An exhibit's ID is a random UUID."));
-  }
-  const title = checkPlainText(value.title, MAX_PAGE_TITLE, [...path, "title"], issues, "A title");
+  const words = checkExhibitWords(value, path, issues);
   const cover = value.coverPageId;
   if (!isRecordId(cover)) {
     issues.push(
@@ -556,52 +601,29 @@ function checkExhibitShape(
       }
     });
   }
-  const summary =
-    value.summary === undefined
-      ? undefined
-      : checkPlainText(
-          value.summary,
-          MAX_EXHIBIT_SUMMARY,
-          [...path, "summary"],
-          issues,
-          "A summary",
-        );
-  for (const key of ["opensOn", "closesOn"] as const) {
-    if (value[key] !== undefined && !isDay(value[key])) {
-      issues.push(
-        issue([...path, key], "invalid_day", "A day is written YYYY-MM-DD, such as 2026-11-30."),
-      );
-    }
-  }
-  const opensOn = isDay(value.opensOn) ? value.opensOn : undefined;
-  const closesOn = isDay(value.closesOn) ? value.closesOn : undefined;
-  if (opensOn !== undefined && closesOn !== undefined && closesOn < opensOn) {
-    issues.push(
-      issue([...path, "closesOn"], "closes_before_opening", "It can't close before it opens."),
-    );
-  }
-  if (issues.length > before || !isRecordId(id) || !isRecordId(cover) || title === undefined) {
-    return undefined;
-  }
+  if (issues.length > before || words === undefined || !isRecordId(cover)) return undefined;
+  const { id, title, ...more } = words;
   return Object.freeze({
     id,
     title,
     coverPageId: cover,
     pageIds: Object.freeze(pageIds),
-    ...(summary === undefined ? {} : { summary }),
-    ...(opensOn === undefined ? {} : { opensOn }),
-    ...(closesOn === undefined ? {} : { closesOn }),
+    ...more,
   });
 }
 
-/** Checks one stored exhibit (untrusted) on its own, its pages not looked up. Never throws. */
-export function validateExhibit(input: unknown): Validated<Exhibit> {
+/** Checks one stored exhibit's own words (untrusted), as its row holds them. Never throws. */
+export function validateExhibitWords(input: unknown): Validated<ExhibitWords> {
   try {
     const readIssues = new IssueList(20);
     const data = readPlainData(input, [], LIMITS, readIssues);
     if (data === undefined) return { ok: false, issues: readIssues.items };
+    if (!isPlainObject(data)) {
+      return { ok: false, issues: [issue([], "not_an_object", "An exhibit is { id, title }.")] };
+    }
     const issues: Issue[] = [];
-    const exhibit = checkExhibitShape(data, [], issues);
+    onlyKeys(data, ["id", "title", "summary", "opensOn", "closesOn"], [], issues);
+    const exhibit = checkExhibitWords(data, [], issues);
     if (exhibit === undefined || issues.length > 0) return { ok: false, issues };
     return { ok: true, value: exhibit };
   } catch {

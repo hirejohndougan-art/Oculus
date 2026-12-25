@@ -6840,3 +6840,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - A save sends only the parts it changes, each with the version it was read at (`saveSitePageChanges`); a publish checks only what the draft changes, in batches, in one transaction. A new theme still checks every page.
 - `site_pages` and the draft's own row keep the version and which standard pages are hidden. `site_pages_before_1040` keeps every document exactly as it was before the move; nothing reads it.
 - *Rejected:* separate live and draft tables (every publish would copy every page).
+
+## D-1031: A public visit is told only the addresses it links to (T-208b; 2026-12-25, group G5; amends D-161)
+- `public_site_page` finds the page by its address through the index, and returns the addresses of only the pages it and its global blocks name, and the pages above it. `public_site_look` returns those its menus, header and footer name, and the site's own standard pages. Migration 1041.
+- An exhibit's page is given its place, how many there are, and the pages before and after, not the whole list; its cover gets all of them. So what is checked and marked of an exhibit is its own words (`validateExhibitWords`).
+- A page with the Sitemap widget still reads every page's title and address, because it shows them. The sitemap lists pages 20,000 to a part.
+- A test counts the rows a visit reads on a site of 10,000 pages and one of 50.

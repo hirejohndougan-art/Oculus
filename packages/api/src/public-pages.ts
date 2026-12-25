@@ -159,7 +159,7 @@ import {
   type WidgetNode,
   MAX_PAGE_PICTURES,
   type PublicCulturalLabel,
-  type Exhibit,
+  type ExhibitWords,
   type GlobalBlock,
   type SiteHeaderFooter,
   type SitePageBlock,
@@ -223,6 +223,8 @@ import {
   unlockSiteForVisitor,
   visitorUnlocked,
   readPublicSiteMedia,
+  listPublicPages,
+  readPublicPageAddresses,
   readPublicSitePage,
   sitePartPassed,
   type FacetCount,
@@ -698,7 +700,7 @@ async function letIn(
 interface PassedPart {
   readonly page: SitePage;
   readonly global: GlobalBlock;
-  readonly exhibit: Exhibit;
+  readonly exhibit: ExhibitWords;
   readonly header_footer: SiteHeaderFooter;
 }
 
@@ -1033,8 +1035,8 @@ export function sitemapXml(
   origin: string,
   pages: readonly { readonly address: string; readonly day?: string | undefined }[],
   records: readonly { readonly id: string; readonly day?: string | null | undefined }[],
-  /** A later part of a big site's (S-440c): its records only, the home page is in the first. */
-  recordsOnly = false,
+  /** A later part of a big site's (S-440c): the home page is in the first. */
+  later = false,
 ): string {
   const seen = new Set<string>();
   const pageUrls = pages
@@ -1042,7 +1044,7 @@ export function sitemapXml(
     .sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0))
     .map((p) => ({ loc: `${origin}${p.address}`, day: p.day }));
   const urls = [
-    ...(recordsOnly ? [] : [{ loc: `${origin}/`, day: undefined as string | null | undefined }]),
+    ...(later ? [] : [{ loc: `${origin}/`, day: undefined as string | null | undefined }]),
     ...pageUrls,
     ...records
       .filter((r) => isRecordId(r.id))
@@ -1089,7 +1091,7 @@ export function sitemapParts(
   return parts;
 }
 
-/** The index naming a big site's parts (S-440c): `/sitemap.xml?part=1` its pages, the rest its records. */
+/** The index naming a big site's parts (S-440c): its pages' first, then its records'. */
 export function sitemapIndexXml(origin: string, parts: number): string {
   const body = Array.from(
     { length: parts },
@@ -2938,7 +2940,7 @@ export function sitePage(
     // The popup's too (S-177): a map there draws now that its data is read.
     (blocks.some((b) => b.toString().includes('class="map"')) ||
       popup.toString().includes('class="map"'));
-  const exhibit = exhibitHtml(page, found, look.language);
+  const exhibit = exhibitHtml(found, look.language);
   return pageReply(
     status,
     layout(look, {
@@ -2994,7 +2996,6 @@ function dayWords(day: string, language?: string): string {
  * in no exhibit or core refuses the stored one.
  */
 function exhibitHtml(
-  page: SitePage,
   found: PublicSitePage,
   language?: string,
 ): { top: SafeHtml | string; bottom: SafeHtml | string } {
@@ -3002,16 +3003,12 @@ function exhibitHtml(
   if (found.exhibit === undefined) return none;
   const exhibit = passedPart("exhibit", found.exhibit.exhibit);
   if (exhibit === undefined) return none;
+  const { at, of } = found.exhibit;
   // Only addresses core would accept become links (never `javascript:` and the like).
-  const parts = found.exhibit.parts.filter((p) => isPageAddress(p.address));
-  const cover = parts.find((p) => p.id === exhibit.coverPageId);
-  const pages = exhibit.pageIds.flatMap((id) => {
-    const part = parts.find((p) => p.id === id);
-    return part === undefined ? [] : [part];
-  });
+  const [cover, ...pages] = found.exhibit.parts.filter((p) => isPageAddress(p.address));
   if (cover === undefined) return none;
   const label = pt(language, "public.exhibit.label", { title: exhibit.title });
-  if (page.id === exhibit.coverPageId) {
+  if (at === 0) {
     const days =
       exhibit.opensOn !== undefined && exhibit.closesOn !== undefined
         ? pt(language, "public.exhibit.on_view", {
@@ -3041,13 +3038,12 @@ function exhibitHtml(
             </nav>`,
     };
   }
-  const at = pages.findIndex((p) => p.id === page.id);
-  if (at === -1) return none;
-  const before = at === 0 ? cover : pages[at - 1];
-  const after = pages[at + 1];
+  // The cover, then the page before this one (when that isn't the cover), and the one after.
+  const before = at > 1 ? pages[0] : cover;
+  const after = pages[at > 1 ? 1 : 0];
   // Built here so Prettier can't wrap the template and add spaces to the line.
   const partOf = pt(language, "public.exhibit.part_of");
-  const pageOf = pt(language, "public.exhibit.page_of", { page: at + 1, pages: pages.length });
+  const pageOf = pt(language, "public.exhibit.page_of", { page: at, pages: of });
   const link = html`<a href="${cover.address}">${exhibit.title}</a>`;
   return {
     top: html`<p class="exhibit-of">${partOf} ${link}${pageOf}</p>`,
@@ -8462,6 +8458,59 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /** Where these of the site's live pages are, by ID; "unavailable" when they can't be read now. */
+  const pagesNamed = async (
+    site: PublicSite,
+    ids: readonly string[],
+  ): Promise<Readonly<Record<string, string>> | "unavailable"> => {
+    if (ids.length === 0) return {};
+    if (!slots.take()) return "unavailable";
+    try {
+      return await readPublicPageAddresses(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        ids,
+        timeLimit,
+      );
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "readPublicPageAddresses",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /** Some of the site's live pages by address, and how many it has, for its sitemap. */
+  const listedPages = async (site: PublicSite, offset: number, limit: number) => {
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const range = { offset, limit };
+      return await listPublicPages(options.db, site.organizationId, site.siteId, range, timeLimit);
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "listPublicPages",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      throw new Refusal(503, "unavailable");
+    } finally {
+      slots.give();
+    }
+  };
+
+  /** Where the site's live page of this ID is; undefined when there is none. */
+  const addressOfPage = async (site: PublicSite, id: string): Promise<string | undefined> => {
+    if (!isRecordId(id)) return undefined;
+    const addresses = await pagesNamed(site, [id]);
+    if (addresses === "unavailable") throw new Refusal(503, "unavailable");
+    return addresses[id];
+  };
+
   /** Where the site's old link `path` now goes; "unavailable" when it can't be read now. */
   const readRedirect = async (
     site: PublicSite,
@@ -9146,8 +9195,7 @@ export function publicPages(options: PublicPageOptions): {
     if (stored === undefined) throw new Refusal(503, "unavailable");
     const look = siteLook(stored, logoServed(stored));
     const pageId = request.params.pageId ?? "";
-    const addresses = stored.pageAddresses ?? {};
-    const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+    const address = await addressOfPage(site, pageId);
     if (forms === undefined || address === undefined || !isSitePageAddress(address)) {
       return notFoundPage(look);
     }
@@ -9306,6 +9354,7 @@ export function publicPages(options: PublicPageOptions): {
     const stored = await read(site);
     if (stored === undefined) return undefined;
     await loadBlueprintEngine();
+    const { idsNamed } = await import("@oculus/core/site-checks");
     const blueprint = { v: 1, elements: input.elements };
     const look = { ...siteLook(stored, logoServed(stored), now()), ...input.look };
     const { baseSize } = look.text;
@@ -9318,6 +9367,8 @@ export function publicPages(options: PublicPageOptions): {
       const checked = passedPart("header_footer", draft);
       if (checked === undefined) return "refused";
       const drawn = checked[input.part].blueprint;
+      const addresses = await pagesNamed(site, idsNamed(drawn));
+      if (addresses === "unavailable") return undefined;
       const own = Object.freeze({
         ...look,
         headerFooter: {
@@ -9326,7 +9377,7 @@ export function publicPages(options: PublicPageOptions): {
           built: {
             blueprint: drawn === undefined ? {} : { [input.part]: drawn },
             records: new Set(stored.publicRecords ?? []),
-            addresses: stored.pageAddresses ?? {},
+            addresses,
           },
         },
       });
@@ -9360,10 +9411,12 @@ export function publicPages(options: PublicPageOptions): {
     for (const id of [...recordsNamed([page, globals])].slice(0, MAX_PREVIEW_RECORDS)) {
       if ((await entryOf(site, id)) !== undefined) publicRecords.push(id);
     }
+    const pageAddresses = await pagesNamed(site, idsNamed([page, globals]));
+    if (pageAddresses === "unavailable") return undefined;
     const found: PublicSitePage = {
       page: draft,
       globals,
-      pageAddresses: stored.pageAddresses ?? {},
+      pageAddresses,
       publicRecords,
     };
     const images = await pageImages(site, page, found);
@@ -9462,7 +9515,8 @@ export function publicPages(options: PublicPageOptions): {
           // where there is no listing connection.
           let records: readonly string[];
           const listDb = options.listDb;
-          const own = 1 + new Set(Object.values(stored.pageAddresses ?? {})).size;
+          const listed = await listedPages(site, 0, MAX_SITEMAP_URLS);
+          const own = 1 + listed.count;
           if (listDb !== undefined) {
             if (!slots.take()) throw new Refusal(503, "busy");
             try {
@@ -9502,7 +9556,11 @@ export function publicPages(options: PublicPageOptions): {
             reply.header("x-oculus-card-copy", "1");
           }
           reply.type("text/plain; charset=utf-8");
-          return sitemapText(site.origin, Object.values(stored.pageAddresses ?? {}), records);
+          return sitemapText(
+            site.origin,
+            listed.pages.map((p) => p.address),
+            records,
+          );
         },
       },
       {
@@ -9511,7 +9569,8 @@ export function publicPages(options: PublicPageOptions): {
         // stored it (day only, in the organization's time zone). The same
         // rules as /sitemap.txt; robots.txt names this one. Past one file's
         // 50,000 addresses it is the index of its parts instead (S-440c):
-        // `?part=1` the site's pages, the others its records by ID. An
+        // `?part=1` the site's pages (and as many after it as
+        // they need, T-208b), the others its records by ID. An
         // address with a part there isn't is not found, so only as many
         // parts as there are can ever be asked for or kept.
         method: "GET",
@@ -9529,7 +9588,15 @@ export function publicPages(options: PublicPageOptions): {
             throw new Refusal(404, "not_found");
           }
           const part = asked === undefined ? undefined : Number(asked);
-          const own = 1 + new Set(Object.values(stored.pageAddresses ?? {})).size;
+          // Its pages too, past what one part holds (T-208b): this part's, or all for one file.
+          const listed = await listedPages(
+            site,
+            part === undefined ? 0 : (part - 1) * sitemapPart,
+            part === undefined ? MAX_SITEMAP_URLS : sitemapPart,
+          );
+          const own = 1 + listed.count;
+          const pageParts = Math.max(1, Math.ceil(listed.count / sitemapPart));
+          const pagesPart = part !== undefined && part <= pageParts;
           let records: readonly { readonly id: string; readonly day?: string | null }[] = [];
           let pageDays: Readonly<Record<string, string>> = {};
           /** The part's records, or how many parts there are: only on a site too big for one file. */
@@ -9541,9 +9608,9 @@ export function publicPages(options: PublicPageOptions): {
               return;
             }
             const parts = sitemapParts(counts, sitemapPart);
-            if (part === undefined) index = parts.length + 1;
-            else if (part > 1) {
-              range = parts[part - 2];
+            if (part === undefined) index = parts.length + pageParts;
+            else if (!pagesPart) {
+              range = parts[part - pageParts - 1];
               if (range === undefined) throw new Refusal(404, "not_found");
             }
           };
@@ -9555,14 +9622,14 @@ export function publicPages(options: PublicPageOptions): {
                 options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
               place(await countSitemapRecords(listDb, site.organizationId, site.siteId, timeLimit));
               if (index === undefined) {
-                const listed = await listSitemapDays(listDb, site.organizationId, site.siteId, {
+                const listedDays = await listSitemapDays(listDb, site.organizationId, site.siteId, {
                   ...timeLimit,
                   // The pages' own part lists no record: one is the least that can be asked for.
-                  ...(part === 1 ? { limit: 1 } : {}),
+                  ...(pagesPart ? { limit: 1 } : {}),
                   ...(range === undefined ? {} : { range }),
                 });
-                records = part === 1 ? [] : listed.records;
-                pageDays = listed.pageDays;
+                records = pagesPart ? [] : listedDays.records;
+                pageDays = listedDays.pageDays;
               }
             } catch (error) {
               if (error instanceof Refusal) throw error;
@@ -9583,12 +9650,11 @@ export function publicPages(options: PublicPageOptions): {
             }
             place(counts);
             const { from, to } = range ?? { from: "000", to: "fff" };
-            records =
-              part === 1
-                ? []
-                : shown
-                    .filter((id) => id.slice(0, 3) >= from && id.slice(0, 3) <= to)
-                    .map((id) => ({ id }));
+            records = pagesPart
+              ? []
+              : shown
+                  .filter((id) => id.slice(0, 3) >= from && id.slice(0, 3) <= to)
+                  .map((id) => ({ id }));
           }
           const cardCopy =
             options.cardCopies === true &&
@@ -9596,7 +9662,7 @@ export function publicPages(options: PublicPageOptions): {
               (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
                 .then((a) => a?.effective === "open")
                 .catch(() => false)));
-          const pages = Object.entries(stored.pageAddresses ?? {}).map(([id, address]) => ({
+          const pages = listed.pages.map(({ id, address }) => ({
             address,
             day: Object.hasOwn(pageDays, id) ? pageDays[id] : undefined,
           }));
@@ -9605,7 +9671,7 @@ export function publicPages(options: PublicPageOptions): {
               ? sitemapIndexXml(site.origin, index)
               : range !== undefined
                 ? sitemapXml(site.origin, [], records, true)
-                : sitemapXml(site.origin, pages, records);
+                : sitemapXml(site.origin, pages, records, part !== undefined && part > 1);
           return sitemapXmlReply(xml, { cardCopy });
         },
       },
@@ -9753,8 +9819,7 @@ export function publicPages(options: PublicPageOptions): {
           if (stored === undefined) throw new Refusal(503, "unavailable");
           const file = request.params.file ?? "";
           const pageId = file.endsWith(".css") ? file.slice(0, -4) : "";
-          const addresses = stored.pageAddresses ?? {};
-          const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+          const address = await addressOfPage(site, pageId);
           if (address === undefined || !isSitePageAddress(address)) {
             throw new Refusal(404, "not_found");
           }
