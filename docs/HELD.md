@@ -21,6 +21,7 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 
 - T-116 (the rest) · autopilot/T-116-rest · finished and merged to main on 2026-12-22, so T-186 can build now, from main
 - T-172c · autopilot/T-172c · finished and merged to main on 2026-12-22, so T-172e can build now, from main
+- S-1004 · saved copies of public pages · autopilot/S-1004 · 5acaee8da · built on main 41a82c940 · no migration, decision D-983 · 13,701 tests, 27 browser tests, budgets
 
 ## Merged
 

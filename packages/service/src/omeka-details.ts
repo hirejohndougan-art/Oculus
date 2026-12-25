@@ -55,6 +55,7 @@ import {
   readTemplate as readStoredTemplate,
   sql,
 } from "@oculus/db";
+import type { OmekaCopyRecord } from "@oculus/core/omeka";
 import { notPermitted, readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { RecordService, ServiceContext, ServiceResult } from "./service.js";
@@ -891,7 +892,27 @@ export interface OmekaImportOperations {
     context: ServiceContext,
     omekaId: unknown,
   ): Promise<ServiceResult<readonly RecordId[]>>;
+  /**
+   * Records copied from Omeka by hand before the import (S-1005): those with
+   * no `omeka_id` whose words name an Omeka item, item set or media they came
+   * from, and `also` (ones confirmed earlier, whatever their notes say now),
+   * each with its files; and every `omeka_id` in use. Reads only. System
+   * managers only.
+   */
+  findOmekaCopies(
+    context: ServiceContext,
+    also?: readonly string[],
+  ): Promise<
+    ServiceResult<{
+      readonly imported: readonly number[];
+      readonly records: readonly OmekaCopyRecord[];
+    }>
+  >;
 }
+
+/** The records read at a time while looking for copies, and the most looked at. */
+const COPIES_AT_ONCE = 1_000;
+const MAX_COPIES = 100_000;
 
 export function omekaImportOperations(run: Runner): OmekaImportOperations {
   return {
@@ -910,6 +931,107 @@ export function omekaImportOperations(run: Runner): OmekaImportOperations {
           ORDER BY record_id LIMIT ${MAX_FOUND}::integer`);
         const ids = rows.map((r) => r.id).filter((id): id is RecordId => isRecordId(id));
         return { ok: true, value: Object.freeze(ids) };
+      });
+    },
+    findOmekaCopies(context, also = []) {
+      return run("findOmekaCopies", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!access.value.systemManager) return notPermitted();
+        const asked = also.filter((id) => isRecordId(id));
+        const known = new Set<string>(asked);
+        const org = sql`${who.organizationId}::uuid`;
+        const { omekaCopyMentions } = await import("@oculus/core/omeka");
+        const held = await tx.rows<{ value: string }>(sql`
+          SELECT value FROM public.record_identifiers
+          WHERE organization_id = ${org} AND type_key = ${OMEKA_ID_TYPE_KEY}::text`);
+        const records: OmekaCopyRecord[] = [];
+        for (let after = "00000000-0000-0000-0000-000000000000"; ;) {
+          const rows = await tx.rows<{
+            id: string;
+            title: string;
+            kind: string;
+            site_id: string | null;
+            words: readonly string[] | null;
+          }>(sql`
+            SELECT r.id::text AS id, r.title, r.kind, r.site_id::text AS site_id,
+                   ARRAY(SELECT w #>> '{}'
+                         FROM jsonb_path_query(r.fields, 'strict $.** ? (@.type() == "string")') w
+                         WHERE w #>> '{}' ILIKE '%omeka%') AS words
+            FROM public.records r
+            WHERE r.organization_id = ${org} AND r.id > ${after}::uuid
+              AND r.kind IN ('object', 'archival_unit')
+              AND (r.id = ANY (${asked}::uuid[])
+                   OR (r.fields::text ILIKE '%omeka%' AND NOT EXISTS (
+                     SELECT 1 FROM public.record_identifiers i
+                     WHERE i.organization_id = r.organization_id AND i.record_id = r.id
+                       AND i.type_key = ${OMEKA_ID_TYPE_KEY}::text)))
+            ORDER BY r.id
+            LIMIT ${COPIES_AT_ONCE}::integer`);
+          const found = rows
+            .map((r) => ({ ...r, mentions: omekaCopyMentions(r.words ?? []) }))
+            .filter((r) => r.mentions.length > 0 || known.has(r.id));
+          // The files of each, on the record itself and on its scans.
+          const files = await tx.rows<{
+            item: string;
+            asset: string;
+            file: string;
+            sha256: string;
+            words: readonly string[] | null;
+          }>(sql`
+            SELECT coalesce(a.represents_id, a.id)::text AS item, a.id::text AS asset,
+                   f.id::text AS file, f.sha256,
+                   ARRAY(SELECT w #>> '{}'
+                         FROM jsonb_path_query(a.fields, 'strict $.** ? (@.type() == "string")') w
+                         WHERE w #>> '{}' ILIKE '%omeka%') AS words
+            FROM public.records a
+            JOIN public.stored_files f
+              ON f.organization_id = a.organization_id AND f.record_id = a.id
+            WHERE a.organization_id = ${org}
+              AND (a.id = ANY (${found.map((r) => r.id)}::uuid[])
+                   OR a.represents_id = ANY (${found.map((r) => r.id)}::uuid[]))
+            ORDER BY f.created_at, f.id`);
+          const filesOf = new Map<string, OmekaCopyRecord["files"][number][]>();
+          for (const f of files) {
+            const mine = filesOf.get(f.item) ?? [];
+            mine.push(
+              Object.freeze({
+                assetId: f.asset,
+                fileId: f.file,
+                sha256: f.sha256,
+                mediaIds: omekaCopyMentions(f.words ?? [])
+                  .filter((m) => m.kind === "media")
+                  .map((m) => m.omekaId),
+              }),
+            );
+            filesOf.set(f.item, mine);
+          }
+          for (const r of found) {
+            records.push(
+              Object.freeze({
+                recordId: r.id,
+                title: r.title,
+                kind: r.kind,
+                siteId: r.site_id,
+                mentions: r.mentions,
+                files: Object.freeze(filesOf.get(r.id) ?? []),
+              }),
+            );
+          }
+          const last = rows.at(-1);
+          if (last === undefined || rows.length < COPIES_AT_ONCE) break;
+          if (records.length >= MAX_COPIES) {
+            return refusal([], "too_many_records", "Too many records name an Omeka item.");
+          }
+          after = last.id;
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            imported: held.map((h) => Number(h.value)).filter((n) => Number.isSafeInteger(n)),
+            records: Object.freeze(records),
+          }),
+        };
       });
     },
   };

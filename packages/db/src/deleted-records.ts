@@ -21,8 +21,9 @@
  * rebuilt by the service (`refreshRecordTerms`), as after any save, and its
  * TK and BC Labels and Notices are put back from their log (T-173a), and
  * so is its NAGPRA mark (T-171b1, S-942): the mark goes with the row, and
- * its log's last entry is the mark it carried when it was deleted. A
- * cultural protocol or a hidden flag never needs putting back: a record
+ * its log's last entry is the mark it carried when it was deleted (since
+ * S-953 a marked record isn't deleted at all). Its opening for transcription,
+ * and what volunteers sent for it, come back too (S-953, 1000). A cultural protocol or a hidden flag never needs putting back: a record
  * holding one isn't deleted (record-delete.ts, D-586).
  *
  * **Its numbers (S-717).** A record holding numbers is deleted only with
@@ -264,6 +265,19 @@ export async function markFinalDeletions(
         LIMIT ${limit})`,
     batches,
   );
+  // And what was kept of the record's own (S-953).
+  await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.deletion_record_parts p
+      WHERE (p.organization_id, p.record_id, p.kind, p.part) IN (
+        SELECT q.organization_id, q.record_id, q.kind, q.part
+        FROM public.deletion_record_parts q
+        JOIN public.final_deletions f
+          ON f.organization_id = q.organization_id AND f.record_id = q.record_id
+        LIMIT ${limit})`,
+    batches,
+  );
   return marked;
 }
 
@@ -454,6 +468,7 @@ export async function restoreDeletedRecord(
     await restoreLabels(db, org, recordId, who.value.actor);
     await restoreNagpraMark(db, org, recordId, who.value.actor);
     // Its community records (T-174), each waiting for its review again.
+    await (await import("./deletion-files.js")).putRecordPartsBack(db, org, recordId);
     await (
       await import("./community-records.js")
     ).restoreCommunityRecords(db, org, recordId, who.value.actor);

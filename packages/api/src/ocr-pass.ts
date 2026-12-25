@@ -25,6 +25,10 @@
  *   machine's earlier reading is, and is taken off the public side until a
  *   person chooses again (0427's guard, D-033).
  *
+ * Once per server start, page images the built-in engine called unreadable,
+ * or found no words on, while a host's memory limit could make it say so
+ * (before S-994) are asked for once more (S-1003).
+ *
  * One page at a time, one thread (`OMP_THREAD_LIMIT=1`); the page is copied
  * to a private temporary folder (0700, the file 0600) for the command and
  * deleted after. JPEG, PNG, WebP, GIF and TIFF page images are read here
@@ -110,15 +114,22 @@ export interface OcrPassOptions {
   };
 }
 
+/** The databases already looked through for S-1003 by this process. */
+const askedAgain = new WeakSet<Database>();
+
 /** Reads the text of a few files that want it (T-117b). */
 export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassResult> {
   const { db, store, env } = options;
   const engine = options.engine ?? { find: findOcrEngine, read: readPage };
   const {
+    anyTextsWronglyRead,
+    ASKED_AGAIN,
+    askWronglyReadTextsAgain,
     dropWantedFileText,
     fileHasText,
     holdWantedFileText,
     markWantedFileText,
+    NO_WORDS_FOUND,
     tellTextRead,
     readFileText,
     releaseWantedFileTexts,
@@ -129,6 +140,14 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
   const settings = await readSystemSettings(db);
   if (settings.ok && !readsPageText(settings.value.settings)) {
     return { read: 0, marked: 0, available: true };
+  }
+  if (!askedAgain.has(db)) {
+    if (await anyTextsWronglyRead(db)) {
+      // Only the built-in engine was wrong, and only it is asked again.
+      const engineNow = await engine.find(env).catch(() => undefined);
+      if (engineNow?.engine === "wasm") await askWronglyReadTextsAgain(db);
+    }
+    askedAgain.add(db);
   }
   const wanted = await wantedFileTexts(
     db,
@@ -169,11 +188,14 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
 
   async function readOne(want: (typeof wanted)[number]): Promise<"read" | "marked"> {
     const mark = async (problem: Parameters<typeof markWantedFileText>[2]) => {
-      await markWantedFileText(db, want, problem);
+      await markWantedFileText(db, want, problem, {
+        sure: which === "wasm" && problem === "unreadable",
+      });
       return "marked" as const;
     };
     if (
       want.requestedBy.startsWith("system:") &&
+      want.requestedBy !== ASKED_AGAIN &&
       (await fileHasText(db, want.organizationId, want.fileId))
     ) {
       await dropWantedFileText(db, want);
@@ -241,7 +263,13 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
         );
         // A person's text is never replaced by a machine's (D-384).
         if (before?.source === "person") continue;
-        if (before?.text === page.text) {
+        const by =
+          page.text === "" && which === "wasm" && page.engine === undefined
+            ? `${engineName.slice(0, 60 - NO_WORDS_FOUND.length)}${NO_WORDS_FOUND}`
+            : (page.engine ?? engineName);
+        // No words again: saved again, so it says the engine looked properly (S-1003).
+        const looked = page.text === "" && before?.engine !== by;
+        if (before?.text === page.text && !looked) {
           // The same words: only their boxes kept, for a page read before them (T-157a).
           if (page.words !== undefined) await keepWords(tx, want, page.page, page.words);
           continue;
@@ -255,7 +283,7 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
             text: page.text,
             source: "machine",
             languages: languages.join("+"),
-            engine: page.engine ?? engineName,
+            engine: by,
             confidence: page.confidence,
             public: before?.public ?? false,
             savedBy: "system:ocr",
@@ -358,9 +386,12 @@ async function readCopyPages(
   if (mediaType === "application/pdf") {
     return readPdf(path, readOnePage, signal, env);
   }
-  const firstPage = (result: OcrResult): OcrResult =>
-    // A single image is one page, whatever the engine says.
-    result.ok ? { ok: true, pages: result.pages.filter((p) => p.page === 1).slice(0, 1) } : result;
+  const firstPage = (result: OcrResult): OcrResult => {
+    if (!result.ok) return result;
+    // A single image is one page, whatever the engine says: with no words, if it says nothing.
+    const one = result.pages.find((p) => p.page === 1);
+    return { ok: true, pages: [one ?? Object.freeze({ page: 1, text: "", confidence: null })] };
+  };
   if (mediaType === "image/gif") {
     const walk = await walkGif(readerOf(file), limits);
     if (!walk.ok) return walk;

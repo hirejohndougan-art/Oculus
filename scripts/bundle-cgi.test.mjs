@@ -147,7 +147,7 @@ describe("bundleCgi and the TypeScript settings", () => {
 });
 
 describe("the always-running app's bundle (S-268 part b)", () => {
-  it("sits beside cgi.bundle.js, so every pinned path means the same file", () => {
+  it("sits beside the one-request bundle, so every pinned path means the same file", () => {
     expect(dirname(ALWAYS_ON_OUTFILE)).toBe(dirname(OUTFILE));
     expect(dirname(ALWAYS_ON_ENTRY)).toBe(dirname(ENTRY));
     expect(ALWAYS_ON_OUTFILE.endsWith("always-on.bundle.js")).toBe(true);

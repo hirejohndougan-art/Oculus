@@ -10,6 +10,7 @@
  * earlier/         the snapshot a read from the start takes the place of, until
  *                  that read ends: its originals are used again (T-100)
  * mapping.json     the mapping the admin saved (T-092); the default until then
+ * copies.json      a person's answers on records copied by hand before (S-1005)
  * report.json      the last import's report, kept for download
  * ```
  *
@@ -34,6 +35,10 @@
  *   answers the plan's report: counts, unmapped properties, problems, and
  *   what the read itself couldn't do.
  *   Nothing is written to the catalogue.
+ * - **Copied by hand before** (S-1005, D-992): the dry run lists the records
+ *   whose staff notes name an Omeka item, each a likely match a person says
+ *   yes or no to (`saveCopies`). The import isn't started while any is
+ *   unanswered (`copies_unanswered`), and leaves the confirmed ones as they are.
  * - **Limits**: the snapshot is loaded page by page, keeping parsed items
  *   only; past `MAX_OMEKA_LOADED` resources of a kind it is refused
  *   (`snapshot_too_large`) before anything is planned.
@@ -66,13 +71,20 @@ import {
   parseOmekaMedia,
   parseOmekaProperty,
   parseOmekaSite,
+  omekaCopiesOf,
   planOmekaImport,
+  readOmekaCopyAnswers,
   validateOmekaManifest,
   validateOmekaMapping,
+  withOmekaCopyAnswers,
+  type OmekaCopyAnswer,
+  type OmekaCopyPlanned,
   type OmekaImportPlan,
   type OmekaImportReport,
   type OmekaItem,
   type OmekaItemSet,
+  type OmekaKnownRecords,
+  type OmekaLikelyCopy,
   type OmekaMapping,
   type OmekaMedia,
   type OmekaResource,
@@ -126,6 +138,7 @@ const SNAPSHOT = "snapshot";
 const EARLIER = "earlier";
 const MAPPING = "mapping.json";
 const REPORT = "report.json";
+const COPIES = "copies.json";
 
 /** The snapshot's parsed resources, what a plan needs of them. */
 export interface LoadedOmekaSnapshot {
@@ -279,6 +292,8 @@ export interface OmekaDryRun {
     readonly read: number;
     readonly total: number;
   }[];
+  /** Records here that may be the same items, copied by hand before (S-1005). */
+  readonly copies: readonly OmekaLikelyCopy[];
 }
 
 /** What a read couldn't do, for the dry run's report. */
@@ -308,7 +323,7 @@ export interface OmekaReadInput {
 }
 
 export type OmekaImportService = OmekaPortService &
-  Pick<RecordService, "myAccess"> &
+  Pick<RecordService, "myAccess" | "findOmekaCopies"> &
   Partial<Pick<RecordService, "noteImport">>;
 /** An offline export's ZIP as it arrives (S-525). */
 export interface OmekaUploadInput {
@@ -356,6 +371,8 @@ export interface OmekaImports {
   readMapping(context: ServiceContext): Promise<ServiceResult<OmekaMapping>>;
   saveMapping(context: ServiceContext, mapping: unknown): Promise<ServiceResult<OmekaMapping>>;
   dryRun(context: ServiceContext): Promise<ServiceResult<OmekaDryRun>>;
+  /** Keeps a person's answers on the dry run's likely matches (S-1005); how many are kept. */
+  saveCopies(context: ServiceContext, answers: unknown): Promise<ServiceResult<{ kept: number }>>;
   startImport(context: ServiceContext): Promise<ServiceResult<OmekaImportStatus>>;
   stop(context: ServiceContext): Promise<ServiceResult<OmekaImportStatus>>;
   report(context: ServiceContext): Promise<ServiceResult<OmekaImportRunReport>>;
@@ -774,6 +791,55 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
     };
   };
 
+  /** The answers kept for this Omeka site; none when they are for another, or can't be read. */
+  const answersIn = async (dir: string, source: string): Promise<readonly OmekaCopyAnswer[]> => {
+    let kept: unknown;
+    try {
+      kept = await readJson(join(dir, COPIES));
+    } catch (error) {
+      // Not kept yet. Damaged ones are asked again: nothing is matched by guess.
+      if ((error as { code?: unknown }).code === "ENOENT" || error instanceof SyntaxError)
+        return [];
+      throw error;
+    }
+    if (typeof kept !== "object" || kept === null) return [];
+    const { source: of, answers } = kept as { source?: unknown; answers?: unknown };
+    return of === source ? (readOmekaCopyAnswers(answers) ?? []) : [];
+  };
+
+  /** The likely matches with a plan, and what the answers make known (S-1005). */
+  const copiesFor = async (
+    context: ServiceContext,
+    dir: string,
+    plan: OmekaImportPlan,
+    source: string,
+  ): Promise<ServiceResult<{ likely: readonly OmekaLikelyCopy[]; known: OmekaKnownRecords }>> => {
+    const answers = await answersIn(dir, source);
+    const found = await service.findOmekaCopies(
+      context,
+      answers.filter((a) => a.same).map((a) => a.recordId),
+    );
+    if (!found.ok) return found;
+    const media = new Map<number, { omekaId: number; sha256: string }[]>();
+    for (const a of plan.assets) {
+      const list = media.get(a.itemOmekaId) ?? [];
+      list.push({ omekaId: a.omekaId, sha256: a.file.sha256 });
+      media.set(a.itemOmekaId, list);
+    }
+    const planned: OmekaCopyPlanned[] = [
+      ...plan.collections.map((c) => ({ ...c, kind: "item_set" as const, media: [] })),
+      ...plan.items.map((i) => ({
+        ...i,
+        kind: "item" as const,
+        media: media.get(i.omekaId) ?? [],
+      })),
+    ];
+    return {
+      ok: true,
+      value: omekaCopiesOf(planned, found.value.records, new Set(found.value.imported), answers),
+    };
+  };
+
   return {
     async status(context) {
       const access = await service.myAccess(context);
@@ -977,9 +1043,17 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       if (!dir.ok) return dir;
       const planned = await planFor(context, dir.value);
       if (!planned.ok) return planned;
+      const copies = await copiesFor(
+        context,
+        dir.value,
+        planned.value.plan,
+        planned.value.loaded.manifest.source,
+      );
+      if (!copies.ok) return copies;
       return {
         ok: true,
         value: Object.freeze({
+          copies: copies.value.likely,
           templateKey: planned.value.templateKey,
           report: planned.value.plan.report,
           unreadable: planned.value.loaded.unreadable,
@@ -989,6 +1063,59 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
           ...readTrouble(planned.value.loaded.manifest),
         }),
       };
+    },
+
+    async saveCopies(context, given) {
+      const dir = await folder(context);
+      if (!dir.ok) return dir;
+      if (jobs.get(context.organizationId)?.state === "running") {
+        return refuse([], "job_running", "Wait for the running read or import to end.");
+      }
+      const answers = readOmekaCopyAnswers(given);
+      if (answers === undefined || answers.length === 0) {
+        return refuse(["answers"], "invalid_answers", "Say of each record whether it is the item.");
+      }
+      const status = await statusOf(context.organizationId, dir.value);
+      const source = status.snapshot?.source;
+      if (source === undefined) return refuse([], "no_snapshot", LOAD_MESSAGES.no_snapshot);
+      const before = await answersIn(dir.value, source);
+      const found = await service.findOmekaCopies(
+        context,
+        before.map((a) => a.recordId),
+      );
+      if (!found.ok) return found;
+      // Only a match the dry run lists is answered: any other pair isn't one.
+      const named = new Set(
+        found.value.records.flatMap((r) =>
+          r.mentions.map((m) => `${String(m.omekaId)}:${r.recordId}`),
+        ),
+      );
+      const here = new Set(found.value.records.map((r) => r.recordId));
+      for (const a of before) {
+        if (here.has(a.recordId)) named.add(`${String(a.omekaId)}:${a.recordId}`);
+      }
+      if (answers.some((a) => !named.has(`${String(a.omekaId)}:${a.recordId}`))) {
+        return refuse(["answers"], "unknown_match", "Do the dry run again: the records changed.");
+      }
+      // An answer on a record deleted since says nothing any more.
+      const all = withOmekaCopyAnswers(
+        before.filter((a) => here.has(a.recordId)),
+        answers,
+      );
+      if (!all.ok) {
+        return refuse(
+          ["answers"],
+          all.code === "twice" ? "matched_twice" : "too_many_answers",
+          all.code === "twice"
+            ? "One Omeka item is one record: say no to the others first."
+            : "There are more answers than can be kept.",
+        );
+      }
+      await writeWhole(
+        join(dir.value, COPIES),
+        JSON.stringify({ format: "oculus-omeka-copies", source, answers: all.answers }, null, 2),
+      );
+      return { ok: true, value: Object.freeze({ kept: all.answers.length }) };
     },
 
     async startImport(context) {
@@ -1026,6 +1153,24 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       if (loaded.manifest.finishedAt === null) {
         return giveUp(refuse([], "snapshot_unfinished", "Finish reading the Omeka site first."));
       }
+      const copies = await copiesFor(context, dir.value, plan, loaded.manifest.source).catch(
+        async (error: unknown) => {
+          await turn.held?.release();
+          throw error;
+        },
+      );
+      if (!copies.ok) return giveUp(copies);
+      const unanswered = copies.value.likely.filter((c) => c.same === null).length;
+      if (unanswered > 0) {
+        return giveUp(
+          refuse(
+            [],
+            "copies_unanswered",
+            `${String(unanswered)} Omeka items may be here already, copied by hand. Do the dry run and say which are the same first.`,
+          ),
+        );
+      }
+      const { known } = copies.value;
       // The mapping an import used is kept, so a re-run maps the same way
       // even after the import added its new fields to the template.
       if (!(await exists(join(dir.value, MAPPING)))) {
@@ -1052,6 +1197,7 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
             templateKey,
             basePath: omekaBasePath(loaded.manifest.source),
             siteSlugs: loaded.sites.map((s) => s.slug),
+            known,
             signal: job.controller.signal,
             onProgress: (done, total) => {
               job.done = done;

@@ -643,6 +643,106 @@ describe("page images wanting their text (T-117b)", () => {
     expect(await note(file)).toBeUndefined();
   }, 60_000);
 
+  it("asks once more for page images the built-in engine refused, or found no words on, when memory was short (S-1003)", async () => {
+    const image = async (n: number, name: string) =>
+      upload(ids.ledger ?? "", pngOf(60 + n, 20, new Uint8Array([n])), name);
+    const refused = await image(11, "refused.png");
+    const asked = await image(12, "asked.png");
+    const blank = await image(13, "blank.png");
+    const checked = await image(14, "checked.png");
+    const byCommand = await image(15, "command.png");
+    const cataloger = `user:${w.cataloger}`;
+    await onlyNotes(refused, asked);
+    // As the old code left them.
+    await w.db.execute(sql`UPDATE public.file_text_wanted SET problem = 'unreadable', attempts = 1,
+      tried_at = clock_timestamp(),
+      requested_by = CASE WHEN file_id = ${asked}::uuid THEN ${cataloger} ELSE requested_by END`);
+    const old = async (file: string, source: string, engine: string | null) => {
+      await w.db.execute(sql`INSERT INTO public.file_texts
+        (organization_id, file_id, page, text, source, languages, engine, saved_by)
+        VALUES (${w.a}::uuid, ${file}::uuid, 1, '', ${source}, 'eng', ${engine},
+                ${source === "person" ? cataloger : "system:ocr"})`);
+    };
+    await old(blank, "machine", "tesseract.js-core 7.0.0");
+    await old(checked, "person", null);
+    await old(byCommand, "machine", "tesseract 5.3.0");
+
+    /** A server just started: a connection of its own, so it looks again. */
+    const startedPass = async (engine: "command" | "wasm", answer: OcrResult) => {
+      const db = openDatabase(w.testDb.url, { max: 2 });
+      let reads = 0;
+      try {
+        await readWantedTexts({
+          db,
+          store,
+          env: {},
+          tempRoot,
+          perPass: 20,
+          engine: {
+            find: () =>
+              Promise.resolve({
+                version: "5",
+                major: 5,
+                languages: ["eng"],
+                engine,
+                engineName: engine === "wasm" ? "tesseract.js-core 7.0.0" : "tesseract 5.3.0",
+              }),
+            read: () => {
+              reads++;
+              return Promise.resolve(answer);
+            },
+          },
+        });
+      } finally {
+        await db.close();
+      }
+      return reads;
+    };
+    // The host's own command was never wrong this way: nothing is asked again.
+    expect(await startedPass("command", { ok: true, pages: [] })).toBe(0);
+    expect(await note(refused)).toMatchObject({ problem: "unreadable", attempts: 1 });
+
+    // Asked once more; the same answer now stands, and no later start asks again.
+    expect(await startedPass("wasm", { ok: false, code: "unreadable" })).toBe(3);
+    expect(await note(refused)).toMatchObject({
+      problem: "unreadable",
+      requested_by: "system:ocr",
+    });
+    expect(await note(asked)).toMatchObject({ problem: "unreadable", requested_by: cataloger });
+    expect(await note(blank)).toMatchObject({ problem: "unreadable" });
+    expect(await note(checked)).toBeUndefined();
+    expect(await note(byCommand)).toBeUndefined();
+    expect(await startedPass("wasm", { ok: false, code: "unreadable" })).toBe(0);
+
+    // A page with no words says it was looked at properly, and isn't asked again.
+    await onlyNotes();
+    expect(await startedPass("wasm", { ok: true, pages: [] })).toBe(1);
+    expect(await pageRow(blank)).toMatchObject({
+      text: "",
+      version: 2,
+      engine: "tesseract.js-core 7.0.0, no words found",
+    });
+    expect(await note(blank)).toBeUndefined();
+    expect(await startedPass("wasm", { ok: true, pages: [] })).toBe(0);
+
+    // Words found this time are kept, and a failure for another reason is still tried again.
+    const late = await image(16, "late.png");
+    await onlyNotes();
+    await old(late, "machine", "tesseract.js-core 7.0.0");
+    expect(await startedPass("wasm", { ok: false, code: "failed" })).toBe(1);
+    expect(await note(late)).toMatchObject({ problem: "failed", attempts: 1 });
+    await w.db.execute(sql`UPDATE public.file_text_wanted
+      SET tried_at = clock_timestamp() - interval '2 hours' WHERE file_id = ${late}::uuid`);
+    const words = { page: 1, text: "Invented ferry times", confidence: 88 };
+    expect(await startedPass("wasm", { ok: true, pages: [words] })).toBe(1);
+    expect(await pageRow(late)).toMatchObject({
+      text: "Invented ferry times",
+      engine: "tesseract.js-core 7.0.0",
+      public: false,
+    });
+    expect(await note(late)).toBeUndefined();
+  });
+
   it("keeps each site's OCR languages, set only by people who manage the site", async () => {
     const url = `/api/sites/${w.a1}/ocr-languages`;
     expect((await send("GET", url, "reader")).json()).toEqual({ languages: "eng" });

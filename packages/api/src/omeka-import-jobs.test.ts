@@ -316,6 +316,132 @@ describe("omekaImports (T-099a)", () => {
     expect(ok(await jobs.report(context)).result).toMatchObject({ created: 0, unchanged: 6 });
   });
 
+  it("asks about records copied by hand before, and never adds them again (S-1005)", async () => {
+    await ready();
+    const w = await world();
+    const context = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const byHand = async (title: string, note: string) =>
+      ok(
+        await service.createRecord(context, {
+          kind: "object",
+          title,
+          templateKey: "item",
+          fields: { staff_notes: note },
+        }),
+      ).record.id;
+    const same = await byHand("Main Street, as staff call it", "Copied from Omeka S item #10.");
+    const other = await byHand("A different street", "Filed with the one from Omeka item 10");
+    const letter = await byHand("Invented letter", "Copied from Omeka S item #11 on 2026-12-04.");
+    await byHand("Not from Omeka", "Omeka item #12 shows the same street.");
+    // The one scan it has is the very file Omeka has.
+    const scan = ok(
+      await service.createRecord(context, {
+        kind: "digital_asset",
+        mediaType: "image/png",
+        title: "Its scan",
+        templateKey: "item",
+        represents: same,
+        fields: {},
+      }),
+    ).record.id;
+    const received = await s.store.receive(
+      w.org,
+      (async function* () {
+        await Promise.resolve();
+        yield original;
+      })(),
+    );
+    if (!received.ok) throw new Error(received.code);
+    ok(
+      await service.attachFile(context, scan, received.file, {
+        name: "by hand.png",
+        expectedVersion: 1,
+      }),
+    );
+
+    const jobs = imports(fixtureReader([]));
+    ok(await jobs.startRead(context, { address: "https://omeka.invalid/omeka" }));
+    await jobs.settled(w.org);
+    const { copies } = ok(await jobs.dryRun(context));
+    const pairs = copies.map((c) => [c.omekaId, c.recordId, c.same]);
+    expect(pairs).toHaveLength(3);
+    expect(pairs).toEqual(
+      expect.arrayContaining([
+        [10, same, null],
+        [10, other, null],
+        [11, letter, null],
+      ]),
+    );
+    expect(copies.find((c) => c.recordId === same)).toMatchObject({
+      kind: "item",
+      recordTitle: "Main Street, as staff call it",
+      siteId: w.site,
+      filesHere: 1,
+      filesNew: 0,
+    });
+
+    // Nothing is matched, and nothing imported, until a person has said.
+    const waiting = { ok: false, issues: [{ code: "copies_unanswered" }] };
+    expect(await jobs.startImport(context)).toMatchObject(waiting);
+    const say = (...answers: [number, string, boolean][]) =>
+      jobs.saveCopies(
+        context,
+        answers.map(([omekaId, recordId, yes]) => ({ omekaId, recordId, same: yes })),
+      );
+    expect(await say([10, same, true], [10, other, true])).toMatchObject({
+      issues: [{ code: "matched_twice" }],
+    });
+    expect(await say([12, same, true])).toMatchObject({ issues: [{ code: "unknown_match" }] });
+    expect(await jobs.saveCopies(context, [{ omekaId: 10, recordId: same }])).toMatchObject({
+      issues: [{ code: "invalid_answers" }],
+    });
+    ok(await say([10, same, true]));
+    expect(await jobs.startImport(context)).toMatchObject(waiting);
+    ok(await say([11, letter, false]));
+    const answered = ok(await jobs.dryRun(context)).copies;
+    expect(Object.fromEntries(answered.map((c) => [c.recordId, c.same]))).toEqual({
+      [same]: true,
+      [other]: false,
+      [letter]: false,
+    });
+
+    const before = ok(await service.readRecord(context, same));
+    ok(await jobs.startImport(context));
+    await jobs.settled(w.org);
+    // Two sets and two items made; the item copied by hand and its scan left alone.
+    expect(ok(await jobs.report(context)).result).toMatchObject({
+      created: 4,
+      alreadyHere: 2,
+      filesAttached: 0,
+      failureCount: 0,
+    });
+    expect(ok(await service.readRecord(context, same))).toEqual(before);
+    expect(ok(await service.findOmekaRecords(context, 10))).toEqual([]);
+    expect(ok(await service.findOmekaRecords(context, 11))).toHaveLength(1);
+
+    // Its note taken out since: still the same record when it is run again.
+    ok(
+      await service.updateRecord(
+        context,
+        same,
+        { ...before.record, fields: {} },
+        { expectedVersion: before.version },
+      ),
+    );
+    ok(await jobs.startImport(context));
+    await jobs.settled(w.org);
+    expect(ok(await jobs.report(context)).result).toMatchObject({ created: 0, alreadyHere: 2 });
+
+    // Answers are a system manager's to give.
+    const manager = { ...context, actor: actorOf(w.manager) };
+    expect(
+      await jobs.saveCopies(manager, [{ omekaId: 10, recordId: same, same: false }]),
+    ).toMatchObject({ issues: [{ code: "not_permitted" }] });
+    expect(await service.findOmekaCopies(manager)).toMatchObject({
+      issues: [{ code: "not_permitted" }],
+    });
+  });
+
   it("is for system managers only, and needs the folder set up and a site to import into", async () => {
     await ready();
     const w = await world();

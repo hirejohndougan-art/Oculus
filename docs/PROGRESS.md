@@ -4,6 +4,16 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 10:10 CT · Group G1 merged: small fixes and quick speed gains
+
+- S-997, S-1003, S-973, S-953, S-1005 and S-1006, merged, not reviewed. Database change: migration 1000 (S-953). Decisions D-990 to D-992; follow-up S-1010.
+- Gate: 13,705 tests passed, build, budgets, 27 browser tests, audit and licenses; lint a package at a time (memory). One browser test (records.spec.ts, "Edit Description" right after publishing) failed once and then passed four times, the whole browser run included: a race in the test or the screen, not looked into.
+- S-997 starts `cgi.app.bundle.js` through the small `cgi.bundle.js`; index.php and static-cache.ts are untouched for S-1004.
+
+## 2026-12-25 08:15 CT · S-1004 built and held (chat with John)
+
+- Whole public pages kept by index.php for the next visitors (autopilot/S-1004, D-983): on a stand-in for the host, the home page from about 770 ms to 5. Found on the way and fixed there: the first copy ever made on an install could outlive a change made while it was drawn (cards too). 13,701 tests and 27 browser tests passed.
+
 ## 2026-12-25 07:20 CT · Two tests after the back end merge (chat with John)
 
 - A second full gate on T-203, T-204a to c and e and S-998 to S-1001 together (without S-1002) passed: 13,663 tests, 27 browser tests. Added to main: a test that a visitor of a site at a path is counted while the edit bar follows the staff session, and one for the note under Delete.

@@ -760,11 +760,15 @@ describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
   it("folds the advanced search under the home page's search, and opens it on the search page", () => {
     const look = lookOf(stored({ siteName: "DHS Archives" }), false);
     const home = defaultHomePage(look);
-    expect(home.body).toContain('<details id="advanced-search" class="advanced-search" >');
+    expect(home.body).toContain(
+      '<details id="advanced-search" class="advanced-search" aria-label="Advanced search" >',
+    );
     expect(home.body).toMatch(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/);
     expect(home.script).toBe(true);
     const search = searchPage(look, { kind: "form" });
-    expect(search.body).toContain('<details id="advanced-search" class="advanced-search" open>');
+    expect(search.body).toContain(
+      '<details id="advanced-search" class="advanced-search" aria-label="Advanced search" open>',
+    );
     expect(search.script).toBe(true);
   });
 

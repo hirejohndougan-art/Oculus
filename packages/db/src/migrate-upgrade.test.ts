@@ -338,6 +338,9 @@ const COVERED = [
   // row; the settings are otherwise unchanged. The table is 0260's, after
   // the seed's schema.
   "0881_server_logs_switch.sql",
+  // 1000 (S-953) widens deletion_file_parts' kinds: its own test below keeps
+  // what a deletion kept before it.
+  "1000_deletion_transcriptions.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2627,6 +2630,35 @@ describe("upgrading a database that holds data", () => {
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0839_archivematica_own_folders.sql");
     expect(await rows()).toEqual(before.map(({ row }) => ({ row: { ...row, own_folder: false } })));
+  });
+
+  it("keeps what a deletion kept of its files through 1000, and still guards it", async () => {
+    const { db, url } = await migratedTo("0980");
+    const [org, file] = [randomUUID(), randomUUID()];
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.deletion_file_parts (organization_id, file_id, kind, part, content)
+      SELECT ${org}::uuid, ${file}::uuid, k, 1, '{"text": "Invented words"}'::jsonb
+      FROM unnest(ARRAY['text', 'words', 'track', 'adjustment', 'tag']) AS k`);
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(p) AS row FROM public.deletion_file_parts p ORDER BY kind`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(5);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1000_deletion_transcriptions.sql");
+    expect(await rows()).toEqual(before);
+    await expect(
+      db.execute(sql`UPDATE public.deletion_file_parts SET content = '{}'::jsonb`),
+    ).rejects.toMatchObject({ constraint: "deletion_parts_as_kept" });
+    await expect(
+      db.execute(sql`
+        INSERT INTO public.deletion_file_parts (organization_id, file_id, kind, part, content)
+        VALUES (${org}::uuid, ${file}::uuid, 'unknown', 1, '{}'::jsonb)`),
+    ).rejects.toMatchObject({ constraint: "deletion_file_parts_kind_check" });
   });
 
   it("names every later migration that changes an existing table", () => {

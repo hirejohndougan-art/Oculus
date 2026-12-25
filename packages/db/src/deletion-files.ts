@@ -97,7 +97,78 @@ export async function keepFileParts(
     UNION ALL
     SELECT p.organization_id, p.file_id, 'tag',
            (row_number() OVER (PARTITION BY p.file_id ORDER BY p.id))::integer, to_jsonb(p)
-    FROM public.photo_tags p WHERE ${mine}`);
+    FROM public.photo_tags p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.file_id, 'transcription',
+           (row_number() OVER (PARTITION BY p.file_id ORDER BY p.id))::integer, to_jsonb(p)
+    FROM public.transcriptions p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.file_id, 'progress', p.page, to_jsonb(p)
+    FROM public.transcription_pages p WHERE ${mine}`);
+}
+
+/**
+ * Keeps what goes with the record's own row (S-953, 1000's
+ * `deletion_record_parts`): that it was open for transcription, and what
+ * volunteers sent for it on files that stay. Called just before the row is
+ * deleted, after its files are taken off.
+ */
+export async function keepRecordParts(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<void> {
+  const mine = sql`p.organization_id = ${organizationId}::uuid AND p.record_id = ${recordId}::uuid`;
+  const n = sql`(row_number() OVER (ORDER BY p.file_id, p.page))::integer`;
+  await tx.execute(sql`
+    INSERT INTO public.deletion_record_parts (organization_id, record_id, kind, part, content)
+    SELECT p.organization_id, p.record_id, 'opening', 1, to_jsonb(p)
+    FROM public.transcription_openings p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.record_id, 'transcription', ${n}, to_jsonb(p)
+    FROM public.transcriptions p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.record_id, 'progress', ${n}, to_jsonb(p)
+    FROM public.transcription_pages p WHERE ${mine}`);
+}
+
+/**
+ * Puts back what `keepRecordParts` kept, once the record's row is back, and
+ * empties it. A page of a file removed since has nothing to be put on.
+ */
+export async function putRecordPartsBack(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<void> {
+  const from = (kind: string, table: ReturnType<typeof sql>) => sql`
+    FROM public.deletion_record_parts p, jsonb_populate_record(NULL::${table}, p.content) r
+    WHERE p.organization_id = ${organizationId}::uuid AND p.record_id = ${recordId}::uuid
+      AND p.kind = ${kind}`;
+  const onItsFile = sql`AND EXISTS (SELECT 1 FROM public.stored_files f
+    WHERE f.organization_id = r.organization_id AND f.id = r.file_id)`;
+  await tx.execute(sql`
+    INSERT INTO public.transcription_openings (organization_id, record_id, site_id, opened_by,
+                                               opened_at, columns)
+    SELECT r.organization_id, r.record_id, r.site_id, r.opened_by, r.opened_at, r.columns
+    ${from("opening", sql`public.transcription_openings`)}`);
+  await tx.execute(sql`
+    INSERT INTO public.transcriptions (organization_id, id, site_id, record_id, file_id, page, text,
+                                       volunteer_name, volunteer_email, credit, received_at, state,
+                                       reviewed_by, reviewed_at, review_note, table_data)
+    SELECT r.organization_id, r.id, r.site_id, r.record_id, r.file_id, r.page, r.text,
+           r.volunteer_name, r.volunteer_email, r.credit, r.received_at, r.state, r.reviewed_by,
+           r.reviewed_at, r.review_note, r.table_data
+    ${from("transcription", sql`public.transcriptions`)} ${onItsFile}`);
+  await tx.execute(sql`
+    INSERT INTO public.transcription_pages (organization_id, file_id, page, record_id, state,
+                                            changed_at)
+    SELECT r.organization_id, r.file_id, r.page, r.record_id, r.state, r.changed_at
+    ${from("progress", sql`public.transcription_pages`)} ${onItsFile}
+    ON CONFLICT (organization_id, file_id, page) DO NOTHING`);
+  await tx.execute(sql`
+    DELETE FROM public.deletion_record_parts
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
 }
 
 /** Whether any of these records carries the NAGPRA mark (T-171b1), which goes with its row. */
@@ -124,6 +195,19 @@ export async function unreviewedPages(
     SELECT count(*)::integer AS n FROM public.transcriptions
     WHERE organization_id = ${organizationId}::uuid AND state = 'pending'
       AND file_id = ANY (${[...fileIds]}::uuid[])`);
+  return row?.n ?? 0;
+}
+
+/** Pages volunteers sent for this record, on whichever file, that nobody has reviewed yet. */
+export async function unreviewedPagesOfRecord(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<number> {
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.transcriptions
+    WHERE organization_id = ${organizationId}::uuid AND state = 'pending'
+      AND record_id = ${recordId}::uuid`);
   return row?.n ?? 0;
 }
 
@@ -312,6 +396,28 @@ export async function putFilePartsBack(
       ON a.organization_id = ${org} AND a.id = r.person_id AND a.kind = 'agent'
     LEFT JOIN public.users u ON u.id = r.updated_by
     WHERE ${mine("tag")}`);
+  // For the record they were sent for, or the file's own when that one is gone.
+  const sentFor = sql`coalesce(
+      (SELECT a.id FROM public.records a WHERE a.organization_id = ${org} AND a.id = r.record_id),
+      (SELECT f.record_id FROM public.stored_files f
+       WHERE f.organization_id = ${org} AND f.id = ${file}))`;
+  await tx.execute(sql`
+    INSERT INTO public.transcriptions (organization_id, id, site_id, record_id, file_id, page, text,
+                                       volunteer_name, volunteer_email, credit, received_at, state,
+                                       reviewed_by, reviewed_at, review_note, table_data)
+    SELECT ${org}, r.id, r.site_id, ${sentFor}, ${file}, r.page, r.text, r.volunteer_name,
+           r.volunteer_email, r.credit, r.received_at, r.state, r.reviewed_by, r.reviewed_at,
+           r.review_note, r.table_data
+    FROM public.deletion_file_parts p,
+         jsonb_populate_record(NULL::public.transcriptions, p.content) r
+    WHERE ${mine("transcription")}`);
+  await tx.execute(sql`
+    INSERT INTO public.transcription_pages (organization_id, file_id, page, record_id, state,
+                                            changed_at)
+    SELECT ${org}, ${file}, r.page, ${sentFor}, r.state, r.changed_at
+    FROM public.deletion_file_parts p,
+         jsonb_populate_record(NULL::public.transcription_pages, p.content) r
+    WHERE ${mine("progress")}`);
   if ((any?.texts ?? 0) > 0) {
     await tx.execute(sql`
       DELETE FROM public.file_text_wanted

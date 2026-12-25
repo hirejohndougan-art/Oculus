@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type RecordId } from "@oculus/core";
 import {
+  deleteRecord as deleteStoredRecord,
   grantWriterRole,
   openDatabase,
   purgeCandidates,
@@ -20,6 +21,7 @@ import {
   type Queryable,
 } from "@oculus/db";
 import { createService, openFileStore, type FileStore, type RecordService } from "@oculus/service";
+import { eraseVolunteerEmail, markFinalDeletions } from "@oculus/db/on-demand";
 import type { FastifyInstance } from "fastify";
 import { readNagpraMark, writeNagpraMark } from "../../db/src/nagpra.js";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
@@ -194,6 +196,10 @@ async function everything(): Promise<string> {
     (SELECT count(*)::int FROM public.deletion_sets) AS sets,
     (SELECT count(*)::int FROM public.deletion_files) AS taken,
     (SELECT count(*)::int FROM public.deletion_file_parts) AS parts,
+    (SELECT count(*)::int FROM public.deletion_record_parts) AS record_parts,
+    (SELECT count(*)::int FROM public.transcription_openings) AS openings,
+    (SELECT count(*)::int FROM public.transcriptions) AS transcriptions,
+    (SELECT count(*)::int FROM public.transcription_pages) AS pages,
     (SELECT count(*)::int FROM public.record_identifiers) AS numbers`);
   return JSON.stringify(row);
 }
@@ -796,7 +802,12 @@ describe("a deleted record's NAGPRA mark (S-942)", () => {
         w.root,
       ),
     ).toBe(true);
-    ok(await service.deleteRecord(ctx(), item, { expectedVersion: await version(item) }));
+    // As it was deleted before S-953, when a deletion with no files didn't ask.
+    ok(
+      await writer.transaction((q) =>
+        deleteStoredRecord(q, w.a, item, { expectedVersion: 1, actor: actorOf(w.root) }),
+      ),
+    );
     expect(await lives(item)).toBe(0);
     expect(await readNagpraMark(w.db, w.a, item)).toBeUndefined();
     ok(await service.restoreDeletedRecord(ctx(), item));
@@ -820,6 +831,206 @@ describe("a deleted record's NAGPRA mark (S-942)", () => {
     ok(await service.deleteRecord(ctx(), item, { expectedVersion: await version(item) }));
     ok(await service.restoreDeletedRecord(ctx(), item));
     expect(await readNagpraMark(w.db, w.a, item)).toBeUndefined();
+  });
+});
+
+describe("a plain delete of a marked record (S-953)", () => {
+  it("is refused until the mark is off, and says why only to someone who may see marks", async () => {
+    const item = await objectOf("Invented marked bowl");
+    const mark = { category: "undetermined", note: "", handling: "" };
+    await writeNagpraMark(w.db, w.a, item, mark, w.root);
+    const before = await everything();
+    const remove = async (who = ctx()) =>
+      service.deleteRecord(who, item, { expectedVersion: await version(item) });
+    expect(codes(await remove())).toEqual(["has_nagpra_mark"]);
+    const manager = await remove(ctx(w.manager));
+    expect(codes(manager)).toEqual(["in_use"]);
+    expect(words(manager)).not.toMatch(/NAGPRA/);
+    expect(await everything()).toBe(before);
+    expect(await readNagpraMark(w.db, w.a, item)).toMatchObject({ category: "undetermined" });
+    // Someone who saw an older version is told that first.
+    expect(codes(await service.deleteRecord(ctx(), item, { expectedVersion: 9 }))).toEqual([
+      "version_conflict",
+    ]);
+    await writeNagpraMark(w.db, w.a, item, null, w.root);
+    ok(await remove());
+    expect(await lives(item)).toBe(0);
+  });
+});
+
+describe("what volunteers typed up (S-953)", () => {
+  /** A page sent for `record` on `file`, and where the page stands. */
+  async function sent(
+    record: string,
+    file: string,
+    page: number,
+    state: "pending" | "approved" | "rejected",
+    email = "volunteer@example.org",
+  ): Promise<string> {
+    const [row] = await w.db.rows<{ id: string }>(sql`
+      INSERT INTO public.transcriptions (organization_id, id, site_id, record_id, file_id, page,
+                                         text, volunteer_name, volunteer_email, credit, table_data)
+      VALUES (${w.a}::uuid, gen_random_uuid(), ${w.a1}::uuid, ${record}::uuid, ${file}::uuid,
+              ${page}, 'Invented words', 'Invented Volunteer', ${email}, true,
+              ${page === 1 ? '{"columns": ["Name"], "rows": [["Invented"]]}' : null}::jsonb)
+      RETURNING id::text AS id`);
+    if (state !== "pending") {
+      await w.db.execute(sql`
+        UPDATE public.transcriptions SET state = ${state}, reviewed_by = ${w.root}::uuid,
+          reviewed_at = clock_timestamp(), review_note = 'Invented note'
+        WHERE id = ${row?.id ?? ""}::uuid`);
+    }
+    await w.db.execute(sql`
+      INSERT INTO public.transcription_pages (organization_id, file_id, page, record_id, state)
+      VALUES (${w.a}::uuid, ${file}::uuid, ${page}, ${record}::uuid,
+              ${state === "approved" ? "done" : "needs_review"})`);
+    return row?.id ?? "";
+  }
+  const open = (record: string) =>
+    w.db.execute(sql`
+      INSERT INTO public.transcription_openings (organization_id, record_id, site_id, opened_by,
+                                                 columns)
+      VALUES (${w.a}::uuid, ${record}::uuid, ${w.a1}::uuid, ${w.root}::uuid, '["Name"]'::jsonb)`);
+  /** Everything of a record's transcription but which file row it is on. */
+  const typed = async (record: string) => {
+    const [row] = await w.db.rows<{ all: unknown }>(sql`SELECT jsonb_build_object(
+      'opening', (SELECT to_jsonb(o) FROM public.transcription_openings o
+                  WHERE o.record_id = ${record}::uuid),
+      'sent', (SELECT jsonb_agg(to_jsonb(t) - 'file_id' ORDER BY t.id) FROM public.transcriptions t
+               WHERE t.record_id = ${record}::uuid),
+      'pages', (SELECT jsonb_agg(to_jsonb(p) - 'file_id' ORDER BY p.page, p.state)
+                FROM public.transcription_pages p WHERE p.record_id = ${record}::uuid)) AS all`);
+    return row?.all as { opening: unknown; sent: unknown[] | null; pages: unknown[] | null };
+  };
+  const parts = async () => {
+    const [row] = await w.db.rows<{ n: number }>(sql`
+      SELECT ((SELECT count(*) FROM public.deletion_file_parts)
+              + (SELECT count(*) FROM public.deletion_record_parts))::integer AS n`);
+    return row?.n ?? 0;
+  };
+
+  it("comes back with the item and its files, on the files attached again", async () => {
+    const start = await parts();
+    const l = await lantern("Invented typed lantern");
+    const [file] = ok(await service.listFiles(ctx(), l.back));
+    await open(l.item);
+    await sent(l.item, file?.id ?? "", 1, "approved");
+    await sent(l.item, file?.id ?? "", 2, "rejected");
+    const before = await typed(l.item);
+    expect(before.sent).toHaveLength(2);
+    ok(await answer(l.item, "delete"));
+    expect(await typed(l.item)).toEqual({ opening: null, sent: null, pages: null });
+    ok(await service.restoreDeletedRecord(ctx(), l.item));
+    expect(await typed(l.item)).toEqual(before);
+    const [again] = ok(await service.listFiles(ctx(), l.back));
+    expect(again?.id).not.toBe(file?.id);
+    const on = await w.db.rows<{ file: string }>(sql`
+      SELECT DISTINCT file_id::text AS file FROM public.transcriptions
+      WHERE record_id = ${l.item}::uuid`);
+    expect(on).toEqual([{ file: again?.id }]);
+    expect(await parts()).toBe(start);
+  });
+
+  it("comes back when the scans were kept, and waits for a review before a deletion", async () => {
+    const l = await lantern("Invented kept typed lantern");
+    const [file] = ok(await service.listFiles(ctx(), l.back));
+    await open(l.item);
+    await sent(l.item, file?.id ?? "", 1, "approved");
+    const waits = await sent(l.item, file?.id ?? "", 2, "pending");
+    const counted = await everything();
+    expect(codes(await answer(l.item, "keep"))).toEqual(["waiting_transcriptions"]);
+    expect(await everything()).toBe(counted);
+    await w.db.execute(sql`UPDATE public.transcriptions SET state = 'rejected',
+      reviewed_by = ${w.root}::uuid, reviewed_at = clock_timestamp() WHERE id = ${waits}::uuid`);
+    const before = await typed(l.item);
+    ok(await answer(l.item, "keep"));
+    expect((await typed(l.item)).sent).toBeNull();
+    ok(await service.restoreDeletedRecord(ctx(), l.item));
+    expect(await typed(l.item)).toEqual(before);
+  });
+
+  it("is put on the scan itself when the record it was sent for is gone", async () => {
+    const l = await lantern("Invented lost typed lantern");
+    const other = await objectOf("Invented other lantern");
+    const [file] = ok(await service.listFiles(ctx(), l.back));
+    await sent(other, file?.id ?? "", 1, "approved");
+    ok(await answer(l.back, "delete"));
+    ok(await service.deleteRecord(ctx(), other, { expectedVersion: await version(other) }));
+    ok(await service.restoreDeletedRecord(ctx(), l.back));
+    expect((await typed(l.back)).sent).toHaveLength(1);
+    expect((await typed(l.back)).pages).toHaveLength(1);
+  });
+
+  it("erases a volunteer's address from what is kept, too", async () => {
+    const email = "forget@example.org";
+    const l = await lantern("Invented forgotten lantern");
+    const [file] = ok(await service.listFiles(ctx(), l.back));
+    const [stays] = ok(await service.listFiles(ctx(), l.front));
+    await sent(l.item, file?.id ?? "", 1, "approved", email);
+    ok(await answer(l.item, "delete"));
+    const k = await lantern("Invented forgotten kept lantern");
+    const [kept] = ok(await service.listFiles(ctx(), k.back));
+    await sent(k.item, kept?.id ?? "", 1, "approved", email);
+    ok(await answer(k.item, "keep"));
+    expect(stays).toBeDefined();
+    expect(await writer.transaction((q) => eraseVolunteerEmail(q, w.a, w.a1, email))).toBe(2);
+    for (const item of [l.item, k.item]) {
+      ok(await service.restoreDeletedRecord(ctx(), item));
+      expect((await typed(item)).sent).toMatchObject([
+        { volunteer_email: null, volunteer_name: "Invented Volunteer", state: "approved" },
+      ]);
+    }
+  });
+
+  it("goes for good with a deletion past its days", async () => {
+    const start = await parts();
+    const l = await lantern("Invented final lantern");
+    const [file] = ok(await service.listFiles(ctx(), l.back));
+    await open(l.item);
+    await sent(l.item, file?.id ?? "", 1, "approved");
+    ok(await answer(l.item, "delete"));
+    expect(await parts()).toBeGreaterThan(start);
+    await ageDeletions(31, l.item, l.front, l.back);
+    await markFinalDeletions(writer);
+    expect(await parts()).toBe(start);
+  });
+
+  it("the database keeps only what was sent, and takes back only what was kept", async () => {
+    const l = await lantern("Invented guarded lantern");
+    const [file] = ok(await service.listFiles(ctx(), l.back));
+    const id = await sent(l.item, file?.id ?? "", 2, "approved");
+    const add = (content: ReturnType<typeof sql>) =>
+      writer.execute(sql`
+        INSERT INTO public.deletion_record_parts (organization_id, record_id, kind, part, content)
+        SELECT t.organization_id, t.record_id, 'transcription', 1, ${content}
+        FROM public.transcriptions t WHERE t.id = ${id}::uuid`);
+    // Words nobody sent can't be kept, and what is kept can't be changed.
+    await expect(add(sql`to_jsonb(t) || '{"text": "Forged"}'::jsonb`)).rejects.toMatchObject({
+      constraint: "deletion_parts_true",
+    });
+    await add(sql`to_jsonb(t)`);
+    await expect(
+      writer.execute(sql`UPDATE public.deletion_record_parts
+        SET content = content || '{"text": "Forged"}'::jsonb WHERE record_id = ${l.item}::uuid`),
+    ).rejects.toMatchObject({ constraint: "deletion_parts_as_kept" });
+    // Nor can an approved page nobody sent be added, by a new ID or by one that was kept.
+    const forge = (as: ReturnType<typeof sql>, text: string) =>
+      writer.execute(sql`
+        INSERT INTO public.transcriptions (organization_id, id, site_id, record_id, file_id, page,
+          text, volunteer_name, volunteer_email, credit, received_at, state, reviewed_by,
+          reviewed_at, review_note)
+        SELECT organization_id, ${as}, site_id, record_id, file_id, page, ${text}, volunteer_name,
+          volunteer_email, credit, received_at, state, reviewed_by, reviewed_at, review_note
+        FROM public.transcriptions WHERE id = ${id}::uuid`);
+    await expect(forge(sql`gen_random_uuid()`, "Invented words")).rejects.toMatchObject({
+      constraint: "transcriptions_pending",
+    });
+    await expect(forge(sql`id`, "Forged")).rejects.toMatchObject({
+      constraint: "transcriptions_pending",
+    });
+    await writer.execute(
+      sql`DELETE FROM public.deletion_record_parts WHERE record_id = ${l.item}::uuid`,
+    );
   });
 });
 
