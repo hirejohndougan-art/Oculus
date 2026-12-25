@@ -133,7 +133,7 @@ import {
   isHideablePageKey,
   standardPage,
   type HideablePageKey,
-} from "./standard-page-list.js";
+} from "./site-page-parts.js";
 import { isRecordId } from "./record-id.js";
 import { checkRichText, richTextLinks, type RichBlock } from "./rich-text.js";
 import {

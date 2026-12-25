@@ -218,7 +218,7 @@ describe("saving from the editor", () => {
     // Not asked about page B: it stays a draft whatever is published.
     await save("Done", { status: "publish" });
     expect(state.publish).toHaveLength(1);
-    expect(state.live.pages.pages.map((p) => [p.id, (p).draft])).toEqual([
+    expect(state.live.pages.pages.map((p) => [p.id, p.draft])).toEqual([
       ["a", undefined],
       ["b", true],
     ]);

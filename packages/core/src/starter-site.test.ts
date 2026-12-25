@@ -72,7 +72,9 @@ describe("starterSite (S-195)", () => {
     if (privacy === undefined) throw new Error("no privacy page");
     expect(privacy.locks?.map((l) => l.name)).toEqual(["Legal text"]);
     expect(legalPlaceholdersLeft(privacy).length).toBeGreaterThan(0);
-    interface Box { elements: Box[] }
+    interface Box {
+      elements: Box[];
+    }
     const change = (edit: (box: Box) => void) => {
       const next = structuredClone(site.pages) as unknown as { pages: typeof site.pages.pages };
       const page = next.pages.find((p) => p.address === "/privacy") as unknown as {

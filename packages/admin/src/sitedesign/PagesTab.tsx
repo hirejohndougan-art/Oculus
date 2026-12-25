@@ -36,7 +36,7 @@ import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { layoutBlocks, type PageLayout } from "@oculus/core/builder";
 import { elementBlocks, type BlueprintPage } from "@oculus/core/blueprint";
 import { readingPage } from "@oculus/core/reading-page";
-import { keptPageAt } from "@oculus/core/standard-pages";
+import { keptPageAt } from "@oculus/core/standard-page-list";
 import { EN_READING } from "@oculus/core/reading-words";
 import { EMPTY_BUILT, builtFromBlocks } from "../builder/pages";
 import type { RichBlock, RichRun } from "../builder/richtext";

@@ -43,7 +43,7 @@ import type { SiteHeaderFooter } from "./site-header-footer.js";
 import type { MenuItem, SiteMenus } from "./site-menus.js";
 import { LEGAL_PAGES, READING_PAGE_ADDRESS } from "./site-page-parts.js";
 import type { PageBlock, PageLock, SitePage, SitePages } from "./site-pages.js";
-import { KEPT_PAGES } from "./standard-page-list.js";
+import { KEPT_PAGES } from "./site-page-parts.js";
 
 /** What the public pages draw the same as the simple editor's blocks. */
 const PLAIN_LOOK = { spacing: 1, corner: 4, borderWidth: 1 };

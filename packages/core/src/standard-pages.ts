@@ -34,9 +34,7 @@ import { pageElements } from "./blueprint/walk.js";
 import { issue, type Issue } from "./issues.js";
 import type { PageElement } from "./blueprint/types.js";
 import { pageLinkIds, type SitePage, type SitePages } from "./site-pages.js";
-import { keptPageAt } from "./standard-page-list.js";
-
-export * from "./standard-page-list.js";
+import { keptPageAt } from "./site-page-parts.js";
 
 /** Whether an element shows anything: a widget, or a box with one somewhere in it. */
 function holdsSomething(element: PageElement): boolean {
