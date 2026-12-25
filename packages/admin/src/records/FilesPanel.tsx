@@ -456,6 +456,8 @@ export function failureText(error: unknown): string {
 }
 
 interface Props {
+  /** The address's moment of a recording (`#play=`), when it changes under this panel. */
+  readonly moment?: string;
   readonly siteId: string;
   readonly recordId: string;
   /** The record's version the uploads start from (`If-Match`). */
@@ -523,6 +525,13 @@ export function FilesPanel(props: Props) {
     const moment = momentFromHash(typeof location === "undefined" ? "" : location.hash);
     return moment === undefined ? undefined : { fileId: moment.fileId, t: moment.t };
   });
+  // A moment asked for while this is already on the page (the record's own player, T-204i).
+  const [askedMoment, setAskedMoment] = useState(props.moment);
+  if (props.moment !== askedMoment) {
+    setAskedMoment(props.moment);
+    const moment = momentFromHash(props.moment ?? "");
+    if (moment !== undefined) setPlaying({ fileId: moment.fileId, t: moment.t });
+  }
   const cancel = useRef<AbortController | undefined>(undefined);
   const nextKey = useRef(1);
   const cancelAll = useRef(false);

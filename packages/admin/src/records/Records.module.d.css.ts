@@ -84,6 +84,7 @@ declare const styles: {
   readonly recordTabs: string;
   readonly recordTools: string;
   readonly recordTop: string;
+  readonly recordingStage: string;
   readonly red: string;
   readonly saveArea: string;
   readonly saveBar: string;
@@ -95,6 +96,10 @@ declare const styles: {
   readonly sectionTitle: string;
   readonly select: string;
   readonly selectButton: string;
+  readonly sidePanel: string;
+  readonly sidePanelBack: string;
+  readonly sidePanelHead: string;
+  readonly sidePanelPlace: string;
   readonly stack: string;
   readonly tabEmpty: string;
   readonly tabPanel: string;

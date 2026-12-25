@@ -1042,6 +1042,20 @@
   padding: 12px;
   overflow-wrap: anywhere;
 }
+/* A recording's page: its player where a scan's page has its picture (T-204i). */
+.recordingStage {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  padding: 20px;
+}
+.recordingStage .player {
+  width: 100%;
+  max-width: 760px;
+  background: none;
+}
 .flowBar {
   display: flex;
   flex-wrap: wrap;
@@ -1079,8 +1093,8 @@
 }
 .facts {
   flex: 1 1 260px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1px;
   min-width: 0;
   margin: 0;
@@ -1093,6 +1107,7 @@
 }
 .facts li {
   display: grid;
+  flex: 1 1 200px;
   background: var(--surface);
 }
 .fact {
@@ -1161,10 +1176,57 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  padding: 10px 0 16px;
+  padding: 18px 24px 32px;
 }
-.panelBody[hidden] {
+/* Opened at the side of the page, across it on a phone. */
+.sidePanelPlace {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+}
+.sidePanelPlace[hidden] {
   display: none;
+}
+.sidePanelBack {
+  position: absolute;
+  inset: 0;
+  background: rgb(4 30 60 / 45%);
+}
+.sidePanel {
+  position: relative;
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: -8px 0 28px rgb(4 30 60 / 25%);
+}
+.sidePanel:focus {
+  outline: none;
+}
+.sidePanelHead {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font: 700 var(--size-card-title) var(--font-heading);
+}
+@media (max-width: 600px) {
+  .panelBody {
+    padding-inline: 16px;
+  }
+  .sidePanelHead {
+    padding-inline: 16px;
+  }
 }
 @media (max-width: 600px) {
   .panelHead {
@@ -1195,6 +1257,9 @@
   border-radius: 16px;
   background: var(--fill-soft);
   overflow-wrap: anywhere;
+}
+.fieldTag a {
+  min-height: 0;
 }
 .fieldTagOff {
   width: 28px;

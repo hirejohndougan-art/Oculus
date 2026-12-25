@@ -3,10 +3,11 @@
 // in sight, opened and shut with what was typed kept, never shut when what is
 // in it must be seen, whole outside a record's tabs, opened by a link to it;
 // and a repeatable field's values as tags.
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConfirmPanel } from "./controls";
 import { FieldTags, lineText } from "./FieldLines";
 import type { FieldDefinition } from "./model";
 import { PanelLines, RecordPanel } from "./RecordPanel";
@@ -41,6 +42,52 @@ describe("a panel on a record's tabs", () => {
     expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Open Condition" }));
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Note" }).value).toBe("Foxing");
+  });
+
+  it("opens at the side, holds the Tab key, and gives the focus back when shut", async () => {
+    render(<PanelLines value>{panel()}</PanelLines>);
+    const open = screen.getByRole("button", { name: "Open Condition" });
+    await userEvent.click(open);
+    const side = screen.getByRole("dialog", { name: "Condition" });
+    expect(document.activeElement).toBe(side);
+    const shut = within(side).getByRole("button", { name: "Close Condition" });
+    const note = within(side).getByRole("textbox", { name: "Note" });
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(note);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(shut);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(open);
+  });
+
+  it("stays open when a question asked inside it is cancelled with Escape", async () => {
+    const cancelled = vi.fn();
+    render(
+      <PanelLines value>
+        <RecordPanel titleId="care-y" title="Care">
+          <ConfirmPanel
+            isOpen
+            title="Remove it?"
+            confirmLabel="Remove"
+            onConfirm={vi.fn()}
+            onCancel={cancelled}
+          >
+            Sure?
+          </ConfirmPanel>
+          {panel()}
+        </RecordPanel>
+      </PanelLines>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Open Care" }));
+    // A panel inside is whole, not another line.
+    expect(screen.queryByRole("button", { name: "Open Condition" })).toBeNull();
+    act(() => {
+      screen.getByRole("button", { name: "Remove" }).focus();
+    });
+    await userEvent.keyboard("{Escape}");
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(screen.getByRole("dialog", { name: "Care" })).toBeTruthy();
   });
 
   it("is whole elsewhere, and where it must never be shut", () => {
