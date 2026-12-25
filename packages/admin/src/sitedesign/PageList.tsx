@@ -230,7 +230,8 @@ export function PageList(props: {
                     aria-label={t("admin.sitedesign.pages_tab.page_name", { name: r.name })}
                   >
                     <span className={styles.pageName}>
-                      <strong>{r.name}</strong> <span className={records.meta}>{r.where}</span>
+                      <strong>{r.name}</strong>{" "}
+                      <span className={`${records.meta} ${styles.pageWhere}`}>{r.where}</span>
                       {r.link === undefined ? null : <> {r.link}</>}
                     </span>
                     {r.state === undefined ? null : (
