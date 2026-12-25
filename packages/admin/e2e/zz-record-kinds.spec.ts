@@ -2,7 +2,8 @@
 // a panel opened at the side (T-204d), in a real browser against a throwaway
 // database, at desktop and phone width, with Siteimprove Alfa's rules: each
 // says its own facts first and has its own tabs, and nothing makes the page
-// wider than the phone. Every value is invented.
+// wider than the phone. Every value is invented. Last by its name: the records it
+// adds would push the other tests' off the first page of the list.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
