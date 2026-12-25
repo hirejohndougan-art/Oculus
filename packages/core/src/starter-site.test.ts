@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { validateSiteHeaderFooter } from "./site-header-footer.js";
 import { menuPageIds, validateSiteMenus } from "./site-menus.js";
-import { pageBlocks, validateSitePages } from "./site-pages.js";
-import { keptPageAt, standardPageIssues } from "./standard-pages.js";
-import { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
+import { legalPlaceholdersLeft } from "./legal-starters.js";
+import { pageBlocks, pageLinkIds, validateSitePages } from "./site-pages.js";
+import { keptPageAt } from "./standard-page-list.js";
+import { standardPageIssues } from "./standard-pages.js";
+import { STARTER_PAGE_KEYS, missingStandardPages, starterSite } from "./starter-site.js";
 
 describe("starterSite (S-195)", () => {
   const site = starterSite(randomUUID);
@@ -29,6 +31,16 @@ describe("starterSite (S-195)", () => {
       "Donate Materials",
       "Contact",
       "How to read our records",
+      "Privacy notice",
+      "Terms of use",
+      "Accessibility statement",
+    ]);
+    // Every standard page of a site's own, and only the unfinished legal ones as drafts (T-205b).
+    expect(missingStandardPages(site.pages, randomUUID)).toEqual([]);
+    expect(site.pages.pages.filter((p) => p.draft === true).map((p) => p.address)).toEqual([
+      "/privacy",
+      "/terms-of-use",
+      "/accessibility",
     ]);
     expect(site.pages.pages).toHaveLength(STARTER_PAGE_KEYS.length);
     expect(site.pages.pages.some((p) => p.address === "/")).toBe(false);
@@ -53,6 +65,49 @@ describe("starterSite (S-195)", () => {
     expect(site.pages.pages.find((p) => p.title === "Research")?.locks).toBeUndefined();
     // The starter itself keeps every rule.
     expect(standardPageIssues(site.pages, site.pages)).toEqual([]);
+  });
+
+  it("locks a legal page's text as one box, whose paragraphs can still go (T-205b)", () => {
+    const privacy = site.pages.pages.find((p) => p.address === "/privacy");
+    if (privacy === undefined) throw new Error("no privacy page");
+    expect(privacy.locks?.map((l) => l.name)).toEqual(["Legal text"]);
+    expect(legalPlaceholdersLeft(privacy).length).toBeGreaterThan(0);
+    interface Box { elements: Box[] }
+    const change = (edit: (box: Box) => void) => {
+      const next = structuredClone(site.pages) as unknown as { pages: typeof site.pages.pages };
+      const page = next.pages.find((p) => p.address === "/privacy") as unknown as {
+        blueprint: Box;
+      };
+      const box = page.blueprint.elements[0]?.elements[0];
+      if (box === undefined) throw new Error("no box");
+      edit(box);
+      return standardPageIssues(site.pages, next).map((i) => i.code);
+    };
+    expect(change((box) => box.elements.splice(1, 5))).toEqual([]);
+    expect(change((box) => box.elements.splice(0))).toEqual(["locked_element"]);
+  });
+
+  it("gives an existing site only the standard pages it lacks, as drafts (T-205b)", () => {
+    const own = { id: randomUUID(), title: "Our story", address: "/about", blocks: [] };
+    const contact = { id: randomUUID(), title: "Write to us", address: "/contact", blocks: [] };
+    const missing = missingStandardPages({ pages: [own, contact] }, randomUUID);
+    expect(missing.map((p) => p.address)).toEqual([
+      "/our-collections",
+      "/how-to-read-our-records",
+      "/privacy",
+      "/terms-of-use",
+      "/accessibility",
+    ]);
+    expect(missing.every((p) => p.draft === true && (p.locks ?? []).length > 0)).toBe(true);
+    const all = validateSitePages({ pages: [own, contact, ...missing] });
+    expect(all.ok, JSON.stringify(all)).toBe(true);
+    // Its About page links to the pages the site has, and to none it hasn't.
+    const [about, ...rest] = missingStandardPages({ pages: [contact] }, randomUUID);
+    expect(pageLinkIds({ pages: about === undefined ? [] : [about] })).toEqual([contact.id]);
+    expect(rest.length).toBe(5);
+    expect(validateSitePages({ pages: missingStandardPages({ pages: [] }, randomUUID) }).ok).toBe(
+      true,
+    );
   });
 
   it("gives each new site fresh page IDs", () => {

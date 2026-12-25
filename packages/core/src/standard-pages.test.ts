@@ -4,14 +4,14 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { PageElement } from "./blueprint/types.js";
 import { validateSitePages, type SitePage, type SitePages } from "./site-pages.js";
+import { linksToDrafts, publishedPages, standardPageIssues } from "./standard-pages.js";
 import {
   HIDEABLE_PAGE_KEYS,
   KEPT_PAGES,
   STANDARD_PAGES,
   hiddenPagesOf,
   isHideablePageKey,
-  standardPageIssues,
-} from "./standard-pages.js";
+} from "./standard-page-list.js";
 
 const text = (id: string, words: string): PageElement =>
   ({
@@ -42,8 +42,8 @@ const about: SitePage = {
 };
 const own: SitePage = { id: randomUUID(), title: "Picnic", address: "/picnic", blocks: [] };
 const site = (...pages: SitePage[]): SitePages => ({ pages });
-const codes = (before: SitePages | undefined, after: SitePages, draft = false) =>
-  standardPageIssues(before, after, { draft }).map((i) => i.code);
+const codes = (before: SitePages | undefined, after: SitePages, live = false) =>
+  standardPageIssues(before, after, { live }).map((i) => i.code);
 
 describe("standardPageIssues", () => {
   it("lets a page be reworded, rearranged, retitled and added to", () => {
@@ -87,11 +87,70 @@ describe("standardPageIssues", () => {
     expect(codes(undefined, site())).toEqual([]);
   });
 
-  it("lets a legal page out of a draft that was never public, but not once it is", () => {
-    const privacy = { ...own, id: randomUUID(), address: "/privacy" };
-    expect(codes(site(privacy), site(), true)).toEqual([]);
+  it("keeps a legal page in a draft too, since publishing leaves drafts out (T-205b)", () => {
+    const privacy = { ...own, id: randomUUID(), address: "/privacy", draft: true as const };
     expect(codes(site(privacy), site())).toEqual(["standard_page"]);
-    expect(codes(site(about), site(), true)).toEqual(["standard_page"]);
+    expect(codes(site(privacy), site(privacy))).toEqual([]);
+  });
+
+  it("lets no standard page visitors see go back to a draft, but an ordinary one may", () => {
+    expect(codes(site(about), site({ ...about, draft: true }), true)).toEqual(["standard_page"]);
+    expect(codes(site(about), site({ ...about, draft: true }))).toEqual([]);
+    expect(codes(site(own), site({ ...own, draft: true }), true)).toEqual([]);
+  });
+
+  it("counts a locked box as gone once it is empty, and not before", () => {
+    const boxed = (...widgets: PageElement[]): SitePage => ({
+      ...about,
+      blueprint: built(...widgets),
+      locks: [{ id: "box1", name: "Legal text" }],
+    });
+    const before = site(boxed(text("aaaa1", "One."), text("bbbb1", "Two.")));
+    expect(codes(before, site(boxed(text("cccc1", "Other words."))))).toEqual([]);
+    expect(codes(before, site(boxed()))).toEqual(["locked_element"]);
+  });
+});
+
+describe("pages that are drafts (T-205b)", () => {
+  const draft = (page: SitePage): SitePage => ({ ...page, draft: true });
+  const linking = (title: string, pageId: string): SitePage => ({
+    id: randomUUID(),
+    title,
+    address: `/${title.toLowerCase()}`,
+    blocks: [{ type: "links", items: [{ label: "There", link: { type: "page", pageId } }] }],
+  });
+  it("say true or nothing", () => {
+    expect(validateSitePages(site(draft(own))).ok).toBe(true);
+    for (const bad of [false, "yes", 1]) {
+      expect(validateSitePages({ pages: [{ ...own, draft: bad }] }).ok).toBe(false);
+    }
+  });
+  it("are left out of what is published, with their place in an exhibit", () => {
+    const cover = { ...own, id: randomUUID(), address: "/cover" };
+    const pages: SitePages = {
+      pages: [about, draft(own), cover],
+      exhibits: [
+        { id: randomUUID(), title: "Shown", coverPageId: cover.id, pageIds: [own.id, about.id] },
+        { id: randomUUID(), title: "Not yet", coverPageId: own.id, pageIds: [] },
+      ],
+      hidden: ["news"],
+    };
+    const out = publishedPages(pages);
+    expect(JSON.stringify(out)).not.toContain(own.id);
+    expect(out.pages).toEqual([about, cover]);
+    expect(out.exhibits?.map((e) => [e.title, e.pageIds])).toEqual([["Shown", [about.id]]]);
+    expect(out.hidden).toEqual(["news"]);
+    const none = site(about, own);
+    expect(publishedPages(none)).toBe(none);
+  });
+  it("can't be linked to from what is published, and it says from where", () => {
+    const from = linking("Visit", own.id);
+    expect(linksToDrafts(site(from, own))).toEqual([]);
+    const found = linksToDrafts(site(from, draft(own)));
+    expect(found.map((i) => [i.path, i.code])).toEqual([[["pages", 0], "links_to_draft"]]);
+    expect(found[0]?.message).toContain('"Visit" links to "Picnic", which is still a draft');
+    // A draft may link to a draft.
+    expect(linksToDrafts(site(draft(from), draft(own)))).toEqual([]);
   });
 });
 

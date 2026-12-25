@@ -60,6 +60,7 @@ import {
   type SiteHeaderFooter,
   type SiteMenus,
   type SitePageBlock,
+  canonicalJson,
   type SitePages,
   type Theme,
   type ThemeAdjustments,
@@ -921,18 +922,18 @@ export function themeOperations(run: Runner): ThemeOperations {
   ): Promise<readonly Issue[]> {
     const { validateSitePages } = await siteChecks();
     const { standardPageIssues } = await import("@oculus/core/standard-pages");
-    const stored: { readonly document: unknown; readonly draft: boolean }[] = [];
+    const stored: { readonly document: unknown; readonly live: boolean }[] = [];
     const live = await readStoredPages(tx, org, siteId);
-    if (live.version > 0) stored.push({ document: live.pages, draft: false });
+    if (live.version > 0) stored.push({ document: live.pages, live: true });
     if (draft) {
       const was = (await readDesignDrafts(tx, org, siteId)).find((d) => d.part === "pages");
-      if (was !== undefined) stored.push({ document: was.document, draft: true });
+      if (was !== undefined) stored.push({ document: was.document, live: false });
     }
     const found = new Map<string, Issue>();
-    for (const { document, draft: neverPublic } of stored) {
+    for (const { document, live: isLive } of stored) {
       const before = validateSitePages(document);
       if (!before.ok) continue;
-      for (const i of standardPageIssues(before.value, pages, { draft: neverPublic })) {
+      for (const i of standardPageIssues(before.value, pages, { live: isLive })) {
         found.set(
           JSON.stringify([i.path, i.message]),
           issue(["pages", ...i.path], i.code, i.message),
@@ -1416,6 +1417,10 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (drafts.length === 0) {
           return refusal(["siteId"], "nothing_to_publish", "This site has no changes to publish.");
         }
+        /** Parts with nothing to publish: pages that are all drafts. */
+        const waiting = new Set<DesignPart>();
+        /** The pages as they stay in the draft, when some of them are still drafts. */
+        let left: { readonly document: SitePages; readonly basedOn: number } | undefined;
         for (const draft of drafts) {
           if (draft.part === "menus") {
             const result = await checkMenus(tx, who.organizationId, draft.document);
@@ -1451,12 +1456,23 @@ export function themeOperations(run: Runner): ThemeOperations {
             if (!result.ok) return result;
             const kept = await keptIssues(tx, who.organizationId, site.siteId, result.pages, false);
             if (kept.length > 0) return { ok: false, issues: kept };
+            // Pages still marked as drafts stay behind (T-205b, D-1011).
+            const { linksToDrafts, publishedPages } = await import("@oculus/core/standard-pages");
+            const toDrafts = linksToDrafts(result.pages);
+            if (toDrafts.length > 0) {
+              return {
+                ok: false,
+                issues: toDrafts.map((i) => issue(["pages", ...i.path], i.code, i.message)),
+              };
+            }
+            const shown = publishedPages(result.pages);
             // A value outside the theme goes live only while Advanced design is on (T-131f, D-247).
             const { readAdvancedDesign } = await import("@oculus/db/on-demand");
             const advanced = await readAdvancedDesign(tx, who.organizationId, site.siteId);
             if (advanced?.enabled !== true) {
               const outside: Issue[] = [];
               for (const [p, page] of result.pages.pages.entries()) {
+                if (page.draft === true) continue;
                 for (const path of await outsideTheme(page)) {
                   outside.push(
                     issue(
@@ -1479,11 +1495,21 @@ export function themeOperations(run: Runner): ThemeOperations {
                 "The site's live pages were changed since this draft was started. Discard the draft and start again from what is live.",
               );
             }
+            if (shown !== result.pages) {
+              // Nothing but drafts: the live pages stay as they are, and so does the draft.
+              const nothing =
+                canonicalJson(shown) ===
+                canonicalJson(live.version > 0 ? live.pages : { pages: [] });
+              if (nothing) {
+                waiting.add("pages");
+                continue;
+              }
+            }
             const written = await writeSitePages(
               tx,
               who.organizationId,
               site.siteId,
-              result.pages,
+              shown,
               live.version,
               may.userId,
             );
@@ -1493,9 +1519,12 @@ export function themeOperations(run: Runner): ThemeOperations {
                 issues: written.issues.map((i) => issue(["pages", ...i.path], i.code, i.message)),
               };
             }
+            if (shown !== result.pages) {
+              left = { document: result.pages, basedOn: written.value.version };
+            }
             // The marks the public host trusts these pages by (S-551, D-761).
             const { markSiteDocument } = await import("@oculus/db/on-demand");
-            await markSiteDocument(tx, who.organizationId, site.siteId, "pages", result.pages);
+            await markSiteDocument(tx, who.organizationId, site.siteId, "pages", shown);
             // A revision of each builder page this publish changes (T-131c2, D-247).
             const { validateSitePages } = await siteChecks();
             const before = live.version > 0 ? validateSitePages(live.pages) : undefined;
@@ -1507,13 +1536,12 @@ export function themeOperations(run: Runner): ThemeOperations {
               tx,
               who.organizationId,
               site.siteId,
-              changedBuilderPages(
-                before?.ok === true ? before.value : undefined,
-                result.pages,
-              ).flatMap((page) => {
-                const layout = builtPage(page);
-                return layout === undefined ? [] : [{ id: page.id, title: page.title, layout }];
-              }),
+              changedBuilderPages(before?.ok === true ? before.value : undefined, shown).flatMap(
+                (page) => {
+                  const layout = builtPage(page);
+                  return layout === undefined ? [] : [{ id: page.id, title: page.title, layout }];
+                },
+              ),
               may.userId,
             );
             continue;
@@ -1639,6 +1667,13 @@ export function themeOperations(run: Runner): ThemeOperations {
             };
           }
         }
+        if (drafts.every((d) => waiting.has(d.part))) {
+          return refusal(
+            ["siteId"],
+            "nothing_to_publish",
+            "Everything waiting is a page still marked as a draft. Mark it as ready, then publish.",
+          );
+        }
         // Every menu, header and footer link to a page must still find it once all is live.
         const liveMenus = await readStoredMenus(tx, who.organizationId, site.siteId);
         const liveHf = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
@@ -1665,7 +1700,24 @@ export function themeOperations(run: Runner): ThemeOperations {
           confirmed.value,
         );
         if (!checked.ok) return checked;
-        const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId, only.value);
+        const parts = await deleteDesignDrafts(
+          tx,
+          who.organizationId,
+          site.siteId,
+          drafts.map((d) => d.part).filter((part) => !waiting.has(part)),
+        );
+        if (left !== undefined) {
+          const kept = await writeDesignDraft(
+            tx,
+            who.organizationId,
+            site.siteId,
+            "pages",
+            left,
+            0,
+            may.userId,
+          );
+          if (!kept.ok) return DRAFT_CHANGED();
+        }
         await insertDesignPublication(tx, {
           organizationId: who.organizationId,
           siteId: site.siteId,

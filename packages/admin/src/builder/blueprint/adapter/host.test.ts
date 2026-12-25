@@ -44,14 +44,15 @@ const PACKS = [
 ];
 
 /** A server that keeps the design draft as Oculus does: versions, If-Match and `only`. */
+const blank = (id: string, title: string): SitePage => ({
+  id,
+  title,
+  address: `/${id}`,
+  blocks: [],
+  blueprint: { v: 1, elements: [] },
+});
+
 function server() {
-  const blank = (id: string, title: string): SitePage => ({
-    id,
-    title,
-    address: `/${id}`,
-    blocks: [],
-    blueprint: { v: 1, elements: [] },
-  });
   const state = {
     live: { pages: { pages: [blank("a", "A"), blank("b", "B")] }, version: 1 },
     draft: null as null | {
@@ -200,6 +201,27 @@ describe("saving from the editor", () => {
     await save("Live", { status: "publish" });
     expect(state.publish).toEqual([{ body: { only: ["pages"] }, match: '"d-pages.1"' }]);
     expect(headingOf(state.live.pages.pages[0])).toContain("Live");
+  });
+
+  it("makes a page marked as a draft ready by publishing it, and leaves other drafts behind (T-205b)", async () => {
+    const draft = (id: string, title: string) => ({ ...blank(id, title), draft: true as const });
+    state.live = { pages: { pages: [] }, version: 1 };
+    state.draft = {
+      pages: { pages: [draft("a", "A"), draft("b", "B")] },
+      version: 1,
+      changedAt: "2026-12-21T20:00:00.000Z",
+      basedOn: 1,
+    };
+    const { save } = await opened();
+    await save("Still writing");
+    expect(state.draft.pages.pages.map((p) => p.draft)).toEqual([true, true]);
+    // Not asked about page B: it stays a draft whatever is published.
+    await save("Done", { status: "publish" });
+    expect(state.publish).toHaveLength(1);
+    expect(state.live.pages.pages.map((p) => [p.id, (p).draft])).toEqual([
+      ["a", undefined],
+      ["b", true],
+    ]);
   });
 
   it("says which other pages' saved changes would be published too, once", async () => {

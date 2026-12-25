@@ -340,6 +340,8 @@ export interface SitePage {
   readonly blueprint?: BlueprintPage;
   /** Elements of `blueprint` the page always keeps (T-205a, standard-pages.ts); left out for none. */
   readonly locks?: readonly PageLock[];
+  /** Not ready (T-205b): publishing leaves it out, and it stays in the design's draft. */
+  readonly draft?: true;
 }
 
 /** A locked element: where it is, by its ID, and what to call it. */
@@ -1358,7 +1360,7 @@ function checkPage(
   }
   onlyKeys(
     value,
-    ["id", "title", "address", "blocks", "popup", "layout", "blueprint", "locks"],
+    ["id", "title", "address", "blocks", "popup", "layout", "blueprint", "locks", "draft"],
     path,
     issues,
   );
@@ -1436,6 +1438,10 @@ function checkPage(
       ? undefined
       : checkLocks(value.locks, blueprint, [...path, "locks"], issues);
   if (value.locks !== undefined && locks === undefined) return undefined;
+  if (value.draft !== undefined && value.draft !== true) {
+    issues.push(issue([...path, "draft"], "invalid_draft", '"draft" is true, or left out.'));
+    return undefined;
+  }
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
   if (!built && blocks.length !== list.length) return undefined;
   if (value.popup !== undefined && popup === undefined) return undefined;
@@ -1448,6 +1454,7 @@ function checkPage(
     ...(layout === undefined ? {} : { layout }),
     ...(blueprint === undefined ? {} : { blueprint }),
     ...(locks === undefined || locks.length === 0 ? {} : { locks }),
+    ...(value.draft === true ? { draft: true as const } : {}),
   });
 }
 

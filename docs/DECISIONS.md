@@ -6804,3 +6804,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - *Rejected:* a lock setting on each element (the editor's copy, reset and paste would carry or drop it).
 - A legal page may still leave a draft that was never public, because one with blanks left refuses the publish of everything else until pages publish one at a time (T-208a).
 - `SitePages.hidden` lists which of News, Events, Books, Newspapers, Dictionary and Deed of gift the site hides, drafted and published with its pages. The public look carries it (migration 1020), so a hidden page and all under it answer as page not found. A donor's own deed link still opens. T-208a must carry the list over.
+
+## D-1011: A page can be marked as a draft, and publishing leaves it out (T-205b; 2026-12-25, group G3)
+- `SitePage.draft` is true or left out. A publish writes the other pages live and keeps the whole set as the design's draft, so an unfinished legal page no longer holds up the site. Nothing marked as a draft is ever in the live document the public pages read.
+- A published page can't link to a draft; a standard page visitors already see can't go back to being one.
+- An existing site's missing standard pages are offered in Design > Pages as drafts and stored once someone opens one (`missingStandardPages`). *Rejected:* writing them into every site's draft by migration, which would show unpublished changes no one made.
+- A legal page locks one box around its text, so paragraphs can go but not all of them.

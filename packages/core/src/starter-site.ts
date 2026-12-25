@@ -6,20 +6,25 @@
  * site's design drafts (D-149), so nothing reaches the public site until a
  * manager has filled in the placeholders and published.
  *
- * Nine pages (About, Collections, Research, Timeline, Archivists,
- * Resources, Donate Materials, Contact, and "How to read our records", S-426,
- * which the footer links to by itself), the main and footer menus and a
- * footer. No page at `/`: the built-in home page (search, picture cards,
+ * Twelve pages (About, Collections, Research, Timeline, Archivists,
+ * Resources, Donate Materials, Contact, "How to read our records", S-426,
+ * and the three legal pages; the footer links to the last four by itself),
+ * the main and footer menus and a footer. No page at `/`: the built-in home page (search, picture cards,
  * "From the collection", decades; S-189, S-193, T-113) stays the home page
  * until the site adds one of its own. No names, places, images or records:
  * wording in square brackets (`[Your organization's name]`) is for the site
  * to replace, and every collection block draws the site's own public
  * records (search, facets, recent additions, decades).
  *
- * About, Collections, Contact and "How to read our records" are standard
- * pages (T-205a, standard-pages.ts): made in the page builder, with the
- * elements each one always keeps locked. The legal pages, standard too, are
- * added from the Pages tab: a site can't publish while one still has blanks.
+ * About, Collections, Contact, "How to read our records" and the legal
+ * pages are standard pages (T-205a, standard-pages.ts): made in the page
+ * builder, with the elements each one always keeps locked. The legal pages
+ * have the approved starter wording and are drafts (`SitePage.draft`,
+ * T-205b): they hold blanks to fill in, and a publish leaves them out until
+ * someone says they are ready.
+ *
+ * An existing site gets the standard pages it lacks the same way
+ * (`missingStandardPages`): each a draft, none in place of a page it has.
  *
  * Every value passes the same checks a manager's own draft does
  * (`validateSitePages`, `validateSiteMenus`, `validateSiteHeaderFooter`);
@@ -27,10 +32,18 @@
  */
 import { convertLayout } from "./blueprint/convert.js";
 import { layoutFromBlocks, newNodeId } from "./builder-layout.js";
+import {
+  LEGAL_TITLES,
+  legalStarterBlocks,
+  type LegalFeature,
+  type LegalKind,
+} from "./legal-starter-words.js";
 import { readingPage } from "./reading-page.js";
 import type { SiteHeaderFooter } from "./site-header-footer.js";
 import type { MenuItem, SiteMenus } from "./site-menus.js";
+import { LEGAL_PAGES, READING_PAGE_ADDRESS } from "./site-page-parts.js";
 import type { PageBlock, PageLock, SitePage, SitePages } from "./site-pages.js";
+import { KEPT_PAGES } from "./standard-page-list.js";
 
 /** What the public pages draw the same as the simple editor's blocks. */
 const PLAIN_LOOK = { spacing: 1, corner: 4, borderWidth: 1 };
@@ -52,6 +65,31 @@ function standardPage(
   return { ...page, blocks: [], blueprint: convertLayout(layout, PLAIN_LOOK), locks };
 }
 
+/**
+ * A legal page (T-205b), a draft with the starter wording: its text is one
+ * box, and the box is what is locked, so any of its paragraphs can go.
+ */
+export function legalPage(
+  page: { readonly id: string; readonly title: string; readonly address: string },
+  kind: LegalKind,
+  features: ReadonlySet<LegalFeature>,
+  { starter = true }: { readonly starter?: boolean } = {},
+): SitePage {
+  const blocks: readonly PageBlock[] = starter
+    ? legalStarterBlocks(kind, features)
+    : [{ type: "text", paragraphs: ["[The page's wording]"] }];
+  const { blueprint } = standardPage(page, blocks, {});
+  const [section] = blueprint?.elements ?? [];
+  const box = section?.elements[0] ?? section;
+  return {
+    ...page,
+    blocks: [],
+    ...(blueprint === undefined ? {} : { blueprint }),
+    ...(box === undefined ? {} : { locks: [{ id: box.id, name: "Legal text" }] }),
+    draft: true,
+  };
+}
+
 /** The starter's pages, by key; each gets its own random ID when a site is made. */
 export const STARTER_PAGE_KEYS = Object.freeze([
   "about",
@@ -63,6 +101,9 @@ export const STARTER_PAGE_KEYS = Object.freeze([
   "donate",
   "contact",
   "reading",
+  "privacy",
+  "terms",
+  "accessibility",
 ] as const);
 export type StarterPageKey = (typeof STARTER_PAGE_KEYS)[number];
 
@@ -83,181 +124,7 @@ export function starterSite(newId: () => string): StarterSite {
     string
   >;
   const to = (key: StarterPageKey): MenuItem["link"] => ({ type: "page", pageId: ids[key] });
-
-  const reading = readingPage();
-  const pages: SitePage[] = [
-    standardPage(
-      { id: ids.about, title: "About", address: "/about" },
-      [
-        {
-          type: "text",
-          paragraphs: [
-            "[Your organization's name] collects, preserves and shares the history of [your town or region]. Replace this text with a few sentences about who you are and why your collection matters.",
-            "[When the organization began, who started it, and what it cares for today.]",
-          ],
-        },
-        { type: "heading", level: 2, text: "Our mission" },
-        { type: "text", paragraphs: ["[Your mission statement.]"] },
-        { type: "heading", level: 2, text: "Visit us" },
-        {
-          type: "text",
-          paragraphs: [
-            "[Street address, city, state and postal code]",
-            "[Opening days and hours, and how to make an appointment]",
-          ],
-        },
-        {
-          type: "links",
-          items: [
-            { label: "Plan a research visit", link: to("research") },
-            { label: "Contact us", link: to("contact") },
-          ],
-        },
-      ],
-      { 0: "About text", 2: "Mission", 4: "Visit details" },
-    ),
-    standardPage(
-      { id: ids.collections, title: "Collections", address: "/our-collections" },
-      [
-        {
-          type: "text",
-          paragraphs: [
-            "[A short description of what the collection holds: photographs, documents, maps, objects, recordings, and the years and places they cover.]",
-          ],
-        },
-        { type: "collections" },
-        { type: "search", label: "Search the collection" },
-        { type: "facets", heading: "Browse the collection" },
-        { type: "recent", heading: "Recently added", count: 8 },
-      ],
-      { 0: "Introduction", 1: "Collection cards" },
-    ),
-    {
-      id: ids.research,
-      title: "Research",
-      address: "/research",
-      blocks: [
-        {
-          type: "text",
-          paragraphs: [
-            "Much of the collection can be searched and viewed on this site. Items that aren't online yet can often be seen in person.",
-            "[How researchers can visit: by appointment, opening hours, what to bring, and any fees for copies.]",
-          ],
-        },
-        { type: "search", label: "Search the collection" },
-        { type: "heading", level: 2, text: "Ask for help with your research" },
-        {
-          type: "form",
-          kind: "research_request",
-          intro:
-            "Tell us what you're looking for and we'll reply with what we find or when you can visit.",
-        },
-      ],
-    },
-    {
-      id: ids.timeline,
-      title: "Timeline",
-      address: "/timeline",
-      blocks: [
-        {
-          type: "text",
-          paragraphs: [
-            "Browse the collection decade by decade. [Add a few sentences about the key moments in your community's history.]",
-          ],
-        },
-        { type: "decades", heading: "Browse by decade" },
-      ],
-    },
-    {
-      id: ids.archivists,
-      title: "Archivists",
-      address: "/archivists",
-      blocks: [
-        {
-          type: "text",
-          paragraphs: [
-            "[A sentence about the people who care for the collection. Add them under People on the site; each one you mark is listed below. List only people who have agreed to it.]",
-          ],
-        },
-        // Everyone the site lists, by group (T-201): marking someone adds them here.
-        { type: "personnel" },
-        { type: "heading", level: 2, text: "Volunteer with us" },
-        {
-          type: "text",
-          paragraphs: [
-            "[How volunteers help: scanning, describing photographs, transcribing letters, and how to get in touch.]",
-          ],
-        },
-        { type: "links", items: [{ label: "Contact us", link: to("contact") }] },
-      ],
-    },
-    {
-      id: ids.resources,
-      title: "Resources",
-      address: "/resources",
-      blocks: [
-        {
-          type: "text",
-          paragraphs: [
-            "[Guides, links to other archives and libraries, and help for people starting their own research. Add links below.]",
-          ],
-        },
-        {
-          type: "links",
-          items: [
-            { label: "Our collections", link: to("collections") },
-            { label: "Browse by decade", link: to("timeline") },
-            { label: "Research visits", link: to("research") },
-          ],
-        },
-      ],
-    },
-    {
-      id: ids.donate,
-      title: "Donate Materials",
-      address: "/donate-materials",
-      blocks: [
-        {
-          type: "text",
-          paragraphs: [
-            "Do you have photographs, letters, maps or other items about [your town or region]? We'd like to hear from you.",
-            "[What the collection accepts, and what it doesn't. Please don't bring or send items before we've talked.]",
-          ],
-        },
-        {
-          type: "form",
-          kind: "donation_offer",
-          intro: "Tell us about the items and we'll be in touch.",
-        },
-      ],
-    },
-    standardPage(
-      { id: ids.contact, title: "Contact", address: "/contact" },
-      [
-        {
-          type: "text",
-          paragraphs: [
-            "[Street address, city, state and postal code]",
-            "[Phone number] · [Email address]",
-            "[Opening days and hours]",
-          ],
-        },
-        { type: "form", kind: "contact" },
-      ],
-      { 0: "Contact details", 1: "Contact form" },
-    ),
-    standardPage(
-      { id: ids.reading, title: reading.title, address: reading.address },
-      reading.blocks,
-      Object.fromEntries(
-        reading.blocks.flatMap((block, i) => {
-          if (block.type !== "text") return [];
-          const heading = reading.blocks[i - 1];
-          return [[i, heading?.type === "heading" ? heading.text : "Introduction"]];
-        }),
-      ),
-    ),
-  ];
+  const pages = starterPages(ids);
 
   const menus: SiteMenus = {
     main: [
@@ -293,4 +160,225 @@ export function starterSite(newId: () => string): StarterSite {
   };
 
   return { pages: { pages }, menus, headerFooter };
+}
+/** Where each of the starter's pages is. */
+const STARTER_ADDRESSES: Readonly<Record<StarterPageKey, string>> = {
+  about: "/about",
+  collections: "/our-collections",
+  research: "/research",
+  timeline: "/timeline",
+  archivists: "/archivists",
+  resources: "/resources",
+  donate: "/donate-materials",
+  contact: "/contact",
+  reading: READING_PAGE_ADDRESS,
+  privacy: "/privacy",
+  terms: "/terms-of-use",
+  accessibility: "/accessibility",
+};
+
+/** The starter's pages with these IDs, in order; a link to one with no ID is left out, and so is the page. */
+function starterPages(
+  ids: Readonly<Partial<Record<StarterPageKey, string>>>,
+  say?: (key: string) => string,
+): SitePage[] {
+  const at = (key: StarterPageKey) => ({ id: ids[key] ?? "", address: STARTER_ADDRESSES[key] });
+  const links = (...items: readonly (readonly [string, StarterPageKey])[]): PageBlock[] => {
+    const known = items.flatMap(([label, key]) => {
+      const pageId = ids[key];
+      return pageId === undefined ? [] : [{ label, link: { type: "page" as const, pageId } }];
+    });
+    return known.length === 0 ? [] : [{ type: "links", items: known }];
+  };
+  const reading = readingPage(say);
+  // The forms and the messages about an item are on every new site.
+  const features = new Set<LegalFeature>(["forms"]);
+  const pages: SitePage[] = [
+    standardPage(
+      { ...at("about"), title: "About" },
+      [
+        {
+          type: "text",
+          paragraphs: [
+            "[Your organization's name] collects, preserves and shares the history of [your town or region]. Replace this text with a few sentences about who you are and why your collection matters.",
+            "[When the organization began, who started it, and what it cares for today.]",
+          ],
+        },
+        { type: "heading", level: 2, text: "Our mission" },
+        { type: "text", paragraphs: ["[Your mission statement.]"] },
+        { type: "heading", level: 2, text: "Visit us" },
+        {
+          type: "text",
+          paragraphs: [
+            "[Street address, city, state and postal code]",
+            "[Opening days and hours, and how to make an appointment]",
+          ],
+        },
+        ...links(["Plan a research visit", "research"], ["Contact us", "contact"]),
+      ],
+      { 0: "About text", 2: "Mission", 4: "Visit details" },
+    ),
+    standardPage(
+      { ...at("collections"), title: "Collections" },
+      [
+        {
+          type: "text",
+          paragraphs: [
+            "[A short description of what the collection holds: photographs, documents, maps, objects, recordings, and the years and places they cover.]",
+          ],
+        },
+        { type: "collections" },
+        { type: "search", label: "Search the collection" },
+        { type: "facets", heading: "Browse the collection" },
+        { type: "recent", heading: "Recently added", count: 8 },
+      ],
+      { 0: "Introduction", 1: "Collection cards" },
+    ),
+    {
+      ...at("research"),
+      title: "Research",
+      blocks: [
+        {
+          type: "text",
+          paragraphs: [
+            "Much of the collection can be searched and viewed on this site. Items that aren't online yet can often be seen in person.",
+            "[How researchers can visit: by appointment, opening hours, what to bring, and any fees for copies.]",
+          ],
+        },
+        { type: "search", label: "Search the collection" },
+        { type: "heading", level: 2, text: "Ask for help with your research" },
+        {
+          type: "form",
+          kind: "research_request",
+          intro:
+            "Tell us what you're looking for and we'll reply with what we find or when you can visit.",
+        },
+      ],
+    },
+    {
+      ...at("timeline"),
+      title: "Timeline",
+      blocks: [
+        {
+          type: "text",
+          paragraphs: [
+            "Browse the collection decade by decade. [Add a few sentences about the key moments in your community's history.]",
+          ],
+        },
+        { type: "decades", heading: "Browse by decade" },
+      ],
+    },
+    {
+      ...at("archivists"),
+      title: "Archivists",
+      blocks: [
+        {
+          type: "text",
+          paragraphs: [
+            "[A sentence about the people who care for the collection. Add them under People on the site; each one you mark is listed below. List only people who have agreed to it.]",
+          ],
+        },
+        // Everyone the site lists, by group (T-201): marking someone adds them here.
+        { type: "personnel" },
+        { type: "heading", level: 2, text: "Volunteer with us" },
+        {
+          type: "text",
+          paragraphs: [
+            "[How volunteers help: scanning, describing photographs, transcribing letters, and how to get in touch.]",
+          ],
+        },
+        ...links(["Contact us", "contact"]),
+      ],
+    },
+    {
+      ...at("resources"),
+      title: "Resources",
+      blocks: [
+        {
+          type: "text",
+          paragraphs: [
+            "[Guides, links to other archives and libraries, and help for people starting their own research. Add links below.]",
+          ],
+        },
+        ...links(
+          ["Our collections", "collections"],
+          ["Browse by decade", "timeline"],
+          ["Research visits", "research"],
+        ),
+      ],
+    },
+    {
+      ...at("donate"),
+      title: "Donate Materials",
+      blocks: [
+        {
+          type: "text",
+          paragraphs: [
+            "Do you have photographs, letters, maps or other items about [your town or region]? We'd like to hear from you.",
+            "[What the collection accepts, and what it doesn't. Please don't bring or send items before we've talked.]",
+          ],
+        },
+        {
+          type: "form",
+          kind: "donation_offer",
+          intro: "Tell us about the items and we'll be in touch.",
+        },
+      ],
+    },
+    standardPage(
+      { ...at("contact"), title: "Contact" },
+      [
+        {
+          type: "text",
+          paragraphs: [
+            "[Street address, city, state and postal code]",
+            "[Phone number] · [Email address]",
+            "[Opening days and hours]",
+          ],
+        },
+        { type: "form", kind: "contact" },
+      ],
+      { 0: "Contact details", 1: "Contact form" },
+    ),
+    standardPage(
+      { ...at("reading"), title: reading.title },
+      reading.blocks,
+      Object.fromEntries(
+        reading.blocks.flatMap((block, i) => {
+          if (block.type !== "text") return [];
+          const heading = reading.blocks[i - 1];
+          return [[i, heading?.type === "heading" ? heading.text : "Introduction"]];
+        }),
+      ),
+    ),
+    ...LEGAL_PAGES.map(({ kind }) =>
+      legalPage({ ...at(kind), title: LEGAL_TITLES[kind] }, kind, features),
+    ),
+  ];
+  return pages.filter((p) => p.id !== "");
+}
+
+/**
+ * The standard pages of its own a site lacks (T-205b): each as a new site
+ * starts with it, a draft, with a link only to a page the site has. Empty
+ * for a site that has them all. `say` gives "How to read our records" in
+ * another language.
+ */
+export function missingStandardPages(
+  pages: SitePages,
+  newId: () => string,
+  say?: (key: string) => string,
+): readonly SitePage[] {
+  const have = new Map(pages.pages.map((p) => [p.address, p.id]));
+  const lacks = new Set(KEPT_PAGES.map((k) => k.address).filter((a) => !have.has(a)));
+  if (lacks.size === 0) return [];
+  const ids: Partial<Record<StarterPageKey, string>> = {};
+  for (const key of STARTER_PAGE_KEYS) {
+    const address = STARTER_ADDRESSES[key];
+    const id = have.get(address) ?? (lacks.has(address) ? newId() : undefined);
+    if (id !== undefined) ids[key] = id;
+  }
+  return starterPages(ids, say)
+    .filter((p) => lacks.has(p.address))
+    .map((p) => ({ ...p, draft: true as const }));
 }

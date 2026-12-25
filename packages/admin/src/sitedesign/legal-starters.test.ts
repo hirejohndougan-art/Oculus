@@ -13,7 +13,8 @@ import {
   starterPlaceholders,
   type LegalKind,
 } from "./legal-starters";
-import { LEGAL_PAGES, type PageBlock } from "./types";
+import type { PageBlock } from "@oculus/core";
+import { LEGAL_PAGES } from "./types";
 
 const KINDS: readonly LegalKind[] = LEGAL_PAGES.map((l) => l.kind);
 const textOf = (blocks: readonly PageBlock[]): string[] =>

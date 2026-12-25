@@ -80,3 +80,14 @@ export function standardPage(key: string): StandardPage | undefined {
 export function hiddenPagesOf(stored: unknown): ReadonlySet<HideablePageKey> {
   return new Set(Array.isArray(stored) ? stored.filter(isHideablePageKey) : []);
 }
+
+/** The standard pages of a site's own, by their fixed addresses. */
+export type KeptPage = Extract<StandardPage, { readonly kind: "own" }>;
+export const KEPT_PAGES: readonly KeptPage[] = Object.freeze(
+  STANDARD_PAGES.filter((p): p is KeptPage => p.kind === "own"),
+);
+
+/** The standard page whose fixed address this is (as stored: lower case, no trailing slash). */
+export function keptPageAt(address: string): KeptPage | undefined {
+  return KEPT_PAGES.find((p) => p.address === address);
+}
