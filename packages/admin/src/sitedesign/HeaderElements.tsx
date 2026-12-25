@@ -24,7 +24,7 @@ import {
   withWords,
   wordsOf,
   type HeaderAddition,
-} from "./headerElements";
+} from "./headerWidgets";
 import type { BuiltPart } from "./types";
 
 const ADDITIONS: readonly (readonly [HeaderAddition, string | undefined, string])[] = [
