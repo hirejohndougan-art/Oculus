@@ -65,7 +65,8 @@ test("each kind of record says its own facts first, and a panel opens at the sid
   await signInRoot(page);
   // Another test may have made a second site: then it asks which one first.
   const { siteName } = seed();
-  const home = page.getByRole("heading", { level: 1, name: siteName });
+  // Either way it leads to the site's home (T-204f).
+  const home = page.getByRole("heading", { level: 1, name: "What needs you today" });
   const choose = page.getByRole("main").getByRole("button", { name: siteName });
   await expect(home.or(choose).first()).toBeVisible();
   if (!(await home.isVisible())) await choose.click();
