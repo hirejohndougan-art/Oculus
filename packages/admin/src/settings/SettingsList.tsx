@@ -40,7 +40,8 @@ export function SettingsList(props: {
     // A setting was chosen: the page is what is wanted now.
     setAt(pathname);
     setShown(false);
-    setFolded(new Map());
+    // Groups opened by hand stay so; one shut by hand opens for a page of its own.
+    setFolded(new Map([...folded].filter(([, open]) => open)));
   }
   const place = settingsPlace(pathname);
   const system = (key: string) =>
