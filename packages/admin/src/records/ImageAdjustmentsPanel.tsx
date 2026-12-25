@@ -25,6 +25,7 @@ import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import settings from "../settings/Settings.module.css";
 import { issuesIn } from "./model";
+import { RecordPanel } from "./RecordPanel";
 import styles from "./Records.module.css";
 
 interface FileAdjustment {
@@ -229,10 +230,7 @@ export function ImageAdjustmentsPanel(props: {
   };
 
   return (
-    <section className={styles.panel} aria-labelledby="image-adjust-title">
-      <h2 id="image-adjust-title" className={styles.sectionTitle}>
-        {t("adjust.title")}
-      </h2>
+    <RecordPanel titleId="image-adjust-title" title={t("adjust.title")}>
       <p className={styles.meta}>{t("adjust.help")}</p>
       <div ref={statusRef} tabIndex={-1} aria-live="polite" aria-atomic="true">
         {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
@@ -502,6 +500,6 @@ export function ImageAdjustmentsPanel(props: {
           </div>
         </>
       )}
-    </section>
+    </RecordPanel>
   );
 }

@@ -15,6 +15,7 @@ import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { api } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import { ReportReplies } from "./ReportReplies";
@@ -258,10 +259,15 @@ export default function ReportShares(props: {
   )
     return null;
   return (
-    <section className={styles.panel} aria-labelledby="report-shares">
-      <h2 id="report-shares" className={styles.sectionTitle}>
-        {t("report_share.title")}
-      </h2>
+    <RecordPanel
+      titleId="report-shares"
+      title={t("report_share.title")}
+      status={
+        data.shares.length === 0
+          ? t("records.panel.not_shared")
+          : t("records.panel.count", { count: data.shares.length })
+      }
+    >
       <p className={styles.meta}>{t("report_share.lead")}</p>
       <div aria-live="polite">
         {link === undefined ? null : (
@@ -344,6 +350,6 @@ export default function ReportShares(props: {
           templateKey={props.templateKey}
         />
       )}
-    </section>
+    </RecordPanel>
   );
 }

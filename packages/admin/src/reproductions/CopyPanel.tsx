@@ -10,6 +10,7 @@ import { Problem, problemOf } from "../care/parts";
 import { Button } from "../components/ui";
 import { t } from "../i18n";
 import { RecordPicker, type Picked } from "../records/RecordPicker";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { METHODS, type CopyDetails, type CopyView } from "./reproduction-words";
@@ -148,10 +149,7 @@ export default function CopyPanel(props: { readonly recordId: string; readonly s
   if (facts.length === 0 && !view.mayEdit) return null;
   const id = `copy-${recordId}`;
   return (
-    <section className={styles.panel} aria-labelledby={id}>
-      <h2 id={id} className={styles.sectionTitle}>
-        {t("copy.title")}
-      </h2>
+    <RecordPanel titleId={id} title={t("copy.title")}>
       {facts.length === 0 ? (
         <p className={styles.meta}>{t("copy.none")}</p>
       ) : (
@@ -186,6 +184,6 @@ export default function CopyPanel(props: { readonly recordId: string; readonly s
           </Button>
         </div>
       )}
-    </section>
+    </RecordPanel>
   );
 }

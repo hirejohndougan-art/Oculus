@@ -2898,8 +2898,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           // record's public JSON, as for a request that doesn't ask for a page.
           const asJson = request.query.format === "json";
           const pages = wantsPage(request.headers.accept) && !asJson ? options.pages : undefined;
-          const asked = itemTabOf(request.query.tab);
-          const tab = asked === "about" ? undefined : asked;
+          const tab = itemTabOf(request.query.tab);
           const book = bookOf(request);
           if (result.ok) {
             const out = result.value;

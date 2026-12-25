@@ -10,6 +10,7 @@ import { api } from "../api";
 import { Problem, problemOf } from "../care/parts";
 import { Button } from "../components/ui";
 import { t } from "../i18n";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 
@@ -68,10 +69,13 @@ export default function SalvagePanel(props: {
 
   const titleId = `salvage-${id}`;
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.sectionTitle}>
-        {t("salvage.title")}
-      </h2>
+    <RecordPanel
+      titleId={titleId}
+      title={t("salvage.title")}
+      status={
+        now.priority === null ? t("records.panel.none") : t(`salvage.${String(now.priority)}`)
+      }
+    >
       {form === undefined ? (
         <>
           <p>
@@ -132,6 +136,6 @@ export default function SalvagePanel(props: {
         </>
       )}
       <Problem>{problem}</Problem>
-    </section>
+    </RecordPanel>
   );
 }

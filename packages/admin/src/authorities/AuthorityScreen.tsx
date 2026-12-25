@@ -2,7 +2,8 @@
  * One authority's page (T-138a, D-293): its name, kind and status, what
  * needs attention, and every record on this site that links to it, with
  * the field holding the link and the label that record gives it. "Open the
- * record" edits the authority itself in the record editor.
+ * record" edits the authority itself in the record editor, whose tabs show
+ * the same parts (T-204i): its related people, and the records that use it.
  *
  * STAFF ONLY: link labels are the linking records' own text.
  */
@@ -18,8 +19,13 @@ import { MergePanel } from "./MergePanel";
 import { ATTENTION_HELP, ATTENTION_LABELS, useAuthorityUses } from "./queries";
 import { t } from "../i18n";
 
-export function AuthorityScreen(props: { readonly siteId: string; readonly recordId: string }) {
-  const { siteId, recordId } = props;
+export function AuthorityScreen(props: {
+  readonly siteId: string;
+  readonly recordId: string;
+  /** Only this part of it, on a tab of its own record; else the whole page. */
+  readonly part?: "related" | "used";
+}) {
+  const { siteId, recordId, part } = props;
   const [pages, setPages] = useState<(string | undefined)[]>([undefined]);
   const uses = useAuthorityUses(siteId, recordId, pages.at(-1));
   // Each relationship read from this side ("photographed by"), T-155b3a.
@@ -33,6 +39,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
 
   if (uses.isPending) return <p role="status">{t("admin.authorities.authority_screen.loading")}</p>;
   if (uses.isError) {
+    if (part !== undefined) return <Note tone="amber">{problemText(uses.error)}</Note>;
     return (
       <>
         <h1 className={styles.pageTitle}>
@@ -52,27 +59,29 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
 
   return (
     <>
-      <div className={styles.header}>
-        <div>
-          <h1 className={styles.pageTitle}>{authority.title}</h1>
-          <p className={styles.lead}>
-            {KIND_LABELS[authority.kind] ?? authority.kind}
-            {authority.agentType === null ? null : ` · ${authority.agentType}`} ·{" "}
-            <StatePill state={authority.state} />
-            {" · "}
-            {t("admin.authorities.authority_screen.used_by_n_records_on_this", { linked })}
-          </p>
+      {part !== undefined ? null : (
+        <div className={styles.header}>
+          <div>
+            <h1 className={styles.pageTitle}>{authority.title}</h1>
+            <p className={styles.lead}>
+              {KIND_LABELS[authority.kind] ?? authority.kind}
+              {authority.agentType === null ? null : ` · ${authority.agentType}`} ·{" "}
+              <StatePill state={authority.state} />
+              {" · "}
+              {t("admin.authorities.authority_screen.used_by_n_records_on_this", { linked })}
+            </p>
+          </div>
+          <div className={styles.actions}>
+            {own === undefined ? null : (
+              <TextLink href={own}>
+                {t("admin.authorities.authority_screen.open_the_record")}
+              </TextLink>
+            )}
+          </div>
         </div>
-        <div className={styles.actions}>
-          {own === undefined ? null : (
-            <TextLink href={own}>
-              {t("admin.authorities.authority_screen.open_the_record")}
-            </TextLink>
-          )}
-        </div>
-      </div>
+      )}
 
-      {authority.attention.length === 0 ? null : (
+      {part === "related" || authority.attention.length === 0 ? null : (
         <section aria-labelledby="attention-heading">
           <h2 id="attention-heading">{t("admin.authorities.authority_screen.needs_attention")}</h2>
           <p>
@@ -91,7 +100,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
         </section>
       )}
 
-      {relations === undefined ? null : (
+      {part === "used" || relations === undefined ? null : (
         <section aria-labelledby="relations-heading">
           <h2 id="relations-heading">
             {t("admin.authorities.authority_screen.related_people_families_and_organizations")}
@@ -101,7 +110,8 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
           ) : (
             <ul>
               {relations.list.map((r) => {
-                const href = authorityPath(siteId, r.otherId);
+                // From a record's own tab to the other's record; from this page to theirs.
+                const href = (part === undefined ? authorityPath : recordPath)(siteId, r.otherId);
                 return (
                   <li key={`${r.field}-${r.otherId}`}>
                     <strong>{r.label}:</strong>{" "}
@@ -129,86 +139,99 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
         </section>
       )}
 
-      <MergePanel key={authority.recordId} siteId={siteId} authority={authority} />
+      {part === "related" ? null : (
+        <>
+          <MergePanel key={authority.recordId} siteId={siteId} authority={authority} />
 
-      <section aria-labelledby="uses-heading">
-        <h2 id="uses-heading">{t("admin.authorities.authority_screen.records_that_use_it")}</h2>
-        {records.length === 0 ? (
-          <p>{t("admin.authorities.authority_screen.no_record_on_this_site")}</p>
-        ) : (
-          <div className={styles.tableWrap}>
-            <table className={`${styles.table} ${styles.cardTable}`}>
-              <caption>
-                {t("admin.authorities.authority_screen.records_linking_to_title_page_pages", {
-                  title: authority.title,
-                  pages: pages.length,
-                })}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("admin.authorities.authority_screen.record")}</th>
-                  <th scope="col">{t("admin.authorities.authority_screen.field")}</th>
-                  <th scope="col">
-                    {t("admin.authorities.authority_screen.shown_on_the_link_as")}
-                  </th>
-                  <th scope="col">
-                    {t("admin.authorities.authority_screen.relationship_from_this_side")}
-                  </th>
-                  <th scope="col">{t("admin.authorities.authority_screen.status")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {records.map((r) => {
-                  const href = recordPath(siteId, r.recordId);
-                  return (
-                    <tr key={r.recordId}>
-                      <td>
-                        {href === undefined ? r.title : <TextLink href={href}>{r.title}</TextLink>}
-                        <span className={styles.meta}> · {KIND_LABELS[r.kind] ?? r.kind}</span>
-                      </td>
-                      <td>{r.fields.join(", ")}</td>
-                      <td>{r.labels.length === 0 ? "—" : r.labels.join("; ")}</td>
-                      <td>
-                        {(r.relations ?? []).length === 0
-                          ? "—"
-                          : (r.relations ?? []).map((key) => inverse.get(key) ?? key).join("; ")}
-                      </td>
-                      <td>
-                        <StatePill state={r.state} />
-                      </td>
+          <section aria-labelledby="uses-heading">
+            <h2 id="uses-heading">{t("admin.authorities.authority_screen.records_that_use_it")}</h2>
+            {records.length === 0 ? (
+              <p>{t("admin.authorities.authority_screen.no_record_on_this_site")}</p>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={`${styles.table} ${styles.cardTable}`}>
+                  <caption>
+                    {t("admin.authorities.authority_screen.records_linking_to_title_page_pages", {
+                      title: authority.title,
+                      pages: pages.length,
+                    })}
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t("admin.authorities.authority_screen.record")}</th>
+                      <th scope="col">{t("admin.authorities.authority_screen.field")}</th>
+                      <th scope="col">
+                        {t("admin.authorities.authority_screen.shown_on_the_link_as")}
+                      </th>
+                      <th scope="col">
+                        {t("admin.authorities.authority_screen.relationship_from_this_side")}
+                      </th>
+                      <th scope="col">{t("admin.authorities.authority_screen.status")}</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                  </thead>
+                  <tbody>
+                    {records.map((r) => {
+                      const href = recordPath(siteId, r.recordId);
+                      return (
+                        <tr key={r.recordId}>
+                          <td>
+                            {href === undefined ? (
+                              r.title
+                            ) : (
+                              <TextLink href={href}>{r.title}</TextLink>
+                            )}
+                            <span className={styles.meta}> · {KIND_LABELS[r.kind] ?? r.kind}</span>
+                          </td>
+                          <td>{r.fields.join(", ")}</td>
+                          <td>{r.labels.length === 0 ? "—" : r.labels.join("; ")}</td>
+                          <td>
+                            {(r.relations ?? []).length === 0
+                              ? "—"
+                              : (r.relations ?? [])
+                                  .map((key) => inverse.get(key) ?? key)
+                                  .join("; ")}
+                          </td>
+                          <td>
+                            <StatePill state={r.state} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
-      {pages.length > 1 || next !== null ? (
-        <nav className={styles.pager} aria-label={t("admin.authorities.authority_screen.pages")}>
-          <Button
-            variant="secondary"
-            isDisabled={pages.length <= 1}
-            onPress={() => {
-              setPages(pages.slice(0, -1));
-            }}
-          >
-            {t("admin.authorities.authority_screen.previous_page")}
-          </Button>
-          <Button
-            variant="secondary"
-            isDisabled={next === null}
-            onPress={() => {
-              if (next !== null) setPages([...pages, next]);
-            }}
-          >
-            {t("admin.authorities.authority_screen.next_page")}
-          </Button>
-        </nav>
-      ) : null}
+          {pages.length > 1 || next !== null ? (
+            <nav
+              className={styles.pager}
+              aria-label={t("admin.authorities.authority_screen.pages")}
+            >
+              <Button
+                variant="secondary"
+                isDisabled={pages.length <= 1}
+                onPress={() => {
+                  setPages(pages.slice(0, -1));
+                }}
+              >
+                {t("admin.authorities.authority_screen.previous_page")}
+              </Button>
+              <Button
+                variant="secondary"
+                isDisabled={next === null}
+                onPress={() => {
+                  if (next !== null) setPages([...pages, next]);
+                }}
+              >
+                {t("admin.authorities.authority_screen.next_page")}
+              </Button>
+            </nav>
+          ) : null}
+        </>
+      )}
 
-      <p>{back}</p>
+      {part === undefined ? <p>{back}</p> : null}
     </>
   );
 }

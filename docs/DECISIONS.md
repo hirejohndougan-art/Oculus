@@ -6774,6 +6774,13 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Add** in the top bar holds everything that starts something new. The settings cog is gone: Settings is an area.
 - **What a person sees** is still decided by the server's answers, page by page; an area with no page for them isn't shown.
 
+## D-1000: Every kind of record has one page in the item's shape; panels open at the side; the public item page folds its long parts (T-204d, T-204i, T-204j; 2026-12-25, John's mockup; changes S-625's tabs)
+
+- **One page.** A person's, place's, event's and collection's own page now has what was on its separate screen (uses, relations, merging; the tree of parts; a donor's contact, for people who work with donors) as tabs. The separate screens and their addresses stay, drawn by the same components.
+- **A panel is a line that opens a side panel** kept in the page when shut, so nothing typed is lost; whole for someone who has every field open.
+- **The public item page:** `<details>` in place of the five tabs, all shut; `?tab=` still opens its part, so shared links hold. The description is beside the picture.
+- **Kept from S-430, though the mockup shows them:** no Download button and no rights line beside the picture; both are in their folds. Asked John.
+
 ## D-981: Signed in means the edit bar, on path sites; and every site moves to the page builder by itself (S-998, S-999; 2026-12-24, John asked; changes D-166 and D-634)
 - **The bar follows the staff session** on a site at a path on the admin's host (D-230), where the session cookie comes with every request: on every page until sign-out, with no pass needed and no "Hide this bar". The lookup is read only (no activity, so the idle limit runs on), happens only when the cookie is there, and any failure is the plain page. The bar still has no authority.
 - **A site on its own hostname keeps D-166's pass and cookie:** the admin's session never reaches it (D-052).

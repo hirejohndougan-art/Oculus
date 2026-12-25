@@ -218,7 +218,10 @@ export function ConfirmPanel(props: {
       onKeyDown={(event) => {
         // While the confirmed request is on its way there is nothing to cancel:
         // it would only unlock the page under a save still being answered (S-103a).
-        if (event.key === "Escape" && props.busy !== true) props.onCancel();
+        if (event.key !== "Escape" || props.busy === true) return;
+        // The side panel it may be in stays open (T-204d).
+        event.stopPropagation();
+        props.onCancel();
       }}
     >
       <h2 id={id} className={styles.sectionTitle}>

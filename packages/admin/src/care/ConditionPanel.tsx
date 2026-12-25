@@ -13,6 +13,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { localToday } from "../events/RecordEvents";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import {
@@ -233,11 +234,23 @@ export default function ConditionPanel(props: { readonly recordId: string }) {
   const titleId = `condition-${recordId}`;
   const said = NEED_KEYS.filter((key) => key !== "hazards" && view.needs[key] !== "");
   const { because } = made.fitToday;
+  const last = made.checks.at(-1);
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.sectionTitle}>
-        {t("condition.title")}
-      </h2>
+    <RecordPanel
+      titleId={titleId}
+      title={t("condition.title")}
+      status={
+        view.needs.hazards !== ""
+          ? `${t("condition.needs.hazards")}: ${view.needs.hazards}`
+          : last === undefined
+            ? t("records.facts.never_checked")
+            : t("records.facts.checked", {
+                condition: t(`condition.is.${last.condition}`),
+                when: last.checkedOn,
+              })
+      }
+      warn={view.needs.hazards !== ""}
+    >
       {view.needs.hazards === "" ? null : (
         <Note tone="amber">
           <strong>{t("condition.needs.hazards")}:</strong> {view.needs.hazards}
@@ -327,6 +340,6 @@ export default function ConditionPanel(props: { readonly recordId: string }) {
           </ol>
         </details>
       )}
-    </section>
+    </RecordPanel>
   );
 }

@@ -22,6 +22,7 @@ import {
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { RecordPanel } from "./RecordPanel";
 import styles from "./Records.module.css";
 
 interface HandlingView {
@@ -147,10 +148,12 @@ function NagpraTools(props: {
   const chosen: NagpraCategory | "" = category !== "" ? category : (current?.category ?? "");
 
   return (
-    <section className={styles.panel} aria-labelledby="nagpra-title">
-      <h2 id="nagpra-title" className={styles.sectionTitle}>
-        {t("nagpra.record.title")}
-      </h2>
+    <RecordPanel
+      titleId="nagpra-title"
+      title={t("nagpra.record.title")}
+      status={m === undefined ? undefined : t("nagpra.record.not_marked")}
+      alwaysOpen={current !== null}
+    >
       <p className={styles.meta}>{t("nagpra.record.help")}</p>
       {m === undefined ? (
         mark.isError ? (
@@ -273,7 +276,7 @@ function NagpraTools(props: {
           )}
         </>
       )}
-    </section>
+    </RecordPanel>
   );
 }
 

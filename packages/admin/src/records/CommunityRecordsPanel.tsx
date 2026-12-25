@@ -16,6 +16,7 @@ import { t } from "../i18n";
 import { useCulturalProtocols } from "../sitesettings/CulturalProtocolsSection";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { issuesIn, whenText } from "./model";
+import { RecordPanel } from "./RecordPanel";
 import styles from "./Records.module.css";
 
 type Voice = "community" | "family" | "person";
@@ -561,10 +562,15 @@ export function CommunityRecordsPanel(props: {
   const close = show(undefined);
 
   return (
-    <section className={styles.panel} aria-labelledby="community-records-title">
-      <h2 id="community-records-title" className={styles.sectionTitle}>
-        {t("voices.title")}
-      </h2>
+    <RecordPanel
+      titleId="community-records-title"
+      title={t("voices.title")}
+      status={
+        view === undefined
+          ? undefined
+          : t("records.panel.count", { count: view.communityRecords.length })
+      }
+    >
       <p className={styles.meta}>{t("voices.help")}</p>
       <div ref={status} tabIndex={-1} aria-live="polite">
         {done === undefined ? null : <Note tone="green">{done}</Note>}
@@ -689,6 +695,6 @@ export function CommunityRecordsPanel(props: {
           ) : null}
         </>
       )}
-    </section>
+    </RecordPanel>
   );
 }
