@@ -82,6 +82,48 @@ export async function readSiteParts(
     ORDER BY p.id`);
 }
 
+/** The most parts read whole at once, and the most the database keeps of them, together: a host's memory is small. */
+const BATCH_PARTS = 100;
+const BATCH_BYTES = 1024 * 1024;
+
+/**
+ * These IDs in order, in batches small enough to hold whole in memory
+ * (T-208d): many small parts at once, heavy ones a few at a time. Sizes are
+ * those the database stores (packed), read without unpacking anything.
+ */
+export async function partBatches(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  ids: readonly string[],
+): Promise<readonly (readonly string[])[]> {
+  if (ids.length === 0) return [];
+  const sizes = new Map(
+    (
+      await db.rows<{ id: string; size: number }>(sql`
+        SELECT id::text AS id,
+               greatest(coalesce(pg_column_size(live), 0), coalesce(pg_column_size(draft), 0)) AS size
+        FROM public.site_page_parts
+        WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+          AND id = ANY (${[...ids]}::uuid[])`)
+    ).map((r) => [r.id, r.size]),
+  );
+  const batches: string[][] = [];
+  let bytes = 0;
+  for (const id of ids) {
+    const size = sizes.get(id) ?? 0;
+    const last = batches.at(-1);
+    if (last === undefined || last.length >= BATCH_PARTS || bytes + size > BATCH_BYTES) {
+      batches.push([id]);
+      bytes = size;
+    } else {
+      last.push(id);
+      bytes += size;
+    }
+  }
+  return batches;
+}
+
 /** A part's place among the others, without what it holds. */
 export interface PartState {
   readonly id: string;
@@ -496,6 +538,20 @@ export async function publishParts(
     UPDATE public.site_page_parts SET live_position = next_position
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
       AND live IS NOT NULL AND live_position <> next_position`);
+}
+
+/** The pages kept the way the builders before today's kept them, live or in the design's draft (S-999). */
+export async function olderPages(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly string[]> {
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT id::text AS id FROM public.site_page_parts
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND (live_older OR (kind = 'page' AND draft IS NOT NULL AND NOT draft ? 'blueprint'))
+    ORDER BY next_position, id`);
+  return rows.map((r) => r.id);
 }
 
 /** Pages rewritten in another form that shows the same (the page builder's move, S-999). */

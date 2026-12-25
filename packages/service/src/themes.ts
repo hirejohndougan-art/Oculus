@@ -25,6 +25,8 @@
  * Stored data is checked again by core when it is read; a stored theme or
  * adjustment core refuses answers `unreadable_theme`, never used as it is.
  */
+import { createHash } from "node:crypto";
+import type { AccessibilityFinding } from "@oculus/core/site-accessibility";
 import {
   DEFAULT_STARTER_THEME_KEY,
   starterTheme,
@@ -650,8 +652,33 @@ function readOnlyParts(options: unknown): ServiceResult<readonly DesignPart[] | 
   return { ok: true, value: Object.freeze([...new Set(list as DesignPart[])]) };
 }
 
-/** More warnings than a design can have (every block and link of every page, with room). */
+/** More warnings than are ever asked about at once (`MAX_FINDINGS_SAID`), with room. */
 const MAX_CONFIRMED = 10_000;
+/** How many warnings, or serious problems, are said one by one (T-208d). */
+const MAX_FINDINGS_SAID = 500;
+
+/**
+ * The warnings to confirm: each by itself, or on a site of thousands of pages
+ * the first ones and all the others as one, whose key holds how many they are
+ * and a hash of exactly which, so what is confirmed is still what was seen.
+ */
+function inFew(
+  findings: readonly AccessibilityFinding[],
+): readonly Pick<AccessibilityFinding, "code" | "key" | "message">[] {
+  if (findings.length <= MAX_FINDINGS_SAID) return findings;
+  const rest = findings.slice(MAX_FINDINGS_SAID);
+  const which = createHash("sha256")
+    .update(rest.map((f) => `${f.code}\u0000${f.key}`).join("\n"))
+    .digest("hex");
+  return [
+    ...findings.slice(0, MAX_FINDINGS_SAID),
+    {
+      code: "more_warnings",
+      key: `${String(rest.length)}/${which}`,
+      message: `And ${String(rest.length)} more warnings like these, on other pages. Put these right first and the next ones are listed here.`,
+    },
+  ];
+}
 
 /**
  * The accessibility check on the design as it is now live inside the
@@ -696,11 +723,15 @@ async function checkLiveAccessibility(
     pages.every,
   );
   if (!checked.ok) return UNREADABLE_PAGES();
-  const { findings } = checked;
-  const serious = findings.filter((f) => f.severity === "serious");
+  const serious = checked.findings.filter((f) => f.severity === "serious");
   if (serious.length > 0) {
-    return { ok: false, issues: serious.map((f) => issue([...f.path], f.code, f.message)) };
+    // The first ones are enough to put right: the next publish says what is left (T-208d).
+    return {
+      ok: false,
+      issues: serious.slice(0, MAX_FINDINGS_SAID).map((f) => issue([...f.path], f.code, f.message)),
+    };
   }
+  const findings = inFew(checked.findings);
   const keys = new Set(findings.map((f) => `${f.code}\u0000${f.key}`));
   if (keys.size === confirmed.size && [...keys].every((k) => confirmed.has(k))) {
     return { ok: true, value: null };

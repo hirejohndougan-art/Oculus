@@ -229,4 +229,26 @@ describe("a site with many exhibits (T-208c)", () => {
       pageIds: PAGES.slice(1, 79).map((p) => p.id),
     });
   });
+
+  it("offers the pages that are left to add when an exhibit has hundreds (T-208d)", async () => {
+    const pages = Array.from({ length: 330 }, (_, i) => page(i + 1));
+    const long = exhibit(
+      1,
+      pages.slice(0, 327).map((p) => p.id),
+    );
+    const { store } = serve({ pages, exhibits: [long] });
+    renderAt(`${DESIGN}/exhibits`);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Exhibit 001" }));
+    const field = await screen.findByRole("combobox", { name: /A page to add/ });
+    await userEvent.click(field);
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Page 330 (/page-330)" }, { timeout: 5000 }),
+    );
+    expect(screen.queryByText("Nothing matches. Try another word.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Add the page" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
+    await screen.findByText("Exhibits saved in the draft. Publish to show them.");
+    const saved = store.whole().exhibits[0] as unknown as { pageIds: string[] };
+    expect(saved.pageIds).toHaveLength(327);
+  });
 });

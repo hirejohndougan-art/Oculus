@@ -4,7 +4,6 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_GLOBAL_BLOCK_BLOCKS,
-  MAX_GLOBAL_BLOCKS,
   pageLinkIds,
   pageRecordIds,
   placedGlobalIds,
@@ -102,7 +101,7 @@ describe("global blocks", () => {
     ]);
   });
 
-  it("have their own IDs and names, at most 50", () => {
+  it("have their own IDs and names", () => {
     expect(
       codes(validateSitePages({ pages: [], globals: [hours, { ...hours, name: "Other" }] })),
     ).toEqual(["globals.1.id:duplicate_id"]);
@@ -117,12 +116,6 @@ describe("global blocks", () => {
     expect(codes(validateSitePages({ pages: [], globals: [{ ...hours, name: "" }] }))[0]).toMatch(
       /^globals\.0\.name:/,
     );
-    const lots = Array.from({ length: MAX_GLOBAL_BLOCKS + 1 }, (_, i) => ({
-      ...hours,
-      id: `${String(i).padStart(8, "0")}-3b5d-4e7f-8a9b-0c1d2e3f4a5b`,
-      name: `Block ${String(i)}`,
-    }));
-    expect(codes(validateSitePages({ pages: [], globals: lots }))).toEqual(["globals:too_many"]);
     expect(codes(validateSitePages({ pages: [], globals: "x" }))).toEqual(["globals:not_a_list"]);
   });
 

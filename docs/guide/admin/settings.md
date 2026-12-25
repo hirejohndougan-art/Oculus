@@ -127,6 +127,7 @@ The file is read only in your browser. Nothing is sent, kept or changed by check
 | `OCULUS_FILE_MAX_MIB` | 500 | The largest single file, in MiB. |
 | `OCULUS_FILES_TOTAL_MAX_MIB` | 20480 (20 GiB) | The most one organization may store, in MiB. |
 | `OCULUS_FILES_MIN_FREE_MIB` | 5% of the disk or 2 GiB, whichever is smaller | Uploads stop when the disk has less free space than this. |
+| `OCULUS_DISK_LIMIT_GIB` | none | Your hosting plan's disk space, in GiB. Shared hosts show the whole server's free space, not your plan's, so set this and **System settings › Health** warns before your own space is full. |
 | `OCULUS_FILES_AUTO_PURGE` | `off` | `on` frees the space of removed files by itself, one step every 25 hours. Left off, a system manager does it from System settings ("Clean up removed files") or with `npm run files:purge`. |
 
 Oculus never deletes a stored file on its own unless you turn that last setting on.

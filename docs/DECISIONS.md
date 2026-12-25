@@ -6854,6 +6854,17 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - A page with the Sitemap widget still reads every page's title and address, because it shows them. The sitemap lists pages 20,000 to a part.
 - A test counts the rows a visit reads on a site of 10,000 pages and one of 50.
 
+## D-1032: Pages are listed a screenful at a time and saved one by one, over the API and the Claude connector (T-208c; 2026-12-25, group G5; amends D-149, D-161)
+- `GET …/pages` lists names, addresses and states, 50 at a time and at most 100 (`kind`, `find`, `state`, `exhibit`, `sort`, `offset`); `GET …/pages/:id` gives one whole; `GET …/page-summary` the counts and the standard pages. None ever gives every page's contents.
+- `PUT …/design/pages` takes only what changed, at most 200 of each kind, with the version each was read at in `versions`; one changed since is `412`, and the screen loads the other person's version of only that one. The connector's `read_site_pages`, `read_site_page` and `save_site_page_draft` replace the tools that read and saved the whole set.
+- *Rejected:* a cursor in place of `offset`: lists are sorted and searched by people, and one saved between two screenfuls is shown once by its ID.
+
+## D-1033: No limit on pages, global blocks or exhibits; each is held to its own size (T-208d; 2026-12-25, group G5; amends D-161, D-172, D-175)
+- `MAX_PAGES`, `MAX_EXHIBITS`, `MAX_EXHIBIT_PAGES` and `MAX_GLOBAL_BLOCKS` are gone. Core's budget of values and text is each part's own, not the whole site's, and a save refuses a page or global block of more than 500,000 characters (`too_heavy`), unless it already held more and doesn't grow.
+- What must see many pages (a publish, a new theme, the move to the builder's format, the marks) reads them in batches of at most 100 and 1 MB as stored (`partBatches`). Past 500 warnings, the rest are confirmed as one, by a hash of exactly which they are.
+- Measured by `scripts/many-pages.mjs` under a shared host's 1,978 MB for one process, with 10,000 pages of 20 KB and 1,000 exhibits: a visit 32 ms, a save 138 ms, all 10,000 published at once 69 seconds, at most 1,043 MB reserved.
+- Disk space is the limit left: Health warns at 3 GiB above the point where uploads stop, and, with `OCULUS_DISK_LIMIT_GIB` set, at a tenth of the hosting plan's space, since a shared host shows the whole server's.
+
 ## D-1040: A header saved without the main menu gets it back, not a refusal (T-206a; 2026-12-25, group G6)
 - `headerWithMainMenu` runs in the service on every save and publish, so the admin, the API and the Claude connector are all held to it; a header the site already has is left alone until someone changes it.
 - The lock is on "the only main menu visitors can see", not on one element's ID, so a header with two may lose one, and an older copy put back is never refused.

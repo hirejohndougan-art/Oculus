@@ -679,6 +679,61 @@ describe("the files folder", () => {
     );
     expect(of(r, "files")).toMatchObject({ status: "warning" });
   });
+
+  it("warns before the disk runs low, not only once uploads stop (T-208d)", async () => {
+    const dir = await folder("files");
+    const free = async (gib: number) =>
+      of(
+        await check(
+          { OCULUS_FILES_DIR: dir },
+          { freeBytes: () => Promise.resolve(gib * 1024 ** 3) },
+        ),
+        "files",
+      );
+    expect(await free(4.5)).toMatchObject({
+      status: "warning",
+      detail:
+        "The server's disk is filling up: 4.5 GiB is free. Files, records and pages all need room, and uploads stop below 2048 MiB.",
+    });
+    expect(await free(5.5)).toMatchObject({ status: "ok" });
+  });
+});
+
+describe("the hosting plan's disk space (T-208d)", () => {
+  const holding = (database: number, files: number) => ({
+    rows: (query: { text: string }) =>
+      Promise.resolve(
+        query.text.includes("pg_database_size")
+          ? [{ database: String(database * 1024 ** 3), files: String(files * 1024 ** 3) }]
+          : [],
+      ),
+    execute: () => Promise.resolve(0),
+  });
+  const plan = async (gib: string, db?: unknown) =>
+    of(await check({ OCULUS_DISK_LIMIT_GIB: gib }, {}, { db }), "disk");
+
+  it("warns while there is still room, from what the database and the files take", async () => {
+    expect(await plan("40", holding(1, 20))).toMatchObject({
+      status: "ok",
+      detail: expect.stringContaining(
+        "uses 21.0 of your plan's 40 GiB (the database 1.0, stored files 20.0)",
+      ) as string,
+    });
+    // A tenth of the plan left, or 3 GiB, whichever is more.
+    expect(await plan("40", holding(1, 35.5))).toMatchObject({ status: "warning" });
+    expect(await plan("10", holding(1, 6.5))).toMatchObject({ status: "warning" });
+    expect(await plan("10", holding(1, 5))).toMatchObject({ status: "ok" });
+  });
+
+  it("says nothing unless the plan's space is set, and says when it is set wrong", async () => {
+    expect(await plan("", holding(1, 1))).toBeUndefined();
+    expect(await plan("40")).toBeUndefined();
+    for (const wrong of ["40 GB", "0", "-1", "4.5"]) {
+      const said = await plan(wrong, holding(1, 1));
+      expect(said).toMatchObject({ status: "warning", using: "unknown" });
+      expect(said?.detail).not.toContain(wrong);
+    }
+  });
 });
 
 describe("restart and the admin's build", () => {

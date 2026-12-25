@@ -5,7 +5,6 @@ import { newRecordId } from "./record-id.js";
 import {
   EMPTY_PAGES,
   LEGAL_PAGES,
-  MAX_PAGES,
   RESERVED_PAGE_SEGMENTS,
   isPageAddress,
   isSitePageAddress,
@@ -16,7 +15,6 @@ import {
   pageRecordIds,
   validateExhibitWords,
   validateSitePages,
-  type SitePages,
 } from "./site-pages.js";
 
 const codes = (input: unknown) => {
@@ -140,11 +138,63 @@ describe("a site's pages", () => {
     expect(codes("no")).toEqual(["not_an_object"]);
   });
 
-  it("holds at most 50 pages, and never throws", () => {
-    const many: SitePages["pages"] = Array.from({ length: MAX_PAGES + 1 }, (_, i) =>
-      page({ address: `/p${String(i)}` }),
-    );
-    expect(codes({ pages: many })).toEqual(["too_many"]);
+  it("holds as many pages, global blocks and exhibits as wanted, each held to its own size (T-208d)", () => {
+    const id = (kind: string, n: number) =>
+      `${String(n).padStart(8, "0")}-${kind}-4e7f-8a9b-0c1d2e3f4a5b`;
+    const words = "Invented words. ".repeat(300).trim();
+    // More text than one page may hold, together: 600 pages of about 4,800 characters.
+    const pages = Array.from({ length: 600 }, (_, i) => ({
+      ...page({ address: `/p${String(i)}`, blocks: [{ type: "text", paragraphs: [words] }] }),
+      id: id("aaaa", i),
+    }));
+    const globals = Array.from({ length: 120 }, (_, i) => ({
+      id: id("bbbb", i),
+      name: `Block ${String(i)}`,
+      blocks: [{ type: "text", paragraphs: ["Closed on holidays."] }],
+    }));
+    // One of 400 pages, and forty of three.
+    const exhibits = [
+      {
+        id: id("cccc", 0),
+        title: "The long one",
+        coverPageId: id("aaaa", 0),
+        pageIds: pages.slice(1, 401).map((p) => p.id),
+      },
+      ...Array.from({ length: 40 }, (_, i) => ({
+        id: id("cccc", i + 1),
+        title: `Exhibit ${String(i + 1)}`,
+        coverPageId: id("aaaa", 401 + i * 3),
+        pageIds: [id("aaaa", 402 + i * 3), id("aaaa", 403 + i * 3)],
+      })),
+    ];
+    const read = validateSitePages({ pages, globals, exhibits });
+    expect(read).toMatchObject({ ok: true });
+    if (!read.ok) return;
+    expect(read.value.pages).toHaveLength(600);
+    expect(read.value.globals).toHaveLength(120);
+    expect(read.value.exhibits?.map((e) => e.pageIds.length)).toEqual([
+      400,
+      ...Array.from({ length: 40 }, () => 2),
+    ]);
+    // One page is not: more text, or more values, than a page may hold, wherever it is.
+    for (const heavy of [
+      Array.from({ length: 450 }, () => "x".repeat(4900)),
+      Array.from({ length: 200_001 }, () => 1),
+    ]) {
+      const one = { ...page({ address: "/heavy" }), id: id("aaaa", 9999), more: heavy };
+      const refused = validateSitePages({ pages: [...pages.slice(0, 5), one] });
+      expect(refused.ok).toBe(false);
+      if (!refused.ok) expect(refused.issues[0]?.code).toMatch(/^too_/);
+    }
+  });
+
+  it("stops saying what is wrong after a few hundred problems", () => {
+    const read = validateSitePages({ pages: Array.from({ length: 5000 }, () => ({ id: "x" })) });
+    expect(read.ok).toBe(false);
+    if (!read.ok) expect(read.issues.length).toBeLessThan(300);
+  });
+
+  it("never throws", () => {
     const hostile = new Proxy(
       {},
       {

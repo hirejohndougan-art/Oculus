@@ -5,7 +5,7 @@
  * thousand. A labelled combo box (React Aria), by keyboard and screen reader
  * as the other pick lists.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button as AriaButton,
   ComboBox,
@@ -26,6 +26,9 @@ import { usePartList, usePartNames, useSettled, type PartKind } from "./pageList
 
 /** How many are offered at a time; typing narrows them. */
 const OFFERED = 20;
+/** With some of them left out, more are read at once, and more again while fewer than this are left to offer. */
+const READ_WITH_SOME_OUT = 100;
+const ENOUGH = 5;
 
 /** One made on this screen and not saved yet, which the server doesn't know. */
 export interface FreshPart {
@@ -67,13 +70,26 @@ export function PartPicker(props: {
   const list = usePartList(
     siteId,
     { kind: props.kind, ...(settled === "" ? {} : { find: settled }) },
-    { enabled: open || typed !== undefined, limit: OFFERED },
+    {
+      enabled: open || typed !== undefined,
+      limit: without.length === 0 ? OFFERED : READ_WITH_SOME_OUT,
+    },
   );
   const has = (p: FreshPart) => labelOf(p).toLowerCase().includes(words.toLowerCase());
   const offered: readonly FreshPart[] = [
     ...fresh.filter(has),
     ...list.parts.filter((p) => !fresh.some((f) => f.id === p.id)),
   ].filter((p) => !without.includes(p.id));
+  // An exhibit can have hundreds of pages, none of them offered again: the ones after them are (T-208d).
+  const { more, loadingMore, showMore, parts } = list;
+  const short = open && more && !loadingMore && offered.length < ENOUGH;
+  const next = useRef(showMore);
+  useEffect(() => {
+    next.current = showMore;
+  });
+  useEffect(() => {
+    if (short) next.current();
+  }, [short, parts.length]);
   const shown =
     chosen !== undefined
       ? labelOf(chosen)
@@ -130,7 +146,7 @@ export function PartPicker(props: {
           className={records.listbox}
           renderEmptyState={() => (
             <p className={styles.pickerNote}>
-              {list.loaded ? t("part_picker.none") : t("common.loading")}
+              {list.loaded && !more ? t("part_picker.none") : t("common.loading")}
             </p>
           )}
         >
