@@ -4,7 +4,7 @@
  * with the person and signing out; the page in between. Every screen after
  * sign-in sits inside it. A skip link jumps past the sidebar.
  */
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -28,7 +28,14 @@ import { useExhibitionLinks } from "../exhibitions/ExhibitionNav";
 import { useDeaccessionLinks } from "../deaccessions/DeaccessionNav";
 import { useStorageLinks } from "../storage/StorageNav";
 import { AddMenu } from "./AddMenu";
-import { AreaTabs, PinnedLinks, SidebarNav, type NavEntry, type NavGroup } from "./SidebarNav";
+import {
+  AreaTabs,
+  PinnedLinks,
+  SidebarNav,
+  groupOfPath,
+  type NavEntry,
+  type NavGroup,
+} from "./SidebarNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
@@ -46,6 +53,10 @@ import { announceSignedOut, isSessionMarker } from "../idle/channel";
 import { rememberConnectReturn } from "../assistant/connectReturn";
 import { lazyScreen } from "../lazyScreen";
 import { applyAdminLanguage, chooseAdminLanguage, loadAdminCatalog, t } from "../i18n";
+
+const SettingsList = lazy(() =>
+  import("../settings/SettingsList").then((m) => ({ default: m.SettingsList })),
+);
 
 // Seldom shown, so fetched when they are (S-552).
 const SignInSettings = lazyScreen(() =>
@@ -257,9 +268,25 @@ export function Frame() {
     label: t("frame.nav.design"),
     icon: "brayer",
   });
+  // The person's own (T-204h): everyone has these, also in their menu.
+  const accountLinks: NavEntry[] = [
+    { to: "/my-profile", label: t("frame.my_profile"), icon: "address-book" },
+    { to: "/language", label: t("language.menu"), icon: "ledger" },
+    { to: "/claude-connections", label: t("frame.claude_connections"), icon: "key" },
+    ...link(person.twoStepMove === "offered" || (person.twoStepSetUp?.length ?? 0) > 0, {
+      to: "/two-step",
+      label: t("frame.two_step_set_up"),
+      icon: "key",
+    }),
+  ];
   // Deed templates are with the deeds; the other administration pages with Settings.
   const deedLinks = adminLinks.filter((entry) => entry.to === "/deed-templates");
   const peopleLinks = adminLinks.filter((entry) => entry.to !== "/deed-templates");
+  const siteSettingsLinks = link(open !== undefined && siteSettings.data !== undefined, {
+    to: `${site}/settings`,
+    label: t("frame.nav.site_settings"),
+    icon: "key",
+  });
   // One link per area in the sidebar, its pages as tabs across their top (T-204a,
   // D-980): the same pages, on the same answers from the server, as before.
   const navGroups: NavGroup[] = [
@@ -463,12 +490,12 @@ export function Frame() {
           icon: "key",
         }),
         // The working site's own, for those who may change them (T-080f4).
-        ...link(open !== undefined && siteSettings.data !== undefined, {
-          to: `${site}/settings`,
-          label: t("frame.nav.site_settings"),
-          icon: "key",
-        }),
+        ...siteSettingsLinks,
         ...peopleLinks,
+        // Beside someone's own settings too, their account (T-204h).
+        ...(person.systemAdmin || siteSettingsLinks.length + peopleLinks.length > 0
+          ? accountLinks
+          : []),
       ],
     },
     {
@@ -598,6 +625,10 @@ export function Frame() {
       });
   }
 
+  // A setting's page has the list of settings beside it (T-204h).
+  const inSettings =
+    groupOfPath(navGroups, location.pathname) === "settings" ||
+    accountLinks.some((entry) => entry.to === location.pathname);
   const context: FrameContext = { me: person, chooseSite, switching, lastSite };
   // Signing out after a period of no use (T-062, D-098). Without the
   // session's own limit and marker there is no timer: the server's limit
@@ -802,12 +833,26 @@ export function Frame() {
             // Always in this wrapper, so the screens are the same ones
             // (with what was typed) before, during and after the password page.
             <div
-              {...(kept ? { hidden: true, inert: true } : { className: styles.screens })}
+              {...(kept
+                ? { hidden: true, inert: true }
+                : { className: inSettings ? styles.settingsFrame : styles.screens })}
               data-screens={kept ? "kept" : "shown"}
             >
-              <KeptPromptPlace value={kept ? promptPlace : null}>
-                <Outlet context={context} />
-              </KeptPromptPlace>
+              {inSettings ? (
+                <Suspense fallback={<div className={styles.settingsWait} />}>
+                  <SettingsList
+                    account={accountLinks}
+                    people={peopleLinks}
+                    site={siteSettingsLinks}
+                    systemAdmin={person.systemAdmin}
+                  />
+                </Suspense>
+              ) : null}
+              <div className={inSettings ? styles.settingsBody : styles.screens}>
+                <KeptPromptPlace value={kept ? promptPlace : null}>
+                  <Outlet context={context} />
+                </KeptPromptPlace>
+              </div>
             </div>
           ) : null}
         </main>

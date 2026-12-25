@@ -61,7 +61,7 @@ The **sidebar** on the left has:
 - **Find a page**: type part of a page's name and press Enter to open it.
 - One link for each area of work: **Items**, **Collections**, **Names and places**, **Gifts and donors**, **Loans and visitors**, **Storage and care**, **Public site**, **Reports** and **Settings**.
 
-Choose an area and its pages are **tabs across the top**. **Items**, for example, opens **Item records**, the site's catalog, where you will spend most of your time; **Sets** and **Waiting for review** are tabs beside it. **Settings** holds the system's settings, this site's settings, people, roles, the audit trail and deleted records.
+Choose an area and its pages are **tabs across the top**. **Items**, for example, opens **Item records**, the site's catalog, where you will spend most of your time; **Sets** and **Waiting for review** are tabs beside it. **Settings** has a list of its own beside the page instead of tabs: your account, people and access, this site, all your sites, records, files and safekeeping, and the system. Type a word in **Find a setting** to go straight to one. You see only the settings you may open; on a phone, **All settings** opens the list.
 
 **Add**, at the top of every page, starts anything new: an item, a batch of files, a person, a donation or an import.
 
@@ -183,6 +183,8 @@ A record opens on **Details**, with what it is and says about itself. Everything
 - **History**: what was done to it, and its earlier versions.
 
 You see only the tabs that fit the kind of record and what your role allows.
+
+On these tabs each part is **one line** that says where it stands, such as "Fair, checked March 3" or "Nothing recorded". Choose **Open** at its end to see and change it, and **Close** to fold it again; what you typed stays. A line with a warning, such as a hazard, says so while it is folded. **More**, then **Open every field**, opens everything at once. Fields that take several values, such as subjects, show each value as a small tag; the × on a tag takes that one off.
 
 ### ID numbers
 

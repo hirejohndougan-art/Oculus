@@ -61,9 +61,9 @@ describe("Settings › Collection profiles", () => {
   it("lists the profiles with how far each is added, the usual choice marked", async () => {
     server([200, { default: "local-history", profiles: ROWS }]);
     renderAt("/settings/profiles");
-    const tabs = await screen.findByRole("navigation", { name: "System settings" });
+    const tabs = await screen.findByRole("navigation", { name: "All settings" });
     expect(
-      within(tabs).getByRole("tab", { name: "Collection profiles" }).getAttribute("href"),
+      within(tabs).getByRole("link", { name: "Collection profiles" }).getAttribute("href"),
     ).toBe("/settings/profiles");
     expect(await screen.findByText(/Fine art/)).toBeTruthy();
     expect(screen.getByText(/the usual choice for a historical society/)).toBeTruthy();

@@ -55,6 +55,9 @@ declare const styles: {
   readonly selectorButton: string;
   readonly selectorLabel: string;
   readonly separator: string;
+  readonly settingsBody: string;
+  readonly settingsFrame: string;
+  readonly settingsWait: string;
   readonly sidebar: string;
   readonly sideNav: string;
   readonly skip: string;

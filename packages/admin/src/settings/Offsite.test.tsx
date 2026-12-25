@@ -98,8 +98,8 @@ describe("Settings › Off-site copies", () => {
       },
     ]);
     renderAt("/settings/offsite");
-    const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("tab", { name: "Off-site copies" }).getAttribute("href")).toBe(
+    const tabs = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(tabs).getByRole("link", { name: "Off-site copies" }).getAttribute("href")).toBe(
       "/settings/offsite",
     );
     expect(await screen.findByText(/Nothing is sent anywhere/)).toBeTruthy();

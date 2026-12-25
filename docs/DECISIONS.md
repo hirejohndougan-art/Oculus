@@ -6779,3 +6779,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Who:** the item's edit permission; on a published item also `mayChangePublicOutput`, as a picture's adjustments (D-430).
 - **The Omeka import** sets Omeka's order with `onlyIfNone`: an order staff set is kept on a re-run.
 - *Rejected:* a number field on each scan (a version per scan for every move, and the public field lists would show it).
+
+## D-983: Settings is one list in seven groups, with a search box, beside the page (T-204h; 2026-12-25, John's mockup; replaces S-562's and D-781's rows of tabs)
+- **Groups:** your account, people and access, this site, all your sites, records, files and safekeeping, system. Every page keeps its address and its rules; the list shows only what the person may open.
+- **The person's own pages** (profile, language, two-step sign-in, Claude connections) have the list too, and stay in the account menu.
+- **On a narrow screen** the list folds under "All settings".

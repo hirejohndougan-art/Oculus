@@ -42,8 +42,8 @@ describe("Import newspaper batches", () => {
   it("is a System settings tab, and says how to set it up when the folder isn't", async () => {
     server([200, { configured: false, batches: [], job: null }]);
     renderAt("/settings/newspaper-import");
-    const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("tab", { name: "Newspaper batches" }).getAttribute("href")).toBe(
+    const tabs = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(tabs).getByRole("link", { name: "Newspaper batches" }).getAttribute("href")).toBe(
       "/settings/newspaper-import",
     );
     expect(await screen.findByText(/sets OCULUS_NEWSPAPER_DIR/)).toBeTruthy();
