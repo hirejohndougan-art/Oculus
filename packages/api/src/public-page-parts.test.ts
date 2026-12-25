@@ -193,7 +193,7 @@ describe("Home and the system pages, arranged (T-205g)", () => {
       types: [{ value: "Letter", count: 2 }],
       subjects: [{ value: "Railroads", count: 1 }],
       decades: [{ value: "1910", count: 3 }],
-    } as unknown as NonNullable<HomeContent["facets"]>,
+    },
   };
   const pages = {
     home: (l: Look) => defaultHomePage(l, HOME),
