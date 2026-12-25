@@ -995,6 +995,14 @@ export const ES: MessageCatalog = Object.freeze({
   "public.dictionary.variants": "También se escribe: {list}",
   "public.dictionary.listen": "Escuchar {word}",
   "public.dictionary.word_lists": "Listas de palabras",
+  "public.newspapers.title": "Periódicos",
+  "public.newspapers.page_title": "Periódicos, página {n}",
+  "public.newspapers.lead": "Los periódicos que hay aquí, para leer número por número.",
+  "public.newspapers.none": "Todavía no se ha publicado aquí ningún periódico.",
+  "public.deed_forms.title": "Escritura de donación",
+  "public.deed_forms.lead": "Elija un formulario para donar algo a la colección.",
+  "public.deed_forms.none": "En este momento no hay ningún formulario para llenar en línea.",
+  "public.deed_forms.contact": "Escríbanos sobre una donación",
   "public.newspaper.browse": "Números por año",
   "public.newspaper.all_issues": "Ver todos los años",
   "public.newspaper.page_title": "{title}: números",
@@ -1115,10 +1123,6 @@ export const ES: MessageCatalog = Object.freeze({
   "public.transcribe.volunteer_pages": "{count, plural, one {# página} other {# páginas}}",
   "public.reading.link": "Cómo leer nuestros registros",
   // "How to read our records" (S-426): the page's wording.
-  "reading_admin.lead":
-    "Una página que explica los signos de sus registros: corchetes, signos de interrogación, encabezamientos de tema y más. Puede editarla. Mientras esté publicada en {address}, el pie de cada página y la página de cada objeto enlazan con ella.",
-  "reading_admin.there": "Este sitio la tiene, en {address}.",
-  "reading_admin.add": "Añadir esta página",
   "reading_page.title": "Cómo leer nuestros registros",
   "reading_page.intro":
     "Nuestros registros siguen el estilo que usan muchas bibliotecas y archivos, así que algunos signos y palabras pueden ser nuevos para usted. Esta página explica qué significan.",

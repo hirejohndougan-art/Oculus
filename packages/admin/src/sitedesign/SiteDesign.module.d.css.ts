@@ -26,7 +26,9 @@ declare const styles: {
   readonly menu: string;
   readonly menuList: string;
   readonly menuRow: string;
+  readonly pageName: string;
   readonly pageRow: string;
+  readonly pageWhere: string;
   readonly previewBlock: string;
   readonly previewHeading: string;
   readonly previewLinks: string;

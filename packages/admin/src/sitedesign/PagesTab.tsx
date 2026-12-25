@@ -35,9 +35,16 @@ import { useSearchParams } from "react-router";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { layoutBlocks, type PageLayout } from "@oculus/core/builder";
 import { elementBlocks, type BlueprintPage } from "@oculus/core/blueprint";
-import { readingPage } from "@oculus/core/reading-page";
+import {
+  HIDEABLE_PAGE_KEYS,
+  keptPageAt,
+  standardPage,
+  type HideablePageKey,
+  type StandardPageKey,
+} from "@oculus/core/standard-page-list";
+import { missingStandardPages } from "@oculus/core/starter-site";
 import { EN_READING } from "@oculus/core/reading-words";
-import { EMPTY_BUILT, builtFromBlocks } from "../builder/pages";
+import { EMPTY_BUILT } from "../builder/pages";
 import type { RichBlock, RichRun } from "../builder/richtext";
 import { api, problemText } from "../api";
 import { LATE_WORDS, addScreenWords, t } from "../i18n";
@@ -49,12 +56,8 @@ import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import { usePublicAccess } from "../sitesettings/publicAccess";
 import styles from "./SiteDesign.module.css";
-import {
-  LEGAL_FEATURES,
-  bracketsIn,
-  legalStarterBlocks,
-  type LegalFeature,
-} from "./legal-starters";
+import { LEGAL_FEATURES, bracketsIn, newLegalPage, type LegalFeature } from "./legal-starters";
+import { PageList, type ListedPage } from "./PageList";
 import { LinkFields, linkItemOf, linkRowOf, newKey, reasonsAt, type LinkRow } from "./links";
 import {
   LEGAL_PAGES,
@@ -130,6 +133,10 @@ interface PageRow {
   /** A builder page's layout (T-131g), kept as read: only the builder edits it. */
   readonly layout?: PageLayout;
   readonly blueprint?: BlueprintPage;
+  /** Kept as read (T-205a): the server refuses a page without them. */
+  readonly locks?: SitePage["locks"];
+  /** Not ready (T-205b): publishing leaves it out. */
+  readonly draft?: true;
 }
 
 export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
@@ -654,6 +661,8 @@ function pageRowOf(page: SitePage): PageRow {
     popupTitle: page.popup?.title ?? "",
     ...(page.layout === undefined ? {} : { layout: page.layout }),
     ...(page.blueprint === undefined ? {} : { blueprint: page.blueprint }),
+    ...(page.locks === undefined ? {} : { locks: page.locks }),
+    ...(page.draft === true ? { draft: true as const } : {}),
   };
 }
 
@@ -681,6 +690,8 @@ function pageOf(row: PageRow): SitePage {
     blocks: isBuilt(row) ? [] : row.blocks.map(pageBlockOf),
     ...(row.layout === undefined ? {} : { layout: row.layout }),
     ...(row.blueprint === undefined ? {} : { blueprint: row.blueprint }),
+    ...(row.locks === undefined ? {} : { locks: row.locks }),
+    ...(row.draft === true ? { draft: true as const } : {}),
     ...(row.popupGlobalId === ""
       ? {}
       : { popup: { globalId: row.popupGlobalId, title: row.popupTitle } }),
@@ -872,6 +883,7 @@ export function PagesTab(props: {
       key={move.data === undefined ? "before" : "moved"}
       siteId={props.siteId}
       draft={props.draft}
+      live={live.data?.pages}
       start={start}
       move={move}
     />
@@ -881,6 +893,8 @@ export function PagesTab(props: {
 function PagesForm(props: {
   readonly siteId: string;
   readonly draft: PagesDraftView | null;
+  /** What visitors see now; undefined until it is read. */
+  readonly live: SitePages | undefined;
   readonly start: SitePages;
   readonly move: ReturnType<typeof useMove>;
 }) {
@@ -890,6 +904,8 @@ function PagesForm(props: {
   const [globals, setGlobals] = useState<readonly GlobalRow[]>(() =>
     (props.start.globals ?? []).map(globalRowOf),
   );
+  /** The standard pages hidden from visitors (T-205a). */
+  const [hidden, setHidden] = useState<readonly HideablePageKey[]>(props.start.hidden ?? []);
   // The edit bar's Edit page (T-087a) names the page to open: `?page=<id>`.
   const [search] = useSearchParams();
   /** The page or global block being edited (their IDs never collide). */
@@ -923,7 +939,8 @@ function PagesForm(props: {
   const toMove = props.start.pages.filter((p) => p.blueprint === undefined).length;
   const unsaved =
     JSON.stringify(pages.map(pageOf)) !==
-    JSON.stringify(props.start.pages.map((p) => pageOf(pageRowOf(p))));
+      JSON.stringify(props.start.pages.map((p) => pageOf(pageRowOf(p)))) ||
+    JSON.stringify(hidden) !== JSON.stringify(props.start.hidden ?? []);
   const move = props.move;
 
   function changePage(id: string, update: (page: PageRow) => PageRow) {
@@ -946,6 +963,7 @@ function PagesForm(props: {
         pages: pages.map(pageOf),
         ...(globals.length === 0 ? {} : { globals: globals.map(globalOf) }),
         ...(exhibits === undefined ? {} : { exhibits }),
+        ...(hidden.length === 0 ? {} : { hidden }),
       },
       {
         onSuccess: () => {
@@ -989,46 +1007,40 @@ function PagesForm(props: {
   };
   const uses = (f: LegalFeature) => featureChoice[f] ?? detected[f];
   const picked = LEGAL_FEATURES.filter((f) => detected[f.id]);
-  /** Adds legal page `legal` at its fixed place, empty or from the starter wording. */
+  /** Adds a page made elsewhere, and opens it. */
+  function addPage(page: SitePage) {
+    setSaved(false);
+    setPages((old) => [...old, pageRowOf(page)]);
+    setEditing(page.id);
+  }
+  /** Adds legal page `legal` at its fixed place, a draft, from the starter wording or without it. */
   function addLegal(legal: (typeof LEGAL_PAGES)[number], starter: boolean) {
-    const id = crypto.randomUUID();
     const features = new Set(LEGAL_FEATURES.map((f) => f.id).filter(uses));
-    setSaved(false);
-    setPages((old) => [
-      ...old,
-      {
-        id,
-        title: legal.title,
-        address: legal.address,
-        blocks: [],
-        popupGlobalId: "",
-        popupTitle: "",
-        // The starter wording as one widget per block.
-        blueprint: builtFromBlocks(starter ? legalStarterBlocks(legal.kind, features) : []),
-      },
-    ]);
-    setEditing(id);
+    addPage(newLegalPage(legal, crypto.randomUUID(), features, starter));
   }
-  /** "How to read our records" (S-426), from its wording in the person's language. */
-  const reading = readingPage(t);
-  const readingThere = pages.some((p) => p.address.trim() === reading.address);
-  function addReading() {
-    const id = crypto.randomUUID();
-    setSaved(false);
-    setPages((old) => [
-      ...old,
-      {
-        id,
-        title: reading.title,
-        address: reading.address,
-        blocks: [],
-        popupGlobalId: "",
-        popupTitle: "",
-        blueprint: builtFromBlocks(reading.blocks),
-      },
-    ]);
-    setEditing(id);
+  /** Starts a standard page of its own the site lacks, as a new site has it (T-205b), but a draft. */
+  function startStandard(key: StandardPageKey) {
+    const address = standardPage(key)?.address;
+    const legal = LEGAL_PAGES.find((l) => l.address === address);
+    if (legal !== undefined) {
+      addLegal(legal, true);
+      return;
+    }
+    const now = { pages: pages.map(pageOf) } as unknown as Parameters<
+      typeof missingStandardPages
+    >[0];
+    const made = missingStandardPages(now, () => crypto.randomUUID(), t).find(
+      (p) => p.address === address,
+    );
+    // core's page, whose blocks the admin's types.ts mirrors.
+    if (made !== undefined) addPage(made as unknown as SitePage);
   }
+  /** Whether a page is one the site always keeps (T-205a): saved at a standard page's address. */
+  const isStandard = (id: string): boolean => {
+    const was = props.start.pages.find((x) => x.id === id)?.address;
+    return was !== undefined && keptPageAt(was) !== undefined;
+  };
+  const isLive = (id: string): boolean => props.live?.pages.some((p) => p.id === id) === true;
   const at = (...rest: (string | number)[]) => reasonsAt(save.error, ["pages", "pages", ...rest]);
   const atGlobal = (...rest: (string | number)[]) =>
     reasonsAt(save.error, ["pages", "globals", ...rest]);
@@ -1039,9 +1051,6 @@ function PagesForm(props: {
         {t("admin.sitedesign.pages_tab.pages")}
       </h2>
       <p className={records.meta}>{t("admin.sitedesign.pages_tab.the_site_s_own_pages")}</p>
-      {pages.length === 0 ? (
-        <p className={records.meta}>{t("admin.sitedesign.pages_tab.this_site_has_no_pages")}</p>
-      ) : null}
       {/* The switch-over (T-199g, D-634): the whole site at once, on the server, looking the same. */}
       {toMove > 0 || move.data !== undefined ? (
         <Note tone={move.data === undefined ? "blue" : "green"}>
@@ -1070,58 +1079,52 @@ function PagesForm(props: {
           {problemText(move.error)}
         </Note>
       )}
-      <ul className={styles.menuList}>
-        {pages.map((p, i) => {
-          const name = p.title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : p.title;
+      <PageList
+        pages={pages.map((p, i): ListedPage => {
           const problems = reasonsAt(save.error, ["pages", "pages", i]);
-          return (
-            <li
-              key={p.id}
-              className={styles.pageRow}
-              role="group"
-              aria-label={t("admin.sitedesign.pages_tab.page_name", { name })}
-            >
-              <span>
-                <strong>{name}</strong> <span className={records.meta}>{p.address}</span>
-                {saved || props.start.pages.some((x) => x.id === p.id) ? (
-                  <>
-                    {" "}
+          return {
+            id: p.id,
+            name: p.title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : p.title,
+            address: p.address,
+            state: p.draft === true ? "draft" : isLive(p.id) ? "live" : "unpublished",
+            removable: !isStandard(p.id),
+            ...(saved || props.start.pages.some((x) => x.id === p.id)
+              ? {
+                  link: (
                     <TextLink href={`/sites/${siteId}/design/pages/${p.id}/builder`}>
                       {t("builder.pages.open_in_builder")}
                     </TextLink>
-                  </>
-                ) : null}
-              </span>
-              <div className={settings.row}>
-                <Button
-                  variant="secondary"
-                  isDisabled={editing === p.id}
-                  onPress={() => {
-                    setEditing(p.id);
-                  }}
-                >
-                  {t("admin.sitedesign.pages_tab.edit")}
-                </Button>
-                <Button
-                  variant="secondary"
-                  onPress={() => {
-                    setSaved(false);
-                    setPages((old) => old.filter((x) => x.id !== p.id));
-                    if (editing === p.id) setEditing(undefined);
-                  }}
-                >
-                  {t("admin.sitedesign.pages_tab.remove")}
-                </Button>
-              </div>
-              {problems.length > 0 && editing !== p.id ? (
-                <Note tone="amber">
-                  {t("admin.sitedesign.pages_tab.this_page_needs_fixing_choose")}
-                </Note>
-              ) : null}
-            </li>
-          );
+                  ),
+                }
+              : {}),
+            ...(problems.length > 0 && editing !== p.id
+              ? {
+                  problem: (
+                    <Note tone="amber">
+                      {t("admin.sitedesign.pages_tab.this_page_needs_fixing_choose")}
+                    </Note>
+                  ),
+                }
+              : {}),
+          };
         })}
-      </ul>
+        hidden={hidden}
+        editing={editing}
+        room={pages.length < MAX_PAGES}
+        onEdit={setEditing}
+        onRemove={(id) => {
+          setSaved(false);
+          setPages((old) => old.filter((x) => x.id !== id));
+          if (editing === id) setEditing(undefined);
+        }}
+        onStart={startStandard}
+        onHide={(key, hide) => {
+          setSaved(false);
+          setHidden((old) =>
+            HIDEABLE_PAGE_KEYS.filter((k) => (k === key ? hide : old.includes(k))),
+          );
+        }}
+      />
       <Button
         variant="secondary"
         isDisabled={pages.length >= MAX_PAGES}
@@ -1146,21 +1149,6 @@ function PagesForm(props: {
       >
         {t("admin.sitedesign.pages_tab.add_a_page")}
       </Button>
-      <section className={styles.legal} aria-labelledby="reading-page-title">
-        <h3 id="reading-page-title" className={records.sectionTitle}>
-          {reading.title}
-        </h3>
-        <p className={records.meta}>
-          {t(readingThere ? "reading_admin.there" : "reading_admin.lead", {
-            address: reading.address,
-          })}
-        </p>
-        {readingThere ? null : (
-          <Button variant="secondary" isDisabled={pages.length >= MAX_PAGES} onPress={addReading}>
-            {t("reading_admin.add")}
-          </Button>
-        )}
-      </section>
       <section className={styles.legal} aria-labelledby="legal-pages-title">
         <h3 id="legal-pages-title" className={records.sectionTitle}>
           {t("admin.sitedesign.pages_tab.legal_pages")}
@@ -1261,7 +1249,12 @@ function PagesForm(props: {
           />
           <TextInput
             label={t("admin.sitedesign.pages_tab.address")}
-            help={t("admin.sitedesign.pages_tab.alone_makes_this_the_site")}
+            help={t(
+              isStandard(page.id)
+                ? "admin.sitedesign.pages_tab.standard_address"
+                : "admin.sitedesign.pages_tab.alone_makes_this_the_site",
+            )}
+            isReadOnly={isStandard(page.id)}
             value={page.address}
             maxLength={MAX_PAGE_ADDRESS}
             isRequired
@@ -1270,6 +1263,27 @@ function PagesForm(props: {
               changePage(page.id, (p) => ({ ...p, address }));
             }}
           />
+          {isStandard(page.id) && isLive(page.id) ? null : (
+            <CheckboxField
+              isSelected={page.draft === true}
+              onChange={(draft) => {
+                changePage(page.id, (p) => {
+                  const next: { -readonly [K in keyof PageRow]: PageRow[K] } = { ...p };
+                  if (draft) next.draft = true;
+                  else delete next.draft;
+                  return next;
+                });
+              }}
+            >
+              <CheckboxButton className={settings.check}>
+                <span className={settings.box} aria-hidden="true" />
+                {t("page_list.draft_check")}
+              </CheckboxButton>
+            </CheckboxField>
+          )}
+          {at(index, "draft").length === 0 ? null : (
+            <Note tone="amber">{at(index, "draft").join(" ")}</Note>
+          )}
           <Note tone="blue">
             {t("builder.pages.builder_page")}{" "}
             {saved || props.start.pages.some((x) => x.id === page.id) ? (
@@ -1303,65 +1317,67 @@ function PagesForm(props: {
       {globals.length === 0 ? (
         <p className={records.meta}>{t("admin.sitedesign.pages_tab.this_site_has_no_global")}</p>
       ) : null}
-      <ul className={styles.menuList} aria-labelledby="globals-title">
-        {globals.map((x, i) => {
-          const name =
-            x.name.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_global_block") : x.name;
-          const where = placedOn(x.id);
-          const problems = reasonsAt(save.error, ["pages", "globals", i]);
-          return (
-            <li
-              key={x.id}
-              className={styles.pageRow}
-              role="group"
-              aria-label={t("admin.sitedesign.pages_tab.global_block_name", { name })}
-            >
-              <span>
-                <strong>{name}</strong>{" "}
-                <span className={records.meta}>
-                  {where.length === 0
-                    ? t("admin.sitedesign.pages_tab.not_on_any_page")
-                    : t("admin.sitedesign.pages_tab.on_where", { where: where.join(", ") })}
+      {globals.length === 0 ? null : (
+        <ul className={styles.menuList} aria-labelledby="globals-title">
+          {globals.map((x, i) => {
+            const name =
+              x.name.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_global_block") : x.name;
+            const where = placedOn(x.id);
+            const problems = reasonsAt(save.error, ["pages", "globals", i]);
+            return (
+              <li
+                key={x.id}
+                className={styles.pageRow}
+                role="group"
+                aria-label={t("admin.sitedesign.pages_tab.global_block_name", { name })}
+              >
+                <span>
+                  <strong>{name}</strong>{" "}
+                  <span className={records.meta}>
+                    {where.length === 0
+                      ? t("admin.sitedesign.pages_tab.not_on_any_page")
+                      : t("admin.sitedesign.pages_tab.on_where", { where: where.join(", ") })}
+                  </span>
                 </span>
-              </span>
-              <div className={settings.row}>
-                <Button
-                  variant="secondary"
-                  isDisabled={editing === x.id}
-                  onPress={() => {
-                    setEditing(x.id);
-                  }}
-                >
-                  {t("admin.sitedesign.pages_tab.edit_name", { name })}
-                </Button>
-                <Button
-                  variant="secondary"
-                  isDisabled={where.length > 0}
-                  onPress={() => {
-                    setSaved(false);
-                    setGlobals((old) => old.filter((y) => y.id !== x.id));
-                    if (editing === x.id) setEditing(undefined);
-                  }}
-                >
-                  {t("admin.sitedesign.pages_tab.remove_name", { name })}
-                </Button>
-              </div>
-              {where.length > 0 ? (
-                <p className={records.meta}>
-                  {t("admin.sitedesign.pages_tab.to_remove_it_take_it_off", {
-                    count: where.length,
-                  })}
-                </p>
-              ) : null}
-              {problems.length > 0 && editing !== x.id ? (
-                <Note tone="amber">
-                  {t("admin.sitedesign.pages_tab.this_global_block_needs_fixing")}
-                </Note>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+                <div className={settings.row}>
+                  <Button
+                    variant="secondary"
+                    isDisabled={editing === x.id}
+                    onPress={() => {
+                      setEditing(x.id);
+                    }}
+                  >
+                    {t("admin.sitedesign.pages_tab.edit_name", { name })}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    isDisabled={where.length > 0}
+                    onPress={() => {
+                      setSaved(false);
+                      setGlobals((old) => old.filter((y) => y.id !== x.id));
+                      if (editing === x.id) setEditing(undefined);
+                    }}
+                  >
+                    {t("admin.sitedesign.pages_tab.remove_name", { name })}
+                  </Button>
+                </div>
+                {where.length > 0 ? (
+                  <p className={records.meta}>
+                    {t("admin.sitedesign.pages_tab.to_remove_it_take_it_off", {
+                      count: where.length,
+                    })}
+                  </p>
+                ) : null}
+                {problems.length > 0 && editing !== x.id ? (
+                  <Note tone="amber">
+                    {t("admin.sitedesign.pages_tab.this_global_block_needs_fixing")}
+                  </Note>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <Button
         variant="secondary"
         isDisabled={globals.length >= MAX_GLOBAL_BLOCKS}

@@ -15,7 +15,7 @@
  *
  * Pure and total.
  */
-import { legalPageAt, type SitePage } from "./site-pages.js";
+import { legalPageAt, pageBlocks, type SitePage } from "./site-pages.js";
 
 export const LEGAL_STARTER_PLACEHOLDERS: readonly string[] = Object.freeze([
   "[date]",
@@ -101,16 +101,24 @@ function found(text: string, block: number | "title", out: LegalPlaceholder[]): 
 /**
  * The starter placeholders, and any other bracketed text, still on `page`
  * when it is a legal page (its address is one of D-170's fixed places);
- * none for any other page. Headings, text blocks and the title are read:
- * the starter puts its words nowhere else.
+ * none for any other page. Headings, text and the title are read: the
+ * starter puts its words nowhere else. A page of the builder keeps them in
+ * its elements, so they are read there (T-205a: its `blocks` are empty).
  */
 export function legalPlaceholdersLeft(page: SitePage): readonly LegalPlaceholder[] {
   if (legalPageAt(page.address) === undefined) return Object.freeze([]);
   const out: LegalPlaceholder[] = [];
   found(page.title, "title", out);
-  page.blocks.forEach((block, i) => {
+  pageBlocks(page).forEach((block, i) => {
     if (block.type === "heading") found(block.text, i, out);
     else if (block.type === "text") for (const p of block.paragraphs) found(p, i, out);
+    else if (block.type === "richtext") {
+      for (const part of block.content) {
+        for (const runs of part.type === "paragraph" ? [part.runs] : part.items) {
+          found(runs.map((run) => run.text).join(""), i, out);
+        }
+      }
+    }
   });
   return Object.freeze(out);
 }

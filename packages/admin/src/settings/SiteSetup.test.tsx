@@ -277,6 +277,9 @@ describe("site setup's pages, people and address check", () => {
     ]);
     expect(next.exhibits).toEqual([{ any: 1 }]);
     expect(next.pages[1]?.blueprint).toBeTruthy();
+    // Drafts, so their blanks never hold up a publish, with their text locked (T-205b).
+    expect(next.pages.map((p) => p.draft)).toEqual([undefined, true, true]);
+    expect(next.pages[1]?.locks?.map((l) => l.name)).toEqual(["Legal text"]);
   });
 
   it("ticks the legal paragraphs for what the site's pages use, as the Pages tab does", () => {

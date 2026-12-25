@@ -27,6 +27,12 @@ export default defineConfig({
       "@oculus/core/site-accessibility": fileURLToPath(
         new URL("./packages/core/src/site-accessibility.ts", import.meta.url),
       ),
+      "@oculus/core/legal-starter-words": fileURLToPath(
+        new URL("./packages/core/src/legal-starter-words.ts", import.meta.url),
+      ),
+      "@oculus/core/standard-page-list": fileURLToPath(
+        new URL("./packages/core/src/standard-page-list.ts", import.meta.url),
+      ),
       "@oculus/core/starter-site": fileURLToPath(
         new URL("./packages/core/src/starter-site.ts", import.meta.url),
       ),
@@ -41,6 +47,9 @@ export default defineConfig({
       ),
       "@oculus/core/blueprint": fileURLToPath(
         new URL("./packages/core/src/blueprint/index.ts", import.meta.url),
+      ),
+      "@oculus/core/standard-pages": fileURLToPath(
+        new URL("./packages/core/src/standard-pages.ts", import.meta.url),
       ),
       "@oculus/core/reading-page": fileURLToPath(
         new URL("./packages/core/src/reading-page.ts", import.meta.url),

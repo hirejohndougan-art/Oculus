@@ -4,6 +4,7 @@
  * keys, Home/End, type-ahead and keyboard-reachable submenus. Escape closes
  * the menu (or the open submenu) and keeps the element selected.
  */
+import { keptIn } from "./kept";
 import { wp } from "./wp";
 import { menuKeyAction, typeAhead } from "./menu-keys";
 
@@ -336,6 +337,11 @@ export function elementMenuItems(d) {
   const found = find(state.elements, ctx.id);
   const el = found ? found.el : null;
   const settings = (el && el.settings) || {};
+  // What the page always keeps, or holds something it does (T-205d): no Delete, and no hiding.
+  const kept = (x) => {
+    const r = find(state.elements, x);
+    return r ? keptIn(config.post.kept, r.el) : undefined;
+  };
   if (state.multi.length > 1 && state.multi.includes(ctx.id)) {
     const n = state.multi.length;
     return [
@@ -358,12 +364,16 @@ export function elementMenuItems(d) {
         run: () => dispatch({ type: "SELECT", id: ctx.id }),
       },
       /* translators: %d: number of elements */
-      {
-        label: sprintf(__("Delete %d elements", "blueprint-builder"), n),
-        run: () => actions.removeMany(state.multi),
-        keys: "Del",
-        danger: true,
-      },
+      ...(state.multi.some(kept)
+        ? []
+        : [
+            {
+              label: sprintf(__("Delete %d elements", "blueprint-builder"), n),
+              run: () => actions.removeMany(state.multi),
+              keys: "Del",
+              danger: true,
+            },
+          ]),
     ];
   }
   const box = el && ("section" === el.elType || "container" === el.elType);
@@ -423,7 +433,7 @@ export function elementMenuItems(d) {
       run: () => actions.saveAsTemplate(ctx.id),
     });
   }
-  if (box && !contentOnly && !inSlot) {
+  if (box && !contentOnly && !inSlot && !kept(ctx.id)) {
     items.push({ label: __("Replace with…", "blueprint-builder"), run: () => d.replace(ctx.id) });
   }
   if (el && ("widget" === el.elType || "container" === el.elType)) {
@@ -438,7 +448,7 @@ export function elementMenuItems(d) {
       run: () => actions.unwrap(ctx.id),
     });
   }
-  if (el && "column" !== el.elType && !contentOnly) {
+  if (el && "column" !== el.elType && !contentOnly && !kept(ctx.id)) {
     const isDraft = "yes" === settings._draft;
     items.push({
       label: isDraft
@@ -466,23 +476,23 @@ export function elementMenuItems(d) {
       run: () => actions.setLock(ctx.id, !locked),
     });
   }
-  items.push(
-    {
-      label: __("Select parent", "blueprint-builder"),
-      keys: "Shift+Esc",
-      run: () => {
-        const r = find(state.elements, ctx.id);
-        if (r && r.parent) {
-          dispatch({ type: "SELECT", id: r.parent.id });
-        }
-      },
+  items.push({
+    label: __("Select parent", "blueprint-builder"),
+    keys: "Shift+Esc",
+    run: () => {
+      const r = find(state.elements, ctx.id);
+      if (r && r.parent) {
+        dispatch({ type: "SELECT", id: r.parent.id });
+      }
     },
-    {
+  });
+  if (!kept(ctx.id)) {
+    items.push({
       label: __("Delete", "blueprint-builder"),
       run: () => actions.remove(ctx.id),
       keys: "Del",
       danger: true,
-    },
-  );
+    });
+  }
   return items;
 }

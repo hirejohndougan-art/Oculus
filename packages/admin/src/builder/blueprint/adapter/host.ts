@@ -232,6 +232,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
         v: 1 as const,
         elements: pageElementsOf(list(body.elements), values) as never,
       },
+      ...(body.status === "publish" ? { ready: true as const } : {}),
     };
     try {
       await site.save(id, next, body.force === 1);

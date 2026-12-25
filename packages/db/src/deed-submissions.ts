@@ -125,6 +125,31 @@ export async function readDeedFormSource(
   });
 }
 
+/** The approved deed forms the site offers (T-205c), each as its approved version has it. */
+export async function listOfferedDeedForms(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly DeedFormLanguage[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return [];
+  const rows = await db.rows<{ id: string; language: string; definition: unknown }>(sql`
+    SELECT t.id::text AS id, t.language, v.definition
+    FROM public.deed_template_sites o
+    JOIN public.deed_templates t
+      ON t.organization_id = o.organization_id AND t.id = o.template_id
+    JOIN public.deed_template_versions v
+      ON v.organization_id = t.organization_id AND v.template_id = t.id
+     AND v.version = t.approved_version
+    WHERE o.organization_id = ${organizationId}::uuid AND o.site_id = ${siteId}::uuid
+      AND t.status = 'approved'
+    ORDER BY t.id`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({ templateId: r.id, language: r.language, definition: r.definition }),
+    ),
+  );
+}
+
 /** One language a site's form is offered in: an approved member of the template's family (D-146). */
 export interface DeedFormLanguage {
   readonly templateId: string;

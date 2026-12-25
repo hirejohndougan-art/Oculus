@@ -23,11 +23,17 @@ The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings,
 
 ## Menus
 
-A **Main menu** (header) and a **Footer menu**, up to 30 links each. Each link has a **Label** (up to 60 characters, plain text) and **Goes to**: the site's home page, one of the site's pages, a record, a search, or a web address (https only). A link to a record shows only while that record is public on this site. Use Move up, Move down and Remove, then **Save menus**. A main-menu item can also open a drop-down of links: see [the page builder](the-page-builder.md#drop-down-menus).
+A **Main menu** (header) and a **Footer menu**, up to 30 links each. Each link has a **Label** (up to 60 characters, plain text) and **Goes to**: the site's home page, one of the site's pages, **a standard page** (such as Browse, News or Contact), a record, a search, or a web address (https only). A link to a record shows only while that record is public on this site, and one to a standard page only while that page is public: a hidden page, or one still a draft, leaves the menu, and so does a heading with nothing left under it. A new site starts with a main menu that holds every standard page. Use Move up, Move down and Remove, then **Save menus**. A main-menu item can also open a drop-down of links: see [the page builder](the-page-builder.md#drop-down-menus).
 
 ## Pages
 
 The site's own pages, such as About us or Visit: up to 50. Each has a **Title** and an **Address** (starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours; one already used is refused; **/** alone makes the page the site's home page), set here. What a page shows (headings, text, images, links, the catalog blocks such as the search box, item grid and **Collections**, theme blocks, forms and the builder's own widgets) is built in the **page builder**, with columns and a preview for phones and tablets: choose **Open in the page builder** on a saved page, and see [part 10](the-page-builder.md). A new page is a builder page; save the pages once, then open it. **Every image needs a description in words.** A record's image shows only while that record is public. Text is always plain text: markup is refused.
+
+**Standard pages.** Every site has the same standard pages, listed first. They can be changed but not removed, and in the page builder the elements a page needs show a lock: move them and change their words, but they can't be deleted or hidden.
+
+- **Those Oculus draws** (Browse, Search, Subjects, People, Places, record pages and the like) are listed so you can see them. Six can be hidden: News, Events, Books, Newspapers, Dictionary and Deed of gift. Choose **Hide**, then **Save pages** and publish. A hidden page answers "Page not found". A link you gave one donor to a deed form still works.
+- **Your own** (Collections, About, Contact, How to read our records and the three legal pages): one the site doesn't have yet shows as **Draft** with **Start**, which makes it with starter wording.
+- **A draft** is left out when you publish and stays here until you untick **This page is still a draft**, or choose **Publish** in the page builder.
 
 A site made before the page builder is moved to it by itself, in the background, looking the same. **Move the whole site to the page builder**, above the list while any page is still to move, does it at once, with the header, footer and saved templates; what each page was is kept under its revisions.
 

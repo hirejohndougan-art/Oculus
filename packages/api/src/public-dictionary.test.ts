@@ -30,6 +30,7 @@ import {
   actorOf,
   field,
   makeAs,
+  hideStandardPages,
   makeWorld,
   ok,
   publishAs,
@@ -87,6 +88,8 @@ beforeAll(async () => {
       OCULUS_ADMIN_ORIGIN: ADMIN,
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
       OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      // Hidden pages are looked for as soon as they are published.
+      OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
       OCULUS_FILES_DIR: filesDir,
     },
     adminFiles: loadAdminFiles(dir),
@@ -316,5 +319,18 @@ describe("the dictionary page, drawn (T-175b)", () => {
       ["Spanish", ["2", "4"]],
       [undefined, ["1"]],
     ]);
+  });
+});
+
+describe("the Dictionary hidden (T-205a)", () => {
+  it("answers as page not found, and comes back when it is shown again", async () => {
+    const missing = await get("/no-such-page", BROWSER);
+    await hideStandardPages(w, ["dictionary"]);
+    for (const url of ["/dictionary", "/dictionary?letter=A"]) {
+      const r = await get(url, BROWSER);
+      expect([url, r.statusCode, r.body]).toEqual([url, 404, missing.body]);
+    }
+    await hideStandardPages(w, []);
+    expect((await get("/dictionary", BROWSER)).statusCode).toBe(200);
   });
 });

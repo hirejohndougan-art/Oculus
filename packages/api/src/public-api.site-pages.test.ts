@@ -44,6 +44,7 @@ import {
   fullSession,
   makeAs,
   makeObject,
+  hideStandardPages,
   makeWorld,
   ok,
   publishAs,
@@ -137,8 +138,19 @@ const VISIT = "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 let shown = "";
 let hidden = "";
 
+/** Publishes these pages (as the site's only ones) and menus. */
 async function publishDesign(pages: unknown, menus: unknown): Promise<void> {
   const as = { organizationId: w.a, actor: actorOf(w.root) };
+  if (pages !== undefined) {
+    // These tests share a site, and a site keeps its standard pages (T-205a):
+    // each starts from a site that has none.
+    await w.db.execute(sql`
+      DELETE FROM public.site_design_drafts WHERE site_id = ${w.a1}::uuid AND part = 'pages'`);
+    await w.db.execute(sql`
+      UPDATE public.site_pages SET pages = '{"pages":[]}'::jsonb, version = version + 1,
+        changed_at = clock_timestamp()
+      WHERE site_id = ${w.a1}::uuid`);
+  }
   const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
   if (pages !== undefined) {
     ok(
@@ -289,6 +301,63 @@ describe("a site's own pages and menus on its public host", () => {
   });
 });
 
+describe("standard pages in the menus on the public host (T-205c)", () => {
+  const standard = (label: string, page: string) => ({ label, link: { type: "standard", page } });
+  const menu = {
+    main: [
+      standard("Browse", "browse"),
+      {
+        label: "Explore",
+        children: [standard("Our collections", "collections"), standard("Subjects", "subjects")],
+      },
+      { label: "What's on", children: [standard("News", "news"), standard("Events", "events")] },
+      standard("Papers", "newspapers"),
+      { label: "About", children: [standard("About us", "about"), standard("Privacy", "privacy")] },
+    ],
+    footer: [standard("Our privacy", "privacy"), standard("Give", "deed")],
+  };
+  const PRIVACY = "5d3c5d2e-4c6e-4f80-9bac-1d2e3f4a5b6c";
+  const about = { id: ABOUT, title: "About", address: "/about", blocks: [] };
+  const privacy = { id: PRIVACY, title: "Secret wording", address: "/privacy", blocks: [] };
+
+  it("link to a page while it is public, and never name one that isn't", async () => {
+    await publishDesign(
+      { pages: [about, { ...privacy, draft: true }], hidden: ["events", "newspapers"] },
+      menu,
+    );
+    for (const path of ["/about", "/no-such-page", "/browse"]) {
+      const { body } = await get(path, BROWSER);
+      for (const [label, href] of [
+        ["Browse", "/browse"],
+        ["Subjects", "/subjects"],
+        ["News", "/news"],
+        ["About us", "/about"],
+        ["Give", "/deed-of-gift"],
+      ] as const) {
+        expect(body).toContain(`<li><a href="${href}">${label}</a></li>`);
+      }
+      // Hidden, still a draft, or never made: left out wherever it was.
+      for (const gone of ["Events", "Papers", "Our collections", "Privacy", "Our privacy"]) {
+        expect([path, gone, body.includes(`>${gone}<`)]).toEqual([path, gone, false]);
+      }
+      expect(body).not.toMatch(/Secret wording|\/privacy|\/events|\/newspapers|our-collections/);
+    }
+    expect((await get("/privacy", BROWSER)).statusCode).toBe(404);
+    expect((await get("/sitemap.xml")).body).not.toContain("privacy");
+  });
+
+  it("take a heading with them once nothing under it is left, and bring it back", async () => {
+    await publishDesign({ pages: [about], hidden: ["events", "news"] }, undefined);
+    expect((await get("/about", BROWSER)).body).not.toContain("What&#39;s on");
+    await publishDesign({ pages: [about, privacy] }, undefined);
+    const { body } = await get("/about", BROWSER);
+    expect(body).toMatch(/What(&#39;|')s on/);
+    expect(body).toContain('<li><a href="/events">Events</a></li>');
+    expect(body).toContain('<li><a href="/privacy">Our privacy</a></li>');
+    await publishDesign({ pages: [about] }, { main: [], footer: [] });
+  });
+});
+
 describe("legal pages on the public host (T-088d, D-170)", () => {
   const PRIVACY = "7b3c5d2e-4c6e-4f80-9bac-1d2e3f4a5b6c";
   const ACCESS = "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d";
@@ -337,6 +406,8 @@ describe("legal pages on the public host (T-088d, D-170)", () => {
               address: "/terms-of-use",
               blocks: [],
             },
+            { id: PRIVACY, title: "Privacy notice", address: "/privacy", blocks: [] },
+            { id: ACCESS, title: "Accessibility", address: "/accessibility", blocks: [] },
           ],
         },
         { expectedVersion: draft.pages?.version ?? 0 },
@@ -346,12 +417,17 @@ describe("legal pages on the public host (T-088d, D-170)", () => {
     expect(page.body).not.toContain("/terms-of-use");
     expect(page.body).toContain('href="/privacy"');
     ok(await w.service.discardSiteDesignDraft(as, w.a1));
-    // Taken off: no Legal links at all.
-    await publishDesign(
+    // A live legal page is a standard page: it can't be taken off (T-205a).
+    const refused = await w.service.saveSitePagesDraft(
+      as,
+      w.a1,
       { pages: [{ id: ABOUT, title: "About", address: "/about", blocks: [] }] },
-      undefined,
+      { expectedVersion: 0 },
     );
-    expect((await get("/about", BROWSER)).body).not.toContain('aria-label="Legal"');
+    expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual([
+      "standard_page",
+      "standard_page",
+    ]);
   });
 });
 
@@ -726,6 +802,29 @@ describe("news and events on the public host (T-088j2, D-176)", () => {
     );
     expect((await get("/news", BROWSER)).body).not.toContain("second site");
     expect((await get("/news/elsewhere", BROWSER)).statusCode).toBe(404);
+    // The pages as the tests before left them, without the image one of them took away.
+    const { pages } = ok(await w.service.readSitePages(as, w.a1)).pages;
+    await publishDesign({ pages: pages.map((p) => ({ ...p, blocks: [] })) }, undefined);
+    // Hidden (T-205a): the list and all under it, each on its own; the drafted choice changes nothing.
+    const rows = await reader.rows<{ look: { hiddenPages: unknown } }>(sql`
+      SELECT public.public_site_look(${w.a}::uuid, ${w.a1}::uuid) AS look`);
+    expect(rows[0]?.look.hiddenPages).toEqual([]);
+    await hideStandardPages(w, ["news"]);
+    for (const path of ["/news", "/news/", "/news/reopening"]) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode, r.body]).toEqual([path, 404, notFound]);
+    }
+    expect((await get("/events", BROWSER)).statusCode).toBe(200);
+    await hideStandardPages(w, ["events"]);
+    for (const path of ["/events", `/events/${talk}`]) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode, r.body]).toEqual([path, 404, notFound]);
+    }
+    expect((await get("/news", BROWSER)).statusCode).toBe(200);
+    for (const map of ["/sitemap.xml", "/sitemap.txt"]) {
+      expect((await get(map)).body).not.toMatch(/\/(news|events)\b/);
+    }
+    await hideStandardPages(w, []);
     // The public reader reads them through its functions, and no table.
     await expect(reader.rows(sql`SELECT * FROM public.site_news_posts`)).rejects.toThrow(
       /permission denied/,

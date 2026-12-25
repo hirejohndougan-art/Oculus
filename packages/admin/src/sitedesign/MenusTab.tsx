@@ -3,6 +3,7 @@
  * its footer menu, each an ordered list of links with a label. A link goes
  * to the site's home page, one of its own pages (T-084d2), a record (by its
  * ID; the public pages show it only while it is public on the site), a
+ * standard page (T-205c: left out of the menu while it is hidden), a
  * search, or a web address (`https://` or `http://`); links.tsx edits each. Saved as a draft
  * (`PUT /api/sites/:id/design/menus`, D-149) over the live menus
  * (`GET /api/sites/:id/menus`) and published with the rest of the design.
@@ -48,8 +49,9 @@ import {
   type SiteMenus,
   type SiteMenusView,
   type SitePage,
+  type SitePages,
 } from "./types";
-import { LinkFields, linkRowOf, reasonsAt } from "./links";
+import { LinkFields, linkRowOf, reasonsAt, standardChoices, type StandardChoice } from "./links";
 import {
   dropMenuItem,
   indent,
@@ -95,8 +97,8 @@ function rowsOf(menus: SiteMenus): Record<MenuName, readonly MenuRow[]> {
 export function MenusTab(props: {
   readonly siteId: string;
   readonly draft: MenusDraftView | null;
-  /** The pages a link may go to: the pages' draft, else the live pages. */
-  readonly pages: readonly SitePage[];
+  /** The pages a link may go to, and the standard pages hidden: the pages' draft, else the live pages. */
+  readonly pages: SitePages;
 }) {
   const { siteId, draft } = props;
   const live = useQuery({
@@ -120,9 +122,10 @@ function MenusForm(props: {
   readonly siteId: string;
   readonly draft: MenusDraftView | null;
   readonly start: SiteMenus;
-  readonly pages: readonly SitePage[];
+  readonly pages: SitePages;
 }) {
   const { siteId, draft } = props;
+  const standard = standardChoices(props.pages);
   const queries = useQueryClient();
   const [rows, setRows] = useState(() => rowsOf(props.start));
   const [saved, setSaved] = useState(false);
@@ -247,7 +250,8 @@ function MenusForm(props: {
                   ) : (
                     <LinkFields
                       row={row}
-                      pages={props.pages}
+                      pages={props.pages.pages}
+                      standard={standard}
                       maxLabel={MAX_MENU_LABEL}
                       onChange={(changed) => {
                         change(menu, (list) =>
@@ -305,7 +309,8 @@ function MenusForm(props: {
                     <DropDown
                       row={row}
                       index={index}
-                      pages={props.pages}
+                      pages={props.pages.pages}
+                      standard={standard}
                       problems={(child) =>
                         reasonsAt(save.error, ["menus", menu, index, "children", child])
                       }
@@ -356,6 +361,7 @@ function DropDown(props: {
   readonly row: MenuRow;
   readonly index: number;
   readonly pages: readonly SitePage[];
+  readonly standard: readonly StandardChoice[];
   readonly problems: (child: number) => readonly string[];
   readonly onChange: (next: (list: readonly MenuRow[]) => readonly MenuRow[] | undefined) => void;
 }) {
@@ -386,6 +392,7 @@ function DropDown(props: {
                 <LinkFields
                   row={child}
                   pages={props.pages}
+                  standard={props.standard}
                   maxLabel={MAX_MENU_LABEL}
                   onChange={(changed) => {
                     setChildren(row.children.map((c) => (c.key === child.key ? changed : c)));

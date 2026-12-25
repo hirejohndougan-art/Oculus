@@ -240,6 +240,16 @@
     // The Box of a tab, accordion item or off-canvas panel (or a component slot) stays with its
     // widget: no drag handle, duplicate or delete on it.
     boxTab.classList.toggle("is-item", isItemBoxEl(a.box));
+    // What the page always keeps, or holds something it does (Oculus, T-205d): no delete on it.
+    [
+      [secTab, a.section],
+      [innerTab, a.inner],
+      [boxTab, a.box],
+      [widTab, a.widget],
+    ].forEach(function (p) {
+      var id = p[1] && p[1].getAttribute("data-id");
+      p[0].classList.toggle("is-kept", !!(id && E() && E().isKept && E().isKept(id)));
+    });
     // A widget holding layouts (tabs, accordion, off-canvas) has its titles along the top:
     // its toolbar moves to the bottom corner so it never covers them.
     widTab.classList.toggle("is-bottom", !!(a.widget && a.widget.querySelector(".bpb-el")));

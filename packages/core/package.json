@@ -196,9 +196,21 @@
       "types": "./dist/site-accessibility.d.ts",
       "import": "./dist/site-accessibility.js"
     },
+    "./legal-starter-words": {
+      "types": "./dist/legal-starter-words.d.ts",
+      "import": "./dist/legal-starter-words.js"
+    },
+    "./standard-page-list": {
+      "types": "./dist/standard-page-list.d.ts",
+      "import": "./dist/standard-page-list.js"
+    },
     "./starter-site": {
       "types": "./dist/starter-site.d.ts",
       "import": "./dist/starter-site.js"
+    },
+    "./standard-pages": {
+      "types": "./dist/standard-pages.d.ts",
+      "import": "./dist/standard-pages.js"
     },
     "./reading-page": {
       "types": "./dist/reading-page.d.ts",
