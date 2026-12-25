@@ -1,3 +1,52 @@
+# BUILD AND MERGE IN TURN: groups G1 to G14 (John, 2026-12-25 05:52 CT: "Check for anything not scheduled to be built and schedule them in groups among a fair share of chats. Schedule them to merge where they don't interrupt each other")
+
+**For the tasks in this table only, John lifted the merge hold.** Each chat builds its group, then merges it to main when it has the merge turn. This replaces "HOLD THE MERGE", "one scheduled builder at a time" and the words BUILD LATER for these tasks. Everything else stays held (S-139 and S-140 above all). **Exception: G13 builds and holds; it is not merged** until John says so, because a mistake there could show a private page.
+
+| Group | Theme | Tasks, in order | Starts from | Migrations | Decisions | Follow-ups | Starts (CT) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G1 | Small fixes and quick speed gains | S-997, S-1003, S-973, S-953, S-1005, S-1006 | main | 1000 to 1009 | D-990 to D-999 | S-1010 to S-1019 | Dec 25, 6:55 AM |
+| G2 | Record pages, staff and public | T-204d, T-204i, T-204j | main | 1010 to 1019 | D-1000 to D-1009 | S-1020 to S-1029 | Dec 25, 7:10 AM |
+| G3 | Standard public pages and the main menu | T-205a, T-205b, T-205c, T-205d | main | 1020 to 1029 | D-1010 to D-1019 | S-1030 to S-1039 | Dec 25, 7:25 AM |
+| G4 | Home, search and settings in the admin | T-204f, T-204g, T-204h | main | 1030 to 1039 | D-1020 to D-1029 | S-1040 to S-1049 | Dec 25, 11:50 AM |
+| G5 | As many pages as wanted | T-208a, T-208b, T-208c, T-208d | G3 merged | 1040 to 1049 | D-1030 to D-1039 | S-1050 to S-1059 | Dec 25, 12:20 PM |
+| G6 | Headers, extra menus, list pages rearranged | T-206a, T-206b, T-206c, T-205e | G5 merged | 1050 to 1059 | D-1040 to D-1049 | S-1060 to S-1069 | Dec 25, 5:20 PM |
+| G7 | Exhibits: the core | T-207a, T-207b, T-207c, T-207d | G6 merged | 1060 to 1069 | D-1050 to D-1059 | S-1070 to S-1079 | Dec 25, 10:20 PM |
+| G8 | Exhibits page, who may edit, past ones, own look | T-207e, T-207f, T-207g, T-207h | G7 merged | 1070 to 1079 | D-1060 to D-1069 | S-1080 to S-1089 | Dec 26, 3:20 AM |
+| G9 | Items in exhibits, and copying | T-207i, T-207j, T-207k, T-207n | G7 merged | 1080 to 1089 | D-1070 to D-1079 | S-1090 to S-1099 | Dec 26, 3:50 AM |
+| G10 | Previews, set dates, credits, starter layouts | T-207l, T-207m, T-207o, T-207p | G8 merged | 1090 to 1099 | D-1080 to D-1089 | S-1100 to S-1109 | Dec 26, 8:20 AM |
+| G11 | Touch screens, QR codes, Home header, menu versions | T-207q, T-207r, T-209a, T-209b | G7 merged | 1100 to 1109 | D-1090 to D-1099 | S-1110 to S-1119 | Dec 26, 8:50 AM |
+| G12 | Record and system pages rearranged, broken links, lessons | T-205f, T-205g, T-209c, T-209d | G2, G7 merged | 1110 to 1119 | D-1100 to D-1109 | S-1120 to S-1129 | Dec 26, 1:20 PM |
+| G13 | Saved copies of public pages: the home page's pictures, and a second look at S-1004 | S-996, S-1004 | G1, G12 merged | 1120 to 1129 | D-1110 to D-1119 | S-1130 to S-1139 | Dec 26, 6:20 PM |
+| G14 | Catch-up: whatever is unfinished or unmerged above | none of its own | main | 1130 to 1139 | D-1120 to D-1129 | S-1140 to S-1149 | Dec 27, 12:20 AM |
+
+**Building**
+
+- **One branch per task,** `autopilot/<task>`, each from the group's previous task. Push at least hourly.
+- **Look before each task:** fetch, then check main, HELD.md, the roadmap line and `autopilot/<task>`. Already merged: skip it. Its branch has a commit under 90 minutes old that isn't yours: another chat (John's own included) is on it, so do your other tasks first and come back. An older unfinished branch: carry on from it, don't start over.
+- **"Starts from G<n> merged":** if that group isn't on main yet and its branches are still moving, wait, looking every 10 minutes for up to 3 hours. If they have had no commit for 90 minutes, finish and merge that group first, then your own.
+- **John's own chats are building too** (seen 2026-12-25, 6:03 AM: T-204d, T-205a and S-1004). What they finish is yours to use: if a task of your group is built on its branch, by anyone, check it, don't rebuild it, and include it in your group's merge. If everything you have left waits on a branch that is still moving, wait as for a group.
+- A task that fails twice: `[!]` with one sentence, and go on with those that don't depend on it.
+
+**Merging: one chat at a time, whole group at once**
+
+1. Merge main into the group's last branch and run the full gate there (lint a package at a time if memory runs out). Fix what fails. Do this before taking the turn.
+2. Take the turn: pull main. If the last line of `docs/MERGE-LOCK.md` is `LOCKED` and under 3 hours old, wait and look again every 10 minutes; build something else meanwhile if you can. If it is `FREE` (or an older `LOCKED`), add the line `LOCKED: G<n> · autopilot/<branch> · <time> CT`, commit and push it to main. If the push is refused, pull and start this step again: another chat took the turn.
+3. If code on main moved since your gate, merge it in, keep both sides, and run typecheck, lint, build, budgets and the tests for every file either side touched; run the full gate again if the two sides changed the same files or there is a migration on either.
+4. A migration must sort above main's highest, or `migrate` refuses it: renumber yours if needed (never one already on main), then `npm run db:fingerprints`.
+5. Push to main fast-forward only. Raise `gate-baseline.json`; never lower it. Mark each line `[x] <ID> MERGED, NOT REVIEWED (group G<n>, <date>): <under 30 words>`, add one short PROGRESS.md note, and add `FREE` to MERGE-LOCK.md, all in the same push where possible. **Always give the turn back,** also when the merge fails: then nothing goes to main, and the group's tasks get HELD.md lines instead.
+
+**Notes**
+
+- John's live site installs a merge by itself unless it has a database change, so main must never be broken, and a merge with a migration says so in the report.
+- **G1:** S-973 is the "Advanced search" name. S-1003 only adds the code that asks for the scans again; run nothing on the live site. Leave `deploy/siteground/index.php` and `static-cache.ts` alone (S-1004 changes them). S-1005 must not run any import.
+- **G2 and G4** split T-204: G2 stays in the record and public item screens, G4 in the frame, home, search and settings. Mockup: the project doc `oculus-admin-redesign.md`. G2 also makes subjects and places small tags, as the mockup shows. G4's search (T-204g) covers staff screens, items, people and boxes; public pages in it are John's open question.
+- **G3:** `autopilot/T-205a` (f66ba3472, 5:36 AM) is John's front end pages chat's work: use it.
+- **G3 and G5 to G12:** the project docs `oculus-permanent-pages.md` and `oculus-online-exhibits.md`, and the mockup linked there. Public output stays exactly as strict: anything unpublished, hidden or not public answers as page not found and is never named (menus, "Seen in", previews, sitemap, search, errors), with tests that try to leak it. Permission checks go in the service. Existing sites look the same until someone changes something.
+- **G5:** T-208a's migration loses nothing, can be run again after stopping partway, and is tested with old block pages, page builder pages and an interrupted run.
+- **G8 and G9, G10 and G11** run side by side: keep changes to shared files (`public-pages.ts`, `site-pages.ts`, the catalogs, the Design screens) small, and put new code in files of its own.
+- **G13:** S-1004 is built by John's chat "Oculus system requirements prompt" on `autopilot/S-1004`. Don't rebuild it. If it isn't on main, merge main into it and test it against everything G1 to G12 added; build S-996 on top of it; hold both. If John has merged it, test it on main, and hold S-996 and any fix.
+- **G14:** finish and merge what is left of G1 to G12, never G13; run the full gate on main; report.
+
 **Merged on 2026-12-22 (John):** S-493b, S-489, S-475, S-616, T-116, T-171e, T-174 and T-172c are finished and on main. Treat them as held in both tables below, don't build or test them again, and build anything that says to use one of their branches from main instead. New work is still held.
 
 # FIVE TASKS PER CHAT: the build-later and future list (John, 2026-12-22 17:45 CT: "Schedule them all to be worked on by chats that take 5 items until the list is equally divided by chats and they all hold merging")

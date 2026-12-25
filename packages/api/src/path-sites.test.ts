@@ -525,7 +525,7 @@ describe("a real site through /archives/ (D-230)", () => {
         publicAddress: (origin) => replaceStandIns(p, origin),
       });
     async function once(
-      method: "GET" | "POST",
+      method: "GET" | "POST" | "PUT",
       url: string,
       extra: Record<string, string> = {},
       payload?: string,
@@ -621,6 +621,43 @@ describe("a real site through /archives/ (D-230)", () => {
     );
     // Reading the public site isn't work in the admin: the idle limit runs on.
     expect(await seen()).toBe(before);
+
+    // Visitor analytics on (T-203): someone with no staff session is a visitor and is counted;
+    // someone with the bar isn't, and the click map's frame shows them the page without it.
+    const manager = (await fullSession(w.db, w.manager, w.a)).token;
+    const managing = `${OCULUS_COOKIES.session}=${manager}`;
+    const count = async (counting: boolean) => {
+      const saved = await once(
+        "PUT",
+        `/api/sites/${w.a1}/insight-settings`,
+        {
+          origin: ADMIN,
+          cookie: managing,
+          "content-type": "application/json",
+          [CSRF_HEADER]: csrfTokenFor(manager) ?? "",
+        },
+        JSON.stringify({
+          counting,
+          heatmaps: true,
+          notice: "notice",
+          words: "",
+          keepDays: 400,
+          googleId: "",
+        }),
+      );
+      expect(saved.status, saved.body).toBeLessThan(300);
+    };
+    await count(true);
+    const script = "/archives/site/insights.js";
+    expect((await once("GET", `/archives/records/${id}`)).body).toContain(script);
+    const uncounted = (await once("GET", `/archives/records/${id}`, { cookie: session })).body;
+    expect(uncounted).toContain('class="editor-bar"');
+    expect(uncounted).not.toContain(script);
+    const framed = await once("GET", `/archives/records/${id}?oculus-map=1`, {
+      cookie: managing,
+    });
+    expect(framed.body).not.toContain('class="editor-bar"');
+    await count(false);
 
     // Someone signed in who may edit nothing there, and a made-up session, see the plain page.
     const plain = (await once("GET", `/archives/records/${id}`)).body;
