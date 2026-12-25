@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 15:00 CT · Group G2 merged: record pages, staff and public
+
+- T-204d (built by John's chat; its panels now open at the side), T-204i and T-204j, merged, not reviewed. No database change. Decision D-1000; follow-up S-1020 (needs John).
+- Gate on the merged tree with G1 and G3: 13,774 tests passed, none failed; types, build, budgets (start-up 332 of 332, at the limit), 29 browser tests, audit and licenses; lint a package at a time (memory). Two earlier runs, while this machine was very slow, failed only on time limits; each passed alone and in the last run.
+- Next: G4 builds on this; `RecordPanel` opens at the side with its content kept, and T-205f can move the public page's parts (`itemFolds`, `itemStory`, `itemFacts`).
+
 ## 2026-12-25 CT — G3 — T-205a to T-205d Standard public pages and the main menu
 - Result: merged, not reviewed
 - What changed: standard pages and their locked elements are kept (core's standard-pages.ts, checked in the service); six can be hidden; a page can be marked as a draft, which publishing leaves out; menus link to standard pages by name; new sites start with the legal pages and the standard main menu; Design > Pages lists everything. Fixed on the way: Alt+Down in the page builder did nothing; saving exhibits dropped the site's global blocks.
