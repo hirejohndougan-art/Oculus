@@ -480,18 +480,86 @@ export async function holdWantedFileText(
   return rows.length > 0;
 }
 
+/**
+ * What an `unreadable` answer of the built-in engine since S-994 leaves in
+ * `attempts` at least (S-1003): below it, the answer may only have been the
+ * host's memory running out, and the file is asked for once more.
+ */
+export const FILE_TEXT_SURE = 100;
+
 /** Marks why a note wasn't read (one more attempt), unless a later request replaced it. */
 export async function markWantedFileText(
   db: Queryable,
   want: Pick<WantedFileText, "organizationId" | "fileId" | "requestedAt">,
   problem: FileTextProblem,
+  options: { readonly sure?: boolean } = {},
 ): Promise<void> {
   await db.execute(sql`
     UPDATE public.file_text_wanted w
-    SET problem = ${problem}, attempts = least(w.attempts + 1, 1000), tried_at = clock_timestamp(),
+    SET problem = ${problem}, tried_at = clock_timestamp(),
+        attempts = least(greatest(w.attempts + 1, ${options.sure === true ? FILE_TEXT_SURE : 0}::integer), 1000),
         claimed_until = NULL
     WHERE w.organization_id = ${want.organizationId}::uuid AND w.file_id = ${want.fileId}::uuid
       AND to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${want.requestedAt}`);
+}
+
+/** Who asked for a file again after the memory shortage (S-1003). */
+export const ASKED_AGAIN = "system:ocr-again";
+/** What the built-in engine names itself on a page with no words, since S-1003. */
+export const NO_WORDS_FOUND = ", no words found";
+
+/** Page images whose note says `unreadable`, by the built-in engine before S-994. */
+const WRONGLY_UNREADABLE = sql`w.problem = 'unreadable' AND w.attempts < ${FILE_TEXT_SURE}
+  AND f.media_type LIKE 'image/%'`;
+/** Page images the built-in engine read before S-1003 and found no word in. */
+const WRONGLY_EMPTY = sql`f.media_type LIKE 'image/%'
+  AND EXISTS (SELECT 1 FROM public.file_texts t
+    WHERE t.organization_id = f.organization_id AND t.file_id = f.id AND t.text = ''
+      AND t.source = 'machine' AND t.engine ~ '^tesseract[.]js-core [0-9.]+$')
+  AND NOT EXISTS (SELECT 1 FROM public.file_texts t
+    WHERE t.organization_id = f.organization_id AND t.file_id = f.id
+      AND (t.text <> '' OR t.source = 'person'))
+  AND NOT EXISTS (SELECT 1 FROM public.file_text_wanted w
+    WHERE w.organization_id = f.organization_id AND w.file_id = f.id)`;
+
+/**
+ * Whether any page image was refused, or read with no words, by the built-in
+ * engine while a shared host's memory limit could make it say so (S-1003).
+ */
+export async function anyTextsWronglyRead(db: Queryable): Promise<boolean> {
+  const [row] = await db.rows<{ found: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM public.file_text_wanted w
+        JOIN public.stored_files f ON f.organization_id = w.organization_id AND f.id = w.file_id
+        WHERE ${WRONGLY_UNREADABLE})
+      OR EXISTS (SELECT 1 FROM public.stored_files f WHERE ${WRONGLY_EMPTY}) AS found`);
+  return row?.found === true;
+}
+
+/**
+ * Asks for the text of those page images once more, after every other note
+ * (S-1003). A person who asked for one stays the one who asked, and is told.
+ * Each file is asked for only once: a new `unreadable` counts for sure
+ * (`FILE_TEXT_SURE`), and a page read with no words now says so in its
+ * engine's name (`NO_WORDS_FOUND`). How many files.
+ */
+export async function askWronglyReadTextsAgain(db: Queryable): Promise<number> {
+  const again = await db.rows(sql`
+    UPDATE public.file_text_wanted w
+    SET problem = NULL, attempts = 0, tried_at = NULL, claimed_until = NULL, backlog = true
+    FROM public.stored_files f
+    WHERE f.organization_id = w.organization_id AND f.id = w.file_id AND ${WRONGLY_UNREADABLE}
+    RETURNING 1`);
+  const empty = await db.rows(sql`
+    INSERT INTO public.file_text_wanted (organization_id, file_id, requested_by, backlog)
+    SELECT f.organization_id, f.id, ${ASKED_AGAIN}, true
+    FROM public.stored_files f
+    LEFT JOIN public.file_scans fs
+      ON fs.organization_id = f.organization_id AND fs.sha256 = f.sha256
+    WHERE ${WRONGLY_EMPTY} AND ${CLEAN}
+    ORDER BY f.created_at, f.id
+    ON CONFLICT DO NOTHING
+    RETURNING 1`);
+  return again.length + empty.length;
 }
 
 /** Lets other servers read notes this pass claimed but didn't get to (S-415). */

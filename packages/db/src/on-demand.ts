@@ -230,6 +230,10 @@ export {
   saveFileText,
   saveSiteOcrLanguages,
   wantFileText,
+  anyTextsWronglyRead,
+  ASKED_AGAIN,
+  askWronglyReadTextsAgain,
+  NO_WORDS_FOUND,
   wantUnreadFileTexts,
   wantedFileTexts,
 } from "./file-texts.js";
