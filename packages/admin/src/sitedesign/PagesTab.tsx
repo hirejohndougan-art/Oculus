@@ -54,14 +54,15 @@ import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import type { ListedRecord } from "../records/model";
 import records from "../records/Records.module.css";
-import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import { usePublicAccess } from "../sitesettings/publicAccess";
 import styles from "./SiteDesign.module.css";
 import { LEGAL_FEATURES, bracketsIn, newLegalPage, type LegalFeature } from "./legal-starters";
 import { PageList, ShowMore, type ListedPage } from "./PageList";
+import { SaveProblems } from "./SaveProblems";
 import { PartPicker, type FreshPart } from "./PartPicker";
 import {
+  changedSince,
   namedParts,
   readPart,
   sitePagesKey,
@@ -891,6 +892,7 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
   // what the site uses where the admin can tell, changed by the editor.
   const access = usePublicAccess(siteId);
   const [featureChoice, setFeatureChoice] = useState<Partial<Record<LegalFeature, boolean>>>({});
+  const queries = useQueryClient();
   const save = useSavePages(siteId);
   const move = useMove(siteId);
   const globalList = usePartList(siteId, { kind: "global" });
@@ -1532,7 +1534,32 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
         </fieldset>
       )}
 
-      <Problems error={save.error ?? problem} />
+      <SaveProblems
+        error={save.error ?? problem}
+        onReload={async () => {
+          const held = [...changedPages, ...changedGlobals];
+          const theirs = await changedSince<SitePage | GlobalBlock>(siteId, [
+            ...held.map((p) => [p.row.id, p.version] as const),
+            ...[...gone].map(([id, { version }]) => [id, version] as const),
+          ]);
+          // Theirs in place of what was typed here; one they took off goes. The rest stays as typed.
+          const take = <T,>(old: OpenedList<T>, rowOf: (document: never) => T): OpenedList<T> =>
+            new Map(
+              [...old].flatMap(([id, p]) => {
+                if (!theirs.has(id)) return [[id, p] as const];
+                const now = theirs.get(id);
+                if (now === undefined) return [];
+                const row = rowOf(now.document as never);
+                return [[id, { row, was: row, version: now.version }] as const];
+              }),
+            );
+          setPages((old) => take(old, pageRowOf));
+          setGlobals((old) => take(old, globalRowOf));
+          setGone((old) => new Map([...old].filter(([id]) => !theirs.has(id))));
+          await queries.invalidateQueries({ queryKey: sitePagesKey(siteId) });
+          save.reset();
+        }}
+      />
       {saved ? (
         <div aria-live="polite">
           <Note tone="green">{t("admin.sitedesign.pages_tab.pages_saved_in_the_draft")}</Note>

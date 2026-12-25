@@ -69,6 +69,7 @@ import { ThemePreview } from "./ThemePreview";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
+import { SaveProblems, isConflict } from "./SaveProblems";
 import { StarterThemes } from "./StarterThemes";
 
 // Packs and the directory (T-123b, T-123c): system managers only, loaded when shown.
@@ -573,46 +574,6 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
           <Problems error={publishError ?? discard.error} />
         </div>
       )}
-    </div>
-  );
-}
-
-/** Whether a save was refused because someone else saved first (or chose the first theme). */
-function isConflict(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 412;
-}
-
-/**
- * A save's refusal. A version conflict says so and offers the other
- * person's version (the house pattern, System settings); everything else
- * is `Problems`'s wording.
- */
-function SaveProblems(props: {
-  readonly error: unknown;
-  /** Reads the other person's version; rejects when it can't be read. */
-  readonly onReload: () => Promise<void>;
-}) {
-  const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
-  if (!isConflict(props.error)) return <Problems error={props.error} />;
-  return (
-    <div role="alert">
-      <Note tone="amber">{t("admin.sitedesign.site_design.someone_else_changed_this_while")}</Note>
-      {state === "failed" ? (
-        <Note tone="amber">{t("admin.sitedesign.site_design.their_version_couldn_t_be")}</Note>
-      ) : null}
-      <Button
-        variant="secondary"
-        isDisabled={state === "loading"}
-        onPress={() => {
-          setState("loading");
-          props.onReload().catch(() => {
-            // Still here (the refusal stands): say so, with the button to try again.
-            setState("failed");
-          });
-        }}
-      >
-        {t("admin.sitedesign.site_design.load_their_version")}
-      </Button>
     </div>
   );
 }

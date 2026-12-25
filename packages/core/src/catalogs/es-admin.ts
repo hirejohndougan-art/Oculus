@@ -6601,7 +6601,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.exhibits_tab.edit_name": "Editar {name}",
   "admin.sitedesign.exhibits_tab.remove_name": "Quitar {name}",
   "admin.sitedesign.exhibits_tab.exhibit_page_n_page_id": "Página {n} de la exhibición: {pageId}",
-  "admin.sitedesign.exhibits_tab.choose_a_page": "Elija una página",
   "admin.sitedesign.field_display.loading": "Cargando…",
   "admin.sitedesign.field_display.fields_shown": "Campos visibles",
   "admin.sitedesign.field_display.turn_a_field_off_to":
@@ -6655,7 +6654,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.links.label": "Etiqueta",
   "admin.sitedesign.links.goes_to": "Lleva a",
   "admin.sitedesign.links.the_page": "La página",
-  "admin.sitedesign.links.this_site_has_no_pages": "Este sitio todavía no tiene páginas",
   "admin.sitedesign.links.choose_a_page": "Elija una página",
   "admin.sitedesign.links.the_site_s_home_page": "La página de inicio del sitio",
   "admin.sitedesign.links.one_of_the_site_s_pages": "Una de las páginas del sitio",

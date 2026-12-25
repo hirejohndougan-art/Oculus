@@ -143,11 +143,28 @@ describe("a site with many pages (T-208c)", () => {
       },
     });
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
-    expect(await screen.findByText(/someone else/i)).toBeTruthy();
+    expect(await screen.findByText(/Someone else changed this while you had it open/)).toBeTruthy();
     expect(store.whole().pages[0]).toMatchObject({ title: "Theirs" });
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ }).value).toBe(
       "Page 001 mine",
     );
+    // Theirs is loaded in its place; what is typed on another page meanwhile stays.
+    const second = screen.getByRole("group", { name: "Page: Page 002" });
+    await userEvent.click(within(second).getByRole("button", { name: "Edit" }));
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ }).value).toBe(
+        "Page 002",
+      );
+    });
+    await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), " kept");
+    await userEvent.click(screen.getByRole("button", { name: "Load their version" }));
+    expect(await screen.findByRole("group", { name: "Page: Theirs" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    expect(store.whole().pages.slice(0, 2)).toMatchObject([
+      { title: "Theirs" },
+      { title: "Page 002 kept" },
+    ]);
   });
 
   it("offers a menu link's page by typing, from a few at a time", async () => {

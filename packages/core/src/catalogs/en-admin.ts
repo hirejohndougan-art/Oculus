@@ -6430,7 +6430,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.exhibits_tab.edit_name": "Edit {name}",
   "admin.sitedesign.exhibits_tab.remove_name": "Remove {name}",
   "admin.sitedesign.exhibits_tab.exhibit_page_n_page_id": "Exhibit page {n}: {pageId}",
-  "admin.sitedesign.exhibits_tab.choose_a_page": "Choose a page",
   "admin.sitedesign.field_display.loading": "Loading…",
   "admin.sitedesign.field_display.fields_shown": "Fields shown",
   "admin.sitedesign.field_display.turn_a_field_off_to":
@@ -6479,7 +6478,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.links.label": "Label",
   "admin.sitedesign.links.goes_to": "Goes to",
   "admin.sitedesign.links.the_page": "The page",
-  "admin.sitedesign.links.this_site_has_no_pages": "This site has no pages yet",
   "admin.sitedesign.links.choose_a_page": "Choose a page",
   "admin.sitedesign.links.the_site_s_home_page": "The site's home page",
   "admin.sitedesign.links.one_of_the_site_s_pages": "One of the site's pages",

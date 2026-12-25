@@ -84,7 +84,7 @@ export function PartPicker(props: {
   const left = list.total - list.parts.length;
   return (
     <ComboBox
-      className={`${records.select ?? ""} ${styles.picker ?? ""}`}
+      className={`${records.select} ${styles.picker}`}
       items={offered}
       inputValue={typed ?? shown}
       value={value === "" ? null : value}

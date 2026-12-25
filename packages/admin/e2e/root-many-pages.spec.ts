@@ -1,0 +1,139 @@
+// Design with more pages and exhibits than a screen holds (T-208c), in a
+// real browser against a throwaway database, at desktop and phone width: the
+// Pages tab shows a screenful and more when asked, the server finds a page by
+// its words, a menu's link is chosen by typing, and an exhibit is found and
+// given a page the same way. Every value is invented; all of it is taken off
+// again at the end.
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { accessible, ask, collectErrors, signInRoot } from "./helpers";
+
+test.describe.configure({ timeout: 120_000 });
+
+const uuid = (kind: string, n: number) =>
+  `${kind}a2f4c1e-3b5d-4e7f-8a9b-${String(n).padStart(12, "0")}`;
+
+const fits = async (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+test("long lists of pages and exhibits are read a screenful at a time", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInRoot(page);
+  await page.locator('a[href^="/sites/"]').first().click();
+  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
+  const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
+  const design = `/sites/${siteId}/design`;
+  const save = (changes: object) =>
+    ask(page, siteId, "PUT", `/api/sites/${siteId}/design/pages`, changes);
+  const shots = join("test-results", "many-pages");
+  mkdirSync(shots, { recursive: true });
+
+  const pages = Array.from({ length: 120 }, (_, i) => ({
+    id: uuid("1", i + 1),
+    title: `Invented page ${String(i + 1).padStart(3, "0")}`,
+    address: `/invented/page-${String(i + 1)}`,
+    blocks: [],
+    blueprint: { v: 1, elements: [] },
+  }));
+  const exhibits = Array.from({ length: 60 }, (_, i) => ({
+    id: uuid("2", i + 1),
+    title: `Invented exhibit ${String(i + 1).padStart(3, "0")}`,
+    coverPageId: uuid("1", i + 1),
+    pageIds: [],
+  }));
+  const zeros = (list: readonly { readonly id: string }[]) =>
+    Object.fromEntries(list.map((p) => [p.id, 0]));
+  await save({ pages, versions: zeros(pages) });
+  await save({ exhibits, versions: zeros(exhibits) });
+
+  const added = page.getByRole("region", { name: "Pages you added" });
+  const rows = added.getByRole("group", { name: /^Page: Invented page/ });
+  const find = page.getByRole("textbox", { name: "Find a page" });
+  for (const [name, width] of [
+    ["desktop", 1280],
+    ["phone", 390],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${design}/pages`);
+    await expect(added.getByText(/^Showing 50 of \d+$/)).toBeVisible();
+    await added.getByRole("button", { name: "Show more" }).click();
+    await expect(added.getByText(/^Showing 100 of \d+$/)).toBeVisible();
+    expect(await fits(page)).toBeLessThanOrEqual(0);
+    await accessible(page, `Design, many pages (${name})`);
+    await find.fill("page 11");
+    await expect(rows).toHaveCount(10);
+    await page.screenshot({ path: join(shots, `pages-${name}.png`), fullPage: true });
+  }
+
+  // A page found, opened, renamed and saved, on the phone.
+  await rows.first().getByRole("button", { name: "Edit" }).click();
+  const title = page.getByRole("textbox", { name: /Title/ });
+  await expect(title).toHaveValue("Invented page 110");
+  await title.fill("Invented page 110, renamed");
+  await page.getByRole("button", { name: "Save pages" }).click();
+  await expect(page.getByText("Pages saved in the draft. Publish to show them.")).toBeVisible();
+  await expect(
+    added.getByRole("group", { name: "Page: Invented page 110, renamed" }),
+  ).toBeVisible();
+
+  // A menu's link, by keyboard: typed, chosen with the arrow keys and Enter.
+  await page.goto(`${design}/menus`);
+  await page.getByRole("button", { name: "Add a link to the main menu" }).click();
+  const link = page.getByRole("group", { name: /^Main menu: link \d+$/ });
+  await link.getByRole("button", { name: /Goes to/ }).click();
+  await page.getByRole("option", { name: "One of the site's pages" }).click();
+  const target = link.getByRole("combobox", { name: /The page/ });
+  await target.click();
+  await target.pressSequentially("renamed");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await accessible(page, "Design, choosing a page");
+  await page.screenshot({ path: join(shots, "picker-phone.png") });
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(target).toHaveValue("Invented page 110, renamed (/invented/page-110)");
+  await expect(page.getByRole("option")).toHaveCount(0);
+
+  for (const [name, width] of [
+    ["phone", 390],
+    ["desktop", 1280],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${design}/exhibits`);
+    await expect(page.getByText("Showing 50 of 60")).toBeVisible();
+    expect(await fits(page)).toBeLessThanOrEqual(0);
+    await page.getByRole("textbox", { name: /Find an exhibit/ }).fill("060");
+    await expect(page.getByRole("row")).toHaveCount(2);
+    await accessible(page, `Design, many exhibits (${name})`);
+    await page.screenshot({ path: join(shots, `exhibits-${name}.png`), fullPage: true });
+  }
+  await page.getByRole("button", { name: "Edit Invented exhibit 060" }).click();
+  await expect(page.getByRole("combobox", { name: /Cover page/ })).toHaveValue(
+    "Invented page 060 (/invented/page-60)",
+  );
+  const add = page.getByRole("combobox", { name: /A page to add/ });
+  await add.click();
+  await add.pressSequentially("page 119");
+  await page.getByRole("option", { name: "Invented page 119 (/invented/page-119)" }).click();
+  await page.getByRole("button", { name: "Add the page" }).click();
+  await expect(
+    page.getByRole("group", { name: /^Exhibit page 1: Invented page 119/ }),
+  ).toBeVisible();
+  await page.screenshot({ path: join(shots, "exhibit.png"), fullPage: true });
+  await page.getByRole("button", { name: "Save exhibits" }).click();
+  await expect(page.getByText("Exhibits saved in the draft. Publish to show them.")).toBeVisible();
+
+  // All of it off again, the exhibits first: they name the pages.
+  await save({
+    remove: exhibits.map((e) => e.id),
+    versions: Object.fromEntries(exhibits.map((e) => [e.id, e.id === uuid("2", 60) ? 2 : 1])),
+  });
+  await save({
+    remove: pages.map((p) => p.id),
+    versions: Object.fromEntries(pages.map((p) => [p.id, p.id === uuid("1", 110) ? 2 : 1])),
+  });
+  await page.goto(`${design}/exhibits`);
+  await expect(page.getByText("This site has no exhibits yet.")).toBeVisible();
+  expect(errors).toEqual([]);
+});

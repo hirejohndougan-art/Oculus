@@ -14,19 +14,22 @@
  * real; its reasons are shown by the exhibit they are about.
  */
 import { useState, type SubmitEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
-import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { reasonsAt } from "./links";
 import { ShowMore } from "./PageList";
+import { SaveProblems } from "./SaveProblems";
 import { PartPicker } from "./PartPicker";
 import {
   SCREENFUL,
+  changedSince,
   readPart,
+  sitePagesKey,
   usePagesSummary,
   usePartList,
   usePartNames,
@@ -152,6 +155,7 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
   const [problem, setProblem] = useState<unknown>(null);
   /** The IDs the last save sent, in the order the server's reasons count them. */
   const [sent, setSent] = useState<readonly string[]>([]);
+  const queries = useQueryClient();
   const save = useSavePages(siteId);
   const exhibit = editing === undefined ? undefined : opened.get(editing)?.row;
   const named = usePartNames(siteId, exhibit?.pageIds.slice(0, room) ?? []);
@@ -557,7 +561,32 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
           </div>
         </fieldset>
       )}
-      <Problems error={save.error ?? problem} />
+      <SaveProblems
+        error={save.error ?? problem}
+        onReload={async () => {
+          const theirs = await changedSince(siteId, [
+            ...changed.map((e) => [e.row.id, e.version] as const),
+            ...[...gone].map(([id, { version }]) => [id, version] as const),
+          ]);
+          // Theirs in place of what was typed here; one they took off goes. The rest stays as typed.
+          setOpened(
+            (old) =>
+              new Map(
+                [...old].flatMap(([id, e]) => {
+                  if (!theirs.has(id)) return [[id, e] as const];
+                  const now = theirs.get(id);
+                  const row = now === undefined ? undefined : rowOf(now.document);
+                  return now === undefined || row === undefined
+                    ? []
+                    : [[id, { row, was: row, version: now.version }] as const];
+                }),
+              ),
+          );
+          setGone((old) => new Map([...old].filter(([id]) => !theirs.has(id))));
+          await queries.invalidateQueries({ queryKey: sitePagesKey(siteId) });
+          save.reset();
+        }}
+      />
       {saved ? (
         <div aria-live="polite">
           <Note tone="green">{t("admin.sitedesign.exhibits_tab.exhibits_saved_in_the_draft")}</Note>

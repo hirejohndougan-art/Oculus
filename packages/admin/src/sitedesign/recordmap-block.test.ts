@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { legalDefaults } from "../settings/SiteSetupMore";
 import { blockOf, blockRowOf, emptyBlock } from "./PagesTab";
-import type { SitePageBlock, SitePages } from "./types";
+import type { SitePageBlock } from "./types";
 
 describe("the records map block", () => {
   it("keeps its heading and 'Use linked places' through the editor", () => {

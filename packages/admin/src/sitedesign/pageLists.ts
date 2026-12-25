@@ -13,7 +13,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { HideablePageKey } from "@oculus/core/standard-page-list";
-import { api } from "../api";
+import { ApiError, api } from "../api";
 import type { GlobalBlock, SiteDesignDraft, SitePage } from "./types";
 
 export type PartKind = "page" | "global" | "exhibit";
@@ -273,4 +273,28 @@ export function useSettled(words: string, wait = 250): string {
     };
   }, [words, wait]);
   return settled;
+}
+
+/**
+ * After a save refused because someone else changed one of these meanwhile
+ * (412): each read again, with the version held here, giving those that
+ * have changed or gone since. What is edited in the others is kept.
+ */
+export async function changedSince<T>(
+  siteId: string,
+  held: readonly (readonly [id: string, version: number])[],
+): Promise<ReadonlyMap<string, PartView<T> | undefined>> {
+  const out = new Map<string, PartView<T> | undefined>();
+  for (const [id, version] of held) {
+    // A new one has nothing to read yet.
+    if (version === 0) continue;
+    try {
+      const now = await readPart<T>(siteId, id);
+      if (now.version !== version) out.set(id, now);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      out.set(id, undefined);
+    }
+  }
+  return out;
 }
