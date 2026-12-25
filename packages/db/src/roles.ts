@@ -630,6 +630,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Community records (T-174, 0665).
   ...COMMUNITY_RECORD_TABLE_PRIVILEGES,
   ...RECORD_POSITION_TABLE_PRIVILEGES,
+  // An item's scans in their own order (S-878, 0960): an item's order
+  // replaced whole (DELETE then INSERT).
+  scan_order: ["INSERT", "DELETE"],
   // The NAGPRA switch and mark (T-171b1): the mark made, changed and taken
   // off; its log insert only.
   ...NAGPRA_TABLE_PRIVILEGES,

@@ -215,6 +215,7 @@ import type { IntakeOperations } from "./intakes.js";
 import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { RecordPositionOperations } from "./record-positions.js";
 import type { ImageAdjustmentOperations } from "./image-adjustments.js";
+import type { ScanOrderOperations } from "./scan-order.js";
 import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { SignInProviderOperations } from "./sign-in-providers.js";
@@ -1130,6 +1131,7 @@ export interface RecordService
     HiddenAssetOperations,
     RecordPositionOperations,
     ImageAdjustmentOperations,
+    ScanOrderOperations,
     ImageRightsOperations,
     SignInPictureOperations,
     SignInProviderOperations,
@@ -1222,7 +1224,8 @@ export interface RecordService
   ): Promise<ServiceResult<RecordPublicState>>;
   /**
    * The scans and recordings of a record (D-224): the digital assets whose
-   * `represents` is it, oldest first (then by title), at most `MAX_LISTED_SCANS`, for
+   * `represents` is it, in the order staff set (S-878), the rest by title
+   * (then oldest first), as the public pages list them, at most `MAX_LISTED_SCANS`, for
    * someone who may view the record. Each is checked as `readRecord`
    * checks it; one the person may not view is left out, never named.
    */
@@ -6458,12 +6461,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         }
         const allowed = await mayChange(tx, who, recordId, "share", []);
         if (!allowed.ok) return allowed;
+        // In the order staff set (S-878, D-950), then the rest by title, as
+        // the public pages list them (public-scans.ts).
         const rows = await tx.rows<{ id: RecordId }>(sql`
-          SELECT id::text AS id FROM public.records
-          WHERE organization_id = ${who.organizationId}::uuid
-            AND represents_id = ${recordId}::uuid
-            AND kind = 'digital_asset'
-          ORDER BY created_at, title, id
+          SELECT r.id::text AS id FROM public.records r
+          LEFT JOIN public.scan_order o
+            ON o.organization_id = r.organization_id AND o.scan_id = r.id
+               AND o.item_id = r.represents_id
+          WHERE r.organization_id = ${who.organizationId}::uuid
+            AND r.represents_id = ${recordId}::uuid
+            AND r.kind = 'digital_asset'
+          ORDER BY o.position NULLS LAST, r.title COLLATE "C", r.created_at, r.id
           LIMIT ${MAX_LISTED_SCANS}`);
         const scans: ScanSummary[] = [];
         for (const row of rows) {
@@ -7660,6 +7668,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           mayChangePublicOutput,
         ),
       ["imageAdjustments", "setImageAdjustments"],
+    ),
+    // An item's scans in their own order (S-878, D-950).
+    ...onDemand<ScanOrderOperations>(
+      async () => (await import("./scan-order.js")).scanOrderOperations(run, mayChangePublicOutput),
+      ["setScanOrder"],
     ),
     // Image rights: a largest public side and a watermark (T-158b, D-432).
     ...onDemand<ImageRightsOperations>(

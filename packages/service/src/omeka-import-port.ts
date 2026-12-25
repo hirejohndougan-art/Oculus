@@ -20,6 +20,8 @@
  *   normal upload (`mayAttachFile`, `receive`, `attachFile`: the size
  *   limits, checksums, the virus scan queue, thumbnails and tiles), refused
  *   when its checksum isn't the one the snapshot recorded;
+ * - `orderScans`: `setScanOrder` with `onlyIfNone` (S-878), so an order
+ *   staff set is kept;
  * - `publish`: `publish` (core's publish check);
  * - redirects: `listSiteRedirects` and `saveSiteRedirect` (`create`), a path
  *   that already has a redirect left as it is.
@@ -66,6 +68,7 @@ export type OmekaPortService = Pick<
   | "updateRecord"
   | "proposeRecordChange"
   | "publish"
+  | "setScanOrder"
   | "listFiles"
   | "mayAttachFile"
   | "attachFile"
@@ -287,6 +290,16 @@ export function serviceOmekaImportPort(options: OmekaPortOptions): OmekaImportPo
       const done = await service.publish(context, recordId, { expectedVersion: version, reason });
       if (!done.ok) return { ok: false as const, code: code(done) };
       return { ok: true as const, value: { version: done.value.version } };
+    },
+
+    async orderScans(itemId: string, scanIds: readonly string[]) {
+      if (!isRecordId(itemId)) return { ok: false as const, code: "unknown_record" };
+      const done = await service.setScanOrder(context, itemId, {
+        scans: [...scanIds],
+        onlyIfNone: true,
+      });
+      if (!done.ok) return { ok: false as const, code: code(done) };
+      return { ok: true as const, value: done.value.changed };
     },
 
     async redirectsBefore() {

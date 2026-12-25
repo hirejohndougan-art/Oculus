@@ -12,7 +12,8 @@
  * 2. collections (item sets), then items filed in them, then digital assets
  *    representing the items, each with its original attached (the normal
  *    upload path: virus scan, checksums, thumbnails, tiles), in the item's
- *    order;
+ *    order; then each item's files are put in Omeka's order (S-878), unless
+ *    the item has an order already (one staff set since is kept);
  * 3. links between records (made once both exist);
  * 4. publishing what the plan publishes; a record the publish check
  *    refuses stays a draft and is reported;
@@ -93,6 +94,11 @@ export interface OmekaImportPort {
     file: OmekaAssetPlan["file"],
   ): Promise<PortResult<{ readonly fileId: string; readonly version: number }>>;
   publish(recordId: string, version: number): Promise<PortResult<{ readonly version: number }>>;
+  /**
+   * Puts the item's scans in this order (S-878), unless the item has an
+   * order already; answers whether it changed anything.
+   */
+  orderScans(itemId: string, scanIds: readonly string[]): Promise<PortResult<boolean>>;
   /** Saves the site's redirects; answers how many the site had before. */
   redirectsBefore(): Promise<PortResult<number>>;
   saveRedirects(
@@ -113,7 +119,7 @@ export interface OmekaImportOptions {
 
 export interface OmekaImportFailure {
   readonly omekaId: number;
-  readonly step: "find" | "create" | "update" | "attach" | "link" | "publish";
+  readonly step: "find" | "create" | "update" | "attach" | "order" | "link" | "publish";
   readonly code: string;
 }
 
@@ -343,6 +349,23 @@ export async function runOmekaImport(
       fileIds.set(a.omekaId, asset.fileId);
     }
     tick();
+  }
+
+  // Each item's files in Omeka's order (S-878): the plan lists an item's
+  // assets in it. An item with one file needs none.
+  const scansOf = new Map<number, string[]>();
+  for (const a of plan.assets) {
+    const m = made.get(a.omekaId);
+    if (m === undefined || made.get(a.itemOmekaId) === undefined) continue;
+    scansOf.set(a.itemOmekaId, [...(scansOf.get(a.itemOmekaId) ?? []), m.recordId]);
+  }
+  for (const [itemOmekaId, scans] of scansOf) {
+    if (scans.length < 2) continue;
+    if (stopped()) return result(true);
+    const item = made.get(itemOmekaId);
+    if (item === undefined) continue;
+    const ordered = await port.orderScans(item.recordId, scans);
+    if (!ordered.ok) fail(itemOmekaId, "order", ordered.code);
   }
 
   // Links, now that every record exists.

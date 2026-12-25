@@ -122,6 +122,74 @@ describe("an item's files (D-224)", () => {
     );
   });
 
+  it("puts the scans in order with Up and Down, and saves the whole order (S-878)", async () => {
+    const user = userEvent.setup();
+    const B = "7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b";
+    const C = "7c7c7c7c-7c7c-4c7c-8c7c-7c7c7c7c7c7c";
+    const scan = (id: string, title: string) => ({ id, title, state: "draft" });
+    let order = [scan(SCAN_ID, "Envelope"), scan(B, "Page one"), scan(C, "Page two")];
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/templates": [200, ASSETS],
+      [SCANS]: () => [200, { scans: order }],
+      [`GET /api/records/${SCAN_ID}/files`]: [200, { files: [], maxFileBytes: 4096 }],
+      [`GET /api/records/${B}/files`]: [200, { files: [], maxFileBytes: 4096 }],
+      [`GET /api/records/${C}/files`]: [200, { files: [], maxFileBytes: 4096 }],
+      [`PUT /api/records/${RECORD_ID}/scan-order`]: (r) => {
+        const ids = (r.body as { scans: string[] }).scans;
+        order = ids.map((id) => order.find((x) => x.id === id) ?? scan(id, "?"));
+        return [200, { order: ids, changed: true }];
+      },
+    });
+    show();
+    expect(await screen.findByText(/the first is the item's main picture/)).toBeTruthy();
+    // The first can't go up, the last can't go down.
+    expect(
+      (await screen.findByRole("button", { name: "Move Envelope up" })).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      screen.getByRole("button", { name: "Move Page two down" }).hasAttribute("disabled"),
+    ).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Move Page two up" }));
+    await waitFor(() => {
+      expect(sent.some((x) => x.method === "PUT")).toBe(true);
+    });
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.body).toEqual({ scans: [SCAN_ID, C, B] });
+    expect(put?.headers["x-oculus-site"]).toBe(SITE_1);
+    await waitFor(() => {
+      expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual([
+        "Envelope",
+        "Page two",
+        "Page one",
+      ]);
+    });
+  });
+
+  it("says why an order wasn't saved, and offers no ordering to someone who may not edit", async () => {
+    const user = userEvent.setup();
+    const B = "7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b";
+    const two = [
+      { id: SCAN_ID, title: "Envelope", state: "published" },
+      { id: B, title: "Page one", state: "published" },
+    ];
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/templates": [200, ASSETS],
+      [SCANS]: [200, { scans: two }],
+      [`GET /api/records/${SCAN_ID}/files`]: [200, { files: [], maxFileBytes: 4096 }],
+      [`GET /api/records/${B}/files`]: [200, { files: [], maxFileBytes: 4096 }],
+      [`PUT /api/records/${RECORD_ID}/scan-order`]: [403, { error: "not_permitted" }],
+    });
+    show({ published: true });
+    await user.click(await screen.findByRole("button", { name: "Move Page one up" }));
+    expect(await screen.findByText(/only people who may publish here can change it/)).toBeTruthy();
+    cleanup();
+    show({ canAdd: false });
+    await screen.findByRole("link", { name: "Page one" });
+    expect(screen.queryByRole("button", { name: /^Move / })).toBeNull();
+  });
+
   it("adds each file as a scan of the item, with a template that allows it, then uploads it", async () => {
     let listed = 0;
     const sent = fakeServer({

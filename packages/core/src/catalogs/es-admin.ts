@@ -3483,6 +3483,15 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.item_files.adding_name": "Agregando {name}",
   "admin.records.item_files.sent_of_size_text": "{sent} de {sizeText}",
   "admin.records.item_files.n_files": "{count, plural, one {# archivo} other {# archivos}}",
+  "admin.records.item_files.order_lead":
+    "El sitio público los muestra en este orden, y el primero es la imagen principal del objeto.",
+  "admin.records.item_files.up": "Subir",
+  "admin.records.item_files.down": "Bajar",
+  "admin.records.item_files.move_up": "Subir {title}",
+  "admin.records.item_files.move_down": "Bajar {title}",
+  "admin.records.item_files.order_not_permitted":
+    "No se pudo guardar el orden: en un objeto publicado, solo quienes pueden publicar aquí pueden cambiarlo.",
+  "admin.records.item_files.order_failed": "No se pudo guardar el orden: {problem}",
   "admin.records.item_list.item_records_every_photo_letter":
     "Registros de objetos: cada foto, carta, mapa, grabación y objeto de este sitio. Búsquelos o filtre la lista por estado y tipo.",
   "admin.records.item_list.add_many_files": "Agregar muchos archivos",
@@ -11091,7 +11100,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "newspaper_import.none": "Todavía no se ha copiado ningún lote al servidor.",
   "newspaper_import.languages": "Idiomas del texto",
   "newspaper_import.languages_help": "Códigos de tres letras unidos con +, como eng o eng+spa.",
-  "newspaper_import.run": "Importar {batch} a este sitio",
+  "newspaper_import.run": "Importar {batch} a {site}",
+  "newspaper_import.into": "Importar en",
+  "newspaper_import.choose": "Elija un sitio",
   "newspaper_import.report": "Descargar el informe de {batch}",
   "newspaper_import.reauth": "Para importar un lote de periódicos",
   "newspaper_import.site_required": "Primero elija el sitio al que entran los periódicos.",

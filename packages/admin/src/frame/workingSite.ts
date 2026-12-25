@@ -34,6 +34,16 @@ function writeSite(personId: string, siteId: string): void {
 }
 
 /**
+ * The site this person last worked in, as this tab or browser keeps it, for
+ * a screen of the whole organization that needs one (S-932: the wizards of
+ * loans, donations and the team open there). Grants nothing, as above: the
+ * caller uses it only among the sites the server lists for them.
+ */
+export function keptSiteId(personId: string): string | undefined {
+  return readSite(personId);
+}
+
+/**
  * The ID of the site this person last worked in; `openSiteId` is the site
  * whose page is open now, if one of theirs is.
  */

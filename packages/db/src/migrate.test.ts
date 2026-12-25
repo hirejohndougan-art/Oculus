@@ -271,6 +271,7 @@ const ALL_TABLES = [
   "role_assignments",
   "salvage_priorities",
   "saved_reports",
+  "scan_order",
   "second_copy_progress",
   "second_factor_key_losses",
   "second_factors",
