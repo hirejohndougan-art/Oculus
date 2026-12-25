@@ -144,9 +144,9 @@ console.log(JSON.stringify({ done, most }));
     };
     expect(done).toMatchObject({ ok: true, answer: { ok: true } });
     expect(done.answer.tsv?.toLowerCase()).toContain("ledger");
-    // At 1 GB a memory it was 2.7 GB, and the host refused it.
+    // At 1 GB a memory it was up to 2.7 GB, and the host refused it.
     expect(most).toBeGreaterThan(500);
-    expect(most).toBeLessThan(1700);
+    expect(most).toBeLessThan(1600);
   }, 60_000);
 });
 
