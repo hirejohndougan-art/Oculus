@@ -1123,6 +1123,35 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.institution.access_conditions": "Visiting and access",
   "public.institution.accessibility": "Accessibility",
   "public.institution.holdings": "What we hold",
+  "public.insights.label": "Counting visits",
+  "public.insights.notice":
+    "This site counts visits with a cookie, so we can see which pages are useful. It holds no personal details.",
+  "public.insights.notice_google":
+    "This site uses Google Analytics, which sets cookies, so we can see which pages are useful.",
+  "public.insights.notice_both":
+    "This site counts visits with a cookie of its own and with Google Analytics, so we can see which pages are useful.",
+  "public.insights.ok": "OK",
+  "public.insights.accept": "Accept",
+  "public.insights.decline": "Don't count me",
+  "public.heatmap.title": "Heatmap",
+  "public.heatmap.lead":
+    "Where visitors clicked on this page. Redder means more clicks. Links don't work inside the map.",
+  "public.heatmap.page": "Page",
+  "public.heatmap.device": "Seen on",
+  "public.heatmap.computer": "Computer",
+  "public.heatmap.tablet": "Tablet",
+  "public.heatmap.phone": "Phone",
+  "public.heatmap.show": "Show",
+  "public.heatmap.older":
+    "The page's layout has changed since these clicks, so some may be out of place. A new map starts with the next clicks.",
+  "public.heatmap.failed": "The map couldn't be drawn. Open it again from Statistics in Oculus.",
+  "public.heatmap.frame": "The page with its clicks",
+  "public.heatmap.clicks": "Clicks on this map",
+  "public.heatmap.scroll": "How far down people get",
+  "public.heatmap.third": "Past the first third",
+  "public.heatmap.half": "Halfway",
+  "public.heatmap.most": "Most of the way",
+  "public.heatmap.end": "To the end",
   "public.popup.cookie":
     "Closing this box saves one small cookie in your browser, so it doesn't come back. The cookie holds only which boxes you closed, and is used for nothing else.",
   "public.exhibit.contents": "In this exhibit",

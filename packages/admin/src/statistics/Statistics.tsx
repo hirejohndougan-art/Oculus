@@ -19,6 +19,7 @@ import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
 import styles from "../records/Records.module.css";
+import { StatisticsNav } from "./StatisticsNav";
 
 type Unit = "day" | "month" | "year";
 
@@ -116,6 +117,7 @@ export function Statistics() {
   return (
     <section aria-labelledby="statistics-title">
       <h1 id="statistics-title">{t("statistics.title")}</h1>
+      <StatisticsNav siteId={siteId} />
       <p className={styles.meta}>{t("statistics.lead")}</p>
       <form
         aria-label={t("statistics.span")}

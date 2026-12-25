@@ -139,6 +139,7 @@ import {
 } from "@oculus/core";
 import type { RecordService } from "@oculus/service";
 import { landingPath, type EditorPasses } from "./editor-bar.js";
+import { fileReply } from "./file-replies.js";
 import { themePreviewSvg } from "./theme-preview.js";
 import { Refusal } from "./errors.js";
 import type { DirectoryKind, DirectoryReader } from "./directory.js";
@@ -239,8 +240,17 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         const theme = result.value.find((t) => t.theme.key === key)?.theme ?? starterTheme(key);
         if (theme === undefined) throw new Refusal(404, "not_found");
-        reply.type("image/svg+xml; charset=utf-8");
-        return themePreviewSvg(theme);
+        // Oculus's own drawing, sent as the artifact icons are (S-1000): a
+        // handler may not set an SVG type itself, so this always failed.
+        const body = Buffer.from(themePreviewSvg(theme), "utf8");
+        return fileReply({
+          body,
+          size: body.byteLength,
+          mediaType: "image/svg+xml",
+          fileName: `${key}.svg`,
+          disposition: "inline",
+          ownAsset: true,
+        });
       }),
     },
     // "Install all" (T-110c, D-217): every designed theme not installed yet.

@@ -1,0 +1,110 @@
+/* Visitors, heatmaps and their settings (T-203), beside a site's Statistics. */
+.nav {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 16px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+}
+.nav a {
+  flex: none;
+  padding: 10px 14px;
+  border-bottom: 3px solid transparent;
+  color: var(--text);
+  font: 600 var(--size-small) var(--font-heading);
+  text-decoration: none;
+}
+.nav a[aria-current="page"] {
+  border-bottom-color: var(--accent);
+}
+.nav a:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: -3px;
+}
+.ranges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 12px 0;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+.tile {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.tile strong {
+  color: var(--ink);
+  font-size: 26px;
+  line-height: 1.2;
+}
+.small {
+  color: var(--text-muted);
+  font-size: var(--size-small);
+}
+.chart {
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.gridline {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.tick {
+  fill: var(--text-muted);
+  font-size: 12px;
+}
+.line {
+  fill: none;
+  stroke: var(--link);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.area {
+  fill: var(--link);
+  fill-opacity: 0.1;
+}
+.dot {
+  fill: transparent;
+}
+.dot:hover {
+  fill: var(--link);
+  fill-opacity: 0.12;
+}
+.lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+.words {
+  overflow-wrap: anywhere;
+}
+.check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+}
