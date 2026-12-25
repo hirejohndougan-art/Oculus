@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The short menu (T-204a, D-980): one link per area in order, the area's pages
-// as tabs, the Add menu, abilities still deciding what shows, and "Find a page" filtering every link with arrows and Enter.
+// as tabs, the Add menu, abilities still deciding what shows.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -233,52 +233,6 @@ describe("the short menu and its areas' tabs (T-204a)", () => {
     });
   });
 
-  it("finds a page as the person types, with arrows and Enter", async () => {
-    server({ "GET /api/loans/overdue": [200, { loans: [] }] });
-    const { router } = renderAt(`/sites/${SITE_1}`);
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
-    await within(nav).findByRole("link", { name: "Loans and visitors" });
-    const box = within(nav).getByRole("searchbox", { name: "Find a page" });
-    // The count, read out as it changes and given as the box's description.
-    const count = () => {
-      const element = document.getElementById(box.getAttribute("aria-describedby") ?? "");
-      if (element === null) throw new Error("the count");
-      return element;
-    };
-    await userEvent.type(box, "overdue");
-    // Pages of every area are found; the areas give way to the results.
-    const results = within(nav).getByRole("list", { name: "Pages found" });
-    expect(
-      within(results)
-        .getAllByRole("link")
-        .map((l) => l.textContent),
-    ).toEqual(["OverdueLoans and visitors"]);
-    expect(count().textContent).toBe("1 page found");
-    expect(areas(nav)).toEqual([]);
-    await userEvent.keyboard("{Enter}");
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/loans/overdue");
-    });
-    // A new page clears the box and brings the areas back.
-    expect((box as HTMLInputElement).value).toBe("");
-    expect(areas(nav)).toContain("visitors");
-
-    await userEvent.type(box, "loan");
-    await userEvent.keyboard("{ArrowDown}");
-    const found = within(within(nav).getByRole("list", { name: "Pages found" })).getAllByRole(
-      "link",
-    );
-    expect(document.activeElement).toBe(found[0]);
-    await userEvent.keyboard("{ArrowDown}");
-    expect(document.activeElement).toBe(found[1]);
-    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
-    expect(document.activeElement).toBe(box);
-    await userEvent.type(box, " nothing here");
-    expect(count().textContent).toBe("No page matches");
-    await userEvent.keyboard("{Escape}");
-    expect((box as HTMLInputElement).value).toBe("");
-  });
-
   it("shows no area the person has no page in", async () => {
     fakeServer({
       "GET /api/me": [200, me([A1])],
@@ -317,14 +271,12 @@ describe("the short menu and its areas' tabs (T-204a)", () => {
     const nav = await screen.findByRole("navigation", { name: "Oculus" });
     const design = await within(nav).findByRole("link", { name: "Design" });
     expect(design.getAttribute("href")).toBe(`/sites/${SITE_1}/design`);
-    // Not in any area, and before Find a page and the areas.
+    // Not in any area, and before the areas.
     expect(design.closest("[data-area]")).toBeNull();
     expect(design.closest("[data-pinned]")).not.toBeNull();
-    const box = within(nav).getByRole("searchbox", { name: "Find a page" });
-    expect(design.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Find a page still finds it.
-    await userEvent.type(box, "design");
-    const results = within(nav).getByRole("list", { name: "Pages found" });
+    // The one search finds it too.
+    await userEvent.type(screen.getByRole("searchbox", { name: /^Find an item/ }), "design");
+    const results = screen.getByRole("list", { name: "Pages" });
     expect(
       within(results)
         .getAllByRole("link")

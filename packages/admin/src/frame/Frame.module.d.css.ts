@@ -17,12 +17,6 @@ declare const styles: {
   readonly cards: string;
   readonly cardTitle: string;
   readonly content: string;
-  readonly findBox: string;
-  readonly findCount: string;
-  readonly findInput: string;
-  readonly findLabel: string;
-  readonly foundGroup: string;
-  readonly foundText: string;
   readonly frame: string;
   readonly icon: string;
   readonly initials: string;

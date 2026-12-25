@@ -58,7 +58,6 @@ The **sidebar** on the left has:
 
 - **The site selector** at the top ("Choose a site"). Everything you see below it is for the site you choose. If you have a role on only one site, it is already chosen.
 - **View public site**: opens the chosen site's public pages in a new tab. If it says "This site has no public address yet", the site hasn't been put online.
-- **Find a page**: type part of a page's name and press Enter to open it.
 - **Home**, where signing in takes you.
 - One link for each area of work: **Items**, **Collections**, **Names and places**, **Gifts and donors**, **Loans and visitors**, **Storage and care**, **Public site**, **Reports** and **Settings**.
 
@@ -70,6 +69,8 @@ The **sidebar** on the left has:
 - **Changed last**: the four records changed most recently, with their pictures, and a link to all item records.
 
 Choose an area and its pages are **tabs across the top**. **Items**, for example, opens **Item records**, the site's catalog, where you will spend most of your time; **Sets** and **Waiting for review** are tabs beside it. **Settings** has a list of its own beside the page instead of tabs: your account, people and access, this site, all your sites, records, files and safekeeping, and the system. Choose a group to unfold it. Type a word in **Find a setting** to go straight to one. You see only the settings you may open; on a phone, **All settings** opens the list.
+
+**Find an item, person, box or page**, at the top of every page, looks for everything at once: pages and settings by name, this site's items, its people, places and events, and boxes and shelves by name, number or barcode. Press Enter to open the first one, or the arrow keys to move through them. **See every record with…** at the end opens the item list on the same words, where you can filter further.
 
 **Add**, at the top of every page, starts anything new: an item, a batch of files, a person, a donation or an import.
 

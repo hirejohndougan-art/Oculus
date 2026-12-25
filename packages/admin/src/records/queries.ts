@@ -160,8 +160,9 @@ export function listUrl(params: ListParams): string {
   return `/api/records?${query.toString()}`;
 }
 
-export function useItems(siteId: string, params: ListParams) {
+export function useItems(siteId: string, params: ListParams, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["items", siteId, params],
     queryFn: () =>
       api<{ records: ListedRecord[]; next: string | null }>(listUrl(params), { site: siteId }),

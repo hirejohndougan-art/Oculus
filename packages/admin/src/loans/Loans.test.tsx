@@ -167,10 +167,9 @@ describe("the loan book", () => {
     server({ "GET /api/loans": [200, { loans: [] }] });
     renderAt("/loans");
     expect(await screen.findByRole("link", { name: "Loans and visitors" })).toBeTruthy();
-    // Find a page still finds each of the loan pages.
-    await userEvent.type(screen.getByLabelText("Find a page"), "loans");
-    const found = screen.getByRole("list", { name: "Pages found" });
-    expect(within(found).getByRole("link", { name: /^Overdue/ })).toBeTruthy();
+    // The one search finds each of the loan pages.
+    await userEvent.type(screen.getByRole("searchbox", { name: /^Find an item/ }), "unexplained");
+    const found = screen.getByRole("list", { name: "Pages" });
     expect(within(found).getByRole("link", { name: /^Unexplained moves/ })).toBeTruthy();
   });
 });

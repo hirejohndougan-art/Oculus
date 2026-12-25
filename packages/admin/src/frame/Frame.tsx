@@ -38,6 +38,8 @@ import {
 } from "./SidebarNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
+import { FindAnything } from "./FindAnything";
+import { SETTINGS_CATEGORIES } from "../settings/settingsPages";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { useLastSiteId } from "./workingSite";
@@ -65,6 +67,20 @@ const SignInSettings = lazyScreen(() =>
 const MoveToAuthenticator = lazyScreen(() =>
   import("../screens/MoveToAuthenticator").then((m) => m.MoveToAuthenticator),
 );
+
+/** System settings' pages, as the one search finds them (T-204g). */
+const systemPages = (): NavGroup => ({
+  id: "settings",
+  label: t("frame.settings"),
+  icon: "key",
+  links: SETTINGS_CATEGORIES.flatMap((category) =>
+    category.pages.map((page) => ({
+      to: `/settings/${page.path}`,
+      label: page.label(),
+      icon: "key",
+    })),
+  ),
+});
 
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {
@@ -822,6 +838,13 @@ export function Frame() {
             </Popover>
           </MenuTrigger>
         </header>
+        {/* After the bar, so a narrow screen can give it a line of its own. */}
+        <FindAnything
+          groups={navGroups}
+          pinned={pinnedLinks}
+          settings={person.systemAdmin ? systemPages() : undefined}
+          siteId={viewer ? working?.siteId : undefined}
+        />
         <main id="main" className={styles.content} tabIndex={-1}>
           {/* Only what is urgent (T-202d); the bell has everything else. */}
           <UrgentNotifications />
