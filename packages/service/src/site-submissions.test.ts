@@ -279,8 +279,13 @@ describe("taking a visitor's answers", () => {
               address: "/give",
               blocks: [{ type: "form", kind: "donation_offer" }],
             },
-            // Standard pages, once live, always stay (T-205a).
-            { id: w.contactPage, title: "Contact us", address: "/contact", blocks: [] },
+            // Standard pages, once live, always stay (T-205a), and a Contact page's form (S-1030).
+            {
+              id: w.contactPage,
+              title: "Contact us",
+              address: "/contact",
+              blocks: [{ type: "form", kind: "contact" }],
+            },
             { id: w.textPage, title: "About", address: "/about", blocks: [] },
           ],
         },
