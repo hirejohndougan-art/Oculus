@@ -5,7 +5,14 @@
  * Each is there only for someone who may do it.
  */
 import { useNavigate } from "react-router";
-import { Button as AriaButton, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components";
+import {
+  Button as AriaButton,
+  Menu,
+  MenuItem,
+  MenuTrigger,
+  Popover,
+  Text,
+} from "react-aria-components";
 import ui from "../components/ui.module.css";
 import frame from "../frame/Frame.module.css";
 import { t } from "../i18n";
@@ -33,6 +40,7 @@ export default function RecordMenu(props: {
   readonly recordId: string;
   /** The wizards about an item: only for an object the person may change. */
   readonly wizards: boolean;
+  readonly published: boolean;
   readonly isDisabled: boolean;
   readonly onPrint: () => void;
   readonly onDuplicate?: (() => void) | undefined;
@@ -46,7 +54,7 @@ export default function RecordMenu(props: {
       : wizardsAt("item")
           .filter((w) => mayStart(w.key, abilities))
           .sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
-  const items: { id: string; label: string; act: () => void }[] = [
+  const items: { id: string; label: string; about?: string; act: () => void }[] = [
     { id: "print", label: t("printing.open"), act: props.onPrint },
     ...starts.map((w) => ({
       id: w.key,
@@ -60,6 +68,7 @@ export default function RecordMenu(props: {
           {
             id: "duplicate",
             label: t("admin.records.record_editor.duplicate_this_record"),
+            about: t("admin.records.record_editor.a_new_draft_with_the"),
             act: props.onDuplicate,
           },
         ]),
@@ -69,6 +78,9 @@ export default function RecordMenu(props: {
           {
             id: "delete",
             label: t("admin.records.record_editor.delete_this_record"),
+            ...(props.published
+              ? { about: t("admin.records.record_editor.a_published_record_must_be") }
+              : {}),
             act: props.onDelete,
           },
         ]),
@@ -89,8 +101,18 @@ export default function RecordMenu(props: {
           }}
         >
           {items.map((item) => (
-            <MenuItem key={item.id} id={item.id} className={frame.menuItem}>
-              {item.label}
+            <MenuItem
+              key={item.id}
+              id={item.id}
+              textValue={item.label}
+              className={`${frame.menuItem} ${styles.moreItem}`}
+            >
+              <Text slot="label">{item.label}</Text>
+              {item.about === undefined ? null : (
+                <Text slot="description" className={styles.moreAbout}>
+                  {item.about}
+                </Text>
+              )}
             </MenuItem>
           ))}
         </Menu>
