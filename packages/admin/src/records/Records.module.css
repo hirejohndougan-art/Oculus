@@ -1054,6 +1054,7 @@
 .recordingStage .player {
   width: 100%;
   max-width: 760px;
+  background: none;
 }
 .flowBar {
   display: flex;
@@ -1092,8 +1093,8 @@
 }
 .facts {
   flex: 1 1 260px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1px;
   min-width: 0;
   margin: 0;
@@ -1106,6 +1107,7 @@
 }
 .facts li {
   display: grid;
+  flex: 1 1 200px;
   background: var(--surface);
 }
 .fact {
@@ -1255,6 +1257,9 @@
   border-radius: 16px;
   background: var(--fill-soft);
   overflow-wrap: anywhere;
+}
+.fieldTag a {
+  min-height: 0;
 }
 .fieldTagOff {
   width: 28px;

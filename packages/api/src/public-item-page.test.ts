@@ -1,8 +1,9 @@
-// The public item page's first facts and tabs (S-204, D-269): the four facts
+// The public item page (S-204, D-269; T-204j): the facts beside the picture
 // from each starter template's public Dublin Core (DACS, Spectrum, the
-// digital asset), no gap where a fact is empty, tabs that are links and work
-// with scripts off, and only the public values the page is given. Every
-// value is invented.
+// digital asset), no gap where a fact is empty; the description there too, a
+// long one's rest folded; the longer parts folded under it, working with
+// scripts off, the one an address asks for open; and only the public values
+// the page is given. Every value is invented.
 import { describe, expect, it } from "vitest";
 import {
   DACS_DUBLIN_CORE,
@@ -11,7 +12,7 @@ import {
   type DublinCoreMappingPreset,
 } from "@oculus/core";
 import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
-import { ITEM_TABS, itemNoun, itemTabOf, type ItemTab } from "./public-item-parts.js";
+import { ITEM_TABS, itemNoun, itemTabOf, storyCut, type ItemTab } from "./public-item-parts.js";
 
 const RECORD = "0b0e0c4a-1111-4222-8333-444455556666";
 const look = {
@@ -86,7 +87,21 @@ describe("the item page's first facts (S-204)", () => {
     expect(body).toContain("<h1>An invented thing</h1>");
   });
 
-  it("labels the item's type and names the About tab after it", () => {
+  it("says the rights in the facts, a long statement only in its fold", () => {
+    const facts = (rights: string) => {
+      const body = page({ title: ["x"], rights: [rights] });
+      const start = body.indexOf('<dl class="item-facts">');
+      return start < 0 ? "" : body.slice(start, body.indexOf("</dl>", start));
+    };
+    expect(facts("http://rightsstatements.org/vocab/InC/1.0/")).toMatch(
+      /<dt>Rights<\/dt>\s*<dd><a href="http:\/\/rightsstatements\.org\/vocab\/InC\/1\.0\/">In Copyright<\/a><\/dd>/,
+    );
+    const long = `Ask first. ${"y".repeat(160)}`;
+    expect(facts(long)).toBe("");
+    expect(page({ title: ["x"], rights: [long] })).toContain(long);
+  });
+
+  it("labels the item's type and names the About fold after it", () => {
     const body = page({ title: ["x"], type: ["http://purl.org/dc/dcmitype/StillImage"] });
     expect(body).toContain('<p class="item-kind">Still image</p>');
     expect(body).toContain("About this photograph");
@@ -125,38 +140,32 @@ describe("every published value (S-204's review)", () => {
   });
 });
 
-describe("the item page's tabs (S-204)", () => {
-  it("are links that work with scripts off, the open one marked; both panels are drawn", () => {
-    const about = page({ title: ["x"], format: ["Glass plate"], language: ["English"] });
-    const tab = (t: string, href: string, current: boolean) =>
-      new RegExp(
-        `<a\\s+href="${href.replace(/[?]/g, "\\?")}"\\s+data-tab="${t}"\\s+aria-controls="item-panel-${t}"${current ? '\\s+aria-current="page"' : ""}\\s*>`,
-      );
-    expect(about).toMatch(tab("about", `/records/${RECORD}#item-tab`, true));
-    expect(about).toMatch(tab("details", `/records/${RECORD}?tab=details#item-tab`, false));
-    expect(about).toContain("Language");
-    // The other tab's panel is in the page, hidden, for switching without a reload (John, 2026-12-07).
-    expect(about).toContain("Glass plate");
-    expect(about).toMatch(
-      /id="item-panel-about"[^>]*data-panel="about"[^>]*aria-labelledby="item-heading-about"\s*>/,
-    );
-    expect(about).toMatch(/id="item-panel-details"[^>]*\shidden\s*>/);
-    const details = page(
-      { title: ["x"], format: ["Glass plate"], language: ["English"] },
-      "details",
-    );
-    expect(details).toMatch(tab("details", `/records/${RECORD}?tab=details#item-tab`, true));
-    expect(details).toMatch(/id="item-panel-about"[^>]*\shidden\s*>/);
-    expect(details).toContain("Glass plate");
+describe("the item page's folds (S-204, T-204j)", () => {
+  it("are shut until asked for, all of them in the page, and work with scripts off", () => {
+    const values = { title: ["x"], format: ["Glass plate"], language: ["English"] };
+    const plain = page(values);
+    const fold = (body: string, tab: string) =>
+      new RegExp(`<details\\s+class="item-fold"\\s+id="item-panel-${tab}"[^>]*>`).exec(body)?.[0];
+    for (const tab of ["about", "citations", "details"]) {
+      expect(fold(plain, tab)).toBeDefined();
+      expect(fold(plain, tab)).not.toMatch(/\sopen\s*>/);
+    }
+    expect(plain).toContain("Language");
+    expect(plain).toContain("Glass plate");
+    // An address made while they were tabs opens its own part, and only that.
+    const details = page(values, "details");
+    expect(fold(details, "details")).toMatch(/\sopen\s*>/);
+    expect(fold(details, "about")).not.toMatch(/\sopen\s*>/);
+    expect(details).toContain('id="item-tab"');
     expect(details).toContain(`href="/records/${RECORD}?format=json"`);
-    // Only the server's own script, for the tabs and Copy: the page reads without it.
-    for (const body of [about, details]) {
+    // Only the server's own script, for the address and Copy: the page reads without it.
+    for (const body of [plain, details]) {
       expect(
         body.replace(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/g, ""),
       ).not.toMatch(/<script/i);
     }
     for (const t of ITEM_TABS) expect(itemTabOf(t)).toBe(t);
-    expect(itemTabOf("secret")).toBe("about");
+    expect(itemTabOf("secret")).toBeUndefined();
   });
 
   it("asks visitors who know more to the contact page, and offers the original", () => {
@@ -166,30 +175,82 @@ describe("the item page's tabs (S-204)", () => {
     expect(body).toContain("See the original");
   });
 
-  it("draws five tabs in order, one panel open, and leaves an empty one out (S-625)", () => {
+  it("draws five in order, one open at most, and leaves an empty one out (S-625)", () => {
     const full = { title: ["x"], subject: ["Depots"], rights: ["Ask first"] };
-    const tabs = (body: string) => [...body.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]);
+    const folds = (body: string) => [...body.matchAll(/data-panel="(\w+)"/g)].map((m) => m[1]);
     const shown = (body: string) =>
-      [...body.matchAll(/data-panel="(\w+)"\s+aria-labelledby="[\w-]+"\s*(hidden)?\s*>/g)]
-        .filter((m) => m[2] === undefined)
-        .map((m) => m[1]);
+      [...body.matchAll(/data-panel="(\w+)"\s*open\s*>/g)].map((m) => m[1]);
+    expect(shown(page(full))).toEqual([]);
     for (const tab of ITEM_TABS) {
       const body = page(full, tab);
-      expect(tabs(body)).toEqual([...ITEM_TABS]);
+      expect(folds(body)).toEqual([...ITEM_TABS]);
       expect(shown(body)).toEqual([tab]);
-      expect(body.match(/aria-current="page"/g)?.length).toBe(1);
     }
-    // No subject, no rights: no such tabs, and an address asking for one opens About.
+    // No subject, no rights: no such parts, and an address asking for one opens none.
     const bare = page({ title: ["x"] }, "rights");
-    expect(tabs(bare)).toEqual(["about", "citations", "details"]);
-    expect(shown(bare)).toEqual(["about"]);
+    expect(folds(bare)).toEqual(["about", "citations", "details"]);
+    expect(shown(bare)).toEqual([]);
+    // Nothing more published and no contact page: About is left out too.
+    const alone = itemPage(
+      { ...look, menus: { main: [], footer: [] } },
+      { id: "x", recordId: RECORD, dublinCore: { title: ["x"] }, files: [] },
+    ).body;
+    expect(folds(alone)).toEqual(["citations", "details"]);
   });
 
-  it("has the description in About, not beside the picture (S-625)", () => {
+  it("has the description beside the picture, before the folds (T-204j)", () => {
     const body = page({ title: ["x"], description: ["An invented view."] });
-    expect(body.indexOf("An invented view.", body.indexOf("<main"))).toBeGreaterThan(
-      body.indexOf('id="item-panel-about"'),
-    );
+    const at = body.indexOf("An invented view.", body.indexOf("<main"));
+    expect(at).toBeGreaterThan(body.indexOf('class="item-head"'));
+    expect(at).toBeLessThan(body.indexOf('id="item-tab"'));
+    expect(body).not.toContain("item-more");
+  });
+
+  it("folds the rest of a long description, losing no word of it", () => {
+    const sentences = Array.from({ length: 40 }, (_, i) => `Invented sentence ${String(i + 1)}.`);
+    const body = page({ title: ["x"], description: [sentences.join(" ")] });
+    const story = body.slice(body.indexOf('class="item-story"'), body.indexOf('id="item-tab"'));
+    for (const sentence of sentences) expect(story).toContain(sentence);
+    const more = story.indexOf('<details class="item-more">');
+    expect(story.indexOf("Invented sentence 1.")).toBeLessThan(more);
+    expect(story.indexOf("Invented sentence 40.")).toBeGreaterThan(more);
+    expect(story).toContain("<summary>Read more</summary>");
+    // Cut after a paragraph, else a sentence, else a word; a short one, never.
+    expect(storyCut("y ".repeat(300))).toBeUndefined();
+    expect(storyCut(`${"a".repeat(400)}\n\n${"b ".repeat(400)}`)).toBe(402);
+    expect(storyCut(`${"a".repeat(300)}. ${"b".repeat(900)}`)).toBe(302);
+    expect(storyCut("ab ".repeat(400))).toBe(600);
+    expect(storyCut("y".repeat(2000))).toBeUndefined();
+  });
+
+  it("offers a download, the citations and the form for what visitors know", () => {
+    const drawn = (files: { url: string }[], messages: boolean) => {
+      const body = itemPage(
+        look,
+        {
+          id: `http://127.0.0.1/records/${RECORD}`,
+          recordId: RECORD,
+          dublinCore: { title: ["x"] },
+          files: files.map((f) => ({ id: RECORD, mediaType: "application/pdf", size: 1, ...f })),
+        },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        [],
+        [],
+        { messages },
+      ).body;
+      const start = body.indexOf('<div class="item-actions">');
+      return body.slice(start, body.indexOf("</div>", start));
+    };
+    const all = drawn([{ url: "/records/a/files/b" }], true);
+    expect(all).toContain('<a href="/records/a/files/b" download>Download</a>');
+    expect(all).toContain(`/records/${RECORD}?tab=citations#item-panel-citations`);
+    expect(all).toContain(`<a href="/site/messages/${RECORD}">Tell us more about it</a>`);
+    const none = drawn([], false);
+    expect(none).not.toContain("Download");
+    expect(none).not.toContain("/site/messages/");
   });
 
   it("cites the item in APA and MLA from its public values, escaped (S-625)", () => {
@@ -204,7 +265,7 @@ describe("the item page's tabs (S-204)", () => {
   });
 });
 
-describe("the item page's tab labels as a site renames them (S-213)", () => {
+describe("the item page's fold labels as a site renames them (S-213)", () => {
   const renamed = (labels: { about?: string; details?: string }, tab?: "about" | "details") =>
     itemPage(
       { ...look, itemTabs: labels },
@@ -219,10 +280,9 @@ describe("the item page's tab labels as a site renames them (S-213)", () => {
 
   it("draws the site's labels, {type} as the item's type, escaped", () => {
     const body = renamed({ about: "More on this {type} <b>", details: "Catalog data" });
-    const tabs = body.slice(
-      body.indexOf('<nav class="item-tabs"'),
-      body.indexOf("</nav>", body.indexOf('<nav class="item-tabs"')),
-    );
+    const tabs = [...body.matchAll(/<h2 id="item-heading-\w+">([\s\S]*?)<\/h2>/g)]
+      .map((m) => m[1])
+      .join("|");
     expect(tabs).toContain("More on this ");
     expect(tabs).toContain("&lt;b&gt;");
     expect(tabs).not.toContain("<b>");

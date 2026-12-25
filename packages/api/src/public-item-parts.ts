@@ -1,23 +1,24 @@
 /**
- * The public item page's parts (S-204, D-269; five tabs since S-625): who,
- * when and where first, everything else in tabs.
+ * The public item page's parts (S-204, D-269; T-204j): what it is beside its
+ * picture, everything longer folded under it.
  *
  * - **First, beside a large image:** the item's type as a small label, its
- *   title, then four facts in a 2 × 2 block (creator, given by, date, place;
- *   each left out when empty, leaving no gap).
- * - **Tabs** that are real links (`?tab=rights`), so they work with scripts
- *   off and keep their place when shared. Every panel is in the page (all
- *   but one `hidden`), and /site/search.js switches between them without a
- *   reload, keeping the address in step (John, 2026-12-07):
- *   - "About this <type>" (open by default): the description, the other
- *     public fields, where it is, and "Do you know more?";
+ *   title, its description (a long one's rest folded), what a visitor may
+ *   press (Download, Cite this, Tell us more), then five facts (creator,
+ *   given by, date, place, rights; each left out when empty, leaving no gap).
+ * - **Folds** (`<details>`, so they work with scripts off), all shut but the
+ *   one the address asks for (`?tab=rights`, as when they were tabs, S-625:
+ *   an old link still opens its part). With /site/search.js the address
+ *   follows the fold last opened, so what is shared opens the same:
+ *   - "About this <type>": the other public fields, where it is, and "Do you
+ *     know more?";
  *   - "Subjects": every public subject, each a search link;
  *   - "Rights": the statement, license, rights holder and credit line;
  *   - "Citations": APA and MLA, each with Copy (below);
  *   - "Technical details": "See the original", format, identifier,
  *     collection and finding aid, the files, and the IIIF, JSON-LD and EAD
  *     links.
- *   Subjects and Rights are left out when the item has none.
+ *   One with nothing in it is left out.
  *
  * Every value comes from the record's public Dublin Core (`view.dublinCore`,
  * already the public output with the site's field toggles applied, T-082):
@@ -31,13 +32,13 @@ import { FONT_PATH, fontFileName } from "./public-fonts.js";
 import { assetVersion } from "./static-cache.js";
 import { dateWords, pt, typeWords } from "./public-words.js";
 
-/** The item page's tabs, in the order they are drawn. */
+/** The item page's folds, in the order they are drawn (tabs until T-204j, and `?tab=` still). */
 export const ITEM_TABS = ["about", "subjects", "rights", "citations", "details"] as const;
 export type ItemTab = (typeof ITEM_TABS)[number];
 
-/** The tab an address asks for (`?tab=rights`), else About. */
-export function itemTabOf(value: unknown): ItemTab {
-  return ITEM_TABS.find((t) => t === value) ?? "about";
+/** The fold an address asks for (`?tab=rights`); none for anything else. */
+export function itemTabOf(value: unknown): ItemTab | undefined {
+  return ITEM_TABS.find((t) => t === value);
 }
 
 type Values = Readonly<Record<string, readonly string[] | undefined>>;
@@ -115,7 +116,7 @@ function joined(parts: readonly SafeHtml[]): SafeHtml {
   return html`${parts.map((p, i) => (i === 0 ? p : html`; ${p}`))}`;
 }
 
-/** The four facts (S-204 part 1): only those the public output holds. */
+/** The first facts (S-204 part 1, T-204j): only those the public output holds. */
 export function itemFacts(dc: Values, language?: string): SafeHtml | "" {
   const facts: SafeHtml[] = [];
   const creators = valuesOf(dc, "creator").slice(0, 6);
@@ -164,6 +165,16 @@ export function itemFacts(dc: Values, language?: string): SafeHtml | "" {
       </div>`,
     );
   }
+  // The statement in a few words; a long one is read in its fold.
+  const rights = valuesOf(dc, "rights")[0];
+  if (rights !== undefined && rights.length <= 160) {
+    facts.push(
+      html`<div>
+        <dt>${pt(language, "public.item.tab_rights")}</dt>
+        <dd>${termHtml("rights", rights, language)}</dd>
+      </div>`,
+    );
+  }
   return facts.length === 0 ? "" : html`<dl class="item-facts">${facts}</dl>`;
 }
 
@@ -206,52 +217,72 @@ function descriptionHtml(text: string): SafeHtml {
   return html`${out}`;
 }
 
-/**
- * The description in larger type. Its "Topics" (the public subjects; "Shows" until John renamed it, 2026-12-09) is the
- * last part of the side panel, after "Where" (John, 2026-12-09, S-430).
- */
-export function itemStory(dc: Values): SafeHtml {
+/** A description longer than this has its rest folded, once the rest is worth a press. */
+const STORY_SHOWN = 600;
+const STORY_REST = 200;
+
+/** Where a long text is cut: after a paragraph, else after a sentence, else after a word. */
+export function storyCut(text: string): number | undefined {
+  if (text.length <= STORY_SHOWN + STORY_REST) return undefined;
+  const start = text.slice(0, STORY_SHOWN);
+  const ends = (pattern: RegExp) => [...start.matchAll(pattern)].at(-1);
+  const end = [/\n[ \t]*\n/g, /[.!?]["”’)]?\s+/g, /\s+/g]
+    .map((pattern) => ends(pattern))
+    .find((m) => m !== undefined && m.index + m[0].length >= STORY_SHOWN / 3);
+  return end === undefined ? undefined : end.index + end[0].length;
+}
+
+/** The description in larger type, beside the picture; a long one's rest under "Read more". */
+export function itemStory(dc: Values, language?: string): SafeHtml | "" {
   const description = valuesOf(dc, "description", "abstract");
-  return html`${
-    description.length === 0
-      ? ""
-      : html`<div class="item-description">${description.map((d) => descriptionHtml(d))}</div>`
-  }`;
+  const first = description[0];
+  if (first === undefined) return "";
+  const cut = storyCut(first);
+  const rest = [...(cut === undefined ? [] : [first.slice(cut)]), ...description.slice(1)];
+  const folded = cut !== undefined || rest.join("").length > STORY_REST;
+  const more = html`${rest.map((d) => descriptionHtml(d))}`;
+  return html`<div class="item-story">
+    <div class="item-description">
+      ${descriptionHtml(cut === undefined ? first : first.slice(0, cut))} ${folded ? "" : more}
+      ${
+        folded
+          ? html`<details class="item-more">
+              <summary>${pt(language, "public.item.read_more")}</summary>
+              ${more}
+            </details>`
+          : ""
+      }
+    </div>
+  </div>`;
 }
 
-/** Download and Share (S-204 part 1), both working with scripts off. */
+/** What a visitor may press beside the picture (T-204j): each a link, working with scripts off. */
 export function itemActions(
-  title: string,
-  url: string | undefined,
+  recordId: string,
   firstFile: { readonly url: string } | undefined,
+  /** The site takes messages about its items (T-196a). */
+  messages: boolean,
   language?: string,
-): SafeHtml | "" {
-  const download =
-    firstFile === undefined
-      ? ""
-      : html`<a href="${firstFile.url}" download>${pt(language, "public.item.download")}</a>`;
-  const share =
-    url === undefined
-      ? ""
-      : html`<details class="item-share">
-          <summary>${pt(language, "public.item.share")}</summary>
-          <div class="share-box">
-            <label for="share-link">${pt(language, "public.item.share_link")}</label>
-            <input id="share-link" type="text" readonly value="${url}" />
-            <p>
-              <a
-                href="mailto:?subject=${encodeURIComponent(title)}&amp;body=${encodeURIComponent(url)}"
-                >${pt(language, "public.item.send_email")}</a
-              >
-            </p>
-          </div>
-        </details>`;
-  if (download === "" && share === "") return "";
-  return html`<div class="item-actions">${download} ${share}</div>`;
+): SafeHtml {
+  return html`<div class="item-actions">
+    ${
+      firstFile === undefined
+        ? ""
+        : html`<a href="${firstFile.url}" download>${pt(language, "public.item.download")}</a>`
+    }
+    <a href="/records/${recordId}?tab=citations#item-panel-citations" data-fold="citations"
+      >${pt(language, "public.item.cite_this")}</a
+    >
+    ${
+      messages
+        ? html`<a href="/site/messages/${recordId}">${pt(language, "public.item.tell_more")}</a>`
+        : ""
+    }
+  </div>`;
 }
 
 /**
- * The tabs' labels: About and Technical details as the site renamed them
+ * The folds' labels: About and Technical details as the site renamed them
  * (S-213, D-305; `{type}` in "about" stands for the item's type in words),
  * else the defaults; the others in the page's language. Plain text: drawn
  * escaped by the caller.
@@ -273,64 +304,39 @@ export function itemTabLabels(
   };
 }
 
-/** One tab with something in it. */
+/** One fold with something in it. */
 export interface ItemPanel {
   readonly tab: ItemTab;
   readonly body: SafeHtml;
 }
 
 /**
- * The tab links and their panels (S-204 part 2, S-625): real links, the open
- * one marked; an address asking for a tab this item doesn't have opens About.
+ * The longer parts, folded (T-204j): each a `<details>`, only the one the
+ * address asks for open. `item-tab` stays the group's own address, which
+ * links made while they were tabs go to.
  */
-export function itemTabbed(
-  recordId: string,
-  asked: ItemTab,
+export function itemFolds(
+  asked: ItemTab | undefined,
   panels: readonly ItemPanel[],
   labels: Readonly<Record<ItemTab, string>>,
-  language?: string,
 ): SafeHtml {
-  const open = panels.some((p) => p.tab === asked) ? asked : "about";
-  return html`<div class="item-tabbed" id="item-tab">
-    <nav class="item-tabs" aria-label="${pt(language, "public.item.tabs")}">
-      <ul class="tabs">
-        ${panels.map(({ tab }) => {
-          const href = `/records/${recordId}${tab === "about" ? "" : `?tab=${tab}`}#item-tab`;
-          return tab === open
-            ? html`<li>
-                <a
-                  href="${href}"
-                  data-tab="${tab}"
-                  aria-controls="item-panel-${tab}"
-                  aria-current="page"
-                  >${labels[tab]}</a
-                >
-              </li>`
-            : html`<li>
-                <a href="${href}" data-tab="${tab}" aria-controls="item-panel-${tab}"
-                  >${labels[tab]}</a
-                >
-              </li>`;
-        })}
-      </ul>
-    </nav>
+  return html`<div class="item-folds" id="item-tab">
     ${panels.map(
       ({ tab, body }) =>
-        html`<section
-          class="tab-panel"
+        html`<details
+          class="item-fold"
           id="item-panel-${tab}"
           data-panel="${tab}"
-          aria-labelledby="item-heading-${tab}"
-          ${tab === open ? "" : "hidden"}
+          ${tab === asked ? "open" : ""}
         >
-          <h2 class="visually-hidden" id="item-heading-${tab}">${labels[tab]}</h2>
-          ${body}
-        </section>`,
+          <summary><h2 id="item-heading-${tab}">${labels[tab]}</h2></summary>
+          <div class="item-fold-body">${body}</div>
+        </details>`,
     )}
   </div>`;
 }
 
-/** Terms the About tab lists: what the first block and the other tabs don't. */
+/** Terms About lists: what the first block and the other folds don't. */
 const ABOUT_TERMS = [
   "alternative",
   "contributor",
@@ -363,7 +369,7 @@ const DETAIL_TERMS = [
   "isPartOf",
 ] as const;
 
-/** Terms the Rights tab lists, in order (S-625). */
+/** Terms the Rights fold lists, in order (S-625). */
 const RIGHTS_TERMS = ["rights", "license", "accessRights", "rightsHolder", "provenance"] as const;
 
 /** The terms there are words for (`public.field.*`). */
@@ -413,7 +419,7 @@ function valueHtml(value: string): SafeHtml {
     : html`${value}`;
 }
 
-/** One value in a tab: dates and DCMI types in words (S-187), links as links. */
+/** One value in a fold: dates and DCMI types in words (S-187), links as links. */
 function termHtml(term: string, value: string, language?: string): SafeHtml {
   if (term === "date" || term === "created" || term === "temporal") {
     return dateHtml(value, language);
@@ -493,7 +499,7 @@ export function readableSubjects(dc: Values): string[] {
   });
 }
 
-/** Where it is or shows (its public places, each a search link), in the About tab (S-431). */
+/** Where it is or shows (its public places, each a search link), in About (S-431). */
 export function wherePlaces(dc: Values, language?: string): SafeHtml | "" {
   const places = valuesOf(dc, "spatial", "coverage").slice(0, 4);
   if (places.length === 0) return "";
@@ -508,7 +514,7 @@ export function wherePlaces(dc: Values, language?: string): SafeHtml | "" {
 }
 
 /**
- * The Subjects tab (S-625): every public subject once, each a search link, a
+ * The Subjects fold (S-625): every public subject once, each a search link, a
  * linked one with its relationship before it; nothing when there are none.
  */
 export function subjectsPanel(dc: Values, relations?: ItemRelations): SafeHtml | "" {
@@ -528,9 +534,9 @@ export function subjectsPanel(dc: Values, relations?: ItemRelations): SafeHtml |
 }
 
 /**
- * The Rights tab (S-625): the statement, license, terms of access, holder and
+ * The Rights fold (S-625): the statement, license, terms of access, holder and
  * credit line, as published; nothing when there are none. The statement
- * itself can't be hidden by a site (D-164), so an item that has one has this tab.
+ * itself can't be hidden by a site (D-164), so an item that has one has this fold.
  */
 export function rightsPanel(
   dc: Values,
@@ -541,8 +547,8 @@ export function rightsPanel(
 }
 
 /**
- * What the About tab holds: the description (S-625; under the picture until
- * then), the other public fields, where, and "Do you know more?".
+ * What About holds: the other public fields, where, and "Do you know more?";
+ * nothing when there is none of them (the description is beside the picture).
  */
 export function aboutPanel(
   dc: Values,
@@ -550,17 +556,14 @@ export function aboutPanel(
   contact: string | undefined,
   language?: string,
   relations?: ItemRelations,
-): SafeHtml {
-  const described = valuesOf(dc, "description", "abstract").length > 0;
+): SafeHtml | "" {
   const fields = fieldList(dc, ABOUT_TERMS, [], relations, language);
   const places = wherePlaces(dc, language);
-  return html`${described ? html`<div class="item-story">${itemStory(dc)}</div>` : ""} ${fields}
-  ${places}
+  if (fields === "" && places === "" && contact === undefined) return "";
+  return html`${fields} ${places}
   ${
     contact === undefined
-      ? !described && fields === "" && places === ""
-        ? html`<p class="muted">${pt(language, "public.item.nothing_more", { noun })}</p>`
-        : ""
+      ? ""
       : html`<p class="know-more">
           ${pt(language, "public.item.know_more", { noun })}
           <a href="${contact}">${pt(language, "public.item.tell_us")}</a>.
@@ -835,7 +838,7 @@ export function citationSource(
 }
 
 /**
- * The Citations tab (S-625): the item in APA and MLA, each with a Copy
+ * The Citations fold (S-625): the item in APA and MLA, each with a Copy
  * button the script adds; without it the text is there to select. Made from
  * public values only. The styles' words are English on every site.
  */
