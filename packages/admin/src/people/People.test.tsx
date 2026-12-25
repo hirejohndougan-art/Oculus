@@ -90,7 +90,7 @@ describe("the people list", () => {
         .map((l) => l.textContent),
       // A system manager also has the Deleted list (S-556b).
     ).toEqual(
-      expect.arrayContaining(["People", "Roles", "Audit trail", "Deleted records", "Backups"]),
+      expect.arrayContaining(["People", "Roles", "Audit trail", "Deleted records", "Custom roles"]),
     );
   });
 

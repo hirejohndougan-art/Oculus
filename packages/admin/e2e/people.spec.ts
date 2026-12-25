@@ -121,6 +121,7 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
 
   // People, one of the tabs of Settings (T-204a).
   const settings = await openArea(page, "Settings");
+  await press(settings.getByRole("button", { name: "People and access" }));
   await press(settings.getByRole("link", { name: "People", exact: true }));
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
   await accessible(page, "People");
@@ -175,6 +176,7 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
 
   // The audit trail shows what was done.
   const administration = await openArea(page, "Settings");
+  await press(administration.getByRole("button", { name: "People and access" }));
   await press(administration.getByRole("link", { name: "Audit trail", exact: true }));
   await expect(page.getByRole("heading", { level: 1, name: "Audit trail" })).toBeVisible();
   await expect(

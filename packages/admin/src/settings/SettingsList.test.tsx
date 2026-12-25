@@ -72,11 +72,7 @@ async function list() {
 }
 
 const groups = (nav: HTMLElement) =>
-  within(nav)
-    .getAllByRole("list")
-    .map(
-      (list) => document.getElementById(list.getAttribute("aria-labelledby") ?? "")?.textContent,
-    );
+  Array.from(nav.querySelectorAll("button[id]")).map((group) => group.textContent);
 
 describe("the list of settings (T-204h)", () => {
   it("shows the groups with the page open marked, in place of the rows of tabs", async () => {
@@ -96,6 +92,12 @@ describe("the list of settings (T-204h)", () => {
     expect(health.getAttribute("aria-current")).toBe("page");
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    // Only the open page's group is open; another opens beside it.
+    expect(within(nav).queryByRole("link", { name: "Sites" })).toBeNull();
+    await userEvent.click(within(nav).getByRole("button", { name: "All your sites" }));
+    expect(within(nav).getByRole("link", { name: "Sites" })).toBeTruthy();
+    await userEvent.click(within(nav).getByRole("button", { name: "System" }));
+    expect(within(nav).queryByRole("link", { name: "Health" })).toBeNull();
     await waitFor(() => {
       expect(document.title).toBe("Health · System · System settings · Oculus");
     });
