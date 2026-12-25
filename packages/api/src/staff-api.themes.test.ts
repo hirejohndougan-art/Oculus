@@ -717,7 +717,9 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
         exhibits: [exhibit],
         globals: [block],
         hide: ["news"],
-        versions: Object.fromEntries([...all, exhibit, block].map((p) => [p.id, 0])),
+        versions: Object.fromEntries(
+          [...all, exhibit, block].map((p) => [(p as { readonly id: string }).id, 0]),
+        ),
       },
     });
     expect(saved.status).toBe(200);

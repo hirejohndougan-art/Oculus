@@ -6846,3 +6846,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - An exhibit's page is given its place, how many there are, and the pages before and after, not the whole list; its cover gets all of them. So what is checked and marked of an exhibit is its own words (`validateExhibitWords`).
 - A page with the Sitemap widget still reads every page's title and address, because it shows them. The sitemap lists pages 20,000 to a part.
 - A test counts the rows a visit reads on a site of 10,000 pages and one of 50.
+
+## D-1032: Pages are listed a screenful at a time and saved one by one, over the API and the Claude connector (T-208c; 2026-12-25, group G5; amends D-149, D-161)
+- `GET …/pages` lists names, addresses and states, 50 at a time and at most 100 (`kind`, `find`, `state`, `exhibit`, `sort`, `offset`); `GET …/pages/:id` gives one whole; `GET …/page-summary` the counts and the standard pages. None ever gives every page's contents.
+- `PUT …/design/pages` takes only what changed, at most 200 of each kind, with the version each was read at in `versions`; one changed since is `412`, and the screen loads the other person's version of only that one. The connector's `read_site_pages`, `read_site_page` and `save_site_page_draft` replace the tools that read and saved the whole set.
+- *Rejected:* a cursor in place of `offset`: lists are sorted and searched by people, and one saved between two screenfuls is shown once by its ID.

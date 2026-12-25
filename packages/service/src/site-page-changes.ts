@@ -697,7 +697,7 @@ export async function publishPages(
   const header = validateSitePages({ ...(draft.document as object), pages: [] });
   if (!header.ok) return refused(header.issues);
   const plan = await planPublish(tx, org, site, header.value);
-  const { drafted, removed, waiting, going, withdrawn, wholeExhibits, partly, back } = plan;
+  const { removed, waiting, going, withdrawn, wholeExhibits, partly, back } = plan;
 
   // What was live and is taken off, or goes back to being a draft: never a standard page.
   const gone = [...removed.filter((p) => p.kind === "page").map((p) => p.id), ...withdrawn];
