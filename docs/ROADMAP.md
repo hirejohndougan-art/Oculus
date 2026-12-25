@@ -297,9 +297,9 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
   - [x] T-204c MERGED, NOT REVIEWED (chat with John, 2026-12-25): fields as lines changed in place, empty ones as Add buttons. **The record's fields as lines,** changed in place; empty ones as Add buttons; Save stays in sight.
   - [ ] T-204d **The panels under Storage and care, Rights and access and Work and sharing as one line each,** saying where it stands ("Never checked") with one button that opens the panel at the side. Build on T-204e.
   - [x] T-204e MERGED, NOT REVIEWED (chat with John, 2026-12-25): scans flipped through, key facts, one More menu, a bar counting unsaved changes. **The top of the record** (John, 2026-12-25: "Yes. That's great. Build it."): the scans flipped through like the old iPod's covers in a wide strip, the key facts in a narrow column at the right, the tabs and fields across the full width under them; print, move, lend, deaccession, duplicate and delete in one More menu; Done and Cancel on a field; a dark bar counting unsaved changes.
-  - [ ] T-204f **A home screen:** what needs attention, unfinished work and recent items, in place of going straight to the list. Build on T-204a.
-  - [ ] T-204g **One search** in the top bar over items, people, boxes and pages. Build on T-204a.
-  - [ ] T-204h **Settings in seven groups with a search box,** each setting's page unchanged; one row of tabs in place of today's three. Build on T-204a.
+  - [~] T-204f BUILT, NOT MERGED (held; chat with John, 2026-12-25): branch autopilot/T-204f. **A home screen:** what needs attention, unfinished work and recent items, in place of going straight to the list. Build on T-204a.
+  - [~] T-204g BUILT, NOT MERGED (held; chat with John, 2026-12-25): branch autopilot/T-204g. **One search** in the top bar over items, people, boxes and pages. Build on T-204a.
+  - [~] T-204h BUILT, NOT MERGED (held; chat with John, 2026-12-25): branch autopilot/T-204h. **Settings in seven groups with a search box,** each setting's page unchanged; one row of tabs in place of today's three. Build on T-204a.
   - [ ] T-204i **The scan, recording, person, place and collection pages** in the same shape as an item, each with its own facts first. Build on T-204e.
   - [ ] T-204j **The public item page:** the facts beside the picture, the long parts folded. Its themes' looks stay as they are.
 
