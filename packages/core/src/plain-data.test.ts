@@ -25,6 +25,23 @@ function read(input: unknown, limits: ReadLimits = LIMITS) {
   return { value, issues: issues.items, codes: issues.items.map((i) => i.code) };
 }
 
+describe("a budget for each value at one depth (T-208d)", () => {
+  it("holds each to the limits by itself, however many there are", () => {
+    const each = { ...LIMITS, eachAtDepth: 3 };
+    const list: object[] = Array.from({ length: 40 }, () => ({ a: "x".repeat(20), b: [1, 2] }));
+    expect(read({ list }).codes).toEqual(["too_many_values"]);
+    expect(read({ list }, each)).toMatchObject({ value: { list }, codes: [] });
+    // One that is too much still is, first, last or between.
+    const much = { a: Array.from({ length: 11 }, () => "x".repeat(19)) };
+    for (const at of [0, 20, 40]) {
+      expect(read({ list: list.toSpliced(at, 0, much) }, each)).toMatchObject({
+        value: undefined,
+        codes: ["too_large"],
+      });
+    }
+  });
+});
+
 describe("textProblem", () => {
   it("accepts ordinary text, tabs, line breaks, emoji and joiners", () => {
     expect(textProblem("Dickinson Station, 1920")).toBeUndefined();

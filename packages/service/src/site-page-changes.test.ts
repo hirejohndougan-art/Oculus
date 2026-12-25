@@ -327,6 +327,46 @@ describe("saving some of a site's pages (T-208a)", () => {
     expect(issuesOf(refused)[0]?.message).toContain("At /built");
   });
 
+  it("refuses a page too heavy to open, and one that already was from growing (T-208d)", async () => {
+    const lines = (count: number) => ({
+      type: "text",
+      paragraphs: Array.from({ length: count }, () => "x".repeat(5000)),
+    });
+    const big = page("/big", [lines(50), lines(49)]);
+    ok(await save({ pages: [big], versions: news(big) }));
+    const heavier = { ...big, blocks: [lines(50), lines(50), lines(1)] };
+    const refused = await save({ pages: [heavier], versions: { [big.id]: 1 } });
+    expect(codes(refused)).toEqual(["too_heavy"]);
+    expect(issuesOf(refused)[0]).toMatchObject({
+      path: ["pages", "pages", 0],
+      message:
+        '"At /big" holds too much to open well (506 KB, and one can hold 500 KB). Move some of it to another page.',
+    });
+    // One from before this rule: still saved as long as it doesn't grow.
+    await owner.execute(sql`
+      UPDATE public.site_page_parts SET draft = ${JSON.stringify(heavier)}::jsonb, version = 2
+      WHERE site_id = ${site}::uuid AND id = ${big.id}::uuid`);
+    const smaller = { ...big, title: "Big", blocks: [lines(50), lines(50)], address: "/big" };
+    ok(await save({ pages: [{ ...heavier, title: "At /BIG" }], versions: { [big.id]: 2 } }));
+    ok(await save({ pages: [smaller], versions: { [big.id]: 3 } }));
+  });
+
+  it("names only the first uses of a global block that is on many pages (T-208d)", async () => {
+    const note = { id: randomUUID() as string, name: "Note", blocks: [text("Closed.")] };
+    ok(await save({ globals: [note], versions: news(note) }));
+    const placing = Array.from({ length: 230 }, (_, n) =>
+      page(`/n-${String(n)}`, [{ type: "global", globalId: note.id }]),
+    );
+    for (let n = 0; n < placing.length; n += 115) {
+      const some = placing.slice(n, n + 115);
+      ok(await save({ pages: some, versions: news(...some) }));
+    }
+    const refused = await save({ remove: [note.id], versions: { [note.id]: 1 } });
+    expect(new Set(codes(refused))).toEqual(new Set(["still_used"]));
+    expect(issuesOf(refused).length).toBeGreaterThanOrEqual(20);
+    expect(issuesOf(refused).length).toBeLessThanOrEqual(100);
+  });
+
   it("is for the site's managers", async () => {
     const outsider = await folks.member(org, `outsider-${String(count)}`);
     const a = page("/a");
@@ -386,6 +426,48 @@ describe("publishing what changed (T-208a)", () => {
     const c = { ...page("/c"), title: "AT /B" };
     ok(await save({ pages: [c], versions: news(c) }));
     expect(issuesOf(await publish()).map((i) => i.path[1])).toEqual(["page_title_duplicate"]);
+  });
+
+  it("publishes heavy pages together, each held to its own size and not to one for all (T-208d)", async () => {
+    // 60 pages of about 48,000 characters: more than one page may ever hold, together.
+    const words = "Invented words. ".repeat(300).trim();
+    const heavy = Array.from({ length: 60 }, (_, n) =>
+      page(
+        `/heavy-${String(n)}`,
+        Array.from({ length: 10 }, () => text(words)),
+      ),
+    );
+    for (let n = 0; n < heavy.length; n += 20) {
+      const some = heavy.slice(n, n + 20);
+      ok(await save({ pages: some, versions: news(...some) }));
+    }
+    ok(await publish());
+    expect((await live()).pages).toHaveLength(60);
+  });
+
+  it("asks about hundreds of warnings one by one and the rest as one, which is exactly those (T-208d)", async () => {
+    const vague = {
+      type: "links",
+      items: Array.from({ length: 12 }, () => ({ label: "Click here", link: { type: "home" } })),
+    };
+    const pages = Array.from({ length: 50 }, (_, n) => page(`/v-${String(n)}`, [vague]));
+    ok(await save({ pages, versions: news(...pages) }));
+    const asked = await publish();
+    expect(issuesOf(asked)).toHaveLength(501);
+    const last = issuesOf(asked).at(-1);
+    expect(last?.path[1]).toBe("more_warnings");
+    expect(last?.message).toMatch(/^And \d+ more warnings like these/);
+    const confirm = issuesOf(asked).map((i) => ({ code: i.path[1], key: i.path[2] }));
+    // Without the last, or once one of those it stands for has changed, it is asked again.
+    expect((await service.publishSiteDesign(as, site, { confirm: confirm.slice(0, 500) })).ok).toBe(
+      false,
+    );
+    const changed = { ...pages.at(-1), blocks: [vague, vague] };
+    ok(await save({ pages: [changed], versions: { [pages.at(-1)?.id ?? ""]: 1 } }));
+    const again = await service.publishSiteDesign(as, site, { confirm });
+    expect(issuesOf(again)).toHaveLength(501);
+    const now = issuesOf(again).map((i) => ({ code: i.path[1], key: i.path[2] }));
+    ok(await service.publishSiteDesign(as, site, { confirm: now }));
   });
 
   it("leaves pages marked as drafts behind, and exhibits without them", async () => {

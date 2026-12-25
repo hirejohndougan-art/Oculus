@@ -13,6 +13,7 @@ import { readSiteHeaderFooter } from "./site-header-footers.js";
 import {
   lockSitePages,
   ownDocument,
+  partBatches,
   readSiteParts,
   uncheckedParts,
   writePartMarks,
@@ -22,7 +23,7 @@ import { sql } from "./sql.js";
 /** Which of a site's documents; its pages, global blocks and exhibits keep their marks on their own rows (T-208a). */
 export type CheckedDocument = "header_footer";
 
-/** How many pages are read, checked and marked at once. */
+/** How many pages the background job checks and marks in one transaction. */
 const PARTS_AT_ONCE = 100;
 
 /**
@@ -36,14 +37,8 @@ export async function markSiteParts(
   siteId: SiteId,
   ids: readonly string[],
 ): Promise<void> {
-  for (let i = 0; i < ids.length; i += PARTS_AT_ONCE) {
-    const parts = await readSiteParts(
-      tx,
-      organizationId,
-      siteId,
-      ids.slice(i, i + PARTS_AT_ONCE),
-      true,
-    );
+  for (const some of await partBatches(tx, organizationId, siteId, ids)) {
+    const parts = await readSiteParts(tx, organizationId, siteId, some, true);
     await writePartMarks(
       tx,
       organizationId,
