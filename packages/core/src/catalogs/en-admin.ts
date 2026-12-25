@@ -11020,6 +11020,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "page_text.include_stopped": "Also try the files that stopped again",
   "page_text.lead":
     "The words on scanned pages and in PDFs are read by machine so searches can find them. A file is read soon after it is added. Files added before this existed, or whose reading stopped, wait until someone asks. Pages a person has checked are never changed.",
+  "page_text.switch": "Read the words on scanned pages and in PDFs",
+  "page_text.switch_help":
+    "When this is off, no file is read. Files added meanwhile wait their turn, and text already read stays and can still be searched.",
+  "page_text.switch_save": "Save",
+  "page_text.switch_saved": "Saved.",
+  "page_text.switch_title": "Reading by machine",
+  "page_text.off": "Reading is turned off, so files wait until it is turned on again.",
+  "page_text.server_off":
+    "Reading is turned off on the server itself (OCULUS_OCR=off in its settings file), so it stays off whatever is chosen here.",
   "page_text.not_clean":
     "{count, plural, one {# file} other {# files}} can't be read until a virus scan finds {count, plural, one {it} other {them}} clean",
   "page_text.not_permitted": "Only system managers can see this.",

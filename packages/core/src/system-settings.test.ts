@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SYSTEM_SETTINGS,
   deletedRecordDaysOf,
+  readsPageText,
   validateSystemSettings,
 } from "./system-settings.js";
 
@@ -17,6 +18,22 @@ describe("deletedRecordDays (S-556a)", () => {
       const read = validateSystemSettings({ ...DEFAULT_SYSTEM_SETTINGS, deletedRecordDays: days });
       expect(read.ok ? [] : read.issues.map((i) => [i.path, i.code])).toEqual([
         [["deletedRecordDays"], "invalid_setting"],
+      ]);
+    }
+  });
+});
+
+describe("readPageText (S-1002)", () => {
+  it("is on when not set, and a plain true or false when set", () => {
+    expect(readsPageText(DEFAULT_SYSTEM_SETTINGS)).toBe(true);
+    for (const on of [true, false]) {
+      const read = validateSystemSettings({ ...DEFAULT_SYSTEM_SETTINGS, readPageText: on });
+      expect(read.ok && readsPageText(read.value)).toBe(on);
+    }
+    for (const on of ["off", 0, null]) {
+      const read = validateSystemSettings({ ...DEFAULT_SYSTEM_SETTINGS, readPageText: on });
+      expect(read.ok ? [] : read.issues.map((i) => [i.path, i.code])).toEqual([
+        [["readPageText"], "invalid_setting"],
       ]);
     }
   });

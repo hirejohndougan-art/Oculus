@@ -11050,6 +11050,16 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_text.include_stopped": "Volver a intentar también los archivos que se detuvieron",
   "page_text.lead":
     "Las palabras de las páginas escaneadas y de los PDF se leen automáticamente para que las búsquedas puedan encontrarlas. Un archivo se lee poco después de agregarlo. Los archivos agregados antes de que esto existiera, o cuya lectura se detuvo, esperan hasta que alguien lo pida. Las páginas que una persona ha revisado nunca se cambian.",
+  "page_text.switch": "Leer las palabras de las páginas digitalizadas y de los PDF",
+  "page_text.switch_help":
+    "Cuando está desactivado, no se lee ningún archivo. Los archivos que se añadan mientras tanto esperan su turno, y el texto ya leído se conserva y se puede seguir buscando.",
+  "page_text.switch_save": "Guardar",
+  "page_text.switch_saved": "Guardado.",
+  "page_text.switch_title": "Lectura automática",
+  "page_text.off":
+    "La lectura está desactivada, así que los archivos esperan hasta que se vuelva a activar.",
+  "page_text.server_off":
+    "La lectura está desactivada en el propio servidor (OCULUS_OCR=off en su archivo de configuración), así que sigue desactivada se elija lo que se elija aquí.",
   "page_text.not_clean":
     "{count, plural, one {# archivo no se puede leer} other {# archivos no se pueden leer}} hasta que un análisis antivirus confirme que {count, plural, one {está limpio} other {están limpios}}",
   "page_text.not_permitted": "Solo los administradores del sistema pueden ver esto.",

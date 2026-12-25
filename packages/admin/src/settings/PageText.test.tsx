@@ -46,6 +46,11 @@ const BACKLOG = {
   pace: { files: 4, minutes: 5 },
 };
 
+const SETTINGS = {
+  settings: { sessionIdleMinutes: 30, sessionAbsoluteMinutes: 720, deletedRecordDays: 45 },
+  version: 3,
+};
+
 function server(routes: Record<string, Reply | ((s: Sent) => Reply)>) {
   return fakeServer({
     "GET /api/me": [
@@ -55,6 +60,7 @@ function server(routes: Record<string, Reply | ((s: Sent) => Reply)>) {
     "GET /api/people": [403, { error: "not_permitted" }],
     "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
     "GET /api/system/page-text": [200, BACKLOG],
+    "GET /api/system-settings": [200, SETTINGS],
     ...routes,
   });
 }
@@ -108,6 +114,35 @@ describe("Settings › Page text", () => {
     const button = screen.getByRole("button", { name: "Read the text of every file not read yet" });
     expect(button.hasAttribute("disabled")).toBe(true);
     expect(sent.some((s) => s.path.endsWith(`?site=${SITE_2}`))).toBe(true);
+  });
+
+  it("turns the reading off, keeping every other setting (S-1002)", async () => {
+    const sent = server({
+      "PUT /api/system-settings": [
+        200,
+        { settings: { ...SETTINGS.settings, readPageText: false }, version: 4 },
+      ],
+    });
+    renderAt("/settings/page-text");
+    const box = await screen.findByRole("checkbox", { name: /^Read the words on scanned pages/ });
+    expect(box).toHaveProperty("checked", true);
+    expect(screen.queryByText(/^Reading is turned off/)).toBeNull();
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(screen.getByText(/^Reading is turned off, so files wait/)).toBeTruthy();
+    expect(
+      screen.getByRole("checkbox", { name: /^Read the words on scanned pages/ }),
+    ).toHaveProperty("checked", false);
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.body).toEqual({ settings: { ...SETTINGS.settings, readPageText: false } });
+    expect(put?.headers["if-match"]).toBe('"v3"');
+  });
+
+  it("says when the server itself has reading off (S-1002)", async () => {
+    server({ "GET /api/system/page-text": [200, { ...BACKLOG, serverOff: true }] });
+    renderAt("/settings/page-text");
+    expect(await screen.findByText(/^Reading is turned off on the server itself/)).toBeTruthy();
   });
 
   it("says who may when the server refuses", async () => {
