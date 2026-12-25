@@ -8,7 +8,7 @@
 - **Numbers:** use only your row's ranges, and check main, HELD.md and every autopilot branch before taking one.
 - **Starts now:** G5, G6, G12, and G14's three small fixes (as run G14a, migrations 1130 to 1134, decisions D-1120 to D-1124, follow-ups S-1140 to S-1144). G7 Dec 25, 6:20 PM; G8 11:20 PM; G9 11:50 PM; G11 Dec 26, 12:20 AM; G10 4:20 AM; G13 Dec 26, 6:20 PM; G14 Dec 27, 12:20 AM. These replace the times in the table.
 - **G14** finishes what is left of G5 to G12, joins every held branch of G5 to G12 and G14a in a local throwaway branch (never pushed), runs the full gate on it, fixes the branch at fault, and reports the batch ready. It merges nothing.
-- **G4's T-204f, g and h (Home, one search, Settings) are held too** (John, 2026-12-25 3:41 PM CT: "Yes", when asked if they should be). John's back end redesign chat finishes testing `autopilot/T-204-merge`, keeps it pushed and doesn't merge it, even if John told it "Merge if safe to" earlier. G14 joins that branch with the others.
+- **G4's T-204f, g and h (Home, one search, Settings) are merged** (John, 2026-12-25 5:34 PM CT: "Merge"). The hold stays on everything else. Merge main into your branch before your full gate: signing in now leads to Home (`/sites/:id/home`), Find a page is gone, and Settings is a list, not tabs.
 
 **For the tasks in this table only, John had lifted the merge hold.** Each chat builds its group, then merges it to main when it has the merge turn. This replaces "HOLD THE MERGE", "one scheduled builder at a time" and the words BUILD LATER for these tasks. Everything else stays held (S-139 and S-140 above all). **Exception: G13 builds and holds; it is not merged** until John says so, because a mistake there could show a private page.
 

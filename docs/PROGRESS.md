@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 17:35 CT · T-204f, T-204g and T-204h merged (chat with John)
+
+- Home, one search and Settings are on main; every part of T-204 is now merged, not reviewed. Everything else stays held.
+
 ## 2026-12-25 5:20 PM CT · T-204f, T-204g and T-204h joined, tested and held (chat with John)
 
 - One branch, autopilot/T-204-merge, holds Home, one search and Settings with everything on main. The search also finds draft public pages. Nothing merged: John is holding it.
