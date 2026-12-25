@@ -6803,3 +6803,4 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `SitePage.locks` is `[{ id, name }]`: element IDs, which survive any move. Only builder pages have them.
 - *Rejected:* a lock setting on each element (the editor's copy, reset and paste would carry or drop it).
 - A legal page may still leave a draft that was never public, because one with blanks left refuses the publish of everything else until pages publish one at a time (T-208a).
+- `SitePages.hidden` lists which of News, Events, Books, Newspapers, Dictionary and Deed of gift the site hides, drafted and published with its pages. The public look carries it (migration 1020), so a hidden page and all under it answer as page not found. A donor's own deed link still opens. T-208a must carry the list over.

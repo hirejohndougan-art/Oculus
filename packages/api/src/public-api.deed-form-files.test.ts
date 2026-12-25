@@ -25,7 +25,7 @@ import { FormSeal } from "./deed-form-page.js";
 import { checkPublicSites } from "./public-sites.js";
 import { formKeyOf, publicPages } from "./public-pages.js";
 import { buildServer } from "./server.js";
-import { actorOf, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import { actorOf, hideStandardPages, makeWorld, ok, type World } from "./staff-api.fixtures.js";
 
 const PUBLIC = "http://127.0.0.1";
 const BROWSER = "text/html,application/xhtml+xml,*/*;q=0.8";
@@ -285,8 +285,11 @@ describe("the form opened from a donor's link (T-067d1, D-160)", () => {
     );
     const at = `/deed-of-gift/link?t=${made.token}`;
     expect((await page(`/deed-of-gift/${own.id}`)).statusCode).toBe(404);
+    // The site hiding its own deed form (T-205a) leaves a donor's link working.
+    await hideStandardPages(w, ["deed"]);
     const shown = await page(at);
     expect(shown.statusCode).toBe(200);
+    await hideStandardPages(w, []);
     expect(shown.body).toContain(`action="${at}"`);
     const seal = sealOf(shown.body);
     const sent = await app.inject({

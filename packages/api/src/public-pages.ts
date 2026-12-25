@@ -141,6 +141,7 @@ import {
   type RichRun,
   type HeaderFooterWidget,
   type SiteMenuItem,
+  type HideablePageKey,
   SPACER_SIZES,
   builderBlockMediaIds,
   builderBlockPictures,
@@ -855,6 +856,11 @@ export function drawnMenu(
     }
   }
   return Object.freeze(out);
+}
+
+/** Whether the site hides this standard page (T-205a): it, and all under it, isn't there. */
+function hides(stored: PublicSiteLook, key: HideablePageKey): boolean {
+  return stored.hiddenPages?.includes(key) === true;
 }
 
 /** The site's stored menus as drawn: checked by core again; none when core refuses them. */
@@ -8606,6 +8612,11 @@ export function publicPages(options: PublicPageOptions): {
     const forms = options.deedForms;
     const store = options.files?.store;
     if (forms === undefined) throw new Refusal(404, "not_found");
+    if (linkOf(request) === undefined) {
+      const stored = await read(site);
+      if (stored === undefined) throw new Refusal(503, "unavailable");
+      if (deedHidden(stored, request)) throw new Refusal(404, "not_found");
+    }
     const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
     const form = await formOf(forms, context, site, request);
     if (!form.ok) throw new Refusal(404, "not_found");
@@ -8695,6 +8706,14 @@ export function publicPages(options: PublicPageOptions): {
       ? `/deed-of-gift/${form.templateId}`
       : `/deed-of-gift/link?t=${encodeURIComponent(linkOf(request) ?? "")}${tabletOf(request) ? "&tablet=1" : ""}`;
 
+  /**
+   * Whether this is the site's own deed form while the site hides it
+   * (T-205a). The link staff gave one donor (T-067d1) still opens: it was
+   * never on the site's pages.
+   */
+  const deedHidden = (stored: PublicSiteLook, request: OculusRequest): boolean =>
+    linkOf(request) === undefined && hides(stored, "deed");
+
   /** The form page (T-067c1); anything not offered is the page-not-found page (D-133). */
   const showDeedForm = async (request: OculusRequest): Promise<unknown> => {
     const site = siteOf(request);
@@ -8703,7 +8722,7 @@ export function publicPages(options: PublicPageOptions): {
     if (stored === undefined) throw new Refusal(503, "unavailable");
     const look = siteLook(stored, logoServed(stored), clock());
     const form =
-      forms === undefined
+      forms === undefined || deedHidden(stored, request)
         ? undefined
         : await formOf(
             forms,
@@ -8739,7 +8758,10 @@ export function publicPages(options: PublicPageOptions): {
     if (stored === undefined) throw new Refusal(503, "unavailable");
     const look = siteLook(stored, logoServed(stored), clock());
     const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
-    const form = forms === undefined ? undefined : await formOf(forms, context, site, request);
+    const form =
+      forms === undefined || deedHidden(stored, request)
+        ? undefined
+        : await formOf(forms, context, site, request);
     if (forms === undefined || !form?.ok) return notFoundPage(look);
     const body = request.body;
     const fields: Record<string, string> =
@@ -9920,6 +9942,9 @@ export function publicPages(options: PublicPageOptions): {
           }
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (hides(stored, "books")) {
+            return notFoundPage(siteLook(stored, logoServed(stored), now()));
+          }
           if (!slots.take()) throw new Refusal(503, "busy");
           const { bookMatches, booksPage } = await import("./public-books.js");
           const books: ShownBook[] = [];
@@ -10012,6 +10037,9 @@ export function publicPages(options: PublicPageOptions): {
           }
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (hides(stored, "dictionary")) {
+            return notFoundPage(siteLook(stored, logoServed(stored), now()));
+          }
           if (!slots.take()) throw new Refusal(503, "busy");
           const { dictionaryPage } = await import("./public-dictionary.js");
           const words: ShownWord[] = [];
@@ -10118,6 +10146,9 @@ export function publicPages(options: PublicPageOptions): {
           const year = rawYear === undefined ? undefined : Number(rawYear);
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (hides(stored, "newspapers")) {
+            return notFoundPage(siteLook(stored, logoServed(stored), now()));
+          }
           if (!slots.take()) throw new Refusal(503, "busy");
           const { newspaperPage } = await import("./public-newspapers.js");
           const { listNewspaperIssues, newspaperIssueYears } =
@@ -11357,7 +11388,9 @@ export function publicPages(options: PublicPageOptions): {
             : [];
         // A newspaper title's years of issues (T-118): asked only of a unit's page.
         const newspaper =
-          contents === undefined ? undefined : await newspaperYears(site, view.recordId, look);
+          contents === undefined || hides(stored, "newspapers")
+            ? undefined
+            : await newspaperYears(site, view.recordId, look);
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
         // Open for volunteer transcription here (T-140c): a shared item's belongs to its home site.
         // A failure leaves the link out, never the item page (review).
@@ -11509,6 +11542,9 @@ export function publicPages(options: PublicPageOptions): {
     // The site's news and events (T-088j2, D-176)?
     const news = newsAddressOf(request.url);
     if (news !== undefined) {
+      if (hides(stored, news.kind === "news" || news.kind === "post" ? "news" : "events")) {
+        return notFoundPage(look);
+      }
       const drawn = await newsPage(site, look, news);
       if (drawn === "unavailable") return undefined;
       return drawn ?? notFoundPage(look);

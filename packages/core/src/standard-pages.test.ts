@@ -4,7 +4,14 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { PageElement } from "./blueprint/types.js";
 import { validateSitePages, type SitePage, type SitePages } from "./site-pages.js";
-import { KEPT_PAGES, standardPageIssues } from "./standard-pages.js";
+import {
+  HIDEABLE_PAGE_KEYS,
+  KEPT_PAGES,
+  STANDARD_PAGES,
+  hiddenPagesOf,
+  isHideablePageKey,
+  standardPageIssues,
+} from "./standard-pages.js";
 
 const text = (id: string, words: string): PageElement =>
   ({
@@ -103,5 +110,30 @@ describe("a page's locks", () => {
     expect(check("all")).toEqual(["invalid_locks"]);
     // A page of plain blocks has no elements to lock.
     expect(check(about.locks, own)).toEqual(["locked_element", "locked_element"]);
+  });
+});
+
+describe("the standard pages a site hides", () => {
+  const check = (hidden: unknown) => validateSitePages({ pages: [], hidden });
+  it("are the six that may be hidden, each once", () => {
+    const some = check(["deed", "news", "news"]);
+    expect(some.ok && some.value.hidden).toEqual(["news", "deed"]);
+    const none = check([]);
+    expect(none.ok && "hidden" in none.value).toBe(false);
+    expect(check([...HIDEABLE_PAGE_KEYS]).ok).toBe(true);
+  });
+  it("are never one that is always shown, and it says so", () => {
+    for (const page of STANDARD_PAGES.filter((p) => !isHideablePageKey(p.key))) {
+      const refused = check([page.key]);
+      expect(refused.ok ? "" : refused.issues[0]?.message).toContain(
+        `"${page.name}" is a standard`,
+      );
+    }
+    expect(check(["elsewhere"]).ok).toBe(false);
+    expect(check("news").ok).toBe(false);
+  });
+  it("are read from what is stored without trusting it", () => {
+    expect([...hiddenPagesOf(["news", "browse", 4, null])]).toEqual(["news"]);
+    expect(hiddenPagesOf(undefined).size).toBe(0);
   });
 });

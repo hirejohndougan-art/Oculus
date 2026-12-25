@@ -8,6 +8,10 @@
  *   another address;
  * - pages Oculus draws itself (Browse, Search, records and the rest), which
  *   no one can remove because they are never among the site's own pages.
+ *   Six of them can be hidden (`SitePages.hidden`, drafted and published
+ *   with the pages): a hidden page, and everything under its address,
+ *   answers as page not found and is named nowhere. Any other name in the
+ *   list is refused, so no one can hide a page that is always on.
  *
  * **Locked elements** (`SitePage.locks`): the IDs of a builder page's
  * elements the page always keeps, each with a name to say it by. An
@@ -21,19 +25,17 @@
  */
 import { pageElements } from "./blueprint/walk.js";
 import { issue, type Issue } from "./issues.js";
-import { READING_PAGE_ADDRESS, legalPageAt } from "./site-page-parts.js";
+import { legalPageAt } from "./site-page-parts.js";
 import type { SitePage, SitePages } from "./site-pages.js";
+import { STANDARD_PAGES, type StandardPage } from "./standard-page-list.js";
 
-export const KEPT_PAGES = Object.freeze([
-  Object.freeze({ key: "collections", address: "/our-collections", name: "Collections" }),
-  Object.freeze({ key: "about", address: "/about", name: "About" }),
-  Object.freeze({ key: "contact", address: "/contact", name: "Contact" }),
-  Object.freeze({ key: "reading", address: READING_PAGE_ADDRESS, name: "How to read our records" }),
-  Object.freeze({ key: "privacy", address: "/privacy", name: "Privacy" }),
-  Object.freeze({ key: "terms", address: "/terms-of-use", name: "Terms of use" }),
-  Object.freeze({ key: "accessibility", address: "/accessibility", name: "Accessibility" }),
-] as const);
-export type KeptPage = (typeof KEPT_PAGES)[number];
+export * from "./standard-page-list.js";
+
+/** The standard pages of a site's own, by their fixed addresses. */
+export type KeptPage = Extract<StandardPage, { readonly kind: "own" }>;
+export const KEPT_PAGES: readonly KeptPage[] = Object.freeze(
+  STANDARD_PAGES.filter((p): p is KeptPage => p.kind === "own"),
+);
 
 /** The standard page whose fixed address this is (as stored: lower case, no trailing slash). */
 export function keptPageAt(address: string): KeptPage | undefined {

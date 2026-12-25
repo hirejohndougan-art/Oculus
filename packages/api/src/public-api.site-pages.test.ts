@@ -44,6 +44,7 @@ import {
   fullSession,
   makeAs,
   makeObject,
+  hideStandardPages,
   makeWorld,
   ok,
   publishAs,
@@ -744,6 +745,29 @@ describe("news and events on the public host (T-088j2, D-176)", () => {
     );
     expect((await get("/news", BROWSER)).body).not.toContain("second site");
     expect((await get("/news/elsewhere", BROWSER)).statusCode).toBe(404);
+    // The pages as the tests before left them, without the image one of them took away.
+    const { pages } = ok(await w.service.readSitePages(as, w.a1)).pages;
+    await publishDesign({ pages: pages.map((p) => ({ ...p, blocks: [] })) }, undefined);
+    // Hidden (T-205a): the list and all under it, each on its own; the drafted choice changes nothing.
+    const rows = await reader.rows<{ look: { hiddenPages: unknown } }>(sql`
+      SELECT public.public_site_look(${w.a}::uuid, ${w.a1}::uuid) AS look`);
+    expect(rows[0]?.look.hiddenPages).toEqual([]);
+    await hideStandardPages(w, ["news"]);
+    for (const path of ["/news", "/news/", "/news/reopening"]) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode, r.body]).toEqual([path, 404, notFound]);
+    }
+    expect((await get("/events", BROWSER)).statusCode).toBe(200);
+    await hideStandardPages(w, ["events"]);
+    for (const path of ["/events", `/events/${talk}`]) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode, r.body]).toEqual([path, 404, notFound]);
+    }
+    expect((await get("/news", BROWSER)).statusCode).toBe(200);
+    for (const map of ["/sitemap.xml", "/sitemap.txt"]) {
+      expect((await get(map)).body).not.toMatch(/\/(news|events)\b/);
+    }
+    await hideStandardPages(w, []);
     // The public reader reads them through its functions, and no table.
     await expect(reader.rows(sql`SELECT * FROM public.site_news_posts`)).rejects.toThrow(
       /permission denied/,

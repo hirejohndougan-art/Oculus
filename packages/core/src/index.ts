@@ -1217,6 +1217,17 @@ export {
   menuRecordIds,
   validateSiteMenus,
 } from "./site-menus.js";
+export {
+  HIDEABLE_PAGE_KEYS,
+  STANDARD_PAGES,
+  hiddenPagesOf,
+  isHideablePageKey,
+  standardPage,
+  type HideablePageKey,
+  type StandardPage,
+  type StandardPageKey,
+  type StandardPageKind,
+} from "./standard-page-list.js";
 export type { MenuItem, MenuLink, MenuName, SiteMenuItem, SiteMenus } from "./site-menus.js";
 export {
   EMPTY_PAGES,

@@ -32,7 +32,15 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
-import { actorOf, makeAs, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
+import {
+  actorOf,
+  makeAs,
+  hideStandardPages,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -94,6 +102,8 @@ beforeAll(async () => {
       OCULUS_ADMIN_ORIGIN: ADMIN,
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
       OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      // Hidden pages are looked for as soon as they are published.
+      OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
       OCULUS_FILES_DIR: filesDir,
     },
     adminFiles: loadAdminFiles(dir),
@@ -301,5 +311,21 @@ describe("a title's public pages (T-118)", () => {
     ]) {
       expect((await get(url)).statusCode, url).toBe(404);
     }
+  });
+});
+
+describe("Newspapers hidden (T-205a)", () => {
+  it("takes the title's list of issues with it, and no page links there", async () => {
+    await hideStandardPages(w, ["newspapers"]);
+    for (const url of [`/newspapers/${id("title")}`, `/newspapers/${id("title")}?year=1925`]) {
+      const r = await get(url);
+      expect([url, r.statusCode, r.body.includes("Gazette")]).toEqual([url, 404, false]);
+    }
+    const title = await get(`/records/${id("title")}`);
+    expect(title.statusCode).toBe(200);
+    expect(title.body).not.toContain("/newspapers");
+    expect(title.body).not.toContain("Issues by year");
+    await hideStandardPages(w, []);
+    expect((await get(`/newspapers/${id("title")}`)).statusCode).toBe(200);
   });
 });
