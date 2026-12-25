@@ -8,8 +8,8 @@
  * No circulation and no patron accounts.
  */
 import type { BookPlaceKey } from "@oculus/core";
-import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
-import { layout, pageNumbers, type Look } from "./public-pages.js";
+import { html, type PageReply, type SafeHtml } from "./pages.js";
+import { arrangedPage, listPage, pageNumbers, type Look } from "./public-pages.js";
 import { pt } from "./public-words.js";
 
 /** One book as the page shows it: only public output. */
@@ -92,32 +92,38 @@ export function booksPage(
     q === "" && page > 1 ? pt(language, "public.books.page_title", { n: String(page) }) : heading;
   const none =
     q === "" ? pt(language, "public.books.none") : pt(language, "public.books.no_match", { q });
-  return pageReply(
-    200,
-    layout(look, {
-      title,
-      main: html`<h1>${heading}</h1>
-        <p class="muted">${pt(language, "public.books.lead")}</p>
-        <form class="book-search" method="get" action="/books" role="search">
-          <label for="book-q">${pt(language, "public.books.search_label")}</label>
-          <input id="book-q" name="q" type="search" maxlength="100" value="${q}" />
-          <button type="submit">${pt(language, "public.books.search")}</button>
-        </form>
-        ${
-          books.length === 0
-            ? html`<p class="muted">${none}</p>`
-            : html`<ul class="book-list">
-                ${books.map((b) => bookCard(language, b))}
-              </ul>`
-        }
-        ${
-          where.more === true
-            ? html`<p class="muted">
-                ${pt(language, "public.books.first_only", { n: String(books.length) })}
-              </p>`
-            : ""
-        }
-        ${q === "" ? pageNumbers(page, pages, (n) => (n === 1 ? "/books" : `/books?page=${String(n)}`)) : ""}`,
-    }),
-  );
+  const arranged = arrangedPage(look, "books");
+  return listPage(look, "books", {
+    title: heading,
+    tab: title,
+    fixed: q !== "",
+    lead: pt(language, "public.books.lead"),
+    parts: {
+      search: html`<form class="book-search" method="get" action="/books" role="search">
+        <label for="book-q"
+          >${arranged?.words("search") ?? pt(language, "public.books.search_label")}</label
+        >
+        <input id="book-q" name="q" type="search" maxlength="100" value="${q}" />
+        <button type="submit">${pt(language, "public.books.search")}</button>
+      </form>`,
+      list: html`${
+        books.length === 0
+          ? html`<p class="muted">${none}</p>`
+          : html`<ul class="book-list">
+              ${books.map((b) => bookCard(language, b))}
+            </ul>`
+      }
+      ${
+        where.more === true
+          ? html`<p class="muted">
+              ${pt(language, "public.books.first_only", { n: String(books.length) })}
+            </p>`
+          : ""
+      }`,
+      page_numbers:
+        q === ""
+          ? pageNumbers(page, pages, (n) => (n === 1 ? "/books" : `/books?page=${String(n)}`))
+          : "",
+    },
+  });
 }

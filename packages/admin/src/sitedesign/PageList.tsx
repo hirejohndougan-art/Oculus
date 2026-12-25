@@ -18,8 +18,9 @@ import {
   type HideablePageKey,
   type StandardPageKey,
 } from "@oculus/core/standard-page-list";
+import { isArrangedPageKey } from "@oculus/core/page-part-list";
 import { problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
@@ -208,6 +209,16 @@ export function PageList(props: {
       where: page?.address === "" ? t(`page_list.where.${key}`) : (page?.address ?? ""),
       standard: true,
       state: isHidden ? "hidden" : "live",
+      // Its parts can be put in another order (T-205f).
+      ...(isArrangedPageKey(key)
+        ? {
+            link: (
+              <TextLink href={`/sites/${props.siteId}/design/pages/${key}/parts`}>
+                {t("page_parts.arrange", { name })}
+              </TextLink>
+            ),
+          }
+        : {}),
       buttons:
         hides === undefined ? null : (
           <Button

@@ -7,6 +7,7 @@
 // 404 byte for byte. Every person, site and theme is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, newSiteId, type OrganizationId, type UserId } from "@oculus/core";
+import { PAGE_PARTS } from "@oculus/core/page-part-list";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
@@ -900,6 +901,33 @@ describe("a site's dated notice over HTTP (T-088b, D-168)", () => {
     expect(published.status).toBe(200);
     const read = await call("GET", `/api/sites/${site}/header-footer`, { as: "root" });
     expect(read.json).toMatchObject({ headerFooter: { notice } });
+  });
+
+  it("takes the item page's tab names and the arranged pages with them (S-213, T-205f)", async () => {
+    const site = w.a2;
+    const draft = (await call("GET", `/api/sites/${site}/design`, { as: "root" })).json.draft as {
+      headerFooter: { version: number } | null;
+    };
+    const version = draft.headerFooter?.version;
+    const save = (body: object) =>
+      call("PUT", `/api/sites/${site}/design/header-footer`, {
+        as: "root",
+        body,
+        headers:
+          version === undefined
+            ? { "if-none-match": "*" }
+            : { "if-match": `"v${String(version)}"` },
+      });
+    const refused = await save({ pageParts: { item: [{ part: "title" }] } });
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(refused.json)).toContain("locked_element");
+    const item = PAGE_PARTS.item.map((p) => ({ part: p.key })).reverse();
+    const itemTabs = { about: "More on this {type}" };
+    const saved = await save({ itemTabs, pageParts: { item } });
+    expect(saved.status).toBe(200);
+    expect(saved.json).toMatchObject({
+      headerFooter: { headerFooter: { itemTabs, pageParts: { item } } },
+    });
   });
 });
 

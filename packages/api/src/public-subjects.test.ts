@@ -9,6 +9,7 @@ import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
 import { insertTemplateVersion, openDatabase, sql, type Database } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
+import { html, pageReply } from "./pages.js";
 import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
 import type { PublicSite } from "./public-sites.js";
 import { buildServer } from "./server.js";
@@ -374,6 +375,51 @@ describe("PublicSubjects", () => {
     await pass;
     // Either finished first or stopped: never left running.
     expect(slow.statusFor(w.a, w.a1)?.counting).toBe(false);
+  });
+});
+
+describe("a visitor's browser at /subjects (T-205e)", () => {
+  it("gets the page, drawn from the same counts, and data only when it asks for data", async () => {
+    const subjects = new PublicSubjects({ db: counts, sites: [site] });
+    const asked: unknown[] = [];
+    const front = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      routes: publicSubjectsRoutes({
+        subjects,
+        page: (request, list) => {
+          asked.push([request.page, list === null ? null : list.length]);
+          return Promise.resolve(
+            request.page === "9"
+              ? undefined
+              : pageReply(
+                  list === null ? 503 : 200,
+                  html`<!doctype html>
+                    <p>Drawn</p>`,
+                ),
+          );
+        },
+      }),
+    });
+    const ask = (url: string, accept: string) =>
+      front.inject({ method: "GET", url, headers: { host: "127.0.0.1", accept } });
+    try {
+      // Before the first count: the page says so.
+      expect((await ask("/subjects", "text/html")).statusCode).toBe(503);
+      await subjects.check();
+      const page = await ask("/subjects?page=2", "text/html");
+      expect([page.statusCode, page.body.includes("Drawn")]).toEqual([200, true]);
+      expect(String(page.headers["content-type"])).toContain("text/html");
+      const data = await ask("/subjects", "application/json");
+      const listed = data.json<{ subjects: unknown[] }>().subjects.length;
+      expect(asked).toEqual([
+        [undefined, null],
+        ["2", listed],
+      ]);
+      expect((await ask("/subjects?page=9", "text/html")).statusCode).toBe(404);
+    } finally {
+      await front.close();
+      await subjects.stop();
+    }
   });
 });
 

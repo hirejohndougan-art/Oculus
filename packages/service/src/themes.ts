@@ -999,6 +999,38 @@ export function themeOperations(run: Runner): ThemeOperations {
     return { ok: true, headerFooter: result.value };
   }
 
+  /**
+   * A header and footer being saved, with how the site's pages are arranged
+   * (T-205f): one that says nothing of it keeps what the draft or the live
+   * site has, so saving the header never puts the pages back as they were;
+   * `pageParts: null` does that on purpose. A list that leaves out one of a
+   * page's own parts is refused.
+   */
+  async function withPageParts(
+    tx: Queryable,
+    org: OrganizationId,
+    siteId: SiteId,
+    document: unknown,
+    live: { readonly document: unknown },
+  ): Promise<{ ok: true; document: unknown } | Refusal> {
+    if (typeof document !== "object" || document === null || Array.isArray(document)) {
+      return { ok: true, document };
+    }
+    const asked = own(document, "pageParts");
+    if (asked !== undefined) {
+      const { leftOutParts } = await siteChecks();
+      const issues = leftOutParts(asked, ["headerFooter", "pageParts"]);
+      return issues.length > 0 ? { ok: false, issues } : { ok: true, document };
+    }
+    const drafts = await readDesignDrafts(tx, org, siteId);
+    const draft = drafts.find((d) => d.part === "header_footer");
+    const kept = own((draft ?? live).document, "pageParts");
+    return {
+      ok: true,
+      document: kept === undefined ? document : { ...document, pageParts: kept },
+    };
+  }
+
   /** `unknown_page` for every header or footer link to a page not in `pageIds`. */
   async function headerFooterLinksToMissing(
     value: SiteHeaderFooter,
@@ -1929,7 +1961,10 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (!site.ok) return site;
         const expected = counter(own(options, "expectedVersion"));
         if (expected === undefined) return BAD_NUMBER("expectedVersion");
-        const result = await checkHeaderFooter(tx, who.organizationId, site.siteId, document);
+        const live = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
+        const sent = await withPageParts(tx, who.organizationId, site.siteId, document, live);
+        if (!sent.ok) return sent;
+        const result = await checkHeaderFooter(tx, who.organizationId, site.siteId, sent.document);
         if (!result.ok) return result;
         const pageIds = await pagesThere(
           tx,
@@ -1940,7 +1975,6 @@ export function themeOperations(run: Runner): ThemeOperations {
         );
         const missingPages = await headerFooterLinksToMissing(result.headerFooter, pageIds);
         if (missingPages.length > 0) return { ok: false, issues: missingPages };
-        const live = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
         const written = await writeDesignDraft(
           tx,
           who.organizationId,

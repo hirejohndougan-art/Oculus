@@ -6880,3 +6880,15 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - An element whose menu was removed draws nothing and holds up no save; the header's list calls it "A menu that was removed".
 - On a phone a header's secondary menus are drawn once more inside the main menu's fold and hidden where they stand, so they need no script and nothing the browser may lack. When phones don't show the main menu, they stay where they are.
 - A menu may now be on a page; the logo still may not.
+
+## D-1100: The pages Oculus draws are arranged by a list of their parts, kept with the header and footer (T-205f; 2026-12-25, group G12)
+- `SiteHeaderFooter.pageParts` is `{ item: [{ part, words?, off? } | { block }, …], … }`; the parts and their locks are core's `PAGE_PARTS`. Every page already reads that document, so there is no migration, and a page nobody arranged is drawn by the same code as before.
+- Reading puts back a part a stored list lacks, and drawing puts one the list lacks at the end, so an update that adds a part never breaks a site. Saving refuses a list that leaves one out. A header saved without `pageParts` keeps them; null clears them.
+- Rights, cultural labels and what the community says are locked on every record page (D-164).
+- *Rejected:* turning record pages into page builder pages, which would load the builder's engine on every record.
+
+## D-1043: The list pages and Search are arranged by T-205f's page parts, and `/subjects` is a page for a browser (T-205e; 2026-12-25, group G6; extends D-1100)
+- Browse, Search, Subjects, People, Places and the six pages that can be hidden have entries in `PAGE_PARTS`; nothing new is stored, and a page nobody arranged is drawn in the same order, with the same markup.
+- Search's title is locked as well as what the plan lists: a page's one main heading is how a screen reader finds its place. In the Research view the filters stay a column beside the results while they are next to them.
+- `/subjects` answered every request with data, so a menu link to it showed code. A browser now gets a page (100 subjects at a time); anything asking for JSON gets what it did.
+- Browse has no filters today, so none is locked there (S-1060).

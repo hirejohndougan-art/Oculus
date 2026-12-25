@@ -992,6 +992,12 @@ export const ES: MessageCatalog = Object.freeze({
   "public.dictionary.variants": "También se escribe: {list}",
   "public.dictionary.listen": "Escuchar {word}",
   "public.dictionary.word_lists": "Listas de palabras",
+  "public.subjects.title": "Temas",
+  "public.subjects.lead": "De qué trata la colección, con cuántos registros tratan de cada tema.",
+  "public.subjects.none": "Ningún registro publicado menciona un tema todavía.",
+  "public.subjects.not_ready":
+    "La lista de temas se está preparando. Vuelva a mirar en unos minutos.",
+  "public.subjects.records": "{count, plural, one {# registro} other {# registros}}",
   "public.newspapers.title": "Periódicos",
   "public.newspapers.page_title": "Periódicos, página {n}",
   "public.newspapers.lead": "Los periódicos que hay aquí, para leer número por número.",

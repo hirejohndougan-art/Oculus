@@ -200,6 +200,10 @@
       "types": "./dist/legal-starter-words.d.ts",
       "import": "./dist/legal-starter-words.js"
     },
+    "./page-part-list": {
+      "types": "./dist/page-part-list.d.ts",
+      "import": "./dist/page-part-list.js"
+    },
     "./standard-page-list": {
       "types": "./dist/standard-page-list.d.ts",
       "import": "./dist/standard-page-list.js"

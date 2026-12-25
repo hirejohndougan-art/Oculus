@@ -34,6 +34,7 @@ The site's own pages, such as About us or Visit: as many as you want. The list s
 **Standard pages.** Every site has the same standard pages, listed first. They can be changed but not removed, and in the page builder the elements a page needs show a lock: move them and change their words, but they can't be deleted or hidden.
 
 - **Those Oculus draws** (Browse, Search, Subjects, People, Places, record pages and the like) are listed so you can see them. Six can be hidden: News, Events, Books, Newspapers, Dictionary and Deed of gift. Choose **Hide**, then **Save pages** and publish. A hidden page answers "Page not found". A link you gave one donor to a deed form still works.
+- **Arrange** beside one of them opens its elements: drag the dots or use the arrows, change the wording of those that have some, add a heading, text or links, and take off any without a lock. **Put it back as it was** undoes all of it. Nothing shows until you publish.
 - **Your own** (Collections, About, Contact, How to read our records and the three legal pages): one the site doesn't have yet shows as **Draft** with **Start**, which makes it with starter wording.
 - **A draft** is left out when you publish and stays here until you untick **This page is still a draft**, or choose **Publish** in the page builder.
 

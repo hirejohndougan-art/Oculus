@@ -1684,6 +1684,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.books.copy_number": "Copy",
   "public.books.shelf_location": "Shelf",
   // A newspaper title's issues by year and date (T-118, D-444).
+  "public.subjects.title": "Subjects",
+  "public.subjects.lead": "What the collection is about, with how many records are about each.",
+  "public.subjects.none": "No published record names a subject yet.",
+  "public.subjects.not_ready":
+    "The list of subjects is being put together. Please look again in a few minutes.",
+  "public.subjects.records": "{count, plural, one {# record} other {# records}}",
   "public.newspapers.title": "Newspapers",
   "public.newspapers.page_title": "Newspapers, page {n}",
   "public.newspapers.lead": "The newspapers here, each to read issue by issue.",

@@ -257,11 +257,20 @@ export function itemActions(
   /** The site takes messages about its items (T-196a). */
   messages: boolean,
   language?: string,
-): SafeHtml {
+  /** The page has its citations (a site can leave them off a collection's page, T-205f). */
+  cite = true,
+): SafeHtml | "" {
+  if (!cite && !messages) return "";
   return html`<div class="item-actions">
-    <a href="/records/${recordId}?tab=citations#item-panel-citations" data-fold="citations"
-      >${pt(language, "public.item.cite_this")}</a
-    >
+    ${
+      cite
+        ? html`<a
+            href="/records/${recordId}?tab=citations#item-panel-citations"
+            data-fold="citations"
+            >${pt(language, "public.item.cite_this")}</a
+          >`
+        : ""
+    }
     ${
       messages
         ? html`<a href="/site/messages/${recordId}">${pt(language, "public.item.tell_more")}</a>`
@@ -299,6 +308,23 @@ export interface ItemPanel {
   readonly body: SafeHtml;
 }
 
+/** One of the longer parts, folded, open when the address asks for it. */
+export function itemFold(
+  asked: ItemTab | undefined,
+  { tab, body }: ItemPanel,
+  labels: Readonly<Record<ItemTab, string>>,
+): SafeHtml {
+  return html`<details
+    class="item-fold"
+    id="item-panel-${tab}"
+    data-panel="${tab}"
+    ${tab === asked ? "open" : ""}
+  >
+    <summary><h2 id="item-heading-${tab}">${labels[tab]}</h2></summary>
+    <div class="item-fold-body">${body}</div>
+  </details>`;
+}
+
 /**
  * The longer parts, folded (T-204j): each a `<details>`, only the one the
  * address asks for open. `item-tab` stays the group's own address, which
@@ -310,18 +336,7 @@ export function itemFolds(
   labels: Readonly<Record<ItemTab, string>>,
 ): SafeHtml {
   return html`<div class="item-folds" id="item-tab">
-    ${panels.map(
-      ({ tab, body }) =>
-        html`<details
-          class="item-fold"
-          id="item-panel-${tab}"
-          data-panel="${tab}"
-          ${tab === asked ? "open" : ""}
-        >
-          <summary><h2 id="item-heading-${tab}">${labels[tab]}</h2></summary>
-          <div class="item-fold-body">${body}</div>
-        </details>`,
-    )}
+    ${panels.map((panel) => itemFold(asked, panel, labels))}
   </div>`;
 }
 

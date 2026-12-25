@@ -39,6 +39,7 @@ import { checkBlueprintPage } from "./blueprint/check.js";
 import { HEADER_ELEMENTS, HEADER_FOOTER_ELEMENTS } from "./blueprint/oculus-widgets.js";
 import { layoutWithMainMenu, withMainMenu } from "./blueprint/main-menu.js";
 import type { BlueprintPage } from "./blueprint/types.js";
+import { checkPageParts, type PageParts } from "./page-parts.js";
 
 export { HEADER_FOOTER_ELEMENTS };
 export {
@@ -363,6 +364,8 @@ export type SiteHeaderFooter = Readonly<
   readonly notice?: SiteNotice;
   /** The item page's tab labels, if the site renamed them (S-213, D-305). */
   readonly itemTabs?: ItemTabLabels;
+  /** How the site arranged the pages Oculus draws (T-205f, page-parts.ts). */
+  readonly pageParts?: PageParts;
 };
 
 /**
@@ -457,9 +460,10 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
       };
     }
     const issues: Issue[] = [];
-    onlyKeys(data, [...HEADER_FOOTER_PARTS, "notice", "itemTabs"], [], issues);
+    onlyKeys(data, [...HEADER_FOOTER_PARTS, "notice", "itemTabs", "pageParts"], [], issues);
     const notice = checkNotice(data.notice, issues);
     const itemTabs = checkItemTabs(data.itemTabs, issues);
+    const pageParts = checkPageParts(data.pageParts, ["pageParts"], issues, checkBlock);
     const out: Record<HeaderFooterPart, HeaderFooterBlock[]> = { header: [], footer: [] };
     const layouts: Partial<Record<HeaderFooterPart, PageLayout>> = {};
     const blueprints: Partial<Record<HeaderFooterPart, BlueprintPage>> = {};
@@ -586,6 +590,7 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
         }),
         ...(notice === undefined ? {} : { notice }),
         ...(itemTabs === undefined ? {} : { itemTabs }),
+        ...(pageParts === undefined ? {} : { pageParts }),
       }),
     };
   } catch {
@@ -678,6 +683,18 @@ export function headerFooterLinks(
       if (block.type !== "links") return;
       block.items.forEach((item, i) => {
         out.push({ path: [part, "blocks", b, "items", i, "link"], link: item.link });
+      });
+    });
+  }
+  // The links added to the pages Oculus draws (T-205f).
+  for (const [key, entries] of Object.entries(value.pageParts ?? {})) {
+    entries.forEach((entry, e) => {
+      if (!("block" in entry) || entry.block.type !== "links") return;
+      entry.block.items.forEach((item, i) => {
+        out.push({
+          path: ["pageParts", key, e, "block", "items", i, "link"],
+          link: item.link,
+        });
       });
     });
   }
