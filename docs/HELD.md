@@ -28,6 +28,7 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 - T-203a · visitor analytics on each site's Statistics screen · autopilot/T-203 · d61d7b28 · built on main 7b200e9e · migration 0980, decision D-970 · full gate passed on the branch: 13,618 tests, 27 browser tests, lint on the changed files
 - T-203b · heatmaps drawn over the public pages · autopilot/T-203 · d61d7b28 · built on main 7b200e9e, with T-203a on the same branch · same tests
 - T-203c · Google Analytics: one ID for every site and an additional one per site · autopilot/T-203 · d61d7b28 · built on main 7b200e9e, with T-203a on the same branch · same tests
+- S-998, S-999, S-1000 and S-1001 · the edit bar whenever you are signed in; every site moved to the page builder by itself; theme preview pictures; the background jobs reserve less memory · autopilot/S-998 · bcf3bc94e · built on main 44d2ede38 · no migration, decisions D-981 and D-982 · full gate passed before S-994 was merged in (13,622 tests, 26 browser tests); after it 251 tests of the parts touched
 
 ## Merged
 
