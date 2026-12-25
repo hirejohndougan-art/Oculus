@@ -78,7 +78,7 @@ describe("Settings › Record types", () => {
     const row = link.closest("tr");
     expect(row?.textContent).toContain("Scan or recording");
     expect(row?.textContent).toContain("t-asset");
-    expect(screen.getByRole("link", { name: "Record types" }).getAttribute("href")).toBe(
+    expect((await screen.findByRole("link", { name: "Record types" })).getAttribute("href")).toBe(
       "/settings/record-types",
     );
     expect(screen.getByRole("link", { name: "+ New record type" })).toBeTruthy();
