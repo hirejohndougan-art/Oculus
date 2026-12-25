@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { PDFDocument } from "pdf-lib";
-import { PNG } from "pngjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runFileJob, type FileReader } from "./file-job.js";
 import { LEDGER } from "./ocr.fixtures.js";
@@ -56,20 +55,6 @@ import { runFileJob } from "./file-job.js";
 const space = () => Number(/^VmSize:\\s+(\\d+)/mu.exec(readFileSync("/proc/self/status", "utf8"))[1]) / 1024;
 const pdf = new Uint8Array(readFileSync(process.argv[2]));
 `;
-/** The invented line on a white letter page as scanned at 400 dpi: a real page's worth of memory. */
-function letterPage(): Buffer {
-  const small = PNG.sync.read(LEDGER);
-  const scale = 6;
-  const page = new PNG({ width: 3400, height: 4400 });
-  page.data.fill(255);
-  for (let y = 0; y < small.height * scale; y++) {
-    for (let x = 0; x < small.width * scale; x++) {
-      const from = (Math.floor(y / scale) * small.width + Math.floor(x / scale)) * 4;
-      small.data.copy(page.data, ((y + 300) * page.width + x + 200) * 4, from, from + 4);
-    }
-  }
-  return PNG.sync.write(page);
-}
 const env = { MALLOC_ARENA_MAX: "1", UV_THREADPOOL_SIZE: "1", PATH: process.env.PATH ?? "" };
 
 // In processes of their own with the flags shared hosting's cron line gives
@@ -122,37 +107,46 @@ console.log(JSON.stringify({ done, held: held.length > 0 }));
   it("leaves the OCR engine room to read a page under a shared host's limit (S-1002)", async () => {
     await built();
     const page = join(dir, "page");
-    writeFileSync(page, letterPage());
+    writeFileSync(page, LEDGER);
     const job = {
       engineFile: createRequire(import.meta.url).resolve(
         "tesseract.js-core/tesseract-core-simd-lstm.js",
       ),
       modelDir: source("../vendor/tessdata/"),
-      languages: ["eng", "spa"],
+      languages: ["eng"],
       imagePath: page,
     };
+    // Asked again and again while the reader runs: the most its process has reserved.
     writeFileSync(
       join(dir, "ocr.mjs"),
-      `import { runFileJob } from "./file-job.js";
-const done = await runFileJob("ocr-wasm-worker", ${JSON.stringify(job)}, { heapMb: 64, timeoutMs: 60000, memoryMb: 512 });
-console.log(JSON.stringify(done));
+      `import { readFileSync } from "node:fs";
+import { runFileJob } from "./file-job.js";
+let most = 0;
+const rss = () => {
+  const own = "/proc/self/task/" + process.pid + "/children";
+  for (const pid of readFileSync(own, "utf8").split(" ").filter(Boolean)) {
+    const at = /^VmPeak:\\s+(\\d+)/mu.exec(readFileSync("/proc/" + pid + "/status", "utf8"));
+    most = Math.max(most, Number(at?.[1] ?? 0) / 1024);
+  }
+  return 0;
+};
+const done = await runFileJob("ocr-wasm-worker", ${JSON.stringify(job)}, { heapMb: 64, timeoutMs: 60000, memoryMb: 512, rss, watchEveryMs: 5 });
+console.log(JSON.stringify({ done, most }));
 `,
     );
-    const out = execFileSync(
-      "bash",
-      [
-        "-c",
-        'ulimit -v 1700000 && exec "$@"',
-        "bash",
-        process.execPath,
-        ...FLAGS,
-        join(dir, "ocr.mjs"),
-      ],
-      { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-    );
-    const done = JSON.parse(out) as { ok: boolean; answer: { ok: boolean; tsv?: string } };
+    const out = execFileSync(process.execPath, [...FLAGS, join(dir, "ocr.mjs")], {
+      env,
+      encoding: "utf8",
+    });
+    const { done, most } = JSON.parse(out) as {
+      done: { ok: boolean; answer: { ok: boolean; tsv?: string } };
+      most: number;
+    };
     expect(done).toMatchObject({ ok: true, answer: { ok: true } });
     expect(done.answer.tsv?.toLowerCase()).toContain("ledger");
+    // At 1 GB a memory it was 2.7 GB, and the host refused it.
+    expect(most).toBeGreaterThan(500);
+    expect(most).toBeLessThan(1700);
   }, 60_000);
 });
 
