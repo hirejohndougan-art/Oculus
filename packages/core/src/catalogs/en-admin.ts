@@ -8182,6 +8182,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "find.pages": "Pages",
   "find.items": "Items",
   "find.names": "People, places and events",
+  "find.public_pages": "Public site pages",
+  "find.public_page": "Public page",
   "find.places": "Boxes and shelves",
   "find.waiting": "Searching…",
   "find.none": "Nothing found.",

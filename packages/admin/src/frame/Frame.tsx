@@ -844,6 +844,7 @@ export function Frame() {
           pinned={pinnedLinks}
           settings={person.systemAdmin ? systemPages() : undefined}
           siteId={viewer ? working?.siteId : undefined}
+          editsPagesOf={manager ? working?.siteId : undefined}
         />
         <main id="main" className={styles.content} tabIndex={-1}>
           {/* Only what is urgent (T-202d); the bell has everything else. */}

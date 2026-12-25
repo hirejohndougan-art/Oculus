@@ -70,7 +70,7 @@ The **sidebar** on the left has:
 
 Choose an area and its pages are **tabs across the top**. **Items**, for example, opens **Item records**, the site's catalog, where you will spend most of your time; **Sets** and **Waiting for review** are tabs beside it. **Settings** has a list of its own beside the page instead of tabs: your account, people and access, this site, all your sites, records, files and safekeeping, and the system. Choose a group to unfold it. Type a word in **Find a setting** to go straight to one. You see only the settings you may open; on a phone, **All settings** opens the list.
 
-The **search box** at the top of every page ("Find an item, person, box or page") looks for everything at once: pages and settings by name, this site's items, its people, places and events, and boxes and shelves by name, number or barcode. Press Enter to open the first one, or the arrow keys to move through them. **See every record with…** at the end opens the item list on the same words, where you can filter further.
+The **search box** at the top of every page ("Find an item, person, box or page") looks for everything at once: pages and settings by name, this site's items, its people, places and events, and boxes and shelves by name, number or barcode. People who may change the public site also get its published pages, marked **Public page**; choosing one opens it to edit. Press Enter to open the first one, or the arrow keys to move through them. **See every record with…** at the end opens the item list on the same words, where you can filter further.
 
 **Add**, at the top of every page, starts anything new: an item, a batch of files, a person, a donation or an import.
 

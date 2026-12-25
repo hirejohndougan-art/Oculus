@@ -144,6 +144,44 @@ describe("the one search", () => {
   });
 });
 
+describe("the site's public pages in the search", () => {
+  const PAGES = {
+    version: 3,
+    pages: {
+      pages: [
+        { id: "p1", title: "Visit the <b>depot</b>", address: "/visit", blocks: [] },
+        { id: "p2", title: "About us", address: "/about", blocks: [] },
+      ],
+    },
+  };
+
+  it("are found by those who may edit them, labelled, and open in the editor", async () => {
+    const { container } = open({ [`GET /api/sites/${SITE_1}/pages`]: [200, PAGES] });
+    await screen.findByRole("link", { name: "Design" });
+    await userEvent.type(await box(), "depot");
+    const list = await screen.findByRole("list", { name: "Public site pages" });
+    const link = within(list).getByRole("link");
+    expect(link.textContent).toBe("Visit the <b>depot</b>Public page");
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/design/pages/p1`);
+    expect(container.querySelector("b")).toBeNull();
+  });
+
+  it("aren't asked for by anyone else", async () => {
+    const { sent } = open({
+      "GET /api/working-site": [
+        200,
+        { createKinds: ["object"], review: false, design: false, view: true },
+      ],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, PAGES],
+    });
+    await screen.findByRole("link", { name: "Storage and care" });
+    await userEvent.type(await box(), "depot");
+    await screen.findByRole("list", { name: "Items" });
+    expect(screen.queryByRole("list", { name: "Public site pages" })).toBeNull();
+    expect(sent.some((s) => s.path === `/api/sites/${SITE_1}/pages`)).toBe(false);
+  });
+});
+
 describe("findPlaces", () => {
   it("takes every word, in the name, type, number or barcode", () => {
     const names = (query: string) => findPlaces(STORAGE, query).map((p) => p.label);
