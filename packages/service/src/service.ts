@@ -3474,6 +3474,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       const dropped = await saveRecordIdentifiers(tx, none.value);
       if (!dropped.ok) return { ok: false, issues: dropped.issues.map(underIdentifiers) };
     }
+    // Whether it was open for transcription, and what volunteers sent for it,
+    // go with its row and come back with it (S-953). One still waiting for
+    // review would be lost from the queue without a word, so it is reviewed first.
+    const waiting = await messages.unreviewedPagesOfRecord(tx, who.organizationId, recordId);
+    await messages.keepRecordParts(tx, who.organizationId, recordId);
     const deleted = await deleteStoredRecord(tx, who.organizationId, recordId, {
       expectedVersion: how.expectedVersion,
       actor: who.actor,
@@ -3492,6 +3497,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           mtime,
         );
       }
+    }
+    if (deleted.ok && waiting > 0) {
+      const { VOLUNTEERS_WAIT } = await import("./record-deletion.js");
+      return refusal(["recordId"], "waiting_transcriptions", VOLUNTEERS_WAIT);
     }
     if (deleted.ok || checker.access.systemManager) return deleted;
     return withoutHiddenUses(deleted);
@@ -6143,7 +6152,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           allowed.place.version !== expected.value ||
           state?.state === "published"
         ) {
-          return one(recordId, expected.value, reason.value);
+          // Marked as possibly NAGPRA-related: refused as with files (S-953),
+          // once nothing else is in the way.
+          const { markedRefusal } = await import("./record-deletion.js");
+          const marked = await markedRefusal(tx, who, recordId, allowed);
+          const done = await one(recordId, expected.value, reason.value);
+          return done.ok && marked !== undefined ? marked : done;
         }
         const deletion = await import("./record-deletion.js");
         const taken = await deletion.takeWithDeletion(

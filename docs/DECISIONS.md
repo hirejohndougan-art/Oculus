@@ -6803,3 +6803,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **How.** `cgi.bundle.js`, which index.php starts, is now a small file that turns Node's compile cache on and loads the server, `cgi.app.bundle.js`: the cache works only for files loaded after it is on. No change to index.php.
 - **Where.** `~/.oculus-compile-cache`, used only when it is a real folder of this account alone (mode 700): kept code is run as Oculus's own. Otherwise, or with `OCULUS_COMPILE_CACHE=off`, requests are answered as before. Cron removes code older than 30 days.
 - *Rejected:* Node's default folder in `/tmp` (shared with other accounts); `NODE_COMPILE_CACHE` in index.php (each host's copy of that file would have to change).
+
+## D-991: What volunteers typed up is kept with a deletion and comes back with it; a NAGPRA-marked record isn't deleted (S-953; 2026-12-25, group G1; completes D-930, amends D-562)
+- **Migration 1000.** `deletion_file_parts` also keeps a taken file's transcriptions and page progress; `deletion_record_parts` keeps the record's opening for transcription and what was sent for it on files that stay. Both are emptied when the record is back or its deletion is final.
+- **The database checks both ways:** only a transcription as it stands can be kept, a kept one changes only by its volunteer's address being erased (S-507 now reaches these too), and one that isn't a new arrival is accepted only as it was kept.
+- **A page still waiting for review** refuses the deletion with either answer, as it did for files taken.
+- **A marked record** is refused by a plain delete too, with the words and the masking D-930 uses. One deleted before this still gets its mark back (S-942).
+- *Rejected:* deleting a marked record and trusting the restore: a deletion past its days would lose the mark for good.
