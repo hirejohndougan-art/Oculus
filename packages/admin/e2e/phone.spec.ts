@@ -241,6 +241,11 @@ async function inventoryOnPhone(page: Page, siteId: string): Promise<void> {
     return check.inventory.id;
   }, siteId);
   await open(page, `/sites/${siteId}/inventories/${made}`);
+  // The same limit as for the screens before it, waited out the same way.
+  if ((await page.getByText(/Too many tries/).count()) > 0) {
+    await page.waitForTimeout(61_000);
+    await open(page, `/sites/${siteId}/inventories/${made}`);
+  }
   const box = await page.getByRole("textbox", { name: /Scan or type/ }).boundingBox();
   const folded = page.locator("summary", { hasText: "Not checked yet (1)" });
   const list = await folded.boundingBox();
