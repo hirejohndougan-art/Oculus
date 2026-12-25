@@ -6798,6 +6798,24 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Google Analytics:** one ID for the organization (system managers) and an additional one per site; both follow the same notice. Google's addresses are allowed by the security policy only on pages that use it, and it is told each address without its query, never a form's or an account's page.
 - *Rejected:* Google Tag Manager (it can run any script); counting without the notice.
 
+## D-990: One-request mode keeps its compiled code between requests (S-997; 2026-12-25, group G1; reverses D-273's rejection)
+- **Why now.** Since the one-file server (D-495), compiling is most of a start: about 450 ms a request without the kept code and 260 ms with it on the build machine (2 processors), a 2 MB folder.
+- **How.** `cgi.bundle.js`, which index.php starts, is now a small file that turns Node's compile cache on and loads the server, `cgi.app.bundle.js`: the cache works only for files loaded after it is on. No change to index.php.
+- **Where.** `~/.oculus-compile-cache`, used only when it is a real folder of this account alone (mode 700): kept code is run as Oculus's own. Otherwise, or with `OCULUS_COMPILE_CACHE=off`, requests are answered as before. Cron removes code older than 30 days.
+- *Rejected:* Node's default folder in `/tmp` (shared with other accounts); `NODE_COMPILE_CACHE` in index.php (each host's copy of that file would have to change).
+
+## D-991: What volunteers typed up is kept with a deletion and comes back with it; a NAGPRA-marked record isn't deleted (S-953; 2026-12-25, group G1; completes D-930, amends D-562)
+- **Migration 1000.** `deletion_file_parts` also keeps a taken file's transcriptions and page progress; `deletion_record_parts` keeps the record's opening for transcription and what was sent for it on files that stay. Both are emptied when the record is back or its deletion is final.
+- **The database checks both ways:** only a transcription as it stands can be kept, a kept one changes only by its volunteer's address being erased (S-507 now reaches these too), and one that isn't a new arrival is accepted only as it was kept.
+- **A page still waiting for review** refuses the deletion with either answer, as it did for files taken.
+- **A marked record** is refused by a plain delete too, with the words and the masking D-930 uses. One deleted before this still gets its mark back (S-942).
+- *Rejected:* deleting a marked record and trusting the restore: a deletion past its days would lose the mark for good.
+
+## D-992: The Omeka import asks about records copied by hand, and leaves the confirmed ones alone (S-1005; 2026-12-25, group G1; builds on D-526, D-527)
+- **A likely match** is a record with no `omeka_id` whose words say it came "from Omeka … item N". A person answers yes or no to each; the import refuses to start while one is unanswered. Nothing is matched by title or by itself.
+- **A yes changes nothing on the record.** Staff have usually improved it since, and an ordinary re-run would lay Omeka's values over theirs. Only files it lacks are added (compared by content, or by the media number in a scan's notes), and old addresses redirect to it.
+- **The answers live in the import's folder** (`copies.json`), not as an `omeka_id` on the record, which would make the next run update it. If the folder is lost they are asked again.
+
 ## D-1010: Standard pages are kept by comparing what a save leaves, and an element is locked by its ID on the page (T-205a; 2026-12-25, John's front end pages chat)
 - `KEPT_PAGES` (core's standard-pages.ts) are pages of the site's own at fixed addresses. The service compares every draft save and publish with the live pages and the draft before it: one that was there must still be there, same ID and address. A site that never had one can still save.
 - `SitePage.locks` is `[{ id, name }]`: element IDs, which survive any move. Only builder pages have them.

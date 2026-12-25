@@ -46,6 +46,7 @@ import {
 import { publicPoolOptions } from "./public-api.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { bodyDirOf, sweepSpooledBodies } from "./spooled-body.js";
+import { sweepCompileCache } from "./compile-cache.js";
 import { cardCopiesDir, removeOldCardCopies } from "./static-cache.js";
 import { backupsIdle } from "./scheduled-backups.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
@@ -121,6 +122,8 @@ export async function runCgiCron(
     // Bodies index.php spooled for requests that never ended cleanly (the
     // PHP process killed): it deletes its own otherwise (S-199, D-282).
     await sweepSpooledBodies(bodyDirOf(env));
+    // One-request mode's kept compiled code, when it is old (S-997).
+    sweepCompileCache(env);
     // Public cards' copies older than an hour, the backstop for a change
     // Oculus didn't see (S-258, D-390).
     const web = cardCopiesDir(env);

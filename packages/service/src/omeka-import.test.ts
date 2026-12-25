@@ -98,6 +98,12 @@ class FakePort implements OmekaImportPort {
       value: [...this.records.values()].find((r) => r.omekaId === omekaId),
     });
   }
+  read(recordId: string): Promise<PortResult<OmekaFoundRecord>> {
+    const r = this.records.get(recordId);
+    return Promise.resolve(
+      r === undefined ? { ok: false, code: "unknown_record" } : { ok: true, value: r },
+    );
+  }
   create(draft: OmekaRecordDraft, omekaId: number) {
     this.log.push(`create ${draft.kind} ${String(omekaId)}`);
     return Promise.resolve(
@@ -221,6 +227,58 @@ describe("runOmekaImport", () => {
       },
     ]);
     expect(result.redirects).toBe(4);
+  });
+
+  it("leaves a record copied by hand as it is, and adds only what it lacks (S-1005)", async () => {
+    const port = new FakePort();
+    const copy = (recordId: string, title: string, published: boolean): Stored => ({
+      omekaId: -1,
+      kind: "object",
+      recordId,
+      version: 7,
+      title,
+      fields: { note: "Staff's own words." },
+      published,
+    });
+    port.records.set("hand-10", copy("hand-10", "Main Street, retitled", true));
+    port.records.set("hand-12", copy("hand-12", "Kept draft", false));
+    const known = new Map([
+      [10, { recordId: "hand-10" }],
+      [12, { recordId: "hand-12" }],
+    ]);
+    const result = await runOmekaImport(plan, port, { ...options, known });
+    expect(result).toMatchObject({ created: 4, updated: 0, alreadyHere: 2, failureCount: 0 });
+    // Neither changed in any way: not retitled, filed, linked or published.
+    expect(port.records.get("hand-10")).toEqual(copy("hand-10", "Main Street, retitled", true));
+    expect(port.records.get("hand-12")).toEqual(copy("hand-12", "Kept draft", false));
+    expect(port.byOmeka(10)).toBeUndefined();
+    // Its file wasn't here, so it is added to it; its old addresses lead to it.
+    expect(port.byOmeka(31)).toMatchObject({ represents: "hand-10", fileId: "file-31" });
+    expect(port.redirects).toContainEqual({ from: "/omeka/item/10", to: "/records/hand-10" });
+
+    // With the file here too, nothing is made for the item at all.
+    const again = new FakePort();
+    again.records.set("hand-10", copy("hand-10", "Main Street, retitled", true));
+    again.records.set("scan-31", { ...copy("scan-31", "Scan", true), kind: "digital_asset" });
+    const done = await runOmekaImport(plan, again, {
+      ...options,
+      known: new Map([
+        [10, { recordId: "hand-10" }],
+        [31, { recordId: "scan-31", fileId: "file-hand" }],
+      ]),
+    });
+    expect(done).toMatchObject({ alreadyHere: 2, filesAttached: 0, failureCount: 0 });
+    expect(again.byOmeka(31)).toBeUndefined();
+    expect(again.redirects).toContainEqual({
+      from: "/omeka/files/original/def456.jpg",
+      to: "/records/scan-31/files/file-hand",
+    });
+
+    // A confirmed record that can't be read is reported, never made a second time.
+    const gone = new FakePort();
+    const failed = await runOmekaImport(plan, gone, { ...options, known });
+    expect(gone.byOmeka(10)).toBeUndefined();
+    expect(failed.failures).toContainEqual({ omekaId: 10, step: "find", code: "unknown_record" });
   });
 
   it("runs again without making anything twice, and keeps fields staff added", async () => {

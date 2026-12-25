@@ -3,7 +3,7 @@
 //
 // A one-request host starts Oculus afresh for every request, so what counts
 // is how long Node takes to read, compile and run the one-file bundle
-// (packages/api/dist/cgi.bundle.js, S-268). Milliseconds alone would fail on
+// (packages/api/dist/cgi.app.bundle.js, S-268). Milliseconds alone would fail on
 // a slow or busy computer and pass on a fast one. So each measurement is
 // taken next to a yardstick: a made-up module of a fixed size and shape,
 // written here from a fixed recipe, which Node loads in the same way, right

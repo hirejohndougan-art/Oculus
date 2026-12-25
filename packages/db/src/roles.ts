@@ -244,7 +244,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // its files is emptied when they are back or the deletion is final.
   deletion_sets: ["INSERT"],
   deletion_files: ["INSERT"],
-  deletion_file_parts: ["INSERT", "DELETE"],
+  // UPDATE: a volunteer's address erased from what is kept too (S-953, S-507).
+  deletion_file_parts: ["INSERT", "UPDATE", "DELETE"],
+  deletion_record_parts: ["INSERT", "UPDATE", "DELETE"],
   identifier_types: ["INSERT", "UPDATE"],
   identifier_holdings: ["INSERT", "UPDATE", "DELETE"],
   record_identifiers: ["INSERT", "DELETE"],

@@ -24,6 +24,7 @@ function files(dir) {
       !name.includes(".fixtures.") &&
       // The bundles (S-268) are made of modules checked here already.
       name !== "cgi.bundle.js" &&
+      name !== "cgi.app.bundle.js" &&
       name !== "always-on.bundle.js"
     ) {
       out.push(path);

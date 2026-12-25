@@ -113,3 +113,5 @@ LOCKED: J1 chat · roadmap S-624 claimed for one N13 run · 2026-12-16 23:32 CT
 FREE
 LOCKED: M3 one-time · train-M3-25 · 2026-12-17 05:31 CT
 FREE
+LOCKED: G1 · autopilot/S-1006 · 2026-12-25 10:00 CT
+FREE

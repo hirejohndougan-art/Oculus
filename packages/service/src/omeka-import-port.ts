@@ -12,6 +12,7 @@
  *   with `saveIdentifierType` when the organization has none;
  * - `findByOmekaId`: `findOmekaRecords` below (the identifier lookup), then
  *   `readRecord`, and `listFiles` for an asset's file;
+ * - `read`: the same reading of one record a person confirmed (S-1005);
  * - `create`/`update`: `createRecord` (with the `omeka_id` identifier) and
  *   `updateRecord`; a published record the approval step holds is proposed
  *   for review instead (`proposeRecordChange`) and reported as
@@ -140,6 +141,34 @@ export function serviceOmekaImportPort(options: OmekaPortOptions): OmekaImportPo
     return read.ok ? { ok: true, value: read.value.version } : { ok: false, code: code(read) };
   };
 
+  /** One record as the import compares it. */
+  const readFound = async (recordId: RecordId): Promise<PortResult<OmekaFoundRecord>> => {
+    const read = await service.readRecord(context, recordId);
+    if (!read.ok) return { ok: false, code: code(read) };
+    const record = read.value.record;
+    let fileId: string | undefined;
+    if (record.kind === "digital_asset") {
+      const listed = await service.listFiles(context, recordId);
+      if (!listed.ok) return { ok: false, code: code(listed) };
+      fileId = listed.value[0]?.id;
+    }
+    return {
+      ok: true,
+      value: Object.freeze({
+        recordId,
+        version: read.value.version,
+        title: record.title,
+        fields: record.fields,
+        published: read.value.state === "published",
+        ...("parentId" in record ? { parentId: record.parentId } : {}),
+        ...(record.kind === "digital_asset" && record.represents !== undefined
+          ? { represents: record.represents }
+          : {}),
+        ...(fileId === undefined ? {} : { fileId }),
+      }),
+    };
+  };
+
   return {
     async prepare(plan: OmekaImportPlan): Promise<PortResult<void>> {
       const read = await service.readTemplate(context, plan.template.key);
@@ -172,30 +201,12 @@ export function serviceOmekaImportPort(options: OmekaPortOptions): OmekaImportPo
       if (found.value.length > 1) return { ok: false, code: "omeka_id_ambiguous" };
       const recordId = found.value[0];
       if (recordId === undefined) return { ok: true, value: undefined };
-      const read = await service.readRecord(context, recordId);
-      if (!read.ok) return { ok: false, code: code(read) };
-      const record = read.value.record;
-      let fileId: string | undefined;
-      if (record.kind === "digital_asset") {
-        const listed = await service.listFiles(context, recordId);
-        if (!listed.ok) return { ok: false, code: code(listed) };
-        fileId = listed.value[0]?.id;
-      }
-      return {
-        ok: true,
-        value: Object.freeze({
-          recordId,
-          version: read.value.version,
-          title: record.title,
-          fields: record.fields,
-          published: read.value.state === "published",
-          ...("parentId" in record ? { parentId: record.parentId } : {}),
-          ...(record.kind === "digital_asset" && record.represents !== undefined
-            ? { represents: record.represents }
-            : {}),
-          ...(fileId === undefined ? {} : { fileId }),
-        }),
-      };
+      return readFound(recordId);
+    },
+
+    async read(recordId: string): Promise<PortResult<OmekaFoundRecord>> {
+      if (!isRecordId(recordId)) return { ok: false, code: "unknown_record" };
+      return readFound(recordId);
     },
 
     async create(draft: OmekaRecordDraft, omekaId: number) {

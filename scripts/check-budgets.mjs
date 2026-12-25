@@ -83,11 +83,11 @@ export const BUDGETS = {
   // trusted by the mark of the check it passed, so those modules, Blueprint's
   // and the checks of pages, headers and footers wait for import() again.
   startupModules: 332,
-  // S-550 (2026-12-23): each one-file bundle (cgi.bundle.js, always-on.bundle.js)
+  // S-550 (2026-12-23): each one-file bundle (cgi.app.bundle.js, always-on.bundle.js)
   // measured 15.5 MB, everything loaded when used included, since one file
   // holds it all; Node reads the whole file at every start.
   bundleBytes: 18 * 1024 * 1024,
-  // S-550 (2026-12-23): how long cgi.bundle.js takes to load, as a multiple of
+  // S-550 (2026-12-23): how long cgi.app.bundle.js takes to load (with nothing kept from an earlier start, S-997), as a multiple of
   // the yardstick's time on the same machine. Baseline on the build machine
   // (2 processors, Node 22): 320 to 350 ms against a yardstick of 230 to 260 ms,
   // 1.33 to 1.40 times; 1.34 to 1.46 with the processors kept busy on purpose.
@@ -98,6 +98,7 @@ export const BUDGETS = {
 /** The one-file bundles the hosts run, each with the file it was made from. */
 export const BUNDLES = [
   ["cgi.bundle.js", "cgi.js"],
+  ["cgi.app.bundle.js", "cgi.js"],
   ["always-on.bundle.js", "always-on.js"],
 ];
 
@@ -314,9 +315,9 @@ const megabytes = (bytes) => (bytes / 1024 / 1024).toFixed(1);
 
 /** How long the bundle takes to load, against its budget, as lines to print (S-550). */
 export function checkLoad(root, budgets = BUDGETS, check = checkLoadTime) {
-  const file = join(root, "packages", "api", "dist", "cgi.bundle.js");
+  const file = join(root, "packages", "api", "dist", "cgi.app.bundle.js");
   const { ok, ms, yardstickMs, ratio } = check(file, budgets.loadYardsticks);
-  const line = `loading cgi.bundle.js: ${String(Math.round(ms))} ms on this machine, ${ratio.toFixed(2)} times the yardstick's ${String(Math.round(yardstickMs))} ms (budget ${String(budgets.loadYardsticks)} times)`;
+  const line = `loading cgi.app.bundle.js: ${String(Math.round(ms))} ms on this machine, ${ratio.toFixed(2)} times the yardstick's ${String(Math.round(yardstickMs))} ms (budget ${String(budgets.loadYardsticks)} times)`;
   return {
     facts: [line],
     problems: ok

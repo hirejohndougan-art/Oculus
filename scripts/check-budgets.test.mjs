@@ -29,7 +29,8 @@ function build({ js = "x", icons = "y", deedAtStart = false } = {}) {
       ? 'export {\n  blankDeedPdf,\n} from "./deed-pdf.js";\n'
       : 'export async function blankDeedPdf() { return (await import("./deed-pdf.js")).blankDeedPdf(); }\n',
   );
-  file("packages/api/dist/cgi.bundle.js", "export const all = 1;\n");
+  file("packages/api/dist/cgi.bundle.js", "export const start = 1;\n");
+  file("packages/api/dist/cgi.app.bundle.js", "export const all = 1;\n");
   file(
     "packages/service/dist/deed-pdf.js",
     'import {\n  PDFDocument,\n  rgb,\n} from "pdf-lib";\nimport fontkit from "@pdf-lib/fontkit";\n',
@@ -119,12 +120,12 @@ describe("the shared-hosting budgets (S-188b)", () => {
 
   it("holds each one-file bundle to its size, the always-running app's too (S-550)", () => {
     build();
-    expect(checkBudgets(root, budgets).facts.join("\n")).toContain("cgi.bundle.js: 0.0 MB");
-    file("packages/api/dist/cgi.bundle.js", bulky);
+    expect(checkBudgets(root, budgets).facts.join("\n")).toContain("cgi.app.bundle.js: 0.0 MB");
+    file("packages/api/dist/cgi.app.bundle.js", bulky);
     expect(checkBudgets(root, budgets).problems.join("\n")).toContain(
-      "cgi.bundle.js is 0.0 MB, over",
+      "cgi.app.bundle.js is 0.0 MB, over",
     );
-    file("packages/api/dist/cgi.bundle.js", "1");
+    file("packages/api/dist/cgi.app.bundle.js", "1");
     file("packages/api/dist/always-on.js", 'import "node:fs";\n');
     file("packages/api/dist/always-on.bundle.js", bulky);
     expect(checkBudgets(root, budgets).problems.join("\n")).toContain("always-on.bundle.js is");
@@ -156,7 +157,7 @@ describe("the shared-hosting budgets (S-188b)", () => {
     expect(checkLoad(root, budgets, answer(false)).problems[0]).toContain(
       "takes too long to start",
     );
-    expect(asked[0]).toEqual([join(root, "packages/api/dist/cgi.bundle.js"), 2]);
+    expect(asked[0]).toEqual([join(root, "packages/api/dist/cgi.app.bundle.js"), 2]);
   });
 
   it("keeps the module count a budget while the unbundled files are the fallback (S-550)", () => {

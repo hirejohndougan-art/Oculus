@@ -26,6 +26,11 @@
  * Oculus) are kept. Nothing is made twice. A record already published is
  * never withdrawn by an import.
  *
+ * **Copied by hand before** (S-1005): a record a person confirmed is an Omeka
+ * item is left exactly as it is, never updated, filed, linked or published
+ * here. The item's files it has already aren't added again; others are, as
+ * scans of it; links to it and its old addresses' redirects are made.
+ *
  * **Stopping**: the signal is checked before each record; a stopped run
  * answers what it did, and running again goes on from there.
  *
@@ -41,6 +46,7 @@ import {
   type OmekaAssetPlan,
   type OmekaImported,
   type OmekaImportPlan,
+  type OmekaKnownRecords,
   type OmekaRecordPlan,
 } from "@oculus/core/omeka";
 
@@ -78,6 +84,8 @@ export interface OmekaImportPort {
   /** Adds the template's new fields and the identifier type when missing. */
   prepare(plan: OmekaImportPlan): Promise<PortResult<void>>;
   findByOmekaId(omekaId: number): Promise<PortResult<OmekaFoundRecord | undefined>>;
+  /** Reads one record a person confirmed is the Omeka item (S-1005). */
+  read(recordId: string): Promise<PortResult<OmekaFoundRecord>>;
   create(
     draft: OmekaRecordDraft,
     omekaId: number,
@@ -113,6 +121,8 @@ export interface OmekaImportOptions {
   readonly basePath: string;
   /** Every Omeka site's slug, for item sets' old links. */
   readonly siteSlugs: readonly string[];
+  /** Records already here, by Omeka ID, each confirmed by a person (S-1005). */
+  readonly known?: OmekaKnownRecords;
   readonly signal?: AbortSignal;
   readonly onProgress?: (done: number, total: number) => void;
 }
@@ -130,6 +140,8 @@ export interface OmekaImportResult {
   readonly created: number;
   readonly updated: number;
   readonly unchanged: number;
+  /** Items, item sets and files already here, copied by hand, left as they are (S-1005). */
+  readonly alreadyHere: number;
   readonly filesAttached: number;
   readonly linked: number;
   readonly published: number;
@@ -171,6 +183,7 @@ export async function runOmekaImport(
   let created = 0;
   let updated = 0;
   let unchanged = 0;
+  let alreadyHere = 0;
   let filesAttached = 0;
   let linked = 0;
   let published = 0;
@@ -185,6 +198,7 @@ export async function runOmekaImport(
     created,
     updated,
     unchanged,
+    alreadyHere,
     filesAttached,
     linked,
     published,
@@ -218,6 +232,24 @@ export async function runOmekaImport(
   ): Promise<
     { recordId: string; version: number; published: boolean; fileId?: string } | undefined
   > => {
+    const here = options.known?.get(p.omekaId);
+    if (here !== undefined) {
+      const r = await port.read(here.recordId);
+      if (!r.ok) {
+        // Not made instead: that would be the second copy this is here to prevent.
+        fail(p.omekaId, "find", r.code);
+        return undefined;
+      }
+      alreadyHere += 1;
+      const { recordId, version, published, title, fields } = r.value;
+      made.set(p.omekaId, { recordId, version, published, title, fields });
+      return {
+        recordId,
+        version,
+        published,
+        ...(here.fileId === undefined ? {} : { fileId: here.fileId }),
+      };
+    }
     const found = await port.findByOmekaId(p.omekaId);
     if (!found.ok) {
       fail(p.omekaId, "find", found.code);
@@ -360,7 +392,7 @@ export async function runOmekaImport(
     scansOf.set(a.itemOmekaId, [...(scansOf.get(a.itemOmekaId) ?? []), m.recordId]);
   }
   for (const [itemOmekaId, scans] of scansOf) {
-    if (scans.length < 2) continue;
+    if (scans.length < 2 || options.known?.has(itemOmekaId) === true) continue;
     if (stopped()) return result(true);
     const item = made.get(itemOmekaId);
     if (item === undefined) continue;
@@ -375,7 +407,7 @@ export async function runOmekaImport(
     ...plan.assets.map((a) => [a, "digital_asset"] as const),
   ];
   for (const [p, kind] of everyPlan) {
-    if (p.links.length === 0) continue;
+    if (p.links.length === 0 || options.known?.has(p.omekaId) === true) continue;
     if (stopped()) return result(true);
     const m = made.get(p.omekaId);
     if (m === undefined) continue;
@@ -426,7 +458,7 @@ export async function runOmekaImport(
 
   // Publishing what Omeka showed and can be shown.
   for (const [p] of everyPlan) {
-    if (!p.publish) continue;
+    if (!p.publish || options.known?.has(p.omekaId) === true) continue;
     if (stopped()) return result(true);
     const m = made.get(p.omekaId);
     if (m === undefined || m.published) continue;

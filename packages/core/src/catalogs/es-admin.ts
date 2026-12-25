@@ -14395,6 +14395,33 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Usted propuso este tratamiento, así que lo aprueba otra persona que pueda publicar el registro.",
   "conservation.valuation.revalue_on": "Volver a valorarlo el (AAAA-MM-DD, si se sabe)",
   "conservation.valuation.revalue": "Debe volver a valorarse el {on}",
+  "omeka_copies.title": "Quizá ya estén aquí",
+  "omeka_copies.lead":
+    "Las notas del personal de estos registros dicen que vinieron de un objeto de Omeka. Indique si cada uno es ese objeto. Un sí deja el registro exactamente como está y solo agrega los archivos que no tiene. Un no importa el objeto como un registro nuevo.",
+  "omeka_copies.left":
+    "{count, plural, one {Falta # respuesta} other {Faltan # respuestas}} para poder empezar la importación.",
+  "omeka_copies.none_left":
+    "Todo está respondido. {count, plural, =0 {Ninguno es el mismo.} one {# registro ya está aquí y se dejará como está.} other {# registros ya están aquí y se dejarán como están.}}",
+  "omeka_copies.yes_alike":
+    "{count, plural, one {Responder sí a # coincidencia con el mismo título} other {Responder sí a las # coincidencias con el mismo título}}",
+  "omeka_copies.yes_all":
+    "{count, plural, one {Responder sí a # objeto con un solo registro probable} other {Responder sí a los # objetos con un solo registro probable}}",
+  "omeka_copies.in_omeka": "En Omeka",
+  "omeka_copies.here": "Ya está aquí",
+  "omeka_copies.files": "Archivos",
+  "omeka_copies.same": "¿Es el mismo objeto?",
+  "omeka_copies.set": "{text} (conjunto {id} de Omeka)",
+  "omeka_copies.file_counts": "{here, number} aquí, {added, number} por agregar",
+  "omeka_copies.ask": "¿{title} es el objeto {id} de Omeka?",
+  "omeka_copies.yes": "Sí",
+  "omeka_copies.no": "No",
+  "omeka_copies.more": "Mostrar {count, number} más",
+  "omeka_copies.unanswered":
+    "Es posible que algunos objetos de Omeka ya estén aquí, copiados a mano. Haga la prueba e indique primero cuáles son los mismos.",
+  "omeka_copies.in_report":
+    "{count, plural, one {# registro puede ser un objeto de Omeka copiado a mano antes.} other {# registros pueden ser objetos de Omeka copiados a mano antes.}} La importación espera hasta que cada uno tenga una respuesta en la pantalla.",
+  "omeka_copies.result":
+    "{count, plural, one {# registro o archivo ya estaba aquí y se dejó como está.} other {# registros y archivos ya estaban aquí y se dejaron como están.}}",
   "omeka_report.section.first": "Corrija esto primero",
   "omeka_report.section.unmapped": "Lo que no tuvo correspondencia",
   "omeka_report.section.rights": "Derechos",
