@@ -126,7 +126,14 @@ import { elementBlocks } from "./blueprint/blocks.js";
 import { checkBlueprintPage } from "./blueprint/check.js";
 import { HEADER_WIDGETS } from "./blueprint/oculus-widgets.js";
 import type { BlueprintPage } from "./blueprint/types.js";
+import { pageElements } from "./blueprint/walk.js";
 import type { RandomKind } from "./site-page-parts.js";
+import {
+  HIDEABLE_PAGE_KEYS,
+  isHideablePageKey,
+  standardPage,
+  type HideablePageKey,
+} from "./site-page-parts.js";
 import { isRecordId } from "./record-id.js";
 import { checkRichText, richTextLinks, type RichBlock } from "./rich-text.js";
 import {
@@ -331,7 +338,20 @@ export interface SitePage {
   readonly layout?: PageLayout;
   /** A page built with Blueprint's editor (T-199d, D-634), in place of `layout`. */
   readonly blueprint?: BlueprintPage;
+  /** Elements of `blueprint` the page always keeps (T-205a, standard-pages.ts); left out for none. */
+  readonly locks?: readonly PageLock[];
+  /** Not ready (T-205b): publishing leaves it out, and it stays in the design's draft. */
+  readonly draft?: true;
 }
+
+/** A locked element: where it is, by its ID, and what to call it. */
+export interface PageLock {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** The most elements a page locks. */
+export const MAX_PAGE_LOCKS = 20;
 
 /**
  * A page's blocks: the simple editor's, or a builder page's widgets as
@@ -442,6 +462,8 @@ export interface SitePages {
   readonly globals?: readonly GlobalBlock[];
   /** Left out when the site has none (T-088i1). */
   readonly exhibits?: readonly Exhibit[];
+  /** The standard pages the site hides (T-205a, standard-pages.ts); left out for none. */
+  readonly hidden?: readonly HideablePageKey[];
 }
 
 /** An exhibit (T-088i1, D-175): a cover page and the pages it leads through, in order. */
@@ -1262,6 +1284,71 @@ function checkPopup(
   return Object.freeze({ globalId, title });
 }
 
+/** The standard pages a site hides (T-205a), each once and in the list's own order. */
+function checkHidden(value: unknown, issues: Issue[]): readonly HideablePageKey[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    issues.push(issue(["hidden"], "not_a_list", '"hidden" is a list.'));
+    return [];
+  }
+  value.slice(0, 50).forEach((key: unknown, i) => {
+    if (isHideablePageKey(key)) return;
+    const always = typeof key === "string" ? standardPage(key) : undefined;
+    issues.push(
+      issue(
+        ["hidden", i],
+        "always_shown",
+        always === undefined
+          ? `Only these standard pages can be hidden: ${HIDEABLE_PAGE_KEYS.join(", ")}.`
+          : `"${always.name}" is a standard page every site shows. It can't be hidden.`,
+      ),
+    );
+  });
+  return Object.freeze(HIDEABLE_PAGE_KEYS.filter((key) => value.includes(key)));
+}
+
+/** A page's locked elements (T-205a): each one of the page's own, once, with a name. */
+function checkLocks(
+  value: unknown,
+  blueprint: BlueprintPage | undefined,
+  path: (string | number)[],
+  issues: Issue[],
+): readonly PageLock[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_PAGE_LOCKS) {
+    issues.push(
+      issue(path, "invalid_locks", `A page locks at most ${String(MAX_PAGE_LOCKS)} elements.`),
+    );
+    return undefined;
+  }
+  const there = new Set<string>();
+  for (const element of pageElements(blueprint?.elements ?? [])) there.add(element.id);
+  const locks: PageLock[] = [];
+  const seen = new Set<string>();
+  value.forEach((lock: unknown, i) => {
+    const at = [...path, i];
+    if (!isPlainObject(lock)) {
+      issues.push(issue(at, "not_an_object", "A locked element is { id, name }."));
+      return;
+    }
+    onlyKeys(lock, ["id", "name"], at, issues);
+    const name = checkPlainText(lock.name, MAX_PAGE_TITLE, [...at, "name"], issues, "A name");
+    if (name === undefined) return;
+    if (typeof lock.id !== "string" || !there.has(lock.id) || seen.has(lock.id)) {
+      issues.push(
+        issue(
+          at,
+          "locked_element",
+          `"${name}" always stays on this page. You can move it and change its wording, but not remove it.`,
+        ),
+      );
+      return;
+    }
+    seen.add(lock.id);
+    locks.push(Object.freeze({ id: lock.id, name }));
+  });
+  return locks.length === value.length ? Object.freeze(locks) : undefined;
+}
+
 function checkPage(
   value: unknown,
   path: (string | number)[],
@@ -1273,7 +1360,7 @@ function checkPage(
   }
   onlyKeys(
     value,
-    ["id", "title", "address", "blocks", "popup", "layout", "blueprint"],
+    ["id", "title", "address", "blocks", "popup", "layout", "blueprint", "locks", "draft"],
     path,
     issues,
   );
@@ -1346,6 +1433,15 @@ function checkPage(
     issues.push(issue([...path, "blocks"], "one_form", "A page holds at most one form."));
     return undefined;
   }
+  const locks =
+    value.locks === undefined
+      ? undefined
+      : checkLocks(value.locks, blueprint, [...path, "locks"], issues);
+  if (value.locks !== undefined && locks === undefined) return undefined;
+  if (value.draft !== undefined && value.draft !== true) {
+    issues.push(issue([...path, "draft"], "invalid_draft", '"draft" is true, or left out.'));
+    return undefined;
+  }
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
   if (!built && blocks.length !== list.length) return undefined;
   if (value.popup !== undefined && popup === undefined) return undefined;
@@ -1357,6 +1453,8 @@ function checkPage(
     ...(popup === undefined ? {} : { popup }),
     ...(layout === undefined ? {} : { layout }),
     ...(blueprint === undefined ? {} : { blueprint }),
+    ...(locks === undefined || locks.length === 0 ? {} : { locks }),
+    ...(value.draft === true ? { draft: true as const } : {}),
   });
 }
 
@@ -1370,10 +1468,13 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
     if (!isPlainObject(data)) {
       return {
         ok: false,
-        issues: [issue([], "not_an_object", "A site's pages are { pages, globals }.")],
+        issues: [
+          issue([], "not_an_object", "A site's pages are { pages, globals, exhibits, hidden }."),
+        ],
       };
     }
-    onlyKeys(data, ["pages", "globals", "exhibits"], [], issues);
+    onlyKeys(data, ["pages", "globals", "exhibits", "hidden"], [], issues);
+    const hidden = checkHidden(data.hidden, issues);
     const globalList = data.globals ?? [];
     if (!Array.isArray(globalList)) {
       return { ok: false, issues: [issue(["globals"], "not_a_list", '"globals" is a list.')] };
@@ -1563,6 +1664,7 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
         pages: Object.freeze(pages),
         ...(globals.length === 0 ? {} : { globals: Object.freeze(globals) }),
         ...(exhibits.length === 0 ? {} : { exhibits: Object.freeze(exhibits) }),
+        ...(hidden.length === 0 ? {} : { hidden }),
       }),
     };
   } catch {

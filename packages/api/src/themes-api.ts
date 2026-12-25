@@ -76,7 +76,7 @@
  *   that isn't the organization's is `unknown_record`, as a missing one.
  * - `GET /api/sites/:id/pages`: the site's live pages (T-084d2, D-161),
  *   `{ pages: { pages }, version }` (version 0 before any).
- * - `PUT /api/sites/:id/design/pages` `{ pages, globals? }` (with
+ * - `PUT /api/sites/:id/design/pages` `{ pages, globals?, exhibits?, hidden? }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft
  *   version>"`): saves all the site's pages, and its global blocks
  *   (T-088f1, D-172), as a draft, checked whole by core.
@@ -713,7 +713,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["pages", "globals", "exhibits"], reply);
+        const extra = onlyKeys(body, ["pages", "globals", "exhibits", "hidden"], reply);
         if (extra) return extra;
         const result = await service.saveSitePagesDraft(context, request.params.id ?? "", body, {
           expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),

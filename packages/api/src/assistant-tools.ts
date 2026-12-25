@@ -1614,13 +1614,13 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "save_site_menus_draft",
         "saveSiteMenusDraft",
         "menus",
-        "Saves a site's menus as its draft (read_site_menus for the shape).",
+        "Saves a site's menus as its draft (read_site_menus for the shape). A link { type: 'standard', page } goes to a standard page by its key (browse, search, subjects, people, places, collections, about, contact, reading, privacy, terms, accessibility, news, events, books, newspapers, dictionary, deed) and leaves the menu while that page is hidden or not published.",
       ],
       [
         "save_site_pages_draft",
         "saveSitePagesDraft",
         "pages",
-        "Saves a site's pages and their blocks as its draft: the whole set of pages (read_site_pages first, change what you mean to).",
+        "Saves a site's pages and their blocks as its draft: the whole set of pages (read_site_pages first, change what you mean to). Standard pages (About, Contact, Collections, How to read our records and the legal pages) and the elements in a page's `locks` can be changed but not removed. A page with `draft: true` is left out when the design is published. `hidden` lists the standard pages the site hides: news, events, books, newspapers, dictionary, deed.",
       ],
       [
         "save_site_header_footer_draft",

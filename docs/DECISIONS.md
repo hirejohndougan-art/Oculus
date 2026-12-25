@@ -6823,6 +6823,24 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **A yes changes nothing on the record.** Staff have usually improved it since, and an ordinary re-run would lay Omeka's values over theirs. Only files it lacks are added (compared by content, or by the media number in a scan's notes), and old addresses redirect to it.
 - **The answers live in the import's folder** (`copies.json`), not as an `omeka_id` on the record, which would make the next run update it. If the folder is lost they are asked again.
 
+## D-1010: Standard pages are kept by comparing what a save leaves, and an element is locked by its ID on the page (T-205a; 2026-12-25, John's front end pages chat)
+- `KEPT_PAGES` (core's standard-pages.ts) are pages of the site's own at fixed addresses. The service compares every draft save and publish with the live pages and the draft before it: one that was there must still be there, same ID and address. A site that never had one can still save.
+- `SitePage.locks` is `[{ id, name }]`: element IDs, which survive any move. Only builder pages have them.
+- *Rejected:* a lock setting on each element (the editor's copy, reset and paste would carry or drop it).
+- A legal page may still leave a draft that was never public, because one with blanks left refuses the publish of everything else until pages publish one at a time (T-208a).
+- `SitePages.hidden` lists which of News, Events, Books, Newspapers, Dictionary and Deed of gift the site hides, drafted and published with its pages. The public look carries it (migration 1020), so a hidden page and all under it answer as page not found. A donor's own deed link still opens. T-208a must carry the list over.
+
+## D-1011: A page can be marked as a draft, and publishing leaves it out (T-205b; 2026-12-25, group G3)
+- `SitePage.draft` is true or left out. A publish writes the other pages live and keeps the whole set as the design's draft, so an unfinished legal page no longer holds up the site. Nothing marked as a draft is ever in the live document the public pages read.
+- A published page can't link to a draft; a standard page visitors already see can't go back to being one.
+- An existing site's missing standard pages are offered in Design > Pages as drafts and stored once someone opens one (`missingStandardPages`). *Rejected:* writing them into every site's draft by migration, which would show unpublished changes no one made.
+- A legal page locks one box around its text, so paragraphs can go but not all of them.
+
+## D-1012: A menu links to a standard page by its key, not its address (T-205c; 2026-12-25, group G3)
+- `{ type: "standard", page: "browse" }`, menus only. The public pages work out where it goes and leave it out while the page is hidden, a draft or missing; a heading with nothing left goes too.
+- So `/newspapers` (the titles shown) and `/deed-of-gift` (the forms offered) now exist. A site's own page or redirect at `/newspapers` still wins.
+- *Rejected:* a page link by ID, which refuses to publish while the page isn't live.
+
 ## D-1020: Settings is one list in seven groups, with a search box, beside the page (T-204h; 2026-12-25, John's mockup; replaces S-562's and D-781's rows of tabs)
 - **Groups:** your account, people and access, this site, all your sites, records, files and safekeeping, system. Every page keeps its address and its rules; the list shows only what the person may open.
 - **The person's own pages** (profile, language, two-step sign-in, Claude connections) have the list too, and stay in the account menu.

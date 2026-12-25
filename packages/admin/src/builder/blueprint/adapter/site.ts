@@ -27,6 +27,8 @@ export const isPart = (id: Target): id is "header" | "footer" => id === "header"
 export interface Copy {
   readonly title: string;
   readonly page: BlueprintPage;
+  /** Saved to be published: a page marked as a draft (T-205b) is ready now. */
+  readonly ready?: true;
 }
 
 type Stored = StoredPart;
@@ -129,7 +131,10 @@ export class EditedSite {
       const other = id === "header" ? "footer" : "header";
       return this.hasDraft(other) ? [other] : [];
     }
-    const now = this.pages.filter((p) => p.id !== id && this.hasDraft(p.id)).map((p) => p.title);
+    // A page still marked as a draft (T-205b) stays behind, so it isn't one of them.
+    const now = this.pages
+      .filter((p) => p.id !== id && p.draft !== true && this.hasDraft(p.id))
+      .map((p) => p.title);
     const gone = this.livePages.pages.pages
       .filter((p) => !this.pages.some((n) => n.id === p.id))
       .map((p) => p.title);
@@ -239,6 +244,7 @@ function edited(page: SitePage, next: Copy): SitePage {
     blueprint: next.page,
   };
   delete out.layout;
+  if (next.ready === true) delete out.draft;
   return out;
 }
 

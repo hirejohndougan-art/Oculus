@@ -335,6 +335,8 @@ describe("a form on a site's page", () => {
               address: "/give",
               blocks: [{ type: "form", kind: "donation_offer" }],
             },
+            // A standard page, once live, always stays (T-205a).
+            { id: PLAIN, title: "About", address: "/about", blocks: [] },
           ],
         },
         { expectedVersion: draft.pages?.version ?? 0 },

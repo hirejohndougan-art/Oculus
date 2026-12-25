@@ -22,7 +22,7 @@ import { renderDeedCopy, type DeedCopyMailInput } from "./mail-messages.js";
 import { checkPublicSites } from "./public-sites.js";
 import { publicPages } from "./public-pages.js";
 import { buildServer } from "./server.js";
-import { actorOf, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import { actorOf, hideStandardPages, makeWorld, ok, type World } from "./staff-api.fixtures.js";
 
 const PUBLIC = "http://127.0.0.1";
 const BROWSER = "text/html,application/xhtml+xml,*/*;q=0.8";
@@ -259,6 +259,38 @@ describe("the deed of gift form page", () => {
       const r = await page(`/deed-of-gift/${id}`);
       expect([id, r.statusCode, r.body]).toEqual([id, 404, unknown.body]);
     }
+  });
+});
+
+describe("the Deed of gift page (T-205c)", () => {
+  it("lists the approved forms the site offers, and nothing not offered", async () => {
+    const r = await page("/deed-of-gift");
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain("<h1>Deed of gift</h1>");
+    const listed = [...r.body.matchAll(/href="\/deed-of-gift\/([0-9a-f-]{36})"/g)].map((m) => m[1]);
+    expect(listed).toEqual([templateId]);
+    expect(r.body).not.toContain(unapproved);
+    // No Contact page on this site: no link to one.
+    expect(r.body).not.toContain('href="/contact"');
+    expect(r.body).not.toMatch(/<script/i);
+  });
+});
+
+describe("the deed form hidden (T-205a)", () => {
+  it("is not found and takes nothing, until it is shown again", async () => {
+    const seal = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
+    const before = await submissions();
+    await hideStandardPages(w, ["deed"]);
+    const missing = await page("/no-such-page");
+    const list = await page("/deed-of-gift");
+    expect([list.statusCode, list.body]).toEqual([404, missing.body]);
+    const shown = await page(`/deed-of-gift/${templateId}`);
+    expect([shown.statusCode, shown.body]).toEqual([404, missing.body]);
+    const sent = await post(`/deed-of-gift/${templateId}`, good(seal), "198.51.100.77");
+    expect([sent.statusCode, sent.body]).toEqual([404, missing.body]);
+    expect(await submissions()).toBe(before);
+    await hideStandardPages(w, []);
+    expect((await page(`/deed-of-gift/${templateId}`)).statusCode).toBe(200);
   });
 });
 

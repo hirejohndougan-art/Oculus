@@ -4,6 +4,7 @@
  * the theme's closed lists with their names for people. The server checks
  * everything again; these lists only build the form.
  */
+import type { HideablePageKey } from "@oculus/core/standard-page-list";
 import type { PageLayout } from "@oculus/core/builder";
 import type { BlueprintPage } from "@oculus/core/blueprint";
 import { t } from "../i18n";
@@ -302,7 +303,9 @@ export type MenuLink =
   | { readonly type: "record"; readonly recordId: string }
   | { readonly type: "search"; readonly query: string }
   | { readonly type: "page"; readonly pageId: string }
-  | { readonly type: "url"; readonly url: string };
+  | { readonly type: "url"; readonly url: string }
+  /** A standard page (T-205c), by its key: a menu's links only. */
+  | { readonly type: "standard"; readonly page: string };
 
 export interface MenuItem {
   readonly label: string;
@@ -478,6 +481,10 @@ export interface SitePage {
   readonly layout?: PageLayout;
   /** A page of Blueprint's editor (T-199d, D-634), in place of `layout`. */
   readonly blueprint?: BlueprintPage;
+  /** Elements the page always keeps (T-205a), by ID. */
+  readonly locks?: readonly { readonly id: string; readonly name: string }[];
+  /** Not ready (T-205b): publishing leaves it out. */
+  readonly draft?: true;
 }
 
 export const MAX_POPUP_TITLE = 80;
@@ -488,6 +495,8 @@ export interface SitePages {
   readonly globals?: readonly GlobalBlock[];
   /** The site's exhibits (T-088i1, core's site-pages.ts): kept as read until the Exhibits tab edits them. */
   readonly exhibits?: readonly unknown[];
+  /** The standard pages the site hides (T-205a, core's standard-page-list.ts). */
+  readonly hidden?: readonly HideablePageKey[];
 }
 
 /** A named list of blocks, edited once and placed on many pages (T-088f, D-172). */

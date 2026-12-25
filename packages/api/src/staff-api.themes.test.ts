@@ -655,6 +655,32 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
     });
   });
 
+  it("takes the hidden standard pages and drafts with the pages, and refuses to hide one always shown (T-205)", async () => {
+    const site = w.a2;
+    const at = `/api/sites/${site}/design/pages`;
+    const page = {
+      id: "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a",
+      title: "Not ready",
+      address: "/not-ready",
+      blocks: [],
+      draft: true,
+    };
+    const headers = { "if-none-match": "*" };
+    const refused = await call("PUT", at, {
+      as: "root",
+      headers,
+      body: { pages: [page], hidden: ["browse"] },
+    });
+    expect([refused.status, issueCodes(refused)]).toEqual([422, ["always_shown"]]);
+    const body = { pages: [page], hidden: ["news", "deed"] };
+    const saved = await call("PUT", at, { as: "root", headers, body });
+    expect(saved.status).toBe(200);
+    expect(saved.json).toMatchObject({ pages: { pages: body } });
+    // Taken away again, so the tests after start as they did.
+    const gone = await call("DELETE", `/api/sites/${site}/design/draft`, { as: "root" });
+    expect(gone.status).toBe(200);
+  });
+
   it("takes the site's exhibits back with its pages (T-190b2's review: the Pages tab sends them)", async () => {
     const site = w.a2;
     const cover = {

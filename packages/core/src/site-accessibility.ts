@@ -31,7 +31,7 @@ import { PART_GROUNDS, checkElementsAccessibility } from "./blueprint/accessibil
 import { elementBlocks } from "./blueprint/blocks.js";
 import type { BlueprintPage } from "./blueprint/types.js";
 import type { SiteHeaderFooter } from "./site-header-footer.js";
-import type { MenuItem, MenuLink, SiteMenus } from "./site-menus.js";
+import type { SiteMenuEntry, SiteMenuLink, SiteMenus } from "./site-menus.js";
 import { legalPlaceholdersLeft } from "./legal-starters.js";
 export { LEGAL_STARTER_PLACEHOLDERS, legalPlaceholdersLeft } from "./legal-starters.js";
 import { pageBlocks, type SitePageBlock, type SitePages } from "./site-pages.js";
@@ -180,7 +180,7 @@ function privateAddress(host: string): boolean {
 }
 
 /** A comparable form of where a link goes. */
-function destination(link: MenuLink): string {
+function destination(link: SiteMenuLink): string {
   switch (link.type) {
     case "home":
       return "home";
@@ -192,6 +192,8 @@ function destination(link: MenuLink): string {
       return `search:${plain(link.query)}`;
     case "url":
       return `url:${link.url}`;
+    case "standard":
+      return `standard:${link.page}`;
   }
 }
 
@@ -212,7 +214,7 @@ class Findings {
 /** Checks a list of links (a menu or a links block). */
 function checkLinks(
   out: Findings,
-  items: readonly MenuItem[],
+  items: readonly SiteMenuEntry[],
   path: readonly (string | number)[],
   key: string,
   where: string,
