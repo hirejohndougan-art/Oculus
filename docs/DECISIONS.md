@@ -6815,3 +6815,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **A likely match** is a record with no `omeka_id` whose words say it came "from Omeka … item N". A person answers yes or no to each; the import refuses to start while one is unanswered. Nothing is matched by title or by itself.
 - **A yes changes nothing on the record.** Staff have usually improved it since, and an ordinary re-run would lay Omeka's values over theirs. Only files it lacks are added (compared by content, or by the media number in a scan's notes), and old addresses redirect to it.
 - **The answers live in the import's folder** (`copies.json`), not as an `omeka_id` on the record, which would make the next run update it. If the folder is lost they are asked again.
+
+## D-1020: Settings is one list in seven groups, with a search box, beside the page (T-204h; 2026-12-25, John's mockup; replaces S-562's and D-781's rows of tabs)
+- **Groups:** your account, people and access, this site, all your sites, records, files and safekeeping, system. Every page keeps its address and its rules; the list shows only what the person may open.
+- **The person's own pages** (profile, language, two-step sign-in, Claude connections) have the list too, and stay in the account menu.
+- **On a narrow screen** the list folds under "All settings".

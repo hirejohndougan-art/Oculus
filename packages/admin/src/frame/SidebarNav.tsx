@@ -174,7 +174,8 @@ export function AreaTabs(props: {
   if (isPinnedPath(props.pinned ?? [], pathname)) return null;
   const id = groupOfPath(props.groups, pathname);
   const area = props.groups.find((group) => group.id === id);
-  if (area === undefined || area.id === "add") return null;
+  // Settings has a list of its own beside the page (T-204h).
+  if (area === undefined || area.id === "add" || area.id === "settings") return null;
   const tabs = areaTabsOf(area.links);
   if (tabs.length < 2 || !isLinkedPage(area.links, pathname)) return null;
   return (

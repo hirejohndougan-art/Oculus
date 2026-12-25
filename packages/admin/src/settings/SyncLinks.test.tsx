@@ -107,7 +107,7 @@ describe("the Sync links settings", () => {
     const sent = server();
     const user = userEvent.setup();
     const { container } = renderAt("/settings/sync-links");
-    expect((await screen.findByRole("tab", { name: "Sync links" })).getAttribute("href")).toBe(
+    expect((await screen.findByRole("link", { name: "Sync links" })).getAttribute("href")).toBe(
       "/settings/sync-links",
     );
     const form = await screen.findByRole("form", { name: "Make a key" });

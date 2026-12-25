@@ -362,7 +362,11 @@ export async function openArea(page: Page, name: string): Promise<Locator> {
   await expect(link).toBeVisible();
   await link.focus();
   await page.keyboard.press("Enter");
-  const tabs = page.getByRole("navigation", { name, exact: true });
+  // Settings has a list of its own beside the page (T-204h).
+  const tabs = page.getByRole("navigation", {
+    name: name === "Settings" ? "All settings" : name,
+    exact: true,
+  });
   await expect(tabs).toBeVisible();
   return tabs;
 }

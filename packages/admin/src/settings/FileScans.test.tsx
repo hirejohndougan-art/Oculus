@@ -54,8 +54,8 @@ describe("virus scanning settings", () => {
     const user = userEvent.setup();
     renderAt("/settings/files");
     expect(await screen.findByText(/Scanning is on/)).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "System settings" });
-    expect(within(nav).getByRole("tab", { name: "Virus scanning" })).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "All settings" });
+    expect(within(nav).getByRole("link", { name: "Virus scanning" })).toBeTruthy();
     expect(screen.getByText("1,204 files are clean")).toBeTruthy();
     expect(screen.getByText("2 new files are waiting for their scan")).toBeTruthy();
     expect(screen.getByText(/40 files from before scanning was turned on/)).toBeTruthy();
