@@ -131,6 +131,8 @@ A new record is a **draft**: only staff can see it.
 
 ### The fields
 
+A saved record shows each field that has something in it on **one line**. Choose **Change** beside a line to edit it there; **Save changes** stays in sight at the foot of the screen until you save. Fields with nothing in them wait as buttons under the lines: choose one to fill it in. If you would rather have the whole form in front of you, choose **Open every field**; this browser remembers it.
+
 The form is built from the record's template, so different kinds of record show different fields. Each field shows:
 
 - its label, and "(required)" if it must be filled in before the record can be published;

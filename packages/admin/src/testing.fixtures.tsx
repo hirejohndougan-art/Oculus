@@ -3,6 +3,7 @@
  * with a fresh Query client, and a fake `fetch` answering from a table of
  * replies, recording every request (method, path, headers, body).
  */
+import { keepEveryFieldOpen } from "./records/FieldLines";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -75,7 +76,12 @@ export function fakeServer(routes: Record<string, Reply | Handler>): Sent[] {
 }
 
 /** Renders the app's real routes at `path`. Returns the router for its location. */
-export function renderAt(path: string) {
+/**
+ * The app at an address. A record's fields are all open, as a person can
+ * choose (T-204c), unless `lines` asks for the lines everyone starts with.
+ */
+export function renderAt(path: string, how: { readonly lines?: boolean } = {}) {
+  keepEveryFieldOpen(how.lines !== true);
   const router = createMemoryRouter(ROUTES, { initialEntries: [path] });
   const utils = render(
     <QueryClientProvider client={makeQueryClient()}>

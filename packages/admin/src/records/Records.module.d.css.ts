@@ -15,7 +15,12 @@ declare const styles: {
   readonly details: string;
   readonly downloadLink: string;
   readonly empty: string;
+  readonly emptyFieldButtons: string;
+  readonly emptyFields: string;
   readonly entry: string;
+  readonly fieldLine: string;
+  readonly fieldLineName: string;
+  readonly fieldLineValue: string;
   readonly fieldset: string;
   readonly fileActions: string;
   readonly filters: string;
@@ -55,6 +60,8 @@ declare const styles: {
   readonly recordTabs: string;
   readonly recordTools: string;
   readonly red: string;
+  readonly saveArea: string;
+  readonly saveBar: string;
   readonly screenNote: string;
   readonly search: string;
   readonly searchField: string;

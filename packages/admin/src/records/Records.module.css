@@ -814,3 +814,62 @@
 .textFiles a[aria-current="true"] {
   font-weight: 700;
 }
+
+/* A record's details as lines, and its empty fields as buttons (T-204c). */
+.fieldLine {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(130px, 220px) minmax(0, 1fr) auto;
+  gap: 4px 18px;
+  align-items: baseline;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+}
+/* Lines sit closer together than the open fields of the same grid. */
+.fieldLine + .fieldLine {
+  margin-top: -14px;
+}
+.fieldLineName {
+  color: var(--text-muted);
+  font: 600 var(--size-small) var(--font-body);
+}
+.fieldLineValue {
+  color: var(--ink);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.emptyFields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.emptyFieldButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.saveArea,
+.saveBar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* Something is unsaved: Save stays in sight at the foot of the screen. */
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding: 12px 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border-strong);
+}
+@media (max-width: 600px) {
+  .fieldLine {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .fieldLineValue {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}

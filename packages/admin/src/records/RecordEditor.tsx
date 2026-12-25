@@ -72,6 +72,16 @@ import { KeptPromptPlace } from "../frame/kept";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
+import {
+  EmptyFields,
+  FieldLine,
+  NamedRecord,
+  OpenedField,
+  keepEveryFieldOpen,
+  lineText,
+  readEveryFieldOpen,
+  type EmptyField,
+} from "./FieldLines";
 import { ViewOnPublicSite } from "./ViewOnPublicSite";
 import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
@@ -93,6 +103,7 @@ import {
   fieldsShown,
   formValueOf,
   issuesByTarget,
+  valueText,
   issuesIn,
   onlyHoldsNumbers,
   newDraft,
@@ -676,6 +687,11 @@ function Editor(props: EditorProps) {
   const [allFields, setAllFields] = useState(false);
   // A hidden field shown for a problem stays shown once fixed, so it doesn't vanish mid-edit.
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
+  // Details as lines (T-204c): the fields opened to be changed, the last one
+  // opened by hand (it takes the focus), and whether this browser opens them all.
+  const [openFields, setOpenFields] = useState<ReadonlySet<string>>(new Set());
+  const [focusField, setFocusField] = useState<string>();
+  const [everyField, setEveryField] = useState(readEveryFieldOpen);
   const [conflict, setConflict] = useState<{ changed: readonly string[] }>();
   const [moveIssues, setMoveIssues] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -734,6 +750,64 @@ function Editor(props: EditorProps) {
   if (withProblems.some((k) => !revealed.has(k))) {
     setRevealed(new Set([...revealed, ...withProblems]));
   }
+
+  const asLines = !creating && !everyField;
+  // A field with a problem opens, and stays open once it is fixed.
+  const troubled = !asLines ? [] : [...byTarget.keys()].filter((k) => shownErrors(k) !== undefined);
+  if (troubled.some((k) => !openFields.has(k))) {
+    setOpenFields(new Set([...openFields, ...troubled]));
+  }
+  const openField = (key: string) => {
+    setFocusField(key);
+    setOpenFields((keys) => new Set([...keys, key]));
+  };
+  /** The empty fields met while the lines are drawn, offered under them. */
+  const emptyFields: EmptyField[] = [];
+  /**
+   * A field as it is now: its input while every field is open, it was opened,
+   * or the record is new; else a line, or a place among the empty ones.
+   */
+  const asLine = (
+    key: string,
+    label: string,
+    value: ReactNode,
+    input: ReactNode,
+    how: {
+      readonly staffOnly?: boolean;
+      readonly required?: boolean;
+      readonly fixed?: boolean;
+    } = {},
+  ): ReactNode => {
+    if (!asLines) return input;
+    if (openFields.has(key)) {
+      return (
+        <OpenedField key={key} focus={focusField === key}>
+          {input}
+        </OpenedField>
+      );
+    }
+    const closed = readOnly || how.fixed === true;
+    if (value === "" && how.required !== true) {
+      if (!closed) emptyFields.push({ key, label });
+      return null;
+    }
+    return (
+      <FieldLine
+        key={key}
+        label={label}
+        staffOnly={how.staffOnly === true}
+        onOpen={
+          closed
+            ? undefined
+            : () => {
+                openField(key);
+              }
+        }
+      >
+        {value === "" ? t("records.lines.needed") : value}
+      </FieldLine>
+    );
+  };
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
   const promptPlace = useContext(KeptPromptPlace);
@@ -1569,140 +1643,197 @@ function Editor(props: EditorProps) {
               </ul>
             )}
             <div className={styles.grid}>
-              <TextInput
-                className={styles.wide}
-                label={t("admin.records.record_editor.title_required")}
-                value={draft.title}
-                isRequired
-                isReadOnly={readOnly}
-                onChange={(v) => {
-                  update({ title: v });
-                }}
-                onBlur={() => {
-                  touch("title");
-                }}
-                errors={shownErrors("title")}
-                maxLength={1000}
-              />
-              {typeOptions.length === 0 && draft.recordTypeKey === "" ? null : (
-                <Choice
-                  label={t("admin.records.record_editor.record_type")}
-                  value={draft.recordTypeKey}
-                  isDisabled={readOnly}
-                  errors={shownErrors("recordTypeKey")}
-                  onChange={(v) => {
-                    update({ recordTypeKey: v });
-                    touch("recordTypeKey");
-                  }}
-                  options={[
-                    { id: "", label: t("admin.records.record_editor.no_type") },
-                    ...typeOptions.map((t) => ({ id: t.key, label: t.label })),
-                    ...(draft.recordTypeKey !== "" &&
-                    !typeOptions.some((t) => t.key === draft.recordTypeKey)
-                      ? [{ id: draft.recordTypeKey, label: draft.recordTypeKey }]
-                      : []),
-                  ]}
-                />
-              )}
-              {draft.kind === "archival_unit" ? (
-                <>
-                  <Choice
-                    label={t("admin.records.record_editor.level_required")}
-                    value={draft.level}
-                    isDisabled={readOnly}
-                    help={t("admin.records.record_editor.fonds_holds_everything_from_one")}
-                    errors={shownErrors("level")}
-                    onChange={(v) => {
-                      update({ level: v });
-                      touch("level");
-                    }}
-                    options={LEVELS.map((l) => ({
-                      id: l,
-                      label: l.charAt(0).toUpperCase() + l.slice(1),
-                    }))}
-                  />
-                  <TextInput
-                    label={t("admin.records.record_editor.filed_under_record_id")}
-                    help={t("admin.records.record_editor.the_id_of_the_unit")}
-                    value={draft.parentId}
-                    isReadOnly={readOnly}
-                    onChange={(v) => {
-                      update({ parentId: v });
-                    }}
-                    onBlur={() => {
-                      touch("parentId");
-                    }}
-                    errors={shownErrors("parentId")}
-                  />
-                </>
-              ) : null}
-              {draft.kind === "object" ? (
+              {asLine(
+                "title",
+                t("records.lines.title"),
+                draft.title,
                 <TextInput
-                  label={t("admin.records.record_editor.filed_in_collection_record_id")}
-                  help={t("admin.records.record_editor.the_id_of_the_one")}
-                  value={draft.parentId}
+                  className={styles.wide}
+                  label={t("admin.records.record_editor.title_required")}
+                  value={draft.title}
+                  isRequired
                   isReadOnly={readOnly}
                   onChange={(v) => {
-                    update({ parentId: v });
+                    update({ title: v });
                   }}
                   onBlur={() => {
-                    touch("parentId");
+                    touch("title");
                   }}
-                  errors={shownErrors("parentId")}
-                />
+                  errors={shownErrors("title")}
+                  maxLength={1000}
+                />,
+                { required: true },
+              )}
+              {typeOptions.length === 0 && draft.recordTypeKey === ""
+                ? null
+                : asLine(
+                    "recordTypeKey",
+                    t("admin.records.record_editor.record_type"),
+                    typeOptions.find((o) => o.key === draft.recordTypeKey)?.label ??
+                      draft.recordTypeKey,
+                    <Choice
+                      label={t("admin.records.record_editor.record_type")}
+                      value={draft.recordTypeKey}
+                      isDisabled={readOnly}
+                      errors={shownErrors("recordTypeKey")}
+                      onChange={(v) => {
+                        update({ recordTypeKey: v });
+                        touch("recordTypeKey");
+                      }}
+                      options={[
+                        { id: "", label: t("admin.records.record_editor.no_type") },
+                        ...typeOptions.map((t) => ({ id: t.key, label: t.label })),
+                        ...(draft.recordTypeKey !== "" &&
+                        !typeOptions.some((t) => t.key === draft.recordTypeKey)
+                          ? [{ id: draft.recordTypeKey, label: draft.recordTypeKey }]
+                          : []),
+                      ]}
+                    />,
+                  )}
+              {draft.kind === "archival_unit" ? (
+                <>
+                  {asLine(
+                    "level",
+                    t("records.lines.level"),
+                    draft.level.charAt(0).toUpperCase() + draft.level.slice(1),
+                    <Choice
+                      label={t("admin.records.record_editor.level_required")}
+                      value={draft.level}
+                      isDisabled={readOnly}
+                      help={t("admin.records.record_editor.fonds_holds_everything_from_one")}
+                      errors={shownErrors("level")}
+                      onChange={(v) => {
+                        update({ level: v });
+                        touch("level");
+                      }}
+                      options={LEVELS.map((l) => ({
+                        id: l,
+                        label: l.charAt(0).toUpperCase() + l.slice(1),
+                      }))}
+                    />,
+                    { required: true },
+                  )}
+                  {asLine(
+                    "parentId",
+                    t("records.lines.filed_under"),
+                    draft.parentId.trim() === "" ? (
+                      ""
+                    ) : (
+                      <NamedRecord siteId={siteId} recordId={draft.parentId} />
+                    ),
+                    <TextInput
+                      label={t("admin.records.record_editor.filed_under_record_id")}
+                      help={t("admin.records.record_editor.the_id_of_the_unit")}
+                      value={draft.parentId}
+                      isReadOnly={readOnly}
+                      onChange={(v) => {
+                        update({ parentId: v });
+                      }}
+                      onBlur={() => {
+                        touch("parentId");
+                      }}
+                      errors={shownErrors("parentId")}
+                    />,
+                  )}
+                </>
               ) : null}
+              {draft.kind === "object"
+                ? asLine(
+                    "parentId",
+                    t("records.lines.filed_in"),
+                    draft.parentId.trim() === "" ? (
+                      ""
+                    ) : (
+                      <NamedRecord siteId={siteId} recordId={draft.parentId} />
+                    ),
+                    <TextInput
+                      label={t("admin.records.record_editor.filed_in_collection_record_id")}
+                      help={t("admin.records.record_editor.the_id_of_the_one")}
+                      value={draft.parentId}
+                      isReadOnly={readOnly}
+                      onChange={(v) => {
+                        update({ parentId: v });
+                      }}
+                      onBlur={() => {
+                        touch("parentId");
+                      }}
+                      errors={shownErrors("parentId")}
+                    />,
+                  )
+                : null}
               {draft.kind === "digital_asset" ? (
                 <>
-                  <TextInput
-                    label={t("admin.records.record_editor.file_type_required")}
-                    help={t("admin.records.record_editor.the_media_type_such_as")}
-                    value={draft.mediaType}
-                    isReadOnly={readOnly}
-                    onChange={(v) => {
-                      update({ mediaType: v });
-                    }}
-                    onBlur={() => {
-                      touch("mediaType");
-                    }}
-                    errors={shownErrors("mediaType")}
-                  />
-                  <TextInput
-                    label={t("admin.records.record_editor.scan_of_record_id")}
-                    help={t("admin.records.record_editor.the_id_of_the_record")}
-                    value={draft.represents}
-                    isReadOnly={readOnly}
-                    onChange={(v) => {
-                      update({ represents: v });
-                    }}
-                    onBlur={() => {
-                      touch("represents");
-                    }}
-                    errors={shownErrors("represents")}
-                  />
-                  {/^[0-9a-f-]{36}$/.test(draft.represents.trim()) ? (
+                  {asLine(
+                    "mediaType",
+                    t("records.lines.file_type"),
+                    draft.mediaType,
+                    <TextInput
+                      label={t("admin.records.record_editor.file_type_required")}
+                      help={t("admin.records.record_editor.the_media_type_such_as")}
+                      value={draft.mediaType}
+                      isReadOnly={readOnly}
+                      onChange={(v) => {
+                        update({ mediaType: v });
+                      }}
+                      onBlur={() => {
+                        touch("mediaType");
+                      }}
+                      errors={shownErrors("mediaType")}
+                    />,
+                    { required: true },
+                  )}
+                  {asLine(
+                    "represents",
+                    t("records.lines.scan_of"),
+                    draft.represents.trim() === "" ? (
+                      ""
+                    ) : (
+                      <NamedRecord siteId={siteId} recordId={draft.represents} />
+                    ),
+                    <TextInput
+                      label={t("admin.records.record_editor.scan_of_record_id")}
+                      help={t("admin.records.record_editor.the_id_of_the_record")}
+                      value={draft.represents}
+                      isReadOnly={readOnly}
+                      onChange={(v) => {
+                        update({ represents: v });
+                      }}
+                      onBlur={() => {
+                        touch("represents");
+                      }}
+                      errors={shownErrors("represents")}
+                    />,
+                  )}
+                  {(!asLines || openFields.has("represents")) &&
+                  /^[0-9a-f-]{36}$/.test(draft.represents.trim()) ? (
                     <TextLink href={`/sites/${props.siteId}/records/${draft.represents.trim()}`}>
                       {t("admin.records.record_editor.open_the_item_this_is")}
                     </TextLink>
                   ) : null}
                 </>
               ) : null}
-              {draft.kind === "agent" ? (
-                <Choice
-                  label={t("admin.records.record_editor.person_family_or_organization")}
-                  value={draft.agentType}
-                  isDisabled={readOnly}
-                  errors={shownErrors("agentType")}
-                  onChange={(v) => {
-                    update({ agentType: v });
-                    touch("agentType");
-                  }}
-                  options={AGENT_TYPES.map((a) => ({
-                    id: a,
-                    label: a.charAt(0).toUpperCase() + a.slice(1),
-                  }))}
-                />
-              ) : null}
-              {draft.kind === "agent" && !readOnly ? (
+              {draft.kind === "agent"
+                ? asLine(
+                    "agentType",
+                    t("admin.records.record_editor.person_family_or_organization"),
+                    draft.agentType.charAt(0).toUpperCase() + draft.agentType.slice(1),
+                    <Choice
+                      label={t("admin.records.record_editor.person_family_or_organization")}
+                      value={draft.agentType}
+                      isDisabled={readOnly}
+                      errors={shownErrors("agentType")}
+                      onChange={(v) => {
+                        update({ agentType: v });
+                        touch("agentType");
+                      }}
+                      options={AGENT_TYPES.map((a) => ({
+                        id: a,
+                        label: a.charAt(0).toUpperCase() + a.slice(1),
+                      }))}
+                    />,
+                  )
+                : null}
+              {draft.kind === "agent" && !readOnly && (!asLines || openFields.has("title")) ? (
                 <NameComposer
                   agentType={draft.agentType}
                   onUse={(name) => {
@@ -1711,35 +1842,40 @@ function Editor(props: EditorProps) {
                   }}
                 />
               ) : null}
-              {draft.kind === "place" ? (
-                <>
-                  <TextInput
-                    label={t("admin.records.record_editor.latitude")}
-                    help={t("admin.records.record_editor.decimal_degrees_such_as_29")}
-                    value={draft.lat}
-                    isReadOnly={readOnly}
-                    onChange={(v) => {
-                      update({ lat: v });
-                    }}
-                    onBlur={() => {
-                      touch("coordinates");
-                    }}
-                    errors={shownErrors("coordinates")}
-                  />
-                  <TextInput
-                    label={t("admin.records.record_editor.longitude")}
-                    help={t("admin.records.record_editor.decimal_degrees_such_as_95")}
-                    value={draft.lng}
-                    isReadOnly={readOnly}
-                    onChange={(v) => {
-                      update({ lng: v });
-                    }}
-                    onBlur={() => {
-                      touch("coordinates");
-                    }}
-                  />
-                </>
-              ) : null}
+              {draft.kind === "place"
+                ? asLine(
+                    "coordinates",
+                    t("records.lines.coordinates"),
+                    [draft.lat, draft.lng].filter((x) => x.trim() !== "").join(", "),
+                    <>
+                      <TextInput
+                        label={t("admin.records.record_editor.latitude")}
+                        help={t("admin.records.record_editor.decimal_degrees_such_as_29")}
+                        value={draft.lat}
+                        isReadOnly={readOnly}
+                        onChange={(v) => {
+                          update({ lat: v });
+                        }}
+                        onBlur={() => {
+                          touch("coordinates");
+                        }}
+                        errors={shownErrors("coordinates")}
+                      />
+                      <TextInput
+                        label={t("admin.records.record_editor.longitude")}
+                        help={t("admin.records.record_editor.decimal_degrees_such_as_95")}
+                        value={draft.lng}
+                        isReadOnly={readOnly}
+                        onChange={(v) => {
+                          update({ lng: v });
+                        }}
+                        onBlur={() => {
+                          touch("coordinates");
+                        }}
+                      />
+                    </>,
+                  )
+                : null}
               {screen !== undefined ? (
                 <div className={styles.screenNote}>
                   <span>
@@ -1798,7 +1934,12 @@ function Editor(props: EditorProps) {
                 // Fills itself (T-194b): shown as worked out, never typed; the server fills it again.
                 if (template !== undefined && field.calculate !== undefined) {
                   const worked = calculated(field, template, smartValues, hiddenNow);
-                  return (
+                  return asLine(
+                    `fields.${field.key}`,
+                    field.label,
+                    worked === undefined
+                      ? t("smart.fills_itself")
+                      : lineText(field, formValueOf(field, worked)),
                     <FieldInput
                       key={field.key}
                       field={{ ...field, help: t("smart.fills_itself") }}
@@ -1809,10 +1950,18 @@ function Editor(props: EditorProps) {
                       inherited={inheritedFor(field.key)}
                       onChange={() => undefined}
                       onBlur={() => undefined}
-                    />
+                    />,
+                    { fixed: true, staffOnly: field.visibility === "staff" },
                   );
                 }
-                return (
+                const above = inheritedFor(field.key);
+                const text = lineText(field, draft.fields[field.key]);
+                return asLine(
+                  `fields.${field.key}`,
+                  field.label,
+                  text === "" && above !== undefined
+                    ? t("records.lines.inherited", { value: valueText(above.value) })
+                    : text,
                   <FieldInput
                     key={field.key}
                     field={translatedField(field, template)}
@@ -1839,13 +1988,30 @@ function Editor(props: EditorProps) {
                     onBlur={() => {
                       touch(`fields.${field.key}`);
                     }}
-                  />
+                  />,
+                  { required: field.required, staffOnly: field.visibility === "staff" },
                 );
               })}
             </div>
+            <EmptyFields fields={emptyFields} onOpen={openField} />
+            {creating ? null : (
+              <div className={styles.actions}>
+                <Button
+                  variant="link"
+                  onPress={() => {
+                    keepEveryFieldOpen(!everyField);
+                    setEveryField(!everyField);
+                  }}
+                >
+                  {everyField ? t("records.lines.as_lines") : t("records.lines.open_all")}
+                </Button>
+              </div>
+            )}
 
-            {readOnly || props.templateMissing ? null : (
-              <>
+            {readOnly ||
+            props.templateMissing ||
+            (asLines && !dirty && openFields.size === 0) ? null : (
+              <div className={dirty ? styles.saveBar : styles.saveArea}>
                 {state === "published" ? (
                   <Note tone="amber">
                     {t("admin.records.record_editor.this_record_is_published_when")}
@@ -1869,6 +2035,7 @@ function Editor(props: EditorProps) {
                       isDisabled={busy}
                       onPress={() => {
                         setDraft(start);
+                        setOpenFields(new Set());
                         setIssues([]);
                         setTouched(new Set());
                         setShowAll(false);
@@ -1881,7 +2048,7 @@ function Editor(props: EditorProps) {
                     <span role="status">{t("admin.records.record_editor.working")}</span>
                   ) : null}
                 </div>
-              </>
+              </div>
             )}
 
             {reply !== undefined && can.edit && reply.record.kind !== "digital_asset" ? (
