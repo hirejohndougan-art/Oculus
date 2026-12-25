@@ -19,7 +19,7 @@
  * with the pointer or the keyboard (React Aria's, as the page builder's
  * structure, T-131h). menu-tree.ts holds the rules.
  */
-import { useState, type SubmitEvent } from "react";
+import { useState, type ReactNode, type SubmitEvent } from "react";
 import {
   Button as AriaButton,
   CheckboxButton,
@@ -206,7 +206,7 @@ function MenusForm(props: {
               }}
             />
           ) : null}
-          <ol className={styles.menuList}>
+          <MenuList empty={rows[menu].length === 0}>
             {rows[menu].map((row, index) => {
               const name =
                 row.label.trim() === ""
@@ -214,12 +214,7 @@ function MenusForm(props: {
                   : row.label;
               const reasons = reasonsAt(save.error, ["menus", menu, index]);
               return (
-                <li
-                  key={row.key}
-                  className={styles.menuRow}
-                  role="group"
-                  aria-label={`${MENU_TITLES[menu]}: ${name}`}
-                >
+                <MenuGroup key={row.key} label={`${MENU_TITLES[menu]}: ${name}`}>
                   {row.children.length > 0 ? (
                     <CheckboxField
                       isSelected={row.heading}
@@ -319,10 +314,10 @@ function MenusForm(props: {
                       }}
                     />
                   )}
-                </li>
+                </MenuGroup>
               );
             })}
-          </ol>
+          </MenuList>
           <Button
             variant="secondary"
             isDisabled={rows[menu].length >= MAX_MENU_ITEMS}
@@ -356,6 +351,22 @@ function MenusForm(props: {
   );
 }
 
+/** A menu's links; no list at all while there are none (S-1031). */
+function MenuList(props: { readonly empty: boolean; readonly children: ReactNode }) {
+  return props.empty ? null : <ol className={styles.menuList}>{props.children}</ol>;
+}
+
+/** One link's fields and buttons: a named group inside its list item, so the list keeps its items (S-1031). */
+function MenuGroup(props: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <li>
+      <div className={styles.menuRow} role="group" aria-label={props.label}>
+        {props.children}
+      </div>
+    </li>
+  );
+}
+
 /** A main-menu item's drop-down: its links, each edited, moved, taken out or removed. */
 function DropDown(props: {
   readonly row: MenuRow;
@@ -383,12 +394,7 @@ function DropDown(props: {
               child.label.trim() === "" ? t("menus.item_n", { n: j + 1 }) : child.label;
             const reasons = props.problems(j);
             return (
-              <li
-                key={child.key}
-                className={styles.menuRow}
-                role="group"
-                aria-label={t("menus.sub_item", { name, child: childName })}
-              >
+              <MenuGroup key={child.key} label={t("menus.sub_item", { name, child: childName })}>
                 <LinkFields
                   row={child}
                   pages={props.pages}
@@ -437,7 +443,7 @@ function DropDown(props: {
                   </Button>
                 </div>
                 {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
-              </li>
+              </MenuGroup>
             );
           })}
         </ol>

@@ -47,7 +47,15 @@ test("standard pages are listed, hidden, started and kept", async ({ page }) => 
     await page.getByRole("option", { name, exact: true }).click();
     await expect(page.getByRole("group", { name: `Main menu: ${name}` })).toBeVisible();
   }
+  await accessible(page, "Design, Menus");
+  // With a drop-down too: Contact under News, and out again.
+  await page.getByRole("button", { name: "Into the drop-down above: Contact" }).click();
+  const under = page.getByRole("list", { name: "The drop-down of News" });
+  await expect(under.getByRole("listitem")).toHaveCount(1);
+  await accessible(page, "Design, Menus with a drop-down");
   await page.screenshot({ path: join(shots, "menus.png"), fullPage: true });
+  await page.getByRole("button", { name: "Out of the drop-down: Contact" }).click();
+  await expect(page.getByRole("group", { name: "Main menu: Contact" })).toBeVisible();
   await page.getByRole("button", { name: "Save menus" }).click();
   await expect(page.getByText("Menus saved in the draft. Publish to show them.")).toBeVisible();
 
