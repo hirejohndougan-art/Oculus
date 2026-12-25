@@ -38,6 +38,9 @@ export type RichBlock =
       readonly items: readonly (readonly RichRun[])[];
     };
 
+/** What a link needs of a page. */
+export type LinkedPage = Pick<SitePage, "id" | "address">;
+
 type Read<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string };
 
@@ -45,7 +48,7 @@ const BULLET = /^- /;
 const NUMBER = /^\d{1,3}\. /;
 
 /** Where a link written as text goes, or undefined when it can't be read. */
-export function readTarget(target: string, pages: readonly SitePage[]): RichLink | undefined {
+export function readTarget(target: string, pages: readonly LinkedPage[]): RichLink | undefined {
   const where = target.trim();
   if (where === "/") return { type: "home" };
   if (/^https?:\/\/\S+$/i.test(where)) return { type: "url", url: where };
@@ -60,7 +63,7 @@ export function readTarget(target: string, pages: readonly SitePage[]): RichLink
 }
 
 /** A link as typed text. */
-export function writeTarget(link: RichLink, pages: readonly SitePage[]): string {
+export function writeTarget(link: RichLink, pages: readonly LinkedPage[]): string {
   switch (link.type) {
     case "home":
       return "/";
@@ -81,7 +84,7 @@ function escapeText(text: string): string {
   return text.replace(/([\\*[\]])/g, "\\$1");
 }
 
-function writeRuns(runs: readonly RichRun[], pages: readonly SitePage[]): string {
+function writeRuns(runs: readonly RichRun[], pages: readonly LinkedPage[]): string {
   return runs
     .map((run) => {
       const mark =
@@ -99,7 +102,7 @@ function writeRuns(runs: readonly RichRun[], pages: readonly SitePage[]): string
 }
 
 /** Formatted text as words to type. */
-export function richToText(blocks: readonly RichBlock[], pages: readonly SitePage[]): string {
+export function richToText(blocks: readonly RichBlock[], pages: readonly LinkedPage[]): string {
   return blocks
     .map((block) =>
       block.type === "paragraph"
@@ -115,7 +118,7 @@ export function richToText(blocks: readonly RichBlock[], pages: readonly SitePag
 }
 
 /** One paragraph's or list item's words, read into runs. */
-export function readRuns(text: string, pages: readonly SitePage[]): Read<readonly RichRun[]> {
+export function readRuns(text: string, pages: readonly LinkedPage[]): Read<readonly RichRun[]> {
   const runs: RichRun[] = [];
   let bold = false;
   let italic = false;
@@ -181,7 +184,7 @@ export function readRuns(text: string, pages: readonly SitePage[]): Read<readonl
 }
 
 /** Typed words read into formatted text, or the first thing that can't be read. */
-export function textToRich(text: string, pages: readonly SitePage[]): Read<readonly RichBlock[]> {
+export function textToRich(text: string, pages: readonly LinkedPage[]): Read<readonly RichBlock[]> {
   const blocks: RichBlock[] = [];
   const parts = text
     .replace(/\r\n?/g, "\n")

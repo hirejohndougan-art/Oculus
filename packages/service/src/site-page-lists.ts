@@ -35,6 +35,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
       "find",
       "state",
       "exhibit",
+      "added",
       "ids",
       "addresses",
       "sort",
@@ -48,6 +49,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
   const find = own(input, "find");
   const state = own(input, "state") ?? "all";
   const exhibit = own(input, "exhibit");
+  const added = own(input, "added");
   const ids = own(input, "ids");
   const addresses = own(input, "addresses");
   const sort = own(input, "sort") ?? "order";
@@ -64,6 +66,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
     (find !== undefined && (typeof find !== "string" || find.length > 200)) ||
     !PART_STATES.some((s) => s === state) ||
     (exhibit !== undefined && exhibit !== null && !isRecordId(exhibit)) ||
+    (added !== undefined && typeof added !== "boolean") ||
     (ids !== undefined && !some(ids, isRecordId)) ||
     (addresses !== undefined && !some(addresses, (a) => a.length <= 200)) ||
     !PART_SORTS.some((s) => s === sort) ||
@@ -77,6 +80,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
     ...(find === undefined || find.trim() === "" ? {} : { find: find.trim() }),
     state: state as PartListing["state"],
     ...(exhibit === undefined ? {} : { exhibit }),
+    ...(added === true ? { added } : {}),
     ...(ids === undefined ? {} : { ids }),
     ...(addresses === undefined ? {} : { addresses }),
     sort: sort as PartListing["sort"],

@@ -16,17 +16,18 @@ import type {
   Setting,
   Settings,
 } from "@oculus/core/blueprint";
-import type { SitePage } from "../../../sitedesign/types";
 import {
   readTarget,
   writeTarget,
+  type LinkedPage,
   type RichBlock,
   type RichLink,
   type RichRun,
 } from "../../richtext";
 
 export interface Values {
-  readonly pages: readonly SitePage[];
+  /** The pages whose names are known (EditedSite.learn). */
+  readonly pages: readonly LinkedPage[];
   /** A picture's address in the admin, or "" while it isn't known. */
   readonly pictureUrl: (picture: PictureValue) => string;
   /** While drawing: a link that goes nowhere yet is left out instead of refused. */
@@ -54,7 +55,7 @@ const escapeHtml = (text: string) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,
   );
 
-function runsHtml(runs: readonly RichRun[], pages: readonly SitePage[]): string {
+function runsHtml(runs: readonly RichRun[], pages: readonly LinkedPage[]): string {
   return runs
     .map((run) => {
       let html = escapeHtml(run.text);
@@ -65,7 +66,7 @@ function runsHtml(runs: readonly RichRun[], pages: readonly SitePage[]): string 
     .join("");
 }
 
-export function richHtml(blocks: readonly RichBlock[], pages: readonly SitePage[]): string {
+export function richHtml(blocks: readonly RichBlock[], pages: readonly LinkedPage[]): string {
   return blocks
     .map((b) => {
       if (b.type === "paragraph") return `<p>${runsHtml(b.runs, pages)}</p>`;
@@ -88,7 +89,7 @@ interface Marks {
  */
 export function htmlRich(
   html: string,
-  pages: readonly SitePage[],
+  pages: readonly LinkedPage[],
   elementId = "",
   lenient = false,
 ): readonly RichBlock[] {

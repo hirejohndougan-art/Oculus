@@ -397,6 +397,11 @@ function starterPages(
   return pages.filter((p) => p.id !== "");
 }
 
+/** Where a new site's starting pages are, for those that link to one another. */
+export const STARTER_PAGE_ADDRESSES: readonly string[] = Object.freeze(
+  STARTER_PAGE_KEYS.map((key) => STARTER_ADDRESSES[key]),
+);
+
 /**
  * The standard pages of its own a site lacks (T-205b): each as a new site
  * starts with it, a draft, with a link only to a page the site has. Empty
@@ -404,7 +409,8 @@ function starterPages(
  * another language.
  */
 export function missingStandardPages(
-  pages: SitePages,
+  /** Only where they are and their IDs are looked at: those at `STARTER_PAGE_ADDRESSES` will do. */
+  pages: { readonly pages: readonly Pick<SitePage, "id" | "address">[] },
   newId: () => string,
   say?: (key: string) => string,
 ): readonly SitePage[] {

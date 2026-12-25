@@ -179,7 +179,7 @@ export interface OpenWith {
 export function postOf(site: EditedSite, id: Target): object {
   const part = isPart(id);
   const list = `/sites/${encodeURIComponent(site.siteId)}/design/${part ? "headers-footers" : "pages"}`;
-  const locks = part ? undefined : site.pages.find((p) => p.id === id)?.locks;
+  const locks = part ? undefined : site.page(id)?.locks;
   return {
     id,
     title: titleOf(site, id),

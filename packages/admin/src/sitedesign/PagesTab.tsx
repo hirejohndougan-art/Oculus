@@ -2,9 +2,11 @@
  * Design › Pages (T-084d2, D-161): the site's own pages, such as "About
  * us" or "Visit", each a title, an address on the site (`/about`) and a
  * list of blocks: headings, text, a record's image with its required text
- * description, and lists of links. All the pages are saved together as a
- * draft (`PUT /api/sites/:id/design/pages`, D-149) over the live ones
- * (`GET /api/sites/:id/pages`) and published with the rest of the design.
+ * description, and lists of links. The lists are read a screenful at a time
+ * and a page whole when it is opened (T-208c, D-1032); what is changed here
+ * is saved together in the design's draft (`PUT /api/sites/:id/design/pages`,
+ * D-149), each page with the version it was read at, and published with the
+ * rest of the design.
  *
  * `?page=<id>` opens that page for editing (the public site's edit bar,
  * T-087a).
@@ -29,8 +31,8 @@
  * reasons are shown by the page and block they are about. Every value is
  * plain text, here and on the public pages.
  */
-import { useState, type SubmitEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { layoutBlocks, type PageLayout } from "@oculus/core/builder";
@@ -42,7 +44,7 @@ import {
   type HideablePageKey,
   type StandardPageKey,
 } from "@oculus/core/standard-page-list";
-import { missingStandardPages } from "@oculus/core/starter-site";
+import { STARTER_PAGE_ADDRESSES, missingStandardPages } from "@oculus/core/starter-site";
 import { EN_READING } from "@oculus/core/reading-words";
 import { EMPTY_BUILT } from "../builder/pages";
 import type { RichBlock, RichRun } from "../builder/richtext";
@@ -57,7 +59,17 @@ import settings from "../settings/Settings.module.css";
 import { usePublicAccess } from "../sitesettings/publicAccess";
 import styles from "./SiteDesign.module.css";
 import { LEGAL_FEATURES, bracketsIn, newLegalPage, type LegalFeature } from "./legal-starters";
-import { PageList, type ListedPage } from "./PageList";
+import { PageList, ShowMore, type ListedPage } from "./PageList";
+import { PartPicker, type FreshPart } from "./PartPicker";
+import {
+  namedParts,
+  readPart,
+  sitePagesKey,
+  usePagesSummary,
+  usePartList,
+  useSavePages,
+  type PagesSummary,
+} from "./pageLists";
 import { LinkFields, linkItemOf, linkRowOf, newKey, reasonsAt, type LinkRow } from "./links";
 import {
   LEGAL_PAGES,
@@ -74,21 +86,15 @@ import {
   MAX_SEARCH_LABEL,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_TITLE,
-  MAX_PAGES,
   MAX_POPUP_TITLE,
   MAX_GLOBAL_BLOCK_BLOCKS,
   MAX_GLOBAL_BLOCK_NAME,
-  MAX_GLOBAL_BLOCKS,
   type GlobalBlock,
   type FormKind,
   type RandomKind,
   type PageBlock,
-  type PagesDraftView,
-  type SiteDesignDraft,
   type SitePage,
   type SitePageBlock,
-  type SitePages,
-  type SitePagesView,
 } from "./types";
 
 addScreenWords(EN_READING, LATE_WORDS);
@@ -388,25 +394,12 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   },
 };
 
-export function sitePagesKey(siteId: string) {
-  return ["site", siteId, "pages"] as const;
-}
-
 export function siteHeaderFooterKey(siteId: string) {
   return ["site", siteId, "header-footer"] as const;
 }
 
 function designDraftKey(siteId: string) {
   return ["site", siteId, "design"] as const;
-}
-
-/** The site's live pages (`enabled` false: not asked for yet). */
-export function useSitePages(siteId: string, enabled = true) {
-  return useQuery({
-    queryKey: sitePagesKey(siteId),
-    queryFn: () => api<SitePagesView>(`/api/sites/${encodeURIComponent(siteId)}/pages`),
-    enabled,
-  });
 }
 
 export function emptyBlock(type: BlockType): BlockRow {
@@ -704,12 +697,6 @@ interface GlobalRow {
   readonly blocks: readonly BlockRow[];
 }
 
-/** A global block as a page's Choice offers it. */
-export interface GlobalChoice {
-  readonly id: string;
-  readonly name: string;
-}
-
 function globalRowOf(global: GlobalBlock): GlobalRow {
   return { id: global.id, name: global.name, blocks: global.blocks.map(blockRowOf) };
 }
@@ -733,10 +720,10 @@ function BlockList(props: {
   readonly blocks: readonly BlockRow[];
   readonly choices: readonly { id: BlockType; label: string }[];
   readonly max: number;
-  readonly pages: readonly SitePage[];
-  readonly globals: readonly GlobalChoice[];
-  /** The site, for the blocks that choose from its media (T-088e3). */
-  readonly siteId?: string;
+  /** Pages made on this screen and not saved yet, for its links. */
+  readonly fresh: readonly FreshPart[];
+  /** The site, for the blocks that choose from its pages and media (T-088e3). */
+  readonly siteId: string;
   /** The server's reasons for block `b`. */
   readonly reasons: (b: number) => readonly string[];
   readonly onChange: (blocks: readonly BlockRow[]) => void;
@@ -762,9 +749,8 @@ function BlockList(props: {
             >
               <BlockFields
                 block={block}
-                pages={props.pages}
-                globals={props.globals}
-                {...(props.siteId === undefined ? {} : { siteId: props.siteId })}
+                fresh={props.fresh}
+                siteId={props.siteId}
                 onChange={(changed) => {
                   onChange(blocks.map((x) => (x.key === block.key ? changed : x)));
                 }}
@@ -820,10 +806,7 @@ function BlockList(props: {
           }
           onPress={() => {
             const block = emptyBlock(adding);
-            onChange([
-              ...blocks,
-              adding === "global" ? { ...block, globalId: props.globals[0]?.id ?? "" } : block,
-            ]);
+            onChange([...blocks, block]);
           }}
         >
           {t("admin.sitedesign.pages_tab.add_the_block")}
@@ -852,7 +835,6 @@ function useMove(siteId: string) {
         `/api/sites/${encodeURIComponent(siteId)}/design/to-blueprint`,
         { method: "POST", body: {} },
       );
-      // Read again before the form shows them.
       await queries.invalidateQueries({ queryKey: designDraftKey(siteId) });
       await queries.invalidateQueries({ queryKey: sitePagesKey(siteId) });
       await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(siteId) });
@@ -861,189 +843,329 @@ function useMove(siteId: string) {
   });
 }
 
-export function PagesTab(props: {
-  readonly siteId: string;
-  readonly draft: PagesDraftView | null;
-}) {
-  const live = useSitePages(props.siteId);
-  const move = useMove(props.siteId);
-  if (props.draft === null && live.data === undefined) {
-    return live.error === null ? (
+export function PagesTab(props: { readonly siteId: string }) {
+  const summary = usePagesSummary(props.siteId, { features: true });
+  if (summary.data === undefined) {
+    return summary.error === null ? (
       <p role="status">{t("admin.sitedesign.pages_tab.loading")}</p>
     ) : (
       <Note tone="amber" alert>
-        {problemText(live.error)}
+        {problemText(summary.error)}
       </Note>
     );
   }
-  const start = props.draft?.pages ?? live.data?.pages ?? { pages: [] };
-  return (
-    <PagesForm
-      // The pages read again after the move: nothing typed is lost, as it waits for a save.
-      key={move.data === undefined ? "before" : "moved"}
-      siteId={props.siteId}
-      draft={props.draft}
-      live={live.data?.pages}
-      start={start}
-      move={move}
-    />
-  );
+  return <PagesForm key={props.siteId} siteId={props.siteId} summary={summary.data} />;
 }
 
-function PagesForm(props: {
-  readonly siteId: string;
-  readonly draft: PagesDraftView | null;
-  /** What visitors see now; undefined until it is read. */
-  readonly live: SitePages | undefined;
-  readonly start: SitePages;
-  readonly move: ReturnType<typeof useMove>;
-}) {
-  const { siteId, draft } = props;
-  const queries = useQueryClient();
-  const [pages, setPages] = useState<readonly PageRow[]>(() => props.start.pages.map(pageRowOf));
-  const [globals, setGlobals] = useState<readonly GlobalRow[]>(() =>
-    (props.start.globals ?? []).map(globalRowOf),
-  );
-  /** The standard pages hidden from visitors (T-205a). */
-  const [hidden, setHidden] = useState<readonly HideablePageKey[]>(props.start.hidden ?? []);
-  // The edit bar's Edit page (T-087a) names the page to open: `?page=<id>`.
-  const [search] = useSearchParams();
+/** A page or global block opened here: as it was read, as it is being edited, and its version. */
+interface Opened<T> {
+  readonly row: T;
+  /** As it was read, or last saved; undefined for one not saved yet. */
+  readonly was: T | undefined;
+  readonly version: number;
+}
+
+type OpenedList<T> = ReadonlyMap<string, Opened<T>>;
+
+/** Puts one in, or changes it, leaving the rest and their order. */
+function having<T>(list: OpenedList<T>, id: string, opened: Opened<T>): OpenedList<T> {
+  return new Map([...list, [id, opened]]);
+}
+
+/** One taken off here, until it is saved: its version, and its name to say it by. */
+type Taken = ReadonlyMap<string, { readonly name: string; readonly version: number }>;
+
+function PagesForm(props: { readonly siteId: string; readonly summary: PagesSummary }) {
+  const { siteId, summary } = props;
+  // Only what is opened, added or taken off here is held; the lists are the server's (T-208c).
+  const [pages, setPages] = useState<OpenedList<PageRow>>(new Map());
+  const [globals, setGlobals] = useState<OpenedList<GlobalRow>>(new Map());
+  const [gone, setGone] = useState<Taken>(new Map());
+  /** The standard pages hidden or shown here since the last save (T-205a). */
+  const [hides, setHides] = useState<Partial<Record<HideablePageKey, boolean>>>({});
   /** The page or global block being edited (their IDs never collide). */
-  const [editing, setEditing] = useState<string | undefined>(() => {
-    const asked = search.get("page");
-    return props.start.pages.some((p) => p.id === asked) ? (asked ?? undefined) : undefined;
-  });
+  const [editing, setEditing] = useState<string>();
   const [saved, setSaved] = useState(false);
+  const [problem, setProblem] = useState<unknown>(null);
   // The starter wording's "include only if" features (T-102): picked from
   // what the site uses where the admin can tell, changed by the editor.
   const access = usePublicAccess(siteId);
   const [featureChoice, setFeatureChoice] = useState<Partial<Record<LegalFeature, boolean>>>({});
-  const save = useMutation({
-    mutationFn: async (body: SitePages) => {
-      const reply = await api<{ pages: PagesDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/pages`,
-        {
-          method: "PUT",
-          body,
-          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-        },
-      );
-      queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
-        draft: { theme: null, ...old?.draft, pages: reply.pages },
-      }));
-      return reply.pages;
-    },
-  });
+  const save = useSavePages(siteId);
+  const move = useMove(siteId);
+  const globalList = usePartList(siteId, { kind: "global" });
 
-  /** The pages still kept the way the builders before this one kept them. */
-  const toMove = props.start.pages.filter((p) => p.blueprint === undefined).length;
+  /** The IDs of what the last save sent, in the order the server's reasons count them. */
+  const [sent, setSent] = useState<{
+    readonly pages: readonly string[];
+    readonly globals: readonly string[];
+    readonly remove: readonly string[];
+  }>({ pages: [], globals: [], remove: [] });
+  const reasonsFor = (list: "pages" | "globals", id: string, ...rest: (string | number)[]) => {
+    const index = sent[list].indexOf(id);
+    return index < 0 ? [] : reasonsAt(save.error, ["pages", list, index, ...rest]);
+  };
+
+  const changedPages = [...pages.values()].filter(
+    (p) => p.was === undefined || JSON.stringify(pageOf(p.row)) !== JSON.stringify(pageOf(p.was)),
+  );
+  const changedGlobals = [...globals.values()].filter(
+    (g) =>
+      g.was === undefined || JSON.stringify(globalOf(g.row)) !== JSON.stringify(globalOf(g.was)),
+  );
+  const hidden = HIDEABLE_PAGE_KEYS.filter((key) => hides[key] ?? summary.hidden.includes(key));
+  const hide = HIDEABLE_PAGE_KEYS.filter((k) => hides[k] === true && !summary.hidden.includes(k));
+  const show = HIDEABLE_PAGE_KEYS.filter((k) => hides[k] === false && summary.hidden.includes(k));
   const unsaved =
-    JSON.stringify(pages.map(pageOf)) !==
-      JSON.stringify(props.start.pages.map((p) => pageOf(pageRowOf(p)))) ||
-    JSON.stringify(hidden) !== JSON.stringify(props.start.hidden ?? []);
-  const move = props.move;
+    changedPages.length + changedGlobals.length + gone.size + hide.length + show.length > 0;
 
   function changePage(id: string, update: (page: PageRow) => PageRow) {
     setSaved(false);
-    setPages((old) => old.map((p) => (p.id === id ? update(p) : p)));
+    setPages((old) => {
+      const opened = old.get(id);
+      return opened === undefined ? old : having(old, id, { ...opened, row: update(opened.row) });
+    });
   }
 
   function changeGlobal(id: string, update: (global: GlobalRow) => GlobalRow) {
     setSaved(false);
-    setGlobals((old) => old.map((g) => (g.id === id ? update(g) : g)));
+    setGlobals((old) => {
+      const opened = old.get(id);
+      return opened === undefined ? old : having(old, id, { ...opened, row: update(opened.row) });
+    });
   }
+
+  /** Reads one whole and opens it for editing; one opened before is as it was left. */
+  async function open(kind: "page" | "global", id: string) {
+    setProblem(null);
+    if (!pages.has(id) && !globals.has(id)) {
+      try {
+        if (kind === "page") {
+          const read = await readPart<SitePage>(siteId, id);
+          const row = pageRowOf(read.document);
+          setPages((old) => having(old, id, { row, was: row, version: read.version }));
+        } else {
+          const read = await readPart<GlobalBlock>(siteId, id);
+          const row = globalRowOf(read.document);
+          setGlobals((old) => having(old, id, { row, was: row, version: read.version }));
+        }
+      } catch (error) {
+        setProblem(error);
+        return;
+      }
+    }
+    setEditing(id);
+  }
+
+  /** Adds a page made here, and opens it. */
+  function addPage(row: PageRow) {
+    setSaved(false);
+    setPages((old) => having(old, row.id, { row, was: undefined, version: 0 }));
+    setEditing(row.id);
+  }
+
+  /** Takes a page or global block off, when it is saved. */
+  function takeOff(id: string, name: string, version: number) {
+    setSaved(false);
+    const drop = <T,>(old: OpenedList<T>) => new Map([...old].filter(([key]) => key !== id));
+    const fresh = pages.get(id) ?? globals.get(id);
+    setPages(drop);
+    setGlobals(drop);
+    // One never saved just goes.
+    if (fresh === undefined || fresh.was !== undefined) {
+      setGone((old) => new Map([...old, [id, { name, version }]]));
+    }
+    if (editing === id) setEditing(undefined);
+  }
+
+  // The edit bar's Edit page (T-087a) names the page to open: `?page=<id>`.
+  const [search] = useSearchParams();
+  const asked = search.get("page");
+  const opening = useRef(false);
+  useEffect(() => {
+    if (asked === null || opening.current) return;
+    opening.current = true;
+    readPart<SitePage>(siteId, asked).then(
+      (read) => {
+        if (read.kind !== "page") return;
+        const row = pageRowOf(read.document);
+        setPages((old) => having(old, asked, { row, was: row, version: read.version }));
+        setEditing(asked);
+      },
+      // One that is gone opens nothing: the list is there to choose from.
+      () => undefined,
+    );
+  }, [asked, siteId]);
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSaved(false);
-    // The exhibits go back as they were read (T-088i1): this tab doesn't edit them.
-    const exhibits = props.start.exhibits;
+    setProblem(null);
+    if (!unsaved) {
+      setSaved(true);
+      return;
+    }
+    const remove = [...gone.keys()];
+    const order = {
+      pages: changedPages.map((p) => p.row.id),
+      globals: changedGlobals.map((g) => g.row.id),
+      remove,
+    };
+    setSent(order);
     save.mutate(
       {
-        pages: pages.map(pageOf),
-        ...(globals.length === 0 ? {} : { globals: globals.map(globalOf) }),
-        ...(exhibits === undefined ? {} : { exhibits }),
-        ...(hidden.length === 0 ? {} : { hidden }),
+        ...(changedPages.length === 0 ? {} : { pages: changedPages.map((p) => pageOf(p.row)) }),
+        ...(changedGlobals.length === 0
+          ? {}
+          : { globals: changedGlobals.map((g) => globalOf(g.row)) }),
+        ...(remove.length === 0 ? {} : { remove }),
+        ...(hide.length === 0 ? {} : { hide }),
+        ...(show.length === 0 ? {} : { show }),
+        versions: Object.fromEntries([
+          ...[...changedPages, ...changedGlobals].map((p) => [p.row.id, p.version]),
+          ...[...gone].map(([id, { version }]) => [id, version]),
+        ]) as Readonly<Record<string, number>>,
       },
       {
-        onSuccess: () => {
+        onSuccess: ({ versions }) => {
+          const now = <T extends { readonly id: string }>(old: OpenedList<T>): OpenedList<T> =>
+            new Map(
+              [...old].map(([id, p]) => {
+                const version = versions[id];
+                return [id, version === undefined ? p : { row: p.row, was: p.row, version }];
+              }),
+            );
+          setPages(now);
+          setGlobals(now);
+          setGone(new Map());
+          setHides({});
           setSaved(true);
         },
       },
     );
   }
 
-  const index = pages.findIndex((p) => p.id === editing);
-  const page = pages[index];
-  const g = globals.findIndex((x) => x.id === editing);
-  const global = globals[g];
-  // What a link may point at: the pages as they are being edited.
-  const choices: SitePage[] = pages.map((p) => ({
-    id: p.id,
-    title: p.title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : p.title,
-    address: p.address,
-    blocks: [],
-  }));
-  const globalChoices: GlobalChoice[] = globals.map((x) => ({
-    id: x.id,
-    name: x.name.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_global_block") : x.name,
-  }));
-  /** The pages (by title) that place global block `id`, or show it as their popup. */
-  const placedOn = (id: string): string[] =>
-    pages
-      .filter(
-        (p) =>
-          p.popupGlobalId === id ||
-          blocksOfRow(p).some((b) => b.type === "global" && b.globalId === id),
-      )
-      .map((p) => (p.title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : p.title));
+  const page = editing === undefined ? undefined : pages.get(editing)?.row;
+  const global = editing === undefined ? undefined : globals.get(editing)?.row;
+  const nameOf = (title: string) =>
+    title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : title;
+  const nameOfGlobal = (name: string) =>
+    name.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_global_block") : name;
+  /** The pages made here and not saved yet: a link may go to one. */
+  const fresh: FreshPart[] = [...pages.values()]
+    .filter((p) => p.was === undefined)
+    .map((p) => ({ id: p.row.id, name: nameOf(p.row.title), address: p.row.address }));
+  const used = summary.features;
   const detected: Readonly<Record<LegalFeature, boolean>> = {
     password: access.data?.access === "password",
-    popups: pages.some((p) => p.popupGlobalId !== ""),
-    maps: pages.some((p) => blocksOfRow(p).some((b) => b.type === "map" || b.type === "recordmap")),
-    forms: pages.some((p) => blocksOfRow(p).some((b) => b.type === "form")),
+    popups: used?.popups === true || [...pages.values()].some((p) => p.row.popupGlobalId !== ""),
+    maps: used?.maps === true,
+    forms: used?.forms === true,
     // Which deed templates a site offers isn't in the design: the editor says.
     deedForm: false,
   };
   const uses = (f: LegalFeature) => featureChoice[f] ?? detected[f];
   const picked = LEGAL_FEATURES.filter((f) => detected[f.id]);
-  /** Adds a page made elsewhere, and opens it. */
-  function addPage(page: SitePage) {
-    setSaved(false);
-    setPages((old) => [...old, pageRowOf(page)]);
-    setEditing(page.id);
-  }
   /** Adds legal page `legal` at its fixed place, a draft, from the starter wording or without it. */
   function addLegal(legal: (typeof LEGAL_PAGES)[number], starter: boolean) {
     const features = new Set(LEGAL_FEATURES.map((f) => f.id).filter(uses));
-    addPage(newLegalPage(legal, crypto.randomUUID(), features, starter));
+    addPage(pageRowOf(newLegalPage(legal, crypto.randomUUID(), features, starter)));
   }
   /** Starts a standard page of its own the site lacks, as a new site has it (T-205b), but a draft. */
-  function startStandard(key: StandardPageKey) {
+  async function startStandard(key: StandardPageKey) {
     const address = standardPage(key)?.address;
     const legal = LEGAL_PAGES.find((l) => l.address === address);
     if (legal !== undefined) {
       addLegal(legal, true);
       return;
     }
-    const now = { pages: pages.map(pageOf) } as unknown as Parameters<
-      typeof missingStandardPages
-    >[0];
-    const made = missingStandardPages(now, () => crypto.randomUUID(), t).find(
-      (p) => p.address === address,
-    );
-    // core's page, whose blocks the admin's types.ts mirrors.
-    if (made !== undefined) addPage(made as unknown as SitePage);
+    setProblem(null);
+    try {
+      // It links to others of the starting pages, where the site has them.
+      const there = await namedParts(siteId, { addresses: STARTER_PAGE_ADDRESSES });
+      const now = [...there, ...fresh].map((p) => ({ id: p.id, address: p.address ?? "" }));
+      const made = missingStandardPages({ pages: now }, () => crypto.randomUUID(), t).find(
+        (p) => p.address === address,
+      );
+      // core's page, whose blocks the admin's types.ts mirrors.
+      if (made !== undefined) addPage(pageRowOf(made as unknown as SitePage));
+    } catch (error) {
+      setProblem(error);
+    }
   }
+  const standing = new Map(summary.standard.map((p) => [p.id, p]));
   /** Whether a page is one the site always keeps (T-205a): saved at a standard page's address. */
   const isStandard = (id: string): boolean => {
-    const was = props.start.pages.find((x) => x.id === id)?.address;
+    const was = standing.get(id)?.address;
     return was !== undefined && keptPageAt(was) !== undefined;
   };
-  const isLive = (id: string): boolean => props.live?.pages.some((p) => p.id === id) === true;
-  const at = (...rest: (string | number)[]) => reasonsAt(save.error, ["pages", "pages", ...rest]);
+  const isLive = (id: string): boolean => standing.get(id)?.live === true;
+  /** A page as its list shows it: as it is being edited here, else as the server has it. */
+  const listed = (p: {
+    readonly id: string;
+    readonly name: string;
+    readonly address?: string;
+    readonly live: boolean;
+    readonly waiting: boolean;
+    readonly version: number;
+    readonly exhibit?: { readonly name: string };
+  }): ListedPage | undefined => {
+    if (gone.has(p.id)) return undefined;
+    const row = pages.get(p.id)?.row;
+    const waiting = row === undefined ? p.waiting : row.draft === true;
+    const problems = reasonsFor("pages", p.id);
+    const isNew = pages.get(p.id)?.was === undefined && row !== undefined;
+    return {
+      id: p.id,
+      name: row === undefined ? p.name : nameOf(row.title),
+      address: row?.address ?? p.address ?? "",
+      state: waiting ? "draft" : p.live ? "live" : "unpublished",
+      removable: !isStandard(p.id),
+      version: p.version,
+      ...(p.exhibit === undefined ? {} : { exhibit: p.exhibit.name }),
+      ...(isNew
+        ? {}
+        : {
+            link: (
+              <TextLink href={`/sites/${siteId}/design/pages/${p.id}/builder`}>
+                {t("builder.pages.open_in_builder")}
+              </TextLink>
+            ),
+          }),
+      ...(problems.length > 0 && editing !== p.id
+        ? {
+            problem: (
+              <Note tone="amber">
+                {t("admin.sitedesign.pages_tab.this_page_needs_fixing_choose")}
+              </Note>
+            ),
+          }
+        : {}),
+    };
+  };
+  const at = (...rest: (string | number)[]) =>
+    page === undefined ? [] : reasonsFor("pages", page.id, ...rest);
   const atGlobal = (...rest: (string | number)[]) =>
-    reasonsAt(save.error, ["pages", "globals", ...rest]);
+    global === undefined ? [] : reasonsFor("globals", global.id, ...rest);
+  /** The global blocks: the server's, as edited here, then those added here. */
+  const listedGlobals = [
+    ...globalList.parts
+      .filter((g) => !gone.has(g.id))
+      .map((g) => ({
+        id: g.id,
+        name: nameOfGlobal(globals.get(g.id)?.row.name ?? g.name),
+        version: g.version,
+        placed: g.placedOn ?? { count: 0, names: [] },
+      })),
+    ...[...globals.values()]
+      .filter((g) => g.was === undefined)
+      .map((g) => ({
+        id: g.row.id,
+        name: nameOfGlobal(g.row.name),
+        version: 0,
+        placed: { count: 0, names: [] as readonly string[] },
+      })),
+  ];
 
   return (
     <form className={records.panel} aria-labelledby="pages-title" onSubmit={submit}>
@@ -1052,16 +1174,22 @@ function PagesForm(props: {
       </h2>
       <p className={records.meta}>{t("admin.sitedesign.pages_tab.the_site_s_own_pages")}</p>
       {/* The switch-over (T-199g, D-634): the whole site at once, on the server, looking the same. */}
-      {toMove > 0 || move.data !== undefined ? (
+      {summary.older > 0 || move.data !== undefined ? (
         <Note tone={move.data === undefined ? "blue" : "green"}>
           {move.data === undefined ? (
             <>
-              {t("builder.pages.move_lead", { count: toMove })}{" "}
+              {t("builder.pages.move_lead", { count: summary.older })}{" "}
               <Button
                 variant="secondary"
                 isDisabled={move.isPending || unsaved}
                 onPress={() => {
-                  move.mutate();
+                  move.mutate(undefined, {
+                    onSuccess: () => {
+                      // What was opened is read again: each page has its new form now.
+                      setPages(new Map());
+                      setEditing(undefined);
+                    },
+                  });
                 }}
               >
                 {t("builder.pages.move")}
@@ -1080,75 +1208,58 @@ function PagesForm(props: {
         </Note>
       )}
       <PageList
-        pages={pages.map((p, i): ListedPage => {
-          const problems = reasonsAt(save.error, ["pages", "pages", i]);
-          return {
-            id: p.id,
-            name: p.title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : p.title,
-            address: p.address,
-            state: p.draft === true ? "draft" : isLive(p.id) ? "live" : "unpublished",
-            removable: !isStandard(p.id),
-            ...(saved || props.start.pages.some((x) => x.id === p.id)
-              ? {
-                  link: (
-                    <TextLink href={`/sites/${siteId}/design/pages/${p.id}/builder`}>
-                      {t("builder.pages.open_in_builder")}
-                    </TextLink>
-                  ),
-                }
-              : {}),
-            ...(problems.length > 0 && editing !== p.id
-              ? {
-                  problem: (
-                    <Note tone="amber">
-                      {t("admin.sitedesign.pages_tab.this_page_needs_fixing_choose")}
-                    </Note>
-                  ),
-                }
-              : {}),
-          };
-        })}
+        siteId={siteId}
+        standard={summary.standard.flatMap((p) => listed({ ...p, version: 0 }) ?? [])}
+        fresh={[...pages.values()].flatMap((p) =>
+          p.was === undefined
+            ? (listed({ ...p.row, name: "", live: false, waiting: false, version: 0 }) ?? [])
+            : [],
+        )}
+        listed={listed}
         hidden={hidden}
         editing={editing}
-        room={pages.length < MAX_PAGES}
-        onEdit={setEditing}
-        onRemove={(id) => {
-          setSaved(false);
-          setPages((old) => old.filter((x) => x.id !== id));
-          if (editing === id) setEditing(undefined);
+        onEdit={(id) => void open("page", id)}
+        onRemove={(p) => {
+          const opened = pages.get(p.id);
+          if (opened !== undefined || p.version > 0) {
+            takeOff(p.id, p.name, opened?.version ?? p.version);
+            return;
+          }
+          // The site's own home page, listed among the standard ones, comes with no version.
+          readPart(siteId, p.id).then((read) => {
+            takeOff(p.id, p.name, read.version);
+          }, setProblem);
         }}
-        onStart={startStandard}
-        onHide={(key, hide) => {
+        onStart={(key) => void startStandard(key)}
+        onHide={(key, hideIt) => {
           setSaved(false);
-          setHidden((old) =>
-            HIDEABLE_PAGE_KEYS.filter((k) => (k === key ? hide : old.includes(k))),
-          );
+          setHides((old) => ({ ...old, [key]: hideIt }));
         }}
       />
       <Button
         variant="secondary"
-        isDisabled={pages.length >= MAX_PAGES}
         onPress={() => {
-          const id = crypto.randomUUID();
-          setSaved(false);
-          setPages((old) => [
-            ...old,
-            // Every new page is made in the page builder.
-            {
-              id,
-              title: "",
-              address: "/",
-              blocks: [],
-              popupGlobalId: "",
-              popupTitle: "",
-              blueprint: EMPTY_BUILT,
-            },
-          ]);
-          setEditing(id);
+          // Every new page is made in the page builder.
+          addPage({
+            id: crypto.randomUUID(),
+            title: "",
+            address: "/",
+            blocks: [],
+            popupGlobalId: "",
+            popupTitle: "",
+            blueprint: EMPTY_BUILT,
+          });
         }}
       >
         {t("admin.sitedesign.pages_tab.add_a_page")}
       </Button>
+      {gone.size === 0 ? null : (
+        <p role="status" className={records.meta}>
+          {t("page_list.taken_off", {
+            names: [...gone.values()].map((g) => g.name).join(", "),
+          })}
+        </p>
+      )}
       <section className={styles.legal} aria-labelledby="legal-pages-title">
         <h3 id="legal-pages-title" className={records.sectionTitle}>
           {t("admin.sitedesign.pages_tab.legal_pages")}
@@ -1184,7 +1295,9 @@ function PagesForm(props: {
         </fieldset>
         <ul className={styles.menuList}>
           {LEGAL_PAGES.map((legal) => {
-            const there = pages.find((p) => p.address.trim() === legal.address);
+            const there =
+              [...pages.values()].find((p) => p.row.address.trim() === legal.address)?.row.title ??
+              summary.standard.find((p) => p.address === legal.address)?.name;
             return (
               <li key={legal.kind} className={styles.pageRow}>
                 <span>
@@ -1195,7 +1308,6 @@ function PagesForm(props: {
                   <div className={styles.legalButtons}>
                     <Button
                       variant="secondary"
-                      isDisabled={pages.length >= MAX_PAGES}
                       onPress={() => {
                         addLegal(legal, true);
                       }}
@@ -1206,7 +1318,6 @@ function PagesForm(props: {
                     </Button>
                     <Button
                       variant="secondary"
-                      isDisabled={pages.length >= MAX_PAGES}
                       onPress={() => {
                         addLegal(legal, false);
                       }}
@@ -1218,12 +1329,7 @@ function PagesForm(props: {
                   </div>
                 ) : (
                   <span className={records.meta}>
-                    {t("admin.sitedesign.pages_tab.the_page_what", {
-                      what:
-                        there.title.trim() === ""
-                          ? t("admin.sitedesign.pages_tab.a_new_page")
-                          : there.title,
-                    })}
+                    {t("admin.sitedesign.pages_tab.the_page_what", { what: nameOf(there) })}
                   </span>
                 )}
               </li>
@@ -1233,16 +1339,14 @@ function PagesForm(props: {
       </section>
       {page === undefined ? null : (
         <fieldset className={styles.menu}>
-          <legend className={records.sectionTitle}>
-            {page.title.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_page") : page.title}
-          </legend>
+          <legend className={records.sectionTitle}>{nameOf(page.title)}</legend>
           <BracketsLeft address={page.address} title={page.title} blocks={blocksOfRow(page)} />
           <TextInput
             label={t("admin.sitedesign.pages_tab.title")}
             value={page.title}
             maxLength={MAX_PAGE_TITLE}
             isRequired
-            errors={at(index, "title")}
+            errors={at("title")}
             onChange={(title) => {
               changePage(page.id, (p) => ({ ...p, title }));
             }}
@@ -1258,7 +1362,7 @@ function PagesForm(props: {
             value={page.address}
             maxLength={MAX_PAGE_ADDRESS}
             isRequired
-            errors={at(index, "address")}
+            errors={at("address")}
             onChange={(address) => {
               changePage(page.id, (p) => ({ ...p, address }));
             }}
@@ -1281,27 +1385,26 @@ function PagesForm(props: {
               </CheckboxButton>
             </CheckboxField>
           )}
-          {at(index, "draft").length === 0 ? null : (
-            <Note tone="amber">{at(index, "draft").join(" ")}</Note>
-          )}
+          {at("draft").length === 0 ? null : <Note tone="amber">{at("draft").join(" ")}</Note>}
           <Note tone="blue">
             {t("builder.pages.builder_page")}{" "}
-            {saved || props.start.pages.some((x) => x.id === page.id) ? (
+            {pages.get(page.id)?.was === undefined ? (
+              t("builder.pages.save_first")
+            ) : (
               <TextLink href={`/sites/${siteId}/design/pages/${page.id}/builder`}>
                 {t("builder.pages.open")}
               </TextLink>
-            ) : (
-              t("builder.pages.save_first")
             )}
           </Note>
-          {["blocks", "layout", "blueprint"].some((key) => at(index, key).length > 0) ? (
+          {["blocks", "layout", "blueprint"].some((key) => at(key).length > 0) ? (
             <Note tone="amber">{t("builder.pages.fix_in_builder")}</Note>
           ) : null}
-          {globals.length === 0 && page.popupGlobalId === "" ? null : (
+          {listedGlobals.length === 0 && page.popupGlobalId === "" ? null : (
             <PopupFields
+              siteId={siteId}
+              fresh={listedGlobals.filter((g) => g.version === 0)}
               row={page}
-              globals={globalChoices}
-              errors={(key) => at(index, "popup", key)}
+              errors={(key) => at("popup", key)}
               onChange={(change) => {
                 changePage(page.id, (p) => ({ ...p, ...change }));
               }}
@@ -1314,19 +1417,19 @@ function PagesForm(props: {
         {t("admin.sitedesign.pages_tab.global_blocks")}
       </h3>
       <p className={records.meta}>{t("admin.sitedesign.pages_tab.a_global_block_is_edited")}</p>
-      {globals.length === 0 ? (
+      {globalList.loaded && listedGlobals.length === 0 ? (
         <p className={records.meta}>{t("admin.sitedesign.pages_tab.this_site_has_no_global")}</p>
       ) : null}
-      {globals.length === 0 ? null : (
+      {listedGlobals.length === 0 ? null : (
         <ul className={styles.menuList} aria-labelledby="globals-title">
-          {globals.map((x, i) => {
-            const name =
-              x.name.trim() === "" ? t("admin.sitedesign.pages_tab.a_new_global_block") : x.name;
-            const where = placedOn(x.id);
-            const problems = reasonsAt(save.error, ["pages", "globals", i]);
+          {listedGlobals.map(({ id, name, version, placed }) => {
+            const problems = [
+              ...reasonsFor("globals", id),
+              ...reasonsAt(save.error, ["pages", "remove", sent.remove.indexOf(id)]),
+            ];
             return (
               <li
-                key={x.id}
+                key={id}
                 className={styles.pageRow}
                 role="group"
                 aria-label={t("admin.sitedesign.pages_tab.global_block_name", { name })}
@@ -1334,41 +1437,44 @@ function PagesForm(props: {
                 <span>
                   <strong>{name}</strong>{" "}
                   <span className={records.meta}>
-                    {where.length === 0
+                    {placed.count === 0
                       ? t("admin.sitedesign.pages_tab.not_on_any_page")
-                      : t("admin.sitedesign.pages_tab.on_where", { where: where.join(", ") })}
+                      : placed.count > placed.names.length
+                        ? t("page_list.on_more", {
+                            where: placed.names.join(", "),
+                            count: placed.count - placed.names.length,
+                          })
+                        : t("admin.sitedesign.pages_tab.on_where", {
+                            where: placed.names.join(", "),
+                          })}
                   </span>
                 </span>
                 <div className={settings.row}>
                   <Button
                     variant="secondary"
-                    isDisabled={editing === x.id}
-                    onPress={() => {
-                      setEditing(x.id);
-                    }}
+                    isDisabled={editing === id}
+                    onPress={() => void open("global", id)}
                   >
                     {t("admin.sitedesign.pages_tab.edit_name", { name })}
                   </Button>
                   <Button
                     variant="secondary"
-                    isDisabled={where.length > 0}
+                    isDisabled={placed.count > 0}
                     onPress={() => {
-                      setSaved(false);
-                      setGlobals((old) => old.filter((y) => y.id !== x.id));
-                      if (editing === x.id) setEditing(undefined);
+                      takeOff(id, name, globals.get(id)?.version ?? version);
                     }}
                   >
                     {t("admin.sitedesign.pages_tab.remove_name", { name })}
                   </Button>
                 </div>
-                {where.length > 0 ? (
+                {placed.count > 0 ? (
                   <p className={records.meta}>
                     {t("admin.sitedesign.pages_tab.to_remove_it_take_it_off", {
-                      count: where.length,
+                      count: placed.count,
                     })}
                   </p>
                 ) : null}
-                {problems.length > 0 && editing !== x.id ? (
+                {problems.length > 0 && editing !== id ? (
                   <Note tone="amber">
                     {t("admin.sitedesign.pages_tab.this_global_block_needs_fixing")}
                   </Note>
@@ -1378,13 +1484,19 @@ function PagesForm(props: {
           })}
         </ul>
       )}
+      <ShowMore list={globalList} />
       <Button
         variant="secondary"
-        isDisabled={globals.length >= MAX_GLOBAL_BLOCKS}
         onPress={() => {
           const id = crypto.randomUUID();
           setSaved(false);
-          setGlobals((old) => [...old, { id, name: "", blocks: [emptyBlock("text")] }]);
+          setGlobals((old) =>
+            having(old, id, {
+              row: { id, name: "", blocks: [emptyBlock("text")] },
+              was: undefined,
+              version: 0,
+            }),
+          );
           setEditing(id);
         }}
       >
@@ -1392,30 +1504,26 @@ function PagesForm(props: {
       </Button>
       {global === undefined ? null : (
         <fieldset className={styles.menu}>
-          <legend className={records.sectionTitle}>
-            {global.name.trim() === ""
-              ? t("admin.sitedesign.pages_tab.a_new_global_block")
-              : global.name}
-          </legend>
+          <legend className={records.sectionTitle}>{nameOfGlobal(global.name)}</legend>
           <TextInput
             label={t("admin.sitedesign.pages_tab.name")}
             help={t("admin.sitedesign.pages_tab.for_you_and_other_staff")}
             value={global.name}
             maxLength={MAX_GLOBAL_BLOCK_NAME}
             isRequired
-            errors={atGlobal(g, "name")}
+            errors={atGlobal("name")}
             onChange={(name) => {
               changeGlobal(global.id, (x) => ({ ...x, name }));
             }}
           />
           <BlockList
             key={global.id}
+            siteId={siteId}
             blocks={global.blocks}
             choices={GLOBAL_CHOICES}
             max={MAX_GLOBAL_BLOCK_BLOCKS}
-            pages={choices}
-            globals={globalChoices}
-            reasons={(b) => atGlobal(g, "blocks", b)}
+            fresh={fresh}
+            reasons={(b) => atGlobal("blocks", b)}
             empty={t("admin.sitedesign.pages_tab.a_global_block_holds_at_least")}
             onChange={(blocks) => {
               changeGlobal(global.id, (x) => ({ ...x, blocks }));
@@ -1424,7 +1532,7 @@ function PagesForm(props: {
         </fieldset>
       )}
 
-      <Problems error={save.error} />
+      <Problems error={save.error ?? problem} />
       {saved ? (
         <div aria-live="polite">
           <Note tone="green">{t("admin.sitedesign.pages_tab.pages_saved_in_the_draft")}</Note>
@@ -1486,7 +1594,7 @@ function BracketsLeft(props: {
 function RecordChoice(props: {
   readonly label: string;
   readonly help: string;
-  readonly siteId: string | undefined;
+  readonly siteId: string;
   readonly value: string;
   readonly onChange: (recordId: string) => void;
 }) {
@@ -1496,7 +1604,7 @@ function RecordChoice(props: {
       (
         await api<{ records: ListedRecord[] }>(
           `/api/records?${new URLSearchParams({ q, limit: "10" }).toString()}`,
-          props.siteId === undefined ? {} : { site: props.siteId },
+          { site: props.siteId },
         )
       ).records,
   });
@@ -1559,39 +1667,39 @@ function RecordChoice(props: {
  * over the page in a box visitors close, with its title.
  */
 function PopupFields(props: {
+  readonly siteId: string;
   readonly row: PageRow;
-  readonly globals: readonly GlobalChoice[];
+  /** Global blocks made on this screen and not saved yet. */
+  readonly fresh: readonly FreshPart[];
   readonly errors: (key: string) => readonly string[];
   readonly onChange: (change: Pick<PageRow, "popupGlobalId" | "popupTitle">) => void;
 }) {
   const { row } = props;
-  const known = row.popupGlobalId === "" || props.globals.some((x) => x.id === row.popupGlobalId);
-  const options = [
-    { id: "", label: t("admin.sitedesign.pages_tab.no_popup") },
-    ...props.globals.map((x) => ({ id: x.id, label: x.name })),
-    ...(known
-      ? []
-      : [
-          {
-            id: row.popupGlobalId,
-            label: t("admin.sitedesign.pages_tab.a_global_block_that_is_gone"),
-          },
-        ]),
-  ];
   return (
     <fieldset className={styles.menu}>
       <legend className={records.sectionTitle}>{t("admin.sitedesign.pages_tab.popup")}</legend>
       <p className={records.meta}>{t("admin.sitedesign.pages_tab.show_one_of_your_global")}</p>
-      <Choice
+      <PartPicker
+        siteId={props.siteId}
+        kind="global"
         label={t("admin.sitedesign.pages_tab.popup")}
         value={row.popupGlobalId}
-        options={options}
+        fresh={props.fresh}
+        gone={t("admin.sitedesign.pages_tab.a_global_block_that_is_gone")}
+        errors={props.errors("globalId")}
         onChange={(popupGlobalId) => {
           props.onChange({ popupGlobalId, popupTitle: row.popupTitle });
         }}
       />
-      {props.errors("globalId").length === 0 ? null : (
-        <Note tone="amber">{props.errors("globalId").join(" ")}</Note>
+      {row.popupGlobalId === "" ? null : (
+        <Button
+          variant="secondary"
+          onPress={() => {
+            props.onChange({ popupGlobalId: "", popupTitle: row.popupTitle });
+          }}
+        >
+          {t("admin.sitedesign.pages_tab.no_popup")}
+        </Button>
       )}
       {row.popupGlobalId === "" ? null : (
         <TextInput
@@ -1612,12 +1720,11 @@ function PopupFields(props: {
 
 export function BlockFields(props: {
   readonly block: BlockRow;
-  readonly pages: readonly SitePage[];
-  /** The site's global blocks, for a page's "Global block" (T-088f2). */
-  readonly globals?: readonly GlobalChoice[];
+  /** Pages made on this screen and not saved yet, for its links. */
+  readonly fresh?: readonly FreshPart[];
   readonly onChange: (block: BlockRow) => void;
-  /** The site, for finding records (the collection blocks). */
-  readonly siteId?: string;
+  /** The site, for its pages, and for finding records (the collection blocks). */
+  readonly siteId: string;
 }) {
   const { block, onChange } = props;
   switch (block.type) {
@@ -1740,7 +1847,8 @@ export function BlockFields(props: {
             >
               <LinkFields
                 row={row}
-                pages={props.pages}
+                siteId={props.siteId}
+                {...(props.fresh === undefined ? {} : { fresh: props.fresh })}
                 maxLabel={MAX_MENU_LABEL}
                 onChange={(changed) => {
                   onChange({
@@ -2179,24 +2287,14 @@ export function BlockFields(props: {
         </>
       );
     case "global": {
-      const globals = props.globals ?? [];
-      // One the list doesn't have (removed meanwhile) is still offered, by
-      // its ID, so the server's reason can be seen and the choice changed.
-      const options = globals.some((x) => x.id === block.globalId)
-        ? globals
-        : [
-            ...globals,
-            {
-              id: block.globalId,
-              name: t("admin.sitedesign.pages_tab.a_global_block_that_is_gone"),
-            },
-          ];
       return (
         <>
-          <Choice
+          <PartPicker
+            siteId={props.siteId}
+            kind="global"
             label={t("admin.sitedesign.pages_tab.global_block")}
             value={block.globalId}
-            options={options.map((x) => ({ id: x.id, label: x.name }))}
+            gone={t("admin.sitedesign.pages_tab.a_global_block_that_is_gone")}
             onChange={(globalId) => {
               onChange({ ...block, globalId });
             }}

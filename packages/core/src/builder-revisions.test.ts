@@ -134,6 +134,18 @@ describe("revisions of a site's pages", () => {
     expect(withRestoredLayout(live, newRecordId(), revision)).toBeUndefined();
   });
 
+  it("keeps what the page always keeps, and that it isn't ready, when a revision is put back", () => {
+    const element = { id: "aaaaaa1", elType: "widget", widgetType: "heading", settings: {} };
+    const blueprint = { v: 1, elements: [element] } as never;
+    const locks = [{ id: "aaaaaa1", name: "Title" }];
+    const page = { ...simple, blocks: [], blueprint, locks, draft: true } as never;
+    expect(withRestoredLayout({ pages: [page] }, a, blueprint)?.pages[0]).toMatchObject({
+      locks,
+      draft: true,
+      blueprint,
+    });
+  });
+
   it("writes stable JSON whatever the key order", () => {
     expect(stableJson({ b: 1, a: [{ d: 2, c: undefined }] })).toBe('{"a":[{"d":2}],"b":1}');
   });

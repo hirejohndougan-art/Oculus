@@ -21,7 +21,10 @@ export interface Sent {
 export type Reply = readonly [status: number, body: unknown];
 export type Handler = (sent: Sent) => Reply;
 
-/** Replaces `fetch` with one answering `routes["METHOD /path"]`; unknown routes get 404. */
+/**
+ * Replaces `fetch` with one answering `routes["METHOD /path"]`; one ending in
+ * `*` answers every address starting so. Unknown routes get 404.
+ */
 export function fakeServer(routes: Record<string, Reply | Handler>): Sent[] {
   const sent: Sent[] = [];
   setCsrfToken(null);
@@ -31,7 +34,11 @@ export function fakeServer(routes: Record<string, Reply | Handler>): Sent[] {
       const headers = (init.headers ?? {}) as Record<string, string>;
       const body = typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
       const request: Sent = { method: init.method ?? "GET", path: input, headers, body };
-      const route = routes[`${request.method} ${input}`];
+      const asked = `${request.method} ${input}`;
+      const starts = Object.keys(routes).find(
+        (key) => key.endsWith("*") && asked.startsWith(key.slice(0, -1)),
+      );
+      const route = routes[asked] ?? (starts === undefined ? undefined : routes[starts]);
       // The sign-in screens' pictures (T-124k2): a decoration every sign-in
       // screen asks for. Unless a test answers it, none, and not counted
       // among the requests a screen's own steps send.

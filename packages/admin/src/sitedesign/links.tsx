@@ -8,7 +8,9 @@ import { ApiError } from "../api";
 import { Choice, TextInput } from "../records/controls";
 import { STANDARD_PAGES } from "@oculus/core/standard-page-list";
 import records from "../records/Records.module.css";
-import type { MenuItem, SitePage, SitePages } from "./types";
+import type { PagesSummary } from "./pageLists";
+import { PartPicker, type FreshPart } from "./PartPicker";
+import type { MenuItem } from "./types";
 import { t } from "../i18n";
 
 export type LinkType = MenuItem["link"]["type"];
@@ -141,12 +143,14 @@ export function standardName(key: string): string {
 }
 
 /** The standard pages a menu may link to, as the site's pages (the draft's, else the live ones) have them. */
-export function standardChoices(pages: SitePages): readonly StandardChoice[] {
+export function standardChoices(
+  pages: Pick<PagesSummary, "standard" | "hidden">,
+): readonly StandardChoice[] {
   return STANDARD_PAGES.filter((p) => p.address !== "" && p.key !== "home").map((p) => {
-    const own = pages.pages.find((x) => x.address === p.address);
-    const away = pages.hidden?.some((h) => h === p.key)
+    const own = pages.standard.find((x) => x.address === p.address);
+    const away = pages.hidden.some((h) => h === p.key)
       ? t("standard_pages.away_hidden")
-      : p.kind === "own" && (own === undefined || own.draft === true)
+      : p.kind === "own" && (own === undefined || own.waiting)
         ? t("standard_pages.away_draft")
         : undefined;
     return { id: p.key, label: standardName(p.key), ...(away === undefined ? {} : { away }) };
@@ -156,13 +160,15 @@ export function standardChoices(pages: SitePages): readonly StandardChoice[] {
 /** The label, where the link goes, and what it needs for that. */
 export function LinkFields(props: {
   readonly row: LinkRow;
-  readonly pages: readonly SitePage[];
+  readonly siteId: string;
+  /** Pages made on this screen and not saved yet. */
+  readonly fresh?: readonly FreshPart[];
   readonly maxLabel: number;
   /** The standard pages it may go to (T-205c): a menu's links; left out, there is no such choice. */
   readonly standard?: readonly StandardChoice[];
   readonly onChange: (row: LinkRow) => void;
 }) {
-  const { row, pages, standard } = props;
+  const { row, standard } = props;
   const chosen = row.type === "standard" ? standard?.find((s) => s.id === row.value) : undefined;
   return (
     <>
@@ -201,15 +207,12 @@ export function LinkFields(props: {
           {chosen?.away === undefined ? null : <p className={records.meta}>{chosen.away}</p>}
         </>
       ) : row.type === "page" ? (
-        <Choice
+        <PartPicker
+          siteId={props.siteId}
+          kind="page"
           label={t("admin.sitedesign.links.the_page")}
           value={row.value}
-          placeholder={
-            pages.length === 0
-              ? t("admin.sitedesign.links.this_site_has_no_pages")
-              : t("admin.sitedesign.links.choose_a_page")
-          }
-          options={pages.map((p) => ({ id: p.id, label: `${p.title} (${p.address})` }))}
+          {...(props.fresh === undefined ? {} : { fresh: props.fresh })}
           onChange={(value) => {
             props.onChange({ ...row, value });
           }}

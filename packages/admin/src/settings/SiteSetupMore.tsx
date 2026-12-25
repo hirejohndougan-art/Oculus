@@ -21,10 +21,8 @@
  *   admin's pages may only reach their own address (`connect-src 'self'`),
  *   so a site on a host of its own is checked by opening it.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { layoutBlocks } from "@oculus/core/builder";
-import { elementBlocks } from "@oculus/core/blueprint";
 import { ApiError, api } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
@@ -33,12 +31,14 @@ import type { PeopleList, RoleEntry } from "../people/types";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { LEGAL_FEATURES, newLegalPage, type LegalFeature } from "../sitedesign/legal-starters";
+import { ShowMore } from "../sitedesign/PageList";
 import {
-  LEGAL_PAGES,
-  type PagesDraftView,
-  type SitePage,
-  type SitePages,
-} from "../sitedesign/types";
+  usePagesSummary,
+  usePartList,
+  useSavePages,
+  type PagesSummary,
+} from "../sitedesign/pageLists";
+import { LEGAL_PAGES, type SitePage } from "../sitedesign/types";
 import { Problems } from "./Settings";
 import styles from "./Settings.module.css";
 
@@ -47,32 +47,19 @@ import styles from "./Settings.module.css";
 
 type LegalPage = (typeof LEGAL_PAGES)[number];
 
-/** The legal pages a site's pages don't have yet (by their fixed address). */
-export function missingLegalPages(pages: SitePages): LegalPage[] {
-  const have = new Set(pages.pages.map((p) => p.address));
+/** The legal pages a site doesn't have yet, by the addresses of the standard pages it has. */
+export function missingLegalPages(standard: readonly { readonly address: string }[]): LegalPage[] {
+  const have = new Set(standard.map((p) => p.address));
   return LEGAL_PAGES.filter((l) => !have.has(l.address));
 }
 
-/**
- * The site's pages with `add` appended from the starter wording, each a
- * draft with its text locked (T-205b), everything else
- * (other pages, global blocks, exhibits) sent back as it was read.
- */
-export function withLegalPages(
-  pages: SitePages,
+/** `add` from the starter wording, each a draft with its text locked (T-205b). */
+export function newLegalPages(
   add: readonly LegalPage[],
   features: ReadonlySet<LegalFeature>,
   newId: () => string,
-): SitePages {
-  const added = add.map((legal) => newLegalPage(legal, newId(), features));
-  return { ...pages, pages: [...pages.pages, ...added] };
-}
-
-/** A page's blocks: a builder page's widgets that are blocks, or a simple page's. */
-function blocksOf(page: SitePage): readonly { readonly type: string }[] {
-  if (page.blueprint !== undefined)
-    return elementBlocks(page.blueprint.elements).map((b) => b.block);
-  return page.layout === undefined ? page.blocks : layoutBlocks(page.layout);
+): readonly SitePage[] {
+  return add.map((legal) => newLegalPage(legal, newId(), features));
 }
 
 /**
@@ -82,14 +69,13 @@ function blocksOf(page: SitePage): readonly { readonly type: string }[] {
  * item page (T-196c5). The deed form isn't in the design: the person says.
  */
 export function legalDefaults(
-  pages: SitePages | undefined,
+  used: PagesSummary["features"],
   passwordAccess: boolean,
 ): Readonly<Record<LegalFeature, boolean>> {
-  const list = pages?.pages ?? [];
   return {
     password: passwordAccess,
-    popups: list.some((p) => p.popup !== undefined),
-    maps: list.some((p) => blocksOf(p).some((b) => b.type === "map" || b.type === "recordmap")),
+    popups: used?.popups === true,
+    maps: used?.maps === true,
     forms: true,
     deedForm: false,
   };
@@ -97,62 +83,47 @@ export function legalDefaults(
 
 export function PagesStep(props: { readonly siteId: string; readonly passwordAccess: boolean }) {
   const { siteId } = props;
-  const site = encodeURIComponent(siteId);
-  const queries = useQueryClient();
-  const draft = useQuery({
-    queryKey: ["site", siteId, "design"],
-    queryFn: () => api<{ draft: { pages?: PagesDraftView | null } }>(`/api/sites/${site}/design`),
-  });
-  const draftPages = draft.data?.draft.pages ?? null;
-  const live = useQuery({
-    queryKey: ["site", siteId, "pages"],
-    queryFn: () => api<{ pages: SitePages; version: number }>(`/api/sites/${site}/pages`),
-    enabled: draft.data !== undefined && draftPages === null,
-  });
-  const start: SitePages | undefined =
-    draftPages?.pages ?? (draft.data === undefined ? undefined : live.data?.pages);
+  const summary = usePagesSummary(siteId, { features: true });
+  const pages = usePartList(siteId, { kind: "page" });
   const [chosen, setChosen] = useState<Partial<Record<LegalFeature, boolean>>>({});
   const [added, setAdded] = useState<number>();
-  const defaults = legalDefaults(start, props.passwordAccess);
+  const defaults = legalDefaults(summary.data?.features, props.passwordAccess);
   const uses = (f: LegalFeature) => chosen[f] ?? defaults[f];
-  const missing = start === undefined ? [] : missingLegalPages(start);
-
-  const save = useMutation({
-    mutationFn: (body: SitePages) =>
-      api<{ pages: PagesDraftView }>(`/api/sites/${site}/design/pages`, {
-        method: "PUT",
-        body,
-        ...(draftPages === null ? { ifNoneMatch: true } : { ifMatch: draftPages.version }),
-      }),
-    onSuccess: async (_reply, body) => {
-      setAdded(body.pages.length - (start?.pages.length ?? 0));
-      await queries.invalidateQueries({ queryKey: ["site", siteId, "design"] });
-      await queries.invalidateQueries({ queryKey: ["site", siteId, "pages"] });
-    },
-  });
+  const missing = summary.data === undefined ? [] : missingLegalPages(summary.data.standard);
+  // Only the pages added are sent: the others stay as they are, whoever is changing them (T-208c).
+  const save = useSavePages(siteId);
 
   function add() {
-    if (start === undefined || missing.length === 0) return;
+    if (missing.length === 0) return;
     const features = new Set(LEGAL_FEATURES.map((f) => f.id).filter(uses));
-    save.mutate(withLegalPages(start, missing, features, () => crypto.randomUUID()));
+    const made = newLegalPages(missing, features, () => crypto.randomUUID());
+    save.mutate(
+      { pages: made, versions: Object.fromEntries(made.map((p) => [p.id, 0])) },
+      {
+        onSuccess: () => {
+          setAdded(made.length);
+        },
+      },
+    );
   }
 
+  const problem = summary.error ?? pages.error;
+  const ready = summary.data !== undefined && pages.loaded;
   return (
     <>
       <p>{t("site_setup.pages_lead")}</p>
-      <Problems error={draft.error ?? live.error} />
-      {start === undefined && draft.error === null && live.error === null ? (
-        <p role="status">{t("common.loading")}</p>
-      ) : null}
-      {start === undefined ? null : (
+      <Problems error={problem} />
+      {!ready && problem === null ? <p role="status">{t("common.loading")}</p> : null}
+      {!ready ? null : (
         <>
           <ul className={styles.setupList} aria-label={t("site_setup.pages_list")}>
-            {start.pages.map((p) => (
+            {pages.parts.map((p) => (
               <li key={p.id}>
-                {t("site_setup.pages_page", { title: p.title, address: p.address })}
+                {t("site_setup.pages_page", { title: p.name, address: p.address ?? "" })}
               </li>
             ))}
           </ul>
+          <ShowMore list={pages} />
           {missing.length === 0 ? (
             <p>{t("site_setup.pages_legal_all")}</p>
           ) : (

@@ -45,7 +45,6 @@ import {
   type SiteDesignDraft,
   type SiteHeaderFooter,
   type SiteHeaderFooterView,
-  type SitePage,
 } from "./types";
 
 /** Whether a header or footer is built in the page builder, today's or Blueprint's. */
@@ -135,8 +134,6 @@ function designDraftKey(siteId: string) {
 export function HeadersFootersTab(props: {
   readonly siteId: string;
   readonly draft: HeaderFooterDraftView | null;
-  /** The pages a link may go to: the pages' draft, else the live pages. */
-  readonly pages: readonly SitePage[];
 }) {
   const live = useQuery({
     queryKey: siteHeaderFooterKey(props.siteId),
@@ -154,14 +151,13 @@ export function HeadersFootersTab(props: {
   }
   const start = props.draft?.headerFooter ??
     live.data?.headerFooter ?? { header: { blocks: [] }, footer: { blocks: [] } };
-  return <Form siteId={props.siteId} draft={props.draft} start={start} pages={props.pages} />;
+  return <Form siteId={props.siteId} draft={props.draft} start={start} />;
 }
 
 function Form(props: {
   readonly siteId: string;
   readonly draft: HeaderFooterDraftView | null;
   readonly start: SiteHeaderFooter;
-  readonly pages: readonly SitePage[];
 }) {
   const { siteId, draft } = props;
   const queries = useQueryClient();
@@ -362,7 +358,7 @@ function Form(props: {
                     >
                       <BlockFields
                         block={block}
-                        pages={props.pages}
+                        siteId={siteId}
                         onChange={(changed) => {
                           change(part, (list) =>
                             list.map((x) => (x.key === block.key ? changed : x)),

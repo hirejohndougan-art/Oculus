@@ -2,38 +2,41 @@
  * Design › Exhibits (T-088i2, D-175): the site's exhibits, each a cover page
  * and the site's pages it leads through, in order, with an optional summary
  * and the days it is on view (the mockup's Exhibits screen: name, items,
- * dates). The exhibits are part of the pages document, so they are saved
- * with the pages as they were read (`PUT /api/sites/:id/design/pages`,
- * D-149) and published with the rest of the design. The pages themselves
- * are made on the Pages tab; this tab never changes them.
+ * dates). They are listed a screenful at a time and searched on the server
+ * (T-208c, D-1032); an exhibit is read whole when it is opened, and those
+ * changed are saved in the design's draft, each with the version it was
+ * read at (`PUT /api/sites/:id/design/pages`, D-149), and published with
+ * the rest of the design. The pages themselves are made on the Pages tab;
+ * this tab never changes them.
  *
  * The server checks everything (core's `validateSitePages`): a page named
  * that the site doesn't have, a page in two exhibits, a day that isn't
  * real; its reasons are shown by the exhibit they are about.
  */
 import { useState, type SubmitEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, problemText } from "../api";
+import { problemText } from "../api";
 import { Button, Note } from "../components/ui";
-import { Choice, TextInput } from "../records/controls";
+import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { reasonsAt } from "./links";
-import { useSitePages } from "./PagesTab";
+import { ShowMore } from "./PageList";
+import { PartPicker } from "./PartPicker";
 import {
-  MAX_PAGE_TITLE,
-  type PagesDraftView,
-  type SiteDesignDraft,
-  type SitePage,
-  type SitePages,
-} from "./types";
+  SCREENFUL,
+  readPart,
+  usePagesSummary,
+  usePartList,
+  usePartNames,
+  useSavePages,
+  useSettled,
+} from "./pageLists";
+import { MAX_PAGE_TITLE } from "./types";
 import { t } from "../i18n";
 
-/** Core's limits (site-pages.ts). */
-export const MAX_EXHIBITS = 20;
-export const MAX_EXHIBIT_PAGES = 30;
+/** Core's limit (site-pages.ts). */
 export const MAX_EXHIBIT_SUMMARY = 1000;
 
 /** An exhibit as core keeps it (D-175). */
@@ -91,10 +94,6 @@ export function exhibitOf(row: ExhibitRow): Exhibit {
   };
 }
 
-function designDraftKey(siteId: string) {
-  return ["site", siteId, "design"] as const;
-}
-
 function move<T>(list: readonly T[], index: number, by: -1 | 1): readonly T[] {
   const a = list[index];
   const b = list[index + by];
@@ -105,91 +104,169 @@ function move<T>(list: readonly T[], index: number, by: -1 | 1): readonly T[] {
   return copy;
 }
 
-export function ExhibitsTab(props: {
-  readonly siteId: string;
-  readonly draft: PagesDraftView | null;
-}) {
-  const live = useSitePages(props.siteId);
-  if (props.draft === null && live.data === undefined) {
-    return live.error === null ? (
-      <p role="status">{t("admin.sitedesign.exhibits_tab.loading")}</p>
-    ) : (
-      <Note tone="amber" alert>
-        {problemText(live.error)}
-      </Note>
-    );
-  }
-  const start = props.draft?.pages ?? live.data?.pages ?? { pages: [] };
-  return <ExhibitsForm siteId={props.siteId} draft={props.draft} start={start} />;
+/** An exhibit opened here: as edited, as it was read (undefined for a new one), and its version. */
+interface OpenedExhibit {
+  readonly row: ExhibitRow;
+  readonly was: ExhibitRow | undefined;
+  readonly version: number;
 }
 
-function ExhibitsForm(props: {
-  readonly siteId: string;
-  readonly draft: PagesDraftView | null;
-  readonly start: SitePages;
-}) {
-  const { siteId, draft } = props;
-  const queries = useQueryClient();
-  const pages: readonly SitePage[] = props.start.pages;
-  const [exhibits, setExhibits] = useState<readonly ExhibitRow[]>(() =>
-    (props.start.exhibits ?? []).flatMap((e) => {
-      const row = rowOf(e);
-      return row === undefined ? [] : [row];
-    }),
+/** One as the list shows it: as it is edited here, else as the server has it. */
+interface ExhibitLine {
+  readonly id: string;
+  readonly title: string;
+  readonly pages: number;
+  readonly opensOn: string;
+  readonly closesOn: string;
+  readonly version: number;
+}
+
+const lineOf = (row: ExhibitRow, version: number): ExhibitLine => ({
+  id: row.id,
+  title: row.title,
+  pages: row.pageIds.length + (row.coverPageId === "" ? 0 : 1),
+  opensOn: row.opensOn,
+  closesOn: row.closesOn,
+  version,
+});
+
+export function ExhibitsTab(props: { readonly siteId: string }) {
+  const { siteId } = props;
+  const [find, setFind] = useState("");
+  const settled = useSettled(find.trim());
+  const summary = usePagesSummary(siteId);
+  const list = usePartList(siteId, {
+    kind: "exhibit",
+    ...(settled === "" ? {} : { find: settled }),
+  });
+  /** Only those opened or added here are held; the list is the server's (T-208c). */
+  const [opened, setOpened] = useState<ReadonlyMap<string, OpenedExhibit>>(new Map());
+  const [gone, setGone] = useState<ReadonlyMap<string, { name: string; version: number }>>(
+    new Map(),
   );
   const [editing, setEditing] = useState<string>();
   const [adding, setAdding] = useState("");
+  /** How many of the exhibit's pages are shown. */
+  const [room, setRoom] = useState(SCREENFUL);
   const [saved, setSaved] = useState(false);
-  const save = useMutation({
-    mutationFn: async (body: SitePages) => {
-      const reply = await api<{ pages: PagesDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/pages`,
-        {
-          method: "PUT",
-          body,
-          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-        },
-      );
-      queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
-        draft: { theme: null, ...old?.draft, pages: reply.pages },
-      }));
-      return reply.pages;
-    },
-  });
+  const [problem, setProblem] = useState<unknown>(null);
+  /** The IDs the last save sent, in the order the server's reasons count them. */
+  const [sent, setSent] = useState<readonly string[]>([]);
+  const save = useSavePages(siteId);
+  const exhibit = editing === undefined ? undefined : opened.get(editing)?.row;
+  const named = usePartNames(siteId, exhibit?.pageIds.slice(0, room) ?? []);
+
+  if (summary.data === undefined || !list.loaded) {
+    const error = summary.error ?? list.error;
+    return error === null ? (
+      <p role="status">{t("admin.sitedesign.exhibits_tab.loading")}</p>
+    ) : (
+      <Note tone="amber" alert>
+        {problemText(error)}
+      </Note>
+    );
+  }
+  const noPages = summary.data.pages === 0;
 
   const pageName = (id: string) => {
-    const page = pages.find((p) => p.id === id);
-    return page === undefined
-      ? t("admin.sitedesign.exhibits_tab.a_page_that_is_gone")
-      : `${page.title} (${page.address})`;
+    const page = named.names.get(id);
+    if (page !== undefined) return `${page.name} (${page.address ?? ""})`;
+    return named.loaded ? t("admin.sitedesign.exhibits_tab.a_page_that_is_gone") : "…";
   };
-  const pageChoices = pages.map((p) => ({ id: p.id, label: `${p.title} (${p.address})` }));
 
   function change(id: string, update: (row: ExhibitRow) => ExhibitRow) {
     setSaved(false);
-    setExhibits((old) => old.map((e) => (e.id === id ? update(e) : e)));
+    setOpened((old) => {
+      const one = old.get(id);
+      return one === undefined ? old : new Map([...old, [id, { ...one, row: update(one.row) }]]);
+    });
   }
+
+  async function open(id: string) {
+    setProblem(null);
+    if (!opened.has(id)) {
+      try {
+        const read = await readPart(siteId, id);
+        const row = rowOf(read.document);
+        if (row === undefined) return;
+        setOpened((old) => new Map([...old, [id, { row, was: row, version: read.version }]]));
+      } catch (error) {
+        setProblem(error);
+        return;
+      }
+    }
+    setRoom(SCREENFUL);
+    setAdding("");
+    setEditing(id);
+  }
+
+  const changed = [...opened.values()].filter(
+    (e) =>
+      e.was === undefined || JSON.stringify(exhibitOf(e.row)) !== JSON.stringify(exhibitOf(e.was)),
+  );
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSaved(false);
-    // The pages, global blocks and hidden pages go back exactly as they were read: this tab doesn't edit them.
+    setProblem(null);
+    if (changed.length + gone.size === 0) {
+      setSaved(true);
+      return;
+    }
+    setSent(changed.map((e) => e.row.id));
     save.mutate(
-      { ...props.start, pages, exhibits: exhibits.map(exhibitOf) },
       {
-        onSuccess: () => {
+        ...(changed.length === 0 ? {} : { exhibits: changed.map((e) => exhibitOf(e.row)) }),
+        ...(gone.size === 0 ? {} : { remove: [...gone.keys()] }),
+        versions: Object.fromEntries([
+          ...changed.map((e) => [e.row.id, e.version] as const),
+          ...[...gone].map(([id, { version }]) => [id, version] as const),
+        ]),
+      },
+      {
+        onSuccess: ({ versions }) => {
+          setOpened(
+            (old) =>
+              new Map(
+                [...old].map(([id, e]) => {
+                  const version = versions[id];
+                  return [id, version === undefined ? e : { row: e.row, was: e.row, version }];
+                }),
+              ),
+          );
+          setGone(new Map());
           setSaved(true);
         },
       },
     );
   }
 
-  const exhibit = exhibits.find((e) => e.id === editing);
-  const index = exhibits.findIndex((e) => e.id === editing);
+  const index = editing === undefined ? -1 : sent.indexOf(editing);
   const at = (...rest: (string | number)[]) =>
-    reasonsAt(save.error, ["pages", "exhibits", index, ...rest]);
-  const name = (e: ExhibitRow) =>
+    index < 0 ? [] : reasonsAt(save.error, ["pages", "exhibits", index, ...rest]);
+  const name = (e: { readonly title: string }) =>
     e.title.trim() === "" ? t("admin.sitedesign.exhibits_tab.a_new_exhibit") : e.title;
+  const words = find.trim().toLowerCase();
+  const exhibits: readonly ExhibitLine[] = [
+    ...list.parts
+      .filter((p) => !gone.has(p.id))
+      .map((p) => {
+        const here = opened.get(p.id);
+        return here === undefined
+          ? {
+              id: p.id,
+              title: p.name,
+              pages: p.pages ?? 0,
+              opensOn: p.opensOn ?? "",
+              closesOn: p.closesOn ?? "",
+              version: p.version,
+            }
+          : lineOf(here.row, here.version);
+      }),
+    ...[...opened.values()]
+      .filter((e) => e.was === undefined && name(e.row).toLowerCase().includes(words))
+      .map((e) => lineOf(e.row, 0)),
+  ];
 
   return (
     <form className={records.panel} aria-labelledby="exhibits-title" onSubmit={submit}>
@@ -197,12 +274,22 @@ function ExhibitsForm(props: {
         {t("admin.sitedesign.exhibits_tab.exhibits")}
       </h2>
       <p className={records.meta}>{t("admin.sitedesign.exhibits_tab.an_exhibit_tells_a_story")}</p>
-      {pages.length === 0 ? (
+      {noPages ? (
         <Note tone="blue">{t("admin.sitedesign.exhibits_tab.this_site_has_no_pages")}</Note>
       ) : null}
+      {summary.data.exhibits === 0 && find === "" ? null : (
+        <TextInput
+          label={t("exhibits.find")}
+          help={t("exhibits.find_hint")}
+          value={find}
+          onChange={setFind}
+        />
+      )}
       {exhibits.length === 0 ? (
-        <p className={records.meta}>
-          {t("admin.sitedesign.exhibits_tab.this_site_has_no_exhibits")}
+        <p role="status" className={records.meta}>
+          {find === ""
+            ? t("admin.sitedesign.exhibits_tab.this_site_has_no_exhibits")
+            : t("exhibits.none_found")}
         </p>
       ) : null}
       {exhibits.length === 0 ? null : (
@@ -218,8 +305,9 @@ function ExhibitsForm(props: {
               </tr>
             </thead>
             <tbody>
-              {exhibits.map((e, i) => {
-                const problems = reasonsAt(save.error, ["pages", "exhibits", i]);
+              {exhibits.map((e) => {
+                const i = sent.indexOf(e.id);
+                const problems = i < 0 ? [] : reasonsAt(save.error, ["pages", "exhibits", i]);
                 return (
                   <tr key={e.id}>
                     <td>
@@ -230,7 +318,7 @@ function ExhibitsForm(props: {
                         </Note>
                       ) : null}
                     </td>
-                    <td>{String(e.pageIds.length + (e.coverPageId === "" ? 0 : 1))}</td>
+                    <td>{String(e.pages)}</td>
                     <td>
                       {e.opensOn === "" && e.closesOn === ""
                         ? t("admin.sitedesign.exhibits_tab.no_days_set")
@@ -244,9 +332,7 @@ function ExhibitsForm(props: {
                         <Button
                           variant="secondary"
                           isDisabled={editing === e.id}
-                          onPress={() => {
-                            setEditing(e.id);
-                          }}
+                          onPress={() => void open(e.id)}
                         >
                           {t("admin.sitedesign.exhibits_tab.edit_name", { name: name(e) })}
                         </Button>
@@ -254,7 +340,14 @@ function ExhibitsForm(props: {
                           variant="secondary"
                           onPress={() => {
                             setSaved(false);
-                            setExhibits((old) => old.filter((x) => x.id !== e.id));
+                            setOpened((old) => new Map([...old].filter(([id]) => id !== e.id)));
+                            // One never saved just goes.
+                            if (e.version > 0) {
+                              setGone(
+                                (old) =>
+                                  new Map([...old, [e.id, { name: name(e), version: e.version }]]),
+                              );
+                            }
                             if (editing === e.id) setEditing(undefined);
                           }}
                         >
@@ -269,24 +362,31 @@ function ExhibitsForm(props: {
           </table>
         </div>
       )}
+      <ShowMore list={list} />
+      {gone.size === 0 ? null : (
+        <p role="status" className={records.meta}>
+          {t("page_list.taken_off", {
+            names: [...gone.values()].map((g) => g.name).join(", "),
+          })}
+        </p>
+      )}
       <Button
         variant="secondary"
-        isDisabled={exhibits.length >= MAX_EXHIBITS || pages.length === 0}
+        isDisabled={noPages}
         onPress={() => {
           const id = crypto.randomUUID();
+          const row: ExhibitRow = {
+            id,
+            title: "",
+            coverPageId: "",
+            pageIds: [],
+            summary: "",
+            opensOn: "",
+            closesOn: "",
+          };
           setSaved(false);
-          setExhibits((old) => [
-            ...old,
-            {
-              id,
-              title: "",
-              coverPageId: pages[0]?.id ?? "",
-              pageIds: [],
-              summary: "",
-              opensOn: "",
-              closesOn: "",
-            },
-          ]);
+          setOpened((old) => new Map([...old, [id, { row, was: undefined, version: 0 }]]));
+          setAdding("");
           setEditing(id);
         }}
       >
@@ -305,11 +405,14 @@ function ExhibitsForm(props: {
               change(exhibit.id, (e) => ({ ...e, title }));
             }}
           />
-          <Choice
+          <PartPicker
+            key={exhibit.id}
+            siteId={siteId}
+            kind="page"
             label={t("admin.sitedesign.exhibits_tab.cover_page")}
             help={t("admin.sitedesign.exhibits_tab.the_page_the_exhibit_opens")}
             value={exhibit.coverPageId}
-            options={pageChoices}
+            gone={t("admin.sitedesign.exhibits_tab.a_page_that_is_gone")}
             errors={at("coverPageId")}
             onChange={(coverPageId) => {
               change(exhibit.id, (e) => ({
@@ -326,7 +429,7 @@ function ExhibitsForm(props: {
             <p className={records.meta}>{t("admin.sitedesign.exhibits_tab.no_pages_yet")}</p>
           ) : null}
           <ol className={styles.menuList}>
-            {exhibit.pageIds.map((pageId, n) => (
+            {exhibit.pageIds.slice(0, room).map((pageId, n) => (
               <li
                 key={pageId}
                 className={styles.menuRow}
@@ -376,6 +479,17 @@ function ExhibitsForm(props: {
               </li>
             ))}
           </ol>
+          <ShowMore
+            list={{
+              parts: exhibit.pageIds.slice(0, room),
+              total: exhibit.pageIds.length,
+              more: exhibit.pageIds.length > room,
+              loadingMore: false,
+              showMore: () => {
+                setRoom(room + SCREENFUL);
+              },
+            }}
+          />
           {at("pageIds").length > 0 && exhibit.pageIds.length === 0
             ? at("pageIds").map((reason) => (
                 <Note key={reason} tone="amber">
@@ -384,20 +498,17 @@ function ExhibitsForm(props: {
               ))
             : null}
           <div className={settings.row}>
-            <Choice
+            <PartPicker
+              siteId={siteId}
+              kind="page"
               label={t("admin.sitedesign.exhibits_tab.a_page_to_add")}
               value={adding}
-              options={[
-                { id: "", label: t("admin.sitedesign.exhibits_tab.choose_a_page") },
-                ...pageChoices.filter(
-                  (c) => c.id !== exhibit.coverPageId && !exhibit.pageIds.includes(c.id),
-                ),
-              ]}
+              without={[exhibit.coverPageId, ...exhibit.pageIds]}
               onChange={setAdding}
             />
             <Button
               variant="secondary"
-              isDisabled={adding === "" || exhibit.pageIds.length >= MAX_EXHIBIT_PAGES}
+              isDisabled={adding === ""}
               onPress={() => {
                 const pageId = adding;
                 change(exhibit.id, (e) =>
@@ -406,6 +517,8 @@ function ExhibitsForm(props: {
                     : { ...e, pageIds: [...e.pageIds, pageId] },
                 );
                 setAdding("");
+                // Added at the end: shown, however many are above it.
+                setRoom((old) => Math.max(old, exhibit.pageIds.length + 1));
               }}
             >
               {t("admin.sitedesign.exhibits_tab.add_the_page")}
@@ -444,7 +557,7 @@ function ExhibitsForm(props: {
           </div>
         </fieldset>
       )}
-      <Problems error={save.error} />
+      <Problems error={save.error ?? problem} />
       {saved ? (
         <div aria-live="polite">
           <Note tone="green">{t("admin.sitedesign.exhibits_tab.exhibits_saved_in_the_draft")}</Note>

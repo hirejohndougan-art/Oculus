@@ -48,10 +48,9 @@ import {
   type SiteDesignDraft,
   type SiteMenus,
   type SiteMenusView,
-  type SitePage,
-  type SitePages,
 } from "./types";
 import { LinkFields, linkRowOf, reasonsAt, standardChoices, type StandardChoice } from "./links";
+import type { PagesSummary } from "./pageLists";
 import {
   dropMenuItem,
   indent,
@@ -97,8 +96,8 @@ function rowsOf(menus: SiteMenus): Record<MenuName, readonly MenuRow[]> {
 export function MenusTab(props: {
   readonly siteId: string;
   readonly draft: MenusDraftView | null;
-  /** The pages a link may go to, and the standard pages hidden: the pages' draft, else the live pages. */
-  readonly pages: SitePages;
+  /** The site's standard pages, and those hidden, as its pages' draft has them, else as they are live. */
+  readonly pages: Pick<PagesSummary, "standard" | "hidden">;
 }) {
   const { siteId, draft } = props;
   const live = useQuery({
@@ -122,7 +121,7 @@ function MenusForm(props: {
   readonly siteId: string;
   readonly draft: MenusDraftView | null;
   readonly start: SiteMenus;
-  readonly pages: SitePages;
+  readonly pages: Pick<PagesSummary, "standard" | "hidden">;
 }) {
   const { siteId, draft } = props;
   const standard = standardChoices(props.pages);
@@ -250,7 +249,7 @@ function MenusForm(props: {
                   ) : (
                     <LinkFields
                       row={row}
-                      pages={props.pages.pages}
+                      siteId={siteId}
                       standard={standard}
                       maxLabel={MAX_MENU_LABEL}
                       onChange={(changed) => {
@@ -309,7 +308,7 @@ function MenusForm(props: {
                     <DropDown
                       row={row}
                       index={index}
-                      pages={props.pages.pages}
+                      siteId={siteId}
                       standard={standard}
                       problems={(child) =>
                         reasonsAt(save.error, ["menus", menu, index, "children", child])
@@ -360,7 +359,7 @@ function MenusForm(props: {
 function DropDown(props: {
   readonly row: MenuRow;
   readonly index: number;
-  readonly pages: readonly SitePage[];
+  readonly siteId: string;
   readonly standard: readonly StandardChoice[];
   readonly problems: (child: number) => readonly string[];
   readonly onChange: (next: (list: readonly MenuRow[]) => readonly MenuRow[] | undefined) => void;
@@ -391,7 +390,7 @@ function DropDown(props: {
               >
                 <LinkFields
                   row={child}
-                  pages={props.pages}
+                  siteId={props.siteId}
                   standard={props.standard}
                   maxLabel={MAX_MENU_LABEL}
                   onChange={(changed) => {

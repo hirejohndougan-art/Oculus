@@ -506,11 +506,8 @@ export interface GlobalBlock {
   readonly blocks: readonly PageBlock[];
 }
 
-export const MAX_GLOBAL_BLOCKS = 50;
 export const MAX_GLOBAL_BLOCK_BLOCKS = 20;
 export const MAX_GLOBAL_BLOCK_NAME = 80;
-
-export const MAX_PAGES = 50;
 
 /**
  * The legal pages' fixed places (T-088d, D-170; core's `LEGAL_PAGES`): a
@@ -553,18 +550,17 @@ export const MAX_PAGE_BLOCKS = 50;
 export const MAX_PAGE_TITLE = 120;
 export const MAX_PAGE_ADDRESS = 100;
 
-/** The site's live pages (`GET /api/sites/:id/pages`). */
-export interface SitePagesView {
-  readonly pages: SitePages;
-  readonly version: number;
-}
-
-/** A draft of the site's pages (T-084d). */
+/** The pages' draft in numbers (T-208c): what it holds is read a screenful at a time. */
 export interface PagesDraftView {
-  readonly pages: SitePages;
   readonly version: number;
   readonly basedOn: number;
   readonly changedAt: string;
+  /** Pages still marked as drafts: publishing leaves them out. */
+  readonly waiting: number;
+  /** Everything else new, changed or taken off. */
+  readonly changed: number;
+  /** Publishing would change nothing: only pages still marked as drafts are left. */
+  readonly nothing: boolean;
 }
 
 /** A dated notice above the header (T-088b, D-168): times are UTC instants. */

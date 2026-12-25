@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../words";
+import { pagesStore, type WholePages } from "../../../sitedesign/pages.fixtures";
 import type { SitePage } from "../../../sitedesign/types";
+import { fakeServer, type Reply } from "../../../testing.fixtures";
 import { EditorProblem, blueprintHost } from "./host";
 import { Pictures } from "./pictures";
 import { EditedSite } from "./site";
@@ -43,7 +45,6 @@ const PACKS = [
   { key: "schools", name: "School visits", offered: false, presets: [] },
 ];
 
-/** A server that keeps the design draft as Oculus does: versions, If-Match and `only`. */
 const blank = (id: string, title: string): SitePage => ({
   id,
   title,
@@ -52,57 +53,33 @@ const blank = (id: string, title: string): SitePage => ({
   blueprint: { v: 1, elements: [] },
 });
 
-function server() {
-  const state = {
-    live: { pages: { pages: [blank("a", "A"), blank("b", "B")] }, version: 1 },
-    draft: null as null | {
-      pages: { pages: SitePage[] };
-      version: number;
-      changedAt: string;
-      basedOn: number;
+function server(
+  live: WholePages = { pages: [blank("a", "A"), blank("b", "B")] },
+  draft?: WholePages,
+) {
+  const store = pagesStore("s", live, draft);
+  const publish: unknown[] = [];
+  /** The next publish's refusals, in turn. */
+  const refusals: Reply[] = [];
+  const sent = fakeServer({
+    ...store.routes,
+    "GET /api/sites/s/packs": [200, { packs: PACKS }],
+    "GET /api/sites/s/header-footer": [
+      200,
+      { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+    ],
+    "POST /api/sites/s/design/publish": (request) => {
+      publish.push({ body: request.body, match: request.headers["if-match"] });
+      const refusal = refusals.shift();
+      if (refusal !== undefined) return refusal;
+      store.publish();
+      return [200, { published: ["pages"] }];
     },
-    publish: [] as unknown[],
-    /** The next publish's refusals, in turn. */
-    refusals: [] as { status: number; body: object }[],
-  };
-  const json = (body: unknown, status = 200) =>
-    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  const fetchMock = vi.fn((path: string, init: RequestInit = {}) =>
-    Promise.resolve(answer(path, init)),
-  );
-  const answer = (path: string, init: RequestInit): Response => {
-    const headers = new Headers(init.headers);
-    const body = typeof init.body === "string" ? (JSON.parse(init.body) as never) : undefined;
-    if (path.endsWith("/design") && init.method === "GET")
-      return json({ draft: { theme: null, pages: state.draft } });
-    if (path.endsWith("/s/pages")) return json(state.live);
-    if (path.endsWith("/s/packs")) return json({ packs: PACKS });
-    if (path.endsWith("/header-footer") && init.method === "GET")
-      return json({ headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 });
-    if (path.endsWith("/design/pages")) {
-      const version = state.draft?.version ?? 0;
-      const match = headers.get("if-none-match") === "*" ? '"v0"' : headers.get("if-match");
-      if (match !== `"v${String(version)}"`) return json({ error: "version_conflict" }, 412);
-      state.draft = {
-        pages: body as never,
-        version: version + 1,
-        changedAt: "2026-12-21T20:00:00.000Z",
-        basedOn: 1,
-      };
-      return json({ pages: state.draft });
-    }
-    if (path.endsWith("/design/publish")) {
-      state.publish.push({ body, match: headers.get("if-match") });
-      const refusal = state.refusals.shift();
-      if (refusal) return json(refusal.body, refusal.status);
-      if (state.draft) state.live = { pages: state.draft.pages, version: state.live.version + 1 };
-      state.draft = null;
-      return json({ published: ["pages"] });
-    }
-    return json({ error: "not_found" }, 404);
-  };
-  vi.stubGlobal("fetch", fetchMock);
-  return state;
+  });
+  /** A page as the draft has it, and as visitors see it. */
+  const page = (id: string) => store.whole().pages.find((p) => p.id === id) as SitePage | undefined;
+  const shown = (id: string) => store.live().find((p) => p.id === id) as SitePage | undefined;
+  return { store, publish, refusals, sent, page, shown };
 }
 
 const heading = (title: string, link?: string) => [
@@ -123,7 +100,7 @@ const heading = (title: string, link?: string) => [
 ];
 
 async function opened() {
-  const site = await EditedSite.open("s");
+  const site = await EditedSite.open("s", "a");
   const host = blueprintHost({
     site,
     pictures: new Pictures("s"),
@@ -163,8 +140,8 @@ describe("saving from the editor", () => {
     const { save } = await opened();
     const reply = await save("First");
     expect(reply).toMatchObject({ status: "publish", target: "draft" });
-    expect(headingOf(state.draft?.pages.pages[0])).toContain("First");
-    expect(state.draft?.pages.pages[1]).toEqual(state.live.pages.pages[1]);
+    expect(headingOf(state.page("a"))).toContain("First");
+    expect(state.page("b")).toEqual(state.shown("b"));
   });
 
   it("keeps what someone else saved on another page meanwhile", async () => {
@@ -173,8 +150,8 @@ describe("saving from the editor", () => {
     const two = await opened();
     await two.save("Theirs", { post_id: "b", title: "B" });
     await one.save("Second");
-    expect(headingOf(state.draft?.pages.pages[0])).toContain("Second");
-    expect(headingOf(state.draft?.pages.pages[1])).toContain("Theirs");
+    expect(headingOf(state.page("a"))).toContain("Second");
+    expect(headingOf(state.page("b"))).toContain("Theirs");
   });
 
   it("asks before replacing someone else's copy of the same page, with theirs to look at", async () => {
@@ -184,9 +161,9 @@ describe("saving from the editor", () => {
     const refused = await problem(one.save("Mine"));
     expect(refused.code).toBe("bpb_conflict");
     expect(JSON.stringify(refused.data.current)).toContain("Theirs");
-    expect(headingOf(state.draft?.pages.pages[0])).toContain("Theirs");
+    expect(headingOf(state.page("a"))).toContain("Theirs");
     await one.save("Mine", { force: 1 });
-    expect(headingOf(state.draft?.pages.pages[0])).toContain("Mine");
+    expect(headingOf(state.page("a"))).toContain("Mine");
   });
 
   it("asks too when the page was published by someone else since", async () => {
@@ -200,28 +177,21 @@ describe("saving from the editor", () => {
     const { save } = await opened();
     await save("Live", { status: "publish" });
     expect(state.publish).toEqual([{ body: { only: ["pages"] }, match: '"d-pages.1"' }]);
-    expect(headingOf(state.live.pages.pages[0])).toContain("Live");
+    expect(headingOf(state.shown("a"))).toContain("Live");
   });
 
   it("makes a page marked as a draft ready by publishing it, and leaves other drafts behind (T-205b)", async () => {
     const draft = (id: string, title: string) => ({ ...blank(id, title), draft: true as const });
-    state.live = { pages: { pages: [] }, version: 1 };
-    state.draft = {
-      pages: { pages: [draft("a", "A"), draft("b", "B")] },
-      version: 1,
-      changedAt: "2026-12-21T20:00:00.000Z",
-      basedOn: 1,
-    };
+    state = server({}, { pages: [draft("a", "A"), draft("b", "B")] });
     const { save } = await opened();
     await save("Still writing");
-    expect(state.draft.pages.pages.map((p) => p.draft)).toEqual([true, true]);
+    expect([state.page("a")?.draft, state.page("b")?.draft]).toEqual([true, true]);
     // Not asked about page B: it stays a draft whatever is published.
     await save("Done", { status: "publish" });
     expect(state.publish).toHaveLength(1);
-    expect(state.live.pages.pages.map((p) => [p.id, p.draft])).toEqual([
-      ["a", undefined],
-      ["b", true],
-    ]);
+    expect(state.shown("a")?.draft).toBeUndefined();
+    expect([state.shown("a")?.id, state.shown("b")]).toEqual(["a", undefined]);
+    expect(state.page("b")?.draft).toBe(true);
   });
 
   it("says which other pages' saved changes would be published too, once", async () => {
@@ -237,9 +207,9 @@ describe("saving from the editor", () => {
 
   it("shows the server's warnings, and sends them back only for the page they were about", async () => {
     const { save } = await opened();
-    const ask = {
-      status: 409,
-      body: {
+    const ask: Reply = [
+      409,
+      {
         error: "confirmation_required",
         issues: [
           {
@@ -249,7 +219,7 @@ describe("saving from the editor", () => {
           },
         ],
       },
-    };
+    ];
     state.refusals.push(ask, ask);
     const first = await problem(save("Live", { status: "publish" }));
     expect(first.data).toMatchObject({ blocked: false, issues: [{ msg: "Low contrast." }] });
@@ -263,9 +233,9 @@ describe("saving from the editor", () => {
 
   it("points a problem that stops publishing at its element", async () => {
     const { save } = await opened();
-    state.refusals.push({
-      status: 422,
-      body: {
+    state.refusals.push([
+      422,
+      {
         error: "invalid",
         issues: [
           {
@@ -286,7 +256,7 @@ describe("saving from the editor", () => {
           },
         ],
       },
-    });
+    ]);
     const refused = await problem(save("Live", { status: "publish" }));
     expect(refused.data).toMatchObject({ blocked: true, issues: [{ id: "h1" }] });
   });
@@ -297,14 +267,46 @@ describe("saving from the editor", () => {
     await save("Theirs", { post_id: "b", title: "B" });
     const back = await host.fetch({ path: "/bpb/v1/draft?post_id=a", method: "DELETE" });
     expect(back).toMatchObject({ elements: [], draft: null });
-    expect(headingOf(state.draft?.pages.pages[1])).toContain("Theirs");
+    expect(headingOf(state.page("b"))).toContain("Theirs");
+  });
+
+  it("reads one page whole, however many the site has, and of the others only the names it needs (T-208c)", async () => {
+    const many = Array.from({ length: 300 }, (_, n) => blank(`p${String(n)}`, `Page ${String(n)}`));
+    state = server({ pages: [blank("a", "A"), ...many] });
+    const { save, host } = await opened();
+    await save("Hi", { elements: heading("Hi", "/p250") });
+    expect(headingOf(state.page("a"))).toContain('"link":{"type":"page","pageId":"p250"}');
+    // Drawn as the address typed, whatever the page it goes to is called.
+    const drawn = (await host.fetch({
+      path: "/bpb/v1/render",
+      method: "POST",
+      data: { post_id: "a", elements: heading("Hi", "/p250") },
+    })) as { html: string };
+    expect(drawn.html).toContain('href="/p250"');
+    expect(await host.fetch({ path: "/wp/v2/search?search=Page%2012" })).toHaveLength(5);
+    const read = state.sent.filter((x) => x.method === "GET" && x.path.includes("/pages"));
+    expect(new Set(read.filter((x) => !x.path.includes("?")).map((x) => x.path))).toEqual(
+      new Set(["/api/sites/s/pages/a"]),
+    );
+    expect(read.filter((x) => x.path.includes("addresses=")).length).toBe(1);
+  });
+
+  it("names the first of many pages a publish would take with it, and how many more (T-208c)", async () => {
+    const many = Array.from({ length: 30 }, (_, n) => blank(`p${String(n)}`, `Page ${String(n)}`));
+    state = server(
+      { pages: [blank("a", "A"), ...many] },
+      { pages: [blank("a", "A"), ...many.map((p) => ({ ...p, title: `${p.title}!` }))] },
+    );
+    const { save } = await opened();
+    const asked = await problem(save("Live", { status: "publish" }));
+    expect(JSON.stringify(asked.data.issues)).toMatch(/Page 0!, .*Page \d+! \(and 10 more\)/);
   });
 
   it("names a link that goes nowhere", async () => {
     const { save } = await opened();
     const refused = await problem(save("x", { elements: heading("Hi", "nowhere at all") }));
     expect(refused.message).toContain("nowhere at all");
-    expect(state.draft).toBeNull();
+    expect(state.store.draftView()).toBeNull();
   });
 });
 
@@ -389,7 +391,7 @@ describe("the packs a site offers (S-520)", () => {
         target: "draft",
       },
     });
-    const saved = JSON.stringify(state.draft?.pages.pages[0]?.blueprint);
+    const saved = JSON.stringify(state.page("a")?.blueprint);
     expect(saved).toContain("Plan your visit");
     expect(saved).toContain('"link":{"type":"home"}');
     expect(saved).toContain('"widgetType":"image"');

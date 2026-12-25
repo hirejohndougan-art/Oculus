@@ -14,6 +14,7 @@
  * are checked one after the other.
  */
 import {
+  KEPT_PAGE_ADDRESSES,
   SITE_CHECK_VERSION,
   type Exhibit,
   type GlobalBlock,
@@ -693,6 +694,8 @@ export interface PartListing {
   readonly state: PartStateFilter;
   /** Only the pages of this exhibit, in its order; `null`: only pages in none. */
   readonly exhibit?: string | null;
+  /** Only pages someone added: none at a standard page's address. */
+  readonly added?: boolean;
   /** Only these, whatever else they are. */
   readonly ids?: readonly string[];
   readonly addresses?: readonly string[];
@@ -744,6 +747,7 @@ export async function listParts(
         ? sql``
         : sql`AND (lower(p.next_name) LIKE ${like} OR p.next_address LIKE ${like})`
     }
+    ${asked.added === true ? sql`AND NOT (p.next_address = ANY (${["/", ...KEPT_PAGE_ADDRESSES]}::text[]))` : sql``}
     ${asked.state === "changed" ? sql`AND (p.draft IS NOT NULL OR p.draft_removed)` : sql`AND NOT p.draft_removed`}
     ${asked.state === "live" ? sql`AND p.live IS NOT NULL AND NOT p.waiting` : sql``}
     ${asked.state === "draft" ? sql`AND p.waiting` : sql``}

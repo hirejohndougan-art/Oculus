@@ -41,5 +41,9 @@ declare const styles: {
   readonly themeList: string;
   readonly themeName: string;
   readonly themePreview: string;
+  readonly picker: string;
+  readonly pickerButton: string;
+  readonly pickerField: string;
+  readonly pickerNote: string;
 };
 export default styles;

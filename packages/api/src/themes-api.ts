@@ -79,7 +79,8 @@
  *   as they would be with everything published, by name and address, never
  *   what they hold: `{ parts, total, offset }`, 50 at a time, at most 100.
  *   `ids` and `addresses` (separated by commas) ask for those by name;
- *   `exhibit=none` for pages in no exhibit.
+ *   `exhibit=none` for pages in no exhibit; `added=1` leaves out the
+ *   standard pages.
  * - `GET /api/sites/:id/pages/:pageId`: one of them whole, `{ page }`, with
  *   its version (`404 unknown_page`).
  * - `GET /api/sites/:id/page-summary`: how many there are, the standard
@@ -218,7 +219,8 @@ function pageListOf(query: Readonly<Record<string, unknown>>): Record<string, un
       asked[key] = /^\d{1,9}$/.test(value) ? Number(value) : value;
     } else if (key === "ids" || key === "addresses") {
       asked[key] = value === "" ? [] : value.split(",");
-    } else if (key === "exhibit") asked[key] = value === "none" ? null : value;
+    } else if (key === "added") asked[key] = value === "1" ? true : value;
+    else if (key === "exhibit") asked[key] = value === "none" ? null : value;
     else asked[key] = value;
   }
   return asked;

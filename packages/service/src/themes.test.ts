@@ -2049,7 +2049,11 @@ describe("a site's own pages (T-084d1, D-161)", () => {
       blueprint: { v: 1 },
       changes: [],
     });
-    ok(await service.restorePageRevision(who, w.site, pageId, 1, { expectedVersion: 0 }));
+    ok(
+      await service.restorePageRevision(who, w.site, pageId, 1, {
+        expectedVersion: ok(await service.readSitePage(who, w.site, pageId)).version,
+      }),
+    );
     const draft = JSON.stringify(ok(await service.readSiteDesignDraft(who, w.site)).pages);
     expect(draft).toContain("Our hours");
     expect(draft).not.toContain("blueprint");

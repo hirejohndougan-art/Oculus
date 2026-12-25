@@ -80,7 +80,7 @@ async function lookOf(siteId: string): Promise<SiteThemeView["effective"]> {
 async function viewPage(site: EditedSite, id: string): Promise<void> {
   const tab = window.open("", "_blank");
   if (tab !== null) tab.opener = null;
-  const page = isPart(id) ? undefined : site.pages.find((p) => p.id === id);
+  const page = isPart(id) ? undefined : site.page(id);
   try {
     const { url } = await api<{ url: string }>(
       `/api/sites/${encodeURIComponent(site.siteId)}/editor-pass`,
@@ -112,7 +112,7 @@ export function EditorScreen() {
     }
     const open = async () => {
       const [site, look, lock] = await Promise.all([
-        EditedSite.open(siteId),
+        EditedSite.open(siteId, id),
         lookOf(siteId),
         api<AdvancedDesignState>(`/api/sites/${encodeURIComponent(siteId)}/advanced-design`),
       ]);
@@ -123,7 +123,11 @@ export function EditorScreen() {
       }
       const pictures = new Pictures(siteId);
       const own = new OwnWidgets(site);
-      const [start] = await Promise.all([own.start(), pictures.know(copy.page.elements)]);
+      const [start] = await Promise.all([
+        own.start(),
+        pictures.know(copy.page.elements),
+        site.learn(copy.page, id),
+      ]);
       const values: Values = {
         get pages() {
           return site.pages;
