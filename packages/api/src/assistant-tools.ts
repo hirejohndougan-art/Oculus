@@ -1496,12 +1496,12 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "read_site_design",
     description:
-      "A site's unpublished design draft (theme, menus, pages, header and footer, field display), what differs from what is live.",
+      "A site's unpublished design draft (theme, menus, header and footer, field display), what differs from what is live. Of its pages, only how many are new, changed or still marked as drafts: read_site_pages with state 'changed' lists them.",
     input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
     kind: "read",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
-      outcome(await service.readSiteDesignDraft(context, str(input, "siteId"))),
+      outcome(await service.readSiteDesign(context, str(input, "siteId"))),
   },
   {
     name: "read_site_insights",
@@ -1563,11 +1563,6 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ],
       ["read_site_menus", "readSiteMenus", "A site's menus, live and draft, with the version."],
       [
-        "read_site_pages",
-        "readSitePages",
-        "A site's pages and their blocks, live and draft, with the version.",
-      ],
-      [
         "read_site_header_footer",
         "readSiteHeaderFooter",
         "A site's header and footer, with the version.",
@@ -1617,12 +1612,6 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "Saves a site's menus as its draft (read_site_menus for the shape). A link { type: 'standard', page } goes to a standard page by its key (browse, search, subjects, people, places, collections, about, contact, reading, privacy, terms, accessibility, news, events, books, newspapers, dictionary, deed) and leaves the menu while that page is hidden or not published.",
       ],
       [
-        "save_site_pages_draft",
-        "saveSitePagesDraft",
-        "pages",
-        "Saves a site's pages and their blocks as its draft: the whole set of pages (read_site_pages first, change what you mean to). Standard pages (About, Contact, Collections, How to read our records and the legal pages) and the elements in a page's `locks` can be changed but not removed. A page with `draft: true` is left out when the design is published. `hidden` lists the standard pages the site hides: news, events, books, newspapers, dictionary, deed.",
-      ],
-      [
         "save_site_header_footer_draft",
         "saveSiteHeaderFooterDraft",
         "document",
@@ -1668,6 +1657,83 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         }),
       ),
   })),
+  {
+    name: "read_site_pages",
+    description:
+      "Lists a site's pages, global blocks and exhibits, 50 at a time (total says how many there are; pass offset for the next). Each comes with its name, address, whether it is live, drafted or still marked as a draft, its version and its exhibit, not what it holds: read_site_page gives one whole. find looks for words in names and addresses.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        kind: { type: "string", enum: ["page", "global", "exhibit"] },
+        find: { type: "string" },
+        state: { type: "string", enum: ["all", "live", "draft", "unpublished", "changed"] },
+        exhibit: { type: "string", description: "Only the pages of this exhibit, in its order." },
+        sort: { type: "string", enum: ["order", "name", "address", "changed"] },
+        offset: { type: "integer" },
+        limit: { type: "integer", description: "At most 100." },
+      },
+      ["siteId"],
+    ),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) => {
+      const asked: Record<string, unknown> = { ...input };
+      delete asked.siteId;
+      return outcome(await service.listSitePages(context, str(input, "siteId"), asked));
+    },
+  },
+  {
+    name: "read_site_page",
+    description:
+      "One of a site's pages, global blocks or exhibits whole, by its ID: its blocks or elements, as the draft has it, else as is live, with the version to pass when saving it (and what visitors see now, when that differs).",
+    input_schema: schema({ siteId: SITE_ID, pageId: { type: "string" } }, ["siteId", "pageId"]),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(await service.readSitePage(context, str(input, "siteId"), str(input, "pageId"))),
+  },
+  {
+    name: "save_site_page_draft",
+    description:
+      "Saves one page, global block or exhibit of a site in its draft, whole (read_site_page first, change what you mean to), or takes one off with remove; the site's other pages stay as they are. hide and show list standard pages to hide from visitors or show again: news, events, books, newspapers, dictionary, deed. Standard pages (About, Contact, Collections, How to read our records and the legal pages) and the elements in a page's `locks` can be changed but not removed. A page with `draft: true` is left out when the design is published. Nothing changes on the public site until publish_site_design.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        kind: { type: "string", enum: ["page", "global", "exhibit"] },
+        document: {
+          type: "object",
+          description: "The page, global block or exhibit whole, as read_site_page shows it.",
+        },
+        remove: { type: "string", description: "The ID of one to take off, in place of document." },
+        expectedVersion: {
+          type: "integer",
+          description: "Its version as read (0 for a new one, with an ID of your making).",
+        },
+        hide: { type: "array", items: { type: "string" } },
+        show: { type: "array", items: { type: "string" } },
+      },
+      ["siteId"],
+    ),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) => {
+      const { document, remove, kind, hide, show } = input;
+      const id =
+        typeof document === "object" && document !== null
+          ? (document as { readonly id?: unknown }).id
+          : remove;
+      const list = kind === "global" ? "globals" : kind === "exhibit" ? "exhibits" : "pages";
+      return outcome(
+        await service.saveSitePageChanges(context, str(input, "siteId"), {
+          ...(document === undefined ? {} : { [list]: [document] }),
+          ...(remove === undefined ? {} : { remove: [remove] }),
+          ...(hide === undefined ? {} : { hide }),
+          ...(show === undefined ? {} : { show }),
+          versions: typeof id === "string" ? { [id]: input.expectedVersion } : {},
+        }),
+      );
+    },
+  },
   {
     name: "discard_site_design_draft",
     description:

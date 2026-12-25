@@ -616,101 +616,166 @@ describe("a site's menus over HTTP (T-084c)", () => {
 });
 
 describe("a site's own pages over HTTP (T-084d2)", () => {
-  it("saves pages as a draft, publishes them live, and refuses a reserved address", async () => {
+  const listed = (r: { json: unknown }) =>
+    (r.json as { parts: { id: string; name: string }[]; total: number }).parts;
+
+  it("saves pages one by one in the draft, publishes them live, and refuses a reserved address", async () => {
     const site = w.a1;
+    const at = `/api/sites/${site}/design/pages`;
     const before = await call("GET", `/api/sites/${site}/pages`, { as: "manager" });
-    expect([before.status, before.json]).toEqual([200, { pages: { pages: [] }, version: 0 }]);
+    expect([before.status, before.json]).toEqual([200, { parts: [], total: 0, offset: 0 }]);
     const page = {
       id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
       title: "About us",
       address: "/about",
       blocks: [{ type: "text", paragraphs: ["An invented archive."] }],
     };
-    const reserved = await call("PUT", `/api/sites/${site}/design/pages`, {
+    const versions = { [page.id]: 0 };
+    const reserved = await call("PUT", at, {
       as: "manager",
-      headers: { "if-none-match": "*" },
-      body: { pages: [{ ...page, address: "/records/1" }] },
+      body: { pages: [{ ...page, address: "/records/1" }], versions },
     });
     expect([reserved.status, issueCodes(reserved)]).toEqual([422, ["reserved_address"]]);
-    const stray = await call("PUT", `/api/sites/${site}/design/pages`, {
-      as: "manager",
-      headers: { "if-none-match": "*" },
-      body: { pages: [page], html: "<b>" },
+    for (const body of [{ pages: [page], versions, html: "<b>" }, { pages: [page] }]) {
+      const stray = await call("PUT", at, { as: "manager", body });
+      expect(stray.status).toBeGreaterThanOrEqual(400);
+    }
+    const saved = await call("PUT", at, { as: "manager", body: { pages: [page], versions } });
+    expect([saved.status, saved.json]).toMatchObject([
+      200,
+      { saved: { versions: { [page.id]: 1 }, draft: { version: 1, basedOn: 0 } } },
+    ]);
+    // Read since by nobody else: another's save of it is a conflict, not an overwrite.
+    const again = await call("PUT", at, { as: "manager", body: { pages: [page], versions } });
+    expect([again.status, (again.json as { error: string }).error]).toEqual([
+      412,
+      "version_conflict",
+    ]);
+    const design = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
+    expect((design.json as { draft: { pages: unknown } }).draft.pages).toMatchObject({
+      version: 1,
+      waiting: 0,
+      changed: 1,
+      nothing: false,
     });
-    expect(stray.status).toBeGreaterThanOrEqual(400);
-    const saved = await call("PUT", `/api/sites/${site}/design/pages`, {
-      as: "manager",
-      headers: { "if-none-match": "*" },
-      body: { pages: [page] },
-    });
-    expect([saved.status, saved.res.headers.etag]).toEqual([200, '"v1"']);
     const published = await call("POST", `/api/sites/${site}/design/publish`, {
       as: "manager",
       body: {},
     });
     expect([published.status, published.json]).toEqual([200, { published: ["pages"] }]);
-    expect((await call("GET", `/api/sites/${site}/pages`, { as: "manager" })).json).toEqual({
-      pages: { pages: [page] },
-      version: 1,
+    const one = await call("GET", `/api/sites/${site}/pages/${page.id}`, { as: "manager" });
+    expect([one.status, one.res.headers.etag]).toEqual([200, '"v1"']);
+    expect(one.json).toMatchObject({
+      page: { id: page.id, kind: "page", live: true, drafted: false, document: page },
+    });
+    for (const id of ["1a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b", "x"]) {
+      const none = await call("GET", `/api/sites/${site}/pages/${id}`, { as: "manager" });
+      expect([none.status, none.json]).toEqual([404, { error: "not_found" }]);
+    }
+    const summary = await call("GET", `/api/sites/${site}/page-summary?features=1`, {
+      as: "manager",
+    });
+    expect(summary.json).toEqual({
+      summary: {
+        version: 1,
+        pages: 1,
+        older: 1,
+        globals: 0,
+        exhibits: 0,
+        hidden: [],
+        standard: [
+          { id: page.id, name: "About us", address: "/about", live: true, waiting: false },
+        ],
+        features: { popups: false, maps: false, forms: false },
+      },
     });
   });
 
-  it("takes the hidden standard pages and drafts with the pages, and refuses to hide one always shown (T-205)", async () => {
+  it("lists a screenful at a time, by words, state, exhibit and order (T-208c)", async () => {
     const site = w.a2;
-    const at = `/api/sites/${site}/design/pages`;
-    const page = {
-      id: "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a",
-      title: "Not ready",
-      address: "/not-ready",
+    const at = `/api/sites/${site}`;
+    const id = (n: number) => `${String(n).padStart(8, "0")}-2c4d-4c7d-8e9f-0a1b2c3d4e5f`;
+    const pages = Array.from({ length: 23 }, (_, n) => ({
+      id: id(n + 1),
+      title: `Depot ${String(n + 1).padStart(2, "0")}`,
+      address: `/depot-${String(23 - n)}`,
       blocks: [],
-      draft: true,
+      ...(n === 5 ? { draft: true } : {}),
+    }));
+    const exhibit = { id: id(90), title: "Rails", coverPageId: id(9), pageIds: [id(4), id(2)] };
+    const block = {
+      id: id(91),
+      name: "Hours",
+      blocks: [{ type: "text", paragraphs: ["Tuesday"] }],
     };
-    const headers = { "if-none-match": "*" };
-    const refused = await call("PUT", at, {
+    const placed = { ...pages[0], blocks: [{ type: "global", globalId: block.id }] };
+    const all = [placed, ...pages.slice(1)];
+    const saved = await call("PUT", `${at}/design/pages`, {
       as: "root",
-      headers,
-      body: { pages: [page], hidden: ["browse"] },
+      body: {
+        pages: all,
+        exhibits: [exhibit],
+        globals: [block],
+        hide: ["news"],
+        versions: Object.fromEntries([...all, exhibit, block].map((p) => [p.id, 0])),
+      },
+    });
+    expect(saved.status).toBe(200);
+    const names = async (query: string) => {
+      const r = await call("GET", `${at}/pages?${query}`, { as: "root" });
+      expect([query, r.status]).toEqual([query, 200]);
+      return [
+        (r.json as { total: number }).total,
+        ...listed(r).map((p) => p.name.replace("Depot ", "")),
+      ];
+    };
+    expect(await names("kind=page&limit=3")).toEqual([23, "01", "02", "03"]);
+    expect(await names("kind=page&limit=3&offset=21")).toEqual([23, "22", "23"]);
+    expect(await names("kind=page&limit=2&sort=address")).toEqual([23, "23", "14"]);
+    expect(await names("kind=page&find=DEPOT%201&limit=1")).toEqual([10, "10"]);
+    expect(await names("kind=page&find=%2Fdepot-7")).toEqual([1, "17"]);
+    // Typed as they are, not as patterns.
+    expect(await names("find=%25")).toEqual([0]);
+    expect(await names("kind=page&state=draft")).toEqual([1, "06"]);
+    expect(await names("kind=page&state=live")).toEqual([0]);
+    expect(await names("state=changed&limit=1")).toEqual([25, "01"]);
+    expect(await names(`exhibit=${exhibit.id}`)).toEqual([3, "09", "04", "02"]);
+    expect((await names("kind=page&exhibit=none"))[0]).toBe(20);
+    expect(await names(`ids=${id(3)},${id(99)}`)).toEqual([1, "03"]);
+    expect(await names("addresses=/depot-1,/nowhere")).toEqual([1, "23"]);
+    const [shown] = listed(await call("GET", `${at}/pages?kind=exhibit`, { as: "root" }));
+    expect(shown).toMatchObject({ name: "Rails", pages: 3, drafted: true, live: false });
+    const [global] = listed(await call("GET", `${at}/pages?kind=global`, { as: "root" }));
+    expect(global).toMatchObject({ placedOn: { count: 1, names: ["Depot 01"] } });
+    // Never what they hold, whoever asks.
+    const every = await call("GET", `${at}/pages?limit=100`, { as: "root" });
+    expect(JSON.stringify(every.json)).not.toMatch(/blocks|Tuesday/);
+    for (const bad of [
+      "limit=101",
+      "limit=0",
+      "offset=-1",
+      "kind=menu",
+      "state=x",
+      "sort=x",
+      "exhibit=x",
+      "ids=x",
+      "more=1",
+      `ids=${Array.from({ length: 101 }, () => id(1)).join(",")}`,
+    ]) {
+      expect([bad, (await call("GET", `${at}/pages?${bad}`, { as: "root" })).status]).toEqual([
+        bad,
+        422,
+      ]);
+    }
+    const refused = await call("PUT", `${at}/design/pages`, {
+      as: "root",
+      body: { hide: ["browse"], versions: {} },
     });
     expect([refused.status, issueCodes(refused)]).toEqual([422, ["always_shown"]]);
-    const body = { pages: [page], hidden: ["news", "deed"] };
-    const saved = await call("PUT", at, { as: "root", headers, body });
-    expect(saved.status).toBe(200);
-    expect(saved.json).toMatchObject({ pages: { pages: body } });
     // Taken away again, so the tests after start as they did.
-    const gone = await call("DELETE", `/api/sites/${site}/design/draft`, { as: "root" });
+    const gone = await call("DELETE", `${at}/design/draft`, { as: "root" });
     expect(gone.status).toBe(200);
-  });
-
-  it("takes the site's exhibits back with its pages (T-190b2's review: the Pages tab sends them)", async () => {
-    const site = w.a2;
-    const cover = {
-      id: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
-      title: "Cover",
-      address: "/depot",
-      blocks: [],
-    };
-    const one = {
-      id: "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a",
-      title: "One",
-      address: "/depot/one",
-      blocks: [],
-    };
-    const exhibit = {
-      id: "3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b",
-      title: "An invented exhibit",
-      coverPageId: cover.id,
-      pageIds: [one.id],
-    };
-    const saved = await call("PUT", `/api/sites/${site}/design/pages`, {
-      as: "root",
-      headers: { "if-none-match": "*" },
-      body: { pages: [cover, one], exhibits: [exhibit] },
-    });
-    expect(saved.status).toBe(200);
-    const draft = await call("GET", `/api/sites/${site}/design`, { as: "root" });
-    const pages = (draft.json as { draft: { pages: { pages: { exhibits?: unknown[] } } } }).draft
-      .pages.pages;
-    expect(pages.exhibits).toHaveLength(1);
+    expect(await names("")).toEqual([0]);
   });
 
   it("answers 404 for a site out of reach", async () => {
@@ -724,11 +789,13 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
         (
           await call("PUT", `/api/sites/${site}/design/pages`, {
             as: who,
-            headers: { "if-none-match": "*" },
-            body: { pages: [] },
+            body: { hide: ["news"], versions: {} },
           })
         ).status,
       ).toBe(404);
+      for (const path of ["page-summary", "pages/6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b"]) {
+        expect((await call("GET", `/api/sites/${site}/${path}`, { as: who })).status).toBe(404);
+      }
     }
   });
 });

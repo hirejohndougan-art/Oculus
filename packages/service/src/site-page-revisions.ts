@@ -13,6 +13,7 @@
  * `unknown_revision`.
  */
 import {
+  isRecordId,
   isSiteId,
   issue,
   permits,
@@ -20,24 +21,17 @@ import {
   type OrganizationId,
   type PageLayout,
   type SiteId,
-  type SitePages,
+  type SitePage,
   type UserId,
 } from "@oculus/core";
-import { validateSitePages, validateBlueprint, validatePageLayout } from "@oculus/core/site-checks";
-import {
-  readDesignDrafts,
-  pagesDraftDocument,
-  readNextSitePages,
-  readSitePages,
-  siteOfOrganization,
-  writeDesignDraft,
-  type Queryable,
-} from "@oculus/db";
+import { validateSitePage, validateBlueprint, validatePageLayout } from "@oculus/core/site-checks";
+import { siteOfOrganization, type Queryable } from "@oculus/db";
 // Loaded on demand with this module (T-131t, S-188's budget).
 import {
   insertPageRevisionRestore,
   listPageRevisions,
   readPageRevision,
+  readSiteParts,
   type PageRevisionEntry,
 } from "@oculus/db/on-demand";
 import {
@@ -78,7 +72,7 @@ export interface PageRevisionOperations {
   ): Promise<ServiceResult<PageRevisionView>>;
   /**
    * Puts a revision's layout back on its page in the pages' draft, from the
-   * draft's version read (0: no draft yet); logged. The page must still be
+   * page's version read (T-208c); logged. The page must still be
    * one of the site's pages.
    */
   restorePageRevision(
@@ -119,22 +113,18 @@ export function pageRevisionOperations(run: Runner): PageRevisionOperations {
     return { ok: true, siteId, userId: access.userId };
   }
 
-  /** The pages as they are now: the draft's (and its version), else the live ones (draft version 0). */
-  async function currentPages(
+  /** The page as it is now: the draft's, else the live one, with its version. */
+  async function currentPage(
     tx: Queryable,
     organizationId: OrganizationId,
     siteId: SiteId,
-  ): Promise<{ pages: SitePages | undefined; draftVersion: number }> {
-    const draft = (await readDesignDrafts(tx, organizationId, siteId)).find(
-      (d) => d.part === "pages",
-    );
-    if (draft !== undefined) {
-      const read = validateSitePages(await readNextSitePages(tx, organizationId, siteId));
-      return { pages: read.ok ? read.value : undefined, draftVersion: draft.version };
-    }
-    const live = await readSitePages(tx, organizationId, siteId);
-    const read = live.version > 0 ? validateSitePages(live.pages) : undefined;
-    return { pages: read?.ok === true ? read.value : undefined, draftVersion: 0 };
+    pageId: string,
+  ): Promise<{ readonly page: SitePage; readonly version: number } | undefined> {
+    if (!isRecordId(pageId)) return undefined;
+    const [part] = await readSiteParts(tx, organizationId, siteId, [pageId]);
+    if (part?.kind !== "page" || part.document === null) return undefined;
+    const read = validateSitePage(part.document);
+    return read.ok ? { page: read.value, version: part.version } : undefined;
   }
 
   function revisionNumber(value: unknown): number | undefined {
@@ -162,8 +152,8 @@ export function pageRevisionOperations(run: Runner): PageRevisionOperations {
         const stored = await readPageRevision(tx, who.organizationId, site.siteId, pageId, n);
         const layout = stored === undefined ? undefined : checkedLayout(stored.layout);
         if (stored === undefined || layout === undefined) return UNKNOWN_REVISION();
-        const now = (await currentPages(tx, who.organizationId, site.siteId)).pages;
-        const current = now?.pages.find((p) => p.id === pageId)?.layout;
+        const now = await currentPage(tx, who.organizationId, site.siteId, pageId);
+        const current = now?.page.layout;
         return {
           ok: true,
           value: Object.freeze({
@@ -191,51 +181,43 @@ export function pageRevisionOperations(run: Runner): PageRevisionOperations {
           return refusal(
             ["options", "expectedVersion"],
             "invalid_version",
-            "Give the version of the pages' draft you started from (0 when there is none) as expectedVersion.",
+            "Give the page's version you started from as expectedVersion.",
           );
         }
         const stored = await readPageRevision(tx, who.organizationId, site.siteId, pageId, n);
         const layout = stored === undefined ? undefined : checkedLayout(stored.layout);
         if (stored === undefined || layout === undefined) return UNKNOWN_REVISION();
-        const { lockSitePages, saveWholePages } = await import("./site-page-changes.js");
+        const { lockSitePages, savePageChanges } = await import("./site-page-changes.js");
         await lockSitePages(tx, who.organizationId, site.siteId);
-        const now = await currentPages(tx, who.organizationId, site.siteId);
-        if (now.draftVersion !== expected) {
-          return refusal(
-            ["options", "expectedVersion"],
-            "version_conflict",
-            "The pages' draft was changed by someone else meanwhile. Read it again.",
-          );
-        }
-        const restored =
-          now.pages === undefined ? undefined : withRestoredLayout(now.pages, pageId, layout);
+        const now = await currentPage(tx, who.organizationId, site.siteId, pageId);
+        const [restored] =
+          now === undefined
+            ? []
+            : (withRestoredLayout({ pages: [now.page] }, pageId, layout)?.pages ?? []);
         if (restored === undefined) {
           return refusal(
-            ["pageId"],
+            ["page"],
             "unknown_page",
             "This page isn't one of the site's pages any more, so its revision has nowhere to go.",
           );
         }
-        // Checked whole again, as every draft save is (the page's other pages may have moved on).
-        const checked = validateSitePages(JSON.parse(JSON.stringify(restored)) as unknown);
-        if (!checked.ok) return { ok: false, issues: checked.issues };
-        const live = await readSitePages(tx, who.organizationId, site.siteId);
-        const written = await writeDesignDraft(
+        // Checked and saved as any other change of the page is.
+        const saved = await savePageChanges(
           tx,
           who.organizationId,
           site.siteId,
-          "pages",
-          { document: pagesDraftDocument(checked.value), basedOn: live.version },
-          expected,
+          {
+            pages: [restored],
+            globals: [],
+            exhibits: [],
+            remove: [],
+            hide: [],
+            show: [],
+            versions: new Map([[pageId, expected]]),
+          },
           site.userId,
         );
-        if (!written.ok) {
-          return {
-            ok: false,
-            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
-          };
-        }
-        await saveWholePages(tx, who.organizationId, site.siteId, checked.value, site.userId);
+        if (!saved.ok) return saved;
         await insertPageRevisionRestore(tx, {
           organizationId: who.organizationId,
           siteId: site.siteId,
@@ -243,7 +225,7 @@ export function pageRevisionOperations(run: Runner): PageRevisionOperations {
           revision: n,
           actorId: site.userId,
         });
-        return { ok: true, value: Object.freeze({ version: written.value.version }) };
+        return { ok: true, value: Object.freeze({ version: saved.versions[pageId] ?? 0 }) };
       });
     },
   };

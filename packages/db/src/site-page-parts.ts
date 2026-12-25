@@ -667,3 +667,231 @@ export async function uncheckedParts(
     ORDER BY organization_id, site_id, id
     LIMIT ${limit}`);
 }
+
+// ---------------------------------------------------------------------------
+// Lists, a screenful at a time (T-208c): never what the parts hold.
+
+export const PART_STATES = Object.freeze([
+  "all",
+  /** Visitors see it now. */
+  "live",
+  /** Marked as not ready. */
+  "draft",
+  /** Ready, and never published. */
+  "unpublished",
+  /** Something of it isn't published yet: new, changed or taken off. */
+  "changed",
+] as const);
+export type PartStateFilter = (typeof PART_STATES)[number];
+export const PART_SORTS = Object.freeze(["order", "name", "address", "changed"] as const);
+export type PartSort = (typeof PART_SORTS)[number];
+
+export interface PartListing {
+  readonly kind?: PartKind;
+  /** Words in its name or address, ignoring case. */
+  readonly find?: string;
+  readonly state: PartStateFilter;
+  /** Only the pages of this exhibit, in its order; `null`: only pages in none. */
+  readonly exhibit?: string | null;
+  /** Only these, whatever else they are. */
+  readonly ids?: readonly string[];
+  readonly addresses?: readonly string[];
+  readonly sort: PartSort;
+  readonly offset: number;
+  readonly limit: number;
+}
+
+export interface ListedPart {
+  readonly id: string;
+  readonly kind: PartKind;
+  readonly name: string;
+  readonly address?: string;
+  readonly live: boolean;
+  readonly drafted: boolean;
+  readonly removed: boolean;
+  readonly waiting: boolean;
+  readonly version: number;
+  readonly changedAt: string;
+  /** A page's exhibit, and its place in it (0: the cover). */
+  readonly exhibit?: { readonly id: string; readonly name: string; readonly at: number };
+  /** How many pages an exhibit has, its cover one of them, and its days. */
+  readonly pages?: number;
+  readonly opensOn?: string;
+  readonly closesOn?: string;
+  /** Where a global block is placed: how many pages, and the first few by name. */
+  readonly placedOn?: { readonly count: number; readonly names: readonly string[] };
+}
+
+/** `%` and `_` typed into a search, matched as themselves. */
+const likeText = (text: string): string => text.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/** The parts a listing asks for, as they would be, and how many there are in all. */
+export async function listParts(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  asked: PartListing,
+): Promise<{ readonly total: number; readonly parts: readonly ListedPart[] }> {
+  const like = asked.find === undefined ? undefined : `%${likeText(asked.find.toLowerCase())}%`;
+  const inExhibit = typeof asked.exhibit === "string" ? asked.exhibit : undefined;
+  const where = sql`
+    p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
+    ${asked.kind === undefined ? sql`` : sql`AND p.kind = ${asked.kind}`}
+    ${asked.ids === undefined ? sql`` : sql`AND p.id = ANY (${[...asked.ids]}::uuid[])`}
+    ${asked.addresses === undefined ? sql`` : sql`AND p.next_address = ANY (${[...asked.addresses]}::text[])`}
+    ${
+      like === undefined
+        ? sql``
+        : sql`AND (lower(p.next_name) LIKE ${like} OR p.next_address LIKE ${like})`
+    }
+    ${asked.state === "changed" ? sql`AND (p.draft IS NOT NULL OR p.draft_removed)` : sql`AND NOT p.draft_removed`}
+    ${asked.state === "live" ? sql`AND p.live IS NOT NULL AND NOT p.waiting` : sql``}
+    ${asked.state === "draft" ? sql`AND p.waiting` : sql``}
+    ${asked.state === "unpublished" ? sql`AND p.live IS NULL AND NOT p.waiting` : sql``}
+    ${asked.exhibit === null ? sql`AND x.exhibit_id IS NULL` : sql``}
+    ${inExhibit === undefined ? sql`` : sql`AND x.exhibit_id = ${inExhibit}::uuid`}`;
+  const from = sql`
+    public.site_page_parts p
+    LEFT JOIN public.site_exhibit_pages x
+      ON x.organization_id = p.organization_id AND x.site_id = p.site_id AND NOT x.live
+     AND x.page_id = p.id`;
+  const order =
+    inExhibit !== undefined && asked.sort === "order"
+      ? sql`x.position, p.id`
+      : asked.sort === "name"
+        ? sql`lower(p.next_name), p.id`
+        : asked.sort === "address"
+          ? sql`p.next_address, p.id`
+          : asked.sort === "changed"
+            ? sql`p.changed_at DESC, p.id`
+            : sql`p.next_position, p.id`;
+  const [count] = await db.rows<{ n: number }>(
+    sql`SELECT count(*)::int AS n FROM ${from} WHERE ${where}`,
+  );
+  const rows = await db.rows<{
+    id: string;
+    kind: PartKind;
+    name: string | null;
+    address: string | null;
+    live: boolean;
+    drafted: boolean;
+    removed: boolean;
+    waiting: boolean;
+    version: number;
+    changedAt: string;
+    exhibitId: string | null;
+    exhibitName: string | null;
+    at: number | null;
+    pages: number | null;
+    opensOn: string | null;
+    closesOn: string | null;
+    placed: number | null;
+    placedOn: string[] | null;
+  }>(sql`
+    SELECT l.id::text AS id, l.kind, l.name, l.address, l.live, l.drafted, l.removed, l.waiting,
+           l.version, to_char(l.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "changedAt",
+           l.exhibit_id::text AS "exhibitId", e.next_name AS "exhibitName", l.at,
+           CASE WHEN l.kind = 'exhibit' THEN (
+             SELECT count(*)::int FROM public.site_exhibit_pages m
+             WHERE m.organization_id = ${organizationId}::uuid AND m.site_id = ${siteId}::uuid
+               AND NOT m.live AND m.exhibit_id = l.id) END AS pages,
+           l.words ->> 'opensOn' AS "opensOn", l.words ->> 'closesOn' AS "closesOn",
+           u.placed, u.names AS "placedOn"
+    FROM (
+      SELECT p.id, p.kind, p.next_name AS name, p.next_address AS address, p.live IS NOT NULL AS live,
+             p.draft IS NOT NULL OR p.draft_removed AS drafted, p.draft_removed AS removed, p.waiting,
+             p.version, p.changed_at, x.exhibit_id, x.position AS at,
+             CASE WHEN p.kind = 'exhibit' THEN coalesce(p.draft, p.live) END AS words,
+             row_number() OVER (ORDER BY ${order}) AS n
+      FROM ${from}
+      WHERE ${where}
+      ORDER BY ${order}
+      OFFSET ${asked.offset} LIMIT ${asked.limit}
+    ) l
+    LEFT JOIN public.site_page_parts e
+      ON e.organization_id = ${organizationId}::uuid AND e.site_id = ${siteId}::uuid
+     AND e.id = l.exhibit_id
+    LEFT JOIN LATERAL (
+      SELECT count(*)::int AS placed,
+             (array_agg(q.next_name ORDER BY q.next_position, q.id))[1:5] AS names
+      FROM public.site_page_parts q
+      WHERE l.kind = 'global' AND q.organization_id = ${organizationId}::uuid
+        AND q.site_id = ${siteId}::uuid AND q.kind = 'page' AND q.next_refs @> ARRAY[l.id]) u
+      ON l.kind = 'global'
+    ORDER BY l.n`);
+  return {
+    total: count?.n ?? 0,
+    parts: rows.map((r) =>
+      Object.freeze({
+        id: r.id,
+        kind: r.kind,
+        name: r.name ?? "",
+        ...(r.address === null ? {} : { address: r.address }),
+        live: r.live,
+        drafted: r.drafted,
+        removed: r.removed,
+        waiting: r.waiting,
+        version: r.version,
+        changedAt: r.changedAt,
+        ...(r.exhibitId === null || r.at === null
+          ? {}
+          : { exhibit: { id: r.exhibitId, name: r.exhibitName ?? "", at: r.at } }),
+        ...(r.pages === null ? {} : { pages: r.pages }),
+        ...(r.opensOn === null ? {} : { opensOn: r.opensOn }),
+        ...(r.closesOn === null ? {} : { closesOn: r.closesOn }),
+        ...(r.placed === null
+          ? {}
+          : { placedOn: { count: r.placed, names: Object.freeze(r.placedOn ?? []) } }),
+      }),
+    ),
+  };
+}
+
+/** A site's pages in numbers, for the screens that show their lists. */
+export interface PartCounts {
+  readonly pages: number;
+  /** Pages kept the way the builders before today's kept them, live or drafted. */
+  readonly older: number;
+  readonly globals: number;
+  readonly exhibits: number;
+}
+
+export async function countParts(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<PartCounts> {
+  const [row] = await db.rows<PartCounts & Record<string, unknown>>(sql`
+    SELECT count(*) FILTER (WHERE kind = 'page' AND NOT draft_removed)::int AS pages,
+           count(*) FILTER (WHERE live_older
+                              OR (kind = 'page' AND draft IS NOT NULL
+                                  AND NOT draft ? 'blueprint'))::int AS older,
+           count(*) FILTER (WHERE kind = 'global' AND NOT draft_removed)::int AS globals,
+           count(*) FILTER (WHERE kind = 'exhibit' AND NOT draft_removed)::int AS exhibits
+    FROM public.site_page_parts
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid`);
+  return row ?? { pages: 0, older: 0, globals: 0, exhibits: 0 };
+}
+
+/**
+ * What the site's pages use that a privacy notice must say: a popup, a map,
+ * a form. Reads what every page holds, so only for the screen that writes
+ * one.
+ */
+export async function partFeatures(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<{ readonly popups: boolean; readonly maps: boolean; readonly forms: boolean }> {
+  const holds = (pattern: ReturnType<typeof sql>) => sql`
+    EXISTS (SELECT 1 FROM public.site_page_parts p
+            WHERE p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
+              AND p.kind <> 'exhibit' AND NOT p.draft_removed AND ${pattern})`;
+  const [row] = await db.rows<{ popups: boolean; maps: boolean; forms: boolean }>(sql`
+    SELECT ${holds(sql`coalesce(p.draft, p.live) ? 'popup'`)} AS popups,
+           ${holds(sql`coalesce(p.draft, p.live)::text ~
+             '"type": "(map|recordmap)"|"widgetType": "(places-map|records-map)"|"widget": "(map|recordmap)"'`)} AS maps,
+           ${holds(sql`coalesce(p.draft, p.live)::text ~
+             '"type": "form"|"widgetType": "site-form"|"widget": "form"'`)} AS forms`);
+  return row ?? { popups: false, maps: false, forms: false };
+}

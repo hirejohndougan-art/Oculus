@@ -36,6 +36,7 @@ import {
   EMPTY_HEADER_FOOTER,
   EMPTY_PAGES,
   fieldDisplayIssues,
+  isRecordId,
   isSiteId,
   issue,
   menuPageIds,
@@ -91,17 +92,21 @@ import {
   writeSiteTheme,
   writeTheme,
   type DesignPart,
+  type StoredDesignDraft,
   type Queryable,
 } from "@oculus/db";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import type { ListedParts, SitePagesSummary, SitePartView } from "./site-page-lists.js";
 
 /** The full checks of pages, headers and footers, loaded only when one is read or saved (S-551). */
 type SiteChecks = typeof import("@oculus/core/site-checks");
 const siteChecks = (): Promise<SiteChecks> => import("@oculus/core/site-checks");
 /** Loaded only to save or publish pages (T-208a). */
 const pageChanges = () => import("./site-page-changes.js");
+/** Loaded only for Design's lists of pages (T-208c). */
+const pageLists = () => import("./site-page-lists.js");
 
 /** An installed theme, as checked by core. */
 export interface InstalledTheme {
@@ -256,6 +261,37 @@ export interface ThemeOperations {
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<PagesDraftView>>;
   /**
+   * The site's design drafts as `readSiteDesignDraft` gives them, the pages'
+   * in numbers only (T-208c): what the Design screens and the API read.
+   */
+  readSiteDesign(context: unknown, siteId: unknown): Promise<ServiceResult<SiteDesignView>>;
+  /**
+   * Some of the site's pages, global blocks and exhibits, as they would be
+   * with everything published, by name and address and never what they hold
+   * (T-208c): `{ kind?, find?, state?, exhibit?, ids?, addresses?, sort?,
+   * offset?, limit? }`, 50 at a time and at most 100.
+   */
+  listSitePages(
+    context: unknown,
+    siteId: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<ListedParts>>;
+  /** One page, global block or exhibit whole, with its version; `unknown_page` when there is none. */
+  readSitePage(
+    context: unknown,
+    siteId: unknown,
+    partId: unknown,
+  ): Promise<ServiceResult<SitePartView>>;
+  /**
+   * How many pages the site has, which standard pages it has and hides, and
+   * with `features` what its pages use that a privacy notice says.
+   */
+  summarizeSitePages(
+    context: unknown,
+    siteId: unknown,
+    options?: { readonly features?: boolean },
+  ): Promise<ServiceResult<SitePagesSummary>>;
+  /**
    * Saves some of the site's pages, global blocks and exhibits in the draft
    * (T-208a, D-1030): `{ pages?, globals?, exhibits?, remove?, hide?, show?,
    * versions }`, each part whole, `remove` by ID, and in `versions` the
@@ -365,6 +401,24 @@ export interface PagesDraftView {
   readonly basedOn: number;
   readonly changedAt: string;
 }
+
+/** The pages' draft in numbers (T-208c). */
+export interface PagesDraftCounts {
+  readonly version: number;
+  readonly basedOn: number;
+  readonly changedAt: string;
+  /** Pages still marked as drafts: publishing leaves them out. */
+  readonly waiting: number;
+  /** Everything else new, changed or taken off. */
+  readonly changed: number;
+  /** Publishing would change nothing: only pages still marked as drafts are left. */
+  readonly nothing: boolean;
+}
+
+/** The site's design drafts, the pages' in numbers (T-208c). */
+export type SiteDesignView = Omit<SiteDesignDraft, "pages"> & {
+  readonly pages: PagesDraftCounts | null;
+};
 
 /** What a save of some of a site's pages gives back (T-208a). */
 export interface SavedSitePages {
@@ -911,6 +965,100 @@ export function themeOperations(run: Runner): ThemeOperations {
     );
   }
 
+  /** The site's drafts but for what the pages' holds, and the pages' draft as it is stored. */
+  async function draftsOf(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    siteId: unknown,
+  ): Promise<
+    | {
+        readonly ok: true;
+        readonly site: SiteId;
+        readonly stored: StoredDesignDraft | undefined;
+        readonly view: Omit<SiteDesignDraft, "pages">;
+      }
+    | Refusal
+  > {
+    const may = await accessOf(tx, who);
+    if (!may.ok) return may;
+    const site = await managedSite(tx, who.organizationId, may.access, siteId);
+    if (!site.ok) return site;
+    const drafts = await readDesignDrafts(tx, who.organizationId, site.siteId);
+    const storedMenus = drafts.find((d) => d.part === "menus");
+    let menus: MenusDraftView | null = null;
+    if (storedMenus !== undefined) {
+      // Read back as core checks it; records are checked again at publish.
+      const checkedMenus = validateSiteMenus(storedMenus.document);
+      if (!checkedMenus.ok) return UNREADABLE_MENUS();
+      menus = Object.freeze({
+        menus: checkedMenus.value,
+        version: storedMenus.version,
+        basedOn: storedMenus.basedOn,
+        changedAt: storedMenus.changedAt,
+      });
+    }
+    const storedPages = drafts.find((d) => d.part === "pages");
+    const storedHf = drafts.find((d) => d.part === "header_footer");
+    let headerFooter: HeaderFooterDraftView | null = null;
+    if (storedHf !== undefined) {
+      const checkedHf = (await siteChecks()).validateSiteHeaderFooter(storedHf.document);
+      if (!checkedHf.ok) return UNREADABLE_HEADER_FOOTER();
+      headerFooter = Object.freeze({
+        headerFooter: checkedHf.value,
+        version: storedHf.version,
+        basedOn: storedHf.basedOn,
+        changedAt: storedHf.changedAt,
+      });
+    }
+    const storedFields = drafts.find((d) => d.part === "page_templates");
+    let fieldDisplay: FieldDisplayDraftView | null = null;
+    if (storedFields !== undefined) {
+      // Read back as core checks it; the templates are checked again at publish.
+      const checkedFields = validateSiteFieldDisplay(storedFields.document);
+      if (!checkedFields.ok) return UNREADABLE_FIELD_DISPLAY();
+      fieldDisplay = Object.freeze({
+        display: checkedFields.value,
+        version: storedFields.version,
+        basedOn: storedFields.basedOn,
+        changedAt: storedFields.changedAt,
+      });
+    }
+    const stored = drafts.find((d) => d.part === "theme");
+    if (stored === undefined) {
+      return {
+        ok: true,
+        site: site.siteId,
+        stored: storedPages,
+        view: { theme: null, menus, headerFooter, fieldDisplay, tag: designDraftTag(drafts) },
+      };
+    }
+    const checkedDraft = await checkSettings(tx, stored.document, false);
+    if (!checkedDraft.ok) return UNREADABLE();
+    const settings = Object.freeze({
+      ...checkedDraft.view,
+      version: stored.version,
+      // A draft that now fails (a check made stricter since) shows its problems.
+      warnings:
+        checkedDraft.problems.length > 0 ? checkedDraft.problems : checkedDraft.view.warnings,
+    });
+    return {
+      ok: true,
+      site: site.siteId,
+      stored: storedPages,
+      view: {
+        theme: Object.freeze({
+          settings,
+          basedOn: stored.basedOn,
+          changedAt: stored.changedAt,
+        }),
+        menus,
+        headerFooter,
+        fieldDisplay,
+        tag: designDraftTag(drafts),
+      },
+    };
+  }
+
   /** The stored theme, checked again by core; undefined when core refuses it. */
   function checked(stored: unknown): Theme | undefined {
     const theme = validateTheme(stored);
@@ -1128,105 +1276,97 @@ export function themeOperations(run: Runner): ThemeOperations {
     },
 
     readSiteDesignDraft(context, siteId) {
-      return run(
-        "readSiteDesignDraft",
-        context,
-        async (tx, who): Promise<ServiceResult<SiteDesignDraft>> => {
-          const may = await accessOf(tx, who);
-          if (!may.ok) return may;
-          const site = await managedSite(tx, who.organizationId, may.access, siteId);
-          if (!site.ok) return site;
-          const drafts = await readDesignDrafts(tx, who.organizationId, site.siteId);
-          const storedMenus = drafts.find((d) => d.part === "menus");
-          let menus: MenusDraftView | null = null;
-          if (storedMenus !== undefined) {
-            // Read back as core checks it; records are checked again at publish.
-            const checkedMenus = validateSiteMenus(storedMenus.document);
-            if (!checkedMenus.ok) return UNREADABLE_MENUS();
-            menus = Object.freeze({
-              menus: checkedMenus.value,
-              version: storedMenus.version,
-              basedOn: storedMenus.basedOn,
-              changedAt: storedMenus.changedAt,
-            });
-          }
-          const storedPages = drafts.find((d) => d.part === "pages");
-          let pages: PagesDraftView | null = null;
-          if (storedPages !== undefined) {
-            const checkedPages = (await siteChecks()).validateSitePages(
-              await readNextSitePages(tx, who.organizationId, site.siteId),
-            );
-            if (!checkedPages.ok) return UNREADABLE_PAGES();
-            pages = Object.freeze({
-              pages: checkedPages.value,
-              version: storedPages.version,
-              basedOn: storedPages.basedOn,
-              changedAt: storedPages.changedAt,
-            });
-          }
-          const storedHf = drafts.find((d) => d.part === "header_footer");
-          let headerFooter: HeaderFooterDraftView | null = null;
-          if (storedHf !== undefined) {
-            const checkedHf = (await siteChecks()).validateSiteHeaderFooter(storedHf.document);
-            if (!checkedHf.ok) return UNREADABLE_HEADER_FOOTER();
-            headerFooter = Object.freeze({
-              headerFooter: checkedHf.value,
-              version: storedHf.version,
-              basedOn: storedHf.basedOn,
-              changedAt: storedHf.changedAt,
-            });
-          }
-          const storedFields = drafts.find((d) => d.part === "page_templates");
-          let fieldDisplay: FieldDisplayDraftView | null = null;
-          if (storedFields !== undefined) {
-            // Read back as core checks it; the templates are checked again at publish.
-            const checkedFields = validateSiteFieldDisplay(storedFields.document);
-            if (!checkedFields.ok) return UNREADABLE_FIELD_DISPLAY();
-            fieldDisplay = Object.freeze({
-              display: checkedFields.value,
-              version: storedFields.version,
-              basedOn: storedFields.basedOn,
-              changedAt: storedFields.changedAt,
-            });
-          }
-          const stored = drafts.find((d) => d.part === "theme");
-          if (stored === undefined) {
-            const none: SiteDesignDraft = {
-              theme: null,
-              menus,
-              pages,
-              headerFooter,
-              fieldDisplay,
-              tag: designDraftTag(drafts),
-            };
-            return { ok: true, value: Object.freeze(none) };
-          }
-          const checkedDraft = await checkSettings(tx, stored.document, false);
-          if (!checkedDraft.ok) return UNREADABLE();
-          const settings = Object.freeze({
-            ...checkedDraft.view,
+      return run("readSiteDesignDraft", context, async (tx, who) => {
+        const read = await draftsOf(tx, who, siteId);
+        if (!read.ok) return read;
+        const { site, stored, view: drafts } = read;
+        let pages: PagesDraftView | null = null;
+        if (stored !== undefined) {
+          const checkedPages = (await siteChecks()).validateSitePages(
+            await readNextSitePages(tx, who.organizationId, site),
+          );
+          if (!checkedPages.ok) return UNREADABLE_PAGES();
+          pages = Object.freeze({
+            pages: checkedPages.value,
             version: stored.version,
-            // A draft that now fails (a check made stricter since) shows its problems.
-            warnings:
-              checkedDraft.problems.length > 0 ? checkedDraft.problems : checkedDraft.view.warnings,
+            basedOn: stored.basedOn,
+            changedAt: stored.changedAt,
           });
-          return {
-            ok: true,
-            value: Object.freeze({
-              theme: Object.freeze({
-                settings,
-                basedOn: stored.basedOn,
-                changedAt: stored.changedAt,
-              }),
-              menus,
-              pages,
-              headerFooter,
-              fieldDisplay,
-              tag: designDraftTag(drafts),
-            }),
-          };
-        },
-      );
+        }
+        return { ok: true, value: Object.freeze({ ...drafts, pages }) };
+      });
+    },
+
+    readSiteDesign(context, siteId) {
+      return run("readSiteDesign", context, async (tx, who) => {
+        const read = await draftsOf(tx, who, siteId);
+        if (!read.ok) return read;
+        const { site, stored, view: drafts } = read;
+        let pages: PagesDraftCounts | null = null;
+        if (stored !== undefined) {
+          const { countPagesDraft } = await pageLists();
+          pages = Object.freeze({
+            version: stored.version,
+            basedOn: stored.basedOn,
+            changedAt: stored.changedAt,
+            ...(await countPagesDraft(tx, who.organizationId, site, stored.document)),
+          });
+        }
+        return { ok: true, value: Object.freeze({ ...drafts, pages }) };
+      });
+    },
+
+    listSitePages(context, siteId, options) {
+      return run("listSitePages", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const { MAX_LISTED_PARTS, listSiteParts, readPartListing } = await pageLists();
+        const asked = readPartListing(options ?? {});
+        if (asked === undefined) {
+          return refusal(
+            ["options"],
+            "invalid_option",
+            `A list is asked for with { kind: page, global or exhibit; find; state: all, live, draft, unpublished or changed; exhibit; ids; addresses; sort: order, name, address or changed; offset; limit }, at most ${String(MAX_LISTED_PARTS)} at a time.`,
+          );
+        }
+        const listed = await listSiteParts(tx, who.organizationId, site.siteId, asked);
+        return { ok: true, value: Object.freeze(listed) };
+      });
+    },
+
+    readSitePage(context, siteId, partId) {
+      return run("readSitePage", context, async (tx, who): Promise<ServiceResult<SitePartView>> => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const part = isRecordId(partId)
+          ? await (await pageLists()).readSitePart(tx, who.organizationId, site.siteId, partId)
+          : undefined;
+        if (part === undefined) {
+          return refusal(["pageId"], "unknown_page", "This site has no such page.");
+        }
+        return { ok: true, value: Object.freeze(part) };
+      });
+    },
+
+    summarizeSitePages(context, siteId, options) {
+      return run("summarizeSitePages", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const { summarizeSitePages } = await pageLists();
+        const summary = await summarizeSitePages(
+          tx,
+          who.organizationId,
+          site.siteId,
+          options?.features === true,
+        );
+        return { ok: true, value: Object.freeze(summary) };
+      });
     },
 
     saveSiteThemeDraft(context, siteId, settings, options) {

@@ -133,16 +133,17 @@ describe("a builder page's revisions over HTTP", () => {
     expect((await call("POST", `${base}/1/restore`, { as: "manager" })).status).toBe(428);
     const restored = await call("POST", `${base}/1/restore`, {
       as: "manager",
-      headers: { "if-none-match": "*" },
+      headers: { "if-match": '"v2"' },
     });
+    // The page's own version (T-208c).
     expect([restored.status, restored.json, restored.res.headers.etag]).toEqual([
       200,
-      { version: 1 },
-      '"v1"',
+      { version: 3 },
+      '"v3"',
     ]);
     const again = await call("POST", `${base}/1/restore`, {
       as: "manager",
-      headers: { "if-none-match": "*" },
+      headers: { "if-match": '"v2"' },
     });
     expect(again.status).toBe(412);
   });

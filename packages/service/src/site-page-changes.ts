@@ -586,6 +586,98 @@ export type PublishedPages =
       readonly left?: { readonly document: object; readonly basedOn: number };
     };
 
+/** What a publish of the pages' draft would do, before anything is checked. */
+interface PublishPlan {
+  readonly drafted: readonly PartState[];
+  readonly removed: readonly PartState[];
+  /** The pages still marked as drafts, by ID. */
+  readonly waiting: ReadonlyMap<string, PartState>;
+  /** The pages, then the global blocks, that go live. */
+  readonly going: readonly string[];
+  /** Live pages marked as drafts again. */
+  readonly withdrawn: readonly string[];
+  /** Every exhibit it has to do with. */
+  readonly exhibits: readonly string[];
+  readonly wholeExhibits: readonly string[];
+  readonly partly: readonly { readonly id: string; readonly pages: readonly string[] }[];
+  /** Live exhibits that wait with their pages. */
+  readonly back: readonly string[];
+  /** Nothing but pages still marked as drafts: the live pages would stay as they are. */
+  readonly nothing: boolean;
+}
+
+export async function planPublish(
+  tx: Queryable,
+  org: OrganizationId,
+  site: SiteId,
+  hides: { readonly hidden?: unknown },
+): Promise<PublishPlan> {
+  const drafted = await draftedParts(tx, org, site);
+  const removed = drafted.filter((p) => p.removed);
+  const waiting = new Map(
+    drafted.flatMap((p): [string, PartState][] => (p.waiting ? [[p.id, p]] : [])),
+  );
+  // Pages first: a page and the global block it places are checked by themselves.
+  const going = [
+    ...drafted.filter((p) => p.kind === "page" && !p.removed && !p.waiting),
+    ...drafted.filter((p) => p.kind === "global" && !p.removed),
+  ].map((p) => p.id);
+  const withdrawn = [...waiting.values()].filter((p) => p.live).map((p) => p.id);
+  // Exhibits: those drafted, and those with a page that waits.
+  const holding = await exhibitsOfPages(tx, org, site, [...waiting.keys()]);
+  const exhibits = [
+    ...new Set([
+      ...drafted.filter((p) => p.kind === "exhibit" && !p.removed).map((p) => p.id),
+      ...[...holding.values()].map((e) => e.id),
+    ]),
+  ];
+  const isDrafted = new Set(drafted.map((p) => p.id));
+  const wholeExhibits: string[] = [];
+  const partly: { id: string; pages: readonly string[] }[] = [];
+  const back: string[] = [];
+  for (const ids of chunks(exhibits)) {
+    const live = new Map(
+      (await readSiteParts(tx, org, site, ids, true)).map((p) => [p.id, p.document]),
+    );
+    for (const { id, document } of await readSiteParts(tx, org, site, ids)) {
+      const e = document as { readonly coverPageId: string; readonly pageIds: readonly string[] };
+      const pages = [e.coverPageId, ...e.pageIds];
+      const ready = pages.filter((page) => !waiting.has(page));
+      if (ready.length === pages.length) {
+        if (isDrafted.has(id)) wholeExhibits.push(id);
+      } else if (waiting.has(e.coverPageId) || ready.length === 1) {
+        // Without its cover, or any page to lead to, it waits with them.
+        if (live.has(id)) back.push(id);
+      } else {
+        const shown = { ...e, pageIds: ready.slice(1) };
+        if (canonicalJson(live.get(id) ?? null) !== canonicalJson(shown)) {
+          partly.push({ id, pages: ready });
+        }
+      }
+    }
+  }
+  const changes = [going, removed, withdrawn, wholeExhibits, partly, back];
+  const now = (await readPagesHeader(tx, org, site)).document as SitePages;
+  const nothing =
+    waiting.size > 0 &&
+    changes.every((list) => list.length === 0) &&
+    canonicalJson(pagesDraftDocument(hides as SitePages)) ===
+      canonicalJson(pagesDraftDocument(now)) &&
+    !(await orderDrafted(tx, org, site));
+  return {
+    drafted,
+    removed,
+    waiting,
+    going,
+    withdrawn,
+    exhibits,
+    wholeExhibits,
+    partly,
+    back,
+    nothing,
+  };
+}
+
 /** The locks a publish of the pages holds, taken before any draft row's (as every save takes them). */
 export { lockSitePages };
 
@@ -604,17 +696,8 @@ export async function publishPages(
 ): Promise<PublishedPages> {
   const header = validateSitePages({ ...(draft.document as object), pages: [] });
   if (!header.ok) return refused(header.issues);
-  const drafted = await draftedParts(tx, org, site);
-  const removed = drafted.filter((p) => p.removed);
-  const waiting = new Map(
-    drafted.flatMap((p): [string, PartState][] => (p.waiting ? [[p.id, p]] : [])),
-  );
-  // Pages first: a page and the global block it places are checked by themselves.
-  const going = [
-    ...drafted.filter((p) => p.kind === "page" && !p.removed && !p.waiting),
-    ...drafted.filter((p) => p.kind === "global" && !p.removed),
-  ].map((p) => p.id);
-  const withdrawn = [...waiting.values()].filter((p) => p.live).map((p) => p.id);
+  const plan = await planPublish(tx, org, site, header.value);
+  const { drafted, removed, waiting, going, withdrawn, wholeExhibits, partly, back } = plan;
 
   // What was live and is taken off, or goes back to being a draft: never a standard page.
   const gone = [...removed.filter((p) => p.kind === "page").map((p) => p.id), ...withdrawn];
@@ -711,40 +794,11 @@ export async function publishPages(
     }
   }
 
-  // Exhibits: those drafted, and those with a page that waits.
-  const holding = await exhibitsOfPages(tx, org, site, [...waiting.keys()]);
-  const exhibitIds = [
-    ...new Set([
-      ...drafted.filter((p) => p.kind === "exhibit" && !p.removed).map((p) => p.id),
-      ...[...holding.values()].map((e) => e.id),
-    ]),
-  ];
-  const isDrafted = new Set(drafted.map((p) => p.id));
-  const isLive = new Set((await readSiteParts(tx, org, site, exhibitIds, true)).map((p) => p.id));
-  const wholeExhibits: string[] = [];
-  const partly: { id: string; pages: readonly string[] }[] = [];
-  const back: string[] = [];
-  for (const ids of chunks(exhibitIds)) {
+  for (const ids of chunks(plan.exhibits)) {
     const documents = (await readSiteParts(tx, org, site, ids)).map((p) => p.document);
     const known = await knownParts(tx, org, site, idsNamed(documents));
     const result = validateSitePages({ pages: [], exhibits: documents }, known);
     if (!result.ok) return refused(result.issues);
-    for (const e of result.value.exhibits ?? []) {
-      const pages = [e.coverPageId, ...e.pageIds];
-      const ready = pages.filter((id) => !waiting.has(id));
-      if (ready.length === pages.length) {
-        if (isDrafted.has(e.id)) wholeExhibits.push(e.id);
-      } else if (waiting.has(e.coverPageId) || ready.length === 1) {
-        // Without its cover, or any page to lead to, it waits with them.
-        if (isLive.has(e.id)) back.push(e.id);
-      } else {
-        const live = (await readSiteParts(tx, org, site, [e.id], true))[0]?.document;
-        const shown = { ...e, pageIds: ready.slice(1) };
-        if (canonicalJson(live ?? null) !== canonicalJson(shown)) {
-          partly.push({ id: e.id, pages: ready });
-        }
-      }
-    }
   }
 
   const live = await readPagesHeader(tx, org, site, { lock: true });
@@ -761,14 +815,7 @@ export async function publishPages(
     };
   }
   const hides = pagesDraftDocument(header.value);
-  const changes =
-    going.length + removed.length + withdrawn.length + wholeExhibits.length + partly.length;
-  const nothing =
-    waiting.size > 0 &&
-    changes + back.length === 0 &&
-    canonicalJson(hides) === canonicalJson(pagesDraftDocument(live.document as SitePages)) &&
-    !(await orderDrafted(tx, org, site));
-  if (nothing) return { ok: true, nothing: true, published: [] };
+  if (plan.nothing) return { ok: true, nothing: true, published: [] };
   await publishParts(
     tx,
     org,

@@ -303,6 +303,11 @@ export const KEPT_PAGES: readonly KeptPage[] = Object.freeze(
   STANDARD_PAGES.filter((p): p is KeptPage => p.kind === "own"),
 );
 
+/** Where they are. */
+export const KEPT_PAGE_ADDRESSES: readonly string[] = Object.freeze(
+  KEPT_PAGES.map((p) => p.address),
+);
+
 /** The standard page whose fixed address this is (as stored: lower case, no trailing slash). */
 export function keptPageAt(address: string): KeptPage | undefined {
   return KEPT_PAGES.find((p) => p.address === address);

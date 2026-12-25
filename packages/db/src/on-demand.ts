@@ -472,6 +472,16 @@ export {
   type StoredPageRevision,
 } from "./site-page-revisions.js";
 export {
+  PART_SORTS,
+  PART_STATES,
+  countParts,
+  listParts,
+  partFeatures,
+  type ListedPart,
+  type PartCounts,
+  type PartListing,
+  type PartSort,
+  type PartStateFilter,
   discardParts,
   draftedParts,
   exhibitsOfPages,

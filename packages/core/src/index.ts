@@ -1219,6 +1219,7 @@ export {
 } from "./site-menus.js";
 export {
   HIDEABLE_PAGE_KEYS,
+  KEPT_PAGE_ADDRESSES,
   STANDARD_PAGES,
   hiddenPagesOf,
   isHideablePageKey,

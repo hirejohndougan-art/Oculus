@@ -1900,10 +1900,11 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     expect(
       ok(
         await service.restorePageRevision(as_(w, w.manager), w.site, pageId, 1, {
-          expectedVersion: 0,
+          // The page's own version (T-208c): saved twice.
+          expectedVersion: 2,
         }),
       ),
-    ).toEqual({ version: 1 });
+    ).toEqual({ version: 3 });
     const draft = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages;
     expect(JSON.stringify(draft)).toContain("Our hours");
     expect(JSON.stringify(ok(await service.readSitePages(as_(w, w.manager), w.site)))).toContain(
