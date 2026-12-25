@@ -63,10 +63,14 @@ test("each kind of record says its own facts first, and a panel opens at the sid
   mkdirSync(SHOTS, { recursive: true });
   const errors = collectErrors(page);
   await signInRoot(page);
-  const { recordTitle, siteName } = seed();
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
-  await page.getByRole("link", { name: recordTitle }).first().click();
-  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}\/records\//);
+  // Another test may have made a second site: then it asks which one first.
+  const { siteName } = seed();
+  const home = page.getByRole("heading", { level: 1, name: siteName });
+  const choose = page.getByRole("main").getByRole("button", { name: siteName });
+  await expect(home.or(choose).first()).toBeVisible();
+  if (!(await home.isVisible())) await choose.click();
+  await expect(home).toBeVisible();
+  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
 
   const template = async (key: string, kind: string, fields: object[]) => {
