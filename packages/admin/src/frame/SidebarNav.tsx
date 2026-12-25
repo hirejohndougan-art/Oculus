@@ -1,17 +1,17 @@
 /**
- * The sidebar's links in folding groups (S-561, John's option A, D-540):
- * seven headings, each a button with its count that opens and shuts its
- * links; only the group holding the current page starts open, and what each
- * person opened or shut is remembered in their browser. A "Find a page" box
- * above them filters every link the person may see as they type (arrows to
- * move through the results, Enter to open one). Which links there are is
- * decided where they are gathered (Frame, from what the server lets the
- * person do); this only arranges them. A pinned link (Design, S-636) sits
- * on its own straight below the site selector, always in view, and Find a
- * page still finds it.
+ * The sidebar's short menu and the tabs on each area's pages (T-204a, John's
+ * mockup of 2026-12-24, D-980; it replaces S-561's folding groups). The
+ * sidebar has one link per area of work; the area's pages are tabs across the
+ * top of each of them, so no page moved and none is more than two clicks
+ * away. "Find a page" filters every page the person may see as they type
+ * (arrows to move through the results, Enter to open one). Which pages there
+ * are is decided where they are gathered (Frame, from what the server lets
+ * the person do); this only arranges them. A pinned link (Design, S-636)
+ * sits on its own straight below the site selector, always in view, and Find
+ * a page still finds it.
  */
 import { useId, useRef, useState } from "react";
-import { NavLink, matchPath, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, matchPath, useLocation, useNavigate } from "react-router";
 import { NavIcon } from "../icons/NavIcon";
 import { t } from "../i18n";
 import styles from "./Frame.module.css";
@@ -22,27 +22,36 @@ export interface NavEntry {
   readonly icon: string;
   /** Current only on this very address, not the addresses under it. */
   readonly end?: boolean;
+  /**
+   * The name of the one tab this page shares with the others of that name:
+   * pages that have a row of their own on the screen (the loan pages, the
+   * reading room's). The tab opens the first of them.
+   */
+  readonly tab?: string;
 }
 
 export type NavGroupId =
-  "collection" | "add" | "review" | "donors" | "visitors" | "storage" | "administration";
+  | "items"
+  | "collections"
+  | "names"
+  | "donors"
+  | "visitors"
+  | "storage"
+  | "public"
+  | "reports"
+  | "settings"
+  // The top bar's Add menu: no link of its own in the sidebar.
+  | "add";
 
 export interface NavGroup {
   readonly id: NavGroupId;
   readonly label: string;
+  readonly icon: string;
   readonly links: readonly NavEntry[];
 }
 
-/** The seven groups in the sidebar's order (S-561). */
-export const NAV_GROUP_ORDER: readonly NavGroupId[] = [
-  "collection",
-  "add",
-  "review",
-  "donors",
-  "visitors",
-  "storage",
-  "administration",
-];
+/** The areas that start a new part of the sidebar, under a line. */
+const PART_STARTS: ReadonlySet<NavGroupId> = new Set(["donors", "public"]);
 
 /** Lower case, without accents, so "cafe" finds "Café". */
 export function foldForSearch(text: string): string {
@@ -80,20 +89,51 @@ export function findLinks(
 }
 
 /**
- * The group holding the page at `path`: the one whose link matches it most
- * closely (the longest address), so /loans/overdue is Loans and visitors'
- * Overdue, not its Loan book.
+ * The area holding the page at `path`: the one whose link matches it most
+ * closely (the longest address). An address under a link that is current only
+ * on its own (a record under a site, a loan under the loan book) belongs to
+ * that link's area when no other link matches.
  */
 export function groupOfPath(groups: readonly NavGroup[], path: string): NavGroupId | undefined {
-  let best: { id: NavGroupId; length: number } | undefined;
-  for (const group of groups) {
-    for (const link of group.links) {
-      const match = matchPath({ path: link.to, end: link.end ?? false }, path);
-      if (match !== null && (best === undefined || link.to.length > best.length))
-        best = { id: group.id, length: link.to.length };
+  const closest = (asWritten: boolean): NavGroupId | undefined => {
+    let best: { id: NavGroupId; length: number } | undefined;
+    for (const group of groups) {
+      for (const link of group.links) {
+        const end = asWritten && (link.end ?? false);
+        if (matchPath({ path: link.to, end }, path) === null) continue;
+        if (best === undefined || link.to.length > best.length)
+          best = { id: group.id, length: link.to.length };
+      }
     }
+    return best?.id;
+  };
+  return closest(true) ?? closest(false);
+}
+
+/** Whether `path` is one of these links' pages, not a page further in (a record). */
+function isLinkedPage(links: readonly NavEntry[], path: string): boolean {
+  return links.some((link) => matchPath({ path: link.to, end: link.end ?? false }, path) !== null);
+}
+
+interface AreaTab {
+  readonly label: string;
+  readonly to: string;
+  readonly links: readonly NavEntry[];
+}
+
+/** An area's tabs: one per link, or one for all the links that share a `tab`. */
+export function areaTabsOf(links: readonly NavEntry[]): AreaTab[] {
+  const tabs: { label: string; to: string; links: NavEntry[] }[] = [];
+  for (const link of links) {
+    const shared =
+      link.tab === undefined
+        ? undefined
+        : tabs.find((tab) => tab.label === link.tab && tab.links[0]?.tab === link.tab);
+    if (shared === undefined)
+      tabs.push({ label: link.tab ?? link.label, to: link.to, links: [link] });
+    else shared.links.push(link);
   }
-  return best?.id;
+  return tabs;
 }
 
 /** Whether the page at `path` is one of the pinned links' (S-636). */
@@ -121,42 +161,43 @@ export function PinnedLinks(props: { readonly links: readonly NavEntry[] }) {
   );
 }
 
-const STORE_PREFIX = "oculus.sidebar.groups.";
-
-type OpenState = Partial<Record<NavGroupId, boolean>>;
-
-/** What this person opened or shut, in this browser (nothing if storage fails). */
-function readOpen(personId: string): OpenState {
-  try {
-    const raw = window.localStorage.getItem(STORE_PREFIX + personId);
-    if (raw === null) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
-    const out: OpenState = {};
-    for (const id of NAV_GROUP_ORDER) {
-      const value = (parsed as Record<string, unknown>)[id];
-      if (typeof value === "boolean") out[id] = value;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function writeOpen(personId: string, state: OpenState): void {
-  try {
-    window.localStorage.setItem(STORE_PREFIX + personId, JSON.stringify(state));
-  } catch {
-    // Private browsing or a full store: the groups still open and shut.
-  }
+/**
+ * The pages of the area the current page is in, as links across its top.
+ * Nothing on a page further in, such as a record, or when the person has
+ * only one page there.
+ */
+export function AreaTabs(props: {
+  readonly groups: readonly NavGroup[];
+  readonly pinned?: readonly NavEntry[];
+}) {
+  const { pathname } = useLocation();
+  if (isPinnedPath(props.pinned ?? [], pathname)) return null;
+  const id = groupOfPath(props.groups, pathname);
+  const area = props.groups.find((group) => group.id === id);
+  if (area === undefined || area.id === "add") return null;
+  const tabs = areaTabsOf(area.links);
+  if (tabs.length < 2 || !isLinkedPage(area.links, pathname)) return null;
+  return (
+    <nav className={styles.areaTabs} aria-label={area.label}>
+      <ul className={styles.areaTabList}>
+        {tabs.map((tab) => (
+          <li key={tab.to}>
+            <Link
+              className={styles.areaTab}
+              to={tab.to}
+              aria-current={isLinkedPage(tab.links, pathname) ? "page" : undefined}
+            >
+              {tab.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
 }
 
 export function SidebarNav(props: {
   readonly groups: readonly NavGroup[];
-  /** Whose open and shut groups to remember. */
-  readonly personId: string;
-  /** Where a page with no link of its own belongs (a record's page: Collection). */
-  readonly fallbackGroup?: NavGroupId;
   /** Links shown by PinnedLinks above, which Find a page also finds (S-636). */
   readonly pinned?: readonly NavEntry[];
 }) {
@@ -164,33 +205,12 @@ export function SidebarNav(props: {
   const navigate = useNavigate();
   const baseId = useId();
   const groups = props.groups.filter((g) => g.links.length > 0);
+  const areas = groups.filter((g) => g.id !== "add");
   const pinned = props.pinned ?? [];
-  // A pinned link's page belongs to no group, so none opens for it.
+  // A pinned link's page belongs to no area.
   const current = isPinnedPath(pinned, location.pathname)
     ? undefined
-    : (groupOfPath(groups, location.pathname) ??
-      (props.fallbackGroup !== undefined && groups.some((g) => g.id === props.fallbackGroup)
-        ? props.fallbackGroup
-        : undefined));
-  const [open, setOpen] = useState<OpenState>(() => readOpen(props.personId));
-  const [openFor, setOpenFor] = useState(props.personId);
-  if (openFor !== props.personId) {
-    setOpenFor(props.personId);
-    setOpen(readOpen(props.personId));
-  }
-  // Arriving at a page opens its group, so the current page is always in sight.
-  const [arrivedAt, setArrivedAt] = useState<string>();
-  const arrival = `${location.pathname} ${current ?? ""}`;
-  if (arrivedAt !== arrival) {
-    setArrivedAt(arrival);
-    if (current !== undefined && open[current] === false) setOpen({ ...open, [current]: true });
-  }
-  const isOpen = (id: NavGroupId) => open[id] ?? id === current;
-  const toggle = (id: NavGroupId) => {
-    const next = { ...open, [id]: !isOpen(id) };
-    setOpen(next);
-    writeOpen(props.personId, next);
-  };
+    : groupOfPath(groups, location.pathname);
 
   const [query, setQuery] = useState("");
   const found = findLinks(groups, query, pinned);
@@ -283,7 +303,7 @@ export function SidebarNav(props: {
                 <NavIcon id={link.icon} />
                 <span className={styles.foundText}>
                   {link.label}
-                  {link.group === "" ? null : (
+                  {link.group === "" || link.group === link.label ? null : (
                     <span className={styles.foundGroup}>{link.group}</span>
                   )}
                 </span>
@@ -292,42 +312,28 @@ export function SidebarNav(props: {
           ))}
         </ul>
       ) : (
-        groups.map((group) => {
-          const shown = isOpen(group.id);
-          const listId = `${baseId}-${group.id}`;
-          return (
-            <div key={group.id} className={styles.navGroup} data-group={group.id}>
-              <button
-                type="button"
-                className={styles.groupHeading}
-                aria-expanded={shown}
-                aria-controls={listId}
-                onClick={() => {
-                  toggle(group.id);
-                }}
+        <ul className={styles.navList} data-areas="">
+          {areas.map((area) => {
+            const first = area.links[0];
+            if (first === undefined) return null;
+            return (
+              <li
+                key={area.id}
+                data-area={area.id}
+                className={PART_STARTS.has(area.id) ? styles.areaPart : undefined}
               >
-                <span className={styles.groupChevron} aria-hidden="true" />
-                <span className={styles.groupName}>{group.label}</span>
-                <span className={styles.groupCount} aria-hidden="true">
-                  {group.links.length}
-                </span>
-                <span className="visually-hidden">
-                  {t("frame.nav.group_count", { count: group.links.length })}
-                </span>
-              </button>
-              <ul id={listId} className={styles.navList} aria-label={group.label} hidden={!shown}>
-                {group.links.map((link) => (
-                  <li key={link.to}>
-                    <NavLink className={styles.navLink} to={link.to} end={link.end ?? false}>
-                      <NavIcon id={link.icon} />
-                      {link.label}
-                    </NavLink>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          );
-        })
+                <Link
+                  className={styles.navLink}
+                  to={first.to}
+                  {...(area.id === current ? { "aria-current": "page" as const } : {})}
+                >
+                  <NavIcon id={area.icon} />
+                  {area.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

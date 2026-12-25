@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fakeServer,
   me,
-  openNavGroup,
+  openArea,
   ORG_A,
   renderAt,
   SITE_1,
@@ -142,12 +142,11 @@ describe("the Accessions list", () => {
     expect(within(nav).queryByRole("link", { name: "Donors" })).toBeNull();
   });
 
-  it("gives the sidebar links to people with Donor relations", async () => {
+  it("gives the Gifts and donors tabs to people with Donor relations", async () => {
     server({ "GET /api/accessions": FIRST_PAGE });
     renderAt(`/sites/${SITE_1}`);
-    // Under the sidebar's Donors group (S-561).
-    const nav = await openNavGroup("Donors");
-    const links = await within(nav).findByRole("list", { name: "Donors" });
+    // The tabs of the sidebar's Gifts and donors (T-204a).
+    const links = await openArea("Gifts and donors");
     expect(within(links).getByRole("link", { name: "Accessions" }).getAttribute("href")).toBe(
       "/accessions",
     );

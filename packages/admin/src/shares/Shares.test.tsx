@@ -17,6 +17,7 @@ import {
   SITE_2,
   fakeServer,
   me,
+  openArea,
   renderAt,
   type Reply,
   type Sent,
@@ -82,7 +83,8 @@ describe("the Shared with this site screen", () => {
   it("is in the site's menu", async () => {
     siteServer({ [OFFERS]: [200, { shares: [] }] });
     renderAt(`/sites/${SITE_1}`);
-    const link = await screen.findByRole("link", { name: "Shared with this site" });
+    const tabs = await openArea("Public site");
+    const link = await within(tabs).findByRole("link", { name: "Shared with this site" });
     expect(link.getAttribute("href")).toBe(SHARED);
   });
 

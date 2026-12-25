@@ -58,11 +58,12 @@ The **sidebar** on the left has:
 
 - **The site selector** at the top ("Choose a site"). Everything you see below it is for the site you choose. If you have a role on only one site, it is already chosen.
 - **View public site**: opens the chosen site's public pages in a new tab. If it says "This site has no public address yet", the site hasn't been put online.
-- **Item records**: the site's catalog. This is where you will spend most of your time.
-- **Shared with this site**: records another site has offered to show on this one.
-- **Waiting for review**: records sent for review, if your role lets you publish.
-- **People**, **Roles** and **Audit trail**: if your role includes managing people or reading the audit trail.
-- **System settings**: for system managers only (sites, templates, ID number types, sign-in rules, publishing, files and updates).
+- **Find a page**: type part of a page's name and press Enter to open it.
+- One link for each area of work: **Items**, **Collections**, **Names and places**, **Gifts and donors**, **Loans and visitors**, **Storage and care**, **Public site**, **Reports** and **Settings**.
+
+Choose an area and its pages are **tabs across the top**. **Items**, for example, opens **Item records**, the site's catalog, where you will spend most of your time; **Sets** and **Waiting for review** are tabs beside it. **Settings** holds the system's settings, this site's settings, people, roles, the audit trail and deleted records.
+
+**Add**, at the top of every page, starts anything new: an item, a batch of files, a person, a donation or an import.
 
 You see only what your role allows. If a colleague has a link in their sidebar that you don't, their role is different; that is not a fault.
 

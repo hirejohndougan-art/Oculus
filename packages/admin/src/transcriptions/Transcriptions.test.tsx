@@ -85,7 +85,7 @@ describe("Transcriptions (T-140d2)", () => {
     });
     const user = userEvent.setup();
     renderAt(PAGE);
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    const nav = await screen.findByRole("navigation", { name: "Public site" });
     expect(await within(nav).findByRole("link", { name: "Transcriptions" })).toBeTruthy();
     const card = await screen.findByRole("listitem", { name: "Invented diary of 1900, page 3" });
     // The volunteer's text as text, markup and line breaks as written.

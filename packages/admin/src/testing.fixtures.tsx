@@ -118,15 +118,19 @@ export function me(
 }
 
 /**
- * Opens the sidebar's group whose heading starts with `name` (S-561) if it
- * is shut, as a person would to reach its links.
+ * Opens one of the sidebar's areas (T-204a) by its link, as a person would,
+ * and returns the tabs across the top of its pages.
  */
-export async function openNavGroup(name: string): Promise<HTMLElement> {
+export async function openArea(name: string): Promise<HTMLElement> {
   const nav = await screen.findByRole("navigation", { name: "Oculus" });
-  const pattern = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
-  const button = await within(nav).findByRole("button", { name: pattern });
-  if (button.getAttribute("aria-expanded") !== "true") fireEvent.click(button);
-  return nav;
+  fireEvent.click(await within(nav).findByRole("link", { name }));
+  return screen.findByRole("navigation", { name });
+}
+
+/** Opens the top bar's Add menu (T-204a) and returns it. */
+export async function openAddMenu(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+  return screen.findByRole("menu", { name: "Add" });
 }
 
 /** Answers "Catalog an item"'s first question, "What do you have?" (S-931d), and goes on. */

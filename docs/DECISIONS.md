@@ -6768,3 +6768,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Choice.** `POST /api/sites/:id/editor-pass` also answers those who may edit the site's records; the pass and the bar's cookie carry two signed bits (design, records), and the bar draws only those links. A public page's reply names its record (`editRecord`), never in the body. The admin still checks every link.
 - **Viewable or not is asked of the public reader** (`GET /api/records/:id/public-page`), never worked out from the record's state, so the admin's button can't open a page a visitor wouldn't find.
 - **Limits.** The bits are the site's, not each record's: someone who edits one unit sees Edit item elsewhere, and the admin opens it read only or as not found. A shared item has no Edit item (it is its home site's). A lost role leaves the bar up to 8 hours, as D-166.
+
+## D-980: One link per area of work, its pages as tabs (T-204; 2026-12-24, John's mockup, "Go ahead"; replaces D-540's folding menu groups)
+- **The sidebar** has one link per area (Items, Collections, Names and places, Gifts and donors, Loans and visitors, Storage and care, Public site, Reports, Settings). An area's pages are tabs across their top; no page or address moved, and Find a page still finds each one.
+- **Add** in the top bar holds everything that starts something new. The settings cog is gone: Settings is an area.
+- **What a person sees** is still decided by the server's answers, page by page; an area with no page for them isn't shown.

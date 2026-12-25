@@ -7,7 +7,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakeServer, me, openNavGroup, renderAt, SITE_1, type Reply } from "../testing.fixtures";
+import { fakeServer, me, openArea, renderAt, SITE_1, type Reply } from "../testing.fixtures";
 import { forgetLists } from "./listMemory";
 import { A1, RECORD_ID, TEMPLATES_REPLY, TYPES_REPLY, recordReply } from "./records.fixtures";
 
@@ -201,10 +201,8 @@ describe("Item records", () => {
     renderAt(`/sites/${SITE_1}`);
     await screen.findByRole("link", { name: ROW.title });
     const nav = screen.getByRole("navigation", { name: "Oculus" });
-    expect(within(nav).getByRole("link", { name: "Item records" })).toBeTruthy();
-    expect(
-      within(nav).queryByRole("link", { name: "Waiting for review", hidden: true }),
-    ).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Items" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Waiting for review" })).toBeNull();
     expect(screen.queryByRole("link", { name: "+ Catalog an item" })).toBeNull();
   });
 });
@@ -238,7 +236,7 @@ describe("Waiting for review", () => {
     ).toBeTruthy();
     const link = await screen.findByRole("link", { name: "A record to check" });
     expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${RECORD_ID}`);
-    const nav = screen.getByRole("navigation", { name: "Oculus" });
+    const nav = screen.getByRole("navigation", { name: "Items" });
     const current = within(nav).getByRole("link", { name: "Waiting for review" });
     expect(current.getAttribute("aria-current")).toBe("page");
   });
@@ -400,8 +398,8 @@ describe("Changes waiting for approval (T-049)", () => {
     server({ ...EMPTY_QUEUE, [STEP]: [200, { required: true }] }, false);
     const first = renderAt(`/sites/${SITE_1}`);
     await screen.findByRole("link", { name: ROW.title });
-    // Under the sidebar's Review and public site group (S-561).
-    const nav = await openNavGroup("Review and public site");
+    // One of the tabs of Items (T-204a).
+    const nav = await openArea("Items");
     const link = await within(nav).findByRole("link", { name: "Waiting for review" });
     expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/review`);
     first.unmount();
@@ -412,7 +410,7 @@ describe("Changes waiting for approval (T-049)", () => {
     await screen.findByRole("link", { name: ROW.title });
     await waitFor(() => {
       expect(
-        within(screen.getByRole("navigation", { name: "Oculus" })).queryByRole("link", {
+        within(document.body).queryByRole("link", {
           name: "Waiting for review",
           hidden: true,
         }),

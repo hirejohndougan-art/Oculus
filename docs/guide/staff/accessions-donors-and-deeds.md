@@ -6,7 +6,7 @@ This part is for staff who work in **Donor relations**: logging what arrives, ke
 
 ## Who sees this
 
-In the sidebar, a group called **Donor relations** holds three links: **Accessions**, **Deeds** and **Donors**. You see it only if your role includes Donor relations. System managers have it. A site manager has it for their own site only (see "Which donors you see" below). Everyone else sees no group, and a person who types the address sees: "Only people with the Donor relations role can see accessions and donors."
+**Gifts and donors** in the sidebar has a tab for each of its pages, among them **Accessions**, **Deeds** and **Donors**. You see them only if your role includes Donor relations. System managers have it. A site manager has it for their own site only (see "Which donors you see" below). Everyone else sees no tabs for them, and a person who types the address sees: "Only people with the Donor relations role can see accessions and donors."
 
 Everything here is **staff only**. None of it ever appears on a public site, in a feed, or in a share.
 
@@ -125,7 +125,7 @@ These are built or being built, and described in your install's notes, but **not
 
 ## Treatments and valuations due a second look
 
-- A **conservation treatment** can say when to look at the object again ("Look at it again on"), and a **valuation** can say when to value it again. **Due a second look**, in the sidebar under storage, lists the ones near or past their day. A newer treatment or valuation takes the object off the list. Valuations are listed only for people with the Finances permission, without amounts.
+- A **conservation treatment** can say when to look at the object again ("Look at it again on"), and a **valuation** can say when to value it again. **Due a second look**, under **Storage and care**, lists the ones near or past their day. A newer treatment or valuation takes the object off the list. Valuations are listed only for people with the Finances permission, without amounts.
 - **The person who proposes a treatment can't approve it.** Someone else who may publish the record does.
 
 ## Loans
@@ -139,7 +139,7 @@ A **loan** is one agreement with one lender (a loan in) or one borrower (a loan 
 2. **Print the loan agreement** fills in your own wording. Change that wording at **See the wording**; the starter is a place to begin, not legal advice.
 3. **Record the signed agreement** marks the loan as agreed. Nothing can leave before that.
 4. **Send the items out** records each item's condition, where it goes and the day, then offers the receipt.
-5. **Due back soon** (in the sidebar) lists loans ending soon and can email the staff who look after them. Nothing is sent to the borrower.
+5. **Due back soon** (under **Loans and visitors**, in **Loans**) lists loans ending soon and can email the staff who look after them. Nothing is sent to the borrower.
 6. **Record items going back** shows what was found before each item left beside what you find now. Items can come back in more than one trip.
 7. **Close the loan** once everything is settled.
 

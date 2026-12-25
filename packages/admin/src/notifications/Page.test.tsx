@@ -56,8 +56,11 @@ function open(notifications: readonly StaffNotification[], path = "/notification
   renderAt(path);
   return { sent, changes: () => sent.filter((r) => r.path === "/api/notifications/changes") };
 }
-const rows = () => screen.queryAllByRole("listitem").filter((r) => r.querySelector("a") !== null);
 const main = () => within(screen.getByRole("main"));
+const rows = () =>
+  main()
+    .queryAllByRole("listitem")
+    .filter((r) => r.querySelector("a") !== null);
 
 describe("the notifications page", () => {
   it("is where View all goes, and shows its groups open, then shut", async () => {

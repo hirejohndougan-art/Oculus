@@ -65,7 +65,7 @@ describe("Authorities", () => {
     expect(list?.headers["x-oculus-site"]).toBe(SITE_1);
     expect(router.state.location.search).toBe("");
     // The sidebar names the screen.
-    expect(screen.getByRole("link", { name: "Authorities" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Names and places" }).getAttribute("href")).toBe(
       `/sites/${SITE_1}/authorities`,
     );
   });
@@ -99,20 +99,20 @@ describe("Authorities", () => {
   });
 });
 
-describe("the sidebar's Authorities link (S-242)", () => {
+describe("the sidebar's Names and places link (S-242)", () => {
   it("shows for someone who sees the whole site, and not for someone who doesn't", async () => {
     server({ "GET /api/working-site": [200, { createKinds: [], review: false, view: true }] });
     const nav = async () => within(await screen.findByRole("navigation", { name: "Oculus" }));
     const first = renderAt(`/sites/${SITE_1}`);
-    expect(await (await nav()).findByRole("link", { name: "Authorities" })).toBeTruthy();
+    expect(await (await nav()).findByRole("link", { name: "Names and places" })).toBeTruthy();
     first.unmount();
     vi.unstubAllGlobals();
     server({ "GET /api/working-site": [200, { createKinds: [], review: false, view: false }] });
     renderAt(`/sites/${SITE_1}`);
     const links = await nav();
-    await screen.findByRole("link", { name: "Item records" });
+    await screen.findByRole("link", { name: "Items" });
     await vi.waitFor(() => {
-      expect(links.queryByRole("link", { name: "Authorities" })).toBeNull();
+      expect(links.queryByRole("link", { name: "Names and places" })).toBeNull();
     });
   });
 });

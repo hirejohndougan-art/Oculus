@@ -167,33 +167,63 @@
   color: var(--text);
   cursor: pointer;
 }
-.settingsButton {
+/* The top bar's Add button (T-204a): orange with dark words, as the primary button. */
+.addButton {
   display: inline-flex;
-  text-decoration: none;
   align-items: center;
-  justify-content: center;
-  width: var(--control-height);
-  height: var(--control-height);
-  padding: 0;
-  background: none;
-  border: 0;
+  gap: 8px;
+  min-height: var(--control-height);
+  padding: 0 18px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid var(--accent);
   border-radius: var(--radius-control);
-  color: var(--text);
+  font: 600 var(--size-body) var(--font-heading);
   cursor: pointer;
 }
-.settingsButton:hover,
-.settingsButton[data-hovered] {
-  background: var(--surface-soft);
-}
-.settingsButton:focus-visible,
-.settingsButton[data-focus-visible] {
+.addButton[data-focus-visible] {
   outline: 3px solid var(--link);
   outline-offset: 2px;
 }
-.cog {
-  width: 22px;
-  height: 22px;
-  fill: currentColor;
+/* A plus, drawn with two gradients: no icon file or font. */
+.addMark {
+  width: 14px;
+  height: 14px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 14px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 14px no-repeat;
+}
+/* An area's pages, across the top of each (T-204a). */
+.areaTabs {
+  border-bottom: 1px solid var(--border-strong);
+}
+.areaTabList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 26px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.areaTab {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  border-bottom: 3px solid transparent;
+  color: var(--ink);
+  font: 600 var(--size-body) var(--font-heading);
+  text-decoration: none;
+}
+.areaTab:hover {
+  color: var(--link-hover);
+  border-bottom-color: var(--border-input);
+}
+.areaTab[aria-current="page"] {
+  border-bottom-color: var(--accent);
+}
+.areaTab:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
 }
 .account[data-focus-visible] {
   outline: 3px solid var(--link);
@@ -308,23 +338,15 @@
   background: var(--nav-active);
 }
 .navLink[aria-current="page"] {
-  background: var(--nav-active);
+  background: #ffffff;
+  color: var(--frame-dark);
   border-left-color: var(--accent);
 }
 .navLink:focus-visible {
   outline: 3px solid #ffffff;
   outline-offset: 2px;
 }
-.navGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.navGroup > .selectorLabel {
-  padding: 0 10px;
-}
-
-/* The sidebar's folding groups and "Find a page" (S-561, D-540). */
+/* "Find a page" and the short menu (T-204a, D-980). */
 .sideNav {
   display: flex;
   flex-direction: column;
@@ -335,9 +357,11 @@
   padding-bottom: 6px;
   border-bottom: 1px solid rgb(255 255 255 / 15%);
 }
-/* A shut group's links (the class's display would otherwise win over [hidden]). */
-.navList[hidden] {
-  display: none;
+/* A line between the parts of the short menu (T-204a). */
+.areaPart {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 20%);
 }
 .findBox {
   display: flex;
@@ -386,65 +410,6 @@
   font-size: var(--size-caption);
   color: var(--nav-text-muted);
 }
-.groupHeading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: var(--control-height);
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--nav-group-label);
-  font: 600 11px var(--font-body);
-  text-transform: uppercase;
-  letter-spacing: 1.2px;
-  text-align: left;
-  cursor: pointer;
-}
-.groupHeading:hover {
-  color: #ffffff;
-  background: var(--nav-active);
-}
-.groupHeading:focus-visible {
-  outline: 3px solid #ffffff;
-  outline-offset: 2px;
-}
-.groupChevron {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(-45deg);
-}
-.groupHeading[aria-expanded="true"] .groupChevron {
-  transform: rotate(45deg);
-}
-.groupName {
-  flex: 1;
-}
-.groupCount {
-  flex: none;
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 10px;
-  background: var(--nav-active);
-  color: var(--nav-text-muted);
-  text-align: center;
-  letter-spacing: 0;
-}
-[dir="rtl"] .groupHeading {
-  text-align: right;
-}
-[dir="rtl"] .groupChevron {
-  transform: rotate(135deg);
-}
-[dir="rtl"] .groupHeading[aria-expanded="true"] .groupChevron {
-  transform: rotate(45deg);
-}
-
 /* "View public site" (T-070): under the site selector, and in Settings › Sites. */
 .publicLink,
 .publicLinkLight {
@@ -609,6 +574,30 @@
   .accountName {
     display: none;
   }
+  /* Just the plus on a phone; its name stays for screen readers. */
+  .addButton {
+    justify-content: center;
+    width: var(--control-height);
+    padding: 0;
+  }
+  .addWord {
+    display: none;
+  }
+  /* One row that slides sideways, rather than several rows of tabs. */
+  .areaTabs {
+    overflow-x: auto;
+  }
+  .areaTabList {
+    flex-wrap: nowrap;
+  }
+  .areaTab {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 480px) {
+  .topbarBrand {
+    display: none;
+  }
 }
 @media (max-width: 860px) and (prefers-reduced-motion: reduce) {
   .sidebar,
@@ -619,7 +608,8 @@
 @media print {
   .skip,
   .sidebar,
-  .topbar {
+  .topbar,
+  .areaTabs {
     display: none;
   }
   .frame {

@@ -12,7 +12,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   accessible,
   collectErrors,
-  openSidebarGroup,
+  openArea,
   seed,
   setApprovalStep,
   signInAndSetUp,
@@ -188,7 +188,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
       return asked.status;
     }, recordId);
     expect(proposed).toBe(201);
-    await openSidebarGroup(page, "review");
+    await openArea(page, "Items");
     await press(page, "Waiting for review", "link");
     const waiting = page.getByRole("region", { name: "Changes waiting for approval" });
     await expect(waiting.getByRole("link", { name: recordTitle })).toBeVisible();

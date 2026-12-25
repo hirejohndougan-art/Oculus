@@ -76,7 +76,7 @@ describe("Public submissions (T-088h3a)", () => {
       ],
     });
     renderAt(PAGE);
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    const nav = await screen.findByRole("navigation", { name: "Public site" });
     expect(await within(nav).findByRole("link", { name: "Public submissions" })).toBeTruthy();
     const [card] = await screen.findAllByRole("listitem", { name: /Contact form/ });
     if (card === undefined) throw new Error("no card");
@@ -155,8 +155,7 @@ describe("Public submissions (T-088h3a)", () => {
     expect(
       await screen.findByText(/Only this site's managers and system managers can read/),
     ).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Oculus" });
-    expect(within(nav).queryByRole("link", { name: "Public submissions" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Public submissions" })).toBeNull();
   });
 });
 
