@@ -31,6 +31,7 @@ export interface NavEntry {
 }
 
 export type NavGroupId =
+  | "home"
   | "items"
   | "collections"
   | "names"

@@ -9,7 +9,7 @@
 // Siteimprove Alfa's rules run on
 // each screen; no CSP refusal or script error may happen on the way.
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, seed, signInRoot } from "./helpers";
+import { accessible, collectErrors, openItems, seed, signInRoot } from "./helpers";
 
 // System settings' pages are in one list beside the page (T-204h), each a link
 // that keeps its old address.
@@ -26,7 +26,7 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   const { siteName } = seed();
   const errors = collectErrors(page);
   await signInRoot(page);
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
 
   // The site's Design page (T-084a2b2): the system manager sees the link; its
   // tabs are read by the accessibility rules once the page has loaded.
@@ -75,6 +75,7 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   await expect(page.getByText(/Password removed/)).toBeVisible();
 
   // Templates, and one template's fields.
+  await press(page, "Records");
   await press(page, "Templates", "link");
   await expect(page.getByRole("heading", { name: /^Templates of / })).toBeVisible();
   await accessible(page, "System settings: Templates");
@@ -105,6 +106,7 @@ test("a system manager adds a site and reads the templates and the sign-in rules
 
   // The organization's own roles (T-041g1): the list, a new one by
   // keyboard, then the role and its delete section.
+  await press(page, "People and access");
   await press(page, "Custom roles", "link");
   await expect(page.getByRole("heading", { name: /^Custom roles of / })).toBeVisible();
   await accessible(page, "System settings: Custom roles");
@@ -123,6 +125,7 @@ test("a system manager adds a site and reads the templates and the sign-in rules
 
   // Record types (T-047b2): the list, then a new type's form, left without
   // saving (a new type would show in the other tests' record screens).
+  await press(page, "Records");
   await press(page, "Record types", "link");
   await expect(page.getByRole("heading", { name: /^Record types of / })).toBeVisible();
   await accessible(page, "System settings: Record types");
@@ -145,12 +148,14 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   await expect(page.getByRole("heading", { name: /^Record types of / })).toBeVisible();
 
   // The sign-in rules.
+  await press(page, "People and access");
   await press(page, "Sign-in rules", "link");
   await expect(page.getByLabel("Sign out after this many minutes unused")).toHaveValue("30");
   await accessible(page, "System settings: Sign-in rules");
 
   // Publishing: the review step, off at first; the question before it is
   // turned on (S-085a). Cancelled: other tests publish straight from a draft.
+  await press(page, "All your sites");
   await press(page, "Publishing", "link");
   await expect(page.getByText("The review step is off.", { exact: false })).toBeVisible();
   await accessible(page, "System settings: Publishing");
@@ -163,6 +168,7 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   // Time zone (T-034g): the organization's zone and its day; a name that
   // can't be one refused in the page; the question before a change.
   // Cancelled: the other tests' records keep the day they were made with.
+  await press(page, "System");
   await press(page, "Time zone", "link");
   await expect(page.getByText(/^The time zone is UTC\. Today is .+ there\.$/)).toBeVisible();
   await accessible(page, "System settings: Time zone");

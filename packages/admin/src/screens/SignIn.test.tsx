@@ -113,7 +113,7 @@ describe("the Login screen", () => {
     await userEvent.type(screen.getByLabelText(/^Password/), "Invented river bend");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Set up two-step sign-in" })).toBeNull();
     expect(sent.filter((s) => s.path === "/api/sign-in/desktop")).toHaveLength(1);
@@ -131,7 +131,7 @@ describe("the Login screen", () => {
     });
     renderAt("/sign-in/set-up");
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     expect(sent.some((s) => s.path.startsWith("/api/sign-in/set-up"))).toBe(false);
   });
@@ -151,7 +151,7 @@ describe("signing in with the password alone (S-309)", () => {
     await userEvent.type(screen.getByLabelText(/^Password/), "Invented river bend");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     expect(sent.some((s) => s.path.startsWith("/api/sign-in/set-up"))).toBe(false);
     expect(sent.some((s) => s.path === "/api/sign-in/code")).toBe(false);
@@ -181,7 +181,7 @@ describe("signing in with the password alone (S-309)", () => {
     await userEvent.click(screen.getByRole("radio", { name: /Invented Archive/ }));
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     const posts = sent.filter((s) => s.path === "/api/sign-in/password");
     expect(posts.map((p) => p.body)).toEqual([{}, { organizationId: ORG_A }]);
@@ -220,13 +220,13 @@ describe("an edit bar's link opened signed out (S-907a)", () => {
     forgetSessionNote();
     expect(await signInFrom(PATH)).toBe(PATH);
     cleanup();
-    expect(await signInFrom("/")).toBe(`/sites/${SITE_1}`);
+    expect(await signInFrom("/")).toBe(`/sites/${SITE_1}/home`);
   });
 
   it("never hands the next person where the last one was", async () => {
     // This page has had a session: a record left open when it ended is forgotten.
     noteSession();
-    expect(await signInFrom(PATH)).toBe(`/sites/${SITE_1}`);
+    expect(await signInFrom(PATH)).toBe(`/sites/${SITE_1}/home`);
   });
 
   it("keeps only a record, a page or the design, never another address", () => {
@@ -269,7 +269,7 @@ describe("the code screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     // Straight to the only site (D-019).
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     const post = sent.find((s) => s.path === "/api/sign-in/code");
     expect(post?.body).toEqual({ code: "123456" });
@@ -287,7 +287,7 @@ describe("the code screen", () => {
     });
     renderAt("/sign-in/code");
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     expect(screen.queryByLabelText(/^6-digit code/)).toBeNull();
     const posts = sent.filter((s) => s.path === "/api/sign-in/desktop");
@@ -322,7 +322,7 @@ describe("the code screen", () => {
     await userEvent.type(screen.getByLabelText(/^6-digit code from the email/), "042917");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     expect(sent.find((s) => s.path === "/api/sign-in/code")?.body).toEqual({ code: "042917" });
   });
@@ -550,7 +550,7 @@ describe("the code screen", () => {
     await userEvent.type(field, "654321");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     expect(sent.filter((s) => s.path === "/api/sign-in/code").at(-1)?.body).toEqual({
       code: "654321",
@@ -638,7 +638,7 @@ describe("setting up two-step sign-in", () => {
     expect(go.hasAttribute("disabled")).toBe(false);
     await userEvent.click(go);
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     expect(screen.queryByText(CODES[0] ?? "")).toBeNull();
     expect(sent.find((s) => s.path === "/api/sign-in/set-up")?.headers["x-oculus-csrf"]).toBe(CSRF);

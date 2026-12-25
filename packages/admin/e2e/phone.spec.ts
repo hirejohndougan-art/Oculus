@@ -10,7 +10,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { seed, signInRoot } from "./helpers";
+import { openItems, seed, signInRoot } from "./helpers";
 import { measure } from "./measure";
 
 const WIDTH = Number(process.env.OCULUS_PHONE_WIDTH ?? "360");
@@ -20,6 +20,7 @@ const SHOTS = join("test-results", "phone", String(WIDTH));
 /** The site's screens, after `sites/<site>/`. */
 const SITE_ROUTES = [
   "",
+  "home",
   "review",
   "records/new",
   "import-ead",
@@ -276,7 +277,7 @@ test("every main admin screen fits a phone", async ({ page }) => {
   await page.screenshot({ path: join(SHOTS, "sign-in.png"), fullPage: true });
 
   await signInRoot(page);
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   const siteId = /\/sites\/([^/?#]+)/.exec(page.url())?.[1];
   expect(siteId, "the site's address after signing in").toBeDefined();
 

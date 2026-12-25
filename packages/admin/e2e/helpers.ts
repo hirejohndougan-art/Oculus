@@ -350,6 +350,15 @@ export async function makeLockedSite(input: {
   }
 }
 
+/** From the home signing in leads to (T-204f) to the site's item records, by keyboard. */
+export async function openItems(page: Page, siteName: string): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1, name: "What needs you today" })).toBeVisible();
+  const link = page.getByRole("link", { name: "All item records" });
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+}
+
 /**
  * Opens one of the sidebar's areas (T-204a) by keyboard; its pages are then
  * tabs across the top, in a navigation with the area's name.

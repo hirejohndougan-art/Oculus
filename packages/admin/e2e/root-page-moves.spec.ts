@@ -3,13 +3,13 @@
 // page, moved to the other column, words
 // typed on the canvas, sizes kept apart by device, and all of it undone.
 import { expect, test } from "@playwright/test";
-import { collectErrors, seed, signInRoot } from "./helpers";
+import { collectErrors, openItems, seed, signInRoot } from "./helpers";
 
 test("widgets are dragged, moved and typed in on the canvas", async ({ page }) => {
   const { pageId, siteName } = seed();
   const errors = collectErrors(page);
   await signInRoot(page);
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   const href = await page.locator('a[href^="/sites/"]').first().getAttribute("href");
   const site = /^\/sites\/([^/]+)/.exec(href ?? "")?.[1] ?? "";
   await page.goto(`/sites/${site}/design/pages/${pageId}/builder`);

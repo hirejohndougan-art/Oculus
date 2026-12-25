@@ -106,7 +106,7 @@ describe("setting up two-step sign-in from the account", () => {
     await userEvent.click(screen.getByText(/I have saved these codes/));
     await userEvent.click(screen.getByRole("button", { name: "Continue to Oculus" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
   });
 

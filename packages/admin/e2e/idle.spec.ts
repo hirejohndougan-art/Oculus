@@ -8,7 +8,14 @@
 // and shows the sign-in screen with the reason, and the session really has
 // ended. No CSP refusal or script error may happen on the way.
 import { expect, test } from "@playwright/test";
-import { accessible, ageSessionsOf, collectErrors, seed, signInAndSetUp } from "./helpers";
+import {
+  accessible,
+  ageSessionsOf,
+  collectErrors,
+  openItems,
+  seed,
+  signInAndSetUp,
+} from "./helpers";
 
 test("an unused session is warned, kept by keyboard, then signed out with the reason", async ({
   page,
@@ -17,7 +24,7 @@ test("an unused session is warned, kept by keyboard, then signed out with the re
   const errors = collectErrors(page);
   await page.clock.install();
   await signInAndSetUp(page, idleEmail, password);
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   const records = page.getByRole("link", { name: "Item records" });
   await records.focus();
 

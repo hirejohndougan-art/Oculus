@@ -137,6 +137,7 @@ describe("the short menu and its areas' tabs (T-204a)", () => {
     await waitFor(() => {
       // Gifts and donors has no page for this person.
       expect(areas(nav)).toEqual([
+        "home",
         "items",
         "collections",
         "names",
@@ -287,6 +288,7 @@ describe("the short menu and its areas' tabs (T-204a)", () => {
     const nav = await sidebar();
     await waitFor(() => {
       expect(areas(nav)).toEqual([
+        "home",
         "items",
         "collections",
         "names",

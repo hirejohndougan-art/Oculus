@@ -8,7 +8,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { accessible, collectErrors, seed, signInRoot } from "./helpers";
+import { accessible, collectErrors, openItems, seed, signInRoot } from "./helpers";
 
 /** One pale grey tile, so the pictures are real ones. */
 const TILE = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#dfe6e9" stroke="#b2bec3"/></svg>`;
@@ -22,7 +22,7 @@ test("pick a record's position on the map and save it", async ({ page }) => {
     await route.fulfill({ contentType: "image/svg+xml", body: TILE });
   });
   await signInRoot(page);
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   await page.getByRole("link", { name: recordTitle }).first().click();
   const panel = page.getByRole("region", { name: "Position on a map" });
   await expect(panel.getByText("No position yet.")).toBeVisible();

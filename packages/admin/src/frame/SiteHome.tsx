@@ -139,6 +139,19 @@ function SiteGuard(props: {
   return <>{props.render(site, context)}</>;
 }
 
+const HomeScreen = lazyScreen(() => import("./HomeScreen").then((m) => m.HomeScreen));
+
+/** `/sites/:siteId/home`: what needs doing, unfinished work and recent items (T-204f). */
+export function SiteHomeScreen() {
+  return (
+    <SiteGuard
+      render={(site, { start }) => (
+        <HomeScreen key={site.siteId} siteId={site.siteId} start={start} />
+      )}
+    />
+  );
+}
+
 /** `/sites/:siteId`: the site's item records. */
 export function SiteHome() {
   return (

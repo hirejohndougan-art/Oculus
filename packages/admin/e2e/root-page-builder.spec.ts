@@ -5,7 +5,7 @@
 // refusal or script error may happen on the way (D-634: the canvas has the
 // admin's own strict policy).
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, seed, signInRoot } from "./helpers";
+import { accessible, collectErrors, openItems, seed, signInRoot } from "./helpers";
 
 /** A small plain picture. */
 const PNG =
@@ -22,7 +22,7 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   const { pageId, siteName } = seed();
   const errors = collectErrors(page);
   await signInRoot(page);
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   const href = await page.locator('a[href^="/sites/"]').first().getAttribute("href");
   const site = /^\/sites\/([^/]+)/.exec(href ?? "")?.[1] ?? "";
   const address = `/sites/${site}/design/pages/${pageId}/builder`;
