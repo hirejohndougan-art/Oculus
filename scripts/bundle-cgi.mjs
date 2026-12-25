@@ -2,9 +2,11 @@
 // once per web request, and most of a start is Node finding, reading,
 // compiling and linking about 320 module files. This writes the server's
 // one-request entry (packages/api/dist/cgi.js) and everything it loads as ONE
-// file, packages/api/dist/cgi.bundle.js, with a source map next to it. The
-// front (deploy/siteground/index.php) starts the bundle when it is there and
-// no older than cgi.js, and the unbundled files otherwise (they are still
+// file, packages/api/dist/cgi.app.bundle.js, with a source map next to it, and
+// the small file that starts it, cgi.bundle.js (S-997: it turns Node's compile
+// cache on first, which works only for files loaded after it). The front
+// (deploy/siteground/index.php) starts cgi.bundle.js when it is there and no
+// older than cgi.js, and the unbundled files otherwise (they are still
 // built and shipped, so a host that can't run the bundle loses nothing).
 //
 // Run after the packages are built (`npm run build:server` does). Uses
@@ -25,7 +27,10 @@ import { build } from "esbuild";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const ENTRY = join(root, "packages", "api", "dist", "cgi.js");
-export const OUTFILE = join(root, "packages", "api", "dist", "cgi.bundle.js");
+export const OUTFILE = join(root, "packages", "api", "dist", "cgi.app.bundle.js");
+// S-997: what index.php runs. Written last, so it is never there without the server.
+export const START_ENTRY = join(root, "packages", "api", "dist", "cgi-start.js");
+export const START_OUTFILE = join(root, "packages", "api", "dist", "cgi.bundle.js");
 // S-268 part b: the always-running app in one file too. It starts once, so it
 // gains less, but a restart after an update (always-on.ts) is faster and its
 // memory is smaller. The host's start command still names always-on.js; the
@@ -102,7 +107,11 @@ export async function bundleCgi({ entry = ENTRY, outfile = OUTFILE } = {}) {
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  for (const files of [{}, { entry: ALWAYS_ON_ENTRY, outfile: ALWAYS_ON_OUTFILE }]) {
+  for (const files of [
+    {},
+    { entry: ALWAYS_ON_ENTRY, outfile: ALWAYS_ON_OUTFILE },
+    { entry: START_ENTRY, outfile: START_OUTFILE },
+  ]) {
     const { modules, outfile } = await bundleCgi(files);
     console.log(`Bundled ${String(modules)} modules into ${outfile}`);
   }

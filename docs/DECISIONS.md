@@ -6797,3 +6797,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Heatmaps** are clicks on a 40 by 40 grid of the part clicked, by the page's shape: a changed layout starts a new map. The map is drawn on the public host, for the edit bar's holder, over the page in a frame that only its own site may show.
 - **Google Analytics:** one ID for the organization (system managers) and an additional one per site; both follow the same notice. Google's addresses are allowed by the security policy only on pages that use it, and it is told each address without its query, never a form's or an account's page.
 - *Rejected:* Google Tag Manager (it can run any script); counting without the notice.
+
+## D-990: One-request mode keeps its compiled code between requests (S-997; 2026-12-25, group G1; reverses D-273's rejection)
+- **Why now.** Since the one-file server (D-495), compiling is most of a start: about 450 ms a request without the kept code and 260 ms with it on the build machine (2 processors), a 2 MB folder.
+- **How.** `cgi.bundle.js`, which index.php starts, is now a small file that turns Node's compile cache on and loads the server, `cgi.app.bundle.js`: the cache works only for files loaded after it is on. No change to index.php.
+- **Where.** `~/.oculus-compile-cache`, used only when it is a real folder of this account alone (mode 700): kept code is run as Oculus's own. Otherwise, or with `OCULUS_COMPILE_CACHE=off`, requests are answered as before. Cron removes code older than 30 days.
+- *Rejected:* Node's default folder in `/tmp` (shared with other accounts); `NODE_COMPILE_CACHE` in index.php (each host's copy of that file would have to change).
