@@ -1,6 +1,16 @@
 # BUILD AND MERGE IN TURN: groups G1 to G14 (John, 2026-12-25 05:52 CT: "Check for anything not scheduled to be built and schedule them in groups among a fair share of chats. Schedule them to merge where they don't interrupt each other")
 
-**For the tasks in this table only, John lifted the merge hold.** Each chat builds its group, then merges it to main when it has the merge turn. This replaces "HOLD THE MERGE", "one scheduled builder at a time" and the words BUILD LATER for these tasks. Everything else stays held (S-139 and S-140 above all). **Exception: G13 builds and holds; it is not merged** until John says so, because a mistake there could show a private page.
+**HOLD AGAIN (John, 2026-12-25 2:53 PM CT: "can you start them all now and hold their merge"). This paragraph wins over everything below it in this section.** G5 to G14 build and hold: none of them merges code to main, takes the merge turn or uses the five merging steps, until John says so.
+
+- **Hold instead of merging:** build each task on `autopilot/<task>` and push it. Merge main into the group's last branch, run the full gate there and fix what fails. Then, docs only, push to main: one HELD.md line per task (ID, plain name, branch, last commit, what it was built on, migration and decision numbers, tests passed), the roadmap line starting `BUILT, NOT MERGED (held; group G<n>, <date>)` with the branch, and one short PROGRESS.md note.
+- **Read "Starts from G<n> merged" as "starts from that group's branch":** G5 carries on from `autopilot/T-208c`; G6 starts from `autopilot/T-208c`; G7 from G6's last branch; G8, G9 and G11 from G7's last branch; G10 from G8's last branch; G12 builds T-205f and T-205g from main and T-209c from `autopilot/T-208c`, and leaves T-209d to G14 unless `autopilot/T-207a` is there.
+- **If the branch you need isn't there yet,** do your other tasks first, then look every 10 minutes for up to 3 hours. If that group has pushed nothing for 90 minutes, finish the missing task on its own branch, then yours.
+- **Numbers:** use only your row's ranges, and check main, HELD.md and every autopilot branch before taking one.
+- **Starts now:** G5, G6, G12, and G14's three small fixes (as run G14a, migrations 1130 to 1134, decisions D-1120 to D-1124, follow-ups S-1140 to S-1144). G7 Dec 25, 6:20 PM; G8 11:20 PM; G9 11:50 PM; G11 Dec 26, 12:20 AM; G10 4:20 AM; G13 Dec 26, 6:20 PM; G14 Dec 27, 12:20 AM. These replace the times in the table.
+- **G14** finishes what is left of G5 to G12, joins every held branch of G5 to G12 and G14a in a local throwaway branch (never pushed), runs the full gate on it, fixes the branch at fault, and reports the batch ready. It merges nothing.
+- G4's T-204f, g and h are not in this hold: John's back end redesign chat is merging them.
+
+**For the tasks in this table only, John had lifted the merge hold.** Each chat builds its group, then merges it to main when it has the merge turn. This replaces "HOLD THE MERGE", "one scheduled builder at a time" and the words BUILD LATER for these tasks. Everything else stays held (S-139 and S-140 above all). **Exception: G13 builds and holds; it is not merged** until John says so, because a mistake there could show a private page.
 
 | Group | Theme | Tasks, in order | Starts from | Migrations | Decisions | Follow-ups | Starts (CT) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
