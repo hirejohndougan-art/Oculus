@@ -6840,3 +6840,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `{ type: "standard", page: "browse" }`, menus only. The public pages work out where it goes and leave it out while the page is hidden, a draft or missing; a heading with nothing left goes too.
 - So `/newspapers` (the titles shown) and `/deed-of-gift` (the forms offered) now exist. A site's own page or redirect at `/newspapers` still wins.
 - *Rejected:* a page link by ID, which refuses to publish while the page isn't live.
+
+## D-1120: On a page the site made itself, what is certain is kept without a lock, and a manager marks the rest (S-1030; 2026-12-25, run G14a; builds on D-1010)
+- **Certain:** a Contact page that shows the contact form, and a Collections page that shows the collection cards, must go on showing one, in whichever editor's format it is. `standardPageIssues` compares the two pages, so nothing is stored, no page is migrated, and a page without one is held to nothing (standard-locks.ts).
+- **Marked:** the page editor asks which element is the About text, Mission, Visit details, Contact details or Introduction. A mark is an ordinary lock (`SitePage.locks`).
+- **A mark can be taken back until the page is published with it** (`published`, the draft compared with what visitors see). A page nobody has seen keeps the locks Oculus started it with.
+- *Rejected:* guessing the parts by headings or order, and writing locks into stored pages by migration.

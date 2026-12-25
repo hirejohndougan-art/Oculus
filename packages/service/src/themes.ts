@@ -930,10 +930,12 @@ export function themeOperations(run: Runner): ThemeOperations {
       if (was !== undefined) stored.push({ document: was.document, live: false });
     }
     const found = new Map<string, Issue>();
+    let published: SitePages | undefined;
     for (const { document, live: isLive } of stored) {
       const before = validateSitePages(document);
       if (!before.ok) continue;
-      for (const i of standardPageIssues(before.value, pages, { live: isLive })) {
+      if (isLive) published = before.value;
+      for (const i of standardPageIssues(before.value, pages, { live: isLive, published })) {
         found.set(
           JSON.stringify([i.path, i.message]),
           issue(["pages", ...i.path], i.code, i.message),

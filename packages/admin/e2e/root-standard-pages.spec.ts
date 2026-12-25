@@ -2,7 +2,8 @@
 // Design › Pages lists what every site has, at desktop and phone width; News
 // is hidden, published and gone from the public site, then back; Contact is
 // started as a draft, and in the page builder its details have a lock, can be
-// moved by keyboard and can't be deleted; a menu's link to a standard page
+// moved by keyboard and can't be deleted; on an About page the site made
+// itself, a text is marked as one the page keeps (S-1030); a menu's link to a standard page
 // follows whether the page is there. Every value is invented.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -124,5 +125,36 @@ test("standard pages are listed, hidden, started and kept", async ({ page }) => 
   const before = await order();
   await page.keyboard.press("Alt+ArrowDown");
   await expect.poll(order).not.toEqual(before);
+  await editor.getByRole("button", { name: "Save draft" }).first().click();
+  await expect(editor.getByText(/Draft saved/)).toBeVisible();
+
+  // The site's own About page, from before the standard pages: no locks yet.
+  await page.goto(pages);
+  await row("About the invented archive")
+    .getByRole("link", { name: "Open in the page builder" })
+    .click();
+  const texts = canvas.locator(".bpb-widget");
+  await texts.first().click();
+  const ask = editor.getByRole("group", { name: /Is this one of the parts/ });
+  await expect(ask.getByRole("button")).toHaveText(["About text", "Mission", "Visit details"]);
+  await page.screenshot({ path: join(shots, "keep-ask.png") });
+  await ask.getByRole("button", { name: "About text" }).press("Enter");
+  const kept = editor.getByRole("note").filter({ hasText: /“About text” always stays/ });
+  await expect(kept.getByRole("button", { name: "Take this mark back" })).toBeVisible();
+  await page.screenshot({ path: join(shots, "keep-marked.png") });
+  await editor.getByRole("button", { name: "Save draft" }).first().click();
+  await expect(editor.getByText(/Draft saved/)).toBeVisible();
+  await page.reload();
+  await texts.first().click();
+  await expect(kept).toBeVisible();
+  const count = await texts.count();
+  await page.keyboard.press("Delete");
+  await expect(editor.getByText(/“About text” always stays/)).toHaveCount(2);
+  expect(await texts.count()).toBe(count);
+  // Not published yet, so the mark can still be taken back.
+  await kept.getByRole("button", { name: "Take this mark back" }).press("Enter");
+  await expect(ask).toBeVisible();
+  await editor.getByRole("button", { name: "Save draft" }).first().click();
+  await expect(editor.getByText(/Draft saved/)).toBeVisible();
   expect(errors).toEqual([]);
 });

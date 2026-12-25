@@ -16,10 +16,12 @@ import {
   fontFaces,
   fontStack,
   settingBlock,
+  type PageElement,
   type Setting,
   type TextValue,
   type ThemeFont,
 } from "@oculus/core/blueprint";
+import { certainElements, partsToMark } from "@oculus/core/standard-page-list";
 import { t } from "../../../i18n";
 import { COLOR_LABELS, COLOR_ROLES, FONTS, type SiteThemeView } from "../../../sitedesign/types";
 import a11yAuditUrl from "../canvas/a11y-audit.js?url";
@@ -176,10 +178,13 @@ export interface OpenWith {
 }
 
 /** The page's place in the editor: what it's called, whether it is live, and where its links go. */
-export function postOf(site: EditedSite, id: Target): object {
+export function postOf(
+  site: EditedSite,
+  id: Target,
+  elements: readonly PageElement[] = [],
+): object {
   const part = isPart(id);
   const list = `/sites/${encodeURIComponent(site.siteId)}/design/${part ? "headers-footers" : "pages"}`;
-  const locks = part ? undefined : site.pages.find((p) => p.id === id)?.locks;
   return {
     id,
     title: titleOf(site, id),
@@ -193,7 +198,63 @@ export function postOf(site: EditedSite, id: Target): object {
     canvasUrl: "",
     listUrl: list,
     templateType: part ? id : "",
-    kept: (locks ?? []).map((l) => ({ id: l.id, why: t("builder.kept", { name: l.name }) })),
+    ...keptOf(site, id, elements),
+  };
+}
+
+/** The parts of a standard page that a manager may mark, in the person's language; stored by their English name. */
+const PART_NAMES: Readonly<Record<string, string>> = {
+  get "About text"() {
+    return t("builder.keep.about_text");
+  },
+  get Mission() {
+    return t("builder.keep.mission");
+  },
+  get "Visit details"() {
+    return t("builder.keep.visit_details");
+  },
+  get "Contact details"() {
+    return t("builder.keep.contact_details");
+  },
+  get Introduction() {
+    return t("builder.keep.introduction");
+  },
+  get "Contact form"() {
+    return t("builder.keep.contact_form");
+  },
+  get "Collection cards"() {
+    return t("builder.keep.collection_cards");
+  },
+};
+
+/**
+ * What the page always keeps (T-205a), and what a manager may still mark on
+ * a standard page the site made itself (S-1030): its locks, what is certain
+ * on it, and the names of the parts nothing says yet which they are.
+ */
+function keptOf(site: EditedSite, id: Target, elements: readonly PageElement[]): object {
+  const address = isPart(id) ? undefined : site.pages.find((p) => p.id === id)?.address;
+  if (address === undefined) return { kept: [], toKeep: [] };
+  const locks = site.locks(id);
+  const why = (name: string) => t("builder.kept", { name: PART_NAMES[name] ?? name });
+  const certain = certainElements(address, elements);
+  // Only one of it: that one. Of two, either may go, and the server says when the last would.
+  const only = certain?.ids.length === 1 ? certain.ids : [];
+  return {
+    kept: [
+      ...locks.map((l) => ({
+        id: l.id,
+        why: why(l.name),
+        ...(site.mayUnmark(id, l.id) ? { undo: t("builder.keep.undo") } : {}),
+      })),
+      ...only
+        .filter((one) => !locks.some((l) => l.id === one))
+        .map((one) => ({ id: one, why: why(certain?.name ?? "") })),
+    ],
+    toKeep: partsToMark(address)
+      .filter((name) => !locks.some((l) => l.name === name))
+      .map((name) => ({ name, label: PART_NAMES[name] ?? name })),
+    keepAsk: t("builder.keep.ask"),
   };
 }
 
@@ -216,13 +277,20 @@ export function savingOf(site: EditedSite, id: Target): object {
 
 export function editorConfig(open: OpenWith): BlueprintConfig {
   const { site, id, look } = open;
-  const post = postOf(site, id) as { readonly listUrl: string };
+  const post = postOf(site, id, open.elements as readonly PageElement[]) as {
+    readonly listUrl: string;
+  };
   const widgets = Object.fromEntries(
     Object.keys(ALL_WIDGETS).map((name) => [name, widgetConfig(name)]),
   );
   return {
     post,
     elements: open.elements,
+    // Marks an element as one the page keeps, or takes the mark back (S-1030); answers with the post as it is then.
+    keep: (now: object, elements: readonly PageElement[], elementId: string, name?: string) => {
+      site.mark(id, elementId, name);
+      return { ...now, ...keptOf(site, id, elements) };
+    },
     pageSettings: {},
     widgets,
     categories: [

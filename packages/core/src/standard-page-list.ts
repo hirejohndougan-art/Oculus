@@ -16,3 +16,4 @@ export {
   type StandardPageKey,
   type StandardPageKind,
 } from "./site-page-parts.js";
+export { certainElements, partsToMark } from "./standard-locks.js";
