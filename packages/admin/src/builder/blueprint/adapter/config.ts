@@ -179,6 +179,7 @@ export interface OpenWith {
 export function postOf(site: EditedSite, id: Target): object {
   const part = isPart(id);
   const list = `/sites/${encodeURIComponent(site.siteId)}/design/${part ? "headers-footers" : "pages"}`;
+  const locks = part ? undefined : site.pages.find((p) => p.id === id)?.locks;
   return {
     id,
     title: titleOf(site, id),
@@ -192,6 +193,7 @@ export function postOf(site: EditedSite, id: Target): object {
     canvasUrl: "",
     listUrl: list,
     templateType: part ? id : "",
+    kept: (locks ?? []).map((l) => ({ id: l.id, why: t("builder.kept", { name: l.name }) })),
   };
 }
 

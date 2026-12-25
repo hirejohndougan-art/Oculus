@@ -111,7 +111,7 @@ describe("createSite with the starter page set (S-195)", () => {
       "/contact",
       "/how-to-read-our-records",
     ]);
-    expect(draft.menus?.menus.main.map((i) => i.label)).toContain("Our Collections");
+    expect(draft.menus?.menus.main.map((i) => i.label)).toContain("Collections");
     expect(draft.headerFooter?.headerFooter.footer.blocks).toHaveLength(1);
     // Nothing public until a manager publishes.
     expect((await readSitePages(s.owner, o.id, site.id)).version).toBe(0);
@@ -136,6 +136,69 @@ describe("createSite with the starter page set (S-195)", () => {
       ok(await service.readSiteDesignDraft(o.as, siteId)).pages?.pages.pages.map((p) => p.id) ?? [];
     const first = new Set(await ids(a.id));
     expect((await ids(b.id)).some((id) => first.has(id))).toBe(false);
+  });
+
+  it("keeps the standard pages and their locked elements, drafted and live (T-205a)", async () => {
+    const o = await org();
+    const site = ok(await service.createSite(o.as, { name: "Invented keep" }, { starter: true }));
+    const read = async () => {
+      const draft = ok(await service.readSiteDesignDraft(o.as, site.id)).pages;
+      return draft ?? ok(await service.readSitePages(o.as, site.id));
+    };
+    type Doc = {
+      pages: {
+        address: string;
+        title: string;
+        locks?: { id: string }[];
+        blueprint?: { v: 1; elements: { elements: { elements: { id: string }[] }[] }[] };
+      }[];
+    };
+    const change = async (edit: (doc: Doc) => void) => {
+      const now = await read();
+      const doc = structuredClone(now.pages) as unknown as Doc;
+      edit(doc);
+      const drafted = ok(await service.readSiteDesignDraft(o.as, site.id)).pages;
+      const result = await service.saveSitePagesDraft(o.as, site.id, doc, {
+        expectedVersion: drafted?.version ?? 0,
+      });
+      return result.ok ? [] : result.issues.map((i) => i.code);
+    };
+    const about = (doc: Doc) => doc.pages.find((p) => p.address === "/about");
+    const widgets = (doc: Doc) => about(doc)?.blueprint?.elements[0]?.elements[0]?.elements ?? [];
+    const attempts = async () => {
+      expect(await change((d) => (d.pages = d.pages.filter((p) => p !== about(d))))).toEqual([
+        "standard_page",
+      ]);
+      expect(await change((d) => Object.assign(about(d) ?? {}, { address: "/us" }))).toEqual([
+        "standard_page",
+      ]);
+      // The element, the element with its lock, and the lock alone.
+      expect(await change((d) => widgets(d).splice(2, 1))).toEqual(["locked_element"]);
+      expect(
+        await change((d) => {
+          const [gone] = widgets(d).splice(2, 1);
+          const page = about(d);
+          if (page !== undefined) page.locks = page.locks?.filter((l) => l.id !== gone?.id) ?? [];
+        }),
+      ).toEqual(["locked_element"]);
+      expect(await change((d) => delete about(d)?.locks)).toHaveLength(3);
+    };
+    await attempts();
+    ok(await service.publishSiteDesign(o.as, site.id));
+    await attempts();
+
+    // Moved, reworded and added to, and an ordinary page taken away: all fine.
+    expect(
+      await change((d) => {
+        widgets(d).reverse();
+        Object.assign(about(d) ?? {}, { title: "About our society" });
+      }),
+    ).toEqual([]);
+    ok(await service.publishSiteDesign(o.as, site.id));
+    const live = ok(await service.readSitePages(o.as, site.id)).pages;
+    expect(live.pages.some((p) => p.title === "About our society" && p.locks?.length === 3)).toBe(
+      true,
+    );
   });
 
   it("starts a site empty when not asked for", async () => {

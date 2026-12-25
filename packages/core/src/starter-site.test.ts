@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { validateSiteHeaderFooter } from "./site-header-footer.js";
 import { menuPageIds, validateSiteMenus } from "./site-menus.js";
-import { validateSitePages } from "./site-pages.js";
+import { pageBlocks, validateSitePages } from "./site-pages.js";
+import { keptPageAt, standardPageIssues } from "./standard-pages.js";
 import { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
 
 describe("starterSite (S-195)", () => {
@@ -20,7 +21,7 @@ describe("starterSite (S-195)", () => {
   it("has the archive site's pages and no home page of its own", () => {
     expect(site.pages.pages.map((p) => p.title)).toEqual([
       "About",
-      "Our Collections",
+      "Collections",
       "Research",
       "Timeline",
       "Archivists",
@@ -39,6 +40,21 @@ describe("starterSite (S-195)", () => {
     expect(site.menus.main[0]).toEqual({ label: "Home", link: { type: "home" } });
   });
 
+  it("locks what each standard page always keeps (T-205a)", () => {
+    const locked = Object.fromEntries(
+      site.pages.pages
+        .filter((p) => keptPageAt(p.address) !== undefined)
+        .map((p) => [p.title, (p.locks ?? []).map((l) => l.name)]),
+    );
+    expect(locked.About).toEqual(["About text", "Mission", "Visit details"]);
+    expect(locked.Collections).toEqual(["Introduction", "Collection cards"]);
+    expect(locked.Contact).toEqual(["Contact details", "Contact form"]);
+    expect(locked["How to read our records"]).toHaveLength(9);
+    expect(site.pages.pages.find((p) => p.title === "Research")?.locks).toBeUndefined();
+    // The starter itself keeps every rule.
+    expect(standardPageIssues(site.pages, site.pages)).toEqual([]);
+  });
+
   it("gives each new site fresh page IDs", () => {
     const other = starterSite(randomUUID);
     const a = new Set(site.pages.pages.map((p) => p.id));
@@ -54,7 +70,7 @@ describe("starterSite (S-195)", () => {
 
   it("offers each of the three forms once", () => {
     const kinds = site.pages.pages.flatMap((p) =>
-      p.blocks.flatMap((b) => (b.type === "form" ? [b.kind] : [])),
+      pageBlocks(p).flatMap((b) => (b.type === "form" ? [b.kind] : [])),
     );
     expect(kinds.sort()).toEqual(["contact", "donation_offer", "research_request"]);
   });

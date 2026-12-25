@@ -478,6 +478,8 @@ export interface SitePage {
   readonly layout?: PageLayout;
   /** A page of Blueprint's editor (T-199d, D-634), in place of `layout`. */
   readonly blueprint?: BlueprintPage;
+  /** Elements the page always keeps (T-205a), by ID. */
+  readonly locks?: readonly { readonly id: string; readonly name: string }[];
 }
 
 export const MAX_POPUP_TITLE = 80;

@@ -126,6 +126,7 @@ import { elementBlocks } from "./blueprint/blocks.js";
 import { checkBlueprintPage } from "./blueprint/check.js";
 import { HEADER_WIDGETS } from "./blueprint/oculus-widgets.js";
 import type { BlueprintPage } from "./blueprint/types.js";
+import { pageElements } from "./blueprint/walk.js";
 import type { RandomKind } from "./site-page-parts.js";
 import { isRecordId } from "./record-id.js";
 import { checkRichText, richTextLinks, type RichBlock } from "./rich-text.js";
@@ -331,7 +332,18 @@ export interface SitePage {
   readonly layout?: PageLayout;
   /** A page built with Blueprint's editor (T-199d, D-634), in place of `layout`. */
   readonly blueprint?: BlueprintPage;
+  /** Elements of `blueprint` the page always keeps (T-205a, standard-pages.ts); left out for none. */
+  readonly locks?: readonly PageLock[];
 }
+
+/** A locked element: where it is, by its ID, and what to call it. */
+export interface PageLock {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** The most elements a page locks. */
+export const MAX_PAGE_LOCKS = 20;
 
 /**
  * A page's blocks: the simple editor's, or a builder page's widgets as
@@ -1262,6 +1274,48 @@ function checkPopup(
   return Object.freeze({ globalId, title });
 }
 
+/** A page's locked elements (T-205a): each one of the page's own, once, with a name. */
+function checkLocks(
+  value: unknown,
+  blueprint: BlueprintPage | undefined,
+  path: (string | number)[],
+  issues: Issue[],
+): readonly PageLock[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_PAGE_LOCKS) {
+    issues.push(
+      issue(path, "invalid_locks", `A page locks at most ${String(MAX_PAGE_LOCKS)} elements.`),
+    );
+    return undefined;
+  }
+  const there = new Set<string>();
+  for (const element of pageElements(blueprint?.elements ?? [])) there.add(element.id);
+  const locks: PageLock[] = [];
+  const seen = new Set<string>();
+  value.forEach((lock: unknown, i) => {
+    const at = [...path, i];
+    if (!isPlainObject(lock)) {
+      issues.push(issue(at, "not_an_object", "A locked element is { id, name }."));
+      return;
+    }
+    onlyKeys(lock, ["id", "name"], at, issues);
+    const name = checkPlainText(lock.name, MAX_PAGE_TITLE, [...at, "name"], issues, "A name");
+    if (name === undefined) return;
+    if (typeof lock.id !== "string" || !there.has(lock.id) || seen.has(lock.id)) {
+      issues.push(
+        issue(
+          at,
+          "locked_element",
+          `"${name}" always stays on this page. You can move it and change its wording, but not remove it.`,
+        ),
+      );
+      return;
+    }
+    seen.add(lock.id);
+    locks.push(Object.freeze({ id: lock.id, name }));
+  });
+  return locks.length === value.length ? Object.freeze(locks) : undefined;
+}
+
 function checkPage(
   value: unknown,
   path: (string | number)[],
@@ -1273,7 +1327,7 @@ function checkPage(
   }
   onlyKeys(
     value,
-    ["id", "title", "address", "blocks", "popup", "layout", "blueprint"],
+    ["id", "title", "address", "blocks", "popup", "layout", "blueprint", "locks"],
     path,
     issues,
   );
@@ -1346,6 +1400,11 @@ function checkPage(
     issues.push(issue([...path, "blocks"], "one_form", "A page holds at most one form."));
     return undefined;
   }
+  const locks =
+    value.locks === undefined
+      ? undefined
+      : checkLocks(value.locks, blueprint, [...path, "locks"], issues);
+  if (value.locks !== undefined && locks === undefined) return undefined;
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
   if (!built && blocks.length !== list.length) return undefined;
   if (value.popup !== undefined && popup === undefined) return undefined;
@@ -1357,6 +1416,7 @@ function checkPage(
     ...(popup === undefined ? {} : { popup }),
     ...(layout === undefined ? {} : { layout }),
     ...(blueprint === undefined ? {} : { blueprint }),
+    ...(locks === undefined || locks.length === 0 ? {} : { locks }),
   });
 }
 

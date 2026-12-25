@@ -6,7 +6,7 @@
  * site's design drafts (D-149), so nothing reaches the public site until a
  * manager has filled in the placeholders and published.
  *
- * Nine pages (About, Our Collections, Research, Timeline, Archivists,
+ * Nine pages (About, Collections, Research, Timeline, Archivists,
  * Resources, Donate Materials, Contact, and "How to read our records", S-426,
  * which the footer links to by itself), the main and footer menus and a
  * footer. No page at `/`: the built-in home page (search, picture cards,
@@ -16,14 +16,41 @@
  * to replace, and every collection block draws the site's own public
  * records (search, facets, recent additions, decades).
  *
+ * About, Collections, Contact and "How to read our records" are standard
+ * pages (T-205a, standard-pages.ts): made in the page builder, with the
+ * elements each one always keeps locked. The legal pages, standard too, are
+ * added from the Pages tab: a site can't publish while one still has blanks.
+ *
  * Every value passes the same checks a manager's own draft does
  * (`validateSitePages`, `validateSiteMenus`, `validateSiteHeaderFooter`);
  * `starter-site.test.ts` holds it to them.
  */
+import { convertLayout } from "./blueprint/convert.js";
+import { layoutFromBlocks, newNodeId } from "./builder-layout.js";
 import { readingPage } from "./reading-page.js";
 import type { SiteHeaderFooter } from "./site-header-footer.js";
 import type { MenuItem, SiteMenus } from "./site-menus.js";
-import type { SitePage, SitePages } from "./site-pages.js";
+import type { PageBlock, PageLock, SitePage, SitePages } from "./site-pages.js";
+
+/** What the public pages draw the same as the simple editor's blocks. */
+const PLAIN_LOOK = { spacing: 1, corner: 4, borderWidth: 1 };
+
+/** A standard page in the page builder; `locked` names the blocks it always keeps. */
+function standardPage(
+  page: { readonly id: string; readonly title: string; readonly address: string },
+  blocks: readonly PageBlock[],
+  locked: Readonly<Record<number, string>>,
+): SitePage {
+  const layout = layoutFromBlocks(blocks, (taken) => newNodeId(Math.random, taken));
+  // One section, one column, one widget a block, each keeping its ID when converted.
+  const [column] = layout.sections[0]?.children ?? [];
+  const nodes = column !== undefined && "children" in column ? column.children : [];
+  const locks = Object.entries(locked).flatMap(([at, name]): PageLock[] => {
+    const id = nodes[Number(at)]?.id;
+    return id === undefined ? [] : [{ id, name }];
+  });
+  return { ...page, blocks: [], blueprint: convertLayout(layout, PLAIN_LOOK), locks };
+}
 
 /** The starter's pages, by key; each gets its own random ID when a site is made. */
 export const STARTER_PAGE_KEYS = Object.freeze([
@@ -57,12 +84,11 @@ export function starterSite(newId: () => string): StarterSite {
   >;
   const to = (key: StarterPageKey): MenuItem["link"] => ({ type: "page", pageId: ids[key] });
 
+  const reading = readingPage();
   const pages: SitePage[] = [
-    {
-      id: ids.about,
-      title: "About",
-      address: "/about",
-      blocks: [
+    standardPage(
+      { id: ids.about, title: "About", address: "/about" },
+      [
         {
           type: "text",
           paragraphs: [
@@ -88,23 +114,24 @@ export function starterSite(newId: () => string): StarterSite {
           ],
         },
       ],
-    },
-    {
-      id: ids.collections,
-      title: "Our Collections",
-      address: "/our-collections",
-      blocks: [
+      { 0: "About text", 2: "Mission", 4: "Visit details" },
+    ),
+    standardPage(
+      { id: ids.collections, title: "Collections", address: "/our-collections" },
+      [
         {
           type: "text",
           paragraphs: [
             "[A short description of what the collection holds: photographs, documents, maps, objects, recordings, and the years and places they cover.]",
           ],
         },
+        { type: "collections" },
         { type: "search", label: "Search the collection" },
         { type: "facets", heading: "Browse the collection" },
         { type: "recent", heading: "Recently added", count: 8 },
       ],
-    },
+      { 0: "Introduction", 1: "Collection cards" },
+    ),
     {
       id: ids.research,
       title: "Research",
@@ -204,11 +231,9 @@ export function starterSite(newId: () => string): StarterSite {
         },
       ],
     },
-    {
-      id: ids.contact,
-      title: "Contact",
-      address: "/contact",
-      blocks: [
+    standardPage(
+      { id: ids.contact, title: "Contact", address: "/contact" },
+      [
         {
           type: "text",
           paragraphs: [
@@ -219,15 +244,26 @@ export function starterSite(newId: () => string): StarterSite {
         },
         { type: "form", kind: "contact" },
       ],
-    },
-    { id: ids.reading, ...readingPage() },
+      { 0: "Contact details", 1: "Contact form" },
+    ),
+    standardPage(
+      { id: ids.reading, title: reading.title, address: reading.address },
+      reading.blocks,
+      Object.fromEntries(
+        reading.blocks.flatMap((block, i) => {
+          if (block.type !== "text") return [];
+          const heading = reading.blocks[i - 1];
+          return [[i, heading?.type === "heading" ? heading.text : "Introduction"]];
+        }),
+      ),
+    ),
   ];
 
   const menus: SiteMenus = {
     main: [
       { label: "Home", link: { type: "home" } },
       { label: "About", link: to("about") },
-      { label: "Our Collections", link: to("collections") },
+      { label: "Collections", link: to("collections") },
       { label: "Research", link: to("research") },
       { label: "Timeline", link: to("timeline") },
       { label: "Donate Materials", link: to("donate") },

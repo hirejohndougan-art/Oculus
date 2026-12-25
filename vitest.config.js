@@ -42,6 +42,9 @@ export default defineConfig({
       "@oculus/core/blueprint": fileURLToPath(
         new URL("./packages/core/src/blueprint/index.ts", import.meta.url),
       ),
+      "@oculus/core/standard-pages": fileURLToPath(
+        new URL("./packages/core/src/standard-pages.ts", import.meta.url),
+      ),
       "@oculus/core/reading-page": fileURLToPath(
         new URL("./packages/core/src/reading-page.ts", import.meta.url),
       ),

@@ -36,6 +36,7 @@ import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { layoutBlocks, type PageLayout } from "@oculus/core/builder";
 import { elementBlocks, type BlueprintPage } from "@oculus/core/blueprint";
 import { readingPage } from "@oculus/core/reading-page";
+import { keptPageAt } from "@oculus/core/standard-pages";
 import { EN_READING } from "@oculus/core/reading-words";
 import { EMPTY_BUILT, builtFromBlocks } from "../builder/pages";
 import type { RichBlock, RichRun } from "../builder/richtext";
@@ -130,6 +131,8 @@ interface PageRow {
   /** A builder page's layout (T-131g), kept as read: only the builder edits it. */
   readonly layout?: PageLayout;
   readonly blueprint?: BlueprintPage;
+  /** Kept as read (T-205a): the server refuses a page without them. */
+  readonly locks?: SitePage["locks"];
 }
 
 export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
@@ -654,6 +657,7 @@ function pageRowOf(page: SitePage): PageRow {
     popupTitle: page.popup?.title ?? "",
     ...(page.layout === undefined ? {} : { layout: page.layout }),
     ...(page.blueprint === undefined ? {} : { blueprint: page.blueprint }),
+    ...(page.locks === undefined ? {} : { locks: page.locks }),
   };
 }
 
@@ -681,6 +685,7 @@ function pageOf(row: PageRow): SitePage {
     blocks: isBuilt(row) ? [] : row.blocks.map(pageBlockOf),
     ...(row.layout === undefined ? {} : { layout: row.layout }),
     ...(row.blueprint === undefined ? {} : { blueprint: row.blueprint }),
+    ...(row.locks === undefined ? {} : { locks: row.locks }),
     ...(row.popupGlobalId === ""
       ? {}
       : { popup: { globalId: row.popupGlobalId, title: row.popupTitle } }),
@@ -1009,6 +1014,19 @@ function PagesForm(props: {
     ]);
     setEditing(id);
   }
+  /**
+   * Whether a page is one the site always keeps (T-205a): saved at a
+   * standard page's address. A legal page may still be a draft that was
+   * never public, which can go, so the server is left to say about those.
+   */
+  const isStandard = (id: string): boolean => {
+    const was = props.start.pages.find((x) => x.id === id)?.address;
+    return (
+      was !== undefined &&
+      keptPageAt(was) !== undefined &&
+      !LEGAL_PAGES.some((l) => l.address === was)
+    );
+  };
   /** "How to read our records" (S-426), from its wording in the person's language. */
   const reading = readingPage(t);
   const readingThere = pages.some((p) => p.address.trim() === reading.address);
@@ -1082,7 +1100,12 @@ function PagesForm(props: {
               aria-label={t("admin.sitedesign.pages_tab.page_name", { name })}
             >
               <span>
-                <strong>{name}</strong> <span className={records.meta}>{p.address}</span>
+                <strong>{name}</strong>{" "}
+                <span className={records.meta}>
+                  {isStandard(p.id)
+                    ? t("admin.sitedesign.pages_tab.standard_at", { address: p.address })
+                    : p.address}
+                </span>
                 {saved || props.start.pages.some((x) => x.id === p.id) ? (
                   <>
                     {" "}
@@ -1102,16 +1125,18 @@ function PagesForm(props: {
                 >
                   {t("admin.sitedesign.pages_tab.edit")}
                 </Button>
-                <Button
-                  variant="secondary"
-                  onPress={() => {
-                    setSaved(false);
-                    setPages((old) => old.filter((x) => x.id !== p.id));
-                    if (editing === p.id) setEditing(undefined);
-                  }}
-                >
-                  {t("admin.sitedesign.pages_tab.remove")}
-                </Button>
+                {isStandard(p.id) ? null : (
+                  <Button
+                    variant="secondary"
+                    onPress={() => {
+                      setSaved(false);
+                      setPages((old) => old.filter((x) => x.id !== p.id));
+                      if (editing === p.id) setEditing(undefined);
+                    }}
+                  >
+                    {t("admin.sitedesign.pages_tab.remove")}
+                  </Button>
+                )}
               </div>
               {problems.length > 0 && editing !== p.id ? (
                 <Note tone="amber">
@@ -1261,7 +1286,12 @@ function PagesForm(props: {
           />
           <TextInput
             label={t("admin.sitedesign.pages_tab.address")}
-            help={t("admin.sitedesign.pages_tab.alone_makes_this_the_site")}
+            help={t(
+              isStandard(page.id)
+                ? "admin.sitedesign.pages_tab.standard_address"
+                : "admin.sitedesign.pages_tab.alone_makes_this_the_site",
+            )}
+            isReadOnly={isStandard(page.id)}
             value={page.address}
             maxLength={MAX_PAGE_ADDRESS}
             isRequired

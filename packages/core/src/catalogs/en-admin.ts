@@ -6634,6 +6634,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.pages_tab.pages": "Pages",
   "admin.sitedesign.pages_tab.the_site_s_own_pages":
     "The site's own pages, such as About us or Visit. Each has an address on the site, such as /about. An image shows on the public page only while its record is public on this site.",
+  "admin.sitedesign.pages_tab.standard_at": "{address} · Standard page, always kept",
+  "admin.sitedesign.pages_tab.standard_address":
+    "This is a standard page, so its address stays the same.",
   "admin.sitedesign.pages_tab.this_site_has_no_pages": "This site has no pages yet.",
   "admin.sitedesign.pages_tab.edit_as_on_the_site": "Edit as on the site",
   "admin.sitedesign.pages_tab.edit": "Edit",

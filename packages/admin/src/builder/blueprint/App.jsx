@@ -15,6 +15,7 @@ import {
   nestedInfo,
   settingsWithDefaults,
 } from "./store";
+import { lostKept } from "./kept";
 import * as tree from "./tree";
 import {
   WidgetsPanel,
@@ -115,7 +116,18 @@ function noteCounts(list) {
 }
 
 export default function App() {
-  const [state, dispatch] = useReducer(reducer, undefined, initialState);
+  const [state, send] = useReducer(reducer, undefined, initialState);
+  // A change that would take away an element the page always keeps is refused, and says why (T-205a).
+  const dispatch = useCallback((action) => {
+    const lost =
+      "SET_ELEMENTS" === action.type ? lostKept(config.post.kept, action.elements) : undefined;
+    if (!lost) {
+      send(action);
+      return;
+    }
+    send({ type: "TOAST", toast: { msg: lost.why, kind: "info", t: Date.now() } });
+    setTimeout(() => send({ type: "TOAST", toast: null }), 6000);
+  }, []);
   const stateRef = useRef(state);
   stateRef.current = state;
   const frameRef = useRef(null);

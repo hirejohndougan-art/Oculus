@@ -1616,6 +1616,30 @@ describe("pages (T-084d2)", () => {
     expect(await screen.findByText(/These stayed as they were.*About us/)).toBeTruthy();
   });
 
+  it("marks a standard page and offers no way to remove it or change its address (T-205a)", async () => {
+    const PICNIC = { ...ABOUT, id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d", title: "Picnic" };
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [
+        200,
+        { pages: { pages: [ABOUT, { ...PICNIC, address: "/picnic" }] }, version: 1 },
+      ],
+    });
+    renderAt(`${DESIGN}/pages`);
+    const user = userEvent.setup();
+    const about = await screen.findByRole("group", { name: /^Page: About/ });
+    expect(within(about).getByText("/about · Standard page, always kept")).toBeTruthy();
+    expect(within(about).queryByRole("button", { name: "Remove" })).toBeNull();
+    const picnic = screen.getByRole("group", { name: /^Page: Picnic/ });
+    expect(within(picnic).getByRole("button", { name: "Remove" })).toBeTruthy();
+
+    await user.click(within(about).getByRole("button", { name: "Edit" }));
+    const address = screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ });
+    expect(address.readOnly).toBe(true);
+    await user.click(within(picnic).getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).readOnly).toBe(false);
+  });
+
   it("adds a global block, shows the builder pages that place it and won't remove it while placed (T-088f2)", async () => {
     const GLOBAL = "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
     const ids = [GLOBAL];

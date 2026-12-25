@@ -1446,7 +1446,8 @@ describe("a site's own pages (T-084d1, D-161)", () => {
   it("let the menus link to a page that exists (in the draft or live), and keep it so at publish", async () => {
     await ready();
     const w = await world();
-    const page = about();
+    // Not a standard page: those can't be taken off (T-205a).
+    const page = about([], "/visit");
     const menus = { main: [{ label: "About", link: { type: "page", pageId: page.id } }] };
     // No such page yet.
     expect(
@@ -2166,7 +2167,7 @@ describe("a site's header and footer (T-084f1, D-161)", () => {
       await service.saveSitePagesDraft(
         as_(w, w.manager),
         w.site,
-        { pages: [{ id: PAGE, title: "About", address: "/about", blocks: [] }] },
+        { pages: [{ id: PAGE, title: "Visit", address: "/visit", blocks: [] }] },
         { expectedVersion: 0 },
       ),
     );

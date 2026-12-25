@@ -72,6 +72,7 @@
       "@oculus/core/builder-styles": ["../core/src/builder-styles.ts"],
       "@oculus/core/blueprint-move": ["../core/src/blueprint/move.ts"],
       "@oculus/core/starter-site": ["../core/src/starter-site.ts"],
+      "@oculus/core/standard-pages": ["../core/src/standard-pages.ts"],
       "@oculus/core/reading-page": ["../core/src/reading-page.ts"],
       "@oculus/core/reading-words": ["../core/src/catalogs/en-reading.ts"],
       "@oculus/core/builder-words": ["../core/src/catalogs/en-builder.ts"],

@@ -200,6 +200,10 @@
       "types": "./dist/starter-site.d.ts",
       "import": "./dist/starter-site.js"
     },
+    "./standard-pages": {
+      "types": "./dist/standard-pages.d.ts",
+      "import": "./dist/standard-pages.js"
+    },
     "./reading-page": {
       "types": "./dist/reading-page.d.ts",
       "import": "./dist/reading-page.js"

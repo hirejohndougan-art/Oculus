@@ -908,6 +908,41 @@ export function themeOperations(run: Runner): ThemeOperations {
   }
 
   /**
+   * Why these pages can't take the place of the site's own (T-205a, D-990):
+   * a standard page or a locked element of the live pages, or (`draft`) of
+   * the draft being replaced, is gone. Stored pages core refuses hold nothing.
+   */
+  async function keptIssues(
+    tx: Queryable,
+    org: OrganizationId,
+    siteId: SiteId,
+    pages: SitePages,
+    draft: boolean,
+  ): Promise<readonly Issue[]> {
+    const { validateSitePages } = await siteChecks();
+    const { standardPageIssues } = await import("@oculus/core/standard-pages");
+    const stored: { readonly document: unknown; readonly draft: boolean }[] = [];
+    const live = await readStoredPages(tx, org, siteId);
+    if (live.version > 0) stored.push({ document: live.pages, draft: false });
+    if (draft) {
+      const was = (await readDesignDrafts(tx, org, siteId)).find((d) => d.part === "pages");
+      if (was !== undefined) stored.push({ document: was.document, draft: true });
+    }
+    const found = new Map<string, Issue>();
+    for (const { document, draft: neverPublic } of stored) {
+      const before = validateSitePages(document);
+      if (!before.ok) continue;
+      for (const i of standardPageIssues(before.value, pages, { draft: neverPublic })) {
+        found.set(
+          JSON.stringify([i.path, i.message]),
+          issue(["pages", ...i.path], i.code, i.message),
+        );
+      }
+    }
+    return [...found.values()];
+  }
+
+  /**
    * The IDs of the site's pages: the live ones, or (`draft`) the pages'
    * draft where there is one. Stored pages core refuses count as none.
    */
@@ -1414,6 +1449,8 @@ export function themeOperations(run: Runner): ThemeOperations {
           if (draft.part === "pages") {
             const result = await checkPages(tx, who.organizationId, site.siteId, draft.document);
             if (!result.ok) return result;
+            const kept = await keptIssues(tx, who.organizationId, site.siteId, result.pages, false);
+            if (kept.length > 0) return { ok: false, issues: kept };
             // A value outside the theme goes live only while Advanced design is on (T-131f, D-247).
             const { readAdvancedDesign } = await import("@oculus/db/on-demand");
             const advanced = await readAdvancedDesign(tx, who.organizationId, site.siteId);
@@ -1738,6 +1775,8 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (expected === undefined) return BAD_NUMBER("expectedVersion");
         const result = await checkPages(tx, who.organizationId, site.siteId, pages);
         if (!result.ok) return result;
+        const kept = await keptIssues(tx, who.organizationId, site.siteId, result.pages, true);
+        if (kept.length > 0) return { ok: false, issues: kept };
         const live = await readStoredPages(tx, who.organizationId, site.siteId);
         const written = await writeDesignDraft(
           tx,

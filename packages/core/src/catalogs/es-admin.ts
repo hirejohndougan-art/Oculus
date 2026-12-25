@@ -6811,6 +6811,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.pages_tab.pages": "Páginas",
   "admin.sitedesign.pages_tab.the_site_s_own_pages":
     "Las propias páginas del sitio, como Quiénes somos o Visítenos. Cada una tiene una dirección en el sitio, como /about. Una imagen se muestra en la página pública solo mientras su registro sea público en este sitio.",
+  "admin.sitedesign.pages_tab.standard_at": "{address} · Página estándar, siempre se conserva",
+  "admin.sitedesign.pages_tab.standard_address":
+    "Esta es una página estándar, así que su dirección no cambia.",
   "admin.sitedesign.pages_tab.this_site_has_no_pages": "Este sitio todavía no tiene páginas.",
   "admin.sitedesign.pages_tab.edit_as_on_the_site": "Editar como se ve en el sitio",
   "admin.sitedesign.pages_tab.edit": "Editar",
