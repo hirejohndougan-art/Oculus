@@ -55,6 +55,11 @@ export interface SystemSettings {
    * value itself (0586's `deleted_record_days`).
    */
   readonly deletedRecordDays?: number;
+  /**
+   * Whether the background job reads the words on scanned pages and in PDFs
+   * (S-1002). Left out, on. `OCULUS_OCR=off` on the server turns it off too.
+   */
+  readonly readPageText?: boolean;
 }
 
 /** The two-step rule's older words (T-104a, D-215), still read and written. */
@@ -175,6 +180,11 @@ export function deletedRecordDaysOf(settings: SystemSettings): number {
   return settings.deletedRecordDays ?? DEFAULT_DELETED_RECORD_DAYS;
 }
 
+/** Whether scanned pages and PDFs are read by machine (S-1002): yes unless turned off. */
+export function readsPageText(settings: SystemSettings): boolean {
+  return settings.readPageText !== false;
+}
+
 /** The map tile provider the settings choose: the default when they don't say, `null` for none. */
 export function mapTilesOf(settings: SystemSettings): MapTiles | null {
   return settings.mapTiles === undefined ? DEFAULT_MAP_TILES : settings.mapTiles;
@@ -227,7 +237,8 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
         key !== "mapTiles" &&
         key !== "secondStepMethods" &&
         key !== "lostCodeByEmail" &&
-        key !== "deletedRecordDays")
+        key !== "deletedRecordDays" &&
+        key !== "readPageText")
     ) {
       issues.push(issue([String(key)], "unknown_setting", "There is no such system setting."));
     }
@@ -322,6 +333,17 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
       );
     }
   }
+  // S-1002: reading page text by machine, a plain true or false.
+  let readPageText: boolean | undefined;
+  const readSlot = Object.getOwnPropertyDescriptor(input, "readPageText");
+  if (readSlot !== undefined) {
+    const value: unknown = "value" in readSlot ? readSlot.value : undefined;
+    if (typeof value === "boolean") {
+      readPageText = value;
+    } else {
+      issues.push(issue(["readPageText"], "invalid_setting", "This is true or false."));
+    }
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -331,6 +353,7 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
       ...(secondStepMethods === undefined ? {} : { secondStepMethods }),
       ...(lostCodeByEmail === undefined ? {} : { lostCodeByEmail }),
       ...(deletedRecordDays === undefined ? {} : { deletedRecordDays }),
+      ...(readPageText === undefined ? {} : { readPageText }),
     }) as unknown as SystemSettings,
   };
 }

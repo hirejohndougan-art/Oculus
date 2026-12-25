@@ -1,13 +1,20 @@
 // The shared-hosting settings file's one rule (with-env.ts, D-225): what
 // index.php and the cron launcher both read. Every value is invented.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { parseEnvFile, runAsCommand, runWithEnv } from "./with-env.js";
+import {
+  JOBS_WASM_PAGES,
+  jobsCommand,
+  parseEnvFile,
+  runAsCommand,
+  runWithEnv,
+} from "./with-env.js";
+import { JOBS_WASM_PAGES as READER_JOBS_PAGES } from "./worker-memory.js";
 
 const FILE = [
   "# A comment",
@@ -136,5 +143,45 @@ describe("update.sh reads a setting with parseEnvFile without running with-env a
     expect(runAsCommand(["node", self], ["-p", "1"], url)).toBe(false);
     expect(runAsCommand(["node", "/nowhere/at/all.js"], [], url)).toBe(false);
     expect(runAsCommand(["node"], [], url)).toBe(false);
+  });
+});
+
+describe("the background jobs' WebAssembly memory on shared hosting (S-1001)", () => {
+  const line = (pages: string, script = "packages/api/dist/cgi-cron.js") => [
+    "--v8-pool-size=1",
+    "--disable-wasm-trap-handler",
+    `--wasm-max-mem-pages=${pages}`,
+    script,
+  ];
+
+  it("is made smaller than the host's cron line says, for that command only", () => {
+    expect(jobsCommand(line("16384"), {})).toEqual(line("2048"));
+    expect(JOBS_WASM_PAGES).toBe(READER_JOBS_PAGES);
+    expect(jobsCommand(line("1024"), {})).toEqual(line("1024"));
+    expect(jobsCommand(line("16384", "other.js"), {})).toEqual(line("16384", "other.js"));
+    expect(jobsCommand(line("16384"), { OCULUS_OCR_MEMORY_MB: "1024" })).toEqual(line("16384"));
+    expect(jobsCommand([], {})).toEqual([]);
+  });
+
+  it("reaches the command it starts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "oculus-with-env-"));
+    try {
+      const seen = join(dir, "seen");
+      const script = join(dir, "cgi-cron.js");
+      writeFileSync(join(dir, "oculus.env"), `SEEN='${seen}'\n`);
+      writeFileSync(
+        script,
+        'require("node:fs").writeFileSync(process.env.SEEN, process.execArgv.join(" "));',
+      );
+      const code = await runWithEnv(
+        [join(dir, "oculus.env"), "--", process.execPath, "--wasm-max-mem-pages=16384", script],
+        { PATH: process.env.PATH },
+        () => undefined,
+      );
+      expect(code).toBe(0);
+      expect(readFileSync(seen, "utf8")).toBe("--wasm-max-mem-pages=2048");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

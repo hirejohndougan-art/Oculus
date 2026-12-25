@@ -6774,13 +6774,31 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Add** in the top bar holds everything that starts something new. The settings cog is gone: Settings is an area.
 - **What a person sees** is still decided by the server's answers, page by page; an area with no page for them isn't shown.
 
+## D-981: Signed in means the edit bar, on path sites; and every site moves to the page builder by itself (S-998, S-999; 2026-12-24, John asked; changes D-166 and D-634)
+- **The bar follows the staff session** on a site at a path on the admin's host (D-230), where the session cookie comes with every request: on every page until sign-out, with no pass needed and no "Hide this bar". The lookup is read only (no activity, so the idle limit runs on), happens only when the cookie is there, and any failure is the plain page. The bar still has no authority.
+- **A site on its own hostname keeps D-166's pass and cookie:** the admin's session never reaches it (D-052).
+- **The background job moves every site** whose live pages, header or footer aren't in Blueprint's format, one transaction a site; what can't be converted stays as it is. The part's last publisher stays the one named, and the design history gets no entry, as nobody published anything.
+
+## D-982: The background jobs get 128 MB a WebAssembly memory, whatever the cron line says (S-1001; 2026-12-24)
+- **Why.** Node reserves all of `--wasm-max-mem-pages` for its own CommonJS reader in the main thread, and again for each thread's WebAssembly. At 16384 pages (1 GB) a cron run stood at 1.75 GB of address space before any work and 2.9 GB while reading a page (before S-994 gave that its own process), and SiteGround ended it. At 2048 it peaks at 1.12 GB, and a 600 dpi letter page is still read.
+- **Where.** `with-env.js` lowers it for `cgi-cron.js`, so an update is enough and nobody edits the host's cron line. An install that sets `OCULUS_OCR_MEMORY_MB` keeps its own.
+- **The page reader has its own process now (S-994) and gets 384 MB** (S-1002): at 1 GB the host refused it and it answered with no words, and 128 MB can't open a color page at 600 dpi.
+
 ## D-950: An item's scans have their own order, kept beside the records, and the import never undoes staff's (S-878; 2026-12-24, chat L29; builds on D-224)
 - **Migration 0960.** `scan_order` gives a scan its place among its item's scans; the public pages, the main picture and the staff list read it, and scans with no place come after by title. Not a record field, so ordering needs no new version of every scan.
 - **Who:** the item's edit permission; on a published item also `mayChangePublicOutput`, as a picture's adjustments (D-430).
 - **The Omeka import** sets Omeka's order with `onlyIfNone`: an order staff set is kept on a re-run.
 - *Rejected:* a number field on each scan (a version per scan for every move, and the public field lists would show it).
 
-## D-983: Settings is one list in seven groups, with a search box, beside the page (T-204h; 2026-12-25, John's mockup; replaces S-562's and D-781's rows of tabs)
+## D-970 — Visitor analytics, heatmaps and Google Analytics on the public sites (T-203; 2026-12-24, chat with John; amends D-631 and D-147)
+
+- **Two counts, kept apart:** Usage (D-631) still tracks no one. Visitors is new, off until a site manager turns it on, and uses a random, signed ID in a cookie of that site's own that no script reads, a year at most; the database holds a keyed hash. No name, IP address or user agent is stored, and nobody's path through the site. A notice says so; a site may ask first instead. Do Not Track, Global Privacy Control, bots and staff with the edit bar aren't counted. Rows are deleted after 90 to 800 days, the site's choice.
+- **One message a page,** sent as it is left, so a one-request host answers one small request more. Pages sign their address and layout; limits per address and per day keep a script from filling the tables.
+- **Heatmaps** are clicks on a 40 by 40 grid of the part clicked, by the page's shape: a changed layout starts a new map. The map is drawn on the public host, for the edit bar's holder, over the page in a frame that only its own site may show.
+- **Google Analytics:** one ID for the organization (system managers) and an additional one per site; both follow the same notice. Google's addresses are allowed by the security policy only on pages that use it, and it is told each address without its query, never a form's or an account's page.
+- *Rejected:* Google Tag Manager (it can run any script); counting without the notice.
+
+## D-1020: Settings is one list in seven groups, with a search box, beside the page (T-204h; 2026-12-25, John's mockup; replaces S-562's and D-781's rows of tabs)
 - **Groups:** your account, people and access, this site, all your sites, records, files and safekeeping, system. Every page keeps its address and its rules; the list shows only what the person may open.
 - **The person's own pages** (profile, language, two-step sign-in, Claude connections) have the list too, and stay in the account menu.
 - **On a narrow screen** the list folds under "All settings".

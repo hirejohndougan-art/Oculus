@@ -61,6 +61,8 @@ export interface PublicSiteLook {
   readonly languages?: { readonly offered: readonly string[]; readonly default: string } | null;
   /** Whether visitors may sign in on the site (T-172c, 0660): off until a site manager turns it on. */
   readonly visitorSignIn?: boolean;
+  /** What its pages count and tell Google Analytics (T-203); left out when nothing is on. */
+  readonly insights?: PublicSiteInsights;
 }
 
 /** The mark of a part's exact contents, for its check and that check's version (S-551, D-761). */
@@ -235,6 +237,36 @@ function logoOf(value: unknown): PublicSiteLook["logo"] {
   });
 }
 
+/** A site's visitor analytics as its public pages need them (T-203, D-970). */
+export interface PublicSiteInsights {
+  readonly counting: boolean;
+  readonly heatmaps: boolean;
+  /** Nothing is counted until the visitor accepts; else counted unless they decline. */
+  readonly ask: boolean;
+  /** The site's own words for the notice; null for Oculus's. */
+  readonly words: string | null;
+  /** Google Analytics measurement IDs: the one every site shares, then the site's own. */
+  readonly google: readonly string[];
+}
+
+/** A Google Analytics measurement ID, as stored. */
+export const GOOGLE_ID = /^G-[A-Z0-9]{4,20}$/;
+
+function insightsOf(value: unknown): PublicSiteInsights | undefined {
+  if (value === null || value === undefined) return undefined;
+  const v = value as Record<string, unknown>;
+  const google = Array.isArray(v.google)
+    ? v.google.filter((id): id is string => typeof id === "string" && GOOGLE_ID.test(id))
+    : [];
+  return Object.freeze({
+    counting: v.counting === true,
+    heatmaps: v.heatmaps === true,
+    ask: v.ask === true,
+    words: typeof v.words === "string" ? v.words : null,
+    google: Object.freeze(google),
+  });
+}
+
 /** The site's look, or `undefined` for a site that isn't the organization's. */
 export async function readPublicSiteLook(
   db: Database,
@@ -274,6 +306,10 @@ export async function readPublicSiteLook(
     // Whether visitors may sign in here (T-172c, 0660): off until a site manager turns it on.
     const visitors = await tx.rows<{ on: boolean | null }>(sql`
       SELECT public.public_visitor_sign_in(${organizationId}::uuid, ${siteId}::uuid) AS on`);
+    // Its visitor analytics and Google Analytics IDs (T-203, 0980): NULL when nothing is on.
+    const counted = await tx.rows<{ insights: unknown }>(sql`
+      SELECT public.public_site_insights(${organizationId}::uuid, ${siteId}::uuid) AS insights`);
+    const insights = insightsOf(counted[0]?.insights);
     return Object.freeze({
       siteName: look.siteName,
       theme: look.theme ?? null,
@@ -288,6 +324,7 @@ export async function readPublicSiteLook(
       footerCredit: credit[0]?.credit !== false,
       languages: languagesOf(languages[0]?.languages),
       visitorSignIn: visitors[0]?.on === true,
+      ...(insights === undefined ? {} : { insights }),
     });
   });
 }

@@ -162,6 +162,8 @@ export interface PageReply {
   readonly imageOrigin?: string;
   /** The page loads a script of this server's own (`PAGE_SCRIPT_SECURITY_HEADERS`); left out for none. */
   readonly script?: true;
+  /** The page shows a page of its own site in a frame (T-203: the click map). */
+  readonly ownFrames?: true;
   /** The page has a video (T-131n): frames from YouTube's and Vimeo's player addresses only. */
   readonly videos?: true;
   /** The page plays the collection's own recordings (T-141e1): media from this host only. */
@@ -232,17 +234,42 @@ export function isScriptAsset(value: unknown): value is ScriptAsset {
 export const EDITOR_BAR_MARKER = "<!--oculus-editor-bar-->";
 
 /** The page's body as sent: the edit bar in the layout's place for it, or nothing there. */
-export function pageBodyWith(page: PageReply, bar?: SafeHtml): string {
+export function pageBodyWith(page: PageReply, bar?: SafeHtml, tail?: SafeHtml): string {
   if (!isPageReply(page)) throw new TypeError("Not a page reply.");
   if (bar !== undefined && !SafeHtml.is(bar)) throw new TypeError("The bar is html`` markup.");
+  if (tail !== undefined && !SafeHtml.is(tail)) throw new TypeError("The tail is html`` markup.");
   const at = page.body.indexOf(EDITOR_BAR_MARKER);
   if (at < 0) return page.body;
+  const end = tail === undefined ? -1 : page.body.lastIndexOf("</body>");
   return (
     page.body.slice(0, at) +
     (bar === undefined ? "" : bar.toString()) +
-    page.body.slice(at + EDITOR_BAR_MARKER.length)
+    (tail === undefined || end < at
+      ? page.body.slice(at + EDITOR_BAR_MARKER.length)
+      : page.body.slice(at + EDITOR_BAR_MARKER.length, end) +
+        tail.toString() +
+        page.body.slice(end))
   );
 }
+
+/**
+ * The analytics script's tag, and a page drawn for the click map, in a page
+ * as sent (T-203): only Oculus's own markup can hold them, since values put
+ * into a page are escaped (`<` included), as with `<form` (S-677).
+ */
+const INSIGHTS_TAG = /<script\s+src="\/site\/insights\.js\?v=[0-9a-f]{16}"[^>]*>/;
+const MAP_TAG = '<template id="oculus-map" ';
+
+/** What Google Analytics needs, as Google lists it for a strict policy (T-203, D-970): on pages that use it only. */
+const GOOGLE_SOURCES = "https://*.google-analytics.com https://*.googletagmanager.com";
+const googlePolicy = (policy: string): string =>
+  policy
+    .replace("script-src 'self'", "script-src 'self' https://www.googletagmanager.com")
+    .replace(
+      "connect-src 'self'",
+      `connect-src 'self' ${GOOGLE_SOURCES} https://*.analytics.google.com`,
+    )
+    .replace("img-src 'self'", `img-src 'self' ${GOOGLE_SOURCES}`);
 
 /**
  * A form posted with POST in a page's markup (S-677): `<form …method="post"…>`,
@@ -273,7 +300,25 @@ export function pageSecurityHeaders(
   sent?: string,
 ): Readonly<Record<string, string>> {
   // A page with this server's own script (T-067c2a) starts from its headers.
-  const scripted = page?.script === true ? PAGE_SCRIPT_SECURITY_HEADERS : PAGE_SECURITY_HEADERS;
+  // So does one with the analytics script, which alone may bring Google's (T-203).
+  const tag = page === undefined ? null : INSIGHTS_TAG.exec(sent ?? "");
+  const counted = tag?.[0];
+  const mapped = page !== undefined && sent?.includes(MAP_TAG) === true;
+  const own =
+    page?.script === true || counted !== undefined
+      ? PAGE_SCRIPT_SECURITY_HEADERS
+      : PAGE_SECURITY_HEADERS;
+  let policy = own["content-security-policy"] ?? "";
+  if (counted !== undefined && /\sdata-google="G-/.test(counted)) {
+    policy = googlePolicy(policy);
+  }
+  // A page drawn for the click map is framed by the site itself; the map's page frames it.
+  if (mapped) policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
+  if (page?.ownFrames === true) policy += "; frame-src 'self'";
+  const scripted: Readonly<Record<string, string>> =
+    policy === own["content-security-policy"]
+      ? own
+      : Object.freeze({ ...own, "content-security-policy": policy });
   // A page with a video (T-131n, D-513) may frame the two players' fixed origins, nothing else.
   const base: Readonly<Record<string, string>> =
     page?.videos === true
@@ -355,6 +400,7 @@ export function pageReply(
     readonly editRecord?: EditRecord;
     readonly imageOrigin?: string;
     readonly script?: boolean;
+    readonly ownFrames?: boolean;
     readonly videos?: boolean;
     readonly recordings?: boolean;
     readonly posts?: boolean;
@@ -398,6 +444,7 @@ export function pageReply(
       : { editRecord: Object.freeze({ ...options.editRecord }) }),
     ...(origin === undefined ? {} : { imageOrigin: origin }),
     ...(options.script === true ? { script: true as const } : {}),
+    ...(options.ownFrames === true ? { ownFrames: true as const } : {}),
     ...(options.videos === true ? { videos: true as const } : {}),
     ...(options.recordings === true ? { recordings: true as const } : {}),
     ...(options.posts === true || hasPostForm(body) ? { posts: true as const } : {}),

@@ -183,7 +183,7 @@ describe("the preservation settings page (S-597)", () => {
 
 describe("the cron lines (S-597)", () => {
   const LINE =
-    "cd ~/oculus-app && UV_THREADPOOL_SIZE=1 /usr/local/bin/node --v8-pool-size=1 --disable-wasm-trap-handler packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node --v8-pool-size=1 --disable-wasm-trap-handler --wasm-max-mem-pages=16384 packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1";
+    "cd ~/oculus-app && UV_THREADPOOL_SIZE=1 /usr/local/bin/node --v8-pool-size=1 --disable-wasm-trap-handler packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node --v8-pool-size=1 --disable-wasm-trap-handler --wasm-max-mem-pages=2048 packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1";
 
   it("are the README's own, with this server's paths, and none on a server that stays up", async () => {
     expect((await jobs()).lines[0]?.line).toBe(LINE);
