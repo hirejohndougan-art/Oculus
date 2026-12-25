@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 · T-203 built and held (chat with John)
+
+- Built and held on autopilot/T-203: visitor analytics, heatmaps, and Google Analytics with one ID for every site and an additional one per site. All off until turned on. Full gate passed on the branch: 13,618 tests. Main gained S-983 during that gate, so gate the merged tree. Found: S-973.
+
 ## 2026-12-24 22:55 CT · S-983 merged (chat with John)
 
 - Merged, not reviewed: S-983, no triangles on anything that opens. Every gate step passed on the merged tree: 13,602 tests, 26 browser tests, lint (a package at a time), types, build, budgets, audit and licenses.

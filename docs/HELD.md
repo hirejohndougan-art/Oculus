@@ -29,6 +29,9 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 
 - T-116 (the rest) · autopilot/T-116-rest · finished and merged to main on 2026-12-22, so T-186 can build now, from main
 - T-172c · autopilot/T-172c · finished and merged to main on 2026-12-22, so T-172e can build now, from main
+- T-203a · visitor analytics on each site's Statistics screen · autopilot/T-203 · d61d7b28 · built on main 7b200e9e · migration 0980, decision D-970 · full gate passed on the branch: 13,618 tests, 27 browser tests, lint on the changed files
+- T-203b · heatmaps drawn over the public pages · autopilot/T-203 · d61d7b28 · built on main 7b200e9e, with T-203a on the same branch · same tests
+- T-203c · Google Analytics: one ID for every site and an additional one per site · autopilot/T-203 · d61d7b28 · built on main 7b200e9e, with T-203a on the same branch · same tests
 
 ## Merged
 
