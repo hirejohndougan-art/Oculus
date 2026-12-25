@@ -81,6 +81,7 @@ import {
   readSiteHeaderFooter as readStoredHeaderFooter,
   readSiteLogo,
   readSiteTheme,
+  mediaNotOnSite,
   recordsNotInOrganization,
   writeSiteMenus,
   writeSiteHeaderFooter,
@@ -918,9 +919,11 @@ export function themeOperations(run: Runner): ThemeOperations {
   async function checkHeaderFooter(
     tx: Queryable,
     org: OrganizationId,
+    site: SiteId,
     document: unknown,
   ): Promise<{ ok: true; headerFooter: SiteHeaderFooter } | Refusal> {
-    const { headerFooterLinks, headerWithMainMenu, validateSiteHeaderFooter } = await siteChecks();
+    const { headerFooterLinks, headerPictures, headerWithMainMenu, validateSiteHeaderFooter } =
+      await siteChecks();
     const read = validateSiteHeaderFooter(document);
     // The main menu never leaves the header (T-206a): one sent without it gets it back.
     const result = read.ok ? headerWithMainMenu(read.value) : read;
@@ -944,6 +947,22 @@ export function themeOperations(run: Runner): ThemeOperations {
           ]
         : [],
     );
+    // Its pictures (T-206b): the site's own images, and the organization's records'.
+    const { mediaIds, recordIds } = headerPictures(result.value);
+    if ((await mediaNotOnSite(tx, org, site, mediaIds)).length > 0) {
+      issues.push(
+        issue(
+          ["headerFooter", "header"],
+          "unknown_media",
+          "This site has no such image. Add it under Media first.",
+        ),
+      );
+    }
+    if ((await recordsNotInOrganization(tx, org, recordIds)).length > 0) {
+      issues.push(
+        issue(["headerFooter", "header"], "unknown_record", "There is no such record here."),
+      );
+    }
     if (issues.length > 0) return { ok: false, issues };
     return { ok: true, headerFooter: result.value };
   }
@@ -1487,7 +1506,12 @@ export function themeOperations(run: Runner): ThemeOperations {
             continue;
           }
           if (draft.part === "header_footer") {
-            const result = await checkHeaderFooter(tx, who.organizationId, draft.document);
+            const result = await checkHeaderFooter(
+              tx,
+              who.organizationId,
+              site.siteId,
+              draft.document,
+            );
             if (!result.ok) return result;
             // A built header or footer is held to Advanced design as pages are (T-131t review).
             const { readAdvancedDesign } = await import("@oculus/db/on-demand");
@@ -1873,7 +1897,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (!site.ok) return site;
         const expected = counter(own(options, "expectedVersion"));
         if (expected === undefined) return BAD_NUMBER("expectedVersion");
-        const result = await checkHeaderFooter(tx, who.organizationId, document);
+        const result = await checkHeaderFooter(tx, who.organizationId, site.siteId, document);
         if (!result.ok) return result;
         const pageIds = await pagesThere(
           tx,

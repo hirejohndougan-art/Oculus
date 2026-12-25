@@ -5,7 +5,7 @@
 // fonts saved as only the changed ones, a malformed colour caught before
 // sending, the server's contrast refusal and warnings shown as text; the
 // logo's description changed and the logo taken off. Every name is invented.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -17,6 +17,8 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
+import { HEADER_PICTURE_COLORS, HEADER_PICTURE_HEIGHTS } from "@oculus/core/site-checks";
+import { BAND_COLORS, HEIGHTS } from "./HeaderPictureCard";
 import { pagesStore, type WholePages } from "./pages.fixtures";
 
 afterEach(() => {
@@ -2196,6 +2198,79 @@ describe("a header's elements (T-206a)", () => {
     expect(body).toContain('"nav-menu"');
     expect(body).toContain('"search-form"');
     expect(body).not.toContain('"site-logo"');
+  });
+});
+
+describe("the header's picture (T-206b)", () => {
+  it("offers what core allows", () => {
+    expect([...BAND_COLORS]).toEqual([...HEADER_PICTURE_COLORS]);
+    expect(HEIGHTS).toEqual(HEADER_PICTURE_HEIGHTS);
+  });
+
+  it("is chosen, described, sized and placed, and saved with the header", async () => {
+    const MEDIA_ID = "0b6e4a8e-6f1d-4c3a-9b2e-1d5f7a9c3e21";
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/media`]: [
+        200,
+        {
+          media: [
+            {
+              ...{ id: MEDIA_ID, size: 10, mediaType: "image/png", width: 1200, height: 300 },
+              ...{ description: "The invented depot", version: 1, scan: "clean" },
+              setAt: "2026-12-25T10:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, headerFooter: null } }],
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: (put) => [
+        200,
+        {
+          headerFooter: {
+            headerFooter: put.body,
+            version: 1,
+            basedOn: 0,
+            changedAt: "2026-12-25T10:00:00.000Z",
+          },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    const pick = async (field: RegExp, option: string) => {
+      await userEvent.click(await screen.findByRole("button", { name: field }));
+      await userEvent.click(await screen.findByRole("option", { name: option }));
+    };
+    await pick(/What it is/, "A picture");
+    await userEvent.click(await screen.findByRole("radio", { name: "The invented depot" }));
+    const said = screen.getByRole<HTMLInputElement>("textbox", { name: /What the picture shows/ });
+    expect(said.value).toBe("The invented depot");
+    fireEvent.change(screen.getByRole("slider", { name: /Height on a phone/ }), {
+      target: { value: "80" },
+    });
+    // Behind the menu, it is made high enough to be seen around it.
+    await pick(/Where it goes/, "Behind the menu");
+    expect(screen.getByRole("slider", { name: "Height on a computer: 200 pixels" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    await screen.findByText("Header and footer saved in the draft. Publish to show them.");
+    const body = sent.find((x) => x.method === "PUT")?.body as {
+      header: { picture: unknown; blocks: unknown };
+    };
+    expect(body.header).toEqual({
+      blocks: [],
+      picture: {
+        kind: "image",
+        mediaId: MEDIA_ID,
+        description: "The invented depot",
+        height: 200,
+        phoneHeight: 80,
+        place: "behind",
+      },
+    });
   });
 });
 

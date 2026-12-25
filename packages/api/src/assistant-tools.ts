@@ -1615,7 +1615,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "save_site_header_footer_draft",
         "saveSiteHeaderFooterDraft",
         "document",
-        "Saves a site's header and footer as its draft. The main menu always stays in the header (a built header's nav-menu widget): it can be moved and restyled, and a header sent without it gets it back beside the logo.",
+        "Saves a site's header and footer as its draft. The main menu always stays in the header (a built header's nav-menu widget): it can be moved and restyled, and a header sent without it gets it back beside the logo. header.picture is the band at the top: { kind: 'icons' (the falling icons, also when it is left out) | 'image' (mediaId, with description or decorative: true) | 'color' (color: accent, highlight, surface, border, headerBackground or footerBackground) | 'none', height and phoneHeight in pixels (40 to 480), width: 'screen' | 'page', place: 'above' | 'behind' | 'below' }.",
       ],
       [
         "save_site_field_display_draft",

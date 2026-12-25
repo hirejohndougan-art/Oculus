@@ -50,6 +50,7 @@ import {
 
 /** Its own chunk: the page builder's shapes are needed only once a header is built. */
 const HeaderElements = lazy(() => import("./HeaderElements"));
+const HeaderPictureCard = lazy(() => import("./HeaderPictureCard"));
 
 /** Whether a header or footer is built in the page builder, today's or Blueprint's. */
 function isBuilt(part: BuiltPart): boolean {
@@ -185,6 +186,7 @@ function Form(props: {
   // The header's elements (T-206a): as built, or being arranged here for the first time.
   const [arranging, setArranging] = useState(isBuilt(props.start.header));
   const [header, setHeader] = useState<BlueprintPage>();
+  const [picture, setPicture] = useState(props.start.header.picture);
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: async (body: SiteHeaderFooter) => {
@@ -216,12 +218,14 @@ function Form(props: {
     save.mutate(
       {
         // A part built in the page builder goes back as it was read (T-131p).
-        header:
-          header !== undefined
+        header: {
+          ...(header !== undefined
             ? { blocks: [], blueprint: header }
             : isBuilt(props.start.header)
               ? { ...props.start.header, blocks: [] }
-              : { blocks: rows.header.map(blockOf) },
+              : { blocks: rows.header.map(blockOf) }),
+          ...(picture === undefined ? {} : { picture }),
+        },
         footer: isBuilt(props.start.footer)
           ? { ...props.start.footer, blocks: [] }
           : { blocks: rows.footer.map(blockOf) },
@@ -324,6 +328,26 @@ function Form(props: {
         </div>
         {reasonsAt(save.error, ["headerFooter", "itemTabs"]).length === 0 ? null : (
           <Note tone="amber">{reasonsAt(save.error, ["headerFooter", "itemTabs"]).join(" ")}</Note>
+        )}
+      </fieldset>
+      <fieldset className={styles.menu}>
+        <legend className={records.sectionTitle}>
+          {t("admin.sitedesign.header_picture.title")}
+        </legend>
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <HeaderPictureCard
+            siteId={siteId}
+            picture={picture}
+            onChange={(next) => {
+              setSaved(false);
+              setPicture(next);
+            }}
+          />
+        </Suspense>
+        {reasonsAt(save.error, ["headerFooter", "header", "picture"]).length === 0 ? null : (
+          <Note tone="amber">
+            {reasonsAt(save.error, ["headerFooter", "header", "picture"]).join(" ")}
+          </Note>
         )}
       </fieldset>
       {PARTS.map((part) => (

@@ -6858,3 +6858,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `headerWithMainMenu` runs in the service on every save and publish, so the admin, the API and the Claude connector are all held to it; a header the site already has is left alone until someone changes it.
 - The lock is on "the only main menu visitors can see", not on one element's ID, so a header with two may lose one, and an older copy put back is never refused.
 - *Rejected:* refusing the save (an old draft, or a connector that leaves the menu out, would be stuck).
+
+## D-1041: The header's picture is one setting of the header, `header.picture`, not a page-builder element (T-206b; 2026-12-25, group G6)
+- It is drawn outside the header's rows (above, behind or below them, as wide as the screen), so it works for a header never opened in the page builder too. Left out, a site keeps its falling icons and its stylesheet stays exactly as it was. No database change.
+- Behind the header, the header's own parts keep the header's own ground, so contrast is the same whatever the picture is. A plain band takes only the theme's colors.
+- A picture can also be one of the header's elements (the page builder's Image); backgrounds stay refused.

@@ -250,7 +250,7 @@ function styleKeys(type) {
 }
 
 /** Whether a widget goes where we are: a page, or a header or footer (Oculus). */
-export const fitsHere = (w) => !w.on || ((config.post || {}).templateType ? w.on.part : w.on.page);
+export const fitsHere = (w) => !w.on || w.on[(config.post || {}).templateType || "page"];
 
 function PresetBar({ el, type }) {
   const { state, dispatch } = useStore();

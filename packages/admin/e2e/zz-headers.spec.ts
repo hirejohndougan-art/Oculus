@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { accessible, collectErrors, signInRoot } from "./helpers";
 
-test.describe.configure({ timeout: 120_000 });
+test.describe.configure({ timeout: 120_000, mode: "serial" });
 
 const SHOTS = join("test-results", "headers");
 const SAVED = "Header and footer saved in the draft. Publish to show them.";
@@ -23,16 +23,24 @@ async function publish(page: Page): Promise<void> {
   await expect(done).toBeVisible();
 }
 
-async function openDesign(page: Page) {
+/** One signed-in page for the whole file: each sign-in uses up one of the first admin's codes. */
+let page: Page;
+let design = "";
+let publicSite = "";
+
+test.beforeAll(async ({ browser }) => {
   mkdirSync(SHOTS, { recursive: true });
-  await page.setViewportSize({ width: 1280, height: 900 });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  page = await context.newPage();
   await signInRoot(page);
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
-  const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
-  const publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
-  return { design: `/sites/${siteId}/design`, publicSite };
-}
+  design = `/sites/${new URL(page.url()).pathname.split("/")[2] ?? ""}/design`;
+  publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
+});
+test.afterAll(async () => {
+  await page.context().close();
+});
 
 async function saveHeader(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Save header and footer" }).click();
@@ -43,9 +51,8 @@ async function saveHeader(page: Page): Promise<void> {
 const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-test("a header's elements are arranged, and the menu always stays (T-206a)", async ({ page }) => {
+test("a header's elements are arranged, and the menu always stays (T-206a)", async () => {
   const errors = collectErrors(page);
-  const { design, publicSite } = await openDesign(page);
   await page.goto(`${design}/headers-footers`);
   const arrange = page.getByRole("button", { name: /^Move, add or take out/ });
   const list = page.getByRole("list", { name: "Header elements" });
@@ -116,6 +123,82 @@ test("a header's elements are arranged, and the menu always stays (T-206a)", asy
   await visitor.setViewportSize({ width: 375, height: 800 });
   expect(await fits(visitor)).toBe(true);
   await visitor.screenshot({ path: join(SHOTS, "public-phone.png") });
+  await visitor.close();
+  expect(errors).toEqual([]);
+});
+
+test("the header's picture is chosen, sized and placed (T-206b)", async () => {
+  const errors = collectErrors(page);
+  const pick = async (field: RegExp, option: string) => {
+    await page.getByRole("button", { name: field }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  const visitor = await page.context().newPage();
+  const band = visitor.locator(".home-banner");
+  await visitor.goto(`${publicSite}/`);
+  // Until someone chooses, the falling icons as they have always been.
+  await expect(band.locator("svg").first()).toBeAttached();
+  expect((await band.boundingBox())?.height).toBe(160);
+
+  // A picture of the site's, added under Media and described there.
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGNkYPjPwMDAxAADjAwAAAz9AQUu0qjPAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  await page.goto(`${design}/media`);
+  await page
+    .getByLabel("Image", { exact: true })
+    .setInputFiles({ name: "quay.png", mimeType: "image/png", buffer: png });
+  await page.getByRole("textbox", { name: /What the image shows/ }).fill("The invented quay");
+  await page.getByRole("button", { name: "Add image" }).click();
+  await expect(page.getByRole("img", { name: "The invented quay" })).toBeVisible();
+
+  await page.goto(`${design}/headers-footers`);
+  await pick(/What it is/, "A picture");
+  await page.getByRole("radio", { name: "The invented quay" }).check();
+  await pick(/Where it goes/, "Behind the menu");
+  await page.getByRole("slider", { name: /Height on a phone/ }).focus();
+  await page.keyboard.press("ArrowRight");
+  await accessible(page, "Design, header picture");
+  await page.screenshot({ path: join(SHOTS, "picture.png"), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await fits(page)).toBe(true);
+  await page.screenshot({ path: join(SHOTS, "picture-phone.png"), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await saveHeader(page);
+  await publish(page);
+  await visitor.reload();
+  await expect(visitor.getByRole("img", { name: "The invented quay" })).toBeVisible();
+  const top = (await band.boundingBox())?.y ?? -1;
+  expect((await visitor.getByRole("banner").boundingBox())?.y).toBe(top);
+  expect((await band.boundingBox())?.height).toBe(200);
+  await accessible(visitor, "A public page with its picture behind the menu");
+  await visitor.screenshot({ path: join(SHOTS, "public-behind.png") });
+  await visitor.setViewportSize({ width: 375, height: 800 });
+  expect((await band.boundingBox())?.height).toBe(100);
+  expect(await fits(visitor)).toBe(true);
+  await visitor.getByText("Menu", { exact: true }).click();
+  await expect(visitor.getByRole("link", { name: "Browse" }).first()).toBeVisible();
+  await visitor.screenshot({ path: join(SHOTS, "public-behind-phone.png") });
+
+  // A color, below the menu; then nothing at all.
+  await pick(/What it is/, "A plain color");
+  await pick(/Where it goes/, "Below the menu");
+  await saveHeader(page);
+  await publish(page);
+  await visitor.setViewportSize({ width: 1280, height: 900 });
+  await visitor.reload();
+  const header = await visitor.getByRole("banner").boundingBox();
+  expect((await band.boundingBox())?.y).toBeGreaterThanOrEqual(
+    (header?.y ?? 0) + (header?.height ?? 0) - 1,
+  );
+  await visitor.screenshot({ path: join(SHOTS, "public-color.png") });
+  await pick(/What it is/, "Nothing");
+  await saveHeader(page);
+  await publish(page);
+  await visitor.reload();
+  await expect(visitor.getByRole("banner")).toBeVisible();
+  await expect(band).toHaveCount(0);
   await visitor.close();
   expect(errors).toEqual([]);
 });

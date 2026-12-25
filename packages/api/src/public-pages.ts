@@ -161,6 +161,7 @@ import {
   type PublicCulturalLabel,
   type ExhibitWords,
   type GlobalBlock,
+  type HeaderPicture,
   type SiteHeaderFooter,
   type SitePageBlock,
   type SitePartKind,
@@ -510,6 +511,10 @@ export interface Look {
   readonly headerFooter?: {
     readonly header: readonly DrawnBlock[];
     readonly footer: readonly DrawnBlock[];
+    /** The header's picture (T-206b); left out: the falling icons, as before. */
+    readonly picture?: HeaderPicture;
+    /** The pictures the header shows that may be served now. */
+    readonly pictures?: HeaderPictures;
     /**
      * A header or footer built in the page builder (T-131p, D-514): its
      * layout, drawn with the records public on the site and the live pages'
@@ -713,6 +718,14 @@ function passedPart<K extends SitePartKind>(kind: K, stored: unknown): PassedPar
   return part?.kind === kind ? (part.value as PassedPart[K] | undefined) : undefined;
 }
 
+/** The images a header shows that may be served now (T-206b): the site's own, and records' by record. */
+interface HeaderPictures {
+  readonly images: ReadonlyMap<string, PageImage>;
+  readonly media: ReadonlyMap<string, PageMedia>;
+}
+/** By the header and footer as read, so a look kept for the next visitors keeps them too. */
+const headerPicturesRead = new WeakMap<SiteHeaderFooter, HeaderPictures>();
+
 /** A site's look made ready to draw: its header and footer let in, and what draws them loaded. */
 export async function readyLook(stored: PublicSiteLook): Promise<void> {
   await letIn("header_footer", stored.headerFooter, stored.passed);
@@ -770,11 +783,14 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
   const addresses = stored.pageAddresses ?? {};
   const header = checked.header.layout;
   const footer = checked.footer.layout;
-  const { blueprint: headerElements } = checked.header;
+  const { blueprint: headerElements, picture } = checked.header;
+  const pictures = headerPicturesRead.get(checked);
   const { blueprint: footerElements } = checked.footer;
   return Object.freeze({
     header: Object.freeze(checked.header.blocks.map((b) => drawnBlock(b, records, addresses))),
     footer: Object.freeze(checked.footer.blocks.map((b) => drawnBlock(b, records, addresses))),
+    ...(picture === undefined ? {} : { picture }),
+    ...(pictures === undefined ? {} : { pictures }),
     ...(header === undefined &&
     footer === undefined &&
     headerElements === undefined &&
@@ -1482,6 +1498,7 @@ export function siteCss(look: Look): string {
     "[hidden]{display:none!important}",
     // The home page banner of falling icons (John, 2026-12-07).
     homeBannerCss(),
+    headerBandCss(look),
     // Files sent with the form (T-067c2c2).
     `.files input[type=file]{display:block;margin:${unit(0.5)} 0}.file-list{margin:${unit(0.5)} 0;padding-left:${unit(1.25)}}.file-list button{margin-left:${unit(0.5)};padding:${unit(0.2)} ${unit(0.6)}}.file-status{min-height:1.6em}`,
     // Focus rings where the page colours aren't behind them (S-113): `accent`
@@ -1769,8 +1786,8 @@ export function layout(
         look,
         {
           href: (l) => hrefOf(l, records, addresses),
-          images: new Map(),
-          media: new Map(),
+          images: look.headerFooter?.pictures?.images ?? new Map(),
+          media: look.headerFooter?.pictures?.media ?? new Map(),
           records,
         },
         {
@@ -1801,6 +1818,10 @@ export function layout(
         />`;
   // The home page's title is the site's name: name it once (S-173).
   const pageTitle = page.title === look.siteName ? page.title : `${page.title} · ${look.siteName}`;
+  const band = page.banner === false ? "" : headerBandHtml(look);
+  const bandPlace = headerBandPlace(look);
+  const behind = band !== "" && bandPlace === "behind" ? " picture-behind" : "";
+  const bodyClass = `header-${look.header.style}${behind}`;
   return html`<!doctype html>
     <html
       lang="${page.lang ?? look.language ?? "en"}"
@@ -1823,7 +1844,7 @@ export function layout(
         ${page.stylesheet === undefined ? "" : html`<link rel="stylesheet" href="${page.stylesheet}" />`}
         ${iconLinks(search.favicon)}
       </head>
-      <body class="header-${look.header.style}">
+      <body class="${bodyClass}">
         <a class="skip" href="#main">${page.skip ?? pt(look.language, "public.skip")}</a>
         <!--oculus-editor-bar-->
         ${
@@ -1833,13 +1854,7 @@ export function layout(
                 <p>${look.notice}</p>
               </aside>`
         }
-        ${
-          page.banner !== false
-            ? html`<div class="home-banner" aria-hidden="true">
-                ${homeBannerIcons().map((id) => html`<span>${artifactIconHtml(id)}</span>`)}
-              </div>`
-            : ""
-        }
+        ${bandPlace === "below" ? "" : band}
         <div class="site-shell">
           ${
             built?.blueprint?.header !== undefined
@@ -1865,6 +1880,7 @@ export function layout(
                     ${builderLayoutHtml(built.header, (w) => drawBuilt(w, "header"))}
                   </header>`
           }
+          ${bandPlace === "below" ? band : ""}
           ${
             page.blueprint === true
               ? html`<main id="main" class="blueprint-page" tabindex="-1">${page.main}</main>`
@@ -6621,6 +6637,7 @@ export function publicPages(options: PublicPageOptions): {
         await loadPublicWords(language);
       }
       await readyLook(look);
+      await readHeaderPictures(site, look);
     }
     return look;
   };
@@ -8170,22 +8187,58 @@ export function publicPages(options: PublicPageOptions): {
   };
 
   /**
+   * The pictures a site's header shows (T-206b), read once for each look: a
+   * site whose header has none reads nothing. Those that can't be read now
+   * are left out of this visit's page, and read again for the next.
+   */
+  const readHeaderPictures = async (site: PublicSite, look: PublicSiteLook): Promise<void> => {
+    const checked = checkedHeaderFooter(look);
+    if (checked === undefined || headerPicturesRead.has(checked)) return;
+    const { blueprint, picture } = checked.header;
+    const blocks =
+      blueprint === undefined
+        ? []
+        : blueprintEngine()
+            .elementBlocks(blueprint.elements)
+            .map((b) => b.block);
+    const media = await mediaOf(site, [
+      ...(picture?.mediaId === undefined
+        ? []
+        : [{ type: "media" as const, mediaId: picture.mediaId, description: "" }]),
+      ...blocks,
+    ]);
+    const images = await imagesOf(site, blocks, new Set(look.publicRecords ?? []));
+    if (media === "unavailable" || images === "unavailable") return;
+    if (media.size + images.size > 0) headerPicturesRead.set(checked, { images, media });
+  };
+
+  /**
    * The picture of each image block whose record is public on the site: its
    * first image file the public file rules serve (T-084d4). At most
    * `MAX_PAGE_IMAGES` records are read for a page.
    */
-  const pageImages = async (
+  const pageImages = (
     site: PublicSite,
     page: SitePage,
     found: PublicSitePage,
+  ): Promise<ReadonlyMap<string, PageImage> | "unavailable"> =>
+    imagesOf(
+      site,
+      [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)],
+      new Set(found.publicRecords),
+    );
+
+  const imagesOf = async (
+    site: PublicSite,
+    blocks: readonly SitePageBlock[],
+    records: ReadonlySet<string>,
   ): Promise<ReadonlyMap<string, PageImage> | "unavailable"> => {
     const out = new Map<string, PageImage>();
     const files = options.files;
     if (files === undefined) return out;
-    const records = new Set(found.publicRecords);
     const wanted = [
       ...new Set(
-        [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)].flatMap((b) =>
+        blocks.flatMap((b) =>
           (b.type === "image" || b.type === "featured" || b.type === "postcard") &&
           records.has(b.recordId)
             ? [b.recordId]
@@ -8221,15 +8274,20 @@ export function publicPages(options: PublicPageOptions): {
    * The site's media a page's media blocks show (T-088e2): each image of the
    * site the public file rules serve, at most `MAX_PAGE_IMAGES` read.
    */
-  const pageMedia = async (
+  const pageMedia = (
     site: PublicSite,
     page: SitePage,
     found: PublicSitePage,
+  ): Promise<ReadonlyMap<string, PageMedia> | "unavailable"> =>
+    // The blocks as drawn, global blocks' and the popup's too (S-177).
+    mediaOf(site, [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)]);
+
+  const mediaOf = async (
+    site: PublicSite,
+    drawn: readonly SitePageBlock[],
   ): Promise<ReadonlyMap<string, PageMedia> | "unavailable"> => {
     const out = new Map<string, PageMedia>();
     if (options.files === undefined) return out;
-    // The blocks as drawn, global blocks' and the popup's too (S-177).
-    const drawn = [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)];
     const wanted = [
       ...new Set(
         drawn.flatMap((b) =>
@@ -11836,6 +11894,9 @@ function isShownPage(answer: unknown): answer is PageReply {
  * the band costs no extra requests: no script, nothing from elsewhere.
  */
 
+/** How high the band is when nobody says, in pixels (core's HEADER_PICTURE_HEIGHTS, loaded only by staff). */
+export const HEADER_BAND_HEIGHTS = { usual: 160, phone: 96 } as const;
+
 /** How many icons are in the band at once. */
 export const HOME_BANNER_ICONS = 36;
 const SIZES = [32, 40, 48, 56] as const;
@@ -11848,6 +11909,73 @@ function seeded(seed: number): () => number {
     state = (state * 16807) % 2147483647;
     return state / 2147483647;
   };
+}
+
+/** Where a header's picture is (T-206b); beside a sidebar header there is only above. */
+function headerBandPlace(look: Look): "above" | "behind" | "below" {
+  return look.header.style === "sidebar" ? "above" : (look.headerFooter?.picture?.place ?? "above");
+}
+
+/** The header's picture (T-206b): the falling icons unless the site chose another, or none. */
+function headerBandHtml(look: Look): SafeHtml | "" {
+  const picture = look.headerFooter?.picture;
+  switch (picture?.kind ?? "icons") {
+    case "none":
+      return "";
+    case "color":
+      return html`<div class="home-banner" aria-hidden="true"></div>`;
+    case "image": {
+      const shown = look.headerFooter?.pictures?.media.get(picture?.mediaId ?? "");
+      // One taken away, or not scanned yet: no band, never a broken picture.
+      if (shown === undefined) return "";
+      return html`<div class="home-banner home-banner-image">
+        <img
+          src="/site/media/${shown.mediaId}?v=${shown.version}"
+          alt="${picture?.description ?? ""}"
+          width="${shown.width}"
+          height="${shown.height}"
+        />
+      </div>`;
+    }
+    case "icons":
+      return html`<div class="home-banner" aria-hidden="true">
+        ${homeBannerIcons().map((id) => html`<span>${artifactIconHtml(id)}</span>`)}
+      </div>`;
+  }
+}
+
+/**
+ * The size, color and place of a header's picture the site chose (T-206b):
+ * nothing for a site that chose nothing, so its stylesheet is as it was.
+ * Behind the header, the header's parts keep the header's own ground, so
+ * their words are as easy to read as without a picture.
+ */
+function headerBandCss(look: Look): string {
+  const picture = look.headerFooter?.picture;
+  if (picture === undefined || picture.kind === "none") return "";
+  const { usual, phone } = HEADER_BAND_HEIGHTS;
+  const high = `${String(picture.height ?? usual)}px`;
+  const low = `${String(picture.phoneHeight ?? phone)}px`;
+  const c = look.colors;
+  const ground = color(look.header.style === "plain" ? c.page : c.headerBackground);
+  const page =
+    picture.width === "page" ? ";max-width:62rem;margin-left:auto;margin-right:auto" : "";
+  const fill = picture.color === undefined ? "" : `;background:${color(c[picture.color])}`;
+  const onPhones = (rules: string) => `@media (max-width:47.99rem){${rules}}`;
+  return [
+    `.home-banner{height:${high}${page}${fill}}`,
+    onPhones(`.home-banner{height:${low}}`),
+    ".home-banner-image img{display:block;width:100%;height:100%;object-fit:cover}",
+    ...(headerBandPlace(look) === "behind"
+      ? [
+          ".picture-behind .home-banner{position:absolute;left:0;right:0}.picture-behind .site-shell{position:relative}",
+          `.picture-behind .site-header{background:none;min-height:${high};box-sizing:border-box;position:relative}`,
+          // One built in the page builder: each of its elements has the ground, and the picture shows between them.
+          `.picture-behind .site-header>:not(.menu-toggle,.bpb),.picture-behind .site-header-bp .bpb-widget{background:${ground};padding:0.5rem 0.75rem;box-sizing:border-box;border-radius:${px(look.shape.corner, 0, 12)}}`,
+          onPhones(`.picture-behind .site-header{min-height:${low}}`),
+        ]
+      : []),
+  ].join("");
 }
 
 /** The drawings falling today, one per icon place. */

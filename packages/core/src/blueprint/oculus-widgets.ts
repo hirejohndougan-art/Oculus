@@ -510,3 +510,6 @@ export const HEADER_FOOTER_ELEMENTS: ReadonlySet<string> = new Set([
   "divider",
   "oculus-block",
 ]);
+
+/** What a header holds besides (T-206b): pictures. */
+export const HEADER_ELEMENTS: ReadonlySet<string> = new Set([...HEADER_FOOTER_ELEMENTS, "image"]);

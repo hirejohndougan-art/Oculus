@@ -1322,6 +1322,7 @@ export type {
   HeaderFooterBlock,
   HeaderFooterPart,
   HeaderFooterWidget,
+  HeaderPicture,
   HeaderWidgetBlock,
   ItemTabLabels,
   SiteHeaderFooter,

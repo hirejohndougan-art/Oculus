@@ -578,6 +578,21 @@ export interface BuiltPart {
   readonly blocks: readonly PageBlock[];
   readonly layout?: PageLayout;
   readonly blueprint?: BlueprintPage;
+  /** The header's picture (T-206b); left out: the falling icons, as they have always been. */
+  readonly picture?: HeaderPicture;
+}
+
+/** The header's picture: core's HeaderPicture, checked there. */
+export interface HeaderPicture {
+  readonly kind: "icons" | "image" | "color" | "none";
+  readonly mediaId?: string;
+  readonly description?: string;
+  readonly decorative?: true;
+  readonly color?: string;
+  readonly height?: number;
+  readonly phoneHeight?: number;
+  readonly width?: "screen" | "page";
+  readonly place?: "above" | "behind" | "below";
 }
 
 /** A site's header and footer (T-084f, D-161): headings, text and links, and the notice. */

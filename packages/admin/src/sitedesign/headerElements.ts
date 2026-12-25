@@ -99,11 +99,20 @@ export function addWidget(
   };
   const added: WidgetElement = { id: newId(), elType: "widget", ...widget };
   if (page.elements.length < MAX_ROWS) {
+    // As wide, and with the space around it, as the rows a header starts with.
+    const side = { right: 20, left: 20, unit: "px", linked: false } as const;
     const row = {
       id: newId(),
-      elType: "container" as const,
-      settings: {},
-      elements: [added],
+      elType: "section" as const,
+      settings: { gap: "no", padding: { ...side, top: first ? 16 : "", bottom: first ? "" : 16 } },
+      elements: [
+        {
+          id: newId(),
+          elType: "column" as const,
+          settings: { _column_size: 100, _inline_size: 100 },
+          elements: [added],
+        },
+      ],
     };
     return { ...page, elements: first ? [row, ...page.elements] : [...page.elements, row] };
   }

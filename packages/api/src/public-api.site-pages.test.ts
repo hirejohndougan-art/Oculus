@@ -696,6 +696,50 @@ describe("the site's own media on the public host (T-088e2, D-171)", () => {
     await expect(reader.rows(sql`SELECT * FROM public.site_media`)).rejects.toThrow(
       /permission denied/,
     );
+    // The header's picture and a picture among its elements (T-206b): this site's images only.
+    const headed = (mediaId: string) => ({
+      header: {
+        blocks: [],
+        picture: { kind: "image", mediaId, description: "The invented quay" },
+        blueprint: {
+          v: 1,
+          elements: [
+            {
+              id: "row",
+              elType: "container",
+              settings: {},
+              elements: [
+                {
+                  id: "pic",
+                  elType: "widget",
+                  widgetType: "image",
+                  settings: { image: { mediaId, alt: "Our invented seal" } },
+                },
+              ],
+            },
+          ],
+        },
+      },
+      footer: { blocks: [] },
+    });
+    const hfDraft = ok(await w.service.readSiteDesignDraft(as, w.a1)).headerFooter?.version ?? 0;
+    const theirs = await w.service.saveSiteHeaderFooterDraft(as, w.a1, headed(other.id), {
+      expectedVersion: hfDraft,
+    });
+    expect(theirs.ok ? [] : theirs.issues.map((i) => i.code)).toEqual(["unknown_media"]);
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(as, w.a1, headed(banner.id), {
+        expectedVersion: hfDraft,
+      }),
+    );
+    const live = ok(await w.service.publishSiteDesign(as, w.a1, { only: ["header_footer"] }));
+    expect(live.published).toEqual(["header_footer"]);
+    const topped = (await get("/about", BROWSER)).body;
+    const top = topped.slice(0, topped.indexOf("<main"));
+    const address = `src="/site/media/${banner.id}?v=${String(banner.version)}"`;
+    expect(top.split(address)).toHaveLength(3);
+    expect(top).toContain('alt="The invented quay"');
+    expect(top).toContain('alt="Our invented seal"');
     // Removed: the page leaves it out, and it is no longer sent.
     const removed = await app.inject({
       method: "DELETE",

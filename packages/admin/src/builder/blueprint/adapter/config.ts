@@ -6,6 +6,7 @@
 import {
   ALL_WIDGETS,
   BLUEPRINT_ASSETS,
+  HEADER_ELEMENTS,
   HEADER_FOOTER_ELEMENTS,
   HEADER_WIDGETS,
   ICONS,
@@ -131,7 +132,11 @@ function widgetConfig(name: string): object {
     keywords: info.keywords,
     show: info.show || HEADER_WIDGETS.has(name),
     /** Where it may go: a page, or a header or footer. */
-    on: { page: !HEADER_WIDGETS.has(name), part: HEADER_FOOTER_ELEMENTS.has(name) },
+    on: {
+      page: !HEADER_WIDGETS.has(name),
+      header: HEADER_ELEMENTS.has(name),
+      footer: HEADER_FOOTER_ELEMENTS.has(name),
+    },
     sections,
     controls,
     defaults,
