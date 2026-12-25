@@ -57,6 +57,7 @@ export const VERSIONED_STATIC_PATHS: ReadonlySet<string> = new Set([
   "/site/random.js",
   "/site/tags.js",
   "/site/in-person.css",
+  "/site/insights.js",
 ]);
 
 /** Fixed files, the same for every site and every visitor (fonts, artifact icons, the page builder's shapes, the Oculus icon). */
@@ -146,13 +147,26 @@ export function pageCopyKind(
 }
 
 /**
+ * Visitor analytics' own cookies (T-203), with or without a path site's name:
+ * the random ID, which no page is drawn by, and the answer to the notice,
+ * which index.php keeps a copy of its own for (`oculusPlainVisitor`).
+ */
+const INSIGHTS_COOKIE =
+  /^__Host-oculus_insights(?:-[a-z0-9-]+)?=|^__Host-oculus_insights_choice(?:-[a-z0-9-]+)?=(?:all|essential)$/;
+
+/**
  * Whether a request is a visitor like any other: it carries no cookie of
- * Oculus's, whichever it is (a sign-in, an unlock, the edit bar, a closed
- * popup, a chosen language), so its page is everyone's. index.php asks the
- * same before it shows or saves one.
+ * Oculus's but the analytics' own, whichever it is (a sign-in, an unlock, the
+ * edit bar, a closed popup, a chosen language), so its page is everyone's.
+ * index.php asks the same before it shows or saves one.
  */
 export function isPlainVisitor(cookie: unknown): boolean {
-  return cookie === undefined || (typeof cookie === "string" && !/oculus_/i.test(cookie));
+  if (cookie === undefined) return true;
+  if (typeof cookie !== "string") return false;
+  return cookie
+    .split(";")
+    .map((one) => one.trim())
+    .every((one) => !/oculus_/i.test(one) || INSIGHTS_COOKIE.test(one));
 }
 
 /** A part of a big site's sitemap (S-440c): `/sitemap.xml?part=2`. */
@@ -299,11 +313,14 @@ export function clearCardCopiesFromEnv(env: Readonly<Record<string, string | und
 }
 
 /**
- * A request for a program Oculus has never had (`/wp-login.php`), as bots
- * send all day: it can change nothing, so it takes no copy away (S-1004).
- * index.php's oculusIsStray asks the same. Never true under `/api/`.
+ * A request that can change no public page, so it takes no copy away
+ * (S-1004): one for a program Oculus has never had (`/wp-login.php`), as bots
+ * send all day (never under `/api/`); and visitor analytics' own messages
+ * (T-203), sent as each page is left, which would otherwise take every copy
+ * away at every visit. index.php's oculusIsStray asks the same.
  */
 export function isStrayRequest(url: string): boolean {
+  if (/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?site\/insights\/(?:hit|choice)$/.test(url)) return true;
   return /^\/(?!api\/)[^?#]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?#]|$)/i.test(url);
 }
 

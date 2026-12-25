@@ -120,6 +120,13 @@ describe("the addresses whose pages may be saved (S-1004)", () => {
     expect(isPlainVisitor("a=b; __Host-oculus_popups=x")).toBe(false);
     expect(isPlainVisitor("__host-OCULUS_session=x")).toBe(false);
     expect(isPlainVisitor(["a=b"])).toBe(false);
+    // Visitor analytics' own (T-203) make nobody else's page.
+    expect(isPlainVisitor("a=b; __Host-oculus_insights=x.y")).toBe(true);
+    expect(isPlainVisitor("__Host-oculus_insights_choice=all; __Host-oculus_insights=x")).toBe(
+      true,
+    );
+    expect(isPlainVisitor("__Host-oculus_insights_choice=maybe")).toBe(false);
+    expect(isPlainVisitor("__Host-oculus_insights=x; __Host-oculus_session=y")).toBe(false);
   });
 
   it("marks only a whole page Oculus said may be saved", () => {
@@ -184,7 +191,14 @@ describe("turning saved pages off and clearing them (S-1004)", () => {
   });
 
   it("keeps the copies through a bot's request for a program Oculus never had", async () => {
-    for (const url of ["/wp-login.php", "/archives/xmlrpc.php?rsd", "/a/b.asp", "/x.PHP7"]) {
+    for (const url of [
+      "/wp-login.php",
+      "/archives/xmlrpc.php?rsd",
+      "/a/b.asp",
+      "/x.PHP7",
+      "/archives/site/insights/hit",
+      "/site/insights/choice",
+    ]) {
       expect(isStrayRequest(url), url).toBe(true);
     }
     for (const url of [

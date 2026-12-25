@@ -284,6 +284,50 @@ describe.skipIf(!hasPhp())("index.php's saved pages (S-1004)", () => {
     expect(pages()).toEqual([]);
   });
 
+  it("keeps them through visitor analytics' own messages, one a visit (T-203)", async () => {
+    answerWith("before", savable());
+    await ask("/archives/about");
+    answerWith("", {}, { status: 204 });
+    await ask("/archives/site/insights/hit", {}, "POST");
+    await ask("/archives/site/insights/choice", {}, "POST");
+    expect(pages()).toHaveLength(1);
+    await ask("/archives/site/insights/hit/x", {}, "POST");
+    expect(pages()).toEqual([]);
+  });
+
+  it("has copies of its own for each answer to the analytics notice (T-203)", async () => {
+    const id = "__Host-oculus_insights-archives=abc.def";
+    const answered = (choice: string, site = "archives") =>
+      `${id}; __Host-oculus_insights_choice-${site}=${choice}`;
+    answerWith("with the notice", savable());
+    await ask("/archives/about");
+    answerWith("no notice", savable());
+    // Counted, not answered: the same page as anyone's.
+    expect((await ask("/archives/about", { cookie: id })).body).toBe("with the notice");
+    expect((await ask("/archives/about", { cookie: answered("all") })).body).toBe("no notice");
+    answerWith("nothing counted", savable());
+    expect((await ask("/archives/about", { cookie: answered("essential") })).body).toBe(
+      "nothing counted",
+    );
+    expect(pages()).toHaveLength(3);
+    answerWith("asked", savable());
+    expect((await ask("/archives/about", { cookie: answered("all") })).body).toBe("no notice");
+    expect((await ask("/archives/about")).body).toBe("with the notice");
+    // Answered on the other site of this address only.
+    expect((await ask("/archives/about", { cookie: answered("all", "library") })).body).toBe(
+      "with the notice",
+    );
+    // Any other value, or a sign-in beside it, goes to Oculus.
+    for (const cookie of [
+      answered("maybe"),
+      `${answered("all")}; __Host-oculus_session=x`,
+      `${answered("all")}; __Host-oculus_insights_choice-archives=essential`,
+    ]) {
+      expect((await ask("/archives/about", { cookie })).body, cookie).toBe("asked");
+    }
+    expect(pages()).toHaveLength(3);
+  });
+
   it("is off while System settings has it off", async () => {
     answerWith("one", savable());
     await ask("/archives/about");

@@ -7,6 +7,9 @@
  * request: the cron run in one-request mode, a timer on a server that stays
  * up. Loaded only then (one-request start-up's module budget).
  *
+ * Turned off in System settings (S-1002), a pass reads nothing and every
+ * note waits; settings that can't be read leave it on.
+ *
  * For each note, oldest first:
  * - a note made when the file was added (`system:…`), for a file that
  *   already has text (a restored backup's, or a person's): dropped;
@@ -37,7 +40,8 @@ import { mkdtemp, open, rm, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import type { Database, Queryable } from "@oculus/db";
+import { readsPageText } from "@oculus/core";
+import { readSystemSettings, type Database, type Queryable } from "@oculus/db";
 import type { WantedFileText } from "@oculus/db/on-demand";
 import { imageDimensions, type FileStore } from "@oculus/service";
 import {
@@ -121,6 +125,11 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
     saveFileText,
     wantedFileTexts,
   } = await import("@oculus/db/on-demand");
+  // Turned off in System settings (S-1002): every note waits, untouched.
+  const settings = await readSystemSettings(db);
+  if (settings.ok && !readsPageText(settings.value.settings)) {
+    return { read: 0, marked: 0, available: true };
+  }
   const wanted = await wantedFileTexts(
     db,
     OCR_TYPES,

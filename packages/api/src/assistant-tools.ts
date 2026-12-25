@@ -1503,6 +1503,57 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     run: async (service, context, input) =>
       outcome(await service.readSiteDesignDraft(context, str(input, "siteId"))),
   },
+  {
+    name: "read_site_insights",
+    description:
+      "A site's visitors between two days (T-203): visitors, returning visitors, page views, clicks and forms, against the same number of days before; by day; and the pages, links, sources, campaigns and devices.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        from: { type: "string", description: "The first day, YYYY-MM-DD." },
+        to: { type: "string", description: "The last day, YYYY-MM-DD." },
+      },
+      ["siteId", "from", "to"],
+    ),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.siteInsights(context, {
+          siteId: str(input, "siteId"),
+          from: str(input, "from"),
+          to: str(input, "to"),
+        }),
+      ),
+  },
+  {
+    name: "read_site_heatmap",
+    description:
+      "Where visitors click on one public page and how far down they get, on one kind of device: each spot is [part of the page, across 0-39, down 0-39, clicks]; scroll is how many views got 10%, 20% … 100% of the way down.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        page: { type: "string", description: "The page's address on the site, such as /about." },
+        device: { type: "string", enum: ["desktop", "tablet", "phone"] },
+      },
+      ["siteId", "page", "device"],
+    ),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) => {
+      const read = await service.siteHeatmap(context, {
+        siteId: str(input, "siteId"),
+        page: str(input, "page"),
+        device: str(input, "device"),
+      });
+      // The most clicked spots: a whole map is more than an answer holds.
+      return outcome(
+        read.ok
+          ? { ok: true, value: { ...read.value, spots: read.value.spots.slice(0, 200) } }
+          : read,
+      );
+    },
+  },
   ...(
     [
       [

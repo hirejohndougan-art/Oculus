@@ -246,6 +246,7 @@ export default defineConfig({
       "@oculus/core/spreadsheet-import": fileURLToPath(
         new URL("./packages/core/src/spreadsheet-import.ts", import.meta.url),
       ),
+      "@oculus/db/insights": fileURLToPath(new URL("packages/db/src/insights.ts", import.meta.url)),
       "@oculus/db/researchers": fileURLToPath(
         new URL("./packages/db/src/researchers.ts", import.meta.url),
       ),
@@ -274,6 +275,10 @@ export default defineConfig({
       // The optional CJK fonts for the printed forms (S-127d, D-840), loaded only when used.
       "@oculus/service/bag-check": fileURLToPath(
         new URL("./packages/service/src/bag-check.ts", import.meta.url),
+      ),
+      // Moving every site to the page builder, in the background job (S-999).
+      "@oculus/service/blueprint-move": fileURLToPath(
+        new URL("./packages/service/src/site-blueprint-move.ts", import.meta.url),
       ),
       "@oculus/service/operator-tool": fileURLToPath(
         new URL("./packages/service/src/operator-tool.ts", import.meta.url),

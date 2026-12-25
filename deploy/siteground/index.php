@@ -781,7 +781,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     // kept in Oculus (D-289) are path sites too (S-233).
     if ($pathSite === null || $pathSite['name'] === null || $pathSite['name'] !== $name) return;
     if ($mark === 'versioned') {
-        if (!in_array($rest, ['site.css', 'site/blueprint.css', 'site/zoom.js', 'site/search.js', 'site/random.js', 'site/in-person.css'], true)) return;
+        if (!in_array($rest, ['site.css', 'site/blueprint.css', 'site/zoom.js', 'site/search.js', 'site/random.js', 'site/in-person.css', 'site/insights.js'], true)) return;
         if (!preg_match('/^v=([0-9a-f]{16})$/', $query, $v)) return;
         // Oculus checked the version against the bytes it made; the copy
         // is of what visitors get, so it is never checked here again.
@@ -886,11 +886,13 @@ function oculusWriteCopy($target, $body) {
 // refuses): this script does, after asking who is asking.
 
 /**
- * A request for a program Oculus has never had (/wp-login.php), as bots send
- * all day: it can change nothing, so it takes no copy away (Oculus's
- * isStrayRequest). Never true under /api/.
+ * A request that can change no public page, so it takes no copy away
+ * (Oculus's isStrayRequest): one for a program Oculus has never had
+ * (/wp-login.php), as bots send all day, never under /api/; and visitor
+ * analytics' own messages (T-203), sent as each page is left.
  */
 function oculusIsStray($uri) {
+    if (preg_match('#^/(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?site/insights/(?:hit|choice)$#D', $uri)) return true;
     return preg_match('#^/(?!api/)[^?\\#]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?\\#]|$)#i', $uri) === 1;
 }
 
@@ -919,17 +921,42 @@ function oculusMaySavePage($headers, $env) {
     if (file_exists(__DIR__ . '/oculus-cache/.pages-off')) return false;
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') return false;
     if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off') return false;
-    if (stripos((string) ($headers['cookie'] ?? ''), 'oculus_') !== false) return false;
     if (isset($headers['authorization']) || isset($headers['range'])) return false;
     $accept = strtolower((string) ($headers['accept'] ?? ''));
     if (strpos($accept, 'text/html') === false || strpos($accept, 'application/json') !== false) return false;
     if (preg_match('#text/html\s*;[^,]*q=#', $accept)) return false;
-    return oculusIsPageUri((string) ($_SERVER['REQUEST_URI'] ?? ''));
+    $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+    if (!oculusIsPageUri($uri)) return false;
+    return oculusPlainVisitor((string) ($headers['cookie'] ?? ''), explode('/', $uri)[1]) !== null;
 }
 
-/** The file an address's page is saved in. */
+/**
+ * Whether someone is a visitor like any other to the site at $name (Oculus's
+ * isPlainVisitor): no cookie of Oculus's but visitor analytics' own (T-203).
+ * Their random ID changes no page and is passed over; their answer to its
+ * notice does, so it is what this gives ('all' or 'essential'; '' for none
+ * yet), and each has saved pages of its own. Null for anyone else.
+ */
+function oculusPlainVisitor($cookies, $name) {
+    $choice = '';
+    foreach (explode(';', $cookies) as $one) {
+        $one = trim($one, " \t");
+        if (stripos($one, 'oculus_') === false) continue;
+        if (preg_match('/^__Host-oculus_insights(?:-[a-z0-9-]+)?=/', $one)) continue;
+        if (!preg_match('/^__Host-oculus_insights_choice-([a-z0-9-]+)=(all|essential)$/D', $one, $m)) return null;
+        // Another site's answer, on this same address.
+        if ($m[1] !== $name) continue;
+        if ($choice !== '') return null;
+        $choice = $m[2];
+    }
+    return $choice;
+}
+
+/** The file an address's page is saved in, for this visitor's answer to the analytics notice. */
 function oculusSavedPageFile($uri) {
-    return __DIR__ . '/oculus-cache/' . explode('/', $uri)[1] . '/card/page/.ht' . hash('sha256', $uri) . '.json';
+    $name = explode('/', $uri)[1];
+    $choice = (string) oculusPlainVisitor((string) ($_SERVER['HTTP_COOKIE'] ?? ''), $name);
+    return __DIR__ . '/oculus-cache/' . $name . '/card/page/.ht' . hash('sha256', $uri . "\n" . $choice) . '.json';
 }
 
 /** Sends this address's saved page; false when there is none to send. */

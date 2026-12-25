@@ -22,6 +22,7 @@ import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { actorOf, makeObject, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
+import { layoutOf } from "./public-insights.js";
 import { PAGE_COPY_HEADER, type PageCopyNote } from "./static-cache.js";
 
 const ADMIN = "http://localhost";
@@ -181,7 +182,9 @@ describe("which public pages may be saved for the next visitors (S-1004)", () =>
   });
 
   it("never for a visitor with any of Oculus's cookies", async () => {
-    for (const name of Object.values(OCULUS_COOKIES)) {
+    // All but visitor analytics' own (T-203), which draw nobody else's page.
+    const own: string[] = [OCULUS_COOKIES.insights, OCULUS_COOKIES.insightsChoice];
+    for (const name of Object.values(OCULUS_COOKIES).filter((n) => !own.includes(n))) {
       expect(await noteOf("/about", { cookie: `${name}=abc` }), name).toBeUndefined();
       expect(await noteOf("/about", { cookie: `${name}-archives=abc` }), name).toBeUndefined();
     }
@@ -232,6 +235,8 @@ describe("which public pages may be saved for the next visitors (S-1004)", () =>
     expect(saved).toMatch(/<script src="\/site\/random\.js\?v=[0-9a-f]{16}">/);
     const own = (await get("/", { cookie: `${OCULUS_COOKIES.language}=en` })).body;
     expect(own).not.toContain("data-random-more");
+    // The same shape to the click maps (T-203): the unseen ones don't count.
+    expect(layoutOf(saved)).toBe(layoutOf(own));
     expect(cards(own)).toHaveLength(2);
   });
 });

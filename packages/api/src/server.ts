@@ -288,12 +288,19 @@ export interface ServerOptions {
   }) => Promise<PageReply | undefined>;
   /**
    * A page's body as sent (T-087a, D-166: the edit bar on a public host);
-   * without it, `pageBodyWith(page)`: the page with no bar.
+   * without it, `pageBodyWith(page)`: the page with no bar. A promise only
+   * where a staff session has to be looked up (S-998, D-981).
    */
   readonly pageBody?: (
-    request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
+    request: {
+      readonly protocol: string;
+      readonly host: string;
+      readonly cookie: unknown;
+      /** The path and query asked for (T-203: the page as counted). */
+      readonly url?: string;
+    },
     page: PageReply,
-  ) => string;
+  ) => string | Promise<string>;
   /**
    * What the front is told when a page may be saved for the next visitors
    * (S-1004, `PAGE_COPY_HEADER`), or undefined; `routed` when a route
@@ -586,7 +593,7 @@ function addRoute(
   downloads: Set<{ stop: () => void }>,
   downloadsClosed: { value: boolean },
   uploadHandlerMs: number,
-  pageBody: (request: FastifyRequest, page: PageReply) => string,
+  pageBody: (request: FastifyRequest, page: PageReply) => string | Promise<string>,
   pageCopy: (
     request: FastifyRequest,
     page: PageReply,
@@ -715,6 +722,8 @@ function addRoute(
         return undefined;
       }
       if (page !== undefined) {
+        const sent = await pageBody(request, page);
+        if (reply.sent || response.destroyed) return undefined;
         // A page (pages.ts): exactly the page headers, whatever the handler set.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
         pageReplies.set(request, page);
@@ -722,7 +731,7 @@ function addRoute(
         const copy = await pageCopy(request, page, true);
         if (ended()) return undefined;
         if (copy !== undefined) void reply.header(PAGE_COPY_HEADER, copy);
-        return reply.code(page.status).send(pageBody(request, page));
+        return reply.code(page.status).send(sent);
       }
       if (script !== undefined) {
         // A script of Oculus's own (pages.ts): exactly the script headers.
@@ -913,11 +922,16 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     }
   };
   const pageBodyOption = options.pageBody;
-  const pageBody = (request: FastifyRequest, page: PageReply): string =>
+  const pageBody = (request: FastifyRequest, page: PageReply): string | Promise<string> =>
     pageBodyOption === undefined
       ? pageBodyWith(page)
       : pageBodyOption(
-          { protocol: request.protocol, host: request.host, cookie: request.headers.cookie },
+          {
+            protocol: request.protocol,
+            host: request.host,
+            cookie: request.headers.cookie,
+            url: request.url,
+          },
           page,
         );
   // With an upload route, Node's whole-request limit (one per server) is the
@@ -1364,13 +1378,14 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           if (page === undefined || !isPageReply(page)) {
             return reply.code(404).send({ error: "not_found" });
           }
+          const sent = await pageBody(request, page);
           pageReplies.set(request, page);
           // A site's redirect from an old link (T-088a, D-167): its target
           // was checked again when the reply was made (`redirectReply`).
           if (page.location !== undefined) void reply.header("location", page.location);
           const copy = await pageCopy(request, page, false);
           if (copy !== undefined) void reply.header(PAGE_COPY_HEADER, copy);
-          return reply.code(page.status).send(pageBody(request, page));
+          return reply.code(page.status).send(sent);
         },
         () => reply.code(404).send({ error: "not_found" }),
       );

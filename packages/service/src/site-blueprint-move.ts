@@ -7,6 +7,12 @@
  * afterwards stays as it is and is named in the answer. T-199g runs it.
  *
  * **Who.** `site.settings` on the site, as every part of its design.
+ *
+ * **By itself (S-999, D-981).** The background job moves every site whose
+ * live pages, header or footer aren't in the format yet
+ * (`moveSitesToBlueprint`). Only the format changes, so whoever last
+ * published a part stays the one named on it, and the site's design history
+ * gets no entry: nobody published anything.
  */
 import { randomInt } from "node:crypto";
 import {
@@ -43,10 +49,12 @@ import {
   writeDesignDraft,
   writeSiteHeaderFooter,
   writeSitePages,
+  type Database,
   type Queryable,
 } from "@oculus/db";
 import {
   deleteBuilderTemplate,
+  sitesNotInBlueprint,
   insertBuilderTemplate,
   insertPageRevisions,
   listBuilderTemplates,
@@ -120,12 +128,43 @@ export function blueprintMoveOperations(run: Runner): BlueprintMoveOperations {
   };
 }
 
+/**
+ * Moves every live site not yet in the format, each in its own transaction;
+ * one that fails is reported and left for the next run. Returns how many
+ * sites had something moved.
+ */
+export async function moveSitesToBlueprint(
+  db: Database,
+  onError: (error: unknown) => void,
+): Promise<number> {
+  let sites = 0;
+  for (const site of await sitesNotInBlueprint(db)) {
+    try {
+      const done = await db.transaction(async (tx) => {
+        const result = await move(tx, site.organizationId, site.siteId, {
+          pages: site.pagesBy,
+          headerFooter: site.headerFooterBy,
+        });
+        // A refusal (something saved meanwhile) takes everything back.
+        if (!result.ok) throw new Error("the site changed while it was moved");
+        return result.value;
+      });
+      if (done.pages + done.parts.length > 0) sites += 1;
+    } catch (error) {
+      onError(error);
+    }
+  }
+  return sites;
+}
+
 async function move(
   tx: Queryable,
   organizationId: OrganizationId,
   siteId: SiteId,
-  userId: UserId,
+  by: UserId | { readonly pages: UserId; readonly headerFooter: UserId },
 ): Promise<ServiceResult<BlueprintMove>> {
+  const pagesBy = typeof by === "string" ? by : by.pages;
+  const headerFooterBy = typeof by === "string" ? by : by.headerFooter;
   const theme = await shapeOf(tx, organizationId, siteId);
   const kept = new Set<string>();
   const parts = new Set<"header" | "footer">();
@@ -158,7 +197,7 @@ async function move(
               title: p.title,
               layout: p.layout ?? layoutFromBlocks(p.blocks, makeId),
             })),
-          userId,
+          pagesBy,
         );
         const written = await writeSitePages(
           tx,
@@ -166,7 +205,7 @@ async function move(
           siteId,
           moved.pages,
           livePages.version,
-          userId,
+          pagesBy,
         );
         if (!written.ok) return written;
         pagesVersion = written.value.version;
@@ -191,7 +230,7 @@ async function move(
           siteId,
           moved.headerFooter,
           liveHf.version,
-          userId,
+          headerFooterBy,
         );
         if (!written.ok) return written;
         hfVersion = written.value.version;
@@ -266,11 +305,11 @@ async function move(
     templates += 1;
   }
 
-  if (published.length > 0) {
+  if (published.length > 0 && typeof by === "string") {
     await insertDesignPublication(tx, {
       organizationId,
       siteId,
-      actorId: userId,
+      actorId: by,
       action: "published",
       parts: published,
     });

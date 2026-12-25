@@ -9,7 +9,7 @@ The page builder lays out a site's own pages, and its header and footer. You wor
 - **A page:** in Design › **Pages**, choose **Open in the page builder** beside it.
 - **From the site:** on one of the site's pages, the edit bar's **Edit page**.
 - **The header and footer:** in Design › **Headers and Footers**; or from any page, the **Page** tab's **Header** and **Footer** buttons.
-- **A site made before this builder:** its pages open as they are, and look the same. Design › Pages offers **Move the whole site to the page builder**, which moves every page, the header and footer and the saved templates at once. What each page was is kept under its revisions.
+- **A site made before this builder:** Oculus moves it to the page builder by itself in the background, looking the same: every page, the header and footer and the saved templates. What each page was is kept under its revisions. To have it at once, use **Move the whole site to the page builder** in Design › Pages.
 - To leave, open the **Oculus** tab and choose **Exit to Pages**.
 
 ## The screen
