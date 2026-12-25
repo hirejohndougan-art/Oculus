@@ -19,7 +19,9 @@
  * come back as they were; links to records deleted since are dropped, and
  * which fields lost them is reported (`droppedLinks`). Its term usages are
  * rebuilt by the service (`refreshRecordTerms`), as after any save, and its
- * TK and BC Labels and Notices are put back from their log (T-173a). A
+ * TK and BC Labels and Notices are put back from their log (T-173a), and
+ * so is its NAGPRA mark (T-171b1, S-942): the mark goes with the row, and
+ * its log's last entry is the mark it carried when it was deleted. A
  * cultural protocol or a hidden flag never needs putting back: a record
  * holding one isn't deleted (record-delete.ts, D-586).
  *
@@ -73,6 +75,7 @@ import { deleteInBatches, type CleanupBatches } from "./batched-delete.js";
 import { columnsOf, inSavepoint } from "./catalog.js";
 import { writeRecordLabels, type StoredCulturalLabel } from "./cultural-labels.js";
 import type { Queryable } from "./client.js";
+import { writeNagpraMark } from "./nagpra.js";
 import { fixedMessages, linkedIds, recordCheckIssues } from "./record-checks.js";
 import { readVersion, validateRecordChange } from "./record-versions.js";
 import { sql } from "./sql.js";
@@ -449,6 +452,7 @@ export async function restoreDeletedRecord(
         to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at`);
     if (written === undefined) throw new Error("The restore version was not stored.");
     await restoreLabels(db, org, recordId, who.value.actor);
+    await restoreNagpraMark(db, org, recordId, who.value.actor);
     // Its community records (T-174), each waiting for its review again.
     await (
       await import("./community-records.js")
@@ -565,6 +569,40 @@ async function restoreLabels(
   }
   const user = actor.startsWith("user:") ? actor.slice(5) : last.actor_id;
   await writeRecordLabels(db, organizationId, recordId, labels, user as UserId);
+}
+
+/**
+ * The NAGPRA mark the record carried when it was deleted (S-942), put back
+ * from its log's last entry (0595: the log outlives the row, and a deletion
+ * writes nothing to it), as a new change by the person restoring it. None
+ * (never marked, or unmarked before the deletion) is nothing to do.
+ */
+async function restoreNagpraMark(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  actor: string,
+): Promise<void> {
+  const [last] = await db.rows<{
+    category: string | null;
+    note: string | null;
+    handling: string | null;
+    actor_id: string;
+  }>(sql`
+    SELECT category, note, handling, actor_id::text AS actor_id
+    FROM public.record_nagpra_events
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+    ORDER BY occurred_at DESC, id DESC
+    LIMIT 1`);
+  if (last === undefined || last.category === null) return;
+  const user = actor.startsWith("user:") ? actor.slice(5) : last.actor_id;
+  await writeNagpraMark(
+    db,
+    organizationId,
+    recordId,
+    { category: last.category, note: last.note ?? "", handling: last.handling ?? "" },
+    user as UserId,
+  );
 }
 
 /**

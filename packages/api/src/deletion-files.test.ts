@@ -21,6 +21,7 @@ import {
 } from "@oculus/db";
 import { createService, openFileStore, type FileStore, type RecordService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
+import { readNagpraMark, writeNagpraMark } from "../../db/src/nagpra.js";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { makePng } from "../../service/src/images.fixtures.js";
 import { actorOf, grant } from "../../service/src/people.fixtures.js";
@@ -780,6 +781,45 @@ describe("adjusting a picture as the plain writer role (S-942)", () => {
     ok(await answer(item, "delete"));
     ok(await service.restoreDeletedRecord(ctx(), item));
     expect(await namesOn(scan)).toEqual(["invented adjusted.png"]);
+  });
+});
+
+describe("a deleted record's NAGPRA mark (S-942)", () => {
+  it("comes back with the record when it is restored, as the plain writer role", async () => {
+    const item = await objectOf("Invented marked basket");
+    expect(
+      await writeNagpraMark(
+        w.db,
+        w.a,
+        item,
+        { category: "undetermined", note: "Invented note.", handling: "Invented handling." },
+        w.root,
+      ),
+    ).toBe(true);
+    ok(await service.deleteRecord(ctx(), item, { expectedVersion: await version(item) }));
+    expect(await lives(item)).toBe(0);
+    expect(await readNagpraMark(w.db, w.a, item)).toBeUndefined();
+    ok(await service.restoreDeletedRecord(ctx(), item));
+    expect(await readNagpraMark(w.db, w.a, item)).toMatchObject({
+      category: "undetermined",
+      note: "Invented note.",
+      handling: "Invented handling.",
+    });
+    // Its log says it was put back.
+    const history = await w.db.rows<{ category: string | null }>(sql`
+      SELECT category FROM public.record_nagpra_events
+      WHERE record_id = ${item}::uuid ORDER BY occurred_at`);
+    expect(history.map((h) => h.category)).toEqual(["undetermined", "undetermined"]);
+  });
+
+  it("stays off when it was taken off before the deletion", async () => {
+    const item = await objectOf("Invented unmarked basket");
+    const mark = { category: "undetermined", note: "", handling: "" };
+    await writeNagpraMark(w.db, w.a, item, mark, w.root);
+    await writeNagpraMark(w.db, w.a, item, null, w.root);
+    ok(await service.deleteRecord(ctx(), item, { expectedVersion: await version(item) }));
+    ok(await service.restoreDeletedRecord(ctx(), item));
+    expect(await readNagpraMark(w.db, w.a, item)).toBeUndefined();
   });
 });
 
