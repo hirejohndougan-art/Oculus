@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 00:30 CT · S-942, S-932, S-879 and S-878 merged (chat with John)
+
+- Merged, not reviewed. Full gate passed with S-993 in the same tree: 13,618 tests, 26 browser tests. That tree differed from main's only in the number of S-993's migration, so the database tests ran again with it as 0951.
+
 ## 2026-12-24 23:05 CT · S-993 merged (chat with John)
 
 - Reading one public record no longer checks every record in the organization (migration 0951, renumbered from 0990). Full gate passed before S-983 came onto main: 13,602 tests, 0 failed; the types, the database, service and public page tests again with it.
