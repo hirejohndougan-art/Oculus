@@ -1325,6 +1325,8 @@ export type {
   SiteHeaderFooter,
   SiteNotice,
 } from "./site-header-footer.js";
+export type { AddedBlock, PageEntry, PageParts, PartEntry } from "./page-parts.js";
+export type { ArrangedPageKey, PagePart } from "./page-part-list.js";
 // The accessibility check of a whole design, and the legal starters' placeholders it looks for,
 // are `@oculus/core/site-accessibility`: loaded only when a design is published (S-188's budget).
 export type {

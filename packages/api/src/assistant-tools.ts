@@ -1626,7 +1626,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "save_site_header_footer_draft",
         "saveSiteHeaderFooterDraft",
         "document",
-        "Saves a site's header and footer as its draft.",
+        "Saves a site's header and footer as its draft. `pageParts` arranges the pages Oculus draws itself (item, collection, entity): each a list of the page's own parts, { part, words, off }, and of headings, text and links added, { block }. List every part of the page: `off: true` leaves one out, and a part that always stays can only move. Left out, the pages stay as they are arranged; null puts them back as they were.",
       ],
       [
         "save_site_field_display_draft",

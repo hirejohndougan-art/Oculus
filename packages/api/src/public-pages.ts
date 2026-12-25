@@ -164,6 +164,7 @@ import {
   type SiteHeaderFooter,
   type SitePageBlock,
   type SitePartKind,
+  type ArrangedPageKey,
   publicOutputIn,
 } from "@oculus/core";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
@@ -290,6 +291,7 @@ import type { ItemMessageRequest } from "./item-message-page.js";
 import type { TranscribeRequest } from "./transcribe-page.js";
 import type { VisitorPage } from "./visitor-pages.js";
 import type { ShownBook } from "./public-books.js";
+import type { DrawnEntry, Pieces } from "./public-page-parts.js";
 import type { PersonPhoto, SitePeople, personnelBlockHtml } from "./public-personnel.js";
 import type { recordFilesHtml } from "./public-record-files.js";
 import type { RecordMapView, recordMapHtml } from "./record-map.js";
@@ -381,6 +383,7 @@ import {
   itemNoun,
   itemStory,
   itemTabLabels,
+  itemFold,
   itemFolds,
   rightsPanel,
   subjectsPanel,
@@ -526,6 +529,8 @@ export interface Look {
   readonly notice?: string;
   /** The item page's tab labels as the site renamed them (S-213, D-305): plain text. */
   readonly itemTabs?: ItemTabLabels;
+  /** The pages Oculus draws that the site arranged (T-205f): links that may be shown only. */
+  readonly pageParts?: Readonly<Partial<Record<ArrangedPageKey, readonly DrawnEntry[]>>>;
   /** Whether the footer ends with "Powered by Oculus" (T-108, D-218); shown unless `false`. */
   readonly poweredBy?: boolean;
   /** The language the page's own words show in (T-139a3); English when left out. */
@@ -639,9 +644,10 @@ function drawnBlock(
   block: HeaderFooterBlock,
   publicRecords: ReadonlySet<string>,
   pageAddresses: Readonly<Record<string, string>>,
+  hidden?: ReadonlySet<string>,
 ): DrawnBlock {
   return block.type === "links"
-    ? { type: "links", links: drawnLinks(block.items, publicRecords, pageAddresses) }
+    ? { type: "links", links: drawnLinks(block.items, publicRecords, pageAddresses, hidden) }
     : block;
 }
 
@@ -716,6 +722,7 @@ export async function readyLook(stored: PublicSiteLook): Promise<void> {
   await letIn("header_footer", stored.headerFooter, stored.passed);
   const checked = checkedHeaderFooter(stored);
   if (checked === undefined) return;
+  if (checked.pageParts !== undefined) await loadPageParts();
   const parts = [checked.header, checked.footer];
   if (parts.some((p) => p.blueprint !== undefined)) await loadBlueprintEngine();
   if (parts.some((p) => p.layout !== undefined)) await loadLayoutEngine();
@@ -746,6 +753,26 @@ function noticeOf(stored: PublicSiteLook, now: number): string | undefined {
 /** The item page's tab labels as the site renamed them (S-213); none when core refuses the document. */
 function itemTabsOf(stored: PublicSiteLook): ItemTabLabels | undefined {
   return checkedHeaderFooter(stored)?.itemTabs;
+}
+
+/** The pages the site arranged (T-205f), each added link kept only where it may be shown. */
+function pagePartsOf(stored: PublicSiteLook): Look["pageParts"] {
+  const parts = checkedHeaderFooter(stored)?.pageParts;
+  if (parts === undefined) return undefined;
+  const records = new Set(stored.publicRecords ?? []);
+  const hidden = hiddenPagesOf(stored.hiddenPages);
+  return Object.freeze(
+    Object.fromEntries(
+      Object.entries(parts).map(([key, entries]) => [
+        key,
+        entries.map((e): DrawnEntry =>
+          "part" in e
+            ? e
+            : { block: drawnBlock(e.block, records, stored.pageAddresses ?? {}, hidden) },
+        ),
+      ]),
+    ),
+  );
 }
 
 /**
@@ -1134,6 +1161,7 @@ export function lookOf(
   const headerFooter = headerFooterOf(stored);
   const notice = noticeOf(stored, now);
   const itemTabs = itemTabsOf(stored);
+  const pageParts = pagePartsOf(stored);
   const legal = legalOf(stored);
   const base = {
     siteName: stored.siteName,
@@ -1142,6 +1170,7 @@ export function lookOf(
     ...(headerFooter === undefined ? {} : { headerFooter }),
     ...(notice === undefined ? {} : { notice }),
     ...(itemTabs === undefined ? {} : { itemTabs }),
+    ...(pageParts === undefined ? {} : { pageParts }),
     ...(legal.length === 0 ? {} : { legal }),
     ...(Object.values(stored.pageAddresses ?? {}).includes(READING_PAGE_ADDRESS)
       ? { reading: true as const }
@@ -2587,6 +2616,35 @@ function layoutEngine(): NonNullable<typeof layouts> {
   return layouts;
 }
 
+/** What puts an arranged page's parts in order, loaded the first time a site has one (T-205f). */
+let pagePartsEngine: typeof import("./public-page-parts.js") | undefined;
+export async function loadPageParts(): Promise<void> {
+  pagePartsEngine ??= await import("./public-page-parts.js");
+}
+
+/** A page as the site arranged it: how to draw it, and the wording it gave a part. */
+interface Arranged {
+  readonly words: (part: string) => string | undefined;
+  /** Whether the site left the part out. */
+  readonly off: (part: string) => boolean;
+  readonly draw: (how: "arrangedRecord", pieces: Pieces) => SafeHtml;
+}
+
+/** How the site arranged a page; undefined when it didn't, and the page is drawn as usual. */
+function arrangedPage(look: Look, key: ArrangedPageKey): Arranged | undefined {
+  const entries = look.pageParts?.[key];
+  const engine = pagePartsEngine;
+  if (entries === undefined || engine === undefined) return undefined;
+  return {
+    words: (part) =>
+      entries
+        .flatMap((e) => ("part" in e && e.part === part ? (e.words ?? []) : []))[0]
+        ?.replaceAll("{site}", () => look.siteName),
+    off: (part) => entries.some((e) => "part" in e && e.part === part && e.off === true),
+    draw: (how, pieces) => engine[how](entries, pieces, blockHtml),
+  };
+}
+
 /** A page's blocks, as core's `pageBlocks` lists them, with only what this page needs loaded. */
 function blocksOfPage(page: SitePage): readonly SitePageBlock[] {
   if (page.blueprint !== undefined) {
@@ -3837,6 +3895,8 @@ function contentsHtml(
   contents: UnitContents,
   /** The unit's public title, for "Search this collection" (S-433). */
   collection?: string,
+  /** The site's own heading (T-205f). */
+  named?: string,
 ): SafeHtml {
   if (contents.parts.length === 0 && !contents.previous) return html``;
   const listClass = look.layouts.collection === "grid" ? "contents grid" : "contents";
@@ -3869,10 +3929,12 @@ function contentsHtml(
                 </nav>`
               : ""
           }`;
-  const heading = pt(
-    look.language,
-    contents.kind === "tree" ? "public.item.finding_aid" : "public.contents.title",
-  );
+  const heading =
+    named ??
+    pt(
+      look.language,
+      contents.kind === "tree" ? "public.item.finding_aid" : "public.contents.title",
+    );
   return html`<section class="panel" aria-labelledby="item-contents">
     <h2 id="item-contents">${heading}</h2>
     ${unitSearchHtml(look, collection)} ${body}
@@ -3898,10 +3960,16 @@ export interface NamingPart extends ContentsPart {
   readonly relations?: readonly string[];
 }
 
-function namingHtml(recordId: string, naming: EntityNaming, language?: string): SafeHtml {
+function namingHtml(
+  recordId: string,
+  naming: EntityNaming,
+  language?: string,
+  /** The site's own heading (T-205f). */
+  named?: string,
+): SafeHtml {
   if (naming.records.length === 0 && !naming.previous) return html``;
   return html`<section class="panel" aria-labelledby="item-naming">
-    <h2 id="item-naming">${pt(language, "public.naming.title", { noun: naming.noun })}</h2>
+    <h2 id="item-naming">${named ?? pt(language, "public.naming.title", { noun: naming.noun })}</h2>
     <ul class="contents">
       ${naming.records.map((p) =>
         p.relations === undefined || p.relations.length === 0
@@ -4441,6 +4509,79 @@ export function itemPage(
     { tab: "details", body: details },
   ];
   const hasScript = true;
+  const arranged = arrangedPage(
+    look,
+    contents !== undefined ? "collection" : naming !== undefined ? "entity" : "item",
+  );
+  const { language } = look;
+  // The page's parts, each drawn once and put in its usual place or, when the
+  // site arranged this kind of page (T-205f), where the site put it.
+  const parts = {
+    picture: pictures,
+    title: html`${kind === undefined ? "" : html`<p class="item-kind">${kind}</p>`}
+      <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>
+      ${
+        view.sharedFrom === undefined
+          ? ""
+          : html`<p class="muted">
+              ${pt(language, "public.item.shared_from", { site: view.sharedFrom.site, organization: view.sharedFrom.organization })}
+            </p>`
+      }
+      ${
+        view.membersOnly === true
+          ? html`<p class="muted">${pt(language, "public.account.members_only")}</p>`
+          : ""
+      }`,
+    part_of:
+      view.partOf === undefined
+        ? ""
+        : html`<p class="part-of">
+            ${arranged?.words("part_of") ?? pt(language, "public.item.part_of")}
+            <a href="${view.partOf.url}">${view.partOf.title}</a>
+          </p>`,
+    description: itemStory(dc, language),
+    actions: itemActions(
+      view.recordId,
+      extras?.messages === true,
+      language,
+      arranged?.off("citations") !== true,
+    ),
+    facts: itemFacts(dc, language),
+    book_place: bookPlaceHtml(language, view),
+    photo_tags: tagged === undefined ? "" : photoTagsHtml(language, view, tagged.tags),
+    save: extras?.save === true ? saveLinkHtml(language, view.recordId) : "",
+    labels: culturalLabelsHtml(look, view.culturalLabels),
+    community: communityRecordsHtml(look, view.communityRecords),
+    recordings: recordingsHtml(look, view.recordId, recordings),
+    texts: pageTextsHtml(view, language),
+    newspaper: extras?.newspaper ?? "",
+    contents:
+      contents === undefined
+        ? ""
+        : contentsHtml(look, view.recordId, contents, titles[0], arranged?.words("contents")),
+    related:
+      naming === undefined
+        ? ""
+        : namingHtml(view.recordId, naming, language, arranged?.words("related")),
+    photos_of: tagged?.photosOf === undefined ? "" : photosOfHtml(language, tagged.photosOf),
+    transcribe: extras?.transcribe === true ? transcribeLinkHtml(language, view.recordId) : "",
+    messages: extras?.messages === true ? messageLinkHtml(language, view.recordId) : "",
+    reading: readingLinkHtml(look, "item-reading-link"),
+  };
+  const labels = itemTabLabels(noun, look.itemTabs, language);
+  const arrangedParts = (page: Arranged): SafeHtml =>
+    page.draw("arrangedRecord", {
+      ...parts,
+      ...Object.fromEntries(
+        panels.map((p) => [
+          p.tab,
+          itemFold(view.tab, p, {
+            ...labels,
+            [p.tab]: page.words(p.tab)?.replaceAll("{type}", () => noun) ?? labels[p.tab],
+          }),
+        ]),
+      ),
+    });
   return pageReply(
     200,
     layout(look, {
@@ -4449,49 +4590,21 @@ export function itemPage(
       main: html`<article
         class="item layout-${layoutName}${contents === undefined ? "" : " is-unit"}"
       >
-        <div class="item-top${pictures === "" ? "" : " has-picture"}">
-          ${pictures}
-          <div class="item-head">
-            ${kind === undefined ? "" : html`<p class="item-kind">${kind}</p>`}
-            <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>
-            ${
-              view.sharedFrom === undefined
-                ? ""
-                : html`<p class="muted">
-                    ${pt(look.language, "public.item.shared_from", { site: view.sharedFrom.site, organization: view.sharedFrom.organization })}
-                  </p>`
-            }
-            ${
-              view.membersOnly === true
-                ? html`<p class="muted">${pt(look.language, "public.account.members_only")}</p>`
-                : ""
-            }
-            ${
-              view.partOf === undefined
-                ? ""
-                : html`<p class="part-of">
-                    ${pt(look.language, "public.item.part_of")}
-                    <a href="${view.partOf.url}">${view.partOf.title}</a>
-                  </p>`
-            }
-            ${itemStory(dc, look.language)}
-            ${itemActions(view.recordId, extras?.messages === true, look.language)}
-            ${itemFacts(dc, look.language)} ${bookPlaceHtml(look.language, view)}
-            ${tagged === undefined ? "" : photoTagsHtml(look.language, view, tagged.tags)}
-            ${extras?.save === true ? saveLinkHtml(look.language, view.recordId) : ""}
-          </div>
-        </div>
-        ${culturalLabelsHtml(look, view.culturalLabels)}
-        ${communityRecordsHtml(look, view.communityRecords)}
-        ${recordingsHtml(look, view.recordId, recordings)}
-        ${itemFolds(view.tab, panels, itemTabLabels(noun, look.itemTabs, look.language))}
-        ${pageTextsHtml(view, look.language)} ${extras?.newspaper ?? ""}
-        ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
-        ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
-        ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
-        ${extras?.transcribe === true ? transcribeLinkHtml(look.language, view.recordId) : ""}
-        ${extras?.messages === true ? messageLinkHtml(look.language, view.recordId) : ""}
-        ${readingLinkHtml(look, "item-reading-link")}
+        ${
+          arranged !== undefined
+            ? arrangedParts(arranged)
+            : html`<div class="item-top${pictures === "" ? "" : " has-picture"}">
+                  ${pictures}
+                  <div class="item-head">
+                    ${parts.title} ${parts.part_of} ${parts.description} ${parts.actions}
+                    ${parts.facts} ${parts.book_place} ${parts.photo_tags} ${parts.save}
+                  </div>
+                </div>
+                ${parts.labels} ${parts.community} ${parts.recordings}
+                ${itemFolds(view.tab, panels, labels)} ${parts.texts} ${parts.newspaper}
+                ${parts.contents} ${parts.related} ${parts.photos_of} ${parts.transcribe}
+                ${parts.messages} ${parts.reading}`
+        }
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
           (view.wordHits !== undefined && view.wordHits.hits.length > 0)

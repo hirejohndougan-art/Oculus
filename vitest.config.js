@@ -30,6 +30,9 @@ export default defineConfig({
       "@oculus/core/legal-starter-words": fileURLToPath(
         new URL("./packages/core/src/legal-starter-words.ts", import.meta.url),
       ),
+      "@oculus/core/page-part-list": fileURLToPath(
+        new URL("./packages/core/src/page-part-list.ts", import.meta.url),
+      ),
       "@oculus/core/standard-page-list": fileURLToPath(
         new URL("./packages/core/src/standard-page-list.ts", import.meta.url),
       ),

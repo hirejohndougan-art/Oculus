@@ -1,0 +1,144 @@
+// How a site arranges the pages Oculus draws itself (T-205f): what may move,
+// what always stays, and what a list from an older version still reads as.
+import { describe, expect, it } from "vitest";
+import { PAGE_PARTS, isArrangedPageKey, type ArrangedPageKey } from "./page-part-list.js";
+import { leftOutParts } from "./page-parts.js";
+import { headerFooterLinks, validateSiteHeaderFooter } from "./site-header-footer.js";
+import { STANDARD_PAGES } from "./site-page-parts.js";
+
+const usual = (key: ArrangedPageKey) => PAGE_PARTS[key].map((p) => ({ part: p.key }));
+const check = (pageParts: unknown) => validateSiteHeaderFooter({ pageParts });
+const codes = (pageParts: unknown): string[] => {
+  const read = check(pageParts);
+  return read.ok ? [] : read.issues.map((i) => `${i.code} ${i.path.join("/")}`);
+};
+const partsRead = (pageParts: unknown) => {
+  const read = validateSiteHeaderFooter(pageParts === undefined ? {} : { pageParts });
+  if (!read.ok) throw new Error(JSON.stringify(read.issues));
+  return read.value.pageParts;
+};
+const keysOf = (entries: readonly object[] = []) =>
+  entries.map((e) => ("part" in e ? String(e.part) : "added"));
+
+describe("the pages that can be arranged", () => {
+  it("are standard pages, each part listed once, with what John locked", () => {
+    for (const key of Object.keys(PAGE_PARTS)) {
+      expect(STANDARD_PAGES.some((p) => p.key === key)).toBe(true);
+      const keys = usual(key as ArrangedPageKey).map((p) => p.part);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+    const locked = (key: ArrangedPageKey) =>
+      PAGE_PARTS[key].filter((p) => p.locked === true).map((p) => p.key);
+    expect(locked("item")).toEqual(
+      expect.arrayContaining([
+        ...["picture", "title", "description", "facts", "recordings"],
+        ...["rights", "part_of", "citations", "labels"],
+      ]),
+    );
+    expect(locked("collection")).toEqual(
+      expect.arrayContaining(["title", "description", "facts", "contents", "rights", "labels"]),
+    );
+    expect(locked("entity")).toEqual(
+      expect.arrayContaining(["title", "facts", "related", "labels"]),
+    );
+    expect(isArrangedPageKey("constructor")).toBe(false);
+  });
+});
+
+describe("a stored arrangement", () => {
+  it("keeps the order, the wording and what was added", () => {
+    const added = { block: { type: "text", paragraphs: ["Ask us about this <item>."] } };
+    const list = [...usual("item")].reverse();
+    const words = { part: "rights", words: "  Using this picture  " };
+    const read = partsRead({
+      item: [added, ...list.map((p) => (p.part === "rights" ? words : p))],
+    });
+    expect(keysOf(read?.item)).toEqual(["added", ...list.map((p) => p.part)]);
+    expect(read?.item).toContainEqual({ part: "rights", words: "Using this picture" });
+    expect(read?.item?.[0]).toEqual(added);
+  });
+
+  it("puts back a part it doesn't have where it usually goes, so an update never makes it unreadable", () => {
+    const without = usual("item").filter((p) => p.part !== "facts" && p.part !== "picture");
+    expect(keysOf(partsRead({ item: without })?.item)).toEqual(usual("item").map((p) => p.part));
+    expect(partsRead({ item: null })).toBeUndefined();
+    expect(partsRead(undefined)).toBeUndefined();
+    // Read again it is the same, so a stored one can carry the mark that it passed (D-761).
+    const once = partsRead({ item: without });
+    expect(partsRead(once)).toEqual(once);
+  });
+
+  it("refuses taking off a locked part, an unknown part or page, and a part twice", () => {
+    expect(codes({ item: [{ part: "rights", off: true }] })).toEqual([
+      "locked_element pageParts/item/0",
+    ]);
+    expect(codes({ item: [{ part: "donor" }] })).toEqual(["unknown_part pageParts/item/0/part"]);
+    expect(codes({ about: [] })).toEqual(["unknown_page pageParts/about"]);
+    expect(codes({ item: [{ part: "title" }, { part: "title" }] })).toEqual([
+      "part_twice pageParts/item/1",
+    ]);
+    expect(codes({ item: [{ part: "subjects", off: true }] })).toEqual([]);
+    expect(codes({ item: "all" })).toEqual(["invalid_parts pageParts/item"]);
+    expect(codes([])).toEqual(["not_an_object pageParts"]);
+  });
+
+  it("takes plain words only, and only where a part has some", () => {
+    expect(codes({ item: [{ part: "title", words: "A name" }] })).toEqual([
+      "no_words pageParts/item/0/words",
+    ]);
+    expect(codes({ item: [{ part: "rights", words: "x".repeat(81) }] })).toEqual([
+      "too_long pageParts/item/0/words",
+    ]);
+    expect(codes({ item: [{ part: "rights", words: "a\u202eb" }] })).toEqual([
+      "bad_characters pageParts/item/0/words",
+    ]);
+    expect(codes({ item: [{ part: "rights", html: "<b>" }] })[0]).toContain("pageParts/item/0");
+  });
+
+  it("takes headings, text and links, nothing that reads records or runs", () => {
+    expect(codes({ item: [{ block: { type: "heading", level: 2, text: "Visit us" } }] })).toEqual(
+      [],
+    );
+    for (const type of ["recent", "form", "html", "global"]) {
+      expect(codes({ item: [{ block: { type } }] })).toEqual([
+        "not_here pageParts/item/0/block/type",
+      ]);
+    }
+    const many = Array.from({ length: 21 }, () => ({
+      block: { type: "heading", level: 2, text: "x" },
+    }));
+    expect(codes({ item: [...usual("item"), ...many] })).toEqual(["invalid_parts pageParts/item"]);
+  });
+
+  it("gives its links to the checks the header's links get", () => {
+    const recordId = "0b0e0c4a-1111-4222-8333-444455556666";
+    const read = check({
+      item: [
+        { block: { type: "links", items: [{ label: "See", link: { type: "record", recordId } }] } },
+      ],
+    });
+    const at = usual("item").length;
+    expect(read.ok && headerFooterLinks(read.value)).toEqual([
+      {
+        path: ["pageParts", "item", expect.any(Number), "block", "items", 0, "link"],
+        link: { type: "record", recordId },
+      },
+    ]);
+    expect(read.ok && read.value.pageParts?.item?.length).toBe(at + 1);
+  });
+});
+
+describe("a list being saved", () => {
+  it("names every part it leaves out: a locked one stays, another is left out by saying so", () => {
+    const list = usual("item").filter((p) => p.part !== "rights" && p.part !== "subjects");
+    expect(leftOutParts({ item: list }, ["pageParts"]).map((i) => i.code)).toEqual([
+      "part_left_out",
+      "locked_element",
+    ]);
+    expect(
+      leftOutParts({ item: [...list, { part: "rights" }, { part: "subjects", off: true }] }, []),
+    ).toEqual([]);
+    expect(leftOutParts(null, [])).toEqual([]);
+    expect(leftOutParts({ item: "x", constructor: [] }, [])).toEqual([]);
+  });
+});
