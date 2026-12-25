@@ -81,9 +81,7 @@ export function FieldLine(props: {
         ) : null}
       </span>
       <div className={styles.fieldLineValue}>
-        {long && !whole
-          ? `${(props.children).slice(0, LONG).trimEnd()}…`
-          : props.children}
+        {long && !whole ? `${props.children.slice(0, LONG).trimEnd()}…` : props.children}
         {long ? (
           <Button
             variant="link"
