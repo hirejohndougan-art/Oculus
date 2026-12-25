@@ -6840,3 +6840,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `{ type: "standard", page: "browse" }`, menus only. The public pages work out where it goes and leave it out while the page is hidden, a draft or missing; a heading with nothing left goes too.
 - So `/newspapers` (the titles shown) and `/deed-of-gift` (the forms offered) now exist. A site's own page or redirect at `/newspapers` still wins.
 - *Rejected:* a page link by ID, which refuses to publish while the page isn't live.
+
+## D-1100: The pages Oculus draws are arranged by a list of their parts, kept with the header and footer (T-205f; 2026-12-25, group G12)
+- `SiteHeaderFooter.pageParts` is `{ item: [{ part, words?, off? } | { block }, …], … }`; the parts and their locks are core's `PAGE_PARTS`. Every page already reads that document, so there is no migration, and a page nobody arranged is drawn by the same code as before.
+- Reading puts back a part a stored list lacks, and drawing puts one the list lacks at the end, so an update that adds a part never breaks a site. Saving refuses a list that leaves one out. A header saved without `pageParts` keeps them; null clears them.
+- Rights, cultural labels and what the community says are locked on every record page (D-164).
+- *Rejected:* turning record pages into page builder pages, which would load the builder's engine on every record.

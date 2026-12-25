@@ -2288,9 +2288,7 @@ describe("a site's header and footer (T-084f1, D-161)", () => {
       ),
     ).toEqual(["unknown_record"]);
     expect(
-      codes(
-        await save({ pageParts: { entity: [...every, to({ type: "page", pageId: PAGE })] } }),
-      ),
+      codes(await save({ pageParts: { entity: [...every, to({ type: "page", pageId: PAGE })] } })),
     ).toEqual(["unknown_page"]);
 
     const entity = [...left("subjects"), { part: "subjects", off: true }];

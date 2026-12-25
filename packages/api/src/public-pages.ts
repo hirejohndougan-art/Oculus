@@ -644,10 +644,9 @@ function drawnBlock(
   block: HeaderFooterBlock,
   publicRecords: ReadonlySet<string>,
   pageAddresses: Readonly<Record<string, string>>,
-  hidden?: ReadonlySet<string>,
 ): DrawnBlock {
   return block.type === "links"
-    ? { type: "links", links: drawnLinks(block.items, publicRecords, pageAddresses, hidden) }
+    ? { type: "links", links: drawnLinks(block.items, publicRecords, pageAddresses) }
     : block;
 }
 
@@ -760,15 +759,12 @@ function pagePartsOf(stored: PublicSiteLook): Look["pageParts"] {
   const parts = checkedHeaderFooter(stored)?.pageParts;
   if (parts === undefined) return undefined;
   const records = new Set(stored.publicRecords ?? []);
-  const hidden = hiddenPagesOf(stored.hiddenPages);
   return Object.freeze(
     Object.fromEntries(
       Object.entries(parts).map(([key, entries]) => [
         key,
         entries.map((e): DrawnEntry =>
-          "part" in e
-            ? e
-            : { block: drawnBlock(e.block, records, stored.pageAddresses ?? {}, hidden) },
+          "part" in e ? e : { block: drawnBlock(e.block, records, stored.pageAddresses ?? {}) },
         ),
       ]),
     ),

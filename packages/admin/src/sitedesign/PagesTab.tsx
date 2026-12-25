@@ -1080,6 +1080,7 @@ function PagesForm(props: {
         </Note>
       )}
       <PageList
+        siteId={siteId}
         pages={pages.map((p, i): ListedPage => {
           const problems = reasonsAt(save.error, ["pages", "pages", i]);
           return {

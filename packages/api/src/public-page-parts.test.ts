@@ -114,9 +114,7 @@ describe("arranging a record's page", () => {
     expect(body).toContain("item-panel-rights");
     const named = draw("item", put("about", { words: "More on this {type} <b>" }));
     expect(named).toContain("More on this photograph &lt;b&gt;");
-    expect(draw("item", put("part_of", { words: "From" }))).toMatch(
-      /class="part-of">\s*From\s*<a/,
-    );
+    expect(draw("item", put("part_of", { words: "From" }))).toMatch(/class="part-of">\s*From\s*<a/);
     const collection = usual("collection").map((e) =>
       "part" in e && e.part === "contents" ? { ...e, words: "In this box" } : e,
     );

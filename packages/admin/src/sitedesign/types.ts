@@ -593,7 +593,14 @@ export interface SiteHeaderFooter {
   readonly notice?: SiteNotice | null;
   /** The item page's tab labels, if renamed (S-213): `{type}` stands for the item's type. */
   readonly itemTabs?: { readonly about?: string; readonly details?: string };
+  /** How the site arranged the pages Oculus draws (T-205f), by standard page; null in a save: none. */
+  readonly pageParts?: Readonly<Record<string, readonly PageEntry[]>> | null;
 }
+
+/** One entry of an arranged page: a part of its own, or something the site added. */
+export type PageEntry =
+  | { readonly part: string; readonly words?: string; readonly off?: true }
+  | { readonly block: PageBlock };
 
 export const MAX_HEADER_FOOTER_BLOCKS = 10;
 
