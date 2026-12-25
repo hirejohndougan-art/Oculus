@@ -1615,7 +1615,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "save_site_header_footer_draft",
         "saveSiteHeaderFooterDraft",
         "document",
-        "Saves a site's header and footer as its draft.",
+        "Saves a site's header and footer as its draft. The main menu always stays in the header (a built header's nav-menu widget): it can be moved and restyled, and a header sent without it gets it back beside the logo.",
       ],
       [
         "save_site_field_display_draft",

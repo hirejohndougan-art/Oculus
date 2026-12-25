@@ -920,8 +920,10 @@ export function themeOperations(run: Runner): ThemeOperations {
     org: OrganizationId,
     document: unknown,
   ): Promise<{ ok: true; headerFooter: SiteHeaderFooter } | Refusal> {
-    const { headerFooterLinks, validateSiteHeaderFooter } = await siteChecks();
-    const result = validateSiteHeaderFooter(document);
+    const { headerFooterLinks, headerWithMainMenu, validateSiteHeaderFooter } = await siteChecks();
+    const read = validateSiteHeaderFooter(document);
+    // The main menu never leaves the header (T-206a): one sent without it gets it back.
+    const result = read.ok ? headerWithMainMenu(read.value) : read;
     if (!result.ok) {
       return {
         ok: false,

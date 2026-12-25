@@ -2257,6 +2257,41 @@ describe("a site's header and footer (T-084f1, D-161)", () => {
     ]);
   });
 
+  it("never lose the header's main menu, by whatever way they are saved (T-206a)", async () => {
+    await ready();
+    const w = await world();
+    const built = (...elements: object[]) => ({
+      header: {
+        blocks: [],
+        blueprint: {
+          v: 1,
+          elements: [{ id: "row1", elType: "container", settings: {}, elements }],
+        },
+      },
+      footer: { blocks: [] },
+    });
+    const logo = { id: "logo1", elType: "widget", widgetType: "site-logo", settings: {} };
+    const draft = ok(
+      await service.saveSiteHeaderFooterDraft(as_(w, w.manager), w.site, built(logo), {
+        expectedVersion: 0,
+      }),
+    );
+    const row = draft.headerFooter.header.blueprint?.elements[0];
+    expect(row?.elements.map((el) => ("widgetType" in el ? el.widgetType : el.elType))).toEqual([
+      "site-logo",
+      "nav-menu",
+    ]);
+    // A draft from before the rule gets it back when it is published.
+    const older = JSON.stringify(built(logo));
+    await s.owner.execute(sql`
+      UPDATE public.site_design_drafts SET document = ${older}::jsonb, version = version + 1,
+             changed_at = clock_timestamp()
+      WHERE site_id = ${w.site}::uuid AND part = 'header_footer'`);
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    const live = ok(await service.readSiteHeaderFooter(as_(w, w.manager), w.site));
+    expect(JSON.stringify(live.headerFooter)).toContain('"nav-menu"');
+  });
+
   it("refuse images, other organizations' records, and anyone but the site's managers", async () => {
     await ready();
     const w = await world();

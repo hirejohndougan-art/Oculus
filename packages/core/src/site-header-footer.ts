@@ -36,6 +36,7 @@ import { richTextLinks } from "./rich-text.js";
 import { elementBlocks } from "./blueprint/blocks.js";
 import { checkBlueprintPage } from "./blueprint/check.js";
 import { HEADER_FOOTER_ELEMENTS } from "./blueprint/oculus-widgets.js";
+import { layoutWithMainMenu, withMainMenu } from "./blueprint/main-menu.js";
 import type { BlueprintPage } from "./blueprint/types.js";
 
 export { HEADER_FOOTER_ELEMENTS };
@@ -443,6 +444,39 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
       issues: [issue([], "unreadable", "This header and footer could not be read as plain data.")],
     };
   }
+}
+
+/**
+ * A header and footer with the main menu in the header, whatever was sent
+ * (T-206a): the standard header draws it by itself, and a built one without
+ * it gets it back where the standard one has it. The problem, when a header
+ * has no room for it.
+ */
+export function headerWithMainMenu(value: SiteHeaderFooter): Validated<SiteHeaderFooter> {
+  const { header } = value;
+  const blueprint = header.blueprint === undefined ? undefined : withMainMenu(header.blueprint);
+  const layout = header.layout === undefined ? undefined : layoutWithMainMenu(header.layout);
+  if (blueprint === header.blueprint && layout === header.layout) return { ok: true, value };
+  const again = validateSiteHeaderFooter({
+    ...value,
+    header: {
+      blocks: [],
+      ...(blueprint === undefined ? {} : { blueprint }),
+      ...(layout === undefined ? {} : { layout }),
+    },
+  });
+  return again.ok
+    ? again
+    : {
+        ok: false,
+        issues: [
+          issue(
+            ["header"],
+            "main_menu_needed",
+            "The main menu is always in the header, and there is no room left for it. Take something else out, or put the menu back.",
+          ),
+        ],
+      };
 }
 
 /** Every link in the header and footer, with where it is (for the service's checks). */

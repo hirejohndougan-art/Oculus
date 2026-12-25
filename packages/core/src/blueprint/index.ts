@@ -28,6 +28,7 @@ export {
   blueprintThemeCss,
   type BlueprintTheme,
 } from "./site-css.js";
+export { hasMainMenu, isMainMenu, withMainMenu } from "./main-menu.js";
 export { drawBlueprint, iconSvg, type DrawnPicture, type DrawSite } from "./draw.js";
 export {
   ALL_WIDGETS,

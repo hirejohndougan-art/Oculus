@@ -6853,3 +6853,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - An exhibit's page is given its place, how many there are, and the pages before and after, not the whole list; its cover gets all of them. So what is checked and marked of an exhibit is its own words (`validateExhibitWords`).
 - A page with the Sitemap widget still reads every page's title and address, because it shows them. The sitemap lists pages 20,000 to a part.
 - A test counts the rows a visit reads on a site of 10,000 pages and one of 50.
+
+## D-1040: A header saved without the main menu gets it back, not a refusal (T-206a; 2026-12-25, group G6)
+- `headerWithMainMenu` runs in the service on every save and publish, so the admin, the API and the Claude connector are all held to it; a header the site already has is left alone until someone changes it.
+- The lock is on "the only main menu visitors can see", not on one element's ID, so a header with two may lose one, and an older copy put back is never refused.
+- *Rejected:* refusing the save (an old draft, or a connector that leaves the menu out, would be stuck).

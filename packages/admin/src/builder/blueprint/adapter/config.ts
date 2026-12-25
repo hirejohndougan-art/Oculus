@@ -193,7 +193,10 @@ export function postOf(site: EditedSite, id: Target): object {
     canvasUrl: "",
     listUrl: list,
     templateType: part ? id : "",
-    kept: (locks ?? []).map((l) => ({ id: l.id, why: t("builder.kept", { name: l.name }) })),
+    kept:
+      id === "header"
+        ? [{ mainMenu: true, why: t("builder.hf.menu_kept") }]
+        : (locks ?? []).map((l) => ({ id: l.id, why: t("builder.kept", { name: l.name }) })),
   };
 }
 

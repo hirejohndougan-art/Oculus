@@ -13,8 +13,9 @@
  * this computer's time zone and sent as UTC instants; all three fields
  * empty means no notice.
  */
-import { useState, type SubmitEvent } from "react";
+import { lazy, Suspense, useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { BlueprintPage } from "@oculus/core/blueprint";
 import { api, problemText } from "../api";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
@@ -46,6 +47,9 @@ import {
   type SiteHeaderFooter,
   type SiteHeaderFooterView,
 } from "./types";
+
+/** Its own chunk: the page builder's shapes are needed only once a header is built. */
+const HeaderElements = lazy(() => import("./HeaderElements"));
 
 /** Whether a header or footer is built in the page builder, today's or Blueprint's. */
 function isBuilt(part: BuiltPart): boolean {
@@ -178,6 +182,9 @@ function Form(props: {
     about: props.start.itemTabs?.about ?? "",
     details: props.start.itemTabs?.details ?? "",
   }));
+  // The header's elements (T-206a): as built, or being arranged here for the first time.
+  const [arranging, setArranging] = useState(isBuilt(props.start.header));
+  const [header, setHeader] = useState<BlueprintPage>();
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: async (body: SiteHeaderFooter) => {
@@ -209,9 +216,12 @@ function Form(props: {
     save.mutate(
       {
         // A part built in the page builder goes back as it was read (T-131p).
-        header: isBuilt(props.start.header)
-          ? { ...props.start.header, blocks: [] }
-          : { blocks: rows.header.map(blockOf) },
+        header:
+          header !== undefined
+            ? { blocks: [], blueprint: header }
+            : isBuilt(props.start.header)
+              ? { ...props.start.header, blocks: [] }
+              : { blocks: rows.header.map(blockOf) },
         footer: isBuilt(props.start.footer)
           ? { ...props.start.footer, blocks: [] }
           : { blocks: rows.footer.map(blockOf) },
@@ -330,74 +340,93 @@ function Form(props: {
                   : t("builder.hf.open_built_footer")}
               </TextLink>
             </Note>
-          ) : (
+          ) : part === "header" && arranging ? null : (
             <>
               <p>
                 <TextLink href={`/sites/${siteId}/design/headers-footers/${part}/builder`}>
                   {part === "header" ? t("builder.hf.open_header") : t("builder.hf.open_footer")}
                 </TextLink>
               </p>
+              {part === "header" ? (
+                <div className={settings.row}>
+                  <Button
+                    variant="secondary"
+                    onPress={() => {
+                      setArranging(true);
+                    }}
+                  >
+                    {t("admin.sitedesign.header.arrange")}
+                  </Button>
+                </div>
+              ) : null}
               {rows[part].length === 0 ? (
                 <p className={records.meta}>
                   {t("admin.sitedesign.headers_footers_tab.no_blocks_yet")}
                 </p>
               ) : null}
-              <ol className={styles.menuList}>
-                {rows[part].map((block, b) => {
-                  const reasons = reasonsAt(save.error, ["headerFooter", part, "blocks", b]);
-                  return (
-                    <li
-                      key={block.key}
-                      className={styles.menuRow}
-                      role="group"
-                      aria-label={t("admin.sitedesign.headers_footers_tab.part_block_value_type", {
-                        part: PART_TITLES[part],
-                        value: b + 1,
-                        type: BLOCK_NAMES[block.type],
-                      })}
-                    >
-                      <BlockFields
-                        block={block}
-                        siteId={siteId}
-                        onChange={(changed) => {
-                          change(part, (list) =>
-                            list.map((x) => (x.key === block.key ? changed : x)),
-                          );
-                        }}
-                      />
-                      <div className={settings.row}>
-                        <Button
-                          variant="secondary"
-                          isDisabled={b === 0}
-                          onPress={() => {
-                            change(part, (list) => swap(list, b, -1));
+              {rows[part].length === 0 ? null : (
+                <div className={styles.menuList}>
+                  {rows[part].map((block, b) => {
+                    const reasons = reasonsAt(save.error, ["headerFooter", part, "blocks", b]);
+                    return (
+                      <div
+                        key={block.key}
+                        className={styles.menuRow}
+                        role="group"
+                        aria-label={t(
+                          "admin.sitedesign.headers_footers_tab.part_block_value_type",
+                          {
+                            part: PART_TITLES[part],
+                            value: b + 1,
+                            type: BLOCK_NAMES[block.type],
+                          },
+                        )}
+                      >
+                        <BlockFields
+                          block={block}
+                          siteId={siteId}
+                          onChange={(changed) => {
+                            change(part, (list) =>
+                              list.map((x) => (x.key === block.key ? changed : x)),
+                            );
                           }}
-                        >
-                          {t("admin.sitedesign.headers_footers_tab.move_up")}
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          isDisabled={b === rows[part].length - 1}
-                          onPress={() => {
-                            change(part, (list) => swap(list, b, 1));
-                          }}
-                        >
-                          {t("admin.sitedesign.headers_footers_tab.move_down")}
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          onPress={() => {
-                            change(part, (list) => list.filter((x) => x.key !== block.key));
-                          }}
-                        >
-                          {t("admin.sitedesign.headers_footers_tab.remove")}
-                        </Button>
+                        />
+                        <div className={settings.row}>
+                          <Button
+                            variant="secondary"
+                            isDisabled={b === 0}
+                            onPress={() => {
+                              change(part, (list) => swap(list, b, -1));
+                            }}
+                          >
+                            {t("admin.sitedesign.headers_footers_tab.move_up")}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            isDisabled={b === rows[part].length - 1}
+                            onPress={() => {
+                              change(part, (list) => swap(list, b, 1));
+                            }}
+                          >
+                            {t("admin.sitedesign.headers_footers_tab.move_down")}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onPress={() => {
+                              change(part, (list) => list.filter((x) => x.key !== block.key));
+                            }}
+                          >
+                            {t("admin.sitedesign.headers_footers_tab.remove")}
+                          </Button>
+                        </div>
+                        {reasons.length === 0 ? null : (
+                          <Note tone="amber">{reasons.join(" ")}</Note>
+                        )}
                       </div>
-                      {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
-                    </li>
-                  );
-                })}
-              </ol>
+                    );
+                  })}
+                </div>
+              )}
               <div className={settings.row}>
                 <Choice
                   label={t("admin.sitedesign.headers_footers_tab.a_new_part_block", { part })}
@@ -422,6 +451,26 @@ function Form(props: {
               </div>
             </>
           )}
+          {part === "header" && arranging ? (
+            <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+              <HeaderElements
+                start={
+                  isBuilt(props.start.header)
+                    ? props.start.header
+                    : { blocks: rows.header.map(blockOf) }
+                }
+                onChange={(next) => {
+                  setSaved(false);
+                  setHeader(next);
+                }}
+              />
+              {reasonsAt(save.error, ["headerFooter", "header"]).length === 0 ? null : (
+                <Note tone="amber">
+                  {reasonsAt(save.error, ["headerFooter", "header"]).join(" ")}
+                </Note>
+              )}
+            </Suspense>
+          ) : null}
         </fieldset>
       ))}
       <Problems error={save.error} />

@@ -31,36 +31,9 @@
  * API and the Claude connector are all held to it. Pure.
  */
 import { issue, type Issue } from "./issues.js";
-import type { PageElement } from "./blueprint/types.js";
+import { shownElements } from "./blueprint/main-menu.js";
 import { pageLinkIds, type SitePage, type SitePages } from "./site-pages.js";
 import { keptPageAt } from "./site-page-parts.js";
-
-/** Whether an element shows anything: a widget, or a box with one somewhere in it. */
-function holdsSomething(element: PageElement): boolean {
-  return element.elType === "widget" || element.elements.some(holdsSomething);
-}
-
-/** Whether no visitor sees an element: hidden on the live site, or on every kind of screen. */
-function hiddenFromAll({ settings }: PageElement): boolean {
-  return (
-    settings._draft === "yes" ||
-    ["_hide_desktop", "_hide_tablet", "_hide_mobile"].every((key) => settings[key] === "yes")
-  );
-}
-
-/** The elements visitors can see something of, by ID: none that is empty, hidden, or inside one that is. */
-function shownElements(page: SitePage): ReadonlySet<string> {
-  const ids = new Set<string>();
-  const visit = (elements: readonly PageElement[]): void => {
-    for (const element of elements) {
-      if (hiddenFromAll(element) || !holdsSomething(element)) continue;
-      ids.add(element.id);
-      if (element.elType !== "widget") visit(element.elements);
-    }
-  };
-  visit(page.blueprint?.elements ?? []);
-  return ids;
-}
 
 /**
  * The locked elements of `before` that `after` has lost, by name: gone,
@@ -69,8 +42,8 @@ function shownElements(page: SitePage): ReadonlySet<string> {
  */
 export function lostLocks(before: SitePage, after: SitePage): readonly string[] {
   if (before.locks === undefined) return [];
-  const had = shownElements(before);
-  const has = shownElements(after);
+  const had = shownElements(before.blueprint?.elements ?? []);
+  const has = shownElements(after.blueprint?.elements ?? []);
   const locked = new Set((after.locks ?? []).map((l) => l.id));
   return before.locks
     .filter((l) => !locked.has(l.id) || (had.has(l.id) && !has.has(l.id)))

@@ -17,6 +17,7 @@ import { Field, conditionMet, ColorControl, SectionControls, STATE_LABELS } from
 import { refreshHoverPreview, setHoverPreview } from "./force-state";
 import { Icon, PanelSection, Button } from "./ui";
 import * as tree from "./tree";
+import { keptNow } from "./kept";
 
 /**
  * Whether a control shows in the panel. "ui_condition" only hides a control
@@ -441,7 +442,7 @@ export function ElementPanel() {
   const isLayout = "section" === el.elType || "column" === el.elType || "container" === el.elType;
   const locked = isLocked(state.elements, el.id);
   // An element the page always keeps (T-205d).
-  const kept = (config.post.kept || []).find((k) => k.id === el.id);
+  const kept = keptNow(config.post.kept, state.elements).find((k) => k.id === el.id);
   const restricted = CONTENT_ONLY || (locked && !config.canEditKit);
   const tabs = restricted
     ? [["content", __("Content", "blueprint-builder")]]

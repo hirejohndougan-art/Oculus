@@ -2139,6 +2139,66 @@ describe("headers and footers (T-084f1)", () => {
   });
 });
 
+describe("a header's elements (T-206a)", () => {
+  it("are moved, added and taken out by buttons, with the menu locked", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, headerFooter: null } }],
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: (put) => [
+        200,
+        {
+          headerFooter: {
+            headerFooter: put.body,
+            version: 1,
+            basedOn: 0,
+            changedAt: "2026-12-25T10:00:00.000Z",
+          },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Move, add or take out what is in the header" }),
+    );
+    const list = await screen.findByRole("list", { name: "Header elements" });
+    const names = () =>
+      within(list)
+        .getAllByRole("listitem")
+        .map((r) => r.querySelector("strong")?.textContent);
+    expect(names()).toEqual(["Logo and site name", "Main menu"]);
+    expect(within(list).queryByRole("button", { name: "Remove Main menu" })).toBeNull();
+    await userEvent.click(
+      within(list).getByRole("button", { name: "Locked: why Main menu always stays" }),
+    );
+    expect(
+      await screen.findByText(
+        "The menu is always in the header. You can move it, but not remove it.",
+      ),
+    ).toBeTruthy();
+    await userEvent.click(within(list).getByRole("button", { name: "Move up: Main menu" }));
+    expect(names()).toEqual(["Main menu", "Logo and site name"]);
+    // The same from the keyboard, on the dots.
+    within(list).getByRole("button", { name: "Drag Main menu" }).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(names()).toEqual(["Logo and site name", "Main menu"]);
+    await userEvent.keyboard("{ArrowUp}");
+    expect(names()).toEqual(["Main menu", "Logo and site name"]);
+    await userEvent.click(screen.getByRole("button", { name: "Search box" }));
+    await userEvent.click(within(list).getByRole("button", { name: "Remove Logo and site name" }));
+    expect(names()).toEqual(["Main menu", "Search Form"]);
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    await screen.findByText("Header and footer saved in the draft. Publish to show them.");
+    const body = JSON.stringify(sent.find((x) => x.method === "PUT")?.body);
+    expect(body).toContain('"nav-menu"');
+    expect(body).toContain('"search-form"');
+    expect(body).not.toContain('"site-logo"');
+  });
+});
+
 describe("the dated notice (T-088b)", () => {
   function noticeServer(notice: unknown, put: (s: Sent) => Reply) {
     return server({

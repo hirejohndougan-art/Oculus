@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keptIn, lostKept } from "../kept";
+import { keptIn, keptNow, lostKept } from "../kept";
 
 /** A box with something in it, or a widget. */
 const el = (id: string, ...elements: object[]) =>
@@ -42,5 +42,35 @@ describe("the elements a page always keeps (T-205a)", () => {
   it("holds nothing on a page with no locks", () => {
     expect(lostKept(undefined, [])).toBeUndefined();
     expect(lostKept([], [])).toBeUndefined();
+  });
+});
+
+describe("the main menu a header always keeps (T-206a)", () => {
+  const kept = [{ mainMenu: true as const, why: "The menu stays" }];
+  const menu = (id: string, settings: object = { menu: "main" }) => ({
+    id,
+    elType: "widget",
+    widgetType: "nav-menu",
+    settings,
+  });
+  const header = [el("row", menu("m"), el("logo"))];
+
+  it("refuses its removal, hiding it, or choosing another menu in its place", () => {
+    expect(lostKept(kept, [el("row", el("logo"))], header)?.why).toBe("The menu stays");
+    expect(lostKept(kept, [el("row", menu("m", { menu: "footer" }))], header)).toBeDefined();
+    expect(lostKept(kept, [el("row", menu("m", { _draft: "yes" }))], header)).toBeDefined();
+    expect(lostKept(kept, [el("logo"), el("b", menu("m", {}))], header)).toBeUndefined();
+  });
+  it("lets another main menu take its place, whatever its ID", () => {
+    expect(lostKept(kept, [el("row", menu("new"))], header)).toBeUndefined();
+  });
+  it("locks the only one, and neither of two", () => {
+    expect(keptNow(kept, header)).toEqual([{ id: "m", why: "The menu stays" }]);
+    expect(keptNow(kept, [el("row", menu("m"), menu("n"))])).toEqual([]);
+    expect(keptNow(undefined, header)).toEqual([]);
+    expect(keptIn(keptNow(kept, header), header[0])?.id).toBe("m");
+  });
+  it("holds nothing up in a header that had none", () => {
+    expect(lostKept(kept, [el("logo")], [el("logo"), el("x")])).toBeUndefined();
   });
 });
