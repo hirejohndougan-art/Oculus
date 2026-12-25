@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 07:20 CT · Two tests after the back end merge (chat with John)
+
+- A second full gate on T-203, T-204a to c and e and S-998 to S-1001 together (without S-1002) passed: 13,663 tests, 27 browser tests. Added to main: a test that a visitor of a site at a path is counted while the edit bar follows the staff session, and one for the note under Delete.
+
 ## 2026-12-25 06:00 CT · T-203 and S-998 to S-1002 merged (chat with John)
 
 - Merged, not reviewed, gated together with T-204a to c and e (another chat merged those just before; the code is the same tree). The full test run had one failure, the menu words T-204e's last commit put back; with that commit, it, the record, menu and file-reading tests (452) pass: 13,667 in all. Types, lint (a package at a time), build, budgets, browser tests, audit and licenses passed.
