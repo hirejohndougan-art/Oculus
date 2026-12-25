@@ -222,6 +222,16 @@ describe("the More menu", () => {
   });
 });
 
+describe("Delete on a published record", () => {
+  it("says it must be unpublished first", async () => {
+    server(0, { [`GET ${API}`]: [200, recordReply({ can: ALL, state: "published" })] });
+    renderAt(PATH, { lines: true });
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    const item = await screen.findByRole("menuitem", { name: "Delete this record" });
+    expect(within(item).getByText("A published record must be unpublished first.")).toBeTruthy();
+  });
+});
+
 describe("Done, Cancel and the unsaved count", () => {
   it("keeps what was typed on Done, counts it, and puts back what was there on Cancel", async () => {
     server(0);
