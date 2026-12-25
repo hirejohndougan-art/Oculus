@@ -1,12 +1,14 @@
 /**
  * The one search, in the top bar of every page (T-204g, John's mockup):
  * pages by name (as "Find a page" did, T-204a), the working site's records,
- * and boxes by name, number or barcode. It asks nothing new: the records are
+ * boxes by name, number or barcode, and for those who may edit them the
+ * site's public pages (John, 2026-12-25). It asks nothing new: the records are
  * the item list's own search, and the places are what the Storage links
  * already loaded, so each part finds only what the person may see.
  */
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { useSitePagesNamed } from "./sitePagesNamed";
 import { useItems } from "../records/queries";
 import { KIND_LABELS, recordPath } from "../records/model";
 import { rememberList } from "../records/listMemory";
@@ -89,6 +91,8 @@ export function FindAnything(props: {
   readonly settings: NavGroup | undefined;
   /** The site whose records are searched; none while it is locked or not chosen. */
   readonly siteId: string | undefined;
+  /** The site whose public pages this person may edit, if any. */
+  readonly editsPagesOf: string | undefined;
 }) {
   const { siteId } = props;
   const id = useId();
@@ -123,12 +127,18 @@ export function FindAnything(props: {
       label: link.label,
       note: link.group === link.label || link.group === "" ? undefined : link.group,
     }));
+  const publicPages = useSitePagesNamed(props.editsPagesOf, query);
   const asFound = (r: (typeof records)[number]): Found[] => {
     const to = siteId === undefined ? undefined : recordPath(siteId, r.recordId);
     return to === undefined ? [] : [{ to, label: r.title, note: KIND_LABELS[r.kind] ?? r.kind }];
   };
   const parts = [
     { key: "pages", label: t("find.pages"), found: pages },
+    {
+      key: "public",
+      label: t("find.public_pages"),
+      found: publicPages.map((page): Found => ({ ...page, note: t("find.public_page") })),
+    },
     {
       key: "items",
       label: t("find.items"),
