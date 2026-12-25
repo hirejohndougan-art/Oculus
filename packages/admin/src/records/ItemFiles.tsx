@@ -7,7 +7,10 @@
  * with a template that allows digital assets (the item's own when it does),
  * then uploads the file to it. The item's scans are listed with a thumbnail
  * of each one's first image and a link to open it, where its files can be
- * viewed, downloaded, added to or removed as before.
+ * viewed, downloaded, added to or removed as before. Someone who may edit
+ * the item puts its scans in order with Move up and Move down (S-878,
+ * `PUT /api/records/:id/scan-order`): the public pages list them so, and
+ * the first is the item's main picture.
  *
  * Every step is an ordinary call (`POST /api/records`, the files upload,
  * `GET /api/records/:id/scans`): the server checks each as it always does.
@@ -114,6 +117,8 @@ export function ItemFiles(props: Props) {
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [fromOmeka, setFromOmeka] = useState(false);
+  const [ordering, setOrdering] = useState(false);
+  const [orderProblem, setOrderProblem] = useState<string>();
   const nextKey = useRef(1);
 
   const template = scanTemplateFor(templates.data ?? [], props.templateKey);
@@ -211,6 +216,34 @@ export function ItemFiles(props: Props) {
   }
 
   const list = scans.data?.scans ?? [];
+
+  /** Moves one scan up or down, and saves the whole order as now shown. */
+  async function move(index: number, by: -1 | 1) {
+    const next = [...list];
+    const [moved] = next.splice(index, 1);
+    if (moved === undefined || index + by < 0 || index + by > list.length - 1) return;
+    next.splice(index + by, 0, moved);
+    setOrdering(true);
+    setOrderProblem(undefined);
+    try {
+      await api(`/api/records/${encodeURIComponent(recordId)}/scan-order`, {
+        method: "PUT",
+        body: { scans: next.map((s) => s.id) },
+        site: siteId,
+      });
+      queries.setQueryData(scansKey(recordId), { scans: next });
+    } catch (error) {
+      setOrderProblem(
+        error instanceof ApiError && error.code === "not_permitted"
+          ? t("admin.records.item_files.order_not_permitted")
+          : t("admin.records.item_files.order_failed", { problem: problemText(error) }),
+      );
+    } finally {
+      await queries.invalidateQueries({ queryKey: scansKey(recordId) });
+      setOrdering(false);
+    }
+  }
+  const orderable = props.canAdd && list.length > 1;
 
   return (
     <section className={styles.panel} aria-labelledby="item-files-title">
@@ -319,18 +352,53 @@ export function ItemFiles(props: Props) {
       ) : scans.isPending ? null : list.length === 0 ? (
         <p className={styles.meta}>{t("admin.records.item_files.no_files_yet")}</p>
       ) : (
-        <ul className={styles.uploads} aria-label={t("admin.records.item_files.this_item_s_files")}>
-          {list.map((scan) => (
-            <ScanRow key={scan.id} siteId={siteId} scan={scan} />
-          ))}
-        </ul>
+        <>
+          {orderable ? (
+            <p className={styles.meta}>{t("admin.records.item_files.order_lead")}</p>
+          ) : null}
+          {orderProblem === undefined ? null : (
+            <Note tone="amber" alert>
+              {orderProblem}
+            </Note>
+          )}
+          <ul
+            className={styles.uploads}
+            aria-label={t("admin.records.item_files.this_item_s_files")}
+          >
+            {list.map((scan, i) => (
+              <ScanRow
+                key={scan.id}
+                siteId={siteId}
+                scan={scan}
+                {...(orderable
+                  ? {
+                      move: {
+                        busy: ordering,
+                        up: i === 0 ? undefined : () => void move(i, -1),
+                        down: i === list.length - 1 ? undefined : () => void move(i, 1),
+                      },
+                    }
+                  : {})}
+              />
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
 }
 
 /** One scan: a thumbnail of its first image it may show, its title as a link, its state. */
-function ScanRow(props: { readonly siteId: string; readonly scan: ScanEntry }) {
+function ScanRow(props: {
+  readonly siteId: string;
+  readonly scan: ScanEntry;
+  /** Moving it among the item's scans (S-878): none at the top or bottom. */
+  readonly move?: {
+    readonly busy: boolean;
+    readonly up: (() => void) | undefined;
+    readonly down: (() => void) | undefined;
+  };
+}) {
   const { scan } = props;
   const files = useQuery({
     queryKey: ["record", scan.id, "files"],
@@ -357,6 +425,26 @@ function ScanRow(props: { readonly siteId: string; readonly scan: ScanEntry }) {
           : t("admin.records.item_files.draft")}
         {count === undefined ? "" : ` · ${t("admin.records.item_files.n_files", { count })}`}
       </span>
+      {props.move === undefined ? null : (
+        <span className={styles.actions}>
+          <Button
+            variant="secondary"
+            isDisabled={props.move.busy || props.move.up === undefined}
+            aria-label={t("admin.records.item_files.move_up", { title: scan.title })}
+            {...(props.move.up === undefined ? {} : { onPress: props.move.up })}
+          >
+            {t("admin.records.item_files.up")}
+          </Button>
+          <Button
+            variant="secondary"
+            isDisabled={props.move.busy || props.move.down === undefined}
+            aria-label={t("admin.records.item_files.move_down", { title: scan.title })}
+            {...(props.move.down === undefined ? {} : { onPress: props.move.down })}
+          >
+            {t("admin.records.item_files.down")}
+          </Button>
+        </span>
+      )}
     </li>
   );
 }

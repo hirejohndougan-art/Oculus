@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0951_snapshot_checks_its_own_records.sql";
+export const CATALOG_DETAIL_MIGRATION = "0960_scan_order.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -263,6 +263,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     role_assignments: "356a00f2f8311164",
     salvage_priorities: "ad3b7e43203d26db",
     saved_reports: "c10526de3c668328",
+    scan_order: "f63f030528ff3da1",
     second_copy_progress: "d92cb9ab9846a043",
     second_factor_key_losses: "fa31178dc34117eb",
     second_factors: "dc3dd7aefe9f437a",
@@ -632,6 +633,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     role_assignments: "2d7fd5db891eb823",
     salvage_priorities: "1639082b179d3b79",
     saved_reports: "d84a14b2cc892997",
+    scan_order: "503fe8aafb02615b",
     second_copy_progress: "27f618bafe290b7a",
     second_factor_key_losses: "4eceddce0b638682",
     second_factors: "0ea0b0dc7e47d3d8",
@@ -999,6 +1001,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     role_assignments: "3afc87654b12904d",
     salvage_priorities: "a05e5a044da879f8",
     saved_reports: "6ac5a143b7262aac",
+    scan_order: "949fed6ceb208fa5",
     second_copy_progress: "010387bba7263cbe",
     second_factor_key_losses: "768ded89e49e0506",
     second_factors: "21b9f76937df67ad",
@@ -1364,6 +1367,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     role_assignments: "7da4160c3f7596bd",
     salvage_priorities: "e76bb0b92a2419bf",
     saved_reports: "4651b69cc846ac5a",
+    scan_order: "8e36142a46bccef4",
     second_copy_progress: "cb9a2370935119ed",
     second_factor_key_losses: "25a3cd1b3f7114d8",
     second_factors: "c244f08b8585bbe4",
@@ -1759,6 +1763,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     role_assignments_check_role: "24dc9bcfad470bcf",
     role_permissions: "ed843a3d2116474b",
     saved_reports_guard: "8cc94bf84a4b8cbb",
+    scan_order_check: "394bd3691e362a19",
     search_fold: "eb3dc7d38a3c6564",
     second_factor_key_loss_here: "220c7da033e4b81a",
     second_factor_key_losses_check_change: "87c37d426139fc4c",
@@ -2075,6 +2080,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     rights_records: "c193508324fc0b22",
     role_assignments: "e7a472389eb148cf",
     saved_reports: "11358ab98f198e48",
+    scan_order: "7ad63c4846431044",
     second_factor_key_losses: "a99ac6c72477db38",
     second_factors: "01e2e9e643747b03",
     second_step_alert_notices: "0f12bcc83c24b2be",

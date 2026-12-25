@@ -144,6 +144,17 @@ class FakePort implements OmekaImportPort {
     this.records.set(recordId, { ...r, version: version + 1, published: true });
     return Promise.resolve({ ok: true as const, value: { version: version + 1 } });
   }
+  readonly orders = new Map<string, readonly string[]>();
+  orderScans(itemId: string, scanIds: readonly string[]) {
+    this.log.push(`order ${String(this.records.get(itemId)?.omekaId)}`);
+    return Promise.resolve(
+      this.answer("order", () => {
+        if (this.orders.has(itemId)) return false;
+        this.orders.set(itemId, scanIds);
+        return true;
+      }),
+    );
+  }
   redirectsBefore() {
     return Promise.resolve({ ok: true as const, value: this.redirects.length });
   }
@@ -282,5 +293,40 @@ describe("runOmekaImport", () => {
       created: 0,
     });
     expect(blocked.records.size).toBe(0);
+  });
+
+  it("puts an item's files in Omeka's order, whatever their titles, once (S-878)", async () => {
+    const [front] = plan.assets;
+    if (front === undefined) throw new Error("no asset");
+    const two: OmekaImportPlan = {
+      ...plan,
+      assets: [
+        { ...front, title: "Zz the first in Omeka", order: 0 },
+        {
+          ...front,
+          omekaId: 32,
+          title: "Aa the second",
+          order: 1,
+          file: { ...front.file, path: "files/32", sha256: "c".repeat(64) },
+        },
+      ],
+    };
+    const port = new FakePort();
+    const result = await runOmekaImport(two, port, options);
+    expect(result.failures).toEqual([]);
+    const item = port.byOmeka(10)?.recordId ?? "";
+    expect(port.orders.get(item)).toEqual([port.byOmeka(31)?.recordId, port.byOmeka(32)?.recordId]);
+    // An order is set before anything is published.
+    expect(port.log.indexOf("order 10")).toBeLessThan(port.log.indexOf("publish 10"));
+    // Run again: asked again, and an order already there (staff's) is kept.
+    port.orders.set(item, ["staff's own"]);
+    await runOmekaImport(two, port, options);
+    expect(port.orders.get(item)).toEqual(["staff's own"]);
+    // A refusal is reported and the import goes on.
+    const refused = new FakePort();
+    refused.refuse.set("order", "not_permitted");
+    const r = await runOmekaImport(two, refused, options);
+    expect(r.failures).toEqual([{ omekaId: 10, step: "order", code: "not_permitted" }]);
+    expect(r.published).toBeGreaterThan(0);
   });
 });

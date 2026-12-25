@@ -6768,3 +6768,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Choice.** `POST /api/sites/:id/editor-pass` also answers those who may edit the site's records; the pass and the bar's cookie carry two signed bits (design, records), and the bar draws only those links. A public page's reply names its record (`editRecord`), never in the body. The admin still checks every link.
 - **Viewable or not is asked of the public reader** (`GET /api/records/:id/public-page`), never worked out from the record's state, so the admin's button can't open a page a visitor wouldn't find.
 - **Limits.** The bits are the site's, not each record's: someone who edits one unit sees Edit item elsewhere, and the admin opens it read only or as not found. A shared item has no Edit item (it is its home site's). A lost role leaves the bar up to 8 hours, as D-166.
+
+## D-950: An item's scans have their own order, kept beside the records, and the import never undoes staff's (S-878; 2026-12-24, chat L29; builds on D-224)
+- **Migration 0960.** `scan_order` gives a scan its place among its item's scans; the public pages, the main picture and the staff list read it, and scans with no place come after by title. Not a record field, so ordering needs no new version of every scan.
+- **Who:** the item's edit permission; on a published item also `mayChangePublicOutput`, as a picture's adjustments (D-430).
+- **The Omeka import** sets Omeka's order with `onlyIfNone`: an order staff set is kept on a re-run.
+- *Rejected:* a number field on each scan (a version per scan for every move, and the public field lists would show it).
