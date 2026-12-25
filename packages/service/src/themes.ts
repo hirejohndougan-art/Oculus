@@ -908,7 +908,7 @@ export function themeOperations(run: Runner): ThemeOperations {
   }
 
   /**
-   * Why these pages can't take the place of the site's own (T-205a, D-990):
+   * Why these pages can't take the place of the site's own (T-205a, D-1010):
    * a standard page or a locked element of the live pages, or (`draft`) of
    * the draft being replaced, is gone. Stored pages core refuses hold nothing.
    */

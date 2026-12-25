@@ -1,5 +1,5 @@
 /**
- * The standard pages every site keeps (T-205a, D-990; John, 2026-12-25:
+ * The standard pages every site keeps (T-205a, D-1010; John, 2026-12-25:
  * "make elements those pages require non removable, but allow them to be
  * rearranged"). Two kinds:
  *

@@ -6797,3 +6797,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Heatmaps** are clicks on a 40 by 40 grid of the part clicked, by the page's shape: a changed layout starts a new map. The map is drawn on the public host, for the edit bar's holder, over the page in a frame that only its own site may show.
 - **Google Analytics:** one ID for the organization (system managers) and an additional one per site; both follow the same notice. Google's addresses are allowed by the security policy only on pages that use it, and it is told each address without its query, never a form's or an account's page.
 - *Rejected:* Google Tag Manager (it can run any script); counting without the notice.
+
+## D-1010: Standard pages are kept by comparing what a save leaves, and an element is locked by its ID on the page (T-205a; 2026-12-25, John's front end pages chat)
+- `KEPT_PAGES` (core's standard-pages.ts) are pages of the site's own at fixed addresses. The service compares every draft save and publish with the live pages and the draft before it: one that was there must still be there, same ID and address. A site that never had one can still save.
+- `SitePage.locks` is `[{ id, name }]`: element IDs, which survive any move. Only builder pages have them.
+- *Rejected:* a lock setting on each element (the editor's copy, reset and paste would carry or drop it).
+- A legal page may still leave a draft that was never public, because one with blanks left refuses the publish of everything else until pages publish one at a time (T-208a).
