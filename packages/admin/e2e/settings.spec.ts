@@ -125,7 +125,6 @@ test("a system manager adds a site and reads the templates and the sign-in rules
 
   // Record types (T-047b2): the list, then a new type's form, left without
   // saving (a new type would show in the other tests' record screens).
-  await press(page, "Records");
   await press(page, "Record types", "link");
   await expect(page.getByRole("heading", { name: /^Record types of / })).toBeVisible();
   await accessible(page, "System settings: Record types");
@@ -148,7 +147,6 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   await expect(page.getByRole("heading", { name: /^Record types of / })).toBeVisible();
 
   // The sign-in rules.
-  await press(page, "People and access");
   await press(page, "Sign-in rules", "link");
   await expect(page.getByLabel("Sign out after this many minutes unused")).toHaveValue("30");
   await accessible(page, "System settings: Sign-in rules");
