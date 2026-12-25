@@ -145,14 +145,14 @@ describe("createSite with the starter page set (S-195)", () => {
       const draft = ok(await service.readSiteDesignDraft(o.as, site.id)).pages;
       return draft ?? ok(await service.readSitePages(o.as, site.id));
     };
-    type Doc = {
+    interface Doc {
       pages: {
         address: string;
         title: string;
         locks?: { id: string }[];
         blueprint?: { v: 1; elements: { elements: { elements: { id: string }[] }[] }[] };
       }[];
-    };
+    }
     const change = async (edit: (doc: Doc) => void) => {
       const now = await read();
       const doc = structuredClone(now.pages) as unknown as Doc;

@@ -54,6 +54,7 @@
       "@oculus/core/community-records": ["../core/src/community-records.ts"],
       "@oculus/core/intakes": ["../core/src/intakes.ts"],
       "@oculus/core/site-accessibility": ["../core/src/site-accessibility.ts"],
+      "@oculus/core/standard-pages": ["../core/src/standard-pages.ts"],
       "@oculus/core/starter-site": ["../core/src/starter-site.ts"],
       "@oculus/core/site-checks": ["../core/src/site-checks.ts"],
       "@oculus/core/builder-styles": ["../core/src/builder-styles.ts"],

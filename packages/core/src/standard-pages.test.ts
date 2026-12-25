@@ -68,7 +68,9 @@ describe("standardPageIssues", () => {
     expect(codes(site(about), site({ ...about, locks: about.locks?.slice(0, 1) ?? [] }))).toEqual([
       "locked_element",
     ]);
-    const { locks: _locks, ...unlocked } = about;
+    const unlocked = Object.fromEntries(
+      Object.entries(about).filter(([key]) => key !== "locks"),
+    ) as unknown as SitePage;
     expect(codes(site(about), site(unlocked))).toEqual(["locked_element", "locked_element"]);
   });
 

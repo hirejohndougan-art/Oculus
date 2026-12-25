@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, newSiteId } from "@oculus/core";
+import { keptPageAt } from "@oculus/core/standard-pages";
 import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
@@ -137,12 +138,26 @@ const VISIT = "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 let shown = "";
 let hidden = "";
 
-async function publishDesign(pages: unknown, menus: unknown): Promise<void> {
+/** `pages` with the site's live standard pages it leaves out: those always stay (T-205a). */
+async function withStandard<T extends { readonly pages: readonly { readonly address: string }[] }>(
+  pages: T,
+): Promise<T> {
+  const as = { organizationId: w.a, actor: actorOf(w.root) };
+  const live = ok(await w.service.readSitePages(as, w.a1)).pages.pages;
+  const there = new Set(pages.pages.map((p) => p.address));
+  const kept = live.filter((p) => keptPageAt(p.address) !== undefined && !there.has(p.address));
+  return { ...pages, pages: [...pages.pages, ...kept] };
+}
+
+async function publishDesign(
+  pages: { readonly pages: readonly { readonly address: string }[] } | undefined,
+  menus: unknown,
+): Promise<void> {
   const as = { organizationId: w.a, actor: actorOf(w.root) };
   const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
   if (pages !== undefined) {
     ok(
-      await w.service.saveSitePagesDraft(as, w.a1, pages, {
+      await w.service.saveSitePagesDraft(as, w.a1, await withStandard(pages), {
         expectedVersion: draft.pages?.version ?? 0,
       }),
     );
@@ -328,7 +343,7 @@ describe("legal pages on the public host (T-088d, D-170)", () => {
       await w.service.saveSitePagesDraft(
         as,
         w.a1,
-        {
+        await withStandard({
           pages: [
             { id: ABOUT, title: "About", address: "/about", blocks: [] },
             {
@@ -338,7 +353,7 @@ describe("legal pages on the public host (T-088d, D-170)", () => {
               blocks: [],
             },
           ],
-        },
+        }),
         { expectedVersion: draft.pages?.version ?? 0 },
       ),
     );
@@ -346,12 +361,17 @@ describe("legal pages on the public host (T-088d, D-170)", () => {
     expect(page.body).not.toContain("/terms-of-use");
     expect(page.body).toContain('href="/privacy"');
     ok(await w.service.discardSiteDesignDraft(as, w.a1));
-    // Taken off: no Legal links at all.
-    await publishDesign(
+    // A live legal page is a standard page: it can't be taken off (T-205a).
+    const refused = await w.service.saveSitePagesDraft(
+      as,
+      w.a1,
       { pages: [{ id: ABOUT, title: "About", address: "/about", blocks: [] }] },
-      undefined,
+      { expectedVersion: 0 },
     );
-    expect((await get("/about", BROWSER)).body).not.toContain('aria-label="Legal"');
+    expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual([
+      "standard_page",
+      "standard_page",
+    ]);
   });
 });
 
