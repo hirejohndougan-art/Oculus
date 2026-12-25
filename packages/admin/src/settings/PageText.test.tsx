@@ -86,7 +86,7 @@ describe("Settings › Page text", () => {
       "1 file can't be read until a virus scan finds it clean",
       "2 files stopped: too large to read by machine",
     ]);
-    expect(screen.getByRole("link", { name: "Page text" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Page text" })).toBeTruthy();
     // 402 files, four every five minutes: over eight hours.
     expect(screen.getByText(/This asks for 400 files\..*about 8 hours/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "map <img src=x>.tif" })).toBeTruthy();
