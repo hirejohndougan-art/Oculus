@@ -31,6 +31,20 @@ a {
 a:hover {
   color: var(--link-hover);
 }
+/* What opens on a click has underlined words, never the browser's triangle
+   (John, 2026-12-24, S-983). */
+summary {
+  list-style: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::marker {
+  content: "";
+}
 /* A visible focus ring on every control (WCAG 2.4.7). */
 :focus-visible {
   outline: 3px solid var(--link);
