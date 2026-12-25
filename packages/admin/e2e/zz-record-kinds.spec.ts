@@ -2,7 +2,8 @@
 // a panel opened at the side (T-204d), in a real browser against a throwaway
 // database, at desktop and phone width, with Siteimprove Alfa's rules: each
 // says its own facts first and has its own tabs, and nothing makes the page
-// wider than the phone. Every value is invented.
+// wider than the phone. Every value is invented. Last by its name: the records it
+// adds would push the other tests' off the first page of the list.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -62,10 +63,14 @@ test("each kind of record says its own facts first, and a panel opens at the sid
   mkdirSync(SHOTS, { recursive: true });
   const errors = collectErrors(page);
   await signInRoot(page);
-  const { recordTitle, siteName } = seed();
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
-  await page.getByRole("link", { name: recordTitle }).first().click();
-  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}\/records\//);
+  // Another test may have made a second site: then it asks which one first.
+  const { siteName } = seed();
+  const home = page.getByRole("heading", { level: 1, name: siteName });
+  const choose = page.getByRole("main").getByRole("button", { name: siteName });
+  await expect(home.or(choose).first()).toBeVisible();
+  if (!(await home.isVisible())) await choose.click();
+  await expect(home).toBeVisible();
+  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
 
   const template = async (key: string, kind: string, fields: object[]) => {
