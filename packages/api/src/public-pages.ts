@@ -3964,8 +3964,9 @@ function namingHtml(
   named?: string,
 ): SafeHtml {
   if (naming.records.length === 0 && !naming.previous) return html``;
+  const heading = named ?? pt(language, "public.naming.title", { noun: naming.noun });
   return html`<section class="panel" aria-labelledby="item-naming">
-    <h2 id="item-naming">${named ?? pt(language, "public.naming.title", { noun: naming.noun })}</h2>
+    <h2 id="item-naming">${heading}</h2>
     <ul class="contents">
       ${naming.records.map((p) =>
         p.relations === undefined || p.relations.length === 0
