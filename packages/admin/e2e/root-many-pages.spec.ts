@@ -30,7 +30,7 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   const shots = join("test-results", "many-pages");
   mkdirSync(shots, { recursive: true });
 
-  const pages = Array.from({ length: 120 }, (_, i) => ({
+  const pages = Array.from({ length: 130 }, (_, i) => ({
     id: uuid("1", i + 1),
     title: `Invented page ${String(i + 1).padStart(3, "0")}`,
     address: `/invented/page-${String(i + 1)}`,
@@ -41,7 +41,8 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
     id: uuid("2", i + 1),
     title: `Invented exhibit ${String(i + 1).padStart(3, "0")}`,
     coverPageId: uuid("1", i + 1),
-    pageIds: [],
+    // One of its own, after the sixty covers.
+    pageIds: [uuid("1", i + 61)],
   }));
   const zeros = (list: readonly { readonly id: string }[]) =>
     Object.fromEntries(list.map((p) => [p.id, 0]));
@@ -88,12 +89,16 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   await target.click();
   await target.pressSequentially("renamed");
   await expect(page.getByRole("option")).toHaveCount(1);
-  await accessible(page, "Design, choosing a page");
+  await expect(target).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("listbox")).toHaveAccessibleName(/The page/);
   await page.screenshot({ path: join(shots, "picker-phone.png") });
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(target).toHaveValue("Invented page 110, renamed (/invented/page-110)");
   await expect(page.getByRole("option")).toHaveCount(0);
+  // With the list closed: while one is open, everything around it is hidden from readers on purpose.
+  await expect(page.locator("[data-live-announcer]")).toHaveText("", { timeout: 15_000 });
+  await accessible(page, "Design, a page chosen");
 
   for (const [name, width] of [
     ["phone", 390],
@@ -114,12 +119,14 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   );
   const add = page.getByRole("combobox", { name: /A page to add/ });
   await add.click();
-  await add.pressSequentially("page 119");
-  await page.getByRole("option", { name: "Invented page 119 (/invented/page-119)" }).click();
+  await add.pressSequentially("page 129");
+  await page.getByRole("option", { name: "Invented page 129 (/invented/page-129)" }).click();
   await page.getByRole("button", { name: "Add the page" }).click();
   await expect(
-    page.getByRole("group", { name: /^Exhibit page 1: Invented page 119/ }),
+    page.getByRole("group", { name: /^Exhibit page 2: Invented page 129/ }),
   ).toBeVisible();
+  await expect(page.locator("[data-live-announcer]")).toHaveText("", { timeout: 15_000 });
+  await accessible(page, "Design, an exhibit's pages");
   await page.screenshot({ path: join(shots, "exhibit.png"), fullPage: true });
   await page.getByRole("button", { name: "Save exhibits" }).click();
   await expect(page.getByText("Exhibits saved in the draft. Publish to show them.")).toBeVisible();
