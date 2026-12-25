@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 early morning · T-204e built and held (chat with John)
+
+- The top of a record to John's changed mockup: scans flipped through, key facts at the right, one More menu, Done and Cancel on a field, a bar counting unsaved changes (autopilot/T-204e, which holds T-204a, b and c and main b6ed8afc5). Previews are asked for one at a time. Next: T-204d.
+
 ## 2026-12-25 05:00 CT · S-994 merged (chat with John)
 
 - Merged, not reviewed: a PDF or scan is read in a process of its own on Linux (file-job.ts), and a PDF is noted before it is read. Under a 1,800 MB address-space cap the background run died on every try before, and now finishes with every file read. Full gate: 13,625 tests, 26 browser tests, lint a package at a time.
