@@ -69,10 +69,8 @@ describe("what is certain on a page a site made itself", () => {
         : ({ ...e, elements: e.elements.map(hide) } as PageElement);
     const { blueprint } = before;
     if (blueprint === undefined) throw new Error("not built");
-    const after = {
-      ...before,
-      blueprint: { ...blueprint, elements: blueprint.elements.map(hide) },
-    };
+    const elements = blueprint.elements.map(hide) as typeof blueprint.elements;
+    const after: SitePage = { ...before, blueprint: { ...blueprint, elements } };
     expect(issues(before, after)).toEqual(["Contact form"]);
     // Hidden before this rule: the page can still be saved.
     expect(issues(after, after)).toEqual([]);
