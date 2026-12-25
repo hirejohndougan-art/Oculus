@@ -306,6 +306,22 @@ export async function publishAs(
   );
 }
 
+/** Hides these standard pages of the first site and no others (T-205a), and publishes that. */
+export async function hideStandardPages(world: World, hidden: readonly string[]): Promise<void> {
+  const as = { organizationId: world.a, actor: actorOf(world.root) };
+  const draft = ok(await world.service.readSiteDesignDraft(as, world.a1)).pages;
+  const pages = (draft ?? ok(await world.service.readSitePages(as, world.a1))).pages;
+  ok(
+    await world.service.saveSitePagesDraft(
+      as,
+      world.a1,
+      { ...pages, hidden },
+      { expectedVersion: draft?.version ?? 0 },
+    ),
+  );
+  ok(await world.service.publishSiteDesign(as, world.a1, { only: ["pages"] }));
+}
+
 export { actorOf };
 
 /** One unused recovery code of a person who already has a test factor (T-048: an admin's own code). */

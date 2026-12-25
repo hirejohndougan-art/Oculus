@@ -25,7 +25,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { layoutBlocks } from "@oculus/core/builder";
 import { elementBlocks } from "@oculus/core/blueprint";
-import { builtFromBlocks } from "../builder/pages";
 import { ApiError, api } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
@@ -33,11 +32,7 @@ import { useReauthenticated } from "../people/Reauth";
 import type { PeopleList, RoleEntry } from "../people/types";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
-import {
-  LEGAL_FEATURES,
-  legalStarterBlocks,
-  type LegalFeature,
-} from "../sitedesign/legal-starters";
+import { LEGAL_FEATURES, newLegalPage, type LegalFeature } from "../sitedesign/legal-starters";
 import {
   LEGAL_PAGES,
   type PagesDraftView,
@@ -60,7 +55,7 @@ export function missingLegalPages(pages: SitePages): LegalPage[] {
 
 /**
  * The site's pages with `add` appended from the starter wording, each a
- * page of the page builder (as the Pages tab makes new pages), everything else
+ * draft with its text locked (T-205b), everything else
  * (other pages, global blocks, exhibits) sent back as it was read.
  */
 export function withLegalPages(
@@ -69,13 +64,7 @@ export function withLegalPages(
   features: ReadonlySet<LegalFeature>,
   newId: () => string,
 ): SitePages {
-  const added = add.map((legal) => ({
-    id: newId(),
-    title: legal.title,
-    address: legal.address,
-    blocks: [],
-    blueprint: builtFromBlocks(legalStarterBlocks(legal.kind, features)),
-  }));
+  const added = add.map((legal) => newLegalPage(legal, newId(), features));
   return { ...pages, pages: [...pages.pages, ...added] };
 }
 

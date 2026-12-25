@@ -1161,6 +1161,7 @@ export type { StoredDeedTemplate, DeedTemplateStatus } from "./deed-templates.js
 export {
   readDeedFormSource,
   listDeedFormLanguages,
+  listOfferedDeedForms,
   deedSigningTime,
   insertDeedSubmission,
   listDeedSubmissions,

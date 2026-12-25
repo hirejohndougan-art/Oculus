@@ -26,6 +26,7 @@ import {
   actorOf,
   field,
   makeAs,
+  hideStandardPages,
   makeWorld,
   ok,
   publishAs,
@@ -83,6 +84,8 @@ beforeAll(async () => {
       OCULUS_ADMIN_ORIGIN: ADMIN,
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
       OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      // Hidden pages are looked for as soon as they are published.
+      OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
       OCULUS_FILES_DIR: filesDir,
     },
     adminFiles: loadAdminFiles(dir),
@@ -212,5 +215,18 @@ describe("a site's Books page (T-149e2)", () => {
     expect((await get("/books?q=atlas&page=2", BROWSER)).statusCode).toBe(404);
     expect((await get(`/books?q=${"x".repeat(101)}`, BROWSER)).statusCode).toBe(404);
     expect((await get("/books", "application/json")).statusCode).toBe(404);
+  });
+});
+
+describe("the Books page hidden (T-205a)", () => {
+  it("answers as page not found, and comes back when it is shown again", async () => {
+    const missing = await get("/no-such-page", BROWSER);
+    await hideStandardPages(w, ["books"]);
+    for (const url of ["/books", "/books?q=atlas", "/books?page=1"]) {
+      const r = await get(url, BROWSER);
+      expect([url, r.statusCode, r.body]).toEqual([url, 404, missing.body]);
+    }
+    await hideStandardPages(w, []);
+    expect((await get("/books", BROWSER)).statusCode).toBe(200);
   });
 });

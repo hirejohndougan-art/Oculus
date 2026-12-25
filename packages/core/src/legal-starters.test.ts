@@ -2,6 +2,8 @@
 // found on a legal page only, and refused at publish while they remain.
 // Every name here is invented.
 import { describe, expect, it } from "vitest";
+import { convertLayout } from "./blueprint/convert.js";
+import { layoutFromBlocks, newNodeId } from "./builder-layout.js";
 import { LEGAL_STARTER_PLACEHOLDERS, legalPlaceholdersLeft } from "./legal-starters.js";
 import { checkDesignAccessibility } from "./site-accessibility.js";
 import { EMPTY_HEADER_FOOTER } from "./site-header-footer.js";
@@ -53,6 +55,31 @@ describe("the legal pages' starter placeholders", () => {
       { block: 0, text: "[site name]", starter: true },
       { block: 1, text: "[date]", starter: true },
     ]);
+  });
+
+  it("finds them on a page of the page builder too, however its words are styled (T-205a)", () => {
+    const blocks = [
+      { type: "heading", level: 2, text: "About [site name]" } as const,
+      text("Last updated: [date]"),
+    ];
+    const built = convertLayout(
+      layoutFromBlocks(blocks, (taken) => newNodeId(Math.random, taken)),
+      { spacing: 1, corner: 4, borderWidth: 1 },
+    );
+    const p: SitePage = { ...page("/privacy", []), blueprint: built };
+    expect(legalPlaceholdersLeft(p).map((l) => l.text)).toEqual(["[site name]", "[date]"]);
+    expect(check(p).some((f) => f.code === "legal_placeholder_left")).toBe(true);
+
+    const split = structuredClone(built) as unknown as { elements: unknown[] };
+    const runs = JSON.stringify(split.elements).replace(
+      '{"text":"Last updated: [date]"}',
+      '{"text":"Last updated: [da"},{"text":"te]","bold":true}',
+    );
+    const styled = { v: 1, elements: JSON.parse(runs) as unknown } as SitePage["blueprint"];
+    expect(runs).toContain('"bold":true');
+    expect(
+      legalPlaceholdersLeft({ ...p, ...(styled && { blueprint: styled }) }).map((l) => l.text),
+    ).toContain("[date]");
   });
 
   it("ignores every page but the three fixed places", () => {

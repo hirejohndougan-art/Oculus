@@ -5,6 +5,7 @@
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { elementMenuItems } from "./context-menu";
 import { needsReload, openBlueprint } from "./open";
 import { setBlueprintHost, sprintf, wp, type BlueprintRequest } from "./wp";
 import fixture from "./tests/config.fixture.json";
@@ -17,7 +18,13 @@ import { tests as nested } from "./tests/nested.cases";
 import { tests as structureMoves } from "./tests/structure-moves.cases";
 
 /** The canvas's document is empty here: only the editor round it is tested. */
-const config = { ...fixture, canvasHtmlFor: () => "" };
+const WHY = "“Mission” always stays on this page.";
+const config = {
+  ...fixture,
+  canvasHtmlFor: () => "",
+  // An element the page always keeps (T-205d).
+  post: { ...fixture.post, kept: [{ id: "hea0001", why: WHY }] },
+};
 
 /** A pack's preset, as the adapter hands it over (S-520). */
 const PRESET = {
@@ -165,6 +172,60 @@ describe("the editor, opened", () => {
     await waitFor(() => {
       expect(screen.getByLabelText<HTMLTextAreaElement>("Title").value).toBe("Our mission");
     });
+  });
+
+  it("shows a lock on an element the page keeps, and offers no way to delete it (T-205d)", async () => {
+    const structure = root.querySelector<HTMLElement>(".bpb-navigator");
+    if (structure === null) throw new Error("Structure is not open");
+    // The lock says why, in Structure and above the settings.
+    expect(within(structure).getByTitle(WHY)).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toContain(WHY);
+    fireEvent.click(screen.getByRole("tab", { name: "Home" }));
+    const remove = await screen.findByRole("button", { name: "Delete" });
+    expect(remove).toHaveProperty("disabled", true);
+    // The Delete key does nothing but say so.
+    fireEvent.keyDown(window, { key: "Delete" });
+    await waitFor(() => {
+      expect(screen.getAllByText(WHY).length).toBeGreaterThan(2);
+    });
+    expect(within(structure).getByText("Heading")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "View" }));
+  });
+
+  it("leaves Delete and hiding out of its menu, and of what holds it (T-205d)", () => {
+    const widget = (id: string) => ({ id, elType: "widget", settings: {}, elements: [] });
+    const elements = [
+      { id: "box", elType: "container", settings: {}, elements: [widget("hea0001")] },
+      widget("free"),
+    ];
+    const find = (list: { id: string; elements: never[] }[], id: string): unknown => {
+      for (const el of list) {
+        if (el.id === id) return { el, parent: null };
+        const inside = find(el.elements, id);
+        if (inside) return inside;
+      }
+      return null;
+    };
+    const names = (id: string, multi: string[] = []) =>
+      elementMenuItems({
+        ctx: { id },
+        state: { elements, multi },
+        actions: {},
+        dispatch: () => undefined,
+        toast: () => undefined,
+        config,
+        contentOnly: false,
+        find,
+        replace: () => undefined,
+      }).map((i) => i.label);
+    for (const id of ["hea0001", "box"]) {
+      expect(names(id)).toContain("Duplicate");
+      expect(names(id).filter((l) => /Delete|Hide|Replace/.test(l))).toEqual([]);
+    }
+    expect(names("free")).toEqual(
+      expect.arrayContaining(["Delete", "Hide on the live site (draft)"]),
+    );
+    expect(names("free", ["free", "hea0001"]).filter((l) => l.startsWith("Delete"))).toEqual([]);
   });
 
   it("inserts a preset of an offered pack from the Library, copied with new IDs (S-520)", async () => {

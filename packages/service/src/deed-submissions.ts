@@ -54,6 +54,7 @@ import {
   isFormKey,
   joinDeedFormFiles,
   listDeedFormLanguages,
+  listOfferedDeedForms,
   listDeedSubmissions,
   listHeldDeedFormFiles,
   lockOrganizationFiles,
@@ -150,6 +151,18 @@ export interface DeedSubmissionOperations {
     siteId: unknown,
     templateId: unknown,
   ): Promise<ServiceResult<DeedFormView>>;
+  /**
+   * The forms a site offers (T-205c), for its Deed of gift page (as
+   * `system:deed-form`): each one `deedFormForSite` would open, by title.
+   */
+  deedFormsForSite(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<
+    ServiceResult<
+      readonly { readonly templateId: string; readonly title: string; readonly language: string }[]
+    >
+  >;
   /**
    * The form a donor's link opens on this site (T-067d1, D-160; as
    * `system:deed-form`): the link open (unused, unrevoked, unexpired), made
@@ -450,6 +463,24 @@ export function deedSubmissionOperations(
             siteName: source.siteName,
             languages: Object.freeze(languages),
           }),
+        };
+      });
+    },
+
+    deedFormsForSite(context, siteId) {
+      return run("deedFormsForSite", context, async (tx, who) => {
+        if (who.actor !== DEED_FORM_ACTOR) return NOT_PERMITTED();
+        if (typeof siteId !== "string") return NOT_OFFERED();
+        const forms = await listOfferedDeedForms(tx, who.organizationId, siteId as never);
+        const open = forms.flatMap(({ templateId, language, definition }) => {
+          const template = validateDeedTemplate(definition);
+          return template.ok && template.value.paperOnly !== true
+            ? [Object.freeze({ templateId, language, title: template.value.title })]
+            : [];
+        });
+        return {
+          ok: true,
+          value: Object.freeze(open.sort((a, b) => a.title.localeCompare(b.title))),
         };
       });
     },

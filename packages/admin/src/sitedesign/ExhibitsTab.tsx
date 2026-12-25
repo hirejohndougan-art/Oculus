@@ -173,9 +173,9 @@ function ExhibitsForm(props: {
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSaved(false);
-    // The pages go back exactly as they were read: this tab doesn't edit them.
+    // The pages, global blocks and hidden pages go back exactly as they were read: this tab doesn't edit them.
     save.mutate(
-      { pages, exhibits: exhibits.map(exhibitOf) },
+      { ...props.start, pages, exhibits: exhibits.map(exhibitOf) },
       {
         onSuccess: () => {
           setSaved(true);

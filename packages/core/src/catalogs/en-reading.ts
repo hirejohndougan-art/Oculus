@@ -7,11 +7,6 @@
 import type { MessageCatalog } from "../messages.js";
 
 export const EN_READING: MessageCatalog = /*#__PURE__*/ Object.freeze({
-  // The Pages tab's offer to add it.
-  "reading_admin.lead":
-    "A page that explains the signs in your records: square brackets, question marks, subject headings and more. It is yours to edit. While it is published at {address}, every page's footer and every item's page link to it.",
-  "reading_admin.there": "This site has it, at {address}.",
-  "reading_admin.add": "Add this page",
   // The page itself.
   "reading_page.title": "How to read our records",
   "reading_page.intro":

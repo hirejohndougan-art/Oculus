@@ -47,6 +47,8 @@ export interface PublicSiteLook {
   readonly passed?: ReadonlySet<string>;
   /** Each live page's ID and address, as stored (for menu links to pages). */
   readonly pageAddresses?: Readonly<Record<string, string>>;
+  /** The standard pages the site hides (T-205a, 1020), as stored; none when left out. */
+  readonly hiddenPages?: readonly string[];
   /** Which records the menus link to are public on the site. */
   readonly publicRecords?: readonly string[];
   /** The site's search and sharing settings as stored, unchecked (T-088c2, 0234); `null` before any. */
@@ -319,6 +321,7 @@ export async function readPublicSiteLook(
       headerFooter: look.headerFooter ?? null,
       passed: passedOf(rows[0]?.checks, "header_footer"),
       pageAddresses: addressesOf(look.pageAddresses),
+      hiddenPages: idsOf(look.hiddenPages),
       publicRecords: idsOf(look.publicRecords),
       search: search[0]?.search ?? null,
       footerCredit: credit[0]?.credit !== false,

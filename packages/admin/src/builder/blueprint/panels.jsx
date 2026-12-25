@@ -440,6 +440,8 @@ export function ElementPanel() {
     multiEls.every((m) => m.elType === el.elType && m.widgetType === el.widgetType);
   const isLayout = "section" === el.elType || "column" === el.elType || "container" === el.elType;
   const locked = isLocked(state.elements, el.id);
+  // An element the page always keeps (T-205d).
+  const kept = (config.post.kept || []).find((k) => k.id === el.id);
   const restricted = CONTENT_ONLY || (locked && !config.canEditKit);
   const tabs = restricted
     ? [["content", __("Content", "blueprint-builder")]]
@@ -521,6 +523,12 @@ export function ElementPanel() {
                 "Locked by an admin: you can change its text and images only.",
                 "blueprint-builder",
               )}
+        </div>
+      )}
+      {!locked && kept && (
+        <div className="bpb-lock-note" role="note">
+          <span aria-hidden="true">🔒</span>
+          {kept.why}
         </div>
       )}
       <div className="bpb-settings-search">

@@ -102,6 +102,7 @@ import {
   type PageTemplateKey,
   type InstalledTheme,
   type SiteDesignDraft,
+  type SitePages,
   type SiteLogo,
   type SiteThemeView,
   type SiteThemeUnreadable,
@@ -216,7 +217,8 @@ export function SiteDesign() {
     siteId,
     theme.data !== undefined && (tab === "menus" || tab === "headers-footers"),
   );
-  const linkPages = (drafts.data?.draft.pages?.pages ?? livePages.data?.pages)?.pages ?? [];
+  const linkSet = drafts.data?.draft.pages?.pages ?? livePages.data?.pages ?? { pages: [] };
+  const linkPages = linkSet.pages;
   if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/themes`} replace />;
   const known = TABS.find((t) => t.path === tab);
   const heading = (
@@ -285,7 +287,7 @@ export function SiteDesign() {
           draft={drafts.data.draft.theme?.settings ?? null}
         />
       ) : known.path === "menus" ? (
-        <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkPages} />
+        <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkSet} />
       ) : known.path === "search" ? (
         <SearchTab
           siteId={siteId}
@@ -406,6 +408,21 @@ const PART_NAMES: Readonly<Record<string, string>> = {
   },
 };
 
+/** A value as JSON with every object's keys in order: a draft just saved and one read back compare alike. */
+const inOrder = (value: unknown): string =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    typeof v === "object" && v !== null && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v,
+  );
+
+/** Whether the pages' draft is what visitors see now, but for pages still marked as drafts (T-205b). */
+export function onlyDrafts(draft: SitePages, live: SitePages): boolean {
+  const { pages, ...rest } = draft;
+  const { pages: shown, ...others } = live;
+  return inOrder([pages.filter((p) => p.draft !== true), rest]) === inOrder([shown, others]);
+}
+
 /** Says what is waiting to be published, and publishes or discards it. */
 function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDraft }) {
   const queries = useQueryClient();
@@ -468,6 +485,24 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     ...((props.draft.headerFooter ?? null) === null ? [] : ["header_footer"]),
     ...((props.draft.fieldDisplay ?? null) === null ? [] : ["page_templates"]),
   ];
+  // Only pages still marked as drafts are left (T-205b): nothing a publish would do.
+  const waiting = props.draft.pages?.pages.pages.filter((p) => p.draft === true).length ?? 0;
+  const live = useSitePages(props.siteId, parts.length === 1 && waiting > 0);
+  if (
+    parts.length === 1 &&
+    waiting > 0 &&
+    props.draft.pages !== undefined &&
+    props.draft.pages !== null &&
+    live.data !== undefined &&
+    onlyDrafts(props.draft.pages.pages, live.data.pages)
+  ) {
+    return (
+      <div aria-live="polite">
+        {done === undefined ? null : <Note tone="green">{done}</Note>}
+        <p className={records.meta}>{t("page_list.only_drafts", { count: waiting })}</p>
+      </div>
+    );
+  }
   return (
     <div aria-live="polite">
       {parts.length === 0 ? (

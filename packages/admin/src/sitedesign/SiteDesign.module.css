@@ -179,6 +179,14 @@
   border: 1px solid #d7dce2;
   border-radius: 6px;
 }
+/* A page in the list (T-205d): its name first, then its state and buttons. */
+.pageName {
+  flex: 1 1 230px;
+  min-width: 0;
+}
+.pageWhere {
+  overflow-wrap: anywhere;
+}
 .blockLinks {
   display: flex;
   flex-direction: column;

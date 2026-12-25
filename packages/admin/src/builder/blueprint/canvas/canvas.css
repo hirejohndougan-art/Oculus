@@ -862,6 +862,7 @@ html.bpb-is-canvas .bpb .leaflet-container {
 .bpb-is-canvas .bpbc-oc-lift {
   z-index: 99979 !important;
 }
+.bpbc-tab.is-kept [data-act="trash"],
 .bpbc-tab--box.is-item .is-drag,
 .bpbc-tab--box.is-item [data-act="copy"],
 .bpbc-tab--box.is-item [data-act="trash"] {
