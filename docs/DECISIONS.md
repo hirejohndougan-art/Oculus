@@ -6774,6 +6774,16 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Add** in the top bar holds everything that starts something new. The settings cog is gone: Settings is an area.
 - **What a person sees** is still decided by the server's answers, page by page; an area with no page for them isn't shown.
 
+## D-981: Signed in means the edit bar, on path sites; and every site moves to the page builder by itself (S-998, S-999; 2026-12-24, John asked; changes D-166 and D-634)
+- **The bar follows the staff session** on a site at a path on the admin's host (D-230), where the session cookie comes with every request: on every page until sign-out, with no pass needed and no "Hide this bar". The lookup is read only (no activity, so the idle limit runs on), happens only when the cookie is there, and any failure is the plain page. The bar still has no authority.
+- **A site on its own hostname keeps D-166's pass and cookie:** the admin's session never reaches it (D-052).
+- **The background job moves every site** whose live pages, header or footer aren't in Blueprint's format, one transaction a site; what can't be converted stays as it is. The part's last publisher stays the one named, and the design history gets no entry, as nobody published anything.
+
+## D-982: The background jobs get 128 MB a WebAssembly memory, whatever the cron line says (S-1001; 2026-12-24)
+- **Why.** Node reserves all of `--wasm-max-mem-pages` for its own CommonJS reader in the main thread, and again for each thread's WebAssembly. At 16384 pages (1 GB) a cron run stood at 1.75 GB of address space before any work and 2.9 GB while reading a page, and SiteGround ended it. At 2048 it peaks at 1.12 GB, and a 600 dpi letter page is still read.
+- **Where.** `with-env.js` lowers it for `cgi-cron.js`, so an update is enough and nobody edits the host's cron line. An install that sets `OCULUS_OCR_MEMORY_MB` keeps its own.
+- **The page reader has its own process now (S-994) and gets 384 MB** (S-1002): at 1 GB the host refused it and it answered with no words, and 128 MB can't open a color page at 600 dpi.
+
 ## D-950: An item's scans have their own order, kept beside the records, and the import never undoes staff's (S-878; 2026-12-24, chat L29; builds on D-224)
 - **Migration 0960.** `scan_order` gives a scan its place among its item's scans; the public pages, the main picture and the staff list read it, and scans with no place come after by title. Not a record field, so ordering needs no new version of every scan.
 - **Who:** the item's edit permission; on a published item also `mayChangePublicOutput`, as a picture's adjustments (D-430).

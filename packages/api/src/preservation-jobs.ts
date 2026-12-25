@@ -91,7 +91,7 @@ export async function preservationJobs(options: JobsOptions): Promise<Preservati
   }
   lines.push({
     id: "jobs",
-    line: `cd ${root} && UV_THREADPOOL_SIZE=1 ${program} ${flags} packages/api/dist/with-env.js ~/oculus.env -- ${program} ${flags} --wasm-max-mem-pages=16384 packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`,
+    line: `cd ${root} && UV_THREADPOOL_SIZE=1 ${program} ${flags} packages/api/dist/with-env.js ~/oculus.env -- ${program} ${flags} --wasm-max-mem-pages=2048 packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`,
     everyMinutes: every,
     state,
     lastAt,

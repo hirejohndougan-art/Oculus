@@ -3,13 +3,16 @@
 // thread that didn't fit ended every background job (2026-12-23, S-994).
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { PDFDocument } from "pdf-lib";
+import { PNG } from "pngjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runFileJob, type FileReader } from "./file-job.js";
+import { LEDGER } from "./ocr.fixtures.js";
 
 let dir: string;
 beforeAll(() => {
@@ -21,7 +24,7 @@ afterAll(() => {
 
 const source = (file: string): string => fileURLToPath(new URL(`./${file}`, import.meta.url));
 
-const FLAGS = ["--v8-pool-size=1", "--disable-wasm-trap-handler", "--wasm-max-mem-pages=16384"];
+const FLAGS = ["--v8-pool-size=1", "--disable-wasm-trap-handler", "--wasm-max-mem-pages=2048"];
 
 /** Builds the runner and the PDF readers as the release has them, and a PDF. */
 async function built(): Promise<string> {
@@ -30,7 +33,12 @@ async function built(): Promise<string> {
   const pdf = join(dir, "one.pdf");
   writeFileSync(pdf, await doc.save());
   await build({
-    entryPoints: ["file-job.ts", "file-job-process.ts", "pdf-facts-worker.ts"].map(source),
+    entryPoints: [
+      "file-job.ts",
+      "file-job-process.ts",
+      "pdf-facts-worker.ts",
+      "ocr-wasm-worker.ts",
+    ].map(source),
     outdir: dir,
     bundle: true,
     platform: "node",
@@ -48,6 +56,20 @@ import { runFileJob } from "./file-job.js";
 const space = () => Number(/^VmSize:\\s+(\\d+)/mu.exec(readFileSync("/proc/self/status", "utf8"))[1]) / 1024;
 const pdf = new Uint8Array(readFileSync(process.argv[2]));
 `;
+/** The invented line on a white letter page as scanned at 400 dpi: a real page's worth of memory. */
+function letterPage(): Buffer {
+  const small = PNG.sync.read(LEDGER);
+  const scale = 6;
+  const page = new PNG({ width: 3400, height: 4400 });
+  page.data.fill(255);
+  for (let y = 0; y < small.height * scale; y++) {
+    for (let x = 0; x < small.width * scale; x++) {
+      const from = (Math.floor(y / scale) * small.width + Math.floor(x / scale)) * 4;
+      small.data.copy(page.data, ((y + 300) * page.width + x + 200) * 4, from, from + 4);
+    }
+  }
+  return PNG.sync.write(page);
+}
 const env = { MALLOC_ARENA_MAX: "1", UV_THREADPOOL_SIZE: "1", PATH: process.env.PATH ?? "" };
 
 // In processes of their own with the flags shared hosting's cron line gives
@@ -95,6 +117,42 @@ console.log(JSON.stringify({ done, held: held.length > 0 }));
       done: { ok: true, answer: { ok: true, pages: 1 } },
       held: true,
     });
+  }, 60_000);
+
+  it("leaves the OCR engine room to read a page under a shared host's limit (S-1002)", async () => {
+    await built();
+    const page = join(dir, "page");
+    writeFileSync(page, letterPage());
+    const job = {
+      engineFile: createRequire(import.meta.url).resolve(
+        "tesseract.js-core/tesseract-core-simd-lstm.js",
+      ),
+      modelDir: source("../vendor/tessdata/"),
+      languages: ["eng", "spa"],
+      imagePath: page,
+    };
+    writeFileSync(
+      join(dir, "ocr.mjs"),
+      `import { runFileJob } from "./file-job.js";
+const done = await runFileJob("ocr-wasm-worker", ${JSON.stringify(job)}, { heapMb: 64, timeoutMs: 60000, memoryMb: 512 });
+console.log(JSON.stringify(done));
+`,
+    );
+    const out = execFileSync(
+      "bash",
+      [
+        "-c",
+        'ulimit -v 1700000 && exec "$@"',
+        "bash",
+        process.execPath,
+        ...FLAGS,
+        join(dir, "ocr.mjs"),
+      ],
+      { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+    const done = JSON.parse(out) as { ok: boolean; answer: { ok: boolean; tsv?: string } };
+    expect(done).toMatchObject({ ok: true, answer: { ok: true } });
+    expect(done.answer.tsv?.toLowerCase()).toContain("ledger");
   }, 60_000);
 });
 

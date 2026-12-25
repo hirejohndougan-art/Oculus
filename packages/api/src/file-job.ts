@@ -17,7 +17,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { WORKER_CODE_RANGE_MB } from "./worker-memory.js";
+import { JOBS_WASM_PAGES, READER_WASM_PAGES, WORKER_CODE_RANGE_MB } from "./worker-memory.js";
 
 /** The readers: each exports `runJob`, and answers as a worker thread too. */
 export type FileReader = "ocr-wasm-worker" | "pdf-facts-worker" | "pdf-pages-worker";
@@ -50,6 +50,8 @@ export type FileJobResult<T> =
 
 const WATCH_EVERY_MS = 250;
 const MB = 1024 * 1024;
+/** What a page may use where the install says nothing (ocr.ts). */
+const USUAL_MEMORY_MB = 512;
 const fromSource = import.meta.url.endsWith(".ts");
 const fileUrl = (name: string): URL =>
   new URL(`./${name}${fromSource ? ".ts" : ".js"}`, import.meta.url);
@@ -66,12 +68,20 @@ function peakOf(pid: number | undefined): number {
 
 /** Node's flags for the process: few threads, a capped heap, no large reservations. */
 function processFlags(limits: FileJobLimits): string[] {
+  // More only where the install allows a page more than the usual (OCULUS_OCR_MEMORY_MB).
+  const { memoryMb } = limits;
+  const pages =
+    memoryMb === undefined
+      ? JOBS_WASM_PAGES
+      : memoryMb > USUAL_MEMORY_MB
+        ? 16384
+        : READER_WASM_PAGES;
   return [
     `--max-old-space-size=${String(limits.heapMb)}`,
     "--v8-pool-size=1",
     // Otherwise WebAssembly reserves about 10 GB for each memory (S-179).
     ...(process.allowedNodeEnvironmentFlags.has("--disable-wasm-trap-handler")
-      ? ["--disable-wasm-trap-handler", "--wasm-max-mem-pages=16384"]
+      ? ["--disable-wasm-trap-handler", `--wasm-max-mem-pages=${String(pages)}`]
       : []),
     ...(fromSource ? ["--experimental-strip-types", "--no-warnings"] : []),
   ];

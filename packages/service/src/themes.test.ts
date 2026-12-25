@@ -2065,6 +2065,58 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     ok(await template({ blueprint: { v: 1, elements: [element] } }));
   });
 
+  it("move by themselves in the background job, as whoever published them (S-999)", async () => {
+    await ready();
+    const { moveSitesToBlueprint } = await import("./site-blueprint-move.js");
+    const w = await world();
+    const who = as_(w, w.manager);
+    const id = "0b5c1a52-6a0e-4a7e-8f0e-3f1f5a6b7c81";
+    ok(
+      await service.saveSitePagesDraft(
+        who,
+        w.site,
+        {
+          pages: [
+            {
+              id,
+              title: "Visit us",
+              address: "/visit",
+              blocks: [{ type: "heading", level: 2, text: "Our hours" }],
+            },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await service.publishSiteDesign(who, w.site));
+    const history = async () =>
+      (
+        await s.writer.rows<{ n: number }>(sql`
+          SELECT count(*)::int AS n FROM public.site_design_publications
+          WHERE site_id = ${w.site}::uuid`)
+      )[0]?.n;
+    const before = await history();
+
+    const problems: unknown[] = [];
+    expect(await moveSitesToBlueprint(s.writer, (e) => problems.push(e))).toBeGreaterThanOrEqual(1);
+    expect(problems).toEqual([]);
+    const now = ok(await service.readSitePages(who, w.site));
+    expect(now.pages.pages[0]).toMatchObject({ id, address: "/visit", blocks: [] });
+    expect(now.pages.pages[0]).toHaveProperty("blueprint");
+    expect(JSON.stringify(now)).toContain("Our hours");
+    // The page as it was can be put back; nobody is said to have published anything.
+    expect(ok(await service.listPageRevisions(who, w.site, id)).length).toBeGreaterThanOrEqual(1);
+    expect(await history()).toBe(before);
+    const [row] = await s.writer.rows<{ by: string }>(sql`
+      SELECT changed_by::text AS by FROM public.site_pages WHERE site_id = ${w.site}::uuid`);
+    expect(row?.by).toBe(w.manager);
+
+    // Once is enough.
+    await moveSitesToBlueprint(s.writer, (e) => problems.push(e));
+    expect(ok(await service.readSitePages(who, w.site)).version).toBe(now.version);
+    expect(problems).toEqual([]);
+  });
+
   it("hold a page of Blueprint's editor to the theme while Advanced design is off", async () => {
     await ready();
     const w = await world();

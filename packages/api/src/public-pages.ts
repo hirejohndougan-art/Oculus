@@ -313,7 +313,7 @@ import {
   type PageReply,
   type SafeHtml,
 } from "./pages.js";
-import { editorBar, landingPath, type EditorPasses } from "./editor-bar.js";
+import { editorBar, landingPath, type EditorMay, type EditorPasses } from "./editor-bar.js";
 import {
   clientKey,
   originOf,
@@ -6118,7 +6118,21 @@ export interface PublicPageOptions {
    * The edit bar (T-087a, D-166): the passes the staff API makes, and the
    * admin's origin its links lead to. Without it no bar is ever shown.
    */
-  readonly editor?: { readonly passes: EditorPasses; readonly adminOrigin: string };
+  readonly editor?: {
+    readonly passes: EditorPasses;
+    readonly adminOrigin: string;
+    /**
+     * For a site at a path on the admin's own host (D-230), where the staff
+     * session comes with every request (S-998, D-981): what the person
+     * signed in to the admin may do on the site, or `undefined` for nobody.
+     * It alone decides the bar there; `"pass"` for a site on a host of its
+     * own, where the session never comes and a pass from the admin decides.
+     */
+    readonly signedIn?: (
+      cookies: string,
+      site: PublicSite,
+    ) => Promise<EditorMay | undefined> | "pass" | undefined;
+  };
   /**
    * The records public on a site's host as of the background count
    * (`PublicSubjects.shownFor`, T-088c4a): its sitemap lists them. Left out,
@@ -6453,7 +6467,7 @@ export function publicPages(options: PublicPageOptions): {
       readonly url?: string;
     },
     page: PageReply,
-  ) => string;
+  ) => string | Promise<string>;
 } {
   const { whole: sitemapWhole, part: sitemapPart } = options.sitemapLimits ?? {
     whole: MAX_SITEMAP_URLS,
@@ -11400,33 +11414,39 @@ export function publicPages(options: PublicPageOptions): {
     pageBody(request, page) {
       const site = siteAt(request.protocol, request.host);
       if (site === undefined) return pageBodyWith(page);
-      const plain = () => pageBodyWith(page, undefined, tailOf(site, request, page));
+      const plain = (): string => pageBodyWith(page, undefined, tailOf(site, request, page));
       if (editor === undefined) return plain();
-      const cookie = readOculusCookie(
-        typeof request.cookie === "string" ? request.cookie : undefined,
-        OCULUS_COOKIES.editor,
-      );
-      const may = editor.passes.barShown(cookie, site.siteId);
-      if (may === undefined) return plain();
-      // In the click map's frame (T-203): the page as visitors see it, no bar.
-      if (may.design && mapAsked(request.url) && insights !== undefined) {
-        return pageBodyWith(page, undefined, insights.mapTail(page.body));
-      }
-      return pageBodyWith(
-        page,
-        editorBar(
-          {
-            adminOrigin: editor.adminOrigin,
-            siteId: site.siteId,
-            may,
-            ...(page.editRecord === undefined ? {} : { record: page.editRecord }),
-            ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
-            ...(page.editInBuilder === true ? { builder: true } : {}),
-          },
-          // The bar speaks the language of the page it is drawn on.
-          /<html\s+lang="([\w-]+)"/.exec(page.body)?.[1],
-        ),
-      );
+      const withBar = (may: EditorMay | undefined, signedIn: boolean): string => {
+        if (may === undefined) return plain();
+        // In the click map's frame (T-203): the page as visitors see it, no bar.
+        if (may.design && mapAsked(request.url) && insights !== undefined) {
+          return pageBodyWith(page, undefined, insights.mapTail(page.body));
+        }
+        return pageBodyWith(
+          page,
+          editorBar(
+            {
+              signedIn,
+              adminOrigin: editor.adminOrigin,
+              siteId: site.siteId,
+              may,
+              ...(page.editRecord === undefined ? {} : { record: page.editRecord }),
+              ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
+              ...(page.editInBuilder === true ? { builder: true } : {}),
+            },
+            // The bar speaks the language of the page it is drawn on.
+            /<html\s+lang="([\w-]+)"/.exec(page.body)?.[1],
+          ),
+        );
+      };
+      const cookies = typeof request.cookie === "string" ? request.cookie : undefined;
+      // Signed in to the admin on this same host: always the bar, until sign-out (S-998).
+      const signedIn =
+        editor.signedIn === undefined ? "pass" : editor.signedIn(cookies ?? "", site);
+      if (signedIn === undefined) return plain();
+      if (signedIn !== "pass") return signedIn.then((may) => withBar(may, true), plain);
+      const cookie = readOculusCookie(cookies, OCULUS_COOKIES.editor);
+      return withBar(editor.passes.barShown(cookie, site.siteId), false);
     },
     async notFoundPage(request) {
       const drawn = await answerPage(request);

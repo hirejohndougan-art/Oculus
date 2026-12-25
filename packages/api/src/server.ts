@@ -287,7 +287,8 @@ export interface ServerOptions {
   }) => Promise<PageReply | undefined>;
   /**
    * A page's body as sent (T-087a, D-166: the edit bar on a public host);
-   * without it, `pageBodyWith(page)`: the page with no bar.
+   * without it, `pageBodyWith(page)`: the page with no bar. A promise only
+   * where a staff session has to be looked up (S-998, D-981).
    */
   readonly pageBody?: (
     request: {
@@ -298,7 +299,7 @@ export interface ServerOptions {
       readonly url?: string;
     },
     page: PageReply,
-  ) => string;
+  ) => string | Promise<string>;
   /**
    * A public host's gate (T-080f3, D-152): asked before every route and the
    * page-not-found page, for every request this server takes. An answer
@@ -576,7 +577,7 @@ function addRoute(
   downloads: Set<{ stop: () => void }>,
   downloadsClosed: { value: boolean },
   uploadHandlerMs: number,
-  pageBody: (request: FastifyRequest, page: PageReply) => string,
+  pageBody: (request: FastifyRequest, page: PageReply) => string | Promise<string>,
 ): void {
   const credentials = route.credentials === true;
   const handler = route.handler;
@@ -700,11 +701,13 @@ function addRoute(
         return undefined;
       }
       if (page !== undefined) {
+        const sent = await pageBody(request, page);
+        if (reply.sent || response.destroyed) return undefined;
         // A page (pages.ts): exactly the page headers, whatever the handler set.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
         pageReplies.set(request, page);
         if (page.location !== undefined) void reply.header("location", page.location);
-        return reply.code(page.status).send(pageBody(request, page));
+        return reply.code(page.status).send(sent);
       }
       if (script !== undefined) {
         // A script of Oculus's own (pages.ts): exactly the script headers.
@@ -873,7 +876,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
   const appRoutes = (options.routes ?? []).map(checkRoute);
   // A page's body as sent (T-087a, D-166): the edit bar for an editor on a public host.
   const pageBodyOption = options.pageBody;
-  const pageBody = (request: FastifyRequest, page: PageReply): string =>
+  const pageBody = (request: FastifyRequest, page: PageReply): string | Promise<string> =>
     pageBodyOption === undefined
       ? pageBodyWith(page)
       : pageBodyOption(
@@ -1325,15 +1328,16 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           },
         },
       }).then(
-        (page) => {
+        async (page) => {
           if (page === undefined || !isPageReply(page)) {
             return reply.code(404).send({ error: "not_found" });
           }
+          const sent = await pageBody(request, page);
           pageReplies.set(request, page);
           // A site's redirect from an old link (T-088a, D-167): its target
           // was checked again when the reply was made (`redirectReply`).
           if (page.location !== undefined) void reply.header("location", page.location);
-          return reply.code(page.status).send(pageBody(request, page));
+          return reply.code(page.status).send(sent);
         },
         () => reply.code(404).send({ error: "not_found" }),
       );
