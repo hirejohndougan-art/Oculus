@@ -274,19 +274,35 @@ export async function takeWithDeletion(
   // A mark or a protocol on a record goes with its row, so a deletion that
   // can be undone must not be a way round it (D-586); protocols are refused
   // with each record.
-  if (await anyNagpraMark(tx, org, [recordId, ...held.scans.map((s) => s.id)])) {
-    const views = await nagpraViewer(item.checker, recordId, item.place)();
-    return refusal(
-      ["recordId"],
-      views ? "has_nagpra_mark" : "in_use",
-      views
-        ? "This record or one of its scans is marked as possibly NAGPRA-related. Take the mark off first."
-        : "Something else still needs this record or one of its scans. Ask a system manager.",
-    );
-  }
+  const marked = await markedRefusal(tx, who, recordId, item, held.scans);
+  if (marked) return marked;
   return answer.files === "delete"
     ? deleteScans(tx, who, recordId, item, held, answer.reason, steps)
     : keepScans(tx, who, held, answer.reason, steps);
+}
+
+/**
+ * The refusal of a deletion of a record that carries the NAGPRA mark, or
+ * whose scans do, said in words only to someone who may see marks. Asked for
+ * every deletion, one with no files or scans too (S-953).
+ */
+export async function markedRefusal(
+  tx: Queryable,
+  who: Actor,
+  recordId: RecordId,
+  item: { readonly place: RecordPlace; readonly checker: RecordAccess },
+  scans: readonly { readonly id: RecordId }[] = [],
+): Promise<ServiceRefusal | undefined> {
+  const ids = [recordId, ...scans.map((s) => s.id)];
+  if (!(await anyNagpraMark(tx, who.organizationId, ids))) return undefined;
+  const views = await nagpraViewer(item.checker, recordId, item.place)();
+  return refusal(
+    ["recordId"],
+    views ? "has_nagpra_mark" : "in_use",
+    views
+      ? "This record or one of its scans is marked as possibly NAGPRA-related. Take the mark off first."
+      : "Something else still needs this record or one of its scans. Ask a system manager.",
+  );
 }
 
 /** Whether the person may take these files off the record, as `removeFile` decides. */
@@ -310,7 +326,7 @@ async function mayRemove(
 const NO_RIGHT_TO_DELETE = "You don't have permission to delete it.";
 const NO_RIGHT_TO_REMOVE = "You don't have permission to remove its files.";
 const TOO_MANY_FILES = `It has more than ${String(MAX_FILES_PER_LIST)} files. Remove some first.`;
-const VOLUNTEERS_WAIT =
+export const VOLUNTEERS_WAIT =
   "Volunteers typed pages of its files that wait for review. Approve or reject those first.";
 
 async function deleteScans(

@@ -91,6 +91,7 @@ const ALL_TABLES = [
   "definition_events",
   "deletion_file_parts",
   "deletion_files",
+  "deletion_record_parts",
   "deletion_sets",
   "desktop_install",
   "documentation_plans",

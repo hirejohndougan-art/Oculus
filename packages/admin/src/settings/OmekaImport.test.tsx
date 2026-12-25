@@ -166,6 +166,87 @@ describe("Import from Omeka S", () => {
     expect(ran?.headers["x-oculus-site"]).toBe(SITE_1);
   });
 
+  it("asks of each record copied by hand whether it is the item, and says when any is left (S-1005)", async () => {
+    const user = userEvent.setup();
+    const [A, B, C, D] = ["a", "b", "c", "d"].map(
+      (x) => `${x.repeat(8)}-1111-4111-8111-111111111111`,
+    );
+    const copy = (omekaId: number, title: string, recordId = "", recordTitle = title) => ({
+      omekaId,
+      kind: "item",
+      title,
+      recordId,
+      recordTitle,
+      siteId: SITE_1,
+      same: null,
+      filesHere: 1,
+      filesNew: 2,
+    });
+    const sent = server(READY, {
+      "POST /api/omeka-import/dry-run": [
+        200,
+        {
+          templateKey: "item",
+          snapshotFinished: true,
+          report: {
+            counts: { items: 4 },
+            unmappedProperties: [],
+            cannotPublishCount: 0,
+            lostFileCount: 0,
+          },
+          copies: [
+            copy(10, "Invented depot", A),
+            copy(10, "Invented depot", B, "Another depot"),
+            copy(11, "Invented parade", C),
+            copy(12, "Invented quilt", D, "Quilt, blue"),
+          ],
+        },
+      ],
+      "PUT /api/omeka-import/copies": [200, { kept: 1 }],
+      "POST /api/omeka-import/run": [409, { error: "copies_unanswered" }],
+    });
+    renderAt("/settings/omeka-import");
+    await user.click(await screen.findByRole("button", { name: "Do a dry run" }));
+    expect(await screen.findByRole("heading", { name: "May be here already" })).toBeTruthy();
+    expect(screen.getByText(/4 records may be Omeka items copied by hand before/)).toBeTruthy();
+    expect(screen.getByText(/4 matches still need an answer/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Another depot" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/records/${String(B)}`,
+    );
+    const puts = () => sent.filter((s) => s.path === "/api/omeka-import/copies").map((s) => s.body);
+
+    // A yes says no to the item's other likely record.
+    const depot = screen.getByRole("radiogroup", { name: "Is Another depot Omeka item 10?" });
+    expect(within(depot).getAllByRole("radio", { checked: false })).toHaveLength(2);
+    await user.click(within(depot).getByRole("radio", { name: "Yes" }));
+    expect(await screen.findByText(/2 matches still need an answer/)).toBeTruthy();
+    expect(puts()).toEqual([
+      {
+        answers: [
+          { omekaId: 10, recordId: A, same: false },
+          { omekaId: 10, recordId: B, same: true },
+        ],
+      },
+    ]);
+
+    // The import says why it can't start yet.
+    await user.click(screen.getByRole("button", { name: "Import into this site" }));
+    await user.click(screen.getByRole("button", { name: "Import now" }));
+    expect(await screen.findByText(/Do the dry run and say which are the same first/)).toBeTruthy();
+
+    // The one with the same title together, then the last by itself.
+    await user.click(
+      screen.getByRole("button", { name: "Say yes to the 1 match with the same title" }),
+    );
+    expect(await screen.findByText(/1 match still needs an answer/)).toBeTruthy();
+    expect(puts()[1]).toEqual({ answers: [{ omekaId: 11, recordId: C, same: true }] });
+    const quilt = screen.getByRole("radiogroup", { name: "Is Quilt, blue Omeka item 12?" });
+    await user.click(within(quilt).getByRole("radio", { name: "No" }));
+    expect(
+      await screen.findByText(/2 records are here already and will be left as they are/),
+    ).toBeTruthy();
+  });
+
   it("asks which site the archive comes into when there are several (T-100)", async () => {
     const user = userEvent.setup();
     const second = { ...A1, siteId: SITE_2, siteName: "Second invented site" };

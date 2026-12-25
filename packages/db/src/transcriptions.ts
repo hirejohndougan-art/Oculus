@@ -259,7 +259,8 @@ export async function countSenderTranscriptions(
 /**
  * Erases a volunteer's email address from every page they sent on a site
  * (S-507, at their request): the text, the review, the name and the credit
- * stay. Returns how many sends were changed.
+ * stay. Also from those kept with a deletion that can still be undone
+ * (S-953). Returns how many sends were changed.
  */
 export async function eraseVolunteerEmail(
   tx: Queryable,
@@ -269,10 +270,18 @@ export async function eraseVolunteerEmail(
 ): Promise<number> {
   org(organizationId);
   if (!isSiteId(siteId)) throw new TypeError("not an ID");
-  return tx.execute(sql`
+  const living = await tx.execute(sql`
     UPDATE public.transcriptions SET volunteer_email = NULL
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
       AND volunteer_email = ${email}`);
+  const erased = sql`SET content = content || '{"volunteer_email": null}'::jsonb
+    WHERE organization_id = ${organizationId}::uuid AND kind = 'transcription'
+      AND content ->> 'site_id' = ${siteId} AND content ->> 'volunteer_email' = ${email}`;
+  return (
+    living +
+    (await tx.execute(sql`UPDATE public.deletion_file_parts ${erased}`)) +
+    (await tx.execute(sql`UPDATE public.deletion_record_parts ${erased}`))
+  );
 }
 
 /** How long a rejected send is kept after its review (S-507, D-562). */

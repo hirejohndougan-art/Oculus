@@ -12572,6 +12572,34 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Your ticks are kept only while this page is open. Download the accepted texts before you leave; to carry on later, check the same file again.",
   "admin.settings.translations.download_accepted":
     "{count, plural, =0 {Download the accepted texts} one {Download # accepted text} other {Download # accepted texts}}",
+  // Records copied from Omeka by hand before the import (S-1005).
+  "omeka_copies.title": "May be here already",
+  "omeka_copies.lead":
+    "The staff notes of these records say they came from an Omeka item. Say whether each one is that item. A yes leaves the record exactly as it is and adds only the files it doesn't have. A no imports the item as a new record.",
+  "omeka_copies.left":
+    "{count, plural, one {# match still needs an answer} other {# matches still need an answer}} before the import can start.",
+  "omeka_copies.none_left":
+    "All answered. {count, plural, =0 {None are the same.} one {# record is here already and will be left as it is.} other {# records are here already and will be left as they are.}}",
+  "omeka_copies.yes_alike":
+    "{count, plural, one {Say yes to the # match with the same title} other {Say yes to the # matches with the same title}}",
+  "omeka_copies.yes_all":
+    "{count, plural, one {Say yes to the # item with only one likely record} other {Say yes to all # items with only one likely record}}",
+  "omeka_copies.in_omeka": "In Omeka",
+  "omeka_copies.here": "Here already",
+  "omeka_copies.files": "Files",
+  "omeka_copies.same": "The same item?",
+  "omeka_copies.set": "{text} (Omeka item set {id})",
+  "omeka_copies.file_counts": "{here, number} here, {added, number} to add",
+  "omeka_copies.ask": "Is {title} Omeka item {id}?",
+  "omeka_copies.yes": "Yes",
+  "omeka_copies.no": "No",
+  "omeka_copies.more": "Show {count, number} more",
+  "omeka_copies.unanswered":
+    "Some Omeka items may be here already, copied by hand. Do the dry run and say which are the same first.",
+  "omeka_copies.in_report":
+    "{count, plural, one {# record may be an Omeka item copied by hand before.} other {# records may be Omeka items copied by hand before.}} The import waits until each has an answer on the screen.",
+  "omeka_copies.result":
+    "{count, plural, one {# record or file was here already and was left as it is.} other {# records and files were here already and were left as they are.}}",
   // The Omeka S dry run's report, and why a read stopped (T-100).
   "omeka_report.section.first": "Put right first",
   "omeka_report.section.unmapped": "What didn't map",

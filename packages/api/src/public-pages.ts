@@ -5772,8 +5772,11 @@ function advancedPanel(
     (a, b) => Number(a.value) - Number(b.value),
   );
   const isOpen = open || Object.keys(advanced).length > 0;
-  return html`<details id="advanced-search" class="advanced-search" ${isOpen ? html`open` : ""}>
-      <summary>${pt(language, "public.search.advanced")}</summary>
+  const name = pt(language, "public.search.advanced");
+  // A group of form fields needs a name of its own: the summary isn't one (S-973).
+  const state = isOpen ? html`open` : "";
+  return html`<details id="advanced-search" class="advanced-search" aria-label="${name}" ${state}>
+      <summary>${name}</summary>
       <form action="/search" method="get" class="adv-form" data-choices="/search/choices">
         ${ADVANCED_FIELDS.map(
           ([name, label]) =>
