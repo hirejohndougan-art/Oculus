@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { containerPath } from "./Container";
@@ -224,10 +225,15 @@ export function StoragePanel(props: { readonly recordId: string }) {
   }
 
   return (
-    <section className={styles.panel} aria-labelledby="storage-title">
-      <h2 id="storage-title" className={styles.sectionTitle}>
-        {t("admin.storage.storage_panel.storage")}
-      </h2>
+    <RecordPanel
+      titleId="storage-title"
+      title={t("admin.storage.storage_panel.storage")}
+      status={
+        w === null
+          ? t("records.facts.no_place")
+          : [w.currentLabel, w.position].filter(Boolean).join(", ")
+      }
+    >
       {w === null ? (
         <p className={styles.meta}>{t("admin.storage.storage_panel.no_location_recorded_yet")}</p>
       ) : (
@@ -265,6 +271,6 @@ export function StoragePanel(props: { readonly recordId: string }) {
         </Note>
       )}
       <LinkText recordId={props.recordId} />
-    </section>
+    </RecordPanel>
   );
 }

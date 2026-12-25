@@ -309,9 +309,24 @@ interface Branch {
 const MORE = "more:";
 const WAIT = "wait:";
 
-/** `/sites/:siteId/collections/:recordId`: a unit and the tree of its parts. */
-export function CollectionScreen(props: { readonly siteId: string; readonly recordId: string }) {
-  const { siteId, recordId } = props;
+/** A unit on its own record's tab (T-204i): what the editor around it needs. */
+interface OnRecord {
+  /** The record has unsaved changes: moving it would start its form again. */
+  readonly unsaved: boolean;
+  /** The unit itself was moved: said by the editor, which starts again. */
+  readonly onMoved: (notice: string) => void;
+}
+
+/**
+ * `/sites/:siteId/collections/:recordId`: a unit and the tree of its parts;
+ * or, on its record's "What is in it" tab, the tree and its buttons alone.
+ */
+export function CollectionScreen(props: {
+  readonly siteId: string;
+  readonly recordId: string;
+  readonly onRecord?: OnRecord;
+}) {
+  const { siteId, recordId, onRecord } = props;
   const location = useLocation();
   const navigate = useNavigate();
   const reply = useCollectionUnit(siteId, recordId);
@@ -367,6 +382,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
   if (reply.isPending)
     return <p role="status">{t("admin.collections.collections.loading_the_collection")}</p>;
   if (reply.isError) {
+    if (onRecord !== undefined) return <Note tone="amber">{problemText(reply.error)}</Note>;
     const missing = reply.error instanceof ApiError && reply.error.status === 404;
     return (
       <>
@@ -533,69 +549,79 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
     );
   }
 
+  const actions = (
+    <div className={styles.actions}>
+      {editor === undefined || onRecord !== undefined ? null : (
+        <TextLink href={editor}>{t("admin.collections.collections.open_in_the_editor")}</TextLink>
+      )}
+      {canMake && unit.level !== "item" ? (
+        <Button
+          variant="primary"
+          isDisabled={open !== undefined}
+          onPress={() => {
+            setNotice(undefined);
+            setOpen({ kind: "new", parent: unit });
+          }}
+        >
+          {t("admin.collections.collections.add_a_part")}
+        </Button>
+      ) : null}
+      {canMove ? (
+        <Button
+          variant="secondary"
+          isDisabled={open !== undefined || onRecord?.unsaved === true}
+          onPress={() => {
+            setNotice(undefined);
+            setOpen({ kind: "move", unit });
+          }}
+        >
+          {t("admin.collections.collections.move")}
+        </Button>
+      ) : null}
+    </div>
+  );
   return (
     <>
-      <div>
-        <nav aria-label={t("admin.collections.collections.where_it_is")} className={tree.path}>
-          <TextLink href={`/sites/${siteId}/collections`}>
-            {t("admin.collections.collections.collections")}
-          </TextLink>
-          {path.map((step) => {
-            const href = collectionPath(siteId, step.recordId);
-            return (
-              <span key={step.recordId}>
-                <span aria-hidden="true"> › </span>
-                {href === undefined ? step.title : <TextLink href={href}>{step.title}</TextLink>}
-              </span>
-            );
-          })}
-        </nav>
-        <div className={styles.header}>
-          <div>
-            <h1 className={styles.pageTitle}>{unit.title}</h1>
-            <p className={styles.lead}>
-              {t("admin.collections.collections.unit_unit2_below_it", {
-                unit: unitMeta(unit),
-                unit2: belowText(unit),
-              })}
-              {" · "}
-              <StatePill state={unit.state} />
-            </p>
-          </div>
-          <div className={styles.actions}>
-            {editor === undefined ? null : (
-              <TextLink href={editor}>
-                {t("admin.collections.collections.open_in_the_editor")}
-              </TextLink>
-            )}
-            {canMake && unit.level !== "item" ? (
-              <Button
-                variant="primary"
-                isDisabled={open !== undefined}
-                onPress={() => {
-                  setNotice(undefined);
-                  setOpen({ kind: "new", parent: unit });
-                }}
-              >
-                {t("admin.collections.collections.add_a_part")}
-              </Button>
-            ) : null}
-            {canMove ? (
-              <Button
-                variant="secondary"
-                isDisabled={open !== undefined}
-                onPress={() => {
-                  setNotice(undefined);
-                  setOpen({ kind: "move", unit });
-                }}
-              >
-                {t("admin.collections.collections.move")}
-              </Button>
-            ) : null}
+      {onRecord !== undefined ? (
+        actions
+      ) : (
+        <div>
+          <nav aria-label={t("admin.collections.collections.where_it_is")} className={tree.path}>
+            <TextLink href={`/sites/${siteId}/collections`}>
+              {t("admin.collections.collections.collections")}
+            </TextLink>
+            {path.map((step) => {
+              const href = collectionPath(siteId, step.recordId);
+              return (
+                <span key={step.recordId}>
+                  <span aria-hidden="true"> › </span>
+                  {href === undefined ? step.title : <TextLink href={href}>{step.title}</TextLink>}
+                </span>
+              );
+            })}
+          </nav>
+          <div className={styles.header}>
+            <div>
+              <h1 className={styles.pageTitle}>{unit.title}</h1>
+              <p className={styles.lead}>
+                {t("admin.collections.collections.unit_unit2_below_it", {
+                  unit: unitMeta(unit),
+                  unit2: belowText(unit),
+                })}
+                {" · "}
+                <StatePill state={unit.state} />
+              </p>
+            </div>
+            {actions}
           </div>
         </div>
-      </div>
-      <Notice text={notice ?? (typeof pageNotice === "string" ? pageNotice : undefined)} />
+      )}
+      <Notice
+        text={
+          notice ??
+          (typeof pageNotice === "string" && onRecord === undefined ? pageNotice : undefined)
+        }
+      />
       {open?.kind === "new" ? (
         <NewUnitPanel
           key={open.parent?.recordId ?? "top"}
@@ -615,6 +641,10 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
           }}
           onMoved={(text) => {
             if (open.unit.recordId === recordId) {
+              if (onRecord !== undefined) {
+                onRecord.onMoved(text);
+                return;
+              }
               // The page's own unit moved: show it where it is now.
               void navigate(location.pathname, { replace: true, state: { notice: text } });
               setOpen(undefined);

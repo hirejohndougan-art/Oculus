@@ -1,0 +1,171 @@
+/**
+ * Draws the pages Oculus makes itself in the order a site arranged them
+ * (T-205f, T-205g, D-1100). Loaded only for a site that arranged one
+ * (`readyLook`); every other page is drawn as it always was.
+ *
+ * The caller hands over every part already drawn, from the public output
+ * alone, so nothing here can add a value to a page: it only puts parts in
+ * order, leaves out those the site left out, and adds the site's own
+ * headings, text and links. A part with nothing public draws nothing, and is
+ * never named. One the site's list doesn't have (a part an update added) is
+ * drawn at the end, so nothing goes missing without someone choosing it.
+ */
+import type { DrawnBlock } from "./public-pages.js";
+import { html, type SafeHtml } from "./pages.js";
+
+/** One entry of an arranged page, its links already filtered as a menu's are. */
+export type DrawnEntry =
+  | { readonly part: string; readonly words?: string; readonly off?: true }
+  | { readonly block: DrawnBlock };
+
+export type Drawn = SafeHtml | string;
+/** Every part of a page as drawn, by key; "" or nothing in it when there is nothing public to show. */
+export type Pieces = Readonly<Record<string, Drawn>>;
+type DrawBlock = (block: DrawnBlock) => Drawn;
+
+interface Placed {
+  /** The part's key; undefined for something the site added. */
+  readonly part?: string;
+  readonly body: Drawn;
+}
+
+const nothing = (drawn: Drawn): boolean => String(drawn).trim() === "";
+
+/** The entries that show something, in order, then any part the list doesn't have. */
+function placed(entries: readonly DrawnEntry[], pieces: Pieces, draw: DrawBlock): Placed[] {
+  const listed = new Set(entries.flatMap((e) => ("part" in e ? [e.part] : [])));
+  const all: Placed[] = [
+    ...entries.flatMap((e): Placed[] => {
+      if ("block" in e) return [{ body: draw(e.block) }];
+      const body = Object.hasOwn(pieces, e.part) ? pieces[e.part] : undefined;
+      return e.off === true || body === undefined ? [] : [{ part: e.part, body }];
+    }),
+    ...Object.entries(pieces)
+      .filter(([part]) => !listed.has(part))
+      .map(([part, body]): Placed => ({ part, body })),
+  ];
+  return all.filter((p) => !nothing(p.body));
+}
+
+/**
+ * Splits a page into runs: parts of the same group next to each other are
+ * drawn together. What the site added between two of a group stays with it;
+ * after the last of them it stands on its own.
+ */
+function runs(
+  list: readonly Placed[],
+  groupOf: (part: string) => string | undefined,
+): { readonly group: string | undefined; readonly items: readonly Placed[] }[] {
+  const out: { group: string | undefined; items: Placed[] }[] = [];
+  let waiting: Placed[] = [];
+  const alone = (items: readonly Placed[]) => {
+    for (const item of items) out.push({ group: undefined, items: [item] });
+  };
+  for (const item of list) {
+    if (item.part === undefined) {
+      waiting.push(item);
+      continue;
+    }
+    const group = groupOf(item.part);
+    const last = out.at(-1);
+    if (group !== undefined && last?.group === group) last.items.push(...waiting, item);
+    else {
+      alone(waiting);
+      out.push({ group, items: [item] });
+    }
+    waiting = [];
+  }
+  alone(waiting);
+  return out;
+}
+
+const bodies = (items: readonly Placed[]): SafeHtml =>
+  html`${items.map((i) => (i.part === undefined ? added(i.body) : i.body))}`;
+const added = (body: Drawn): SafeHtml => html`<div class="page-added">${body}</div>`;
+
+/** What sits beside a record's picture. */
+const HEAD_PARTS: ReadonlySet<string> = new Set([
+  "picture",
+  "title",
+  "part_of",
+  "description",
+  "actions",
+  "facts",
+  "book_place",
+  "photo_tags",
+  "save",
+]);
+const FOLD_PARTS: ReadonlySet<string> = new Set([
+  "about",
+  "subjects",
+  "rights",
+  "citations",
+  "details",
+]);
+
+/** The picture with what follows it beside it, or what comes before it when nothing follows. */
+function besidePicture(items: readonly Placed[]): SafeHtml {
+  const head = (list: readonly Placed[]) => html`<div class="item-head">${bodies(list)}</div>`;
+  const at = items.findIndex((i) => i.part === "picture");
+  const picture = items[at]?.body;
+  if (picture === undefined) return html`<div class="item-top">${head(items)}</div>`;
+  const before = items.slice(0, at);
+  const after = items.slice(at + 1);
+  if (after.length > 0) {
+    return html`${before.length === 0 ? "" : html`<div class="item-top">${head(before)}</div>`}
+      <div class="item-top has-picture">${picture} ${head(after)}</div>`;
+  }
+  return before.length === 0
+    ? html`<div class="item-top">${picture}</div>`
+    : html`<div class="item-top has-picture picture-last">${head(before)} ${picture}</div>`;
+}
+
+/** A record's page: the picture and what is beside it, the folds, and the rest, as arranged. */
+export function arrangedRecord(
+  entries: readonly DrawnEntry[],
+  pieces: Pieces,
+  draw: DrawBlock,
+): SafeHtml {
+  let folds = 0;
+  return html`${runs(placed(entries, pieces, draw), (part) =>
+    HEAD_PARTS.has(part) ? "head" : FOLD_PARTS.has(part) ? "folds" : undefined,
+  ).map(({ group, items }) => {
+    if (group === "head") return besidePicture(items);
+    if (group === "folds") {
+      folds += 1;
+      // The address old links to the tabs go to is the first group's.
+      return folds === 1
+        ? html`<div class="item-folds" id="item-tab">${bodies(items)}</div>`
+        : html`<div class="item-folds">${bodies(items)}</div>`;
+    }
+    return bodies(items);
+  })}`;
+}
+
+const HERO_PARTS: ReadonlySet<string> = new Set(["title", "lead", "search", "advanced", "tries"]);
+
+/** The home page: the welcome box, and each section, as arranged. */
+export function arrangedHome(
+  entries: readonly DrawnEntry[],
+  pieces: Pieces,
+  draw: DrawBlock,
+): SafeHtml {
+  return html`${runs(placed(entries, pieces, draw), (part) =>
+    HERO_PARTS.has(part) ? "hero" : undefined,
+  ).map(({ group, items }) =>
+    group === "hero" ? html`<div class="home-hero">${bodies(items)}</div>` : bodies(items),
+  )}`;
+}
+
+/** Page not found, Password and Restricted: the title, and the rest in panels. */
+export function arrangedPanel(
+  entries: readonly DrawnEntry[],
+  pieces: Pieces,
+  draw: DrawBlock,
+): SafeHtml {
+  return html`${runs(placed(entries, pieces, draw), (part) =>
+    part === "title" ? undefined : "panel",
+  ).map(({ group, items }) =>
+    group === "panel" ? html`<div class="panel">${bodies(items)}</div>` : bodies(items),
+  )}`;
+}

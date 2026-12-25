@@ -6774,6 +6774,13 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Add** in the top bar holds everything that starts something new. The settings cog is gone: Settings is an area.
 - **What a person sees** is still decided by the server's answers, page by page; an area with no page for them isn't shown.
 
+## D-1000: Every kind of record has one page in the item's shape; panels open at the side; the public item page folds its long parts (T-204d, T-204i, T-204j; 2026-12-25, John's mockup; changes S-625's tabs)
+
+- **One page.** A person's, place's, event's and collection's own page now has what was on its separate screen (uses, relations, merging; the tree of parts; a donor's contact, for people who work with donors) as tabs. The separate screens and their addresses stay, drawn by the same components.
+- **A panel is a line that opens a side panel** kept in the page when shut, so nothing typed is lost; whole for someone who has every field open.
+- **The public item page:** `<details>` in place of the five tabs, all shut; `?tab=` still opens its part, so shared links hold. The description is beside the picture.
+- **Kept from S-430, though the mockup shows them:** no Download button and no rights line beside the picture; both are in their folds. Asked John.
+
 ## D-981: Signed in means the edit bar, on path sites; and every site moves to the page builder by itself (S-998, S-999; 2026-12-24, John asked; changes D-166 and D-634)
 - **The bar follows the staff session** on a site at a path on the admin's host (D-230), where the session cookie comes with every request: on every page until sign-out, with no pass needed and no "Hide this bar". The lookup is read only (no activity, so the idle limit runs on), happens only when the cookie is there, and any failure is the plain page. The bar still has no authority.
 - **A site on its own hostname keeps D-166's pass and cookie:** the admin's session never reaches it (D-052).
@@ -6851,3 +6858,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `GET …/pages` lists names, addresses and states, 50 at a time and at most 100 (`kind`, `find`, `state`, `exhibit`, `sort`, `offset`); `GET …/pages/:id` gives one whole; `GET …/page-summary` the counts and the standard pages. None ever gives every page's contents.
 - `PUT …/design/pages` takes only what changed, at most 200 of each kind, with the version each was read at in `versions`; one changed since is `412`, and the screen loads the other person's version of only that one. The connector's `read_site_pages`, `read_site_page` and `save_site_page_draft` replace the tools that read and saved the whole set.
 - *Rejected:* a cursor in place of `offset`: lists are sorted and searched by people, and one saved between two screenfuls is shown once by its ID.
+
+## D-1100: The pages Oculus draws are arranged by a list of their parts, kept with the header and footer (T-205f; 2026-12-25, group G12)
+- `SiteHeaderFooter.pageParts` is `{ item: [{ part, words?, off? } | { block }, …], … }`; the parts and their locks are core's `PAGE_PARTS`. Every page already reads that document, so there is no migration, and a page nobody arranged is drawn by the same code as before.
+- Reading puts back a part a stored list lacks, and drawing puts one the list lacks at the end, so an update that adds a part never breaks a site. Saving refuses a list that leaves one out. A header saved without `pageParts` keeps them; null clears them.
+- Rights, cultural labels and what the community says are locked on every record page (D-164).
+- *Rejected:* turning record pages into page builder pages, which would load the builder's engine on every record.

@@ -1,6 +1,16 @@
 # BUILD AND MERGE IN TURN: groups G1 to G14 (John, 2026-12-25 05:52 CT: "Check for anything not scheduled to be built and schedule them in groups among a fair share of chats. Schedule them to merge where they don't interrupt each other")
 
-**For the tasks in this table only, John lifted the merge hold.** Each chat builds its group, then merges it to main when it has the merge turn. This replaces "HOLD THE MERGE", "one scheduled builder at a time" and the words BUILD LATER for these tasks. Everything else stays held (S-139 and S-140 above all). **Exception: G13 builds and holds; it is not merged** until John says so, because a mistake there could show a private page.
+**HOLD AGAIN (John, 2026-12-25 2:53 PM CT: "can you start them all now and hold their merge"). This paragraph wins over everything below it in this section.** G5 to G14 build and hold: none of them merges code to main, takes the merge turn or uses the five merging steps, until John says so.
+
+- **Hold instead of merging:** build each task on `autopilot/<task>` and push it. Merge main into the group's last branch, run the full gate there and fix what fails. Then, docs only, push to main: one HELD.md line per task (ID, plain name, branch, last commit, what it was built on, migration and decision numbers, tests passed), the roadmap line starting `BUILT, NOT MERGED (held; group G<n>, <date>)` with the branch, and one short PROGRESS.md note.
+- **Read "Starts from G<n> merged" as "starts from that group's branch":** G5 carries on from `autopilot/T-208c`; G6 starts from `autopilot/T-208c`; G7 from G6's last branch; G8, G9 and G11 from G7's last branch; G10 from G8's last branch; G12 builds T-205f and T-205g from main and T-209c from `autopilot/T-208c`, and leaves T-209d to G14 unless `autopilot/T-207a` is there.
+- **If the branch you need isn't there yet,** do your other tasks first, then look every 10 minutes for up to 3 hours. If that group has pushed nothing for 90 minutes, finish the missing task on its own branch, then yours.
+- **Numbers:** use only your row's ranges, and check main, HELD.md and every autopilot branch before taking one.
+- **Starts now:** G5, G6, G12, and G14's three small fixes (as run G14a, migrations 1130 to 1134, decisions D-1120 to D-1124, follow-ups S-1140 to S-1144). G7 Dec 25, 6:20 PM; G8 11:20 PM; G9 11:50 PM; G11 Dec 26, 12:20 AM; G10 4:20 AM; G13 Dec 26, 6:20 PM; G14 Dec 27, 12:20 AM. These replace the times in the table.
+- **G14** finishes what is left of G5 to G12, joins every held branch of G5 to G12 and G14a in a local throwaway branch (never pushed), runs the full gate on it, fixes the branch at fault, and reports the batch ready. It merges nothing.
+- G4's T-204f, g and h are not in this hold: John's back end redesign chat is merging them.
+
+**For the tasks in this table only, John had lifted the merge hold.** Each chat builds its group, then merges it to main when it has the merge turn. This replaces "HOLD THE MERGE", "one scheduled builder at a time" and the words BUILD LATER for these tasks. Everything else stays held (S-139 and S-140 above all). **Exception: G13 builds and holds; it is not merged** until John says so, because a mistake there could show a private page.
 
 | Group | Theme | Tasks, in order | Starts from | Migrations | Decisions | Follow-ups | Starts (CT) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -17,7 +27,7 @@
 | G11 | Touch screens, QR codes, Home header, menu versions | T-207q, T-207r, T-209a, T-209b | G7 merged | 1100 to 1109 | D-1090 to D-1099 | S-1110 to S-1119 | Dec 26, 8:50 AM |
 | G12 | Record and system pages rearranged, broken links, lessons | T-205f, T-205g, T-209c, T-209d | G2, G7 merged | 1110 to 1119 | D-1100 to D-1109 | S-1120 to S-1129 | Dec 26, 1:20 PM |
 | G13 | Saved copies of public pages: the home page's pictures, and a second look at S-1004 | S-996, S-1004 | G1, G12 merged | 1120 to 1129 | D-1110 to D-1119 | S-1130 to S-1139 | Dec 26, 6:20 PM |
-| G14 | Catch-up: whatever is unfinished or unmerged above | none of its own | main | 1130 to 1139 | D-1120 to D-1129 | S-1140 to S-1149 | Dec 27, 12:20 AM |
+| G14 | Catch-up: whatever is unfinished or unmerged above, and three small fixes | S-1010, S-1030, S-1031 | main | 1130 to 1139 | D-1120 to D-1129 | S-1140 to S-1149 | Dec 27, 12:20 AM |
 
 **Building**
 
@@ -45,7 +55,7 @@
 - **G5:** T-208a's migration loses nothing, can be run again after stopping partway, and is tested with old block pages, page builder pages and an interrupted run.
 - **G8 and G9, G10 and G11** run side by side: keep changes to shared files (`public-pages.ts`, `site-pages.ts`, the catalogs, the Design screens) small, and put new code in files of its own.
 - **G13:** S-1004 is built by John's chat "Oculus system requirements prompt" on `autopilot/S-1004`. Don't rebuild it. If it isn't on main, merge main into it and test it against everything G1 to G12 added; build S-996 on top of it; hold both. If John has merged it, test it on main, and hold S-996 and any fix.
-- **G14:** finish and merge what is left of G1 to G12, never G13; run the full gate on main; report.
+- **G14:** finish and merge what is left of G1 to G12, never G13; then build and merge its own S-1010, S-1030 and S-1031 (John, 2026-12-25 12:48 CT: yes to adding them); run the full gate on main; report.
 
 **Merged on 2026-12-22 (John):** S-493b, S-489, S-475, S-616, T-116, T-171e, T-174 and T-172c are finished and on main. Treat them as held in both tables below, don't build or test them again, and build anything that says to use one of their branches from main instead. New work is still held.
 

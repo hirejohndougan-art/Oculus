@@ -30,6 +30,7 @@
  * (`validateSitePages`, `validateSiteMenus`, `validateSiteHeaderFooter`);
  * `starter-site.test.ts` holds it to them.
  */
+import { PAGE_PARTS } from "./page-part-list.js";
 import { convertLayout } from "./blueprint/convert.js";
 import { layoutFromBlocks, newNodeId } from "./builder-layout.js";
 import {
@@ -196,6 +197,9 @@ export function starterSite(newId: () => string): StarterSite {
         },
       ],
     },
+    // Page not found with its search box (T-205g), which a site from before that lacks until it
+    // arranges the page.
+    pageParts: { not_found: PAGE_PARTS.not_found.map(({ key }) => ({ part: key })) },
   };
 
   return { pages: { pages }, menus, headerFooter };

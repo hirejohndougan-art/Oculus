@@ -16,6 +16,7 @@ import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { TextInput } from "../records/controls";
 import { whenText, type FieldTemplate } from "../records/model";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import {
   failedChecks,
@@ -99,10 +100,11 @@ export function StagePanel(props: Props) {
   const moves = definition.stages.filter((s) => data.canMoveTo.includes(s.key));
 
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.sectionTitle}>
-        {t("stages.panel_title")}
-      </h2>
+    <RecordPanel
+      titleId={titleId}
+      title={t("stages.panel_title")}
+      status={current === null ? t("stages.not_in_stage") : stageLabel(definition, current)}
+    >
       <p className={styles.meta}>{t("stages.panel_lead", { set: definition.label })}</p>
       <p>
         {current === null
@@ -187,6 +189,6 @@ export function StagePanel(props: Props) {
           </ul>
         </>
       )}
-    </section>
+    </RecordPanel>
   );
 }

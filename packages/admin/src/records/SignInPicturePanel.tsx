@@ -13,6 +13,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { issuesIn } from "./model";
+import { RecordPanel } from "./RecordPanel";
 import styles from "./Records.module.css";
 
 interface Chosen {
@@ -99,10 +100,7 @@ export function SignInPicturePanel(props: { readonly siteId: string; readonly re
   }
 
   return (
-    <section className={styles.panel} aria-labelledby="sign-in-pictures-title">
-      <h2 id="sign-in-pictures-title" className={styles.sectionTitle}>
-        {t("sign_in_pictures.title")}
-      </h2>
+    <RecordPanel titleId="sign-in-pictures-title" title={t("sign_in_pictures.title")}>
       <p className={styles.meta}>{t("sign_in_pictures.help")}</p>
       <div ref={statusRef} tabIndex={-1} aria-live="polite" aria-atomic="true">
         {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
@@ -155,6 +153,6 @@ export function SignInPicturePanel(props: { readonly siteId: string; readonly re
           )}
         </>
       )}
-    </section>
+    </RecordPanel>
   );
 }

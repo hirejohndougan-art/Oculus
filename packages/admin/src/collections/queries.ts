@@ -126,8 +126,9 @@ export function useCollections(siteId: string, q: string, after: string | undefi
 }
 
 /** The first page of a unit's parts, with the unit itself and its path. */
-export function useCollectionUnit(siteId: string, recordId: string) {
+export function useCollectionUnit(siteId: string, recordId: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["collection-parts", siteId, recordId],
     queryFn: () => api<CollectionPartsReply>(partsUrl(recordId), { site: siteId }),
   });

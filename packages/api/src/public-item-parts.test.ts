@@ -41,8 +41,10 @@ describe("where each public field sits (S-431, S-625)", () => {
     };
     const about = String(aboutPanel(dc, "item", "/contact"));
     const where = about.indexOf('id="item-where"');
-    expect(where).toBeGreaterThan(about.indexOf("A class."));
-    expect(about.indexOf("A class.")).toBeGreaterThan(-1);
+    expect(where).toBeGreaterThan(-1);
+    // The description is beside the picture, not said again here (T-204j).
+    expect(about).not.toContain("A class.");
+    expect(String(itemStory(dc))).toContain("A class.");
     expect(about.indexOf("Do you know more")).toBeGreaterThan(where);
     expect(about).not.toContain("Schools");
     expect(about).not.toContain("See the original");

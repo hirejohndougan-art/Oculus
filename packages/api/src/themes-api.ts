@@ -784,7 +784,11 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["header", "footer", "notice"], reply);
+        const extra = onlyKeys(
+          body,
+          ["header", "footer", "notice", "itemTabs", "pageParts"],
+          reply,
+        );
         if (extra) return extra;
         const result = await service.saveSiteHeaderFooterDraft(
           context,

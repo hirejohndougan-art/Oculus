@@ -15,6 +15,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
+import { PAGE_PARTS } from "@oculus/core/page-part-list";
 import { validateSitePages } from "@oculus/core/site-checks";
 import {
   grantPublicReaderRole,
@@ -2255,6 +2256,55 @@ describe("a site's header and footer (T-084f1, D-161)", () => {
     expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
       "unknown_page",
     ]);
+  });
+
+  it("keep how the record pages are arranged, unless the save says otherwise (T-205f)", async () => {
+    await ready();
+    const w = await world();
+    let version = 0;
+    const save = async (document: unknown) => {
+      const saved = await service.saveSiteHeaderFooterDraft(as_(w, w.manager), w.site, document, {
+        expectedVersion: version,
+      });
+      if (saved.ok) version = saved.value.version;
+      return saved;
+    };
+    const every = PAGE_PARTS.entity.map((p) => ({ part: p.key }));
+    // A locked part left out or switched off is refused, and so is one just forgotten.
+    const left = (part: string) => every.filter((p) => p.part !== part);
+    expect(codes(await save({ pageParts: { entity: left("related") } }))).toEqual([
+      "locked_element",
+    ]);
+    expect(
+      codes(
+        await save({ pageParts: { entity: [...left("related"), { part: "related", off: true }] } }),
+      ),
+    ).toEqual(["locked_element"]);
+    expect(codes(await save({ pageParts: { entity: left("subjects") } }))).toEqual([
+      "part_left_out",
+    ]);
+    // A link added to a page is checked as the footer's are.
+    const to = (link: object) => ({ block: { type: "links", items: [{ label: "x", link }] } });
+    expect(
+      codes(
+        await save({
+          pageParts: { entity: [...every, to({ type: "record", recordId: newRecordId() })] },
+        }),
+      ),
+    ).toEqual(["unknown_record"]);
+    expect(
+      codes(await save({ pageParts: { entity: [...every, to({ type: "page", pageId: PAGE })] } })),
+    ).toEqual(["unknown_page"]);
+
+    const entity = [...left("subjects"), { part: "subjects", off: true }];
+    ok(await save({ pageParts: { entity } }));
+    // The header saved by a screen that knows nothing of it: the draft's, then the live one's.
+    const header = { blocks: [{ type: "text", paragraphs: ["Since 1909"] }] };
+    expect(ok(await save({ header })).headerFooter.pageParts).toEqual({ entity });
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    version = 0;
+    expect(ok(await save({ header })).headerFooter.pageParts).toEqual({ entity });
+    expect(ok(await save({ header, pageParts: null })).headerFooter.pageParts).toBeUndefined();
   });
 
   it("refuse images, other organizations' records, and anyone but the site's managers", async () => {
