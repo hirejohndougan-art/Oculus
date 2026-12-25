@@ -204,9 +204,18 @@ export function withWords(page: BlueprintPage, id: string, words: string): Bluep
 }
 
 /** What the list calls an element. */
-export function nameOfWidget(widget: WidgetElement): string {
+export function nameOfWidget(
+  widget: WidgetElement,
+  menus: readonly { readonly id: string; readonly name: string }[] = [],
+): string {
   if (isMainMenu(widget)) return t("admin.sitedesign.menus_tab.main_menu");
-  if (widget.widgetType === "nav-menu") return t("admin.sitedesign.menus_tab.footer_menu");
+  if (widget.widgetType === "nav-menu") {
+    if (widget.settings.menu === "footer") return t("admin.sitedesign.menus_tab.footer_menu");
+    const menu = menus.find((m) => m.id === widget.settings.menu);
+    return menu === undefined
+      ? t("admin.sitedesign.header.menu_gone")
+      : t("admin.sitedesign.header.menu_named", { name: menu.name });
+  }
   if (widget.widgetType === "site-logo") return t("admin.sitedesign.header.logo_and_name");
   if (widget.widgetType === "text-editor") return t("admin.sitedesign.header.text");
   return ALL_WIDGETS[widget.widgetType]?.title ?? widget.widgetType;

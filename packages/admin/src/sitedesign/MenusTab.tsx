@@ -18,8 +18,12 @@
  * drop-down; the order tree above the list does the same by drag and drop,
  * with the pointer or the keyboard (React Aria's, as the page builder's
  * structure, T-131h). menu-tree.ts holds the rules.
+ *
+ * **Secondary menus** (T-206c): as many as the site needs, each with a name,
+ * by the main menu's rules. One shows where its Menu element is put, in the
+ * header (Headers and Footers) or on a page (the page builder).
  */
-import { useState, type SubmitEvent } from "react";
+import { useId, useState, type SubmitEvent } from "react";
 import {
   Button as AriaButton,
   CheckboxButton,
@@ -33,7 +37,7 @@ import { t } from "../i18n";
 import { TextInput } from "../records/controls";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Field, Note, TextLink } from "../components/ui";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
@@ -41,7 +45,9 @@ import styles from "./SiteDesign.module.css";
 import {
   MAX_MENU_ITEMS,
   MAX_MENU_LABEL,
+  MAX_MENU_NAME,
   MAX_MENU_SUBITEMS,
+  MAX_SECONDARY_MENUS,
   MENU_NAMES,
   type MenuName,
   type MenusDraftView,
@@ -89,8 +95,52 @@ function designDraftKey(siteId: string) {
   return ["site", siteId, "design"] as const;
 }
 
-function rowsOf(menus: SiteMenus): Record<MenuName, readonly MenuRow[]> {
-  return { main: menus.main.map(menuRowOf), footer: menus.footer.map(menuRowOf) };
+/** One menu as edited; `key` is `main`, `footer` or a secondary menu's ID. */
+interface EditedMenu {
+  readonly key: string;
+  /** A secondary menu's; the other two are called what they are. */
+  readonly name?: string;
+  readonly rows: readonly MenuRow[];
+}
+
+function editedOf(menus: SiteMenus): readonly EditedMenu[] {
+  return [
+    ...MENU_NAMES.map((key) => ({ key, rows: menus[key].map(menuRowOf) })),
+    ...(menus.more ?? []).map(({ id, name, items }) => ({
+      key: id,
+      name,
+      rows: items.map(menuRowOf),
+    })),
+  ];
+}
+
+const isUsual = (key: string): key is MenuName => (MENU_NAMES as readonly string[]).includes(key);
+
+function menusOf(edited: readonly EditedMenu[]): SiteMenus {
+  const items = (key: string) =>
+    (edited.find((menu) => menu.key === key)?.rows ?? []).map(menuItemOf);
+  const more = edited.flatMap(({ key, name }) =>
+    name === undefined ? [] : [{ id: key, name, items: items(key) }],
+  );
+  return {
+    main: items("main"),
+    footer: items("footer"),
+    ...(more.length === 0 ? {} : { more }),
+  };
+}
+
+/** A new secondary menu's ID: "m" and eleven letters and digits. */
+const newMenuId = (): string =>
+  `m${Array.from(crypto.getRandomValues(new Uint8Array(11)), (n) => (n % 36).toString(36)).join("")}`;
+
+/** A name no menu here has yet: "Second menu", then "Second menu 2" and so on. */
+function newMenuName(edited: readonly EditedMenu[]): string {
+  const taken = new Set(edited.map((menu) => menu.name));
+  const first = t("menus.new_name");
+  if (!taken.has(first)) return first;
+  let n = 2;
+  while (taken.has(`${first} ${String(n)}`)) n += 1;
+  return `${first} ${String(n)}`;
 }
 
 export function MenusTab(props: {
@@ -126,8 +176,10 @@ function MenusForm(props: {
   const { siteId, draft } = props;
   const standard = standardChoices(props.pages);
   const queries = useQueryClient();
-  const [rows, setRows] = useState(() => rowsOf(props.start));
+  const [menus, setMenus] = useState(() => editedOf(props.start));
   const [saved, setSaved] = useState(false);
+  /** The secondary menu just taken out, by name. */
+  const [removed, setRemoved] = useState<string>();
   const save = useMutation({
     mutationFn: async (menus: SiteMenus) => {
       const reply = await api<{ menus: MenusDraftView }>(
@@ -145,12 +197,12 @@ function MenusForm(props: {
     },
   });
 
-  function change(menu: MenuName, update: (list: readonly MenuRow[]) => readonly MenuRow[]) {
+  function change(menu: string, update: (list: readonly MenuRow[]) => readonly MenuRow[]) {
     setSaved(false);
-    setRows((old) => ({ ...old, [menu]: update(old[menu]) }));
+    setMenus((old) => old.map((m) => (m.key === menu ? { ...m, rows: update(m.rows) } : m)));
   }
 
-  function move(menu: MenuName, index: number, by: -1 | 1) {
+  function move(menu: string, index: number, by: -1 | 1) {
     change(menu, (list) => {
       const to = index + by;
       const a = list[index];
@@ -164,24 +216,18 @@ function MenusForm(props: {
   }
 
   /** A drop-down change (menu-tree.ts), or nothing when it doesn't fit there. */
-  function tree(
-    menu: MenuName,
-    next: (list: readonly MenuRow[]) => readonly MenuRow[] | undefined,
-  ) {
+  function tree(menu: string, next: (list: readonly MenuRow[]) => readonly MenuRow[] | undefined) {
     change(menu, (list) => next(list) ?? list);
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSaved(false);
-    save.mutate(
-      { main: rows.main.map(menuItemOf), footer: rows.footer.map(menuItemOf) },
-      {
-        onSuccess: () => {
-          setSaved(true);
-        },
+    save.mutate(menusOf(menus), {
+      onSuccess: () => {
+        setSaved(true);
       },
-    );
+    });
   }
 
   return (
@@ -190,156 +236,223 @@ function MenusForm(props: {
         {t("admin.sitedesign.menus_tab.menus")}
       </h2>
       <p className={records.meta}>{t("admin.sitedesign.menus_tab.each_link_has_a_label")}</p>
-      {MENU_NAMES.map((menu) => (
-        <fieldset key={menu} className={styles.menu}>
-          <legend className={records.sectionTitle}>{MENU_TITLES[menu]}</legend>
-          <p className={records.meta}>{MENU_HELP[menu]}</p>
-          {rows[menu].length === 0 ? (
-            <p className={records.meta}>{t("admin.sitedesign.menus_tab.no_links_yet")}</p>
-          ) : null}
-          {menu === "main" && rows.main.length > 1 ? (
-            <MenuOrder
-              rows={rows.main}
-              onDrop={(from, to, position) => {
-                tree("main", (list) => dropMenuItem(list, from, to, position));
-              }}
-            />
-          ) : null}
-          <ol className={styles.menuList}>
-            {rows[menu].map((row, index) => {
-              const name =
-                row.label.trim() === ""
-                  ? t("admin.sitedesign.menus_tab.link_index", { index: index + 1 })
-                  : row.label;
-              const reasons = reasonsAt(save.error, ["menus", menu, index]);
-              return (
-                <li
-                  key={row.key}
-                  className={styles.menuRow}
-                  role="group"
-                  aria-label={`${MENU_TITLES[menu]}: ${name}`}
-                >
-                  {row.children.length > 0 ? (
-                    <CheckboxField
-                      isSelected={row.heading}
-                      onChange={(heading) => {
-                        change(menu, (list) =>
-                          list.map((r) => (r.key === row.key ? { ...r, heading } : r)),
-                        );
-                      }}
-                    >
-                      <CheckboxButton className={settings.check}>
-                        <span className={settings.box} aria-hidden="true" />
-                        {t("menus.heading_only")}
-                      </CheckboxButton>
-                    </CheckboxField>
-                  ) : null}
-                  {row.heading && row.children.length > 0 ? (
-                    <TextInput
-                      label={t("menus.heading_label")}
-                      value={row.label}
-                      maxLength={MAX_MENU_LABEL}
-                      isRequired
-                      onChange={(label) => {
-                        change(menu, (list) =>
-                          list.map((r) => (r.key === row.key ? { ...r, label } : r)),
-                        );
-                      }}
-                    />
-                  ) : (
-                    <LinkFields
-                      row={row}
-                      siteId={siteId}
-                      standard={standard}
-                      maxLabel={MAX_MENU_LABEL}
-                      onChange={(changed) => {
-                        change(menu, (list) =>
-                          list.map((r) => (r.key === row.key ? { ...r, ...changed } : r)),
-                        );
-                      }}
-                    />
-                  )}
-                  <div className={settings.row}>
-                    <Button
-                      variant="secondary"
-                      isDisabled={index === 0}
-                      onPress={() => {
-                        move(menu, index, -1);
-                      }}
-                    >
-                      {t("admin.sitedesign.menus_tab.move_up")}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      isDisabled={index === rows[menu].length - 1}
-                      onPress={() => {
-                        move(menu, index, 1);
-                      }}
-                    >
-                      {t("admin.sitedesign.menus_tab.move_down")}
-                    </Button>
-                    {menu === "main" ? (
-                      <Button
-                        variant="secondary"
-                        isDisabled={
-                          index === 0 ||
-                          row.children.length > 0 ||
-                          (rows.main[index - 1]?.children.length ?? 0) >= MAX_MENU_SUBITEMS
-                        }
-                        aria-label={t("menus.indent_label", { name })}
-                        onPress={() => {
-                          tree(menu, (list) => indent(list, index));
+      {menus.map(({ key: menu, name: called, rows }, m) => {
+        const title = isUsual(menu) ? MENU_TITLES[menu] : (called ?? "");
+        const at = isUsual(menu) ? ["menus", menu] : ["menus", "more", m - MENU_NAMES.length];
+        const itemsAt = isUsual(menu) ? at : [...at, "items"];
+        const dropDowns = menu !== "footer";
+        return (
+          <fieldset key={menu} className={styles.menu}>
+            <legend className={records.sectionTitle}>
+              {title.trim() === "" ? t("menus.unnamed") : title}
+            </legend>
+            {isUsual(menu) ? (
+              <p className={records.meta}>{MENU_HELP[menu]}</p>
+            ) : (
+              <>
+                <p className={records.meta}>
+                  {t("menus.secondary_help")}{" "}
+                  <TextLink href={`/sites/${siteId}/design/headers-footers`}>
+                    {t("menus.secondary_place")}
+                  </TextLink>
+                </p>
+                <Field
+                  label={t("menus.name")}
+                  name={`menu-name-${menu}`}
+                  value={called ?? ""}
+                  maxLength={MAX_MENU_NAME}
+                  isRequired
+                  error={reasonsAt(save.error, [...at, "name"])[0]}
+                  onChange={(name) => {
+                    setSaved(false);
+                    setMenus((old) =>
+                      old.map((one) => (one.key === menu ? { ...one, name } : one)),
+                    );
+                  }}
+                />
+              </>
+            )}
+            {rows.length === 0 ? (
+              <p className={records.meta}>{t("admin.sitedesign.menus_tab.no_links_yet")}</p>
+            ) : null}
+            {dropDowns && rows.length > 1 ? (
+              <MenuOrder
+                name={title}
+                rows={rows}
+                onDrop={(from, to, position) => {
+                  tree(menu, (list) => dropMenuItem(list, from, to, position));
+                }}
+              />
+            ) : null}
+            <div className={styles.menuList}>
+              {rows.map((row, index) => {
+                const name =
+                  row.label.trim() === ""
+                    ? t("admin.sitedesign.menus_tab.link_index", { index: index + 1 })
+                    : row.label;
+                const reasons = reasonsAt(save.error, [...itemsAt, index]);
+                return (
+                  <div
+                    key={row.key}
+                    className={styles.menuRow}
+                    role="group"
+                    aria-label={`${title}: ${name}`}
+                  >
+                    {row.children.length > 0 ? (
+                      <CheckboxField
+                        isSelected={row.heading}
+                        onChange={(heading) => {
+                          change(menu, (list) =>
+                            list.map((r) => (r.key === row.key ? { ...r, heading } : r)),
+                          );
                         }}
                       >
-                        {t("menus.indent")}
-                      </Button>
+                        <CheckboxButton className={settings.check}>
+                          <span className={settings.box} aria-hidden="true" />
+                          {t("menus.heading_only")}
+                        </CheckboxButton>
+                      </CheckboxField>
                     ) : null}
-                    <Button
-                      variant="secondary"
-                      onPress={() => {
-                        change(menu, (list) => list.filter((r) => r.key !== row.key));
-                      }}
-                    >
-                      {t("admin.sitedesign.menus_tab.remove")}
-                    </Button>
+                    {row.heading && row.children.length > 0 ? (
+                      <TextInput
+                        label={t("menus.heading_label")}
+                        value={row.label}
+                        maxLength={MAX_MENU_LABEL}
+                        isRequired
+                        onChange={(label) => {
+                          change(menu, (list) =>
+                            list.map((r) => (r.key === row.key ? { ...r, label } : r)),
+                          );
+                        }}
+                      />
+                    ) : (
+                      <LinkFields
+                        row={row}
+                        siteId={siteId}
+                        standard={standard}
+                        maxLabel={MAX_MENU_LABEL}
+                        onChange={(changed) => {
+                          change(menu, (list) =>
+                            list.map((r) => (r.key === row.key ? { ...r, ...changed } : r)),
+                          );
+                        }}
+                      />
+                    )}
+                    <div className={settings.row}>
+                      <Button
+                        variant="secondary"
+                        isDisabled={index === 0}
+                        onPress={() => {
+                          move(menu, index, -1);
+                        }}
+                      >
+                        {t("admin.sitedesign.menus_tab.move_up")}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        isDisabled={index === rows.length - 1}
+                        onPress={() => {
+                          move(menu, index, 1);
+                        }}
+                      >
+                        {t("admin.sitedesign.menus_tab.move_down")}
+                      </Button>
+                      {dropDowns ? (
+                        <Button
+                          variant="secondary"
+                          isDisabled={
+                            index === 0 ||
+                            row.children.length > 0 ||
+                            (rows[index - 1]?.children.length ?? 0) >= MAX_MENU_SUBITEMS
+                          }
+                          aria-label={t("menus.indent_label", { name })}
+                          onPress={() => {
+                            tree(menu, (list) => indent(list, index));
+                          }}
+                        >
+                          {t("menus.indent")}
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="secondary"
+                        onPress={() => {
+                          change(menu, (list) => list.filter((r) => r.key !== row.key));
+                        }}
+                      >
+                        {t("admin.sitedesign.menus_tab.remove")}
+                      </Button>
+                    </div>
+                    {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
+                    {!dropDowns ? null : (
+                      <DropDown
+                        row={row}
+                        index={index}
+                        siteId={siteId}
+                        standard={standard}
+                        problems={(child) =>
+                          reasonsAt(save.error, [...itemsAt, index, "children", child])
+                        }
+                        onChange={(next) => {
+                          tree(menu, next);
+                        }}
+                      />
+                    )}
                   </div>
-                  {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
-                  {menu !== "main" ? null : (
-                    <DropDown
-                      row={row}
-                      index={index}
-                      siteId={siteId}
-                      standard={standard}
-                      problems={(child) =>
-                        reasonsAt(save.error, ["menus", menu, index, "children", child])
-                      }
-                      onChange={(next) => {
-                        tree(menu, next);
-                      }}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-          <Button
-            variant="secondary"
-            isDisabled={rows[menu].length >= MAX_MENU_ITEMS}
-            onPress={() => {
-              change(menu, (list) => [...list, newMenuRow()]);
-            }}
-          >
-            {menu === "main"
-              ? t("admin.sitedesign.menus_tab.add_a_link_to_the")
-              : t("admin.sitedesign.menus_tab.add_a_link_to_the_2")}
-          </Button>
-          {rows[menu].length >= MAX_MENU_ITEMS ? (
-            <p className={records.meta}>
-              {t("admin.sitedesign.menus_tab.a_menu_holds_at_most_max", { MAX_MENU_ITEMS })}
-            </p>
-          ) : null}
-        </fieldset>
-      ))}
+                );
+              })}
+            </div>
+            <div className={settings.row}>
+              <Button
+                variant="secondary"
+                isDisabled={rows.length >= MAX_MENU_ITEMS}
+                onPress={() => {
+                  change(menu, (list) => [...list, newMenuRow()]);
+                }}
+              >
+                {menu === "main"
+                  ? t("admin.sitedesign.menus_tab.add_a_link_to_the")
+                  : menu === "footer"
+                    ? t("admin.sitedesign.menus_tab.add_a_link_to_the_2")
+                    : t("menus.add_to", { name: title })}
+              </Button>
+              {isUsual(menu) ? null : (
+                <Button
+                  variant="secondary"
+                  aria-label={t("menus.remove_menu_label", { name: title })}
+                  onPress={() => {
+                    setSaved(false);
+                    setRemoved(title);
+                    setMenus((old) => old.filter((one) => one.key !== menu));
+                  }}
+                >
+                  {t("menus.remove_menu")}
+                </Button>
+              )}
+            </div>
+            {rows.length >= MAX_MENU_ITEMS ? (
+              <p className={records.meta}>
+                {t("admin.sitedesign.menus_tab.a_menu_holds_at_most_max", { MAX_MENU_ITEMS })}
+              </p>
+            ) : null}
+          </fieldset>
+        );
+      })}
+      <div className={settings.row}>
+        <Button
+          variant="secondary"
+          isDisabled={menus.length - MENU_NAMES.length >= MAX_SECONDARY_MENUS}
+          onPress={() => {
+            setSaved(false);
+            setRemoved(undefined);
+            setMenus((old) => [...old, { key: newMenuId(), name: newMenuName(old), rows: [] }]);
+          }}
+        >
+          {t("menus.add_menu")}
+        </Button>
+      </div>
+      <p className={records.meta} role="status">
+        {removed === undefined ? "" : t("menus.menu_removed", { name: removed })}
+      </p>
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
@@ -382,60 +495,61 @@ function DropDown(props: {
               child.label.trim() === "" ? t("menus.item_n", { n: j + 1 }) : child.label;
             const reasons = props.problems(j);
             return (
-              <li
-                key={child.key}
-                className={styles.menuRow}
-                role="group"
-                aria-label={t("menus.sub_item", { name, child: childName })}
-              >
-                <LinkFields
-                  row={child}
-                  siteId={props.siteId}
-                  standard={props.standard}
-                  maxLabel={MAX_MENU_LABEL}
-                  onChange={(changed) => {
-                    setChildren(row.children.map((c) => (c.key === child.key ? changed : c)));
-                  }}
-                />
-                <div className={settings.row}>
-                  <Button
-                    variant="secondary"
-                    isDisabled={j === 0}
-                    onPress={() => {
-                      props.onChange((list) => moveChild(list, index, j, -1));
+              <li key={child.key}>
+                <div
+                  className={styles.menuRow}
+                  role="group"
+                  aria-label={t("menus.sub_item", { name, child: childName })}
+                >
+                  <LinkFields
+                    row={child}
+                    siteId={props.siteId}
+                    standard={props.standard}
+                    maxLabel={MAX_MENU_LABEL}
+                    onChange={(changed) => {
+                      setChildren(row.children.map((c) => (c.key === child.key ? changed : c)));
                     }}
-                  >
-                    {t("menus.move_up")}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    isDisabled={j === row.children.length - 1}
-                    onPress={() => {
-                      props.onChange((list) => moveChild(list, index, j, 1));
-                    }}
-                  >
-                    {t("menus.move_down")}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    aria-label={t("menus.outdent_label", { name: childName })}
-                    onPress={() => {
-                      props.onChange((list) => outdent(list, index, j));
-                    }}
-                  >
-                    {t("menus.outdent")}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    aria-label={t("menus.remove_label", { name: childName })}
-                    onPress={() => {
-                      setChildren(row.children.filter((c) => c.key !== child.key));
-                    }}
-                  >
-                    {t("menus.remove")}
-                  </Button>
+                  />
+                  <div className={settings.row}>
+                    <Button
+                      variant="secondary"
+                      isDisabled={j === 0}
+                      onPress={() => {
+                        props.onChange((list) => moveChild(list, index, j, -1));
+                      }}
+                    >
+                      {t("menus.move_up")}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      isDisabled={j === row.children.length - 1}
+                      onPress={() => {
+                        props.onChange((list) => moveChild(list, index, j, 1));
+                      }}
+                    >
+                      {t("menus.move_down")}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      aria-label={t("menus.outdent_label", { name: childName })}
+                      onPress={() => {
+                        props.onChange((list) => outdent(list, index, j));
+                      }}
+                    >
+                      {t("menus.outdent")}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      aria-label={t("menus.remove_label", { name: childName })}
+                      onPress={() => {
+                        setChildren(row.children.filter((c) => c.key !== child.key));
+                      }}
+                    >
+                      {t("menus.remove")}
+                    </Button>
+                  </div>
+                  {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
                 </div>
-                {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
               </li>
             );
           })}
@@ -472,9 +586,12 @@ function placesOf(rows: readonly MenuRow[]): ReadonlyMap<string, MenuPlace> {
  * on its handle, the arrow keys, Enter), as the page builder's structure.
  */
 function MenuOrder(props: {
+  /** The menu's name, to tell one order from another. */
+  readonly name: string;
   readonly rows: readonly MenuRow[];
   readonly onDrop: (from: MenuPlace, to: MenuPlace, position: "before" | "after" | "on") => void;
 }) {
+  const helpId = useId();
   const { dragAndDropHooks } = useDragAndDrop({
     getItems: (keys) => [...keys].map((key) => ({ "text/plain": String(key) })),
     onMove: (event) => {
@@ -488,12 +605,12 @@ function MenuOrder(props: {
   });
   return (
     <div className={styles.menu}>
-      <p className={records.meta} id="menu-order-help">
+      <p className={records.meta} id={helpId}>
         {t("menus.order_help")}
       </p>
       <Tree
-        aria-label={t("menus.order")}
-        aria-describedby="menu-order-help"
+        aria-label={t("menus.order_of", { name: props.name })}
+        aria-describedby={helpId}
         selectionMode="none"
         expandedKeys={props.rows.map((r) => `t${String(r.key)}`)}
         dragAndDropHooks={dragAndDropHooks}

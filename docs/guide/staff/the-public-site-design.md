@@ -25,6 +25,8 @@ The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings,
 
 A **Main menu** (header) and a **Footer menu**, up to 30 links each. Each link has a **Label** (up to 60 characters, plain text) and **Goes to**: the site's home page, one of the site's pages, **a standard page** (such as Browse, News or Contact), a record, a search, or a web address (https only). A link to a record shows only while that record is public on this site, and one to a standard page only while that page is public: a hidden page, or one still a draft, leaves the menu, and so does a heading with nothing left under it. A new site starts with a main menu that holds every standard page. Use Move up, Move down and Remove, then **Save menus**. A main-menu item can also open a drop-down of links: see [the page builder](the-page-builder.md#drop-down-menus).
 
+**Add a secondary menu** makes another menu with a name of its own, by the main menu's rules (drop-downs, and pages that leave it while they are hidden). It shows where you put it: in the header, with **Menu:** and its name under **Headers and Footers**, or on a page, with the page builder's **Menu** element. On a phone, one in the header is inside the Menu button under its own name. **Remove this menu** takes it out everywhere.
+
 ## Pages
 
 The site's own pages, such as About us or Visit: as many as you want. The list shows 50 at a time, with **Show more** under it; type in **Find a page** to find one by its title or address, and narrow or sort the list beside it. Only what you change is saved, so two people can work on two pages at once; if someone else saved the same page first, you are told and can load their version. Each has a **Title** and an **Address** (starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours; one already used is refused; **/** alone makes the page the site's home page), set here. What a page shows (headings, text, images, links, the catalog blocks such as the search box, item grid and **Collections**, theme blocks, forms and the builder's own widgets) is built in the **page builder**, with columns and a preview for phones and tablets: choose **Open in the page builder** on a saved page, and see [part 10](the-page-builder.md). A new page is a builder page; save the pages once, then open it. **Every image needs a description in words.** A record's image shows only while that record is public. Text is always plain text: markup is refused. One page can hold up to about 500,000 characters; past that you are asked to move some of it to another page.
@@ -58,6 +60,10 @@ An item's page has its picture with the title, description, main facts and the *
 ## Headers and Footers
 
 One header and one footer for the whole site, each with up to 10 blocks of headings, text and links. The **Notice** is a dated bar above the header on every page: **Notice text** (up to 300 characters, plain text), **Starts** and **Ends** (in your computer's time zone; the end must be after the start). Leave them empty for no notice.
+
+**Header picture** is the band at the top of every page: the **falling icons** (what a site has until you change it), one of the site's **pictures** from Media, a **plain color** of the theme, or **nothing**. Set its height for a computer and for a phone, how wide it is, and whether it is above, behind or below the menu.
+
+**Move, add or take out what is in the header** lists the header's elements. Drag the dots, press the arrow keys on them, or use the up and down buttons. The main menu has a lock: it can go anywhere in the header, but it always stays. The logo, site name, search box, text, buttons and secondary menus can be added and taken out.
 
 The header and footer can also be built in the page builder, with the logo, menus and a search box: see [part 10](the-page-builder.md#opening-it).
 

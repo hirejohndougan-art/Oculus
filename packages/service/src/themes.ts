@@ -47,6 +47,7 @@ import {
   RIGHTS_FIELD_KEY,
   validateSiteFieldDisplay,
   validateSiteMenus,
+  everyMenu,
   menuItemLinks,
   grantPermissions,
   validateTheme,
@@ -886,13 +887,13 @@ export function themeOperations(run: Runner): ThemeOperations {
     const missing = new Set(await recordsNotInOrganization(tx, org, menuRecordIds(result.value)));
     if (missing.size > 0) {
       const issues: Issue[] = [];
-      for (const name of ["main", "footer"] as const) {
+      for (const menu of everyMenu(result.value)) {
         // Sub-items too (T-131v): each where it is.
-        for (const { path, item } of menuItemLinks(result.value[name])) {
+        for (const { path, item } of menuItemLinks(menu.items)) {
           if (item.link.type === "record" && missing.has(item.link.recordId)) {
             issues.push(
               issue(
-                ["menus", name, ...path, "link", "recordId"],
+                ["menus", ...menu.path, ...path, "link", "recordId"],
                 "unknown_record",
                 "There is no such record here.",
               ),
@@ -927,12 +928,12 @@ export function themeOperations(run: Runner): ThemeOperations {
   /** `unknown_page` for every menu link to a page not in `pageIds`. */
   function menuLinksToMissing(menus: SiteMenus, pageIds: ReadonlySet<string>): Issue[] {
     const issues: Issue[] = [];
-    for (const name of ["main", "footer"] as const) {
-      for (const { path, item } of menuItemLinks(menus[name])) {
+    for (const menu of everyMenu(menus)) {
+      for (const { path, item } of menuItemLinks(menu.items)) {
         if (item.link.type === "page" && !pageIds.has(item.link.pageId)) {
           issues.push(
             issue(
-              ["menus", name, ...path, "link", "pageId"],
+              ["menus", ...menu.path, ...path, "link", "pageId"],
               "unknown_page",
               "This site has no such page (or it is being taken off in the draft).",
             ),

@@ -1609,7 +1609,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "save_site_menus_draft",
         "saveSiteMenusDraft",
         "menus",
-        "Saves a site's menus as its draft (read_site_menus for the shape). A link { type: 'standard', page } goes to a standard page by its key (browse, search, subjects, people, places, collections, about, contact, reading, privacy, terms, accessibility, news, events, books, newspapers, dictionary, deed) and leaves the menu while that page is hidden or not published.",
+        "Saves a site's menus as its draft (read_site_menus for the shape). A link { type: 'standard', page } goes to a standard page by its key (browse, search, subjects, people, places, collections, about, contact, reading, privacy, terms, accessibility, news, events, books, newspapers, dictionary, deed) and leaves the menu while that page is hidden or not published. more: [{ id, name, items }] holds the secondary menus, by the main menu's rules (id: 'm' and 7 to 15 small letters or digits, the same as long as the menu lives); a nav-menu element whose menu is that ID shows it in the header or on a page. Send back every menu you were given: one left out is removed.",
       ],
       [
         "save_site_header_footer_draft",

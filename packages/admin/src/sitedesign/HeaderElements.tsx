@@ -25,6 +25,7 @@ import {
   wordsOf,
   type HeaderAddition,
 } from "./headerElements";
+import { useSecondaryMenus } from "./secondaryMenus";
 import type { BuiltPart } from "./types";
 
 const ADDITIONS: readonly (readonly [HeaderAddition, string | undefined, string])[] = [
@@ -36,6 +37,7 @@ const ADDITIONS: readonly (readonly [HeaderAddition, string | undefined, string]
 ];
 
 export default function HeaderElements(props: {
+  readonly siteId: string;
   /** The header it starts from: made in the page builder's shape when it isn't, looking the same. */
   readonly start: BuiltPart;
   readonly onChange: (page: BlueprintPage) => void;
@@ -47,6 +49,7 @@ export default function HeaderElements(props: {
     setPage(next);
     props.onChange(next);
   };
+  const menus = useSecondaryMenus(props.siteId);
   const widgets = headerWidgets(page);
   const has = (type: string) => widgets.some((w) => w.widgetType === type);
   return (
@@ -56,7 +59,7 @@ export default function HeaderElements(props: {
         label={t("admin.sitedesign.header.elements")}
         items={widgets.map((widget) => {
           const words = wordsOf(widget);
-          const name = nameOfWidget(widget);
+          const name = nameOfWidget(widget, menus);
           return {
             id: widget.id,
             name,
@@ -101,6 +104,19 @@ export default function HeaderElements(props: {
             {t(label)}
           </Button>
         ))}
+        {menus
+          .filter(({ id }) => !widgets.some((w) => w.settings.menu === id))
+          .map(({ id, name }) => (
+            <Button
+              key={id}
+              variant="secondary"
+              onPress={() => {
+                onChange(addWidget(page, { widgetType: "nav-menu", settings: { menu: id } }));
+              }}
+            >
+              {t("admin.sitedesign.header.menu_named", { name })}
+            </Button>
+          ))}
       </div>
     </>
   );

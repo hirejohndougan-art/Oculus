@@ -17,6 +17,7 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
+import { SECONDARY_MENU_ID } from "../../../core/src/site-menus";
 import { HEADER_PICTURE_COLORS, HEADER_PICTURE_HEIGHTS } from "@oculus/core/site-checks";
 import { BAND_COLORS, HEIGHTS } from "./HeaderPictureCard";
 import { pagesStore, type WholePages } from "./pages.fixtures";
@@ -1349,6 +1350,98 @@ describe("standard pages in the menus (T-205c)", () => {
       ],
       footer: [],
     });
+  });
+});
+
+describe("secondary menus (T-206c)", () => {
+  const menusServer = () =>
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...NO_PAGES,
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/menus`]: [
+        200,
+        {
+          menus: {
+            main: [],
+            footer: [],
+            more: [
+              {
+                id: "mresearch1",
+                name: "Research links",
+                items: [
+                  { label: "Guides", link: { type: "home" } },
+                  { label: "Maps", link: { type: "search", query: "maps" } },
+                ],
+              },
+            ],
+          },
+          version: 1,
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => [
+        200,
+        {
+          menus: { menus: put.body, version: 1, basedOn: 1, changedAt: "2026-12-25T10:00:00.000Z" },
+        },
+      ],
+    });
+
+  it("are added, named, given drop-downs and removed", async () => {
+    const sent = menusServer();
+    renderAt(`${DESIGN}/menus`);
+    const guides = await screen.findByRole("group", { name: "Research links: Guides" });
+    expect(guides).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^Put Maps into the drop-down/ }));
+    const name = screen.getByRole("textbox", { name: /Menu name/ });
+    await userEvent.clear(name);
+    await userEvent.type(name, "Research");
+    // Two more: each its own name, and one taken out again.
+    const add = screen.getByRole("button", { name: "Add a secondary menu" });
+    await userEvent.click(add);
+    await userEvent.click(add);
+    await userEvent.click(screen.getByRole("button", { name: "Remove this menu: Second menu 2" }));
+    expect(await screen.findByText(/Second menu 2 was removed/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    await screen.findByText("Menus saved in the draft. Publish to show them.");
+    const body = sent.find((x) => x.method === "PUT")?.body as { more: { id: string }[] };
+    expect(body).toEqual({
+      main: [],
+      footer: [],
+      more: [
+        {
+          id: "mresearch1",
+          name: "Research",
+          items: [
+            {
+              label: "Guides",
+              link: { type: "home" },
+              children: [{ label: "Maps", link: { type: "search", query: "maps" } }],
+            },
+          ],
+        },
+        { id: body.more[1]?.id, name: "Second menu", items: [] },
+      ],
+    });
+    expect(body.more[1]?.id).toMatch(SECONDARY_MENU_ID);
+  });
+
+  it("are offered to the header by name, once each", async () => {
+    menusServer();
+    renderAt(`${DESIGN}/headers-footers`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Move, add or take out what is in the header" }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Menu: Research links" }));
+    const list = screen.getByRole("list", { name: "Header elements" });
+    expect(within(list).getByRole("button", { name: "Remove Menu: Research links" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Menu: Research links" })).toBeNull();
+    // The main one is still the locked one.
+    expect(within(list).queryByRole("button", { name: "Remove Main menu" })).toBeNull();
   });
 });
 

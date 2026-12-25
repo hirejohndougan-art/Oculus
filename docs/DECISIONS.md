@@ -6874,3 +6874,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - It is drawn outside the header's rows (above, behind or below them, as wide as the screen), so it works for a header never opened in the page builder too. Left out, a site keeps its falling icons and its stylesheet stays exactly as it was. No database change.
 - Behind the header, the header's own parts keep the header's own ground, so contrast is the same whatever the picture is. A plain band takes only the theme's colors.
 - A picture can also be one of the header's elements (the page builder's Image); backgrounds stay refused.
+
+## D-1042: Secondary menus are kept in the site's menus document, and placed by ID with the Menu element (T-206c; 2026-12-25, group G6)
+- `menus.more: [{ id, name, items }]`, at most 20 (they are all read with every public page); the ID never changes, so a header or page follows a new name. No database change: the public look already finds every page and record its menus name.
+- An element whose menu was removed draws nothing and holds up no save; the header's list calls it "A menu that was removed".
+- On a phone a header's secondary menus are drawn once more inside the main menu's fold and hidden where they stand, so they need no script and nothing the browser may lack. When phones don't show the main menu, they stay where they are.
+- A menu may now be on a page; the logo still may not.

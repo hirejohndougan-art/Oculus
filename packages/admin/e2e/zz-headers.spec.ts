@@ -202,3 +202,66 @@ test("the header's picture is chosen, sized and placed (T-206b)", async () => {
   await visitor.close();
   expect(errors).toEqual([]);
 });
+
+test("a secondary menu is made, put in the header and on a page, and folds on a phone (T-206c)", async () => {
+  const errors = collectErrors(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${design}/menus`);
+  await page.getByRole("button", { name: "Add a secondary menu" }).click();
+  await page.getByRole("textbox", { name: /Menu name/ }).fill("Research links");
+  for (const label of ["Invented maps", "Invented guides"]) {
+    await page.getByRole("button", { name: "Add a link to Research links" }).click();
+    const link = page.getByRole("group", { name: /^Research links: link \d+$/ });
+    await link.getByRole("textbox", { name: /Label/ }).fill(label);
+  }
+  await page.getByRole("button", { name: /^Put Invented guides into the drop-down/ }).click();
+  await accessible(page, "Design, menus");
+  await page.screenshot({ path: join(SHOTS, "menus.png"), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await fits(page)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Save menus" }).click();
+  await expect(page.getByText("Menus saved in the draft. Publish to show them.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Put it in the header" }).click();
+  await page.getByRole("button", { name: "Menu: Research links" }).click();
+  await expect(page.getByRole("button", { name: "Remove Menu: Research links" })).toBeVisible();
+  await saveHeader(page);
+  await publish(page);
+
+  const visitor = await page.context().newPage();
+  await visitor.setViewportSize({ width: 1280, height: 900 });
+  await visitor.goto(`${publicSite}/`);
+  const banner = visitor.getByRole("banner");
+  const second = banner.getByRole("navigation", { name: "Research links" });
+  await expect(second).toHaveCount(1);
+  await second.getByText("Invented maps").first().click();
+  await expect(second.getByRole("link", { name: "Invented guides" })).toBeVisible();
+  await accessible(visitor, "A public page with a secondary menu");
+  await visitor.screenshot({ path: join(SHOTS, "public-second-menu.png") });
+
+  // On a phone it isn't there until the Menu button opens it, under its own name.
+  await visitor.setViewportSize({ width: 375, height: 800 });
+  await visitor.reload();
+  await expect(second).toHaveCount(0);
+  await visitor.getByRole("checkbox").focus();
+  await visitor.keyboard.press("Space");
+  await expect(second).toHaveCount(1);
+  await expect(visitor.getByText("Research links", { exact: true })).toBeVisible();
+  await expect(banner.getByRole("navigation", { name: "Main" })).toBeVisible();
+  expect(await fits(visitor)).toBe(true);
+  await accessible(visitor, "A public page with its menus open on a phone");
+  await visitor.screenshot({ path: join(SHOTS, "public-second-menu-phone.png") });
+  await visitor.close();
+
+  // In the page builder a page may have it, by its name.
+  await page.goto(`${design}/pages`);
+  await page.getByRole("link", { name: "Open in the page builder" }).first().click();
+  const editor = page.locator("#bpb-editor");
+  const canvas = page.frameLocator("iframe.bpb-frame");
+  await editor.getByRole("button", { name: "Menu", exact: true }).click();
+  await editor.getByLabel("Which menu").first().selectOption({ label: "Research links" });
+  await expect(canvas.getByRole("navigation", { name: "Research links" })).toBeVisible();
+  await page.screenshot({ path: join(SHOTS, "builder-second-menu.png") });
+  expect(errors).toEqual([]);
+});

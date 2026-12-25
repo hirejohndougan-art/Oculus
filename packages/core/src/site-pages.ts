@@ -423,9 +423,7 @@ function checkBlueprint(
         ? checkPlacement(block, at, found)
         : checkBlock(block, at, found),
     refuse: (widget) =>
-      HEADER_WIDGETS.has(widget)
-        ? "The logo and the menus go in the site's header or footer."
-        : undefined,
+      HEADER_WIDGETS.has(widget) ? "The logo goes in the site's header or footer." : undefined,
   });
   if (checked.ok) return checked.value;
   issues.push(...checked.issues.map((i) => ({ ...i, path: [...path, ...i.path] })));

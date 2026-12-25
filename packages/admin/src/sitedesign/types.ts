@@ -322,7 +322,19 @@ export interface SiteMenuItem {
   readonly children?: readonly MenuItem[];
 }
 
-export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>>;
+/** A menu besides the main one and the footer's (T-206c); its ID stays whatever it is called. */
+export interface SecondaryMenu {
+  readonly id: string;
+  readonly name: string;
+  readonly items: readonly SiteMenuItem[];
+}
+
+export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>> & {
+  readonly more?: readonly SecondaryMenu[];
+};
+/** Core's MAX_SECONDARY_MENUS and MAX_MENU_NAME. */
+export const MAX_SECONDARY_MENUS = 20;
+export const MAX_MENU_NAME = 60;
 export const MAX_MENU_ITEMS = 30;
 export const MAX_MENU_SUBITEMS = 12;
 export const MAX_MENU_LABEL = 60;

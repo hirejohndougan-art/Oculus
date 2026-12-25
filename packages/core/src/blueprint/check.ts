@@ -227,7 +227,11 @@ function checkValue(
     case "choose":
       if (
         value !== "" &&
-        !(typeof value === "string" && Object.hasOwn(setting.options ?? {}, value))
+        !(
+          typeof value === "string" &&
+          (Object.hasOwn(setting.options ?? {}, value) ||
+            (setting.also !== undefined && new RegExp(setting.also).test(value)))
+        )
       )
         refuse(`${shown(value)} isn't one of its choices.`);
       return;

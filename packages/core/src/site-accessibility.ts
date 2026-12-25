@@ -31,7 +31,13 @@ import { PART_GROUNDS, checkElementsAccessibility } from "./blueprint/accessibil
 import { elementBlocks } from "./blueprint/blocks.js";
 import type { BlueprintPage } from "./blueprint/types.js";
 import type { SiteHeaderFooter } from "./site-header-footer.js";
-import type { SiteMenuEntry, SiteMenuLink, SiteMenus } from "./site-menus.js";
+import {
+  everyMenu,
+  type MenuName,
+  type SiteMenuEntry,
+  type SiteMenuLink,
+  type SiteMenus,
+} from "./site-menus.js";
 import { legalPlaceholdersLeft } from "./legal-starters.js";
 export { LEGAL_STARTER_PLACEHOLDERS, legalPlaceholdersLeft } from "./legal-starters.js";
 import { pageBlocks, type SitePageBlock, type SitePages } from "./site-pages.js";
@@ -551,8 +557,9 @@ export function checkDesignAccessibility(
     }
   }
   const menuNames = { main: "Main menu", footer: "Footer menu" } as const;
-  for (const name of ["main", "footer"] as const) {
-    const items = design.menus[name];
+  for (const { path, name: called, items } of everyMenu(design.menus)) {
+    const name = path.join("/");
+    const where = called === undefined ? menuNames[name as MenuName] : `Menu "${called}"`;
     // The menu's own links, then each drop-down's (T-131v); a heading needs words too.
     const linked = items.flatMap((item, i) =>
       item.link === undefined ? [] : [{ i, item: { label: item.label, link: item.link } }],
@@ -560,9 +567,9 @@ export function checkDesignAccessibility(
     checkLinks(
       out,
       linked.map((l) => l.item),
-      ["menus", name],
+      ["menus", ...path],
       `menus/${name}`,
-      menuNames[name],
+      where,
       linked.map((l) => l.i),
     );
     items.forEach((item, i) => {
@@ -571,17 +578,17 @@ export function checkDesignAccessibility(
         out.add(
           "serious",
           "link_no_name",
-          ["menus", name, i, "label"],
+          ["menus", ...path, i, "label"],
           `menus/${name}/${String(i)}`,
-          `${menuNames[name]}, drop-down ${String(i + 1)}: its heading has no letters or numbers, so a screen reader has nothing to say for it.`,
+          `${where}, drop-down ${String(i + 1)}: its heading has no letters or numbers, so a screen reader has nothing to say for it.`,
         );
       }
       checkLinks(
         out,
         item.children,
-        ["menus", name, i, "children"],
+        ["menus", ...path, i, "children"],
         `menus/${name}/${String(i)}/children`,
-        `${menuNames[name]}, drop-down "${item.label}"`,
+        `${where}, drop-down "${item.label}"`,
       );
     });
   }

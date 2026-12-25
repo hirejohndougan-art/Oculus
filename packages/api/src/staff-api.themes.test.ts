@@ -549,6 +549,10 @@ describe("a site's menus over HTTP (T-084c)", () => {
     ]);
     const menus = {
       main: [{ label: "Home", link: { type: "home" } }],
+      // A secondary menu too (T-206c).
+      more: [
+        { id: "mresearch1", name: "Research", items: [{ label: "Home", link: { type: "home" } }] },
+      ],
       footer: [
         { label: "Visit", link: { type: "url", url: "https://museum.invented-county.org/visit" } },
       ],

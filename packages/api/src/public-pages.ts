@@ -495,6 +495,11 @@ export interface Look {
   readonly menus?: {
     readonly main: readonly DrawnMenuItem[];
     readonly footer: readonly DrawnMenuItem[];
+    /** Its secondary menus (T-206c), by their IDs. */
+    readonly more?: ReadonlyMap<
+      string,
+      { readonly name: string; readonly items: readonly DrawnMenuItem[] }
+    >;
   };
   /** The footer's links to the site's live legal pages (T-088d, D-170). */
   readonly legal?: readonly DrawnLink[];
@@ -908,9 +913,20 @@ function menusOf(stored: PublicSiteLook): Look["menus"] {
   const hidden = hiddenPagesOf(stored.hiddenPages);
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
+  const { main, footer, more } = menus.value;
   return Object.freeze({
-    main: drawnMenu(menus.value.main, records, addresses, hidden),
-    footer: drawnMenu(menus.value.footer, records, addresses, hidden),
+    main: drawnMenu(main, records, addresses, hidden),
+    footer: drawnMenu(footer, records, addresses, hidden),
+    ...(more === undefined
+      ? {}
+      : {
+          more: new Map(
+            more.map(({ id, name, items }) => [
+              id,
+              { name, items: drawnMenu(items, records, addresses, hidden) },
+            ]),
+          ),
+        }),
   });
 }
 
@@ -1499,6 +1515,7 @@ export function siteCss(look: Look): string {
     // The home page banner of falling icons (John, 2026-12-07).
     homeBannerCss(),
     headerBandCss(look),
+    secondaryMenuCss(look),
     // Files sent with the form (T-067c2c2).
     `.files input[type=file]{display:block;margin:${unit(0.5)} 0}.file-list{margin:${unit(0.5)} 0;padding-left:${unit(1.25)}}.file-list button{margin-left:${unit(0.5)};padding:${unit(0.2)} ${unit(0.6)}}.file-status{min-height:1.6em}`,
     // Focus rings where the page colours aren't behind them (S-113): `accent`
@@ -1583,6 +1600,43 @@ function nav(name: string, links: readonly DrawnMenuItem[] | undefined): SafeHtm
 function shownNav(name: string, links: readonly DrawnMenuItem[] | undefined): SafeHtml | string {
   const drawn = nav(name, links);
   return drawn === "" ? "" : html`<div class="nav-always">${drawn}</div>`;
+}
+
+/** One of the site's menus outside the header's own place for it (T-206c); nothing for one that is gone. */
+function siteMenuHtml(look: Look, menu: unknown): SafeHtml | string {
+  if (menu === "footer") {
+    return shownNav(pt(look.language, "public.nav.footer"), look.menus?.footer);
+  }
+  if (typeof menu !== "string" || menu === "" || menu === "main") {
+    return shownNav(pt(look.language, "public.nav.main"), mainMenuOf(look));
+  }
+  const other = look.menus?.more?.get(menu);
+  return other === undefined ? "" : shownNav(other.name, other.items);
+}
+
+/** The main menu's links: the site's, or the usual ones while it has none. */
+const mainMenuOf = (look: Look): readonly DrawnMenuItem[] =>
+  look.menus === undefined || look.menus.main.length === 0
+    ? defaultMainMenu(look.language)
+    : look.menus.main;
+
+/**
+ * The header's secondary menus inside the phone's Menu button (T-206c),
+ * under their own names; on wider screens they are where the header has them.
+ */
+function foldedMenus(look: Look, ids: readonly string[]): SafeHtml | string {
+  const drawn = ids.flatMap((id) => {
+    const menu = look.menus?.more?.get(id);
+    return menu === undefined || menu.items.length === 0 ? [] : [menu];
+  });
+  if (drawn.length === 0) return "";
+  return html`<div class="nav-fold">
+    ${drawn.map(
+      (menu) =>
+        html`<p aria-hidden="true">${menu.name}</p>
+          ${nav(menu.name, menu.items)}`,
+    )}
+  </div>`;
 }
 
 /**
@@ -1722,6 +1776,12 @@ export function layout(
   // The phone's Menu button (its ID is the page's one) belongs to the
   // header's first main menu; a header not built draws its own.
   let mainMenuDrawn = built?.header === undefined && built?.blueprint?.header === undefined;
+  // Its secondary menus fold into that button on a phone, when a phone shows it (T-206c).
+  const inHeader =
+    built?.blueprint?.header === undefined || look.menus?.more === undefined
+      ? undefined
+      : blueprintEngine().headerMenus(built.blueprint.header);
+  const folded = inHeader?.folds === true ? inHeader.secondary : [];
   const drawBuilt = (widget: WidgetNode, part: "header" | "footer") =>
     drawPart({ ...widget.settings, type: widget.widget } as unknown as HeaderFooterWidget, part);
   const drawPart = (
@@ -1735,21 +1795,21 @@ export function layout(
         return [html`<span class="site-brand">${logo}<a href="/">${look.siteName}</a></span>`];
       case "menu": {
         // A menu with no Menu button of its own is always shown, phones included.
-        if (block.menu === "footer")
-          return [shownNav(pt(look.language, "public.nav.footer"), look.menus?.footer)];
-        const links =
-          look.menus === undefined || look.menus.main.length === 0
-            ? defaultMainMenu(look.language)
-            : look.menus.main;
-        if (mainMenuDrawn || part === "footer")
-          return [shownNav(pt(look.language, "public.nav.main"), links)];
+        const menu: string = block.menu;
+        if (menu !== "main") {
+          const drawn = siteMenuHtml(look, menu);
+          return part === "header" && folded.includes(menu) && drawn !== ""
+            ? [html`<div class="nav-folded">${drawn}</div>`]
+            : [drawn];
+        }
+        if (mainMenuDrawn || part === "footer") return [siteMenuHtml(look, "main")];
         mainMenuDrawn = true;
         return [
           html`<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
               for="menu-toggle"
               class="menu-button"
               >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-            >${nav(pt(look.language, "public.nav.main"), links)}`,
+            >${nav(pt(look.language, "public.nav.main"), mainMenuOf(look))}${foldedMenus(look, folded)}`,
         ];
       }
       case "sitesearch":
@@ -1797,7 +1857,7 @@ export function layout(
               element.widgetType === "site-logo"
                 ? { type: "logo" }
                 : element.widgetType === "nav-menu"
-                  ? { type: "menu", menu: s.menu === "footer" ? "footer" : "main" }
+                  ? { type: "menu", menu: s.menu === "" ? "main" : (s.menu ?? "main") }
                   : s.block
             ) as HeaderFooterWidget | undefined;
             return block === undefined ? undefined : html`${drawPart(block, part)}`;
@@ -1873,7 +1933,7 @@ export function layout(
                       for="menu-toggle"
                       class="menu-button"
                       >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-                    >${nav(pt(look.language, "public.nav.main"), look.menus === undefined || look.menus.main.length === 0 ? defaultMainMenu(look.language) : look.menus.main)}
+                    >${nav(pt(look.language, "public.nav.main"), mainMenuOf(look))}
                     ${blocksHtml(look.headerFooter?.header)}
                   </header>`
                 : html`<header class="site-header site-header-built" role="banner">
@@ -2900,7 +2960,8 @@ export function sitePage(
     return html`<div class="bpb bpb-doc">
       ${engine.blueprintHtml(elements, look, shownNow, {
         richText: (content) => richTextParts(content, records, found.pageAddresses),
-        own: (element) => {
+        own: (element, s) => {
+          if (element.widgetType === "nav-menu") return html`${siteMenuHtml(look, s.menu)}`;
           const blocks = own.get(element.id);
           return blocks === undefined ? undefined : html`${blocks.map((one) => one())}`;
         },
@@ -4712,7 +4773,8 @@ function wordFindHtml(view: PublicItemView, language?: string): SafeHtml {
 /** The site's contact page, when its menus link one (S-203, S-204): a path on the site. */
 export function contactOf(look: Look): string | undefined {
   // Drop-downs' links too (T-131v).
-  const links = [...(look.menus?.main ?? []), ...(look.menus?.footer ?? [])].flatMap(
+  const others = [...(look.menus?.more?.values() ?? [])].flatMap((menu) => menu.items);
+  const links = [...(look.menus?.main ?? []), ...(look.menus?.footer ?? []), ...others].flatMap(
     (item): readonly { label: string; href?: string }[] =>
       "children" in item ? [item, ...item.children] : [item],
   );
@@ -6453,6 +6515,8 @@ export interface PreviewInput {
   readonly elements: readonly unknown[];
   readonly globals: readonly unknown[];
   readonly look?: Pick<Look, "colors" | "fonts">;
+  /** The site's menus as drafted, when they are (T-206c): checked here again. */
+  readonly menus?: unknown;
 }
 export type BuilderPreview = (
   siteId: string,
@@ -9426,7 +9490,22 @@ export function publicPages(options: PublicPageOptions): {
     await loadBlueprintEngine();
     const { idsNamed } = await import("@oculus/core/site-checks");
     const blueprint = { v: 1, elements: input.elements };
-    const look = { ...siteLook(stored, logoServed(stored), now()), ...input.look };
+    // The menus as they are being drafted (T-206c), so a new one can be seen where it is put.
+    const named = input.menus === undefined ? {} : await pagesNamed(site, idsNamed(input.menus));
+    if (named === "unavailable") return undefined;
+    const menus =
+      input.menus === undefined
+        ? undefined
+        : menusOf({
+            ...stored,
+            menus: input.menus,
+            pageAddresses: { ...stored.pageAddresses, ...named },
+          });
+    const look = {
+      ...siteLook(stored, logoServed(stored), now()),
+      ...input.look,
+      ...(menus === undefined ? {} : { menus }),
+    };
     const { baseSize } = look.text;
     const { origin } = site;
     const lookPart = { colors: look.colors, fonts: look.fonts };
@@ -11975,6 +12054,19 @@ function headerBandCss(look: Look): string {
           onPhones(`.picture-behind .site-header{min-height:${low}}`),
         ]
       : []),
+  ].join("");
+}
+
+/**
+ * Secondary menus (T-206c), for a site that has any: on a phone one in the
+ * header shows inside the Menu button under its own name, and on a page a
+ * menu's drop-downs open in the page, on the page's own ground.
+ */
+function secondaryMenuCss(look: Look): string {
+  if (look.menus?.more === undefined) return "";
+  return [
+    ".nav-fold{display:none}main .site-nav .sub-menu{position:static;background:none;border:0}",
+    "@media (max-width:47.99rem){.nav-folded{display:none}.menu-toggle:checked~.nav-fold{display:block;flex-basis:100%}.site-header .nav-fold .site-nav{display:block}.nav-fold p{margin:1rem 0 0.25rem;font-weight:700}}",
   ].join("");
 }
 

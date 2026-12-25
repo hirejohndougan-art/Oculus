@@ -478,6 +478,7 @@ function Form(props: {
           {part === "header" && arranging ? (
             <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
               <HeaderElements
+                siteId={siteId}
                 start={
                   isBuilt(props.start.header)
                     ? props.start.header

@@ -1207,10 +1207,12 @@ export {
   MAX_MENU_ITEMS,
   MAX_MENU_LINKS,
   MAX_MENU_SUBITEMS,
+  everyMenu,
   menuItemLinks,
   MAX_MENU_LABEL,
   MAX_MENU_SEARCH,
   MAX_MENU_URL,
+  MAX_SECONDARY_MENUS,
   MENU_NAMES,
   isMenuUrl,
   menuPageIds,
@@ -1237,6 +1239,7 @@ export {
   type SiteMenuEntry,
   type SiteMenuItem,
   type SiteMenuLink,
+  type SecondaryMenu,
   type SiteMenus,
 } from "./site-menus.js";
 export {

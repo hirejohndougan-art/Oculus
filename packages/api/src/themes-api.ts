@@ -70,7 +70,7 @@
  * - `DELETE /api/sites/:id/design/draft`: throws the drafts away.
  * - `GET /api/sites/:id/menus`: the site's live menus (T-084c, D-159),
  *   `{ menus: { main, footer }, version }` (version 0 before any).
- * - `PUT /api/sites/:id/design/menus` `{ main, footer }` (with
+ * - `PUT /api/sites/:id/design/menus` `{ main, footer, more? }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the menus as a draft, checked whole by core; a link to a record
  *   that isn't the organization's is `unknown_record`, as a missing one.
@@ -582,6 +582,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           elements,
           globals,
           ...(drafts.value.theme == null ? {} : { look: drafts.value.theme.settings.effective }),
+          ...(drafts.value.menus == null ? {} : { menus: drafts.value.menus.menus }),
         });
         // A site with no public address has no public page to draw.
         if (drawn === undefined) return { html: null, css: "" };
@@ -713,7 +714,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["main", "footer"], reply);
+        const extra = onlyKeys(body, ["main", "footer", "more"], reply);
         if (extra) return extra;
         const result = await service.saveSiteMenusDraft(context, request.params.id ?? "", body, {
           expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),

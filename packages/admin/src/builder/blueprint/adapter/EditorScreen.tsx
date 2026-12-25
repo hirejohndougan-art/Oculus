@@ -19,6 +19,7 @@ import type {
   SiteThemeUnreadable,
   SiteThemeView,
 } from "../../../sitedesign/types";
+import { readSecondaryMenus } from "../../../sitedesign/secondaryMenus";
 import { needsReload, openBlueprint } from "../open";
 import type { MediaRequest, PickedMedia } from "../wp";
 import type { AdvancedDesignState } from "../../../sitesettings/AdvancedDesignSection";
@@ -123,8 +124,9 @@ export function EditorScreen() {
       }
       const pictures = new Pictures(siteId);
       const own = new OwnWidgets(site);
-      const [start] = await Promise.all([
+      const [start, menus] = await Promise.all([
         own.start(),
+        readSecondaryMenus(siteId),
         pictures.know(copy.page.elements),
         site.learn(copy.page, id),
       ]);
@@ -151,6 +153,7 @@ export function EditorScreen() {
         user: { id: me.userId, name: me.displayName },
         language: adminLanguage(),
         elements,
+        menus,
         siteCss: canvasSiteCss(start.css, start.origin),
       });
       const host = blueprintHost({

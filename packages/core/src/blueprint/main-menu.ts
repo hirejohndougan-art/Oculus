@@ -45,10 +45,14 @@ export function shownElements(elements: readonly PageElement[]): ReadonlySet<str
   return ids;
 }
 
+/** Which menu a menu element shows; one that names none shows the main menu. */
+const menuOf = ({ settings }: PageElement): string =>
+  typeof settings.menu === "string" && settings.menu !== "" ? settings.menu : "main";
+
 /** Whether an element draws the main menu (a menu that names none is the main one). */
 export function isMainMenu(element: PageElement): boolean {
   if (element.elType !== "widget") return false;
-  if (element.widgetType === "nav-menu") return (element.settings.menu ?? "main") === "main";
+  if (element.widgetType === "nav-menu") return menuOf(element) === "main";
   const block = element.settings.block as { type?: unknown; menu?: unknown } | undefined;
   return element.widgetType === "oculus-block" && block?.type === "menu" && block.menu === "main";
 }
@@ -57,6 +61,30 @@ export function isMainMenu(element: PageElement): boolean {
 export function hasMainMenu(page: BlueprintPage): boolean {
   const shown = shownElements(page.elements);
   return [...pageElements(page.elements)].some((el) => shown.has(el.id) && isMainMenu(el));
+}
+
+/**
+ * How a header's secondary menus fold on a phone (T-206c): into the main
+ * menu's Menu button, when phones show one, in reading order and each once.
+ * One hidden on phones isn't there either.
+ */
+export function headerMenus(page: BlueprintPage): {
+  readonly folds: boolean;
+  readonly secondary: readonly string[];
+} {
+  const secondary = new Set<string>();
+  let folds = false;
+  const visit = (elements: readonly PageElement[]): void => {
+    for (const element of elements) {
+      if (element.settings._draft === "yes" || element.settings._hide_mobile === "yes") continue;
+      if (element.elType !== "widget") visit(element.elements);
+      else if (isMainMenu(element)) folds = true;
+      else if (element.widgetType === "nav-menu" && menuOf(element) !== "footer")
+        secondary.add(menuOf(element));
+    }
+  };
+  visit(page.elements);
+  return { folds, secondary: [...secondary] };
 }
 
 /** An ID nothing here has: letters and digits, eight at most. */
