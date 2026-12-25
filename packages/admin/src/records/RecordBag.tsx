@@ -14,6 +14,7 @@ import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import { BAGS_KEY, type BagsView } from "../settings/Bags";
+import { RecordPanel } from "./RecordPanel";
 import styles from "./Records.module.css";
 
 export default function RecordBag(props: { recordId: string; siteId: string; isUnit: boolean }) {
@@ -77,10 +78,7 @@ export default function RecordBag(props: { recordId: string; siteId: string; isU
   }
 
   return (
-    <section className={styles.panel} aria-labelledby="record-bag-title">
-      <h2 id="record-bag-title" className={styles.sectionTitle}>
-        {t("preservation.bags.make_title")}
-      </h2>
+    <RecordPanel titleId="record-bag-title" title={t("preservation.bags.make_title")}>
       <p className={styles.meta}>
         {t(props.isUnit ? "preservation.bags.record.unit_lead" : "preservation.bags.record.lead")}
       </p>
@@ -125,6 +123,6 @@ export default function RecordBag(props: { recordId: string; siteId: string; isU
       <p>
         <TextLink href="/settings/bags">{t("preservation.bags.record.see_all")}</TextLink>
       </p>
-    </section>
+    </RecordPanel>
   );
 }

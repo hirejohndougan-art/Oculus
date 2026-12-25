@@ -17,6 +17,7 @@ import { api } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
 import { Button, Note, TextLink } from "../components/ui";
 import { recordPath } from "../records/model";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { errorText } from "../storage/Storage";
@@ -340,10 +341,11 @@ export function RecordEvents(props: {
   const titleId = `events-${props.recordId}`;
 
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.sectionTitle}>
-        {t("admin.events.record_events.events")}
-      </h2>
+    <RecordPanel
+      titleId={titleId}
+      title={t("admin.events.record_events.events")}
+      status={t("records.panel.count", { count: events.length })}
+    >
       <p className={styles.meta}>{t("admin.events.record_events.what_was_done_to_it")}</p>
       {events.length === 0 ? (
         <p className={styles.meta}>{t("admin.events.record_events.no_events_recorded_yet")}</p>
@@ -408,6 +410,6 @@ export function RecordEvents(props: {
           {t("admin.events.record_events.add_an_event")}
         </Button>
       )}
-    </section>
+    </RecordPanel>
   );
 }

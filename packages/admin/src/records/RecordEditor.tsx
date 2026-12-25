@@ -75,6 +75,7 @@ import { FieldInput } from "./FieldInput";
 import {
   EmptyFields,
   FieldLine,
+  FieldTags,
   NamedRecord,
   OpenedField,
   keepEveryFieldOpen,
@@ -83,6 +84,7 @@ import {
   type EmptyField,
 } from "./FieldLines";
 import { ViewOnPublicSite } from "./ViewOnPublicSite";
+import { PanelLines } from "./RecordPanel";
 import { KeyFacts } from "./KeyFacts";
 import { ScanFlow } from "./ScanFlow";
 import { StoragePanel } from "../storage/StoragePanel";
@@ -1407,7 +1409,9 @@ function Editor(props: EditorProps) {
           <>
             {/* Said only when no panel has anything for this person (the style sheet hides it otherwise). */}
             <p className={styles.tabEmpty}>{t("records.tabs.nothing")}</p>
-            <Suspense fallback={null}>{content}</Suspense>
+            <PanelLines value={!everyField}>
+              <Suspense fallback={null}>{content}</Suspense>
+            </PanelLines>
           </>
         )}
       </div>
@@ -2112,9 +2116,27 @@ function Editor(props: EditorProps) {
                 return asLine(
                   `fields.${field.key}`,
                   field.label,
-                  text === "" && above !== undefined
-                    ? t("records.lines.inherited", { value: valueText(above.value) })
-                    : text,
+                  text === "" && above !== undefined ? (
+                    t("records.lines.inherited", { value: valueText(above.value) })
+                  ) : field.repeatable && text !== "" ? (
+                    <FieldTags
+                      field={field}
+                      value={draft.fields[field.key]}
+                      siteId={siteId}
+                      onChange={
+                        readOnly
+                          ? undefined
+                          : (value) => {
+                              setDraft((d) => ({
+                                ...d,
+                                fields: { ...d.fields, [field.key]: value },
+                              }));
+                            }
+                      }
+                    />
+                  ) : (
+                    text
+                  ),
                   <FieldInput
                     key={field.key}
                     field={translatedField(field, template)}

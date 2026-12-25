@@ -24,6 +24,8 @@ declare const styles: {
   readonly fieldLine: string;
   readonly fieldLineName: string;
   readonly fieldLineValue: string;
+  readonly fieldTag: string;
+  readonly fieldTagOff: string;
   readonly fieldset: string;
   readonly fileActions: string;
   readonly filters: string;
@@ -62,6 +64,12 @@ declare const styles: {
   readonly pager: string;
   readonly pair: string;
   readonly panel: string;
+  readonly panelBody: string;
+  readonly panelHead: string;
+  readonly panelLine: string;
+  readonly panelName: string;
+  readonly panelStatus: string;
+  readonly panelWarning: string;
   readonly parts: string;
   readonly pill: string;
   readonly player: string;
@@ -93,6 +101,7 @@ declare const styles: {
   readonly table: string;
   readonly tableWrap: string;
   readonly tag: string;
+  readonly tags: string;
   readonly tapLinks: string;
   readonly textFiles: string;
   readonly textarea: string;
