@@ -16,6 +16,7 @@ import { ApiError, api, problemText } from "../api";
 import { Note } from "../components/ui";
 import settings from "../settings/Settings.module.css";
 import { issuesIn, whenText } from "../records/model";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { t } from "../i18n";
 
@@ -115,10 +116,10 @@ export function SiteShowingsPanel(props: {
   if (sites.isError && sites.error instanceof ApiError && sites.error.status === 403) return null;
 
   return (
-    <section className={styles.panel} aria-labelledby="site-showings-title">
-      <h2 id="site-showings-title" className={styles.sectionTitle}>
-        {t("admin.shares.site_showings_panel.show_on_these_sites")}
-      </h2>
+    <RecordPanel
+      titleId="site-showings-title"
+      title={t("admin.shares.site_showings_panel.show_on_these_sites")}
+    >
       <p className={styles.meta}>
         {t("admin.shares.site_showings_panel.a_published_record_always_shows")}
       </p>
@@ -164,6 +165,6 @@ export function SiteShowingsPanel(props: {
           ))}
         </ul>
       )}
-    </section>
+    </RecordPanel>
   );
 }

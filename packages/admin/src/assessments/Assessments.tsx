@@ -19,6 +19,7 @@ import { api, apiFile } from "../api";
 import { Button, Note } from "../components/ui";
 import { eventsKey, localToday } from "../events/RecordEvents";
 import { t } from "../i18n";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { errorText } from "../storage/Storage";
@@ -444,10 +445,11 @@ export function TargetAssessments(props: {
   const views = list.data;
   const titleId = `assessments-${"recordId" in props.target ? props.target.recordId : props.target.containerId}`;
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.sectionTitle}>
-        {t("assessment.title")}
-      </h2>
+    <RecordPanel
+      titleId={titleId}
+      title={t("assessment.title")}
+      status={t("records.panel.count", { count: views.length })}
+    >
       <p className={styles.meta}>{t("assessment.lead")}</p>
       {views.length === 0 ? (
         <p className={styles.meta}>{t("assessment.none")}</p>
@@ -482,7 +484,7 @@ export function TargetAssessments(props: {
           {t("assessment.add")}
         </Button>
       )}
-    </section>
+    </RecordPanel>
   );
 }
 

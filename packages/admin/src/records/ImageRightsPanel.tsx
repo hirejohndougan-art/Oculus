@@ -14,6 +14,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { issuesIn } from "./model";
+import { RecordPanel } from "./RecordPanel";
 import styles from "./Records.module.css";
 
 interface Watermark {
@@ -161,10 +162,19 @@ export function ImageRightsPanel(props: {
   const disabled = busy || read.data?.canChange !== true;
 
   return (
-    <section className={styles.panel} aria-labelledby={`${ids.cap}-title`}>
-      <h2 id={`${ids.cap}-title`} className={styles.sectionTitle}>
-        {t("image_rights.title")}
-      </h2>
+    <RecordPanel
+      titleId={`${ids.cap}-title`}
+      title={t("image_rights.title")}
+      status={
+        stored === undefined
+          ? undefined
+          : t(
+              stored.largestSide === null && stored.watermark === null
+                ? "records.panel.nothing_set"
+                : "records.panel.set_here",
+            )
+      }
+    >
       <p className={styles.meta}>
         {t("siteId" in props.target ? "image_rights.help_site" : "image_rights.help_record")}
       </p>
@@ -278,6 +288,6 @@ export function ImageRightsPanel(props: {
           ) : null}
         </>
       )}
-    </section>
+    </RecordPanel>
   );
 }

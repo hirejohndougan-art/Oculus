@@ -26,24 +26,52 @@ afterEach(() => {
 const clipboard = (value: object) =>
   Object.defineProperty(navigator, "clipboard", { value, configurable: true });
 
-describe("the item page's tabs and citations (S-204, S-625)", () => {
-  it("switches between any number of tabs, the open one marked and in the address", () => {
-    const names = ["about", "rights", "citations"];
+describe("the item page's folds and citations (S-204, S-625)", () => {
+  it("keeps the fold opened last in the address, and takes a shut one out", () => {
+    history.replaceState(null, "", "/records/1?q=depot");
     load(
-      `<nav class="item-tabs">${names.map((n) => `<a href="/records/1?tab=${n}" data-tab="${n}">${n}</a>`).join("")}</nav>${names
+      ["about", "rights"]
         .map(
-          (n, i) =>
-            `<section class="tab-panel" data-panel="${n}" ${i === 0 ? "" : "hidden"}></section>`,
+          (n) =>
+            `<details class="item-fold" id="item-panel-${n}" data-panel="${n}"><summary>${n}</summary></details>`,
         )
-        .join("")}`,
+        .join(""),
     );
-    document.querySelector<HTMLElement>('[data-tab="citations"]')?.click();
-    expect([...document.querySelectorAll<HTMLElement>(".tab-panel")].map((p) => p.hidden)).toEqual([
-      true,
-      true,
-      false,
-    ]);
-    expect(document.querySelectorAll("[aria-current]").length).toBe(1);
+    const summary = document.querySelector<HTMLElement>("#item-panel-rights summary");
+    summary?.click();
+    expect(`${location.pathname}${location.search}${location.hash}`).toBe(
+      "/records/1?q=depot&tab=rights#item-panel-rights",
+    );
+    const fold = document.querySelector("details#item-panel-rights");
+    if (fold instanceof HTMLDetailsElement) fold.open = true;
+    summary?.click();
+    expect(`${location.search}${location.hash}`).toBe("?q=depot");
+  });
+
+  it("opens the citations in place for Cite this, but leaves a new tab to the browser", () => {
+    history.replaceState(null, "", "/records/1");
+    load(
+      `<a href="/records/1?tab=citations#item-panel-citations" data-fold="citations">Cite this</a>
+       <details class="item-fold" id="item-panel-citations" data-panel="citations"><summary>Citations</summary></details>`,
+    );
+    const fold = document.querySelector("details");
+    const press = (init: MouseEventInit) =>
+      document
+        .querySelector("a")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
+    // Stopped by nobody: the browser follows it.
+    document.addEventListener(
+      "click",
+      (e) => {
+        e.preventDefault();
+      },
+      { once: true },
+    );
+    press({ ctrlKey: true });
+    expect(fold?.open).toBe(false);
+    press({});
+    expect(fold?.open).toBe(true);
+    expect(document.activeElement?.tagName).toBe("SUMMARY");
     expect(location.search).toBe("?tab=citations");
   });
 

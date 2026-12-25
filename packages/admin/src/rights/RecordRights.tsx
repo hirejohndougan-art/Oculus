@@ -7,6 +7,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { Button } from "../components/ui";
 import { t } from "../i18n";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { RightsForm } from "./RightsForm";
 import { RightsLines } from "./RightsLines";
@@ -29,10 +30,11 @@ export default function RecordRights(props: {
   if (list.data === undefined) return null;
   const id = `rights-${recordId}`;
   return (
-    <section className={styles.panel} aria-labelledby={id}>
-      <h2 id={id} className={styles.sectionTitle}>
-        {t("rights.title")}
-      </h2>
+    <RecordPanel
+      titleId={id}
+      title={t("rights.title")}
+      status={t("records.panel.count", { count: list.data.rights.length })}
+    >
       {list.data.rights.length === 0 ? (
         <p className={styles.meta}>{t("rights.none_here")}</p>
       ) : (
@@ -58,6 +60,6 @@ export default function RecordRights(props: {
           </Button>
         </div>
       )}
-    </section>
+    </RecordPanel>
   );
 }

@@ -17,6 +17,7 @@ import settings from "../settings/Settings.module.css";
 import { useMe } from "../frame/useMe";
 import { ConfirmPanel } from "../records/controls";
 import { issuesIn, whenText } from "../records/model";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { SHARE_STATE_LABELS, cleanId, isId, isLive, type ShareSummary } from "./model";
 import { moveShare, nextRecordSharesPage, refreshShares, useRecordShares } from "./queries";
@@ -169,10 +170,17 @@ export function SharingPanel(props: {
   const ended = list.filter((s) => !isLive(s.state));
 
   return (
-    <section className={styles.panel} aria-labelledby="sharing-title">
-      <h2 id="sharing-title" className={styles.sectionTitle}>
-        {t("admin.shares.sharing_panel.sharing_with_other_sites")}
-      </h2>
+    <RecordPanel
+      titleId="sharing-title"
+      title={t("admin.shares.sharing_panel.sharing_with_other_sites")}
+      status={
+        shares.data === undefined
+          ? undefined
+          : live.length === 0
+            ? t("records.panel.not_shared")
+            : t("records.panel.count", { count: live.length })
+      }
+    >
       <p className={styles.meta}>
         {t("admin.shares.sharing_panel.another_site_of_this_organization")}
       </p>
@@ -312,6 +320,6 @@ export function SharingPanel(props: {
       ) : (
         <p className={styles.meta}>{t("admin.shares.sharing_panel.only_a_published_record_can")}</p>
       )}
-    </section>
+    </RecordPanel>
   );
 }

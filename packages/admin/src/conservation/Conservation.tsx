@@ -17,6 +17,7 @@ import { api } from "../api";
 import { Button, Note } from "../components/ui";
 import { localToday } from "../events/RecordEvents";
 import { t } from "../i18n";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { Choice, TextInput } from "../records/controls";
@@ -601,10 +602,11 @@ export function RecordTreatments(props: {
   if (list.data === undefined) return null;
   const titleId = `treatments-${props.recordId}`;
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.sectionTitle}>
-        {t("conservation.treatments.title")}
-      </h2>
+    <RecordPanel
+      titleId={titleId}
+      title={t("conservation.treatments.title")}
+      status={t("records.panel.count", { count: list.data.length })}
+    >
       {list.data.length === 0 ? (
         <p className={styles.meta}>{t("conservation.treatments.none")}</p>
       ) : (
@@ -640,7 +642,7 @@ export function RecordTreatments(props: {
           {t("conservation.treatment.propose")}
         </Button>
       )}
-    </section>
+    </RecordPanel>
   );
 }
 
@@ -787,10 +789,15 @@ export function RecordValuations(props: { readonly recordId: string; readonly ca
   if (list.data === undefined) return null;
   const titleId = `valuations-${props.recordId}`;
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.sectionTitle}>
-        {t("conservation.valuations.title")}
-      </h2>
+    <RecordPanel
+      titleId={titleId}
+      title={t("conservation.valuations.title")}
+      status={
+        list.data[0] === undefined
+          ? t("records.panel.none")
+          : `${list.data[0].valuation.amount} ${list.data[0].valuation.currency}, ${list.data[0].valuation.valuedOn}`
+      }
+    >
       {list.data.length === 0 ? (
         <p className={styles.meta}>{t("conservation.valuations.none")}</p>
       ) : (
@@ -831,7 +838,7 @@ export function RecordValuations(props: { readonly recordId: string; readonly ca
           {t("conservation.valuation.add")}
         </Button>
       )}
-    </section>
+    </RecordPanel>
   );
 }
 
@@ -849,10 +856,11 @@ export function RecordPolicies(props: { readonly recordId: string }) {
   if (list.data === undefined || list.data.length === 0) return null;
   const titleId = `policies-${props.recordId}`;
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.sectionTitle}>
-        {t("conservation.policies.title")}
-      </h2>
+    <RecordPanel
+      titleId={titleId}
+      title={t("conservation.policies.title")}
+      status={t("records.panel.count", { count: list.data.length })}
+    >
       <ul aria-label={t("conservation.policies.title")}>
         {list.data.map((v) => (
           <li key={v.policy.id}>
@@ -877,7 +885,7 @@ export function RecordPolicies(props: { readonly recordId: string }) {
           </li>
         ))}
       </ul>
-    </section>
+    </RecordPanel>
   );
 }
 

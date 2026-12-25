@@ -375,11 +375,13 @@ import {
   detailsPanel,
   citationSource,
   citationsPanel,
+  itemActions,
   itemFacts,
   itemKind,
   itemNoun,
+  itemStory,
   itemTabLabels,
-  itemTabbed,
+  itemFolds,
   rightsPanel,
   subjectsPanel,
   IN_PERSON_STYLE,
@@ -4378,10 +4380,9 @@ export function itemPage(
     ...(image === undefined ? {} : { image }),
   };
   const share = Object.keys(shareParts).length === 0 ? undefined : shareParts;
-  // S-204 (D-269): who, when, where and what first; technical details in a tab.
+  // Who, when, where and what beside the picture (S-204, D-269); the rest folded (T-204j).
   const noun = itemNoun(dc, look.language);
   const kind = itemKind(dc, look.language);
-  const tab = view.tab ?? "about";
   const contact = contactOf(look);
   // Its public links' relationship labels (T-155b3b, D-524).
   const relations: ItemRelations | undefined =
@@ -4398,8 +4399,7 @@ export function itemPage(
             return [[relationKey(r.term, r.index - before), r.label] as const];
           }),
         );
-  // Every tab's panel is drawn; the ones not asked for are hidden until the
-  // script switches to them (John, 2026-12-07).
+  // Every fold is drawn, shut but the one the address asks for (T-204j).
   const details = detailsPanel({
     dc,
     ...(relations === undefined ? {} : { relations }),
@@ -4421,14 +4421,17 @@ export function itemPage(
     printLabel: pt(look.language, "public.item.print_finding_aid"),
     language: look.language,
   });
-  const about = html`${aboutPanel(dc, noun, contact, look.language, relations)}${exhibitionHistoryHtml(look, exhibitions)}`;
+  const fields = aboutPanel(dc, noun, contact, look.language, relations);
+  const shownIn = exhibitionHistoryHtml(look, exhibitions);
   // The day it is read, for the citations; the script sets the visitor's own.
   const today = new Date(now).toISOString().slice(0, 10);
   const subjects = subjectsPanel(dc, relations);
   const rights = rightsPanel(dc, relations, look.language);
   const panels: readonly ItemPanel[] = [
-    { tab: "about", body: about },
-    // An empty tab is left out, never shown blank (S-625).
+    // An empty fold is left out, never shown blank (S-625).
+    ...(fields === "" && shownIn === ""
+      ? []
+      : [{ tab: "about" as const, body: html`${fields}${shownIn}` }]),
     ...(subjects === "" ? [] : [{ tab: "subjects" as const, body: subjects }]),
     ...(rights === "" ? [] : [{ tab: "rights" as const, body: rights }]),
     {
@@ -4471,6 +4474,8 @@ export function itemPage(
                     <a href="${view.partOf.url}">${view.partOf.title}</a>
                   </p>`
             }
+            ${itemStory(dc, look.language)}
+            ${itemActions(view.recordId, extras?.messages === true, look.language)}
             ${itemFacts(dc, look.language)} ${bookPlaceHtml(look.language, view)}
             ${tagged === undefined ? "" : photoTagsHtml(look.language, view, tagged.tags)}
             ${extras?.save === true ? saveLinkHtml(look.language, view.recordId) : ""}
@@ -4479,7 +4484,7 @@ export function itemPage(
         ${culturalLabelsHtml(look, view.culturalLabels)}
         ${communityRecordsHtml(look, view.communityRecords)}
         ${recordingsHtml(look, view.recordId, recordings)}
-        ${itemTabbed(view.recordId, tab, panels, itemTabLabels(noun, look.itemTabs, look.language), look.language)}
+        ${itemFolds(view.tab, panels, itemTabLabels(noun, look.itemTabs, look.language))}
         ${pageTextsHtml(view, look.language)} ${extras?.newspaper ?? ""}
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
@@ -4596,10 +4601,17 @@ function pageTextsHtml(view: PublicItemView, language?: string): SafeHtml | "" {
   if (texts.length === 0) return "";
   const fileNumber = new Map(view.files.map((f, n) => [f.id, n + 1]));
   const several = texts.length > 1;
-  return html`<section class="page-texts panel" aria-labelledby="item-page-text">
-    <h2 id="item-page-text">
-      ${pt(language, several ? "public.item.text_pages" : "public.item.text_page")}
-    </h2>
+  // Folded (T-204j), but open for someone looking for words in it.
+  return html`<details
+    class="item-fold page-texts"
+    id="item-text"
+    ${view.wordHits === undefined ? "" : "open"}
+  >
+    <summary>
+      <h2 id="item-page-text">
+        ${pt(language, several ? "public.item.text_pages" : "public.item.text_page")}
+      </h2>
+    </summary>
     ${shownPictures(view).length > 0 ? wordFindHtml(view, language) : ""}
     ${texts.map(
       (t) =>
@@ -4623,7 +4635,7 @@ function pageTextsHtml(view: PublicItemView, language?: string): SafeHtml | "" {
             )}
         </section>`,
     )}
-  </section>`;
+  </details>`;
 }
 
 /**

@@ -53,6 +53,8 @@ A site made before the page builder is moved to it by itself, in the background,
 
 **Page templates** chooses the layout for each kind of page (an item's page, a collection's, a finding aid, search results, a person's or place's page), from the choices the theme allows. **Fields shown** lets you turn off a public field on this site's public pages. It can only hide: it never reveals a staff-only field, and the rights statement is always shown.
 
+An item's page has its picture with the title, description, main facts and the **Cite this** button beside it, and **Tell us more about it** when the site takes messages about its items. Everything longer (its other details, subjects, rights, citations, technical details with the files to download, and the text of its pages) is a line that opens when pressed. A theme changes how the page looks, not what is on it.
+
 ## Headers and Footers
 
 One header and one footer for the whole site, each with up to 10 blocks of headings, text and links. The **Notice** is a dated bar above the header on every page: **Notice text** (up to 300 characters, plain text), **Starts** and **Ends** (in your computer's time zone; the end must be after the start). Leave them empty for no notice.

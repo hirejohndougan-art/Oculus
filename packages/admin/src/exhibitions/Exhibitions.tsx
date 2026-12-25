@@ -10,6 +10,7 @@ import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
 import { Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
+import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import {
   STATUS_LABELS,
@@ -117,10 +118,11 @@ export function RecordExhibitions(props: { readonly recordId: string }) {
   const list = useRecordExhibitions(props.recordId);
   if (list.data === undefined || list.data.exhibitions.length === 0) return null;
   return (
-    <section aria-labelledby={`exhibitions-${props.recordId}`}>
-      <h2 id={`exhibitions-${props.recordId}`}>
-        {t("admin.exhibitions.exhibitions.exhibition_history")}
-      </h2>
+    <RecordPanel
+      titleId={`exhibitions-${props.recordId}`}
+      title={t("admin.exhibitions.exhibitions.exhibition_history")}
+      status={t("records.panel.count", { count: list.data.exhibitions.length })}
+    >
       <ul>
         {list.data.exhibitions.map((v) => {
           const e = v.exhibition;
@@ -141,6 +143,6 @@ export function RecordExhibitions(props: { readonly recordId: string }) {
           );
         })}
       </ul>
-    </section>
+    </RecordPanel>
   );
 }

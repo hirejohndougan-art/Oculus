@@ -1,7 +1,8 @@
-// A published item's own page (S-625) as a visitor sees it, in a real browser
-// against a throwaway database: its five tabs, the citations copied with
-// their italics, and the larger picture over the page, with Siteimprove
-// Alfa's rules on every tab and on the overlay, at desktop and phone width.
+// A published item's own page (S-625, T-204j) as a visitor sees it, in a real
+// browser against a throwaway database: what it is beside its picture, its
+// five folds, the citations copied with their italics, and the larger picture
+// over the page, with Siteimprove Alfa's rules on every fold and on the
+// overlay, at desktop and phone width.
 // Every value is invented; a staff-only field never shows.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +28,7 @@ const field = (key: string, label: string, kind: string, extra: object = {}) => 
   ...extra,
 });
 
-test("a published item's tabs, citations and larger picture", async ({ page, browser }) => {
+test("a published item's facts, folds, citations and larger picture", async ({ page, browser }) => {
   await signInRoot(page);
   const { siteName, recordTitle } = seed();
   await openItems(page, siteName);
@@ -136,28 +137,41 @@ test("a published item's tabs, citations and larger picture", async ({ page, bro
   const shots = join("test-results", "item-page");
   mkdirSync(shots, { recursive: true });
 
-  const tabs = visitor.getByRole("navigation", { name: "About this item" });
-  await expect(tabs.getByRole("link")).toHaveText([
-    /^About this /,
+  // Beside the picture: its description, what may be pressed, and the facts.
+  const head = visitor.locator(".item-head");
+  await expect(head.getByText("seen from the invented tracks")).toBeVisible();
+  await expect(head.getByRole("link", { name: "Cite this" })).toBeVisible();
+  const picture = await visitor.locator("#item-image-1").boundingBox();
+  const beside = await head.boundingBox();
+  expect(beside?.x ?? 0).toBeGreaterThan((picture?.x ?? 0) + (picture?.width ?? 0));
+
+  // Everything longer is one line until it is opened.
+  const folds = visitor.locator("details.item-fold");
+  await expect(folds.locator("summary")).toHaveText([
     "Subjects",
     "Rights",
     "Citations",
     "Technical details",
   ]);
-  await expect(visitor.getByText("seen from the invented tracks")).toBeVisible();
-  await accessible(visitor, "Item page, About");
-  await visitor.screenshot({ path: join(shots, "about.png"), fullPage: true });
+  await expect(visitor.locator("details.item-fold[open]")).toHaveCount(0);
+  await accessible(visitor, "Item page, folded");
+  await visitor.screenshot({ path: join(shots, "folded.png"), fullPage: true });
   for (const [name, text] of [
     ["Subjects", "Railroads"],
     ["Rights", "In Copyright"],
     ["Technical details", "JSON-LD and Dublin Core"],
-    ["Citations", "APA (7th edition)"],
   ] as const) {
-    await tabs.getByRole("link", { name }).press("Enter");
-    await expect(visitor.locator(".tab-panel:visible")).toHaveCount(1);
-    await expect(visitor.locator(".tab-panel:visible")).toContainText(text);
+    const fold = folds.filter({ has: visitor.locator("summary", { hasText: name }) });
+    await fold.locator("summary").press("Enter");
+    await expect(fold.locator(".item-fold-body")).toBeVisible();
+    await expect(fold.locator(".item-fold-body")).toContainText(text);
     await accessible(visitor, `Item page, ${name}`);
   }
+  await expect(visitor).toHaveURL(/\?tab=details#item-panel-details$/);
+  await head.getByRole("link", { name: "Cite this" }).press("Enter");
+  await expect(visitor.getByText("APA (7th edition)")).toBeVisible();
+  await expect(visitor.locator("#item-panel-citations summary")).toBeFocused();
+  await accessible(visitor, "Item page, Citations");
   await visitor.screenshot({ path: join(shots, "citations.png"), fullPage: true });
 
   // Copied with its italics for a word processor, and plain for anything else.
@@ -217,14 +231,16 @@ test("a published item's tabs, citations and larger picture", async ({ page, bro
   await visitor.screenshot({ path: join(shots, "phone.png"), fullPage: true });
   expect(errors).toEqual([]);
 
-  // Every tab is an address, and works with scripts off.
+  // Every fold is an address (as when they were tabs), and works with scripts off.
   const plain = await browser.newContext({ javaScriptEnabled: false });
   const reader = await plain.newPage();
-  await reader.goto(`${origin}/records/${id}`);
-  await reader.getByRole("link", { name: "Rights" }).click();
-  await expect(reader).toHaveURL(/\?tab=rights/);
-  await expect(reader.getByRole("link", { name: "In Copyright" })).toBeVisible();
-  await expect(reader.locator(".tab-panel:visible")).toHaveCount(1);
+  await reader.goto(`${origin}/records/${id}?tab=rights#item-tab`);
+  await expect(reader.locator("details.item-fold[open] summary")).toHaveText(["Rights"]);
+  await reader.locator("#item-panel-subjects summary").click();
+  await expect(reader.getByRole("link", { name: "Depots" })).toBeVisible();
+  await reader.getByRole("link", { name: "Cite this" }).click();
+  await expect(reader).toHaveURL(/\?tab=citations/);
+  await expect(reader.locator("#item-panel-citations .item-fold-body")).toBeVisible();
   await plain.close();
   await context.close();
 });

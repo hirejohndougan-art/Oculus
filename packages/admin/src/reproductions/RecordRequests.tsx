@@ -5,7 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { t } from "../i18n";
-import styles from "../records/Records.module.css";
+import { RecordPanel } from "../records/RecordPanel";
 import { RequestLines } from "./RequestLines";
 import { REQUESTS_KEY, type RequestSummary } from "./reproduction-words";
 
@@ -24,11 +24,12 @@ export default function RecordRequests(props: { readonly recordId: string }) {
   if (requests.length === 0) return null;
   const id = `copies-${props.recordId}`;
   return (
-    <section className={styles.panel} aria-labelledby={id}>
-      <h2 id={id} className={styles.sectionTitle}>
-        {t("copies.title")}
-      </h2>
+    <RecordPanel
+      titleId={id}
+      title={t("copies.title")}
+      status={t("records.panel.count", { count: requests.length })}
+    >
       <RequestLines label={t("copies.title")} requests={requests} />
-    </section>
+    </RecordPanel>
   );
 }

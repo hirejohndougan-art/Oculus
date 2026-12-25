@@ -14,6 +14,7 @@ import { Note } from "../components/ui";
 import { t } from "../i18n";
 import settings from "../settings/Settings.module.css";
 import { issuesIn, whenText } from "./model";
+import { RecordPanel } from "./RecordPanel";
 import styles from "./Records.module.css";
 
 interface AssetHidden {
@@ -84,10 +85,15 @@ export function HiddenAssetPanel(props: { readonly siteId: string; readonly reco
   if (read.isSuccess && !read.data.canHide && !read.data.canShow) return null;
 
   return (
-    <section className={styles.panel} aria-labelledby="asset-hidden-title">
-      <h2 id="asset-hidden-title" className={styles.sectionTitle}>
-        {t("hidden.title")}
-      </h2>
+    <RecordPanel
+      titleId="asset-hidden-title"
+      title={t("hidden.title")}
+      status={
+        read.data === undefined
+          ? undefined
+          : t(read.data.hidden ? "records.panel.hidden" : "records.panel.not_hidden")
+      }
+    >
       <p className={styles.meta}>{t("hidden.help")}</p>
       <div ref={statusRef} tabIndex={-1} aria-live="polite" aria-atomic="true">
         {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
@@ -120,6 +126,6 @@ export function HiddenAssetPanel(props: { readonly siteId: string; readonly reco
           ) : null}
         </>
       )}
-    </section>
+    </RecordPanel>
   );
 }
