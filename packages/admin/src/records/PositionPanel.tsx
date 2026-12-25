@@ -88,6 +88,8 @@ function PositionForm(props: {
   const [precision, setPrecision] = useState<string>(view.position?.precision ?? "exact");
   const [busy, setBusy] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  // The fields wait until they are asked for (T-204c): most records need none.
+  const [changing, setChanging] = useState(view.position !== null);
 
   const lat = coordinate(latitude, 90);
   const lng = coordinate(longitude, 180);
@@ -109,7 +111,7 @@ function PositionForm(props: {
       <h2 id="record-position-title" className={styles.sectionTitle}>
         {t("position.title")}
       </h2>
-      <p className={styles.meta}>{t("position.help")}</p>
+      {changing ? <p className={styles.meta}>{t("position.help")}</p> : null}
       {view.position === null ? (
         <p className={styles.meta}>{t("position.none")}</p>
       ) : (
@@ -129,10 +131,21 @@ function PositionForm(props: {
               expanded={mapOpen}
               onPress={() => {
                 setMapOpen(!mapOpen);
+                setChanging(true);
               }}
             >
               {mapOpen ? t("position.pick_close") : t("position.pick")}
             </Button>
+            {changing ? null : (
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setChanging(true);
+                }}
+              >
+                {t("position.type")}
+              </Button>
+            )}
           </div>
           {mapOpen ? (
             <Suspense fallback={<p role="status">{t("position.map.loading")}</p>}>
@@ -147,52 +160,57 @@ function PositionForm(props: {
               />
             </Suspense>
           ) : null}
-          <TextInput
-            label={t("position.latitude")}
-            value={latitude}
-            onChange={setLatitude}
-            maxLength={14}
-            {...(latitude !== "" && lat === undefined
-              ? { errors: [t("position.latitude_bad")] }
-              : {})}
-          />
-          <TextInput
-            label={t("position.longitude")}
-            value={longitude}
-            onChange={setLongitude}
-            maxLength={14}
-            {...(longitude !== "" && lng === undefined
-              ? { errors: [t("position.longitude_bad")] }
-              : {})}
-          />
-          <Choice
-            label={t("position.precision_label")}
-            value={precision}
-            onChange={setPrecision}
-            options={PRECISIONS.map((id) => ({ id, label: t(`position.precision.${id}`) }))}
-          />
-          <div className={styles.actions}>
-            <Button
-              isDisabled={busy || lat === undefined || lng === undefined}
-              onPress={() =>
-                void send(
-                  { position: { latitude: lat, longitude: lng, precision } },
-                  t("position.saved"),
-                )
-              }
-            >
-              {t("position.save")}
-            </Button>
-            {view.position === null ? null : (
-              <Button
-                variant="secondary"
-                isDisabled={busy}
-                onPress={() => void send({ position: null }, t("position.cleared"))}
-              >
-                {t("position.clear")}
-              </Button>
-            )}
-          </div>
+          {changing ? (
+            <>
+              {" "}
+              <TextInput
+                label={t("position.latitude")}
+                value={latitude}
+                onChange={setLatitude}
+                maxLength={14}
+                {...(latitude !== "" && lat === undefined
+                  ? { errors: [t("position.latitude_bad")] }
+                  : {})}
+              />
+              <TextInput
+                label={t("position.longitude")}
+                value={longitude}
+                onChange={setLongitude}
+                maxLength={14}
+                {...(longitude !== "" && lng === undefined
+                  ? { errors: [t("position.longitude_bad")] }
+                  : {})}
+              />
+              <Choice
+                label={t("position.precision_label")}
+                value={precision}
+                onChange={setPrecision}
+                options={PRECISIONS.map((id) => ({ id, label: t(`position.precision.${id}`) }))}
+              />
+              <div className={styles.actions}>
+                <Button
+                  isDisabled={busy || lat === undefined || lng === undefined}
+                  onPress={() =>
+                    void send(
+                      { position: { latitude: lat, longitude: lng, precision } },
+                      t("position.saved"),
+                    )
+                  }
+                >
+                  {t("position.save")}
+                </Button>
+                {view.position === null ? null : (
+                  <Button
+                    variant="secondary"
+                    isDisabled={busy}
+                    onPress={() => void send({ position: null }, t("position.cleared"))}
+                  >
+                    {t("position.clear")}
+                  </Button>
+                )}
+              </div>
+            </>
+          ) : null}
         </>
       ) : null}
       <div aria-live="polite" aria-atomic="true">

@@ -77,7 +77,7 @@ describe("the frame", () => {
     expect(nav.getAttribute("data-open")).toBe("false");
     // Choosing a place closes it too.
     await userEvent.click(menu);
-    await userEvent.click(within(nav).getByRole("link", { name: /Item records/ }));
+    await userEvent.click(within(nav).getByRole("link", { name: "Items" }));
     await waitFor(() => {
       expect(nav.getAttribute("data-open")).toBe("false");
     });
@@ -95,13 +95,13 @@ describe("the frame", () => {
     const nav = await screen.findByRole("navigation", { name: "Oculus" });
     const design = await within(nav).findByRole("link", { name: "Design" });
     const selector = within(nav).getByRole("button", { name: /Invented archive site/ });
-    // After the site selector, before View public site and the groups.
+    // After the site selector, before View public site and the areas.
     const after = (a: Node, b: Node) =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     expect(after(selector, design)).toBe(true);
-    const firstGroup = nav.querySelector("[data-group]");
-    expect(firstGroup).not.toBeNull();
-    if (firstGroup !== null) expect(after(design, firstGroup)).toBe(true);
+    const firstArea = nav.querySelector("[data-area]");
+    expect(firstArea).not.toBeNull();
+    if (firstArea !== null) expect(after(design, firstArea)).toBe(true);
     // The phone menu is the same sidebar, opened as a drawer: Design is there.
     await userEvent.click(screen.getByRole("button", { name: "Menu" }));
     expect(within(nav).getByRole("link", { name: "Design" })).toBe(design);
@@ -514,8 +514,7 @@ describe("the chosen site stays chosen (S-928)", () => {
     });
     renderAt("/language");
     expect(await selected("Invented second site")).toBeTruthy();
-    await userEvent.click(await screen.findByRole("button", { name: /^Collection/ }));
-    const back = await screen.findByRole("link", { name: "Item records" });
+    const back = await screen.findByRole("link", { name: "Items" });
     expect(back.getAttribute("href")).toBe(`/sites/${SITE_2}`);
     expect(screen.queryByRole("link", { name: "Design" })).toBeNull();
     expect(await screen.findByRole("heading", { level: 1, name: "Your language" })).toBeTruthy();
@@ -524,15 +523,13 @@ describe("the chosen site stays chosen (S-928)", () => {
   });
 });
 
-describe("the settings button by the account's name (John, 2026-12-07)", () => {
-  it("goes straight to System settings for a system manager, and is not in the sidebar", async () => {
+describe("Settings in the sidebar (T-204a)", () => {
+  it("goes straight to System settings for a system manager", async () => {
     fakeServer({ "GET /api/me": [200, { ...me([A1]), systemAdmin: true }] });
     const { router } = renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
     const nav = screen.getByRole("navigation", { name: "Oculus" });
-    expect(within(nav).queryByRole("link", { name: /System settings/ })).toBeNull();
-    // Straight to System settings, no menu (John, 2026-12-07).
-    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await userEvent.click(within(nav).getByRole("link", { name: "Settings" }));
     await waitFor(() => {
       expect(router.state.location.pathname).toMatch(/^\/settings(\/|$)/);
     });

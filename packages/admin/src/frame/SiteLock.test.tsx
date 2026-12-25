@@ -179,7 +179,7 @@ describe("a site with a password, in the frame", () => {
       { password: PASSWORD },
     ]);
     expect(posts.every((p) => p.headers["x-oculus-csrf"] === "f".repeat(43))).toBe(true);
-    expect(within(nav).getByRole("link", { name: "Item records" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Items" })).toBeTruthy();
   });
 
   it("says when to try again after too many tries", async () => {

@@ -7,7 +7,7 @@ import { deflateSync } from "node:zlib";
 import { Audit, Outcome } from "@siteimprove/alfa-act";
 import { Playwright } from "@siteimprove/alfa-playwright";
 import rules from "@siteimprove/alfa-rules";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import {
   decodeBase32,
   hashPassword,
@@ -351,21 +351,20 @@ export async function makeLockedSite(input: {
 }
 
 /**
- * Opens one of the sidebar's folding groups (S-561, D-540) by keyboard, if it
- * isn't open already: only the group holding the current page starts open, so
- * a link in another group is reached as a person reaches it, by its heading.
+ * Opens one of the sidebar's areas (T-204a) by keyboard; its pages are then
+ * tabs across the top, in a navigation with the area's name.
  */
-export async function openSidebarGroup(
-  page: Page,
-  group: "collection" | "add" | "review" | "donors" | "visitors" | "storage" | "administration",
-): Promise<void> {
-  const heading = page.locator(`[data-group="${group}"] > button`);
-  await expect(heading).toBeVisible();
-  if ((await heading.getAttribute("aria-expanded")) !== "true") {
-    await heading.focus();
-    await page.keyboard.press("Enter");
-  }
-  await expect(heading).toHaveAttribute("aria-expanded", "true");
+export async function openArea(page: Page, name: string): Promise<Locator> {
+  const link = page.getByRole("navigation", { name: "Oculus" }).getByRole("link", {
+    name,
+    exact: true,
+  });
+  await expect(link).toBeVisible();
+  await link.focus();
+  await page.keyboard.press("Enter");
+  const tabs = page.getByRole("navigation", { name, exact: true });
+  await expect(tabs).toBeVisible();
+  return tabs;
 }
 
 /**

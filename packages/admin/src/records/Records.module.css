@@ -791,6 +791,14 @@
 .tabPanel[hidden] {
   display: none;
 }
+/* Said only when no panel in the tab has anything for this person (T-204b). */
+.tabEmpty {
+  margin: 0;
+  color: var(--text-muted);
+}
+.tabEmpty:not(:only-child) {
+  display: none;
+}
 
 /* The Text tab's files (S-624): a name and its state, wrapping on a phone. */
 .textFiles {
@@ -805,4 +813,300 @@
 }
 .textFiles a[aria-current="true"] {
   font-weight: 700;
+}
+
+/* A record's details as lines, and its empty fields as buttons (T-204c). */
+.fieldLine {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(130px, 220px) minmax(0, 1fr) auto;
+  gap: 4px 18px;
+  align-items: baseline;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+}
+/* Lines sit closer together than the open fields of the same grid. */
+.fieldLine + .fieldLine {
+  margin-top: -14px;
+}
+.fieldLineName {
+  color: var(--text-muted);
+  font: 600 var(--size-small) var(--font-body);
+}
+.fieldLineValue {
+  color: var(--ink);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.emptyFields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.emptyFieldButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.openedField {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.saveArea,
+.saveBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+/* Something is unsaved: Save stays in sight at the foot of the screen. */
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0 -8px;
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  background: var(--frame-dark);
+  color: #ffffff;
+}
+.saveBar button[class*="secondary"] {
+  background: transparent;
+  color: #ffffff;
+  border-color: #ffffff;
+}
+.saveBar button:focus-visible {
+  outline-color: #ffffff;
+}
+.saveCount {
+  flex: 1 1 200px;
+}
+.saveNote {
+  flex: 1 1 100%;
+  order: 1;
+  margin: 0;
+  font-size: var(--size-small);
+}
+@media (max-width: 600px) {
+  .fieldLine {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .fieldLineValue {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+/* The top of a record (T-204e): its pictures, flipped through, and the key facts. */
+.moreButton {
+  white-space: nowrap;
+}
+.recordTop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: stretch;
+}
+.flow {
+  flex: 999 1 540px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: linear-gradient(#0a1a2b, #12304d);
+  color: #ffffff;
+}
+.flowKeys {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.flowStage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: clamp(230px, 36vw, 356px);
+  overflow: hidden;
+  perspective: 900px;
+  touch-action: pan-y;
+  user-select: none;
+}
+.flowPicture {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(400px, 58%);
+  aspect-ratio: 5 / 4;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: #0d2136;
+  color: #ffffff;
+  box-shadow: 0 14px 34px rgb(0 0 0 / 50%);
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition:
+    transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
+    filter 0.45s;
+}
+.flowPicture[data-offset="0"] {
+  z-index: 3;
+}
+.flowPicture[data-offset="1"],
+.flowPicture[data-offset="-1"] {
+  z-index: 2;
+  filter: brightness(0.62);
+}
+.flowPicture[data-offset="2"],
+.flowPicture[data-offset="-2"] {
+  z-index: 1;
+  filter: brightness(0.4);
+}
+.flowPicture[data-offset="1"] {
+  transform: translate(-50%, -50%) translateX(74%) translateZ(-140px) rotateY(-58deg);
+}
+.flowPicture[data-offset="-1"] {
+  transform: translate(-50%, -50%) translateX(-74%) translateZ(-140px) rotateY(58deg);
+}
+.flowPicture[data-offset="2"] {
+  transform: translate(-50%, -50%) translateX(112%) translateZ(-260px) rotateY(-58deg);
+}
+.flowPicture[data-offset="-2"] {
+  transform: translate(-50%, -50%) translateX(-112%) translateZ(-260px) rotateY(58deg);
+}
+.flowPicture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  object-fit: contain;
+  pointer-events: none;
+  transition: transform 0.25s;
+}
+.flowPicture[data-turns="1"] img {
+  transform: rotate(90deg);
+}
+.flowPicture[data-turns="2"] img {
+  transform: rotate(180deg);
+}
+.flowPicture[data-turns="3"] img {
+  transform: rotate(270deg);
+}
+.flowZoomed {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: auto;
+  background: #0d2136;
+  cursor: grab;
+}
+.flowZoomed:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: -3px;
+}
+.flowZoomed img {
+  display: block;
+  width: 200%;
+  max-width: none;
+  height: auto;
+  user-select: none;
+}
+.flowNoPicture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.flowBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  padding: 4px 14px;
+}
+.flowBar a,
+.flowBar button,
+.flowBar a:hover,
+.flowBar button:hover {
+  color: #ffffff;
+}
+.flowBar button[class*="primary"] {
+  color: var(--on-accent);
+}
+.flowArrow {
+  width: var(--control-height);
+  height: var(--control-height);
+  border: 0;
+  background: none;
+  font-size: 1.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.flowBar a:focus-visible,
+.flowBar button:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: -3px;
+}
+.flowTitle {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.facts {
+  flex: 1 1 260px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 1px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.facts li {
+  display: grid;
+  background: var(--surface);
+}
+.fact {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 58px;
+  padding: 8px 18px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: break-word;
+}
+.fact:hover {
+  background: var(--fill-soft);
+}
+.fact:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: -3px;
+}
+.factName {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+@media (prefers-reduced-motion: reduce) {
+  .flowPicture,
+  .flowPicture img {
+    transition: none;
+  }
 }

@@ -2,12 +2,12 @@
    without its Google Fonts import: the fonts are served from the admin itself
    (fonts.css, D-073). tokens.test.ts keeps the two in step. */
 :root {
-  --frame-dark: #26292c;
-  --frame-darker: #1d2023;
+  --frame-dark: #042c53;
+  --frame-darker: #03213f;
   --frame-charcoal: #3c3c3c;
-  --nav-active: #3c4044;
-  --nav-text-muted: #c9cdd1;
-  --nav-group-label: #aeb4ba;
+  --nav-active: #0f3d6b;
+  --nav-text-muted: #c5d6e8;
+  --nav-group-label: #a9c0d8;
   --bg-admin: #f3f5f8;
   --bg-public: #e5e9ef;
   --surface: #ffffff;

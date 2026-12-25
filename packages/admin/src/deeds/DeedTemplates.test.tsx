@@ -101,7 +101,9 @@ describe("Deed of gift templates", () => {
   it("are linked from the sidebar and listed, with template text shown as text", async () => {
     server();
     const { container } = renderAt("/deed-templates");
-    expect(await screen.findByRole("link", { name: "Deed templates" })).toBeTruthy();
+    // The only page of Gifts and donors for this person, so the area opens it.
+    const area = await screen.findByRole("link", { name: "Gifts and donors" });
+    expect(area.getAttribute("href")).toBe("/deed-templates");
     expect(await screen.findByRole("link", { name: TEMPLATE.title })).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
   });

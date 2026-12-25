@@ -78,10 +78,10 @@ test("a wizard is started, left, picked up and finished from its own screen", as
   await expect(
     page.getByRole("heading", { level: 1, name: "Invented ferry landing" }),
   ).toBeVisible();
-  const actions = page.getByRole("group", { name: "With this item" });
-  await expect(actions.getByRole("link")).toHaveText(["Move", "Lend", "Deaccession"]);
   await good("An item's own page");
-  await actions.getByRole("link", { name: "Move" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toContainText(["Print", "Move", "Lend", "Deaccession"]);
+  await page.getByRole("menuitem", { name: "Move" }).click();
   await expect(page.getByRole("button", { name: "Remove Invented ferry landing" })).toBeVisible();
   await good("Move with the item filled in");
   await page.goto(home);

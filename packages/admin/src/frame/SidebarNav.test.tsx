@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
-// The sidebar in folding groups (S-561, D-540): the seven headings in order
-// with their counts, only the current page's group open, the open and shut
-// groups remembered per person, abilities still deciding which links show,
-// and "Find a page" filtering every link with arrows and Enter.
+// The short menu (T-204a, D-980): one link per area in order, the area's pages
+// as tabs, the Add menu, abilities still deciding what shows, and "Find a page" filtering every link with arrows and Enter.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
-import { findLinks, foldForSearch, groupOfPath, isPinnedPath, type NavGroup } from "./SidebarNav";
+import {
+  areaTabsOf,
+  findLinks,
+  foldForSearch,
+  groupOfPath,
+  isPinnedPath,
+  type NavGroup,
+} from "./SidebarNav";
 
 const A1 = {
   siteId: SITE_1,
@@ -16,7 +21,6 @@ const A1 = {
   organizationName: "Invented Archive",
 };
 const PERSON = "00000000-0000-4000-8000-0000000000ff";
-const STORE = `oculus.sidebar.groups.${PERSON}`;
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -29,16 +33,24 @@ afterEach(() => {
 
 const GROUPS: NavGroup[] = [
   {
-    id: "collection",
-    label: "Collection",
+    id: "items",
+    label: "Items",
+    icon: "x",
     links: [
       { to: "/sites/s", label: "Item records", icon: "x", end: true },
-      { to: "/sites/s/collections", label: "Collections", icon: "x" },
+      { to: "/sites/s/sets", label: "Sets", icon: "x" },
     ],
+  },
+  {
+    id: "collections",
+    label: "Collections",
+    icon: "x",
+    links: [{ to: "/sites/s/collections", label: "Collections", icon: "x" }],
   },
   {
     id: "visitors",
     label: "Loans and visitors",
+    icon: "x",
     links: [
       { to: "/loans", label: "Loan book", icon: "x", end: true },
       { to: "/loans/overdue", label: "Overdue", icon: "x" },
@@ -47,15 +59,28 @@ const GROUPS: NavGroup[] = [
   },
 ];
 
-describe("the sidebar's groups, worked out", () => {
-  it("finds the group holding a page, by the closest link", () => {
-    expect(groupOfPath(GROUPS, "/sites/s")).toBe("collection");
-    expect(groupOfPath(GROUPS, "/sites/s/collections/abc")).toBe("collection");
+describe("the sidebar's areas, worked out", () => {
+  it("finds the area holding a page, by the closest link", () => {
+    expect(groupOfPath(GROUPS, "/sites/s")).toBe("items");
+    expect(groupOfPath(GROUPS, "/sites/s/collections/abc")).toBe("collections");
     expect(groupOfPath(GROUPS, "/loans/overdue")).toBe("visitors");
     expect(groupOfPath(GROUPS, "/loans")).toBe("visitors");
     expect(groupOfPath(GROUPS, "/nowhere")).toBeUndefined();
-    // "end" links match only their own address.
-    expect(groupOfPath(GROUPS.slice(0, 1), "/sites/s/records/1")).toBeUndefined();
+    // A page further in, with no link of its own, belongs to the area it is under.
+    expect(groupOfPath(GROUPS, "/sites/s/records/1")).toBe("items");
+    expect(groupOfPath(GROUPS, "/loans/1")).toBe("visitors");
+  });
+
+  it("gives pages with a row of their own one tab, opening the first of them", () => {
+    const tabs = areaTabsOf([
+      { to: "/loans", label: "Loan book", icon: "x", tab: "Loans" },
+      { to: "/loans/overdue", label: "Overdue", icon: "x", tab: "Loans" },
+      { to: "/exhibitions", label: "Exhibitions", icon: "x" },
+    ]);
+    expect(tabs.map((tab) => [tab.label, tab.to, tab.links.length])).toEqual([
+      ["Loans", "/loans", 2],
+      ["Exhibitions", "/exhibitions", 1],
+    ]);
   });
 
   it("filters every link by every word typed, without case or accents", () => {
@@ -96,98 +121,122 @@ function server(extra: Record<string, readonly [number, unknown]> = {}) {
   });
 }
 
-const heading = (nav: HTMLElement, name: RegExp) => within(nav).getByRole("button", { name });
+const sidebar = () => screen.findByRole("navigation", { name: "Oculus" });
+const areas = (nav: HTMLElement) =>
+  Array.from(nav.querySelectorAll("[data-area]")).map((area) => area.getAttribute("data-area"));
+const tabsOf = (nav: HTMLElement) =>
+  within(nav)
+    .getAllByRole("link")
+    .map((link) => link.textContent);
 
-describe("the sidebar in folding groups", () => {
-  it("opens only the current page's group, each heading with its count", async () => {
+describe("the short menu and its areas' tabs (T-204a)", () => {
+  it("has one link per area, in order, and marks the current one", async () => {
     server();
     renderAt(`/sites/${SITE_1}`);
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    const nav = await sidebar();
     await waitFor(() => {
-      expect(heading(nav, /Loans and visitors/)).toBeTruthy();
-      expect(heading(nav, /Review and public site/)).toBeTruthy();
-      expect(heading(nav, /Administration/)).toBeTruthy();
+      // Gifts and donors has no page for this person.
+      expect(areas(nav)).toEqual([
+        "items",
+        "collections",
+        "names",
+        "visitors",
+        "storage",
+        "public",
+        "reports",
+        "settings",
+      ]);
     });
-    const collection = heading(nav, /^Collection/);
-    expect(collection.getAttribute("aria-expanded")).toBe("true");
-    expect(collection.textContent).toContain("10 pages");
-    expect(
-      within(nav).getByRole("link", { name: "Item records" }).getAttribute("aria-current"),
-    ).toBe("page");
-    const visitors = heading(nav, /Loans and visitors/);
-    expect(visitors.getAttribute("aria-expanded")).toBe("false");
-    // Its loans (Due back soon among them, S-472), reading room and exhibitions links, Use of
-    // collections (S-616) and Requests for copies (S-630).
-    expect(visitors.textContent).toContain("6 pages");
-    expect(within(nav).queryByRole("link", { name: "Overdue" })).toBeNull();
-    // Abilities still decide: no design right, so no Design link anywhere.
-    expect(within(nav).queryByRole("link", { name: "Design", hidden: true })).toBeNull();
-    // The headings in the sidebar's order; Donors has no link for this person.
-    const groups = Array.from(nav.querySelectorAll("[data-group]")).map((g) =>
-      g.getAttribute("data-group"),
-    );
-    expect(groups).toEqual([
-      "collection",
-      "add",
-      "review",
-      "visitors",
-      "storage",
-      "administration",
-    ]);
-  });
-
-  it("opens and shuts a group, and remembers it for the person", async () => {
-    server();
-    renderAt(`/sites/${SITE_1}`);
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
-    await waitFor(() => {
-      expect(heading(nav, /Loans and visitors/)).toBeTruthy();
-    });
-    const visitors = heading(nav, /Loans and visitors/);
-    expect(visitors.getAttribute("aria-controls")).toBeTruthy();
-    await userEvent.click(visitors);
-    expect(visitors.getAttribute("aria-expanded")).toBe("true");
-    expect(within(nav).getByRole("link", { name: "Overdue" }).getAttribute("href")).toBe(
-      "/loans/overdue",
-    );
-    await userEvent.click(heading(nav, /^Collection/));
-    expect(within(nav).queryByRole("link", { name: "Item records" })).toBeNull();
-    expect(JSON.parse(window.localStorage.getItem(STORE) ?? "{}")).toEqual({
-      visitors: true,
-      collection: false,
-    });
-    // Next time (another page load), as left.
-    cleanup();
-    vi.unstubAllGlobals();
-    server();
-    renderAt(`/sites/${SITE_1}/collections`);
-    const again = await screen.findByRole("navigation", { name: "Oculus" });
-    await waitFor(() => {
-      expect(heading(again, /Loans and visitors/).getAttribute("aria-expanded")).toBe("true");
-    });
-    // Arriving at a page opens its group even if it was left shut.
-    expect(heading(again, /^Collection/).getAttribute("aria-expanded")).toBe("true");
-  });
-
-  it("opens the group of the page arrived at", async () => {
-    server({ "GET /api/loans/overdue": [200, { loans: [] }] });
-    renderAt("/loans/overdue");
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
-    await waitFor(() => {
-      expect(heading(nav, /Loans and visitors/).getAttribute("aria-expanded")).toBe("true");
-    });
-    expect(within(nav).getByRole("link", { name: "Overdue" }).getAttribute("aria-current")).toBe(
+    expect(within(nav).getByRole("link", { name: "Items" }).getAttribute("aria-current")).toBe(
       "page",
     );
+    expect(
+      within(nav).getByRole("link", { name: "Loans and visitors" }).hasAttribute("aria-current"),
+    ).toBe(false);
+    // Abilities still decide: no design right, so no Design link anywhere.
+    expect(within(nav).queryByRole("link", { name: "Design" })).toBeNull();
+  });
+
+  it("shows an area's pages as tabs, the open one marked", async () => {
+    server({ "GET /api/loans/overdue": [200, { loans: [] }] });
+    const { router } = renderAt(`/sites/${SITE_1}`);
+    const items = await screen.findByRole("navigation", { name: "Items" });
+    await waitFor(() => {
+      expect(tabsOf(items)).toEqual([
+        "Item records",
+        "Sets",
+        "Waiting for review",
+        "Photo tagging",
+        "Wizards",
+      ]);
+    });
+    const nav = await sidebar();
+    await userEvent.click(await within(nav).findByRole("link", { name: "Loans and visitors" }));
+    const loans = await screen.findByRole("navigation", { name: "Loans and visitors" });
+    expect(screen.queryByRole("navigation", { name: "Items" })).toBeNull();
+    // The loan pages share one tab; their own row is on the page.
+    expect(within(loans).queryByRole("link", { name: "Overdue" })).toBeNull();
+    await userEvent.click(await screen.findByRole("link", { name: "Overdue" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/loans/overdue");
+    });
+    expect(within(loans).getByRole("link", { name: "Loans" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    expect(
+      within(loans)
+        .getByRole("link", { name: /^Requests for/ })
+        .hasAttribute("aria-current"),
+    ).toBe(false);
+  });
+
+  it("shows no tabs for an area with one page, nor on a page further in", async () => {
+    server();
+    renderAt(`/sites/${SITE_1}/collections`);
+    const nav = await sidebar();
+    await waitFor(() => {
+      expect(
+        within(nav).getByRole("link", { name: "Collections" }).getAttribute("aria-current"),
+      ).toBe("page");
+    });
+    expect(screen.queryByRole("navigation", { name: "Collections" })).toBeNull();
+    cleanup();
+    renderAt(`/sites/${SITE_1}/records/00000000-0000-4000-8000-00000000abcd`);
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Items" }).getAttribute("aria-current")).toBe("page");
+    });
+    expect(screen.queryByRole("navigation", { name: "Items" })).toBeNull();
+  });
+
+  it("offers in Add only what the person may add, on every page", async () => {
+    server();
+    // A page with no site of its own: the site last worked in is the one added to.
+    window.localStorage.setItem(`oculus.site.${PERSON}`, SITE_1);
+    const { router } = renderAt("/language");
+    await userEvent.click(await screen.findByRole("button", { name: "Add" }));
+    const menu = await screen.findByRole("menu", { name: "Add" });
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Catalog an item",
+      "Add many files",
+      "Quick capture",
+      "Import a spreadsheet",
+      "Import books (MARC)",
+    ]);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Quick capture" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/capture`);
+    });
   });
 
   it("finds a page as the person types, with arrows and Enter", async () => {
     server({ "GET /api/loans/overdue": [200, { loans: [] }] });
     const { router } = renderAt(`/sites/${SITE_1}`);
     const nav = await screen.findByRole("navigation", { name: "Oculus" });
-    await waitFor(() => {
-      expect(heading(nav, /Loans and visitors/)).toBeTruthy();
-    });
+    await within(nav).findByRole("link", { name: "Loans and visitors" });
     const box = within(nav).getByRole("searchbox", { name: "Find a page" });
     // The count, read out as it changes and given as the box's description.
     const count = () => {
@@ -196,7 +245,7 @@ describe("the sidebar in folding groups", () => {
       return element;
     };
     await userEvent.type(box, "overdue");
-    // Links in shut groups are found too; the groups give way to the results.
+    // Pages of every area are found; the areas give way to the results.
     const results = within(nav).getByRole("list", { name: "Pages found" });
     expect(
       within(results)
@@ -204,14 +253,14 @@ describe("the sidebar in folding groups", () => {
         .map((l) => l.textContent),
     ).toEqual(["OverdueLoans and visitors"]);
     expect(count().textContent).toBe("1 page found");
-    expect(within(nav).queryByRole("button", { name: /^Collection/ })).toBeNull();
+    expect(areas(nav)).toEqual([]);
     await userEvent.keyboard("{Enter}");
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/loans/overdue");
     });
-    // A new page clears the box and brings the groups back.
+    // A new page clears the box and brings the areas back.
     expect((box as HTMLInputElement).value).toBe("");
-    expect(heading(nav, /Loans and visitors/).getAttribute("aria-expanded")).toBe("true");
+    expect(areas(nav)).toContain("visitors");
 
     await userEvent.type(box, "loan");
     await userEvent.keyboard("{ArrowDown}");
@@ -229,23 +278,33 @@ describe("the sidebar in folding groups", () => {
     expect((box as HTMLInputElement).value).toBe("");
   });
 
-  it("shows no group the person has no link in", async () => {
+  it("shows no area the person has no page in", async () => {
     fakeServer({
       "GET /api/me": [200, me([A1])],
       "GET /api/working-site": [200, { createKinds: [], review: false, design: false, view: true }],
     });
     renderAt(`/sites/${SITE_1}`);
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    const nav = await sidebar();
     await waitFor(() => {
-      expect(heading(nav, /^Collection/)).toBeTruthy();
+      expect(areas(nav)).toEqual([
+        "items",
+        "collections",
+        "names",
+        "visitors",
+        "storage",
+        "public",
+        "reports",
+      ]);
     });
-    // A viewer's links there: Use of collections (S-616) and Requests for copies (S-630).
-    expect(heading(nav, /Loans and visitors/).textContent).toContain("2 pages");
-    expect(within(nav).queryByRole("button", { name: /Administration/ })).toBeNull();
-    expect(within(nav).queryByRole("button", { name: /Review and public site/ })).toBeNull();
+    // A viewer's pages there: Use of collections (S-616) and Requests for copies (S-630).
+    await userEvent.click(within(nav).getByRole("link", { name: "Loans and visitors" }));
+    expect(tabsOf(await screen.findByRole("navigation", { name: "Loans and visitors" }))).toEqual([
+      "Use of collections",
+      "Requests for copies",
+    ]);
   });
 
-  it("puts Design on its own below the site selector, out of the groups, and finds it (S-636)", async () => {
+  it("puts Design on its own below the site selector, out of the areas, and finds it (S-636)", async () => {
     server({
       "GET /api/working-site": [
         200,
@@ -256,15 +315,11 @@ describe("the sidebar in folding groups", () => {
     const nav = await screen.findByRole("navigation", { name: "Oculus" });
     const design = await within(nav).findByRole("link", { name: "Design" });
     expect(design.getAttribute("href")).toBe(`/sites/${SITE_1}/design`);
-    // Not in any group, and before Find a page and the groups.
-    expect(design.closest("[data-group]")).toBeNull();
+    // Not in any area, and before Find a page and the areas.
+    expect(design.closest("[data-area]")).toBeNull();
     expect(design.closest("[data-pinned]")).not.toBeNull();
     const box = within(nav).getByRole("searchbox", { name: "Find a page" });
     expect(design.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // The Review and public site group no longer holds it.
-    await userEvent.click(heading(nav, /Review and public site/));
-    const review = within(nav).getByRole("list", { name: "Review and public site" });
-    expect(within(review).queryByRole("link", { name: "Design" })).toBeNull();
     // Find a page still finds it.
     await userEvent.type(box, "design");
     const results = within(nav).getByRole("list", { name: "Pages found" });

@@ -5,7 +5,7 @@
  * sign-in sits inside it. A skip link jumps past the sidebar.
  */
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
+import { NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button as AriaButton,
@@ -27,7 +27,8 @@ import { useReadingRoomLinks } from "../readingroom/ReadingRoomNav";
 import { useExhibitionLinks } from "../exhibitions/ExhibitionNav";
 import { useDeaccessionLinks } from "../deaccessions/DeaccessionNav";
 import { useStorageLinks } from "../storage/StorageNav";
-import { PinnedLinks, SidebarNav, type NavEntry, type NavGroup } from "./SidebarNav";
+import { AddMenu } from "./AddMenu";
+import { AreaTabs, PinnedLinks, SidebarNav, type NavEntry, type NavGroup } from "./SidebarNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
@@ -173,8 +174,7 @@ export function Frame() {
   // The Site settings link for those who may change them (T-080f4): the
   // server answers the site's public access only to them.
   const siteSettings = usePublicAccess(open?.siteId);
-  // Every link the person may see, by the sidebar's seven groups (S-561):
-  // the same links, shown on the same answers from the server, as before.
+  // Every page the person may see, by area (T-204a).
   const donorLinks = useDonorLinks();
   const loanLinks = useLoanLinks();
   const readingRoomLinks = useReadingRoomLinks();
@@ -257,10 +257,16 @@ export function Frame() {
     label: t("frame.nav.design"),
     icon: "brayer",
   });
+  // Deed templates are with the deeds; the other administration pages with Settings.
+  const deedLinks = adminLinks.filter((entry) => entry.to === "/deed-templates");
+  const peopleLinks = adminLinks.filter((entry) => entry.to !== "/deed-templates");
+  // One link per area in the sidebar, its pages as tabs across their top (T-204a,
+  // D-980): the same pages, on the same answers from the server, as before.
   const navGroups: NavGroup[] = [
     {
-      id: "collection",
-      label: t("frame.nav.group.collection"),
+      id: "items",
+      label: t("frame.nav.area.items"),
+      icon: "catalog-card",
       links: [
         // Also the way back to a site whose password isn't entered yet, from
         // a page outside it (S-928).
@@ -270,81 +276,7 @@ export function Frame() {
           icon: "catalog-card",
           end: true,
         }),
-        // The site's fonds and collections and their trees (S-310).
-        ...link(viewer, {
-          to: `${site}/collections`,
-          label: t("frame.nav.collections"),
-          icon: "archive-box-teal",
-        }),
-        ...link(viewer, {
-          to: `${site}/authorities`,
-          label: t("frame.nav.authorities"),
-          icon: "address-book",
-        }),
         ...link(viewer, { to: `${site}/sets`, label: t("frame.nav.sets"), icon: "catalog-card" }),
-        // Rights, permissions and licenses (S-629); the server says who reads them.
-        ...link(viewer, { to: `${site}/rights`, label: t("frame.nav.rights"), icon: "ledger" }),
-        ...link(viewer, { to: `${site}/reports`, label: t("frame.nav.reports"), icon: "ledger" }),
-        ...link(viewer, {
-          to: `${site}/work-stages`,
-          label: t("frame.nav.work_stages"),
-          icon: "ledger",
-        }),
-        ...link(viewer, {
-          to: `${site}/photo-tagging`,
-          label: t("frame.nav.photo_tagging"),
-          icon: "photograph",
-        }),
-        ...link(siteLinks, { to: `${site}/shared`, label: t("frame.nav.shared"), icon: "folder" }),
-        ...link(siteLinks, {
-          to: `${site}/showings`,
-          label: t("frame.nav.showings"),
-          icon: "compass",
-        }),
-      ],
-    },
-    {
-      id: "add",
-      label: t("frame.nav.group.add"),
-      links: [
-        ...link(viewer, {
-          to: `${site}/capture`,
-          label: t("frame.nav.capture"),
-          icon: "photograph",
-        }),
-        // The person's own unfinished wizards (S-931b): anyone who may start one.
-        ...link((viewer && creates("object")) || (siteLinks && may?.donors === true), {
-          to: `${site}/wizards`,
-          label: t("frame.nav.wizards"),
-          icon: "compass",
-        }),
-        ...link(creates("archival_unit"), {
-          to: `${site}/import-ead`,
-          label: t("frame.nav.import_ead"),
-          icon: "archive-box",
-        }),
-        ...link(creates("object"), {
-          to: `${site}/import-spreadsheet`,
-          label: t("sheet.nav"),
-          icon: "archive-box",
-        }),
-        ...link(creates("object"), {
-          to: `${site}/import-books`,
-          label: t("books.import_nav"),
-          icon: "archive-box",
-        }),
-        // A whole PastPerfect database (S-554): donors and valuations too.
-        ...link(siteLinks && signedIn?.systemAdmin === true, {
-          to: `${site}/import-pastperfect`,
-          label: t("admin.pastperfect.title"),
-          icon: "archive-box",
-        }),
-      ],
-    },
-    {
-      id: "review",
-      label: t("frame.nav.group.review"),
-      links: [
         // People who may publish; and, while changes of published records are
         // reviewed, people who catalog here: their own proposed changes wait
         // on that page, where they can withdraw one (S-098b).
@@ -354,51 +286,62 @@ export function Frame() {
               (approval.data?.required === true && (may?.createKinds.length ?? 0) > 0)),
           { to: `${site}/review`, label: t("frame.nav.review"), icon: "magnifier" },
         ),
-        // Its managers read what visitors sent (T-088h3a), as they change its design.
-        ...link(manager, {
-          to: `${site}/submissions`,
-          label: t("frame.nav.submissions"),
-          icon: "envelope",
+        ...link(viewer, {
+          to: `${site}/photo-tagging`,
+          label: t("frame.nav.photo_tagging"),
+          icon: "photograph",
         }),
-        // What visitors sent about an item (T-196b), for the same managers
-        // and the people they chose (T-196c5).
-        ...link(
-          siteLinks &&
-            (may?.design === true ||
-              (messageSite !== undefined && messageReader.data?.read === true)),
-          { to: `${site}/item-messages`, label: t("frame.nav.item_messages"), icon: "postcard" },
-        ),
-        // How the public site is used (T-151), for its managers.
-        ...link(manager, {
-          to: `${site}/statistics`,
-          label: t("frame.nav.statistics"),
-          icon: "magnifier",
+        // The person's own unfinished wizards (S-931b): anyone who may start one.
+        ...link((viewer && creates("object")) || (siteLinks && may?.donors === true), {
+          to: `${site}/wizards`,
+          label: t("frame.nav.wizards"),
+          icon: "compass",
+          end: true,
         }),
-        // Who the public site names (T-201).
-        ...link(manager, {
-          to: `${site}/people`,
-          label: t("frame.nav.site_people"),
+      ],
+    },
+    {
+      id: "collections",
+      label: t("frame.nav.area.collections"),
+      icon: "archive-box-teal",
+      links: [
+        // The site's fonds and collections and their trees (S-310).
+        ...link(viewer, {
+          to: `${site}/collections`,
+          label: t("frame.nav.collections"),
+          icon: "archive-box-teal",
+        }),
+      ],
+    },
+    {
+      id: "names",
+      label: t("frame.nav.area.names"),
+      icon: "address-book",
+      links: [
+        ...link(viewer, {
+          to: `${site}/authorities`,
+          label: t("frame.nav.authorities"),
           icon: "address-book",
-        }),
-        // And the pages volunteers typed up (T-140d2); publishers' lists too, the server says.
-        ...link(manager, {
-          to: `${site}/transcriptions`,
-          label: t("frame.nav.transcriptions"),
-          icon: "ledger",
         }),
       ],
     },
     {
       id: "donors",
-      label: t("frame.nav.group.donors"),
-      links: [...donorLinks, ...deaccessionLinks],
+      label: t("frame.nav.area.donors"),
+      icon: "ribbon-badge",
+      links: [...donorLinks, ...deedLinks, ...deaccessionLinks],
     },
     {
       id: "visitors",
-      label: t("frame.nav.group.visitors"),
+      label: t("frame.nav.area.visitors"),
+      icon: "steamer-trunk",
       links: [
-        ...loanLinks,
-        ...readingRoomLinks,
+        // The loan pages and the reading room's each have a row of their own.
+        ...loanLinks.map((entry) => ({ ...entry, tab: t("admin.loans.loan_nav.loans") })),
+        ...readingRoomLinks.map((entry) => ({
+          ...entry,
+          tab: t("admin.readingroom.reading_room.reading_room"),
+        })),
         // Research and group visits, filming and the like (S-616); the server says who reads them.
         ...link(viewer, { to: `${site}/uses`, label: t("frame.nav.uses"), icon: "compass" }),
         // Requests for pictures and copies (S-630), by the same rule.
@@ -412,7 +355,8 @@ export function Frame() {
     },
     {
       id: "storage",
-      label: t("frame.nav.group.storage"),
+      label: t("frame.nav.area.storage"),
+      icon: "archive-box",
       links: [
         ...storageLinks,
         ...link(viewer, {
@@ -440,6 +384,66 @@ export function Frame() {
           label: t("frame.nav.incidents"),
           icon: "magnifier",
         }),
+      ],
+    },
+    {
+      id: "public",
+      label: t("frame.nav.area.public"),
+      icon: "envelope",
+      links: [
+        // What visitors sent about an item (T-196b), for the same managers
+        // and the people they chose (T-196c5).
+        ...link(
+          siteLinks &&
+            (may?.design === true ||
+              (messageSite !== undefined && messageReader.data?.read === true)),
+          { to: `${site}/item-messages`, label: t("frame.nav.item_messages"), icon: "postcard" },
+        ),
+        // Its managers read what visitors sent (T-088h3a), as they change its design.
+        ...link(manager, {
+          to: `${site}/submissions`,
+          label: t("frame.nav.submissions"),
+          icon: "envelope",
+        }),
+        // How the public site is used (T-151), for its managers.
+        ...link(manager, {
+          to: `${site}/statistics`,
+          label: t("frame.nav.statistics"),
+          icon: "magnifier",
+        }),
+        // And the pages volunteers typed up (T-140d2); publishers' lists too, the server says.
+        ...link(manager, {
+          to: `${site}/transcriptions`,
+          label: t("frame.nav.transcriptions"),
+          icon: "ledger",
+        }),
+        // Who the public site names (T-201).
+        ...link(manager, {
+          to: `${site}/people`,
+          label: t("frame.nav.site_people"),
+          icon: "address-book",
+        }),
+        ...link(siteLinks, { to: `${site}/shared`, label: t("frame.nav.shared"), icon: "folder" }),
+        ...link(siteLinks, {
+          to: `${site}/showings`,
+          label: t("frame.nav.showings"),
+          icon: "compass",
+        }),
+      ],
+    },
+    {
+      id: "reports",
+      label: t("frame.nav.area.reports"),
+      icon: "ledger",
+      links: [
+        ...link(viewer, { to: `${site}/reports`, label: t("frame.nav.reports"), icon: "ledger" }),
+        // Rights, permissions and licenses (S-629); the server says who reads them.
+        ...link(viewer, { to: `${site}/rights`, label: t("frame.nav.rights"), icon: "ledger" }),
+        ...link(viewer, {
+          to: `${site}/work-stages`,
+          label: t("frame.nav.work_stages"),
+          icon: "ledger",
+        }),
         // Documentation plans, collections reviews and audits (S-633); the server says who reads them.
         ...link(viewer, {
           to: `${site}/planning`,
@@ -448,8 +452,80 @@ export function Frame() {
         }),
       ],
     },
-    { id: "administration", label: t("frame.nav.group.administration"), links: adminLinks },
+    {
+      id: "settings",
+      label: t("frame.settings"),
+      icon: "key",
+      links: [
+        ...link(person.systemAdmin, {
+          to: "/settings",
+          label: t("frame.nav.system_settings"),
+          icon: "key",
+        }),
+        // The working site's own, for those who may change them (T-080f4).
+        ...link(open !== undefined && siteSettings.data !== undefined, {
+          to: `${site}/settings`,
+          label: t("frame.nav.site_settings"),
+          icon: "key",
+        }),
+        ...peopleLinks,
+      ],
+    },
+    {
+      id: "add",
+      label: t("frame.nav.add"),
+      icon: "catalog-card",
+      links: [
+        ...link(creates("object"), {
+          to: `${site}/wizards/add-item`,
+          label: t("admin.wizard.registry.catalog_an_item"),
+          icon: "catalog-card",
+        }),
+        ...link(creates("object"), {
+          to: `${site}/batch-upload`,
+          label: t("admin.records.batch_upload.add_many_files"),
+          icon: "photograph",
+        }),
+        ...link(viewer, {
+          to: `${site}/capture`,
+          label: t("frame.nav.capture"),
+          icon: "photograph",
+        }),
+        ...link(creates("agent"), {
+          to: `${site}/wizards/add-person`,
+          label: t("admin.wizard.registry.add_a_person"),
+          icon: "address-book",
+        }),
+        ...link(siteLinks && may?.donors === true, {
+          to: `${site}/wizards/add-donation`,
+          label: t("admin.wizard.registry.log_a_donation"),
+          icon: "ribbon-badge",
+        }),
+        ...link(creates("object"), {
+          to: `${site}/import-spreadsheet`,
+          label: t("sheet.nav"),
+          icon: "archive-box",
+        }),
+        ...link(creates("archival_unit"), {
+          to: `${site}/import-ead`,
+          label: t("frame.nav.import_ead"),
+          icon: "archive-box",
+        }),
+        ...link(creates("object"), {
+          to: `${site}/import-books`,
+          label: t("books.import_nav"),
+          icon: "archive-box",
+        }),
+        // A whole PastPerfect database (S-554): donors and valuations too.
+        ...link(siteLinks && signedIn?.systemAdmin === true, {
+          to: `${site}/import-pastperfect`,
+          label: t("admin.pastperfect.title"),
+          icon: "archive-box",
+        }),
+      ],
+    },
   ];
+  const addLinks = navGroups.find((group) => group.id === "add")?.links ?? [];
 
   async function signOut() {
     // Signed out only when the server says so (or says there is no session
@@ -613,12 +689,7 @@ export function Frame() {
             desktopOpen={person.opensPublicSites === "desktop"}
           />
         )}
-        <SidebarNav
-          groups={navGroups}
-          pinned={pinnedLinks}
-          personId={person.userId}
-          {...(siteLinks && here !== undefined ? { fallbackGroup: "collection" as const } : {})}
-        />
+        <SidebarNav groups={navGroups} pinned={pinnedLinks} />
       </nav>
       <div className={styles.body}>
         <header className={styles.topbar}>
@@ -638,30 +709,11 @@ export function Frame() {
             <span className={styles.icon} />
             {t("admin.frame.frame.oculus")}
           </span>
+          <AddMenu links={addLinks} />
           {/* Claude, for people who have it (T-107c, D-210). */}
           <ClaudeLauncher />
           {/* Every notification in one place (T-202, D-820), for everyone. */}
           <NotificationBell />
-          {/* Settings, by the account's name (John, 2026-12-07): the site's
-              for its managers, System settings for system managers. */}
-          {person.systemAdmin || (open !== undefined && siteSettings.data !== undefined) ? (
-            // Straight to the settings (John, 2026-12-07): System settings for
-            // a system manager (each site's own are on its Sites tab), else
-            // the working site's.
-            <Link
-              className={styles.settingsButton}
-              to={person.systemAdmin ? "/settings" : `${site}/settings`}
-              aria-label={t("frame.settings")}
-              title={t("frame.settings")}
-            >
-              <svg className={styles.cog} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path
-                  fillRule="evenodd"
-                  d="M19.61 9.53 L22.26 9.75 L22.26 14.25 L19.61 14.47 L19.13 15.63 L20.84 17.66 L17.66 20.84 L15.63 19.13 L14.47 19.61 L14.25 22.26 L9.75 22.26 L9.53 19.61 L8.37 19.13 L6.34 20.84 L3.16 17.66 L4.87 15.63 L4.39 14.47 L1.74 14.25 L1.74 9.75 L4.39 9.53 L4.87 8.37 L3.16 6.34 L6.34 3.16 L8.37 4.87 L9.53 4.39 L9.75 1.74 L14.25 1.74 L14.47 4.39 L15.63 4.87 L17.66 3.16 L20.84 6.34 L19.13 8.37 Z M15.5 12 A3.5 3.5 0 1 0 8.5 12 A3.5 3.5 0 1 0 15.5 12 Z"
-                />
-              </svg>
-            </Link>
-          ) : null}
           <MenuTrigger>
             <AriaButton
               className={styles.account}
@@ -724,6 +776,9 @@ export function Frame() {
         <main id="main" className={styles.content} tabIndex={-1}>
           {/* Only what is urgent (T-202d); the bell has everything else. */}
           <UrgentNotifications />
+          {here === undefined || locked === false ? (
+            <AreaTabs groups={navGroups} pinned={pinnedLinks} />
+          ) : null}
           <div aria-live="polite">
             {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
             {status?.retry === undefined ? null : (

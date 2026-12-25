@@ -3,6 +3,7 @@
  * with a fresh Query client, and a fake `fetch` answering from a table of
  * replies, recording every request (method, path, headers, body).
  */
+import { keepEveryFieldOpen } from "./records/FieldLines";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -75,7 +76,12 @@ export function fakeServer(routes: Record<string, Reply | Handler>): Sent[] {
 }
 
 /** Renders the app's real routes at `path`. Returns the router for its location. */
-export function renderAt(path: string) {
+/**
+ * The app at an address. A record's fields are all open, as a person can
+ * choose (T-204c), unless `lines` asks for the lines everyone starts with.
+ */
+export function renderAt(path: string, how: { readonly lines?: boolean } = {}) {
+  keepEveryFieldOpen(how.lines !== true);
   const router = createMemoryRouter(ROUTES, { initialEntries: [path] });
   const utils = render(
     <QueryClientProvider client={makeQueryClient()}>
@@ -118,15 +124,25 @@ export function me(
 }
 
 /**
- * Opens the sidebar's group whose heading starts with `name` (S-561) if it
- * is shut, as a person would to reach its links.
+ * Opens one of the sidebar's areas (T-204a) by its link, as a person would,
+ * and returns the tabs across the top of its pages.
  */
-export async function openNavGroup(name: string): Promise<HTMLElement> {
+export async function openArea(name: string): Promise<HTMLElement> {
   const nav = await screen.findByRole("navigation", { name: "Oculus" });
-  const pattern = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
-  const button = await within(nav).findByRole("button", { name: pattern });
-  if (button.getAttribute("aria-expanded") !== "true") fireEvent.click(button);
-  return nav;
+  fireEvent.click(await within(nav).findByRole("link", { name }));
+  return screen.findByRole("navigation", { name });
+}
+
+/** Opens a record's More menu (T-204e) and chooses from it. */
+export async function chooseFromMore(name: string): Promise<void> {
+  fireEvent.click(await screen.findByRole("button", { name: "More" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name }));
+}
+
+/** Opens the top bar's Add menu (T-204a) and returns it. */
+export async function openAddMenu(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+  return screen.findByRole("menu", { name: "Add" });
 }
 
 /** Answers "Catalog an item"'s first question, "What do you have?" (S-931d), and goes on. */

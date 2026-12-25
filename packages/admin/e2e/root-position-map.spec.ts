@@ -24,7 +24,6 @@ test("pick a record's position on the map and save it", async ({ page }) => {
   await signInRoot(page);
   await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
   await page.getByRole("link", { name: recordTitle }).first().click();
-  await page.getByRole("tab", { name: "Community" }).click();
   const panel = page.getByRole("region", { name: "Position on a map" });
   await expect(panel.getByText("No position yet.")).toBeVisible();
   expect(referers).toEqual([]);
