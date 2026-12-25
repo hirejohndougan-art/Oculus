@@ -10,7 +10,7 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.title": "Page builder",
   "builder.back_to_pages": "Back to Pages",
   "builder.kept":
-    "“{name}” always stays on this page. You can move it and change its wording, but not remove it.",
+    "“{name}” always stays on this page. You can move it and change its wording, but not remove or hide it.",
   "builder.not_allowed": "Only this site's managers and system managers can build its pages.",
   "builder.page_gone": "This page isn't there any more: it may have been removed.",
   "builder.richtext.nested_link": "A link can't hold another link.",

@@ -6,7 +6,7 @@
  * element in the editor only.
  */
 import { wp } from "./wp";
-import { CONTENT_ONLY, useStore, typeOf, titleOf, nestedInfo } from "./store";
+import { CONTENT_ONLY, config, useStore, typeOf, titleOf, nestedInfo } from "./store";
 import { itemOf, hiddenLayouts } from "./nested";
 import { Icon } from "./ui";
 import * as tree from "./tree";
@@ -608,6 +608,7 @@ export function Navigator({ actions, toast }) {
             const devs = hiddenDevices(el);
             const isDraft = el.settings && "yes" === el.settings._draft;
             const isLockedEl = el.settings && "yes" === el.settings._locked;
+            const keptEl = (config.post.kept || []).find((k) => k.id === el.id);
             const cls = ["bpb-navigator__row"];
             if (selected) {
               cls.push("is-selected");
@@ -711,6 +712,12 @@ export function Navigator({ actions, toast }) {
                     <span className="bpb-navigator__name">{name}</span>
                     {custom && (
                       <span className="screen-reader-text">{" (" + titleOf(el) + ")"}</span>
+                    )}
+                    {keptEl && !isLockedEl && (
+                      <span className="bpb-navigator__badge" title={keptEl.why}>
+                        <span aria-hidden="true">🔒</span>
+                        <span className="screen-reader-text">{keptEl.why}</span>
+                      </span>
                     )}
                     {isLockedEl && (
                       <span

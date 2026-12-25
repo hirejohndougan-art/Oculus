@@ -81,6 +81,29 @@ describe("standardPageIssues", () => {
     expect(codes(site(about), site(unlocked))).toEqual(["locked_element", "locked_element"]);
   });
 
+  it("refuses to hide a locked element, itself or in a hidden box, from every visitor", () => {
+    const page = (settings: object, box: object = {}): SitePage => {
+      const mission = { ...text("bbbb1", "Our mission."), settings } as PageElement;
+      const blueprint = {
+        v: 1,
+        elements: [
+          { id: "aaaa1", elType: "widget", widgetType: "spacer", settings: {} },
+          { id: "box1", elType: "container", settings: box, elements: [mission] },
+        ],
+      } as unknown as NonNullable<SitePage["blueprint"]>;
+      return { ...about, blueprint };
+    };
+    const before = site(page({}));
+    const all = { _hide_desktop: "yes", _hide_tablet: "yes", _hide_mobile: "yes" };
+    expect(codes(before, site(page({ _draft: "yes" })))).toEqual(["locked_element"]);
+    expect(codes(before, site(page({}, { _draft: "yes" })))).toEqual(["locked_element"]);
+    expect(codes(before, site(page(all)))).toEqual(["locked_element"]);
+    // On some screens only: still there for the others.
+    expect(codes(before, site(page({ _hide_mobile: "yes" })))).toEqual([]);
+    // Hidden before the rule: the page can still be saved, and shown again.
+    expect(codes(site(page({ _draft: "yes" })), site(page({ _draft: "yes" })))).toEqual([]);
+  });
+
   it("leaves the site's other pages, and a site that never had one, alone", () => {
     expect(codes(site(about, own), site(about))).toEqual([]);
     expect(codes(site(own), site())).toEqual([]);

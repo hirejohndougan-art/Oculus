@@ -2539,19 +2539,18 @@ describe("legal pages in the Pages tab (T-088d)", () => {
     ).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     await screen.findByText("Pages saved in the draft. Publish to show them.");
-    expect(put?.body).toEqual({
-      pages: [
-        PRIVACY,
-        {
-          id: "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d",
-          title: "Accessibility statement",
-          address: "/accessibility",
-          blocks: [],
-          // A builder page since T-131u2.
-          blueprint: { v: 1, elements: [] },
-        },
-      ],
+    const [first, added] = (put?.body as { pages: Record<string, unknown>[] }).pages;
+    expect(first).toEqual(PRIVACY);
+    expect(added).toMatchObject({
+      id: "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d",
+      title: "Accessibility statement",
+      address: "/accessibility",
+      blocks: [],
+      // A draft until its text, which it always keeps, is written (T-205b).
+      draft: true,
+      locks: [{ name: "Legal text" }],
     });
+    expect(JSON.stringify(added?.blueprint)).toContain("[The page's wording]");
   });
 });
 
@@ -2572,11 +2571,15 @@ describe("How to read our records in the Pages tab (S-426)", () => {
       },
     });
     renderAt(`${DESIGN}/pages`);
-    const reading = await screen.findByRole("region", { name: "How to read our records" });
-    await userEvent.click(within(reading).getByRole("button", { name: "Add this page" }));
-    expect(within(reading).queryByRole("button", { name: "Add this page" })).toBeNull();
+    const reading = () => screen.getByRole("group", { name: "Page: How to read our records" });
+    await screen.findByRole("group", { name: "Page: How to read our records" });
+    expect(within(reading()).getByText("Draft")).toBeTruthy();
+    await userEvent.click(
+      within(reading()).getByRole("button", { name: "Start How to read our records" }),
+    );
+    expect(within(reading()).queryByRole("button", { name: /^Start/ })).toBeNull();
     expect(
-      within(reading).getByText("This site has it, at /how-to-read-our-records."),
+      within(reading()).getByText("/how-to-read-our-records · Standard page, always kept"),
     ).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ }).value).toBe(
       "How to read our records",
@@ -2704,12 +2707,148 @@ describe("the legal pages' starter wording in the Pages tab (T-102)", () => {
     renderAt(`${DESIGN}/pages`);
     const legal = await screen.findByRole("region", { name: "Legal pages" });
     await userEvent.click(within(legal).getByRole("button", { name: "Add the terms of use" }));
-    expect(screen.queryByText(/Still in square brackets/)).toBeNull();
-    const [editVisit] = screen.getAllByRole("button", { name: "Edit" });
-    if (editVisit === undefined) throw new Error("no Edit button");
-    await userEvent.click(editVisit);
+    // An empty legal page asks for its wording; an ordinary page has no such list.
+    expect(screen.getAllByText("[The page's wording]").length).toBeGreaterThan(0);
+    const visit = screen.getByRole("group", { name: "Page: Visit" });
+    await userEvent.click(within(visit).getByRole("button", { name: "Edit" }));
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).value).toBe("/visit");
     expect(screen.queryByText(/Still in square brackets/)).toBeNull();
+  });
+});
+
+describe("every page in the Pages tab (T-205d)", () => {
+  const own = (n: number, title: string, address: string, extra: object = {}) => ({
+    id: `3f6a8c0e-2b4d-4f6a-8c0e-00000000000${String(n)}`,
+    title,
+    address,
+    blocks: [],
+    ...extra,
+  });
+  const ABOUT = own(1, "Our story", "/about");
+  const PICNIC = own(2, "Picnic", "/picnic");
+  const PRIVACY = own(3, "Privacy notice", "/privacy", { draft: true });
+  const view = (pages: object[], extra: object = {}) => ({
+    pages: { pages, ...extra },
+    version: 1,
+    basedOn: 1,
+    changedAt: "2026-12-25T10:00:00.000Z",
+  });
+  function pagesServer(draft: object | null, live = view([ABOUT, PICNIC])) {
+    let now = draft;
+    return server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, live],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: null, pages: now } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => {
+        now = { ...view([]), pages: put.body };
+        return [200, { pages: now }];
+      },
+    });
+  }
+  const row = (name: string) => screen.findByRole("group", { name: `Page: ${name}` });
+
+  it("lists what Oculus draws with the site's own, each with its state, and Remove only on added ones", async () => {
+    pagesServer(view([ABOUT, PICNIC, PRIVACY], { hidden: ["books"] }));
+    renderAt(`${DESIGN}/pages`);
+    for (const [name, state] of [
+      ["Home", "Live"],
+      ["Browse", "Live"],
+      ["Our story", "Live"],
+      ["Privacy notice", "Draft"],
+      ["Contact", "Draft"],
+      ["Books", "Hidden"],
+      ["News", "Live"],
+      ["Item", "Live"],
+      ["Page not found", "Live"],
+      ["Picnic", "Live"],
+    ] as const) {
+      expect(within(await row(name)).getByText(state), name).toBeTruthy();
+    }
+    expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(1);
+    expect(within(await row("Picnic")).getByRole("button", { name: "Remove" })).toBeTruthy();
+    // Only the six that may be hidden have the switch.
+    expect(
+      screen
+        .getAllByRole("button", { name: /^(Hide|Show) / })
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual([
+      "Hide News",
+      "Hide Events",
+      "Show Books",
+      "Hide Newspapers",
+      "Hide Dictionary",
+      "Hide Deed of gift",
+    ]);
+  });
+
+  it("hides and shows a page, and saves that with the pages", async () => {
+    const sent = pagesServer(view([ABOUT], { hidden: ["books"] }));
+    renderAt(`${DESIGN}/pages`);
+    await userEvent.click(within(await row("Events")).getByRole("button", { name: "Hide Events" }));
+    await userEvent.click(within(await row("Books")).getByRole("button", { name: "Show Books" }));
+    expect(within(await row("Events")).getByText("Hidden")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [ABOUT],
+      hidden: ["events"],
+    });
+  });
+
+  it("starts a standard page the site lacks as a draft, which its editor marks as ready", async () => {
+    const sent = pagesServer(null);
+    renderAt(`${DESIGN}/pages`);
+    await userEvent.click(
+      within(await row("Contact")).getByRole("button", { name: "Start Contact" }),
+    );
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).value).toBe(
+      "/contact",
+    );
+    const check = screen.getByRole<HTMLInputElement>("checkbox", { name: /still a draft/ });
+    expect(check.checked).toBe(true);
+    await userEvent.click(check);
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    const body = sent.find((x) => x.method === "PUT")?.body as {
+      pages: { address: string; draft?: boolean; locks?: { name: string }[] }[];
+    };
+    const contact = body.pages.find((p) => p.address === "/contact");
+    expect(contact?.draft).toBeUndefined();
+    expect(contact?.locks?.map((l) => l.name)).toEqual(["Contact details", "Contact form"]);
+    // A standard page visitors see has no such choice.
+    await userEvent.click(within(await row("Our story")).getByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("checkbox", { name: /still a draft/ })).toBeNull();
+  });
+
+  it("finds pages by their words and by kind", async () => {
+    pagesServer(view([ABOUT, PICNIC], { hidden: ["books"] }));
+    renderAt(`${DESIGN}/pages`);
+    await row("Picnic");
+    await userEvent.type(screen.getByRole("textbox", { name: "Find a page" }), "pic");
+    expect(screen.queryByRole("group", { name: "Page: Browse" })).toBeNull();
+    expect(await row("Picnic")).toBeTruthy();
+    await userEvent.type(screen.getByRole("textbox", { name: "Find a page" }), "zzz");
+    expect(screen.getByText("No page matches. Try another word or list.")).toBeTruthy();
+    await userEvent.clear(screen.getByRole("textbox", { name: "Find a page" }));
+    await userEvent.click(screen.getByRole("button", { name: /Which pages/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Hidden pages" }));
+    expect(screen.getAllByRole("group", { name: /^Page: / })).toHaveLength(1);
+    expect(await row("Books")).toBeTruthy();
+  });
+
+  it("asks for no publish when only drafts are left, and says so", async () => {
+    pagesServer(view([ABOUT, PICNIC, PRIVACY]));
+    renderAt(`${DESIGN}/pages`);
+    expect(
+      await screen.findByText(
+        "1 page is still a draft, so visitors don't see it. Everything else is published.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Publish changes" })).toBeNull();
+    cleanup();
+    pagesServer(view([{ ...ABOUT, title: "Our new story" }, PICNIC, PRIVACY]));
+    renderAt(`${DESIGN}/pages`);
+    expect(await screen.findByRole("button", { name: "Publish changes" })).toBeTruthy();
   });
 });
 

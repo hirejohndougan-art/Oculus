@@ -15,7 +15,7 @@ import {
   nestedInfo,
   settingsWithDefaults,
 } from "./store";
-import { lostKept } from "./kept";
+import { keptIn, lostKept } from "./kept";
 import * as tree from "./tree";
 import {
   WidgetsPanel,
@@ -119,8 +119,15 @@ export default function App() {
   const [state, send] = useReducer(reducer, undefined, initialState);
   // A change that would take away an element the page always keeps is refused, and says why (T-205a).
   const dispatch = useCallback((action) => {
+    const { kept } = config.post;
+    const hides =
+      "UPDATE_SETTINGS" === action.type &&
+      Object.keys(action.patch).some((k) => "_draft" === k || 0 === k.indexOf("_hide_"));
+    const now = stateRef.current;
     const lost =
-      "SET_ELEMENTS" === action.type ? lostKept(config.post.kept, action.elements) : undefined;
+      kept && kept.length && ("SET_ELEMENTS" === action.type || hides)
+        ? lostKept(kept, reducer(now, action).elements, now.elements)
+        : undefined;
     if (!lost) {
       send(action);
       return;
@@ -130,6 +137,11 @@ export default function App() {
   }, []);
   const stateRef = useRef(state);
   stateRef.current = state;
+  /** The element the page always keeps that is this one or inside it, if any (T-205d). */
+  const keptOf = (id) => {
+    const r = id ? tree.find(stateRef.current.elements, id) : null;
+    return r ? keptIn(config.post.kept, r.el) : undefined;
+  };
   const frameRef = useRef(null);
   const canvasRef = useRef(null);
   const renderSeq = useRef(0);
@@ -463,6 +475,11 @@ export default function App() {
     },
     remove(id) {
       const s = stateRef.current;
+      const kept = keptOf(id);
+      if (kept) {
+        toast(kept.why, "info");
+        return;
+      }
       const r = tree.find(s.elements, id);
       if (!r) {
         return;
@@ -688,6 +705,11 @@ export default function App() {
     },
     removeMany(ids) {
       const s = stateRef.current;
+      const kept = ids.map(keptOf).find(Boolean);
+      if (kept) {
+        toast(kept.why, "info");
+        return;
+      }
       if (ids.some((x) => isLocked(s.elements, x))) {
         toast(__("Some of these are locked. Unlock them first.", "blueprint-builder"), "info");
         return;
@@ -714,8 +736,9 @@ export default function App() {
       if (to < 0 || to >= siblings.length || "column" === r.el.elType) {
         return;
       }
+      // move() counts places before it takes the element out: one down is two along.
       setElements(
-        tree.move(s.elements, id, r.parent ? r.parent.id : null, to),
+        tree.move(s.elements, id, r.parent ? r.parent.id : null, dir > 0 ? to + 1 : to),
         null,
         "Moved " + titleOf(r.el),
       );
@@ -1081,6 +1104,8 @@ export default function App() {
       },
       getState: () => stateRef.current,
       // The name shown on the canvas selection: a custom name from the Structure panel, if any.
+      // Whether the page always keeps it, or something in it (T-205d): no Delete on the canvas.
+      isKept: (id) => !!keptOf(id),
       labelOf: (id) => {
         const r = id ? tree.find(stateRef.current.elements, id) : null;
         if (!r) {
@@ -1750,7 +1775,7 @@ export default function App() {
                 label: __("Delete", "blueprint-builder"),
                 icon: "trash",
                 tip: __("Delete the selected element (Del)", "blueprint-builder"),
-                disabled: !sel || CONTENT_ONLY,
+                disabled: !sel || CONTENT_ONLY || !!keptOf(sel),
                 run: () => actions.remove(sel),
               },
             ],
@@ -2458,12 +2483,16 @@ export default function App() {
           keys: "Ctrl+Shift+V",
           run: () => actions.pasteStyle(sel),
         },
-        {
-          label: __("Delete selected", "blueprint-builder"),
-          icon: "trash",
-          keys: "Del",
-          run: () => actions.remove(sel),
-        },
+        ...(keptOf(sel)
+          ? []
+          : [
+              {
+                label: __("Delete selected", "blueprint-builder"),
+                icon: "trash",
+                keys: "Del",
+                run: () => actions.remove(sel),
+              },
+            ]),
       );
     }
     return list;

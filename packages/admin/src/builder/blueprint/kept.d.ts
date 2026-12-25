@@ -5,5 +5,10 @@ export interface KeptElement {
 }
 export function lostKept(
   kept: readonly KeptElement[] | undefined,
-  elements: readonly object[],
+  after: readonly object[],
+  before?: readonly object[],
+): KeptElement | undefined;
+export function keptIn(
+  kept: readonly KeptElement[] | undefined,
+  el: object | null | undefined,
 ): KeptElement | undefined;

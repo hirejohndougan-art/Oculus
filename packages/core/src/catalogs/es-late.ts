@@ -27,7 +27,7 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.title": "Constructor de páginas",
   "builder.back_to_pages": "Volver a Páginas",
   "builder.kept":
-    "«{name}» siempre permanece en esta página. Puede moverlo y cambiar su texto, pero no quitarlo.",
+    "«{name}» siempre permanece en esta página. Puede moverlo y cambiar su texto, pero no quitarlo ni ocultarlo.",
   "builder.not_allowed":
     "Solo los administradores de este sitio y los administradores del sistema pueden construir sus páginas.",
   "builder.page_gone": "Esta página ya no existe: es posible que se haya quitado.",

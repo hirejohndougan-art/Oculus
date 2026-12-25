@@ -30,7 +30,6 @@
  * pages. The service runs it on every save and publish, so the admin, the
  * API and the Claude connector are all held to it. Pure.
  */
-import { pageElements } from "./blueprint/walk.js";
 import { issue, type Issue } from "./issues.js";
 import type { PageElement } from "./blueprint/types.js";
 import { pageLinkIds, type SitePage, type SitePages } from "./site-pages.js";
@@ -41,15 +40,41 @@ function holdsSomething(element: PageElement): boolean {
   return element.elType === "widget" || element.elements.some(holdsSomething);
 }
 
-/** The locked elements of `before` that `after` no longer has (or has only emptied), by name. */
+/** Whether no visitor sees an element: hidden on the live site, or on every kind of screen. */
+function hiddenFromAll({ settings }: PageElement): boolean {
+  return (
+    settings._draft === "yes" ||
+    ["_hide_desktop", "_hide_tablet", "_hide_mobile"].every((key) => settings[key] === "yes")
+  );
+}
+
+/** The elements visitors can see something of, by ID: none that is empty, hidden, or inside one that is. */
+function shownElements(page: SitePage): ReadonlySet<string> {
+  const ids = new Set<string>();
+  const visit = (elements: readonly PageElement[]): void => {
+    for (const element of elements) {
+      if (hiddenFromAll(element) || !holdsSomething(element)) continue;
+      ids.add(element.id);
+      if (element.elType !== "widget") visit(element.elements);
+    }
+  };
+  visit(page.blueprint?.elements ?? []);
+  return ids;
+}
+
+/**
+ * The locked elements of `before` that `after` has lost, by name: gone,
+ * emptied, hidden, or no longer locked. One already hidden before (a page
+ * from before this rule) holds up nothing.
+ */
 export function lostLocks(before: SitePage, after: SitePage): readonly string[] {
   if (before.locks === undefined) return [];
-  const there = new Set<string>();
-  for (const element of pageElements(after.blueprint?.elements ?? [])) {
-    if (holdsSomething(element)) there.add(element.id);
-  }
+  const had = shownElements(before);
+  const has = shownElements(after);
   const locked = new Set((after.locks ?? []).map((l) => l.id));
-  return before.locks.filter((l) => !there.has(l.id) || !locked.has(l.id)).map((l) => l.name);
+  return before.locks
+    .filter((l) => !locked.has(l.id) || (had.has(l.id) && !has.has(l.id)))
+    .map((l) => l.name);
 }
 
 /**
@@ -99,7 +124,7 @@ export function standardPageIssues(
         issue(
           ["pages", found.p, "locks"],
           "locked_element",
-          `"${name}" always stays on the page "${was.title}". You can move it and change its wording, but not remove it.`,
+          `"${name}" always stays on the page "${was.title}". You can move it and change its wording, but not remove or hide it.`,
         ),
       );
     }
