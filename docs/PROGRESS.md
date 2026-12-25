@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-24 21:10 CT · S-993 built and held (chat with John)
+
+- Reading one public record no longer checks every record in the organization (autopilot/S-993, migration 0990). Full gate passed with today's main on a local throwaway branch: 13,602 tests, 0 failed. Nothing merged.
+
 ## 2026-12-24 17:35 CT · S-983 built and held (chat with John)
 
 - The browser's triangle is gone from everything that opens, public and staff (autopilot/S-983). 757 tests passed over the public pages and the admin; full gate not run yet.
