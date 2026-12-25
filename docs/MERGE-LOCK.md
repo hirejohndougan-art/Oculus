@@ -115,3 +115,4 @@ LOCKED: M3 one-time · train-M3-25 · 2026-12-17 05:31 CT
 FREE
 LOCKED: G1 · autopilot/S-1006 · 2026-12-25 10:00 CT
 FREE
+LOCKED: G3 · autopilot/T-205d · 2026-12-25 12:25 CT
