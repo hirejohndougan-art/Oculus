@@ -469,7 +469,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
                   className={tree.chevron}
                   aria-label={`${isExpanded ? t("admin.collections.collections.close") : t("admin.collections.collections.open")} ${part.title}`}
                 >
-                  <span aria-hidden="true">{isExpanded ? "▾" : "▸"}</span>
+                  <span aria-hidden="true">{isExpanded ? "−" : "+"}</span>
                 </AriaButton>
               ) : (
                 <span className={tree.leaf} aria-hidden="true" />

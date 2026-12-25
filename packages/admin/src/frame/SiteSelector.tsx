@@ -15,6 +15,7 @@ import {
   Select,
   SelectValue,
 } from "react-aria-components";
+import { ChooseMark } from "../components/ui";
 import type { SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { t } from "../i18n";
@@ -45,7 +46,7 @@ export function SiteSelector(props: {
       <Label className={styles.selectorLabel}>{t("admin.frame.site_selector.site")}</Label>
       <AriaButton className={styles.selectorButton}>
         <SelectValue />
-        <span aria-hidden="true">▾</span>
+        <ChooseMark />
       </AriaButton>
       <Popover className={styles.popover}>
         <ListBox className={styles.listbox}>

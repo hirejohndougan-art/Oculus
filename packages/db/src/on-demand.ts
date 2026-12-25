@@ -884,6 +884,8 @@ export {
   type RecordPosition,
   type RecordPositionPrecision,
 } from "./record-positions.js";
+// An item's scans in their own order (S-878, D-950; migration 0960).
+export { SCAN_ORDER_NOT_A_SCAN, readScanOrder, writeScanOrder } from "./scan-order.js";
 // Volunteer transcription (T-140a, D-504; migration 0554).
 export {
   TRANSCRIPTION_TABLE_PRIVILEGES,

@@ -2065,7 +2065,7 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     ok(await template({ blueprint: { v: 1, elements: [element] } }));
   });
 
-  it("move by themselves in the background job, as whoever published them (S-974)", async () => {
+  it("move by themselves in the background job, as whoever published them (S-999)", async () => {
     await ready();
     const { moveSitesToBlueprint } = await import("./site-blueprint-move.js");
     const w = await world();

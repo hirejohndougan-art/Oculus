@@ -8,7 +8,7 @@
  *
  * **Who.** `site.settings` on the site, as every part of its design.
  *
- * **By itself (S-974, D-970).** The background job moves every site whose
+ * **By itself (S-999, D-981).** The background job moves every site whose
  * live pages, header or footer aren't in the format yet
  * (`moveSitesToBlueprint`). Only the format changes, so whoever last
  * published a part stays the one named on it, and the site's design history

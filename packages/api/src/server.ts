@@ -288,7 +288,7 @@ export interface ServerOptions {
   /**
    * A page's body as sent (T-087a, D-166: the edit bar on a public host);
    * without it, `pageBodyWith(page)`: the page with no bar. A promise only
-   * where a staff session has to be looked up (S-973, D-970).
+   * where a staff session has to be looked up (S-998, D-981).
    */
   readonly pageBody?: (
     request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },

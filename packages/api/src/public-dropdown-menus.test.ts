@@ -95,4 +95,14 @@ describe("drop-down menus on the public pages", () => {
     expect(css).toContain(".sub-menu");
     expect(css).toContain(".has-sub");
   });
+
+  it("draws no triangle on a drop-down, or on anything else that opens (S-983)", () => {
+    const css = siteCss(look);
+    expect(css).toContain("summary{list-style:none}");
+    expect(css).toContain("summary::-webkit-details-marker{display:none}");
+    expect(css).toContain('summary::marker{content:""}');
+    // Its words still look like something to press.
+    expect(css).toMatch(/\.site-nav summary\{[^}]*text-decoration:underline/);
+    expect(css).toMatch(/\.advanced-search[^{]*summary,\.fa-title\{text-decoration:underline/);
+  });
 });

@@ -1,6 +1,6 @@
 /**
- * Who sees the edit bar on a site at a path on the admin's own host (S-973,
- * D-970, updating D-166): whoever is signed in to the admin and may change
+ * Who sees the edit bar on a site at a path on the admin's own host (S-998,
+ * D-981, updating D-166): whoever is signed in to the admin and may change
  * the site's design or edit its records, on every page, until they sign out.
  *
  * There the browser already sends the staff session with every public page

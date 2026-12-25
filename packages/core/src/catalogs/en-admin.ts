@@ -3165,6 +3165,15 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.item_files.adding_name": "Adding {name}",
   "admin.records.item_files.sent_of_size_text": "{sent} of {sizeText}",
   "admin.records.item_files.n_files": "{count, plural, one {# file} other {# files}}",
+  "admin.records.item_files.order_lead":
+    "The public site shows them in this order, and the first is the item's main picture.",
+  "admin.records.item_files.up": "Up",
+  "admin.records.item_files.down": "Down",
+  "admin.records.item_files.move_up": "Move {title} up",
+  "admin.records.item_files.move_down": "Move {title} down",
+  "admin.records.item_files.order_not_permitted":
+    "The order couldn't be saved: on a published item, only people who may publish here can change it.",
+  "admin.records.item_files.order_failed": "The order couldn't be saved: {problem}",
   "admin.records.item_list.item_records_every_photo_letter":
     "Item records: every photo, letter, map, recording and object on this site. Search them, or narrow the list by status and type.",
   "admin.records.item_list.add_many_files": "Add many files",
@@ -11059,7 +11068,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "newspaper_import.none": "No batches have been copied to the server yet.",
   "newspaper_import.languages": "The text's languages",
   "newspaper_import.languages_help": "Three-letter codes joined with +, such as eng or eng+spa.",
-  "newspaper_import.run": "Import {batch} into this site",
+  "newspaper_import.run": "Import {batch} into {site}",
+  "newspaper_import.into": "Import into",
+  "newspaper_import.choose": "Choose a site",
   "newspaper_import.report": "Download the report for {batch}",
   "newspaper_import.reauth": "To import a newspaper batch",
   "newspaper_import.site_required": "Choose the site the newspapers come into first.",

@@ -154,7 +154,7 @@ function themeFile(key: string, version = "1.0.0", colors: Partial<typeof COLORS
   };
 }
 
-it("draws each theme's preview picture (S-975)", async () => {
+it("draws each theme's preview picture (S-1000)", async () => {
   const listed = await call("GET", "/api/themes/starters", { as: "root" });
   const key = (listed.json.themes as { key: string }[] | undefined)?.[0]?.key ?? "reading-room";
   for (const theme of [key, "reading-room"]) {

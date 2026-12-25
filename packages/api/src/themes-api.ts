@@ -240,7 +240,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         const theme = result.value.find((t) => t.theme.key === key)?.theme ?? starterTheme(key);
         if (theme === undefined) throw new Refusal(404, "not_found");
-        // Oculus's own drawing, sent as the artifact icons are (S-975): a
+        // Oculus's own drawing, sent as the artifact icons are (S-1000): a
         // handler may not set an SVG type itself, so this always failed.
         const body = Buffer.from(themePreviewSvg(theme), "utf8");
         return fileReply({

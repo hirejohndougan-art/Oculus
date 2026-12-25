@@ -71,7 +71,7 @@ const WASM_PAGES = /^--wasm-max-mem-pages=(\d+)$/;
 
 /**
  * The background jobs' command with a smaller `--wasm-max-mem-pages` than
- * the host's cron line asks for (S-976, D-971). Node reserves the whole
+ * the host's cron line asks for (S-1001, D-982). Node reserves the whole
  * amount for a small helper of its own in the main thread, and for each
  * thread's WebAssembly: at the 1 GB the line said, a run reading a page
  * passed SiteGround's limit and died. 128 MB reads a letter page at 600 dpi.

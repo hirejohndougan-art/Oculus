@@ -3311,6 +3311,21 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // An item's scans in their own order (S-878, D-950): `{ scans }`, the
+      // item's scans in the order wanted; the service decides who may.
+      method: "PUT",
+      path: "/api/records/:id/scan-order",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["scans"], reply);
+        if (extra) return extra;
+        const result = await service.setScanOrder(context, recordId(request), {
+          scans: body.scans,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       method: "GET",
       path: "/api/records/:id",
       handler: signedIn("read", false, async (request, reply, { context }) => {

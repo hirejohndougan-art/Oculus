@@ -139,7 +139,7 @@ describe("update.sh reads a setting with parseEnvFile without running with-env a
   });
 });
 
-describe("the background jobs' WebAssembly memory on shared hosting (S-976)", () => {
+describe("the background jobs' WebAssembly memory on shared hosting (S-1001)", () => {
   const line = (pages: string, script = "packages/api/dist/cgi-cron.js") => [
     "--v8-pool-size=1",
     "--disable-wasm-trap-handler",

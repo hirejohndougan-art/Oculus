@@ -1657,6 +1657,40 @@ describe("public reads by site, with a role that sees only public output (S-019)
     expect(out.text).not.toContain("back room");
   });
 
+  it("checks only the records a read returns, not the organization's others (S-993)", async () => {
+    await ready();
+    const org = await organization();
+    const maker = await create(org, {
+      kind: "agent",
+      agentType: "person",
+      title: "Invented Counted Maker",
+      templateKey: "pub-agent",
+      fields: {},
+    });
+    const { record } = await create(
+      org,
+      objectDraft({ creator: { recordId: maker.record.id, label: "Invented maker label" } }),
+    );
+    ok(await service.publish(ctx(org), maker.record.id, { expectedVersion: 1 }));
+    ok(await service.publish(ctx(org), record.id, { expectedVersion: 1 }));
+    for (let i = 0; i < 100; i += 1) await create(org, objectDraft());
+    // The planner's choice is what this is about: give it the table as it is.
+    await s.owner.execute(sql`ANALYZE public.records`);
+    const { calls, shown } = await s.owner.transaction(async (q) => {
+      await q.execute(sql`SELECT set_config('track_functions', 'all', true)`);
+      const [row] = await q.rows<{ shown: string[] }>(sql`
+        SELECT public.public_record_snapshot(${org}::uuid, ${siteFor(org)}::uuid,
+                                             ${record.id}::uuid) -> 'public' AS shown`);
+      const [counted] = await q.rows<{ calls: number }>(sql`
+        SELECT calls::int AS calls FROM pg_stat_xact_user_functions
+        WHERE schemaname = 'public' AND funcname = 'record_public_on_site'`);
+      return { calls: counted?.calls, shown: row?.shown };
+    });
+    expect([...(shown ?? [])].sort()).toEqual([maker.record.id, record.id].sort());
+    // The record asked for, then it and its maker: never the hundred others.
+    expect(calls).toBe(3);
+  });
+
   it("gives the public reader no table: it can't read staff data, accounts or sessions", async () => {
     await ready();
     const org = await organization();

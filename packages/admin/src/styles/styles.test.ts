@@ -34,6 +34,21 @@ describe("styles", () => {
     }
   });
 
+  it("draws no triangle on anything that opens (S-983)", () => {
+    const css = readFileSync(join(admin, "styles", "global.css"), "utf8");
+    expect(css).toMatch(/\nsummary \{\s*list-style: none;/);
+    expect(css).toMatch(/summary::-webkit-details-marker \{\s*display: none;/);
+    expect(css).toMatch(/summary::marker \{\s*content: "";/);
+    const files = readdirSync(admin, { recursive: true, encoding: "utf8" }).filter(
+      (f) => /\.(tsx?|css|json)$/.test(f) && !f.includes(".test."),
+    );
+    expect(files.length).toBeGreaterThan(100);
+    const drawn = files.filter((f) =>
+      /[\u25b2-\u25c5]|\\u25[bc]/i.test(readFileSync(join(admin, f), "utf8")),
+    );
+    expect(drawn).toEqual([]);
+  });
+
   it("types every CSS Module with exactly its class names", () => {
     const walk = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

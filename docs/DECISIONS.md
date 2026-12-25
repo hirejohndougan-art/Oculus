@@ -6769,11 +6769,17 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Viewable or not is asked of the public reader** (`GET /api/records/:id/public-page`), never worked out from the record's state, so the admin's button can't open a page a visitor wouldn't find.
 - **Limits.** The bits are the site's, not each record's: someone who edits one unit sees Edit item elsewhere, and the admin opens it read only or as not found. A shared item has no Edit item (it is its home site's). A lost role leaves the bar up to 8 hours, as D-166.
 
-## D-970: Signed in means the edit bar, on path sites; and every site moves to the page builder by itself (S-973, S-974; 2026-12-24, John asked; changes D-166 and D-634)
+## D-981: Signed in means the edit bar, on path sites; and every site moves to the page builder by itself (S-998, S-999; 2026-12-24, John asked; changes D-166 and D-634)
 - **The bar follows the staff session** on a site at a path on the admin's host (D-230), where the session cookie comes with every request: on every page until sign-out, with no pass needed and no "Hide this bar". The lookup is read only (no activity, so the idle limit runs on), happens only when the cookie is there, and any failure is the plain page. The bar still has no authority.
 - **A site on its own hostname keeps D-166's pass and cookie:** the admin's session never reaches it (D-052).
 - **The background job moves every site** whose live pages, header or footer aren't in Blueprint's format, one transaction a site; what can't be converted stays as it is. The part's last publisher stays the one named, and the design history gets no entry, as nobody published anything.
 
-## D-971: The background jobs get 128 MB a WebAssembly memory, whatever the cron line says (S-976; 2026-12-24)
+## D-982: The background jobs get 128 MB a WebAssembly memory, whatever the cron line says (S-1001; 2026-12-24)
 - **Why.** Node reserves all of `--wasm-max-mem-pages` for its own CommonJS reader in the main thread, and again for each thread's WebAssembly. At 16384 pages (1 GB) a cron run stood at 1.75 GB of address space before any work and 2.9 GB while reading a page, and SiteGround ended it. At 2048 it peaks at 1.12 GB, and a 600 dpi letter page is still read.
 - **Where.** `with-env.js` lowers it for `cgi-cron.js`, so an update is enough and nobody edits the host's cron line. An install that sets `OCULUS_OCR_MEMORY_MB` keeps its own.
+
+## D-950: An item's scans have their own order, kept beside the records, and the import never undoes staff's (S-878; 2026-12-24, chat L29; builds on D-224)
+- **Migration 0960.** `scan_order` gives a scan its place among its item's scans; the public pages, the main picture and the staff list read it, and scans with no place come after by title. Not a record field, so ordering needs no new version of every scan.
+- **Who:** the item's edit permission; on a published item also `mayChangePublicOutput`, as a picture's adjustments (D-430).
+- **The Omeka import** sets Omeka's order with `onlyIfNone`: an order staff set is kept on a re-run.
+- *Rejected:* a number field on each scan (a version per scan for every move, and the public field lists would show it).

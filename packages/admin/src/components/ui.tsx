@@ -97,6 +97,26 @@ export function Button(props: ButtonProps) {
   );
 }
 
+/** The line mark at the end of a "choose one" button: never a triangle (John, S-983). */
+export function ChooseMark() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="1em"
+      height="1em"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M4 6l4 4 4-4" />
+    </svg>
+  );
+}
+
 /** A same-app link (the router's paths). */
 export function TextLink(props: { readonly href: string; readonly children: ReactNode }) {
   return (

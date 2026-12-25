@@ -1429,7 +1429,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? import("@oculus/db/on-demand")
           .then(async ({ markUncheckedSites }) => {
             await markUncheckedSites(options.db);
-            // Every live site to the page builder's format, looking the same (S-974, D-970).
+            // Every live site to the page builder's format, looking the same (S-999, D-981).
             const { moveSitesToBlueprint } = await import("@oculus/service/blueprint-move");
             await moveSitesToBlueprint(options.db, (error) => {
               log({ event: "service_error", operation: "blueprintMove", ...redactedError(error) });
@@ -1686,7 +1686,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             : {
                 editor: {
                   ...editorPasses,
-                  // S-973: the staff session itself, for sites at a path here.
+                  // S-998: the staff session itself, for sites at a path here.
                   signedIn: (cookies: string, site: PublicSite) => {
                     if (!site.origin.endsWith(PATH_SITE_HOST_SUFFIX)) return "pass";
                     const token = readOculusCookie(cookies, OCULUS_COOKIES.session);

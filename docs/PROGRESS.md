@@ -4,6 +4,30 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 00:30 CT · S-942, S-932, S-879 and S-878 merged (chat with John)
+
+- Merged, not reviewed. Full gate passed with S-993 in the same tree: 13,618 tests, 26 browser tests. That tree differed from main's only in the number of S-993's migration, so the database tests ran again with it as 0951.
+
+## 2026-12-24 23:05 CT · S-993 merged (chat with John)
+
+- Reading one public record no longer checks every record in the organization (migration 0951, renumbered from 0990). Full gate passed before S-983 came onto main: 13,602 tests, 0 failed; the types, the database, service and public page tests again with it.
+
+## 2026-12-25 · T-203 built and held (chat with John)
+
+- Built and held on autopilot/T-203: visitor analytics, heatmaps, and Google Analytics with one ID for every site and an additional one per site. All off until turned on. Full gate passed on the branch: 13,618 tests. Main gained S-983 during that gate, so gate the merged tree. Found: S-973.
+
+## 2026-12-24 22:55 CT · S-983 merged (chat with John)
+
+- Merged, not reviewed: S-983, no triangles on anything that opens. Every gate step passed on the merged tree: 13,602 tests, 26 browser tests, lint (a package at a time), types, build, budgets, audit and licenses.
+
+## 2026-12-24 night · T-204a, T-204b and T-204c built and held (chat with John)
+
+- John approved the back end's mockup ("Go ahead"), now roadmap section T-204. Built: the short menu with tabs and one Add button, the record's new tabs, and its fields as one line each. T-204d to T-204j are open. S-932, S-983, S-878 and T-203 touch nearby files, so expect small clashes at the merge.
+
+## 2026-12-24 17:35 CT · S-983 built and held (chat with John)
+
+- The browser's triangle is gone from everything that opens, public and staff (autopilot/S-983). 757 tests passed over the public pages and the admin; full gate not run yet.
+
 ## 2026-12-24 17:30 CT · L29: S-942, S-932, S-879 and S-878 built and held
 
 - L29: a restore brings back a deleted record's NAGPRA mark (autopilot/S-942; the rest of its line is follow-up S-953); one remembered site for the wizards, lastSite.ts gone (autopilot/S-932); a site choice on the newspaper import (autopilot/S-879); an item's files in their own order, Up and Down on its Files panel, the Omeka import keeping Omeka's order (autopilot/S-878, migration 0960, D-950). Full gate on the four together on a local throwaway branch: passed, 13,580 tests, 0 failed. Nothing merged.

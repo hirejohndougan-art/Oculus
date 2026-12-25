@@ -1211,6 +1211,10 @@ export function siteCss(look: Look): string {
     `h1,h2,h3{color:${color(c.heading)};font-family:${font(look.fonts.heading)};font-weight:${weight(look.text.headingWeight)};text-transform:${look.text.headingCase === "uppercase" ? "uppercase" : "none"};line-height:1.25}`,
     `a{color:${color(c.link)};text-decoration:underline}`,
     `a:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    // No browser's triangle on anything that opens (John, 2026-12-24, S-983): its words are
+    // underlined instead, as a link's are, but where it is drawn as a button.
+    'summary{list-style:none}summary::-webkit-details-marker{display:none}summary::marker{content:""}',
+    ":is(.advanced-search,.item-transcript,.page-video,.page-accordion,.page-tabs) summary,.fa-title{text-decoration:underline;text-underline-offset:0.2em}",
     `code,pre{font-family:${font(look.fonts.mono)}}`,
     `.skip{position:absolute;left:-10000px;top:0;background:${color(c.accent)};color:${color(c.onAccent)};padding:${unit(0.5)}}`,
     ".skip:focus{left:0;z-index:1}",
@@ -1384,7 +1388,7 @@ export function siteCss(look: Look): string {
     // A part as a catalogue entry (S-427): thumbnail left, text right, wrapping when narrow.
     // A finding aid (S-432): series folded to one line each, compact rows inside.
     `.fa-tree,.fa-rows{list-style:none;margin:0;padding:0}.fa-tree>li{border-top:1px solid ${color(c.border)}}.fa-tree>li:last-child{border-bottom:1px solid ${color(c.border)}}.fa-leaf{padding:${unit(0.5)} 0}`,
-    `.fa-series>summary{cursor:pointer;padding:${unit(0.75)} 0;min-height:44px;box-sizing:border-box;list-style-position:outside;margin-left:1.1rem}.fa-series>summary:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}.fa-title{font-weight:700;color:${color(c.heading)}}.fa-facts{display:block;font-size:0.9rem}`,
+    `.fa-series>summary{cursor:pointer;padding:${unit(0.75)} 0;min-height:44px;box-sizing:border-box}.fa-series>summary:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}.fa-title{font-weight:700;color:${color(c.heading)}}.fa-facts{display:block;font-size:0.9rem}`,
     `.fa-body{padding:0 0 ${unit(0.75)} 1.1rem}.fa-open{margin:0 0 ${unit(0.5)}}.fa-rows>li{padding:${unit(0.35)} 0;border-top:1px dotted ${color(c.border)}}.fa-rows .fa-rows{padding-left:${unit(1)}}.fa-rows a,.fa-leaf a{overflow-wrap:anywhere}.fa-more{margin:${unit(0.5)} 0 0;font-weight:600}`,
     `.part-entry{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:flex-start}.part-entry-picture{flex:0 0 auto;width:4.5rem;height:4.5rem;object-fit:cover;background:${color(c.border)}}.part-entry-body{flex:1 1 12rem;min-width:0}.part-entry-facts,.part-entry-count{display:block;font-size:0.9rem}`,
     `.pager{display:flex;gap:${unit(1)};margin-top:${unit(1)}}`,
@@ -6117,7 +6121,7 @@ export interface PublicPageOptions {
     readonly adminOrigin: string;
     /**
      * For a site at a path on the admin's own host (D-230), where the staff
-     * session comes with every request (S-973, D-970): what the person
+     * session comes with every request (S-998, D-981): what the person
      * signed in to the admin may do on the site, or `undefined` for nobody.
      * It alone decides the bar there; `"pass"` for a site on a host of its
      * own, where the session never comes and a pass from the admin decides.
@@ -11254,7 +11258,7 @@ export function publicPages(options: PublicPageOptions): {
         );
       };
       const cookies = typeof request.cookie === "string" ? request.cookie : undefined;
-      // Signed in to the admin on this same host: always the bar, until sign-out (S-973).
+      // Signed in to the admin on this same host: always the bar, until sign-out (S-998).
       const signedIn =
         editor.signedIn === undefined ? "pass" : editor.signedIn(cookies ?? "", site);
       if (signedIn === undefined) return pageBodyWith(page);

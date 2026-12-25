@@ -601,7 +601,7 @@ describe("a real site through /archives/ (D-230)", () => {
     expect((await once("GET", `/archives/records/${id}`)).body).not.toContain("editor-bar");
     const hidden = 'action="/archives/site/editor/leave"';
 
-    // Signed in to the admin: the bar on every page, with no pass and nothing to hide it (S-973).
+    // Signed in to the admin: the bar on every page, with no pass and nothing to hide it (S-998).
     const seen = async () =>
       (
         await w.db.rows<{ at: string }>(

@@ -29,7 +29,7 @@
  * - **A site at a path on the admin's own host** (D-230) needs no pass: the
  *   staff session comes with the request, so the bar shows on every page for
  *   as long as someone who may edit the site is signed in, and goes when
- *   they sign out (S-973, D-970). It has no "Hide this bar" there.
+ *   they sign out (S-998, D-981). It has no "Hide this bar" there.
  * - Every page is `Cache-Control: no-store` (pages.ts), so a page drawn
  *   with the bar is never kept by a cache and shown to someone else.
  * - Tokens are compared in constant time; passes are refused when
@@ -224,7 +224,7 @@ export interface EditorBarLinks {
   readonly record?: EditRecord;
   /** What the person may do (S-907b): only those links are drawn. */
   readonly may: EditorMay;
-  /** Shown because of the staff session itself (S-973): there is nothing to hide it with. */
+  /** Shown because of the staff session itself (S-998): there is nothing to hide it with. */
   readonly signedIn?: boolean;
 }
 

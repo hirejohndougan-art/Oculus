@@ -77,7 +77,7 @@ export async function markUncheckedSites(db: Database, limit = 100): Promise<num
   return rows.length;
 }
 
-/** A site whose live pages, header or footer aren't in the page builder's format (S-974). */
+/** A site whose live pages, header or footer aren't in the page builder's format (S-999). */
 export interface SiteNotInBlueprint {
   readonly organizationId: OrganizationId;
   readonly siteId: SiteId;
