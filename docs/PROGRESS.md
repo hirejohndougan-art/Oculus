@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 11:00 CT · T-204d, T-204f, T-204g and T-204h built and held (chat with John)
+
+- Panels as one line each, a home screen, one search, and Settings as one list, stacked on autopilot/T-204g for group G4 to merge. Group G2 took T-204i and T-204j from T-204d meanwhile, so this chat didn't build them.
+
 ## 2026-12-25 10:10 CT · Group G1 merged: small fixes and quick speed gains
 
 - S-997, S-1003, S-973, S-953, S-1005 and S-1006, merged, not reviewed. Database change: migration 1000 (S-953). Decisions D-990 to D-992; follow-up S-1010.
