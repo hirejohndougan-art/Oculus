@@ -4,9 +4,9 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
-## 2026-12-25 06:00 CT · T-203, T-204a to c and e, S-998 to S-1002 merged (chat with John)
+## 2026-12-25 06:00 CT · T-203 and S-998 to S-1002 merged (chat with John)
 
-- Merged, not reviewed, gated together. The full test run had one failure, the menu words T-204e's last commit put back; with that commit, it, the record, menu and file-reading tests (452) pass: 13,667 in all. Types, lint (a package at a time), build, budgets, browser tests, audit and licenses passed.
+- Merged, not reviewed, gated together with T-204a to c and e (another chat merged those just before; the code is the same tree). The full test run had one failure, the menu words T-204e's last commit put back; with that commit, it, the record, menu and file-reading tests (452) pass: 13,667 in all. Types, lint (a package at a time), build, budgets, browser tests, audit and licenses passed.
 - Found by testing them together: at 1 GB of WebAssembly under the live server's memory limit, the page reader answered with no words and no error. It gets 384 MB now (S-1002, D-982). S-1003 (renumbered from a second S-999) reads the affected scans again after a deploy.
 
 ## 2026-12-25 early morning · T-204e built and held (chat with John)
