@@ -8,6 +8,10 @@ Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive
 
 - Merged, not reviewed: S-983, no triangles on anything that opens. Every gate step passed on the merged tree: 13,602 tests, 26 browser tests, lint (a package at a time), types, build, budgets, audit and licenses.
 
+## 2026-12-24 night · T-204a, T-204b and T-204c built and held (chat with John)
+
+- John approved the back end's mockup ("Go ahead"), now roadmap section T-204. Built: the short menu with tabs and one Add button, the record's new tabs, and its fields as one line each. T-204d to T-204j are open. S-932, S-983, S-878 and T-203 touch nearby files, so expect small clashes at the merge.
+
 ## 2026-12-24 21:10 CT · S-993 built and held (chat with John)
 
 - Reading one public record no longer checks every record in the organization (autopilot/S-993, migration 0990). Full gate passed with today's main on a local throwaway branch: 13,602 tests, 0 failed. Nothing merged.
