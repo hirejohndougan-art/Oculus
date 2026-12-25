@@ -138,8 +138,15 @@ export function useAuthorities(siteId: string, params: AuthorityParams) {
   });
 }
 
-export function useAuthorityUses(siteId: string, recordId: string, after: string | undefined) {
+export function useAuthorityUses(
+  siteId: string,
+  recordId: string,
+  after: string | undefined,
+  /** Off on the page of a record nothing links to by name (T-204i). */
+  enabled = true,
+) {
   return useQuery({
+    enabled,
     queryKey: ["authority-uses", siteId, recordId, after],
     queryFn: () =>
       api<AuthorityUsesReply>(

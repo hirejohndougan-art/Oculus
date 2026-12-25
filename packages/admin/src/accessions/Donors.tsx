@@ -150,6 +150,12 @@ function contactOf(draft: ContactDraft): DonorContact {
 /** `/donors/:agentId`. */
 export function DonorScreen() {
   const { agentId = "" } = useParams();
+  return <DonorDetails agentId={agentId} />;
+}
+
+/** A donor's contact details, accessions and gifts: a page, or a tab of the person's record (T-204i). */
+export function DonorDetails(props: { readonly agentId: string; readonly onRecord?: boolean }) {
+  const { agentId } = props;
   const queries = useQueryClient();
   const { rows } = useAccessionRows();
   const donor = donorsOf(rows).find((d) => d.agentId === agentId);
@@ -179,15 +185,16 @@ export function DonorScreen() {
   }, [focus]);
 
   const name = listed?.label ?? donor?.label ?? t("admin.accessions.donors.donor");
-  const heading = (
-    <>
-      <TextLink href="/donors">
-        {"← "}
-        {t("admin.accessions.donors.donors")}
-      </TextLink>
-      <h1 className={frame.pageTitle}>{name}</h1>
-    </>
-  );
+  const heading =
+    props.onRecord === true ? null : (
+      <>
+        <TextLink href="/donors">
+          {"← "}
+          {t("admin.accessions.donors.donors")}
+        </TextLink>
+        <h1 className={frame.pageTitle}>{name}</h1>
+      </>
+    );
   if (contact.error !== null) {
     return (
       <>
