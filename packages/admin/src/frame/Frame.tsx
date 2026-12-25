@@ -709,6 +709,7 @@ export function Frame() {
             <span className={styles.icon} />
             {t("admin.frame.frame.oculus")}
           </span>
+          <AddMenu links={addLinks} />
           {/* Claude, for people who have it (T-107c, D-210). */}
           <ClaudeLauncher />
           {/* Every notification in one place (T-202, D-820), for everyone. */}
@@ -771,7 +772,6 @@ export function Frame() {
               </Menu>
             </Popover>
           </MenuTrigger>
-          <AddMenu links={addLinks} />
         </header>
         <main id="main" className={styles.content} tabIndex={-1}>
           {/* Only what is urgent (T-202d); the bell has everything else. */}
