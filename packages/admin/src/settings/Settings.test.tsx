@@ -1173,7 +1173,8 @@ describe("virus scanning off (S-040b)", () => {
     await screen.findByRole("heading", { level: 1, name: "System settings" });
     expect(screen.queryByText(/Virus scanning is off/)).toBeNull();
     // Its page is in the list of settings (T-204h).
-    const files = await screen.findAllByRole("link", { name: "Virus scanning" });
+    await userEvent.click(await screen.findByRole("button", { name: "Files and safekeeping" }));
+    const files = screen.getAllByRole("link", { name: "Virus scanning" });
     expect(files).toHaveLength(1);
     expect(files[0]?.getAttribute("href")).toBe("/settings/files");
   });
