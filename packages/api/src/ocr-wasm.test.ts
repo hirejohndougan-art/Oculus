@@ -1,5 +1,5 @@
-// The built-in OCR engine (T-117c, D-438): Tesseract in WebAssembly, in a
-// worker thread, with the release's own models, a time limit and a memory
+// The built-in OCR engine (T-117c, D-438): Tesseract in WebAssembly, read
+// apart from the job, with the release's own models, a time limit and a memory
 // cap; and how the engine is chosen when the host has no command. No
 // database: the pass's own tests (ocr.test.ts) cover saving.
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -43,7 +43,7 @@ describe("the built-in engine (T-117c)", () => {
     }
   });
 
-  it("reads an invented typed line in a worker thread", async () => {
+  it("reads an invented typed line", async () => {
     const result = await readPageImageWasm({}, page, "eng");
     expect(result.ok).toBe(true);
     if (!result.ok) return;

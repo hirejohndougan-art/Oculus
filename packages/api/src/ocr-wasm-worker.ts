@@ -1,8 +1,8 @@
 /**
- * The worker thread of the built-in OCR engine (T-117c, D-438): reads one
- * page image with tesseract.js-core (Tesseract compiled to WebAssembly,
+ * The built-in OCR engine's reader (T-117c, D-438), run apart from the job
+ * by file-job.ts: reads one page image with tesseract.js-core (Tesseract compiled to WebAssembly,
  * Apache-2.0), given the models from Oculus's own folder, and answers with
- * the page's TSV. Started by ocr-wasm.ts for one page and ended after it, so
+ * the page's TSV. Started for one page and ended after it, so
  * the engine's memory goes back to the system each time.
  *
  * Imports node built-ins only (from the source, tests run it with type
@@ -80,14 +80,18 @@ async function read(job: WasmOcrJob): Promise<WasmOcrAnswer> {
   }
 }
 
+/** The page's TSV; a page or an engine that fails answers so (file-job.ts). */
+export async function runJob(job: WasmOcrJob): Promise<WasmOcrAnswer> {
+  try {
+    return await read(job);
+  } catch {
+    return { ok: false, code: "failed" };
+  }
+}
+
 if (parentPort !== null) {
   const port = parentPort;
-  read(workerData as WasmOcrJob).then(
-    (answer) => {
-      port.postMessage(answer);
-    },
-    () => {
-      port.postMessage({ ok: false, code: "failed" } satisfies WasmOcrAnswer);
-    },
-  );
+  void runJob(workerData as WasmOcrJob).then((answer) => {
+    port.postMessage(answer);
+  });
 }

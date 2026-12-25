@@ -13,6 +13,7 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 - T-204a · the back end's short menu: nine areas, their pages as tabs, one Add button · autopilot/T-204a · 971d18d11 · built on main 2a1e1ac70 · no migration, D-980 · every admin test (1,939) and the phone, sign-in, people, settings and accessions browser tests passed; full gate with T-204c, below
 - T-204b · a record's Details tab holds only its details; care, rights, work and history have tabs of their own · autopilot/T-204b · 5426ef3e9 · built on T-204a · no migration, no decision · 737 record tests and 9 browser tests passed; full gate with T-204c, below
 - T-204c · a record's fields as lines changed in place, empty ones as Add buttons · autopilot/T-204c · b54951cec · built on T-204b · no migration, no decision · 727 tests and 7 browser tests passed; full gate passed on this branch, which holds all three (ESLint a package at a time): 13,609 tests and every browser test, before S-983 was merged
+- T-204e · the top of a record: scans flipped through, key facts beside them, one More menu, a bar counting unsaved changes · autopilot/T-204e · 941519798 · built on T-204c, with main b6ed8afc5 merged in, so it holds T-204a, T-204b and T-204c too · no migration, no decision · full gate 2026-12-25: 13,634 tests passed and one failed (two menu explanations lost), fixed, and that file and the record tests run again; then build, budgets, all 26 browser tests, audit and licenses passed
 
 **Batches tested (check run 2026-12-23 6 CT, one full gate on all 20 together from main 46164889b; T-167c and the T-200 parts are the Blueprint chat's, not in these):**
 
@@ -27,6 +28,7 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 - T-203a · visitor analytics on each site's Statistics screen · autopilot/T-203 · d61d7b28 · built on main 7b200e9e · migration 0980, decision D-970 · full gate passed on the branch: 13,618 tests, 27 browser tests, lint on the changed files
 - T-203b · heatmaps drawn over the public pages · autopilot/T-203 · d61d7b28 · built on main 7b200e9e, with T-203a on the same branch · same tests
 - T-203c · Google Analytics: one ID for every site and an additional one per site · autopilot/T-203 · d61d7b28 · built on main 7b200e9e, with T-203a on the same branch · same tests
+- S-998, S-999, S-1000 and S-1001 · the edit bar whenever you are signed in; every site moved to the page builder by itself; theme preview pictures; the background jobs reserve less memory · autopilot/S-998 · bcf3bc94e · built on main 44d2ede38 · no migration, decisions D-981 and D-982 · full gate passed before S-994 was merged in (13,622 tests, 26 browser tests); after it 251 tests of the parts touched
 
 ## Merged
 
@@ -56,3 +58,4 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 - 2026-12-24 (John: "yes", to testing and merging it): S-983, full gate passed on the merged tree; baseline 13,601 to 13,602. No migration, so main's highest stays 0950. Left out: S-993, S-942, S-932, S-879, S-878, S-139 and S-140.
 - 2026-12-24 (John, 21:32 CT: merge S-993 now): S-993, its migration renumbered from 0990 to 0951 so the held 0960 (S-878) and 0980 (T-203) can still merge after it unchanged; baseline 13,602 to 13,603.
 - 2026-12-25 (John: "Yes"): S-942, S-932, S-879 and S-878, with S-993 (merged by another chat meanwhile). Full gate passed on all five together, then the database tests again with S-993's migration as 0951; baseline 13,603 to 13,618. **Main's highest migration is now 0960.** Left out: S-139, S-140, T-203 (0980, still sorts above) and T-204.
+- 2026-12-25 (John, 03:08 CT: "Actually merge it to main"): S-994, never held; full gate passed on it (main had gained only docs since); baseline 13,618 to 13,625. No migration.

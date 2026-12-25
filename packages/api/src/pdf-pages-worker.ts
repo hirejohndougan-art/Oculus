@@ -1,6 +1,6 @@
 /**
- * A PDF's pages for OCR (T-117f, D-442), read in a worker thread started by
- * pdf-pages.ts: each page's own text layer, read from its content stream
+ * A PDF's pages for OCR (T-117f, D-442), read apart from pdf-pages.ts
+ * by file-job.ts: each page's own text layer, read from its content stream
  * with no outside tool (pdf-lib, MIT, parses the file; the text is put
  * together here), and, for a page with no text, its largest picture written
  * out as an image the OCR engine reads (a JPEG as it is, a CCITT Group 4
@@ -13,7 +13,7 @@
  * operators per page, forms within forms, and each picture's size; the
  * parent caps time and memory. Nothing read is logged.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
 import { deflateSync, inflateSync } from "node:zlib";
@@ -697,18 +697,18 @@ export async function readPdf(bytes: Uint8Array, job: Omit<PdfJob, "path">): Pro
   return { ok: true, pages };
 }
 
+/** One PDF's pages, for file-job.ts. */
+export async function runJob(job: PdfJob): Promise<PdfAnswer> {
+  try {
+    return await readPdf(readFileSync(job.path), job);
+  } catch {
+    return { ok: false, code: "unreadable" };
+  }
+}
+
 if (parentPort !== null) {
   const port = parentPort;
-  const job = workerData as PdfJob;
-  (async () => {
-    const { readFileSync } = await import("node:fs");
-    return readPdf(readFileSync(job.path), job);
-  })().then(
-    (answer) => {
-      port.postMessage(answer);
-    },
-    () => {
-      port.postMessage({ ok: false, code: "unreadable" } satisfies PdfAnswer);
-    },
-  );
+  void runJob(workerData as PdfJob).then((answer) => {
+    port.postMessage(answer);
+  });
 }
