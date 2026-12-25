@@ -10,7 +10,7 @@ import {
   removeWidget,
   withWords,
   wordsOf,
-} from "./headerElements";
+} from "./headerWidgets";
 
 const types = (page: BlueprintPage) => headerWidgets(page).map((w) => w.widgetType);
 const standard = () => asBuilt({ blocks: [] }, "header");
