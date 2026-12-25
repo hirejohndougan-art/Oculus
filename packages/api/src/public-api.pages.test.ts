@@ -1691,22 +1691,17 @@ describe("the XML sitemap's last-changed days (S-440d)", () => {
 
   it("gives a live page the day its live version was published, kept while it is unchanged", async () => {
     const page = "0b0e0c4a-2222-4333-8444-555566667777";
-    const stored = await w.db.rows<{ n: number }>(sql`
-      SELECT count(*)::int AS n FROM public.site_pages
-      WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid`);
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
     const pages = {
       pages: [{ id: page, title: "Invented visit", address: "/invented-visit", blocks: [] }],
     };
-    if (stored[0]?.n === 0) {
-      await w.db.execute(sql`
-        INSERT INTO public.site_pages (organization_id, site_id, pages, version, changed_by)
-        VALUES (${w.a}::uuid, ${w.a1}::uuid, ${JSON.stringify(pages)}::jsonb, 1, ${w.root}::uuid)`);
-    } else {
-      await w.db.execute(sql`
-        UPDATE public.site_pages SET pages = ${JSON.stringify(pages)}::jsonb, version = version + 1,
-          changed_by = ${w.root}::uuid, changed_at = clock_timestamp()
-        WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid`);
-    }
+    ok(
+      await w.service.saveSitePagesDraft(as, w.a1, pages, {
+        expectedVersion: draft.pages?.version ?? 0,
+      }),
+    );
+    ok(await w.service.publishSiteDesign(as, w.a1, { only: ["pages"] }));
     await writeSitemapDays(w.db, w.a, w.a1, new Map());
     expect(await dayOf(page)).toBe(await today());
     await w.db.execute(sql`

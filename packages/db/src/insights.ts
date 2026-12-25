@@ -362,13 +362,9 @@ async function insightPages(
   return db.rows(sql`
     SELECT u.page AS address, u.n::integer AS count,
            coalesce(
-             (SELECT p.value ->> 'title' FROM public.site_pages sp
-              CROSS JOIN LATERAL jsonb_array_elements(
-                CASE WHEN jsonb_typeof(sp.pages -> 'pages') = 'array' THEN sp.pages -> 'pages'
-                     ELSE '[]'::jsonb END) AS p(value)
-              WHERE sp.organization_id = ${org}::uuid AND sp.site_id = ${site}::uuid
-                AND p.value ->> 'address' = u.page
-              LIMIT 1),
+             (SELECT p.live_name FROM public.site_page_parts p
+              WHERE p.organization_id = ${org}::uuid AND p.site_id = ${site}::uuid
+                AND p.live_address = u.page),
              (SELECT r.title FROM public.records r
               WHERE r.organization_id = ${org}::uuid AND r.site_id = ${site}::uuid
                 AND '/records/' || r.id::text = u.page)) AS title

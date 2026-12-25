@@ -614,13 +614,15 @@ function checkExhibits(
   value: unknown,
   pageIds: ReadonlySet<string>,
   issues: Issue[],
+  /** Whether `value` is every exhibit of the site. */
+  whole: boolean,
 ): Exhibit[] | undefined {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
     issues.push(issue(["exhibits"], "not_a_list", '"exhibits" is a list.'));
     return undefined;
   }
-  if (value.length > MAX_EXHIBITS) {
+  if (whole && value.length > MAX_EXHIBITS) {
     issues.push(
       issue(["exhibits"], "too_many", `A site holds at most ${String(MAX_EXHIBITS)} exhibits.`),
     );
@@ -633,7 +635,7 @@ function checkExhibits(
     const path = ["exhibits", i];
     const exhibit = checkExhibitShape(e, path, issues);
     if (exhibit === undefined) return;
-    if (ids.has(exhibit.id)) {
+    if (ids.has(exhibit.id) || pageIds.has(exhibit.id)) {
       issues.push(issue([...path, "id"], "duplicate_id", "Two exhibits can't share an ID."));
       return;
     }
@@ -1458,8 +1460,21 @@ function checkPage(
   });
 }
 
-/** Checks a site's pages (untrusted) and returns a frozen copy, or every problem. Never throws. */
-export function validateSitePages(input: unknown): Validated<SitePages> {
+/** What else a site has, when only some of its pages are checked (T-208a). */
+export interface KnownParts {
+  /** The IDs of its other pages, for links and exhibits. */
+  readonly pageIds: ReadonlySet<string>;
+  /** The IDs of its other global blocks. */
+  readonly globalIds: ReadonlySet<string>;
+}
+
+/**
+ * Checks a site's pages (untrusted) and returns a frozen copy, or every
+ * problem. With `known`, `input` holds only the pages, global blocks and
+ * exhibits being changed: a link may also go to a page `known` names. Never
+ * throws.
+ */
+export function validateSitePages(input: unknown, known?: KnownParts): Validated<SitePages> {
   try {
     const issues: Issue[] = [];
     const readIssues = new IssueList(20);
@@ -1479,7 +1494,7 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
     if (!Array.isArray(globalList)) {
       return { ok: false, issues: [issue(["globals"], "not_a_list", '"globals" is a list.')] };
     }
-    if (globalList.length > MAX_GLOBAL_BLOCKS) {
+    if (known === undefined && globalList.length > MAX_GLOBAL_BLOCKS) {
       return {
         ok: false,
         issues: [
@@ -1522,7 +1537,7 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
     if (!Array.isArray(list)) {
       return { ok: false, issues: [issue(["pages"], "not_a_list", '"pages" is a list.')] };
     }
-    if (list.length > MAX_PAGES) {
+    if (known === undefined && list.length > MAX_PAGES) {
       return {
         ok: false,
         issues: [issue(["pages"], "too_many", `A site holds at most ${String(MAX_PAGES)} pages.`)],
@@ -1534,7 +1549,7 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
     list.forEach((p: unknown, i) => {
       const page = checkPage(p, ["pages", i], issues);
       if (page === undefined) return;
-      if (ids.has(page.id)) {
+      if (ids.has(page.id) || globalIds.has(page.id)) {
         issues.push(issue(["pages", i, "id"], "duplicate_id", "Two pages can't share an ID."));
         return;
       }
@@ -1565,6 +1580,8 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
     if (issues.length > 0) return { ok: false, issues };
     // A link to a page must be to one of these pages; a placed global
     // block must be one of these global blocks.
+    for (const id of known?.pageIds ?? []) ids.add(id);
+    for (const id of known?.globalIds ?? []) globalIds.add(id);
     const linksIn = (
       blocks: readonly SitePageBlock[],
       pathOf: (b: number) => (string | number)[],
@@ -1656,7 +1673,7 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
       linksIn(global.blocks, (b) => ["globals", g, "blocks", b]);
     });
     if (issues.length > 0) return { ok: false, issues };
-    const exhibits = checkExhibits(data.exhibits, ids, issues);
+    const exhibits = checkExhibits(data.exhibits, ids, issues, known === undefined);
     if (exhibits === undefined || issues.length > 0) return { ok: false, issues };
     return {
       ok: true,
@@ -1831,6 +1848,16 @@ export function pageMediaIds(pages: SitePages): readonly string[] {
     }
   }
   return [...ids];
+}
+
+/** Every ID written anywhere in a document, each once: what it may name, to be looked up. */
+export function idsNamed(document: unknown): readonly string[] {
+  const text = JSON.stringify(document) as string | undefined;
+  return [
+    ...new Set(
+      text?.match(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g) ?? [],
+    ),
+  ];
 }
 
 /** The page at `address` (as a request gives it: trailing slash and case ignored), if any. */

@@ -76,6 +76,11 @@ export interface DesignForAccessibility {
   };
   /** Whether the site has Advanced design on (T-131f): builder findings are then warnings. */
   readonly advancedDesign?: boolean;
+  /**
+   * Of `pages`, those with a title another of the site's pages has, when
+   * `pages` is only some of the site's (T-208a).
+   */
+  readonly takenTitles?: ReadonlySet<string>;
 }
 
 /** Lower case, letters and digits only, single spaces. */
@@ -586,7 +591,7 @@ export function checkDesignAccessibility(
     const title = plain(page.title);
     const before = titles.get(title);
     if (before === undefined) titles.set(title, page.id);
-    else {
+    if (before !== undefined || design.takenTitles?.has(page.id) === true) {
       out.add(
         "minor",
         "page_title_duplicate",

@@ -139,7 +139,9 @@ export function publishedPages(pages: SitePages): SitePages {
   const { exhibits, ...rest } = pages;
   const shown = (exhibits ?? [])
     .filter((e) => !drafts.has(e.coverPageId))
-    .map((e) => ({ ...e, pageIds: e.pageIds.filter((id) => !drafts.has(id)) }));
+    .map((e) => ({ ...e, pageIds: e.pageIds.filter((id) => !drafts.has(id)) }))
+    // One with none of its pages ready waits with them: an exhibit leads somewhere.
+    .filter((e) => e.pageIds.length > 0);
   return {
     ...rest,
     pages: pages.pages.filter((p) => !drafts.has(p.id)),

@@ -91,7 +91,7 @@ export function sitePartPassed(
 }
 
 /** The marks `public_site_checks` gave for one document, if of today's checks. */
-function passedOf(value: unknown, part: "pages" | "header_footer"): ReadonlySet<string> {
+function passedOf(value: unknown, part: "header_footer"): ReadonlySet<string> {
   const none = new Set<string>();
   if (typeof value !== "object" || value === null || !Object.hasOwn(value, part)) return none;
   const row = (value as Record<string, unknown>)[part];
@@ -99,6 +99,17 @@ function passedOf(value: unknown, part: "pages" | "header_footer"): ReadonlySet<
   const { version, marks } = row as { version?: unknown; marks?: unknown };
   if (version !== SITE_CHECK_VERSION || !Array.isArray(marks)) return none;
   return new Set(marks.filter((m): m is string => typeof m === "string"));
+}
+
+/** The marks `public_site_page` gave for a page and what it shows, if of today's checks (T-208a). */
+function pageMarksOf(value: unknown): ReadonlySet<string> {
+  const marks = new Set<string>();
+  for (const row of Array.isArray(value) ? (value as unknown[]) : []) {
+    if (!Array.isArray(row)) continue;
+    const [version, mark] = row as unknown[];
+    if (version === SITE_CHECK_VERSION && typeof mark === "string") marks.add(mark);
+  }
+  return marks;
 }
 
 function languagesOf(
@@ -359,9 +370,8 @@ export async function readPublicSitePage(
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
     );
-    const rows = await tx.rows<{ found: Record<string, unknown> | null; checks: unknown }>(sql`
-      SELECT public.public_site_page(${organizationId}::uuid, ${siteId}::uuid, ${address}) AS found,
-             public.public_site_checks(${organizationId}::uuid, ${siteId}::uuid) AS checks`);
+    const rows = await tx.rows<{ found: Record<string, unknown> | null }>(sql`
+      SELECT public.public_site_page(${organizationId}::uuid, ${siteId}::uuid, ${address}) AS found`);
     const found = rows[0]?.found;
     if (found === null || found === undefined) return undefined;
     const globals: Record<string, unknown> = {};
@@ -374,7 +384,7 @@ export async function readPublicSitePage(
     return Object.freeze({
       page: found.page,
       globals: Object.freeze(globals),
-      passed: passedOf(rows[0]?.checks, "pages"),
+      passed: pageMarksOf(found.checks),
       pageAddresses: addressesOf(found.pageAddresses),
       pages: pageNamesOf(found.pages),
       publicRecords: idsOf(found.publicRecords),

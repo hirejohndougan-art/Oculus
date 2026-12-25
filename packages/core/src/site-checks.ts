@@ -57,8 +57,11 @@ export function markableParts(
           ...listOf("globals").map((value) => ({ kind: "global" as const, value })),
           ...listOf("exhibits").map((value) => ({ kind: "exhibit" as const, value })),
         ];
-  return all.filter(({ kind, value }) => {
-    const checked = checkSitePart(kind, value);
-    return checked.ok && canonicalJson(checked.value) === canonicalJson(value);
-  });
+  return all.filter(({ kind, value }) => markable(kind, value));
+}
+
+/** Whether one part may carry a mark. */
+export function markable(kind: SitePartKind, value: unknown): boolean {
+  const checked = checkSitePart(kind, value);
+  return checked.ok && canonicalJson(checked.value) === canonicalJson(value);
 }

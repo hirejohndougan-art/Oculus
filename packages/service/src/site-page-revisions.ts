@@ -26,6 +26,8 @@ import {
 import { validateSitePages, validateBlueprint, validatePageLayout } from "@oculus/core/site-checks";
 import {
   readDesignDrafts,
+  pagesDraftDocument,
+  readNextSitePages,
   readSitePages,
   siteOfOrganization,
   writeDesignDraft,
@@ -127,7 +129,7 @@ export function pageRevisionOperations(run: Runner): PageRevisionOperations {
       (d) => d.part === "pages",
     );
     if (draft !== undefined) {
-      const read = validateSitePages(draft.document);
+      const read = validateSitePages(await readNextSitePages(tx, organizationId, siteId));
       return { pages: read.ok ? read.value : undefined, draftVersion: draft.version };
     }
     const live = await readSitePages(tx, organizationId, siteId);
@@ -195,6 +197,8 @@ export function pageRevisionOperations(run: Runner): PageRevisionOperations {
         const stored = await readPageRevision(tx, who.organizationId, site.siteId, pageId, n);
         const layout = stored === undefined ? undefined : checkedLayout(stored.layout);
         if (stored === undefined || layout === undefined) return UNKNOWN_REVISION();
+        const { lockSitePages, saveWholePages } = await import("./site-page-changes.js");
+        await lockSitePages(tx, who.organizationId, site.siteId);
         const now = await currentPages(tx, who.organizationId, site.siteId);
         if (now.draftVersion !== expected) {
           return refusal(
@@ -221,7 +225,7 @@ export function pageRevisionOperations(run: Runner): PageRevisionOperations {
           who.organizationId,
           site.siteId,
           "pages",
-          { document: checked.value, basedOn: live.version },
+          { document: pagesDraftDocument(checked.value), basedOn: live.version },
           expected,
           site.userId,
         );
@@ -231,6 +235,7 @@ export function pageRevisionOperations(run: Runner): PageRevisionOperations {
             issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
           };
         }
+        await saveWholePages(tx, who.organizationId, site.siteId, checked.value, site.userId);
         await insertPageRevisionRestore(tx, {
           organizationId: who.organizationId,
           siteId: site.siteId,

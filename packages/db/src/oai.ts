@@ -916,25 +916,16 @@ export async function writeSitemapDays(
         FROM own o
         LEFT JOIN scans sc ON sc.id = o.id
         UNION ALL
-        (-- A live page: its stored content with the site's global blocks and
-        -- exhibits it may draw (review of S-440d: a changed global block moves
-        -- every page's day, a public change either way); the day its live
-        -- version was published.
-        SELECT DISTINCT ON (p.value ->> 'id') 'page'::text, (p.value ->> 'id')::uuid,
-               encode(sha256(convert_to(p.value::text || '|'
-                 || coalesce(sp.pages -> 'globals', 'null'::jsonb)::text || '|'
-                 || coalesce(sp.pages -> 'exhibits', 'null'::jsonb)::text, 'UTF8')), 'hex'),
+        -- A live page: its own content with the global blocks it places and
+        -- its exhibit (T-208a: a changed global block moves the day of the
+        -- pages that show it, no other's); the day the site's pages were
+        -- last published.
+        SELECT 'page'::text, p.id, p.print,
                least((sp.changed_at AT TIME ZONE (SELECT name FROM zone))::date,
                      (SELECT day FROM today))
         FROM public.site_pages sp
-        CROSS JOIN LATERAL jsonb_array_elements(
-          CASE WHEN jsonb_typeof(sp.pages -> 'pages') = 'array' THEN sp.pages -> 'pages'
-               ELSE '[]'::jsonb END) WITH ORDINALITY AS p(value, ordinality)
+        CROSS JOIN LATERAL public.site_page_prints(sp.organization_id, sp.site_id) AS p
         WHERE sp.organization_id = ${organizationId}::uuid AND sp.site_id = ${siteId}::uuid
-          AND jsonb_typeof(p.value -> 'id') = 'string'
-          AND p.value ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
-          AND jsonb_typeof(p.value -> 'address') = 'string'
-        ORDER BY p.value ->> 'id', p.ordinality)
       ),
       gone AS (
         DELETE FROM public.sitemap_days g

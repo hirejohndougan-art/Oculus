@@ -30,6 +30,7 @@ import {
 } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { clearSitePages } from "../../db/src/site-page-parts.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
@@ -144,12 +145,7 @@ async function publishDesign(pages: unknown, menus: unknown): Promise<void> {
   if (pages !== undefined) {
     // These tests share a site, and a site keeps its standard pages (T-205a):
     // each starts from a site that has none.
-    await w.db.execute(sql`
-      DELETE FROM public.site_design_drafts WHERE site_id = ${w.a1}::uuid AND part = 'pages'`);
-    await w.db.execute(sql`
-      UPDATE public.site_pages SET pages = '{"pages":[]}'::jsonb, version = version + 1,
-        changed_at = clock_timestamp()
-      WHERE site_id = ${w.a1}::uuid`);
+    await clearSitePages(w.db, w.a1);
   }
   const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
   if (pages !== undefined) {
@@ -1820,17 +1816,20 @@ describe("exhibits on the public host (T-088i1)", () => {
     );
     expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual(["unknown_page"]);
     // Stored by hand, past core: a bad exhibit isn't drawn, the page still is.
+    const bad = "8a9b0c1d-2e3f-4a4b-9c5d-7e8f9a0b1c2d";
     await w.db.execute(sql`
-      UPDATE public.site_pages
-      SET pages = jsonb_set(pages, '{exhibits}', ${JSON.stringify([
-        {
-          id: "8a9b0c1d-2e3f-4a4b-9c5d-7e8f9a0b1c2d",
-          title: "<script>",
-          coverPageId: ABOUT,
-          pageIds: [],
-        },
-      ])}::jsonb), version = version + 1, changed_at = clock_timestamp()
-      WHERE site_id = ${w.a1}::uuid`);
+      INSERT INTO public.site_page_parts
+        (organization_id, site_id, id, kind, live, live_position, next_position, version,
+         live_version, changed_by, live_changed_by, live_changed_at)
+      VALUES (${w.a}::uuid, ${w.a1}::uuid, ${bad}::uuid, 'exhibit',
+              ${JSON.stringify({ id: bad, title: "<script>" })}::jsonb, 9, 9, 1, 1,
+              ${w.root}::uuid, ${w.root}::uuid, now())`);
+    await w.db.execute(sql`
+      INSERT INTO public.site_exhibit_pages
+        (organization_id, site_id, live, page_id, exhibit_id, position)
+      SELECT organization_id, site_id, true, id, ${bad}::uuid, 0 FROM public.site_page_parts
+      WHERE site_id = ${w.a1}::uuid AND live_address = '/about'
+      ON CONFLICT (organization_id, site_id, live, page_id) DO UPDATE SET exhibit_id = ${bad}::uuid`);
     const about = await get("/about", BROWSER);
     expect(about.statusCode).toBe(200);
     expect(about.body).not.toContain("exhibit");

@@ -92,6 +92,7 @@ import {
   type RoleAssignmentPage,
   type SiteChoice,
   type StoredSystemSettings,
+  pagesDraftDocument,
   writeDesignDraft,
 } from "@oculus/db";
 import { RecordAccess, actorUser, notPermitted, readAccess } from "./access.js";
@@ -816,8 +817,11 @@ export function adminOperations(run: Runner): AdminOperations {
           // Loaded on demand: only making a site needs it (S-188's budget).
           const { starterSite } = await import("@oculus/core/starter-site");
           const starter = starterSite(randomUUID);
+          const { lockSitePages, saveWholePages } = await import("./site-page-changes.js");
+          await lockSitePages(tx, organizationId, id);
+          await saveWholePages(tx, organizationId, id, starter.pages, allowed.value);
           const parts = [
-            ["pages", starter.pages],
+            ["pages", pagesDraftDocument(starter.pages)],
             ["menus", starter.menus],
             ["header_footer", starter.headerFooter],
           ] as const;

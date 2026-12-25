@@ -1325,9 +1325,9 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     expect(live.pages).toEqual(draft.pages);
     // Stored pages core refuses are never shown as they are.
     await s.owner.execute(sql`
-      UPDATE public.site_pages SET pages = '{"pages":[{"id":"x"}]}'::jsonb, version = version + 1,
-        changed_at = clock_timestamp()
-      WHERE site_id = ${w.site}::uuid`);
+      UPDATE public.site_page_parts SET live = jsonb_build_object('id', id, 'script', 'x'),
+        version = version + 1, live_version = live_version + 1
+      WHERE site_id = ${w.site}::uuid AND kind = 'page'`);
     expect(codes(await service.readSitePages(as_(w, w.manager), w.site))).toEqual([
       "unreadable_pages",
     ]);

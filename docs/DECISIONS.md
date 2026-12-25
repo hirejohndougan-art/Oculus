@@ -6833,3 +6833,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `{ type: "standard", page: "browse" }`, menus only. The public pages work out where it goes and leave it out while the page is hidden, a draft or missing; a heading with nothing left goes too.
 - So `/newspapers` (the titles shown) and `/deed-of-gift` (the forms offered) now exist. A site's own page or redirect at `/newspapers` still wins.
 - *Rejected:* a page link by ID, which refuses to publish while the page isn't live.
+
+## D-1030: Each page, global block and exhibit is a row, live and draft side by side (T-208a; 2026-12-25, group G5; replaces D-161's "one row per page" rejection)
+- `site_page_parts` (migration 1040): `live`, `draft`, `draft_removed`, `version` (every change of what it would be once published) and `live_version`. "Next" means the draft, else what is live. `site_exhibit_pages` holds each exhibit's pages in order, live and next. Addresses, names and the IDs a part names are columns the database works out from the documents, indexed.
+- An address is unique twice, among what is live and among what is next, so drafts can't clash, two pages can swap addresses in one save, and one can take the address of a page the same draft takes off.
+- A save sends only the parts it changes, each with the version it was read at (`saveSitePageChanges`); a publish checks only what the draft changes, in batches, in one transaction. A new theme still checks every page.
+- `site_pages` and the draft's own row keep the version and which standard pages are hidden. `site_pages_before_1040` keeps every document exactly as it was before the move; nothing reads it.
+- *Rejected:* separate live and draft tables (every publish would copy every page).

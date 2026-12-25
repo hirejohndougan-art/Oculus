@@ -1,0 +1,462 @@
+// Saving and publishing some of a site's pages (T-208a, D-1030): only what
+// changed is read and checked, no one's change is written over unseen, two
+// pages never share an address, nothing still used is taken off, and a
+// publish makes all of it live or none. Every name is invented.
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { newOrganizationId, type Issue, type OrganizationId, type SiteId } from "@oculus/core";
+import {
+  grantWriterRole,
+  insertOrganization,
+  migrate,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import {
+  freshDatabase,
+  testServerUrl,
+  type TestDatabase,
+} from "../../db/src/test-database.fixtures.js";
+import { tamperPart } from "../../db/src/site-page-parts.fixtures.js";
+import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
+
+let testDb: TestDatabase;
+let owner: Database;
+let writer: Database;
+let service: RecordService;
+let folks: People;
+const role = `oculus_t208a_writer_${randomUUID().slice(0, 8)}`;
+
+async function withRole(q: Queryable, statement: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+async function onServer(statement: string): Promise<void> {
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, statement));
+  } finally {
+    await server.close();
+  }
+}
+
+function ok<T>(result: ServiceResult<T>): T {
+  if (!result.ok) throw new Error(JSON.stringify(result.issues));
+  return result.value;
+}
+const issuesOf = (result: ServiceResult<unknown>): readonly Issue[] =>
+  result.ok ? [] : result.issues;
+const codes = (result: ServiceResult<unknown>) => issuesOf(result).map((i) => i.code);
+
+beforeAll(async () => {
+  testDb = await freshDatabase();
+  await migrate({ connectionString: testDb.url });
+  await onServer("CREATE ROLE %I LOGIN");
+  owner = openDatabase(testDb.url, { max: 4 });
+  await owner.transaction((q) => grantWriterRole(q, role));
+  const url = new URL(testDb.url);
+  url.username = role;
+  writer = openDatabase(url.toString(), { max: 4 });
+  service = createService(writer);
+  const holding = newOrganizationId();
+  await insertOrganization(owner, { id: holding, name: "Invented Holding Society" });
+  folks = await people(owner, holding);
+}, 120_000);
+
+afterAll(async () => {
+  await writer.close();
+  await owner.close();
+  await testDb.drop();
+  await onServer("DROP ROLE IF EXISTS %I");
+});
+
+let org: OrganizationId;
+let site: SiteId;
+let as: { organizationId: OrganizationId; actor: string };
+let count = 0;
+
+beforeEach(async () => {
+  count += 1;
+  org = newOrganizationId();
+  await insertOrganization(owner, { id: org, name: `Invented Society ${String(count)}` });
+  site = await makeSite(service, folks.root, org, `Invented archive ${String(count)}`);
+  const manager = await folks.member(org, `pages-${String(count)}`);
+  await grant(service, folks.root, org, { userId: manager, role: "site_manager", siteId: site });
+  as = { organizationId: org, actor: actorOf(manager) };
+});
+
+const text = (words: string) => ({ type: "text", paragraphs: [words] });
+const page = (address: string, blocks: readonly unknown[] = [text(`Words at ${address}.`)]) => ({
+  id: randomUUID() as string,
+  title: `At ${address}`,
+  address,
+  blocks,
+});
+const linkTo = (pageId: string) => ({
+  type: "links",
+  items: [{ label: "Read on", link: { type: "page", pageId } }],
+});
+const news = (...parts: readonly { readonly id: string }[]) =>
+  Object.fromEntries(parts.map((p) => [p.id, 0]));
+const save = (changes: unknown) => service.saveSitePageChanges(as, site, changes);
+const publish = () => service.publishSiteDesign(as, site);
+const live = async () => ok(await service.readSitePages(as, site)).pages;
+const drafted = async () => ok(await service.readSiteDesignDraft(as, site)).pages?.pages;
+
+describe("saving some of a site's pages (T-208a)", () => {
+  it("saves one page without the others, each with its own version", async () => {
+    const [a, b] = [page("/a"), page("/b")];
+    const first = ok(await save({ pages: [a, b], versions: news(a, b) }));
+    expect(first.versions).toEqual({ [a.id]: 1, [b.id]: 1 });
+    const again = ok(await save({ pages: [{ ...a, title: "Renamed" }], versions: { [a.id]: 1 } }));
+    expect(again.versions).toEqual({ [a.id]: 2 });
+    expect(again.draft.version).toBe(2);
+    expect((await drafted())?.pages.map((p) => p.title)).toEqual(["Renamed", "At /b"]);
+    // Saved as it is already: nothing changed, so no version either.
+    expect(ok(await save({ pages: [b], versions: { [b.id]: 1 } })).versions).toEqual({ [b.id]: 1 });
+  });
+
+  it("never writes over a change someone else made, and lets two people save two pages", async () => {
+    const [a, b] = [page("/a"), page("/b")];
+    ok(await save({ pages: [a, b], versions: news(a, b) }));
+    ok(await publish());
+    // Both read the live pages; the first saves /a.
+    ok(await save({ pages: [{ ...a, title: "Mine" }], versions: { [a.id]: 1 } }));
+    const theirs = await save({ pages: [{ ...a, title: "Theirs" }], versions: { [a.id]: 1 } });
+    expect(codes(theirs)).toEqual(["version_conflict"]);
+    expect(issuesOf(theirs)[0]?.path).toEqual(["versions", a.id]);
+    expect(issuesOf(theirs)[0]?.message).toContain('"Mine"');
+    expect(codes(await save({ remove: [a.id], versions: { [a.id]: 1 } }))).toEqual([
+      "version_conflict",
+    ]);
+    // The other page is nobody's business but its own.
+    ok(await save({ pages: [{ ...b, title: "Theirs" }], versions: { [b.id]: 1 } }));
+    expect((await drafted())?.pages.map((p) => p.title)).toEqual(["Mine", "Theirs"]);
+    // One conflict and nothing of the save is kept.
+    const c = page("/c");
+    expect(
+      codes(
+        await save({ pages: [c, { ...a, title: "Over" }], versions: { ...news(c), [a.id]: 1 } }),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect((await drafted())?.pages).toHaveLength(2);
+  });
+
+  it("asks which version each was read at", async () => {
+    const a = page("/a");
+    for (const changes of [
+      { pages: [a] },
+      { pages: [a], versions: { [a.id]: "0" } },
+      { remove: [a.id], versions: {} },
+      { pages: [a], versions: news(a), more: true },
+      {},
+    ]) {
+      expect(codes(await save(changes))).toEqual(["invalid_request"]);
+    }
+  });
+
+  it("a publish that names the draft it saw stops when a page was saved since", async () => {
+    const [a, b] = [page("/a"), page("/b")];
+    ok(await save({ pages: [a], versions: news(a) }));
+    const { tag } = ok(await service.readSiteDesignDraft(as, site));
+    ok(await save({ pages: [b], versions: news(b) }));
+    expect(codes(await service.publishSiteDesign(as, site, { expectedDraft: tag }))).toEqual([
+      "version_conflict",
+    ]);
+    expect((await live()).pages).toEqual([]);
+  });
+
+  it("keeps an address one page's, over live and draft, and lets two swap", async () => {
+    const [a, b] = [page("/a"), page("/b")];
+    ok(await save({ pages: [a], versions: news(a) }));
+    ok(await publish());
+    ok(await save({ pages: [b], versions: news(b) }));
+    for (const address of ["/a", "/b"]) {
+      const c = page(address);
+      const refused = await save({ pages: [c], versions: news(c) });
+      expect(codes(refused)).toEqual(["duplicate_address"]);
+      expect(issuesOf(refused)[0]?.path).toEqual(["pages", "pages", 0, "address"]);
+    }
+    ok(await publish());
+    ok(
+      await save({
+        pages: [
+          { ...a, address: "/b" },
+          { ...b, address: "/a" },
+        ],
+        versions: { [a.id]: 1, [b.id]: 1 },
+      }),
+    );
+    ok(await publish());
+    expect((await live()).pages.map((p) => [p.id, p.address])).toEqual([
+      [a.id, "/b"],
+      [b.id, "/a"],
+    ]);
+    // A new page may take the address of one taken off in the same save.
+    const c = { ...page("/a"), title: "In its place" };
+    ok(await save({ pages: [c], remove: [b.id], versions: { ...news(c), [b.id]: 2 } }));
+    ok(await publish());
+    expect((await live()).pages.map((p) => p.id)).toEqual([a.id, c.id]);
+  });
+
+  it("two people's pages never clash on one address, saved at once", async () => {
+    const pages = Array.from({ length: 6 }, () => page("/same"));
+    const results = await Promise.all(pages.map((p) => save({ pages: [p], versions: news(p) })));
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(new Set(results.flatMap(codes))).toEqual(new Set(["duplicate_address"]));
+  });
+
+  it("links only to pages that are there, and takes off none that is used", async () => {
+    const [a, b] = [page("/a"), page("/b")];
+    const note = { id: randomUUID() as string, name: "Note", blocks: [linkTo(a.id)] };
+    const withLink = { ...b, blocks: [linkTo(a.id), { type: "global", globalId: note.id }] };
+    expect(codes(await save({ pages: [withLink], versions: news(b) }))).toEqual([
+      "unknown_page",
+      "unknown_global",
+    ]);
+    ok(await save({ pages: [a, withLink], globals: [note], versions: news(a, b, note) }));
+    const used = await save({ remove: [a.id, note.id], versions: { [a.id]: 1, [note.id]: 1 } });
+    expect(new Set(codes(used))).toEqual(new Set(["still_used"]));
+    expect(
+      issuesOf(used)
+        .map((i) => i.message)
+        .join(" "),
+    ).toContain('"At /b" still uses it');
+    // With what uses it changed in the same save, it goes.
+    ok(
+      await save({
+        pages: [{ ...b, blocks: [] }],
+        remove: [a.id, note.id],
+        versions: { [a.id]: 1, [b.id]: 1, [note.id]: 1 },
+      }),
+    );
+    expect(await drafted()).toEqual({ pages: [{ ...b, blocks: [] }] });
+    // Gone: a link to it is one to nowhere.
+    const c = { ...page("/c"), blocks: [linkTo(a.id)] };
+    expect(codes(await save({ pages: [c], versions: news(c) }))).toEqual(["unknown_page"]);
+  });
+
+  it("puts a page in one exhibit, in order, without touching the page", async () => {
+    const [a, b, c] = [page("/a"), page("/b"), page("/c")];
+    const exhibit = (title: string, coverPageId: string, ...pageIds: string[]) => ({
+      id: randomUUID() as string,
+      title,
+      coverPageId,
+      pageIds,
+    });
+    const tides = exhibit("Tides", a.id, b.id, c.id);
+    ok(await save({ pages: [a, b, c], exhibits: [tides], versions: news(a, b, c, tides) }));
+    ok(await publish());
+    const lamps = exhibit("Lamps", c.id, b.id);
+    const refused = await save({ exhibits: [lamps], versions: news(lamps) });
+    expect(codes(refused)).toEqual(["page_in_two_exhibits", "page_in_two_exhibits"]);
+    expect(issuesOf(refused)[0]?.path).toEqual(["pages", "exhibits", 0, "coverPageId"]);
+    // A page of an exhibit can't be taken off under it.
+    expect(codes(await save({ remove: [b.id], versions: { [b.id]: 1 } }))).toEqual(["still_used"]);
+    // Another order is a change of the exhibit alone.
+    const turned = { ...tides, pageIds: [c.id, b.id] };
+    expect(ok(await save({ exhibits: [turned], versions: { [tides.id]: 1 } })).versions).toEqual({
+      [tides.id]: 2,
+    });
+    expect((await live()).exhibits).toEqual([tides]);
+    ok(await publish());
+    expect((await live()).exhibits).toEqual([turned]);
+    // Turned back, it is as it is live again: nothing is left of the draft but its row.
+    ok(await save({ exhibits: [tides], versions: { [tides.id]: 2 } }));
+    ok(await save({ exhibits: [turned], versions: { [tides.id]: 3 } }));
+    expect(ok(await service.discardSiteDesignDraft(as, site)).discarded).toEqual(["pages"]);
+    expect((await live()).exhibits).toEqual([turned]);
+  });
+
+  it("hides and shows standard pages one by one, whatever another person hides", async () => {
+    ok(await save({ hide: ["news"], versions: {} }));
+    ok(await save({ hide: ["books"], versions: {} }));
+    expect((await drafted())?.hidden).toEqual(["news", "books"]);
+    ok(await save({ show: ["news"], versions: {} }));
+    ok(await publish());
+    expect((await live()).hidden).toEqual(["books"]);
+    // A page saved later leaves that as it is.
+    const a = page("/a");
+    ok(await save({ pages: [a], versions: news(a) }));
+    ok(await publish());
+    expect((await live()).hidden).toEqual(["books"]);
+    expect(codes(await save({ hide: ["about"], versions: {} }))).toEqual(["always_shown"]);
+  });
+
+  it("keeps a site's standard pages and refuses a record or picture that isn't here", async () => {
+    const about = page("/about");
+    ok(await save({ pages: [about], versions: news(about) }));
+    ok(await publish());
+    expect(codes(await save({ remove: [about.id], versions: { [about.id]: 1 } }))).toEqual([
+      "standard_page",
+    ]);
+    expect(
+      codes(await save({ pages: [{ ...about, address: "/us" }], versions: { [about.id]: 1 } })),
+    ).toEqual(["standard_page"]);
+    const other = randomUUID();
+    const built = {
+      ...page("/built", []),
+      blueprint: {
+        v: 1,
+        elements: [
+          {
+            id: "aaaaaa1",
+            elType: "container",
+            settings: {},
+            elements: [
+              {
+                id: "aaaaaa2",
+                elType: "widget",
+                widgetType: "oculus-block",
+                settings: { block: { type: "tree", recordId: other } },
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const refused = await save({ pages: [built], versions: news(built) });
+    expect(codes(refused)).toEqual(["unknown_record"]);
+    expect(issuesOf(refused)[0]?.message).toContain("At /built");
+  });
+
+  it("is for the site's managers", async () => {
+    const outsider = await folks.member(org, `outsider-${String(count)}`);
+    const a = page("/a");
+    const result = await service.saveSitePageChanges(
+      { organizationId: org, actor: actorOf(outsider) },
+      site,
+      { pages: [a], versions: news(a) },
+    );
+    expect(result.ok).toBe(false);
+    expect(await drafted()).toBeUndefined();
+  });
+});
+
+describe("publishing what changed (T-208a)", () => {
+  it("makes all of it live, or none", async () => {
+    const [a, b] = [page("/a"), page("/b")];
+    ok(await save({ pages: [a], versions: news(a) }));
+    ok(await publish());
+    ok(
+      await save({
+        pages: [{ ...a, title: "Newer" }, b],
+        versions: { [a.id]: 1, [b.id]: 0 },
+      }),
+    );
+    // The second page is spoiled in the database, past every check.
+    await owner.execute(sql`
+      UPDATE public.site_page_parts
+      SET draft = draft || '{"blocks": [{"type": "script"}]}'::jsonb, version = version + 1
+      WHERE site_id = ${site}::uuid AND id = ${b.id}::uuid`);
+    expect((await publish()).ok).toBe(false);
+    expect((await live()).pages.map((p) => p.title)).toEqual(["At /a"]);
+    ok(await save({ pages: [b], versions: { [b.id]: 2 } }));
+    ok(await publish());
+    expect((await live()).pages.map((p) => p.title)).toEqual(["Newer", "At /b"]);
+  });
+
+  it("reads and checks only what changed: a page spoiled elsewhere holds nothing up", async () => {
+    const [a, b] = [page("/a"), page("/b")];
+    ok(await save({ pages: [a, b], versions: news(a, b) }));
+    ok(await publish());
+    await tamperPart(owner, site, b.id, "{blocks}", [{ type: "script" }]);
+    ok(await save({ pages: [{ ...a, title: "Newer" }], versions: { [a.id]: 1 } }));
+    expect(ok(await publish()).published).toEqual(["pages"]);
+  });
+
+  it("asks about the warnings of the pages published, not those of every page", async () => {
+    const vague = { type: "links", items: [{ label: "Click here", link: { type: "home" } }] };
+    const [a, b] = [page("/a", [vague]), page("/b")];
+    ok(await save({ pages: [a], versions: news(a) }));
+    const asked = await publish();
+    expect(codes(asked)).toEqual(["needs_confirmation"]);
+    const confirm = issuesOf(asked).map((i) => ({ code: i.path[1], key: i.path[2] }));
+    ok(await service.publishSiteDesign(as, site, { confirm }));
+    ok(await save({ pages: [b], versions: news(b) }));
+    ok(await publish());
+    // One that takes another live page's title is asked about, as before.
+    const c = { ...page("/c"), title: "AT /B" };
+    ok(await save({ pages: [c], versions: news(c) }));
+    expect(issuesOf(await publish()).map((i) => i.path[1])).toEqual(["page_title_duplicate"]);
+  });
+
+  it("leaves pages marked as drafts behind, and exhibits without them", async () => {
+    const [a, b, c] = [page("/a"), page("/b"), page("/c")];
+    const tides = { id: randomUUID(), title: "Tides", coverPageId: a.id, pageIds: [b.id, c.id] };
+    const lamps = { ...page("/lamps"), draft: true };
+    const waits = { id: randomUUID(), title: "Lamps", coverPageId: lamps.id, pageIds: [] };
+    const oil = page("/oil");
+    ok(
+      await save({
+        pages: [a, b, { ...c, draft: true }, lamps, oil],
+        exhibits: [tides, { ...waits, pageIds: [oil.id] }],
+        versions: news(a, b, c, lamps, oil, tides, waits),
+      }),
+    );
+    ok(await publish());
+    expect((await live()).pages.map((p) => p.id)).toEqual([a.id, b.id, oil.id]);
+    expect((await live()).exhibits).toEqual([{ ...tides, pageIds: [b.id] }]);
+    // Nothing but drafts left: there is nothing to publish.
+    expect(codes(await publish())).toEqual(["nothing_to_publish"]);
+    // Ready, it goes live with its place in the exhibit.
+    ok(await save({ pages: [c], versions: { [c.id]: 1 } }));
+    ok(await publish());
+    expect((await live()).exhibits).toEqual([tides]);
+    // A live page made a draft again leaves the site, and what links to it says so first.
+    ok(await save({ pages: [{ ...b, draft: true }], versions: { [b.id]: 1 } }));
+    ok(await publish());
+    expect((await live()).pages.map((p) => p.id)).toEqual([a.id, c.id, oil.id]);
+    expect((await live()).exhibits).toEqual([{ ...tides, pageIds: [c.id] }]);
+    ok(await save({ pages: [{ ...oil, blocks: [linkTo(c.id)] }], versions: { [oil.id]: 1 } }));
+    ok(await publish());
+    ok(await save({ pages: [{ ...c, draft: true }], versions: { [c.id]: 2 } }));
+    const refused = await publish();
+    expect(codes(refused)).toEqual(["links_to_draft"]);
+    expect(issuesOf(refused)[0]?.message).toContain('"At /oil" links to "At /c"');
+  });
+
+  it("publishes hundreds of pages in one go, in order, and throws a draft of them away", async () => {
+    const pages = Array.from({ length: 230 }, (_, n) => page(`/p-${String(n)}`));
+    for (let n = 0; n < pages.length; n += 50) {
+      const some = pages.slice(n, n + 50);
+      ok(await save({ pages: some, versions: news(...some) }));
+    }
+    ok(await publish());
+    const [row] = await owner.rows<{ n: number; marked: number }>(sql`
+      SELECT count(*)::int AS n, count(check_mark)::int AS marked FROM public.site_page_parts
+      WHERE site_id = ${site}::uuid AND live IS NOT NULL AND draft IS NULL`);
+    expect(row).toEqual({ n: 230, marked: 230 });
+    const order = await owner.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.site_page_parts WHERE site_id = ${site}::uuid
+      ORDER BY live_position`);
+    expect(order.map((r) => r.id)).toEqual(pages.map((p) => p.id));
+    const first = pages[0];
+    const extra = page("/extra");
+    if (first === undefined) throw new Error("no pages");
+    ok(
+      await save({
+        pages: [{ ...first, title: "Changed" }, extra],
+        remove: [pages[1]?.id],
+        versions: { [first.id]: 1, [pages[1]?.id ?? ""]: 1, ...news(extra) },
+      }),
+    );
+    ok(await service.discardSiteDesignDraft(as, site));
+    const [left] = await owner.rows<{ n: number; drafted: number }>(sql`
+      SELECT count(*)::int AS n,
+             count(*) FILTER (WHERE draft IS NOT NULL OR draft_removed)::int AS drafted
+      FROM public.site_page_parts WHERE site_id = ${site}::uuid`);
+    expect(left).toEqual({ n: 230, drafted: 0 });
+    // Whoever read the drafted page finds that it changed.
+    expect(
+      codes(await save({ pages: [{ ...first, title: "Over" }], versions: { [first.id]: 2 } })),
+    ).toEqual(["version_conflict"]);
+  });
+});

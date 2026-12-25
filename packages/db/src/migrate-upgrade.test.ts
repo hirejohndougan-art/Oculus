@@ -341,6 +341,10 @@ const COVERED = [
   // 1000 (S-953) widens deletion_file_parts' kinds: its own test below keeps
   // what a deletion kept before it.
   "1000_deletion_transcriptions.sql",
+  // 1040 (T-208a) moves each site's pages out of site_pages and its draft,
+  // after the seed's schema: site-page-parts.migration.test.ts holds it to
+  // losing nothing.
+  "1040_site_page_parts.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
