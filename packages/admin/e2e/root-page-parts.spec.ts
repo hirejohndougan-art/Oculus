@@ -231,3 +231,89 @@ test("the item page's elements are arranged, and a visitor sees them so", async 
   expect(errors).toEqual([]);
   expect(visitorErrors).toEqual([]);
 });
+
+test("Home, page not found and the password page are arranged (T-205g)", async ({
+  page,
+  browser,
+}) => {
+  const errors = collectErrors(page);
+  const { siteId, origin } = await siteOf(page);
+  const save = async (put: () => Promise<void>, name: string) => {
+    await page.goto(`/sites/${siteId}/design/pages`);
+    await page.getByRole("link", { name: `Arrange ${name}`, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+    await put();
+    await page.getByRole("button", { name: "Save this page" }).click();
+    await expect(page.getByText(/Saved in the draft/)).toBeVisible();
+  };
+
+  await save(async () => {
+    // Recently added straight under the title, by the arrow.
+    const up = page.getByRole("button", { name: "Move Recently added up" });
+    await up.focus();
+    while ((await order(page))[1] !== "Recently added") await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Recently added Locked" }).click();
+    await page.getByRole("textbox", { name: "Wording" }).fill("Just in");
+    await accessible(page, "Arranging Home");
+    await page.screenshot({ path: join(shots, "arrange-home.png"), fullPage: true });
+  }, "Home");
+  await save(async () => {
+    expect(await order(page)).toEqual([
+      "Title",
+      "Message",
+      "Search box",
+      "Sign-in link",
+      "Link home",
+    ]);
+    await page.getByRole("button", { name: "Heading", exact: true }).click();
+    await page.getByRole("textbox", { name: "Heading" }).fill("Still looking? Write to us");
+  }, "Page not found");
+  await save(async () => {
+    // Words only here: no list of links to add.
+    await expect(page.getByRole("button", { name: "Links", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Message Locked" }).click();
+    await page.getByRole("textbox", { name: "Wording" }).fill("Closed until spring.");
+    await page.getByRole("button", { name: "Save this page" }).click();
+    await expect(page.getByText(/Keep \{site\} in the wording/).first()).toBeVisible();
+    await page.getByRole("textbox", { name: "Wording" }).fill("{site} is closed until spring.");
+  }, "Password");
+  await page.goto(`/sites/${siteId}/design/pages`);
+  await publish(page);
+
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const visitor = await context.newPage();
+  await expect
+    .poll(async () => {
+      await visitor.goto(`${origin}/no-such-page`);
+      return visitor.locator("main form.page-search").count();
+    })
+    .toBe(1);
+  const top = async (selector: string) =>
+    (await visitor.locator(selector).first().boundingBox())?.y ?? -1;
+  for (const [size, width, height] of [
+    ["", 1280, 900],
+    ["-phone", 390, 844],
+  ] as const) {
+    await visitor.setViewportSize({ width, height });
+    await visitor.goto(`${origin}/no-such-page`);
+    await fits(visitor);
+    await accessible(visitor, `Page not found${size}`);
+    await visitor.screenshot({ path: join(shots, `not-found${size}.png`), fullPage: true });
+    await visitor.goto(`${origin}/`);
+    expect(await top("main .home-section")).toBeLessThan(await top("main .home-search"));
+    await fits(visitor);
+    await accessible(visitor, `Home, arranged${size}`);
+    await visitor.screenshot({ path: join(shots, `home${size}.png`), fullPage: true });
+  }
+  await context.close();
+
+  // Back as they were, for the tests after this one.
+  for (const key of ["home", "not_found", "password"]) {
+    await page.goto(`/sites/${siteId}/design/pages/${key}/parts`);
+    await page.getByRole("button", { name: "Put it back as it was" }).click();
+    await expect(page.getByText(/Saved in the draft/)).toBeVisible();
+  }
+  await page.goto(`/sites/${siteId}/design/pages`);
+  await publish(page);
+  expect(errors.filter((e) => !e.includes("422"))).toEqual([]);
+});
