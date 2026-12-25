@@ -13,6 +13,7 @@ import {
   SITE_2,
   fakeServer,
   me,
+  openArea,
   renderAt,
   type Reply,
   type Sent,
@@ -55,7 +56,8 @@ describe("the Shown across sites screen", () => {
   it("is in the site's menu", async () => {
     siteServer({ [LISTS]: [200, { elsewhere: [], here: [], more: false }] });
     renderAt(`/sites/${SITE_1}`);
-    const link = await screen.findByRole("link", { name: "Shown across sites" });
+    const tabs = await openArea("Public site");
+    const link = await within(tabs).findByRole("link", { name: "Shown across sites" });
     expect(link.getAttribute("href")).toBe(PATH);
   });
 

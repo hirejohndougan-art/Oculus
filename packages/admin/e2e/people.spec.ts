@@ -10,7 +10,7 @@ import { Audit, Outcome } from "@siteimprove/alfa-act";
 import { Playwright } from "@siteimprove/alfa-playwright";
 import rules from "@siteimprove/alfa-rules";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { openSidebarGroup, saveRootKey, saveRootRecoveryCodes } from "./helpers";
+import { openArea, saveRootKey, saveRootRecoveryCodes } from "./helpers";
 import { decodeBase32, totpAt } from "@oculus/core";
 
 interface Seed {
@@ -119,12 +119,9 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
   await press(page.getByText("I have saved these codes somewhere safe"), "Space");
   await press(page.getByRole("button", { name: "Continue to Oculus" }));
 
-  // People, from the sidebar (its Administration group opened first).
-  await openSidebarGroup(page, "administration");
-  const people = page.getByRole("list", { name: "Administration" }).getByRole("link", {
-    name: "People",
-  });
-  await press(people);
+  // People, one of the tabs of Settings (T-204a).
+  const settings = await openArea(page, "Settings");
+  await press(settings.getByRole("link", { name: "People" }));
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
   await accessible(page, "People");
 
@@ -177,9 +174,8 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
   await expect(page.getByText(/reset link is on its way/)).toBeVisible();
 
   // The audit trail shows what was done.
-  await press(
-    page.getByRole("list", { name: "Administration" }).getByRole("link", { name: "Audit trail" }),
-  );
+  const administration = await openArea(page, "Settings");
+  await press(administration.getByRole("link", { name: "Audit trail" }));
   await expect(page.getByRole("heading", { level: 1, name: "Audit trail" })).toBeVisible();
   await expect(
     page.getByText(new RegExp(`Gave a role to ${helperName}: Reviewer on`)),
@@ -189,9 +185,7 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
   await accessible(page, "Audit trail");
 
   // The roles page.
-  await press(
-    page.getByRole("list", { name: "Administration" }).getByRole("link", { name: "Roles" }),
-  );
+  await press(administration.getByRole("link", { name: "Roles" }));
   await expect(page.getByRole("heading", { level: 1, name: "Roles" })).toBeVisible();
   await accessible(page, "Roles");
 

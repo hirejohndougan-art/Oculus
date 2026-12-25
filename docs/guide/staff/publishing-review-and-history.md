@@ -69,7 +69,7 @@ Your organization chooses whether a second person must check what goes public. A
 
 ### Waiting for review
 
-**Waiting for review** in the sidebar (if your role includes publishing) lists the records sent for review on the sites you can publish on: title, kind, site, and when each was last changed. Open one, read it as a visitor would, and publish it or return it to draft. If you return it, tell the cataloger why; Oculus doesn't send messages for you.
+**Waiting for review**, a tab under **Items** (if your role includes publishing) lists the records sent for review on the sites you can publish on: title, kind, site, and when each was last changed. Open one, read it as a visitor would, and publish it or return it to draft. If you return it, tell the cataloger why; Oculus doesn't send messages for you.
 
 ### Changes waiting for approval
 
@@ -104,7 +104,7 @@ So write as if your words will be read later. Use the **reason** box when you ma
 
 ### The audit trail
 
-**Audit trail** in the sidebar (if your role shows it) lists changes across the organization, newest first: when, who, what, and details. You can filter by person, by date, and by a record's ID.
+**Audit trail**, under **Settings** (if your role shows it) lists changes across the organization, newest first: when, who, what, and details. You can filter by person, by date, and by a record's ID.
 
 It shows changes to records (with the fields that changed and any reason), status changes, files added and removed and their virus scans, moves between storage locations, items offered to and accepted by other sites, people invited, enabled and disabled, roles granted and revoked, sign-in events such as a password reset link sent or two-step sign-in reset, changes to templates and settings, and updates of Oculus itself.
 
@@ -126,7 +126,7 @@ You can **withdraw** an offer or a share at any time from the same section: "Tha
 
 ### Being offered one
 
-**Shared with this site** in the sidebar has two lists:
+**Shared with this site**, under **Public site**, has two lists:
 
 - **Offers waiting for an answer**: what other sites have offered. A site manager **accepts** or **declines** each. You see the item's title, kind and where it is from; its public pages show no other fields.
 - **Items shared with this site**: what has been accepted. **Remove** takes one off your site again.

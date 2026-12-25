@@ -6769,6 +6769,11 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Viewable or not is asked of the public reader** (`GET /api/records/:id/public-page`), never worked out from the record's state, so the admin's button can't open a page a visitor wouldn't find.
 - **Limits.** The bits are the site's, not each record's: someone who edits one unit sees Edit item elsewhere, and the admin opens it read only or as not found. A shared item has no Edit item (it is its home site's). A lost role leaves the bar up to 8 hours, as D-166.
 
+## D-980: One link per area of work, its pages as tabs (T-204; 2026-12-24, John's mockup, "Go ahead"; replaces D-540's folding menu groups)
+- **The sidebar** has one link per area (Items, Collections, Names and places, Gifts and donors, Loans and visitors, Storage and care, Public site, Reports, Settings). An area's pages are tabs across their top; no page or address moved, and Find a page still finds each one.
+- **Add** in the top bar holds everything that starts something new. The settings cog is gone: Settings is an area.
+- **What a person sees** is still decided by the server's answers, page by page; an area with no page for them isn't shown.
+
 ## D-950: An item's scans have their own order, kept beside the records, and the import never undoes staff's (S-878; 2026-12-24, chat L29; builds on D-224)
 - **Migration 0960.** `scan_order` gives a scan its place among its item's scans; the public pages, the main picture and the staff list read it, and scans with no place come after by title. Not a record field, so ordering needs no new version of every scan.
 - **Who:** the item's edit permission; on a published item also `mayChangePublicOutput`, as a picture's adjustments (D-430).

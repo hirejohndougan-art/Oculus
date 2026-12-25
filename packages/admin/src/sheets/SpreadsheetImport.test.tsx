@@ -6,7 +6,7 @@
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakeServer, me, openNavGroup, renderAt, SITE_1, type Reply } from "../testing.fixtures";
+import { fakeServer, me, openAddMenu, renderAt, SITE_1, type Reply } from "../testing.fixtures";
 import { A1, TEMPLATES_REPLY } from "../records/records.fixtures";
 
 afterEach(() => {
@@ -57,14 +57,14 @@ describe("Import a spreadsheet", () => {
   it("is linked only for people who may make objects", async () => {
     server();
     renderAt(`/sites/${SITE_1}`);
-    // Under the sidebar's Add and import group (S-561).
-    await openNavGroup("Add and import");
-    expect(await screen.findByRole("link", { name: "Import a spreadsheet" })).toBeTruthy();
+    // In the top bar's Add menu (T-204a).
+    await openAddMenu();
+    expect(await screen.findByRole("menuitem", { name: "Import a spreadsheet" })).toBeTruthy();
     cleanup();
     server({}, ["archival_unit"]);
     renderAt(`/sites/${SITE_1}`);
-    await screen.findByRole("heading", { level: 1 });
-    expect(screen.queryByRole("link", { name: "Import a spreadsheet", hidden: true })).toBeNull();
+    await openAddMenu();
+    expect(screen.queryByRole("menuitem", { name: "Import a spreadsheet" })).toBeNull();
   });
 
   it("checks the file, shows what is refused as text, and saves only after the button", async () => {

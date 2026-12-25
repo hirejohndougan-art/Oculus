@@ -93,8 +93,8 @@ test("a Scanner adds an image to a digital asset by keyboard", async ({ page }) 
   const preview = files.getByRole("button", { name: "Preview harbour view.png" });
   await expect(preview).toBeVisible();
   const thumbnail = preview.locator("img");
-  await expect(thumbnail).toHaveJSProperty("complete", true);
-  expect(await thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(160);
+  // The server makes one preview at a time, so this one may be asked for twice (T-204e).
+  await expect(thumbnail).toHaveJSProperty("naturalWidth", 160, { timeout: 15_000 });
   await accessible(page, "Asset with thumbnails");
   await shot(page, "03-thumbnails");
 

@@ -83,13 +83,13 @@ describe("the people list", () => {
     expect(
       (await screen.findByRole("link", { name: "+ Add a team member" })).getAttribute("href"),
     ).toBe("/people/invite");
-    const nav = screen.getByRole("list", { name: "Administration" });
+    const nav = await screen.findByRole("navigation", { name: "Settings" });
     expect(
       within(nav)
         .getAllByRole("link")
         .map((l) => l.textContent),
       // A system manager also has the Deleted list (S-556b).
-    ).toEqual(["People", "Roles", "Audit trail", "Deleted records"]);
+    ).toEqual(["System settings", "People", "Roles", "Audit trail", "Deleted records"]);
   });
 
   it("says an email and last sign-in are not shown for someone seen by name only", async () => {
@@ -124,7 +124,11 @@ describe("the people list", () => {
     renderAt(`/sites/${SITE_1}`);
     await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
     await waitFor(() => {
-      expect(screen.queryByRole("list", { name: "Administration" })).toBeNull();
+      expect(
+        within(screen.getByRole("navigation", { name: "Oculus" })).queryByRole("link", {
+          name: "Settings",
+        }),
+      ).toBeNull();
     });
   });
 });

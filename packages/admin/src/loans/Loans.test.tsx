@@ -160,18 +160,18 @@ describe("the loan book", () => {
     server({ "GET /api/loans": [403, { error: "not_permitted" }] });
     renderAt("/loans");
     expect(await screen.findByText(/You can't see loans/)).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Oculus" });
-    expect(within(nav).queryByRole("link", { name: "Loan book" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Loans and visitors" })).toBeNull();
   });
 
-  it("gives the sidebar's loan links to someone who can read loans", async () => {
+  it("gives the loan pages to someone who can read loans", async () => {
     server({ "GET /api/loans": [200, { loans: [] }] });
     renderAt("/loans");
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
-    await waitFor(() => {
-      expect(within(nav).getByRole("link", { name: "Overdue" })).toBeTruthy();
-    });
-    expect(within(nav).getByRole("link", { name: "Unexplained moves" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Loans and visitors" })).toBeTruthy();
+    // Find a page still finds each of the loan pages.
+    await userEvent.type(screen.getByLabelText("Find a page"), "loans");
+    const found = screen.getByRole("list", { name: "Pages found" });
+    expect(within(found).getByRole("link", { name: /^Overdue/ })).toBeTruthy();
+    expect(within(found).getByRole("link", { name: /^Unexplained moves/ })).toBeTruthy();
   });
 });
 

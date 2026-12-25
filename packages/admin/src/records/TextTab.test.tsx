@@ -127,23 +127,31 @@ async function opened() {
 }
 
 describe("which records have the Text tab (S-624)", () => {
-  const editor = { edit: true, publish: false, history: true };
   it("comes right after Files on a digital asset with pages, and on transcription's records", () => {
-    expect(recordTabs("digital_asset", editor, { deed: false, stage: false, pages: true })).toEqual(
-      ["details", "files", "text", "access", "images", "community", "history"],
-    );
-    expect(recordTabs("digital_asset", editor, { deed: false, stage: false })).not.toContain(
+    expect(recordTabs("digital_asset", { deed: false, stage: false, pages: true })).toEqual([
+      "details",
+      "files",
       "text",
-    );
-    expect(
-      recordTabs("object", editor, { deed: false, stage: false, transcription: true }),
-    ).toEqual(["details", "files", "text", "access", "community", "history"]);
-    expect(recordTabs("object", editor, { deed: false, stage: false })).not.toContain("text");
+      "care",
+      "access",
+      "workflow",
+      "history",
+    ]);
+    expect(recordTabs("digital_asset", { deed: false, stage: false })).not.toContain("text");
+    expect(recordTabs("object", { deed: false, stage: false, transcription: true })).toEqual([
+      "details",
+      "files",
+      "text",
+      "care",
+      "access",
+      "workflow",
+      "history",
+    ]);
+    expect(recordTabs("object", { deed: false, stage: false })).not.toContain("text");
     // A kind that keeps no files has no Files tab now transcription moved out.
-    expect(recordTabs("person", editor, { deed: false, stage: false })).toEqual([
+    expect(recordTabs("agent", { deed: false, stage: false })).toEqual([
       "details",
       "access",
-      "community",
       "history",
     ]);
     expect(tabOfHash("#transcription-title")).toBe("text");

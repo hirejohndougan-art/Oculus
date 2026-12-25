@@ -19,6 +19,7 @@ import {
   recordReply,
 } from "../records/records.fixtures";
 import {
+  chooseFromMore,
   SITE_1,
   SITE_2,
   fakeServer,
@@ -104,7 +105,7 @@ function server(extra: Record<string, Route> = {}, abilities: unknown = EVERYTHI
 /** The screen each wizard is on (S-931c), by address. */
 const SCREENS: Readonly<Record<string, readonly string[]>> = {
   [`/sites/${SITE_1}`]: ["add-item", "reconcile"],
-  [`/sites/${SITE_1}/records/${RECORD_ID}`]: ["move-objects", "add-loan", "deaccession"],
+  // An item's own page starts move, lend and deaccession from its More menu (T-204e, below).
   [`/sites/${SITE_1}/authorities`]: ["add-person"],
   [`/sites/${SITE_1}/import-spreadsheet`]: ["import-spreadsheet"],
   [`/sites/${SITE_1}/move-by-scanning`]: ["move-objects"],
@@ -208,11 +209,9 @@ describe("each wizard on the screen for its area (S-931c)", () => {
     ["Move", "move-objects", "What is moving? (required)"],
     ["Deaccession", "deaccession", "What is leaving the collection? (required)"],
   ])("%s opens from an item with that item filled in", async (name, key, question) => {
-    const user = userEvent.setup();
     server();
     const { router } = renderAt(`/sites/${SITE_1}/records/${RECORD_ID}`);
-    const group = await screen.findByRole("group", { name: "With this item" });
-    await user.click(within(group).getByRole("link", { name }));
+    await chooseFromMore(name);
     await screen.findByRole("heading", { name: question });
     expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/wizards/${key}`);
     expect(screen.getByRole("button", { name: "Remove An invented lantern" })).toBeTruthy();
@@ -222,8 +221,7 @@ describe("each wizard on the screen for its area (S-931c)", () => {
     const user = userEvent.setup();
     server();
     renderAt(`/sites/${SITE_1}/records/${RECORD_ID}`);
-    const group = await screen.findByRole("group", { name: "With this item" });
-    await user.click(within(group).getByRole("link", { name: "Lend" }));
+    await chooseFromMore("Lend");
     // The borrower is asked first; the item waits on its own step.
     await screen.findByRole("heading", { name: "Who is borrowing it? (required)" });
     for (let i = 0; i < 3; i += 1) {

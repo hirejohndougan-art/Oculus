@@ -1,6 +1,6 @@
 # Notifications: the bell
 
-The bell at the top of every page, beside the settings cog, gathers everything Oculus has to tell you, on every site you use. The number on it is what you haven't read. You see only what your role lets you see, and the list is yours alone.
+The bell at the top of every page, gathers everything Oculus has to tell you, on every site you use. The number on it is what you haven't read. You see only what your role lets you see, and the list is yours alone.
 
 ## Opening it
 

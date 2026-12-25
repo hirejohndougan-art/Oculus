@@ -335,7 +335,15 @@ const FORMAT_LABELS: Readonly<Record<string, string>> = {
  * placeholder says so); anything else (busy, a fault) is tried again a
  * little later, twice at most.
  */
-export function Thumbnail(props: { readonly url: string; readonly label: string }) {
+/** How long to wait before asking a busy server again: soon at first (it makes one at a time). */
+const BUSY_WAITS = [1000, 4000, 8000];
+
+export function Thumbnail(props: {
+  readonly url: string;
+  readonly label: string;
+  /** It is there, or there will be none: the next one may be asked for (T-204e). */
+  readonly onSettled?: () => void;
+}) {
   const [attempt, setAttempt] = useState(0);
   const [none, setNone] = useState<false | "none" | "not_here">(false);
   const live = useRef(true);
@@ -364,6 +372,7 @@ export function Thumbnail(props: { readonly url: string; readonly label: string 
       loading="lazy"
       src={attempt === 0 ? props.url : `${props.url}&attempt=${String(attempt)}`}
       alt=""
+      onLoad={() => props.onSettled?.()}
       onError={() => {
         void (async () => {
           let status = 0;
@@ -384,19 +393,21 @@ export function Thumbnail(props: { readonly url: string; readonly label: string 
               // A plain placeholder.
             }
             // Read again: the component may have gone while the body came.
-            if (stillShown()) setNone(code === "thumbnail_not_here" ? "not_here" : "none");
+            if (stillShown()) {
+              setNone(code === "thumbnail_not_here" ? "not_here" : "none");
+              props.onSettled?.();
+            }
             return;
           }
-          if (status === 404 || attempt >= 2) {
+          const wait = BUSY_WAITS[attempt];
+          if (status === 404 || wait === undefined) {
             setNone("none");
+            props.onSettled?.();
             return;
           }
-          setTimeout(
-            () => {
-              if (live.current) setAttempt((a) => a + 1);
-            },
-            4000 * (attempt + 1),
-          );
+          setTimeout(() => {
+            if (live.current) setAttempt((a) => a + 1);
+          }, wait);
         })();
       }}
     />

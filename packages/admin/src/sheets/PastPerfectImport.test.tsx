@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fakeServer,
   me,
-  openNavGroup,
+  openAddMenu,
   renderAt,
   SITE_1,
   type Reply,
@@ -98,13 +98,13 @@ describe("Move from PastPerfect", () => {
   it("is linked only for system managers", async () => {
     server();
     renderAt(`/sites/${SITE_1}`);
-    await openNavGroup("Add and import");
-    expect(await screen.findByRole("link", { name: "Move from PastPerfect" })).toBeTruthy();
+    await openAddMenu();
+    expect(await screen.findByRole("menuitem", { name: "Move from PastPerfect" })).toBeTruthy();
     cleanup();
     server({}, false);
     renderAt(`/sites/${SITE_1}`);
-    await openNavGroup("Add and import");
-    expect(screen.queryByRole("link", { name: "Move from PastPerfect", hidden: true })).toBeNull();
+    await openAddMenu();
+    expect(screen.queryByRole("menuitem", { name: "Move from PastPerfect" })).toBeNull();
   });
 
   it("checks the files, then brings them in a stage at a time", async () => {

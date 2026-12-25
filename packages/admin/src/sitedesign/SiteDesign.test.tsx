@@ -153,9 +153,8 @@ describe("who sees Design", () => {
     await waitFor(() => {
       expect(link.getAttribute("aria-current")).toBe("page");
     });
-    // A design page is no Collection page: no group opens for it.
-    for (const heading of within(nav).queryAllByRole("button", { expanded: true }))
-      expect(heading.closest("[data-group]")).toBeNull();
+    // A design page is in none of the areas: none is marked as the current one.
+    expect(nav.querySelector('[data-area] [aria-current="page"]')).toBeNull();
   });
 
   it("has its tabs", async () => {

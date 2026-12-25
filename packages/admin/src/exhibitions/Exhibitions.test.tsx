@@ -64,7 +64,7 @@ describe("Exhibitions", () => {
     expect(within(row).getByText("2026-03-01 to 2026-06-30")).toBeTruthy();
     expect(within(row).getByText("Also shown elsewhere")).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
-    expect(screen.getByRole("link", { name: "Exhibitions" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Loans and visitors" }).getAttribute("href")).toBe(
       "/exhibitions",
     );
   });

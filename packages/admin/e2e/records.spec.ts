@@ -12,7 +12,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   accessible,
   collectErrors,
-  openSidebarGroup,
+  openArea,
   seed,
   setApprovalStep,
   signInAndSetUp,
@@ -31,9 +31,13 @@ async function press(
   await page.keyboard.press("Enter");
 }
 
-/** Replaces a field's text by keyboard, then leaves it (the server checks it). */
+/** What a field's line says (T-204c). */
+const line = (page: Page, field: string) => page.getByRole("group", { name: field, exact: true });
+
+/** Replaces a field's text by keyboard, opening its line first, then leaves it (the server checks it). */
 async function retype(page: Page, label: string, text: string) {
-  await page.getByLabel(label, { exact: true }).focus();
+  await press(page, `Edit ${label}`);
+  await expect(page.getByRole("textbox", { name: label, exact: true })).toBeFocused();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type(text);
   const checked = page.waitForResponse(
@@ -68,7 +72,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   await expect(page.getByRole("heading", { level: 1, name: recordTitle })).toBeVisible();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}\/records\/[0-9a-f-]{36}$/);
   const recordId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
-  await expect(page.getByLabel("Date", { exact: true })).toHaveValue("1909~");
+  await expect(line(page, "Date")).toContainText("1909~");
   await accessible(page, "Record editor");
 
   // An edit, while someone else saves the record meanwhile.
@@ -95,7 +99,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   await expect(
     page.getByText(/Someone else changed this record since you opened it/),
   ).toBeVisible();
-  await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(
     "A tin lantern, cleaned.",
   );
   await accessible(page, "Edit conflict");
@@ -103,9 +107,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   await expect(
     page.getByRole("heading", { level: 1, name: `${recordTitle} (checked)` }),
   ).toBeVisible();
-  await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
-    "A tin lantern from an invented depot.",
-  );
+  await expect(line(page, "Description")).toContainText("A tin lantern from an invented depot.");
 
   // Edit again and save.
   await retype(page, "Description", "A tin lantern, cleaned and labelled.");
@@ -115,6 +117,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   // Publish; then the editor warns that saves go live at once.
   await press(page, "Publish");
   await expect(page.getByText("Published. It is on the public site now.")).toBeVisible();
+  await press(page, "Edit Description");
   await expect(page.getByText(/This record is published\. When you save/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Unpublish" })).toBeVisible();
 
@@ -135,9 +138,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   await expect(page.getByRole("heading", { level: 1, name: recordTitle })).toBeVisible();
   // The fields are on the Details tab (S-620).
   await press(page, "Details", "tab");
-  await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
-    "A tin lantern from an invented depot.",
-  );
+  await expect(line(page, "Description")).toContainText("A tin lantern from an invented depot.");
 
   // Back to the list by keyboard: the record is published there.
   await press(page, "← Item records", "link");
@@ -147,6 +148,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
 
   // Items shared with the site (T-041e): none yet, and the editor (who sees
   // the whole site) may see them.
+  await openArea(page, "Public site");
   await press(page, "Shared with this site", "link");
   await expect(
     page.getByRole("heading", { level: 1, name: "Shared with this site" }),
@@ -188,7 +190,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
       return asked.status;
     }, recordId);
     expect(proposed).toBe(201);
-    await openSidebarGroup(page, "review");
+    await openArea(page, "Items");
     await press(page, "Waiting for review", "link");
     const waiting = page.getByRole("region", { name: "Changes waiting for approval" });
     await expect(waiting.getByRole("link", { name: recordTitle })).toBeVisible();
