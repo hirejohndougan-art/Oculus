@@ -269,6 +269,7 @@ import type { PreservationOperations } from "./preservation.js";
 import type { FixityRepairOperations } from "./fixity-repair.js";
 import type { UsageStatisticsOperations } from "./usage-statistics.js";
 import type { InsightOperations } from "./insights.js";
+import type { LinkCheckOperations } from "./link-checks.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
 import type { ArchivematicaOperations } from "./archivematica.js";
@@ -1191,6 +1192,7 @@ export interface RecordService
     FixityRepairOperations,
     UsageStatisticsOperations,
     InsightOperations,
+    LinkCheckOperations,
     PreservationCopyOperations,
     BagOperations,
     ArchivematicaOperations,
@@ -8393,6 +8395,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<UsageStatisticsOperations>(
       async () => (await import("./usage-statistics.js")).usageStatisticsOperations(run),
       ["usageStatistics"],
+    ),
+    // A site's broken links (T-209c), for its managers.
+    ...onDemand<LinkCheckOperations>(
+      async () => (await import("./link-checks.js")).linkCheckOperations(run),
+      ["siteBrokenLinks", "checkSiteLinks"],
     ),
     // Visitor analytics, heatmaps and Google Analytics (T-203, D-970), for a site's managers.
     ...onDemand<InsightOperations>(

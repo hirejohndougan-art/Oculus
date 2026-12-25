@@ -19,7 +19,7 @@ Most of Design works on a **draft**. You change things, save, and visitors still
 
 While a draft exists a bar says "Not published yet: …" and lists the parts. Press **Publish changes** to publish them all, or **Discard changes** (it asks "Throw these changes away?"). If an accessibility check finds problems when you publish, Oculus lists them and offers **Go back and fix them** or **Publish anyway**: a warning, not a block. If the live site changed since your draft began, publishing is refused rather than overwrite it: reload and redo. If two people edit at once you see "Someone else changed this while you had it open…" with **Load their version**. Who published what, and when, is recorded.
 
-The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings, Page templates, Headers and Footers, Redirects, Search and sharing and Media.
+The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings, Page templates, Headers and Footers, Redirects, Search and sharing, Media, News, Events and Broken links.
 
 ## Menus
 
@@ -32,6 +32,7 @@ The site's own pages, such as About us or Visit: up to 50. Each has a **Title** 
 **Standard pages.** Every site has the same standard pages, listed first. They can be changed but not removed, and in the page builder the elements a page needs show a lock: move them and change their words, but they can't be deleted or hidden.
 
 - **Those Oculus draws** (Browse, Search, Subjects, People, Places, record pages and the like) are listed so you can see them. Six can be hidden: News, Events, Books, Newspapers, Dictionary and Deed of gift. Choose **Hide**, then **Save pages** and publish. A hidden page answers "Page not found". A link you gave one donor to a deed form still works.
+- **Arrange** puts the elements of Home, the item, collection and person pages, Page not found, Password and Restricted in the order you want: drag the dots or use the arrows. One with a lock always stays; any other can be removed and put back. Some have wording of their own, and you can add headings, text and links between them. **Save this page**, then publish. **Put it back as it was** undoes all of it. If the site has a page of its own at /, that is its home page, edited in the page builder.
 - **Your own** (Collections, About, Contact, How to read our records and the three legal pages): one the site doesn't have yet shows as **Draft** with **Start**, which makes it with starter wording.
 - **A draft** is left out when you publish and stays here until you untick **This page is still a draft**, or choose **Publish** in the page builder.
 
@@ -68,6 +69,10 @@ When someone follows an old link, such as one from your old archive, and no page
 ## Search and sharing
 
 Live at once. **Search engines**: let them list the site, or ask them not to. **Asking is not hiding**: anyone with the address can still open the site (change public access to hide it). **Description**: one plain line (up to 300 characters) shown when the site is listed or shared.
+
+## Broken links
+
+Once a week Oculus tries every link on the published pages, menus, header and footer, a few at a time in the background, and lists those that don't work: the link, where it is, what is wrong, and a way to fix it. A web address is listed only after it fails twice, a day or more apart. A link to a record or page visitors can't open is listed too; they aren't shown it. A site that answers but turns programs away counts as working. **Check again** asks for a check at the next background run.
 
 ## Media
 

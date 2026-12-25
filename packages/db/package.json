@@ -24,6 +24,10 @@
       "types": "./dist/authority-merges.d.ts",
       "import": "./dist/authority-merges.js"
     },
+    "./link-checks": {
+      "types": "./dist/link-checks.d.ts",
+      "import": "./dist/link-checks.js"
+    },
     "./insights": {
       "types": "./dist/insights.d.ts",
       "import": "./dist/insights.js"

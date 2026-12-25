@@ -1504,6 +1504,16 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       outcome(await service.readSiteDesign(context, str(input, "siteId"))),
   },
   {
+    name: "list_broken_links",
+    description:
+      "The links on a site's published pages, menus, header and footer that don't work, from the weekly check (T-209c): where each is (place, and the page's name and address), the words it is shown by, where it goes and what is wrong. A web address is listed once it failed twice; not_public is a link to a record or page visitors can't open, which they aren't shown.",
+    input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(await service.siteBrokenLinks(context, str(input, "siteId"))),
+  },
+  {
     name: "read_site_insights",
     description:
       "A site's visitors between two days (T-203): visitors, returning visitors, page views, clicks and forms, against the same number of days before; by day; and the pages, links, sources, campaigns and devices.",

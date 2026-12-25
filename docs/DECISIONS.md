@@ -6864,3 +6864,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Reading puts back a part a stored list lacks, and drawing puts one the list lacks at the end, so an update that adds a part never breaks a site. Saving refuses a list that leaves one out. A header saved without `pageParts` keeps them; null clears them.
 - Rights, cultural labels and what the community says are locked on every record page (D-164).
 - *Rejected:* turning record pages into page builder pages, which would load the builder's engine on every record.
+
+## D-1101: Broken links are found by reading what is published, and an address counts only on its second failure (T-209c; 2026-12-25, group G12)
+- `site_links` holds what the last weekly reading found, by place; `site_link_checks` what each address answered, once a site; `site_link_sweeps` how far the reading got (migration 1110). The background job reads up to 500 pages and asks up to 10 addresses a run, one a second.
+- `publicAnswer` (public-fetch.ts) is the guarded fetch for this: http and https on their ordinary ports, public addresses only, checked on the connection made and again at each redirect. A private address reads as "did not answer", like a name that doesn't exist, so the list tells nothing of the server's network.
+- 404, 410, 5xx and no answer count; 401, 403, 429 and the like mean the site is there. When three or more sites are asked and none answers, nothing counts.
+- *Rejected:* rendering each page and reading its HTML, which would load the page builder for every page and count views.

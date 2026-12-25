@@ -8083,6 +8083,37 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_list.draft_check": "Esta página todavía es un borrador. Al publicar, se queda fuera.",
   "page_list.only_drafts":
     "{count, plural, one {# página todavía es un borrador} other {# páginas todavía son borradores}}, así que los visitantes no {count, plural, one {la} other {las}} ven. Todo lo demás está publicado.",
+  "broken_links.title": "Enlaces rotos",
+  "broken_links.lead":
+    "Una vez por semana Oculus prueba todos los enlaces de sus páginas publicadas, menús, encabezado y pie de página. Una dirección web aparece aquí después de fallar dos veces.",
+  "broken_links.loading": "Cargando los enlaces rotos…",
+  "broken_links.checking": "Hay una revisión en curso. Esta lista se va completando.",
+  "broken_links.checked": "Páginas leídas por última vez {when}.",
+  "broken_links.not_yet":
+    "Sus páginas todavía no se han revisado. La primera revisión empieza sola.",
+  "broken_links.none": "No se encontraron enlaces rotos.",
+  "broken_links.more": "Hay más. Arregle algunos de estos y revise otra vez para ver los demás.",
+  "broken_links.again": "Revisar otra vez",
+  "broken_links.asked":
+    "Solicitada. La revisión se hace en segundo plano; vuelva a mirar dentro de un rato.",
+  "broken_links.no_words": "Un enlace sin texto",
+  "broken_links.to_record": "Lleva a un registro de este sitio",
+  "broken_links.to_page": "Lleva a una página de este sitio",
+  "broken_links.in_block": "el bloque {name}",
+  "broken_links.in_menu": "el menú principal",
+  "broken_links.in_footer_menu": "el menú del pie de página",
+  "broken_links.in_header": "el encabezado",
+  "broken_links.in_footer": "el pie de página",
+  "broken_links.fix_in": "Arreglar en {name}",
+  "broken_links.problem.not_found": "El sitio respondió «página no encontrada» dos veces.",
+  "broken_links.problem.server_error": "El sitio respondió con un error dos veces.",
+  "broken_links.problem.no_answer": "El sitio no respondió dos veces.",
+  "broken_links.problem.certificate":
+    "El certificado de seguridad del sitio está vencido o no es suyo.",
+  "broken_links.problem.redirects":
+    "La dirección sigue enviando a los visitantes a otra y nunca llega.",
+  "broken_links.problem.not_public":
+    "Los visitantes no pueden abrirlo, así que no se les muestra este enlace.",
   "page_parts.arrange": "Ordenar {name}",
   "page_parts.back": "Volver a las páginas",
   "page_parts.no_such_page": "Esta página no tiene partes que ordenar.",

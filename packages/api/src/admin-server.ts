@@ -371,6 +371,8 @@ export const OCR_EVERY_MS = 60_000;
 export const PORTAL_SITE_ENV = "OCULUS_PORTAL_SITE";
 /** How often a server on a port looks for a sync link that is due (T-162c3). */
 export const SYNC_EVERY_MS = 60_000;
+/** How often a server on a port asks some of the links that are due (T-209c). */
+export const LINKS_EVERY_MS = 5 * 60_000;
 /** How often a server that stays up identifies stored files' formats (T-144b1). */
 export const FORMAT_EVERY_MS = 300_000;
 /** How long that server's pass may spend: it shares its event loop with visitors. */
@@ -1351,6 +1353,40 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
               if (!cronRun) stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
+  // The weekly check for broken links (T-209c, D-1101): some pages read and a
+  // few addresses asked each time, in the background job only. Loaded only
+  // when it runs (S-188); with nothing due it is two short queries.
+  const linkPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const { checkSomeLinks } = await import("./link-checker.js");
+              await checkSomeLinks({ db: options.db, signal: stop.signal });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "linkPass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          // A server on a port leaves its start alone; a cron run has no later.
+          const timer = cronRun ? undefined : setInterval(pass, LINKS_EVERY_MS);
+          timer?.unref();
+          if (cronRun) pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
               await running;
             },
           };
@@ -2428,6 +2464,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await cardPictures?.stop();
         await ocrPass?.stop();
         await syncPass?.stop();
+        await linkPass?.stop();
         await formatPass?.stop();
         await siteCheckPass;
         await fixityPass?.stop();

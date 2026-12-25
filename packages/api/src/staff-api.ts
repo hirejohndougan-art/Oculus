@@ -5275,6 +5275,23 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // A site's broken links (T-209c, D-1101), for its managers.
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/broken-links",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteBrokenLinks(context, request.params.siteId ?? "");
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:siteId/broken-links/check",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.checkSiteLinks(context, request.params.siteId ?? "");
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // Visitor analytics and heatmaps (T-203, D-970), for a site's managers.
     {
       method: "GET",

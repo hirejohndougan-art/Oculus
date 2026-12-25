@@ -87,6 +87,7 @@ import { RedirectsTab } from "./RedirectsTab";
 import { SearchTab } from "./SearchTab";
 import { MediaTab } from "./MediaTab";
 import { EventsTab, NewsTab } from "./NewsEventsTabs";
+import { BrokenLinksTab } from "./BrokenLinksTab";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -183,6 +184,12 @@ export const TABS = [
     path: "events",
     get label() {
       return t("admin.sitedesign.site_design.events");
+    },
+  },
+  {
+    path: "broken-links",
+    get label() {
+      return t("broken_links.title");
     },
   },
 ] as const;
@@ -319,6 +326,8 @@ export function SiteDesign() {
         <MediaTab siteId={siteId} />
       ) : known.path === "news" ? (
         <NewsTab siteId={siteId} />
+      ) : known.path === "broken-links" ? (
+        <BrokenLinksTab siteId={siteId} />
       ) : known.path === "events" ? (
         <EventsTab siteId={siteId} />
       ) : (

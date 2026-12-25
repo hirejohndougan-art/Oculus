@@ -203,6 +203,7 @@ describe("who sees Design", () => {
       "Media",
       "News",
       "Events",
+      "Broken links",
     ]);
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
