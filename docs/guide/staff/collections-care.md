@@ -19,7 +19,7 @@ Under **Change what it needs**, give the **Next condition check** a day. It show
 
 Some care is done again and again: oiling the leather, changing the silica gel, checking the frames. Oculus keeps what it is, how often, when it is next due and who does it.
 
-- **Care schedule** (in the sidebar under Storage) lists a site's care: what is overdue or due in the next two weeks first, then the rest.
+- **Care schedule** (under **Storage and care**) lists a site's care: what is overdue or due in the next two weeks first, then the rest.
 - An object's or unit's own page has **Recurring care**, and so does the page of each box, shelf or room.
 - What is due also shows at the top of the site's item records and on the Storage screen.
 
@@ -46,7 +46,7 @@ On the Care schedule, **Email reminders** emails the person each due task names,
 
 ## Emergencies: the plan, and what to save first
 
-**Emergency plan** (in the sidebar under Storage) is one page for the site: what to do first, whom to call, where objects go, the risks and when they were last assessed, and where copies are kept away from the building. Choose **Change the plan** to write it. Every save is kept.
+**Emergency plan** (under **Storage and care**) is one page for the site: what to do first, whom to call, where objects go, the risks and when they were last assessed, and where copies are kept away from the building. Choose **Change the plan** to write it. Every save is kept.
 
 ### Salvage priority
 
@@ -60,7 +60,7 @@ Choose **Download the plan and salvage list (PDF)**. Print it for the door and k
 
 ## Damage, loss and theft
 
-**Damage and loss** (in the sidebar under Storage) keeps what happened to which objects. Choose **Record damage or loss** and say what happened in a line, when, who reported it, the objects and what became of each. Add the cause, what was done and what was learned as you know them. Every save is kept, and an incident is never deleted.
+**Damage and loss** (under **Storage and care**) keeps what happened to which objects. Choose **Record damage or loss** and say what happened in a line, when, who reported it, the objects and what became of each. Add the cause, what was done and what was learned as you know them. Every save is kept, and an incident is never deleted.
 
 - **Who is told:** list the owners, lenders, insurers and police, and the day each was told. If an object is on loan to you, Oculus names the lender so nobody forgets. An incident can be closed once everyone listed has been told.
 - **Condition report:** on an object in the incident, choose **Add a condition report**, say what you found and tick its pictures (add them on the object's own page first). It joins the object's condition history.

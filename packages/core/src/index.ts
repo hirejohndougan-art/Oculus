@@ -907,6 +907,7 @@ export {
   SYSTEM_SETTING_BOUNDS,
   allowedSecondStepMethods,
   deletedRecordDaysOf,
+  readsPageText,
   lostCodeByEmailOf,
   mapTilesOf,
   secondStepMethodsOf,

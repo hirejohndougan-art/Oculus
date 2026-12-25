@@ -61,6 +61,11 @@ export const OCULUS_COOKIES = {
   // The language a visitor chose with a public site's switcher (T-139a4b,
   // D-611): a language tag only, on that site's own host. A preference.
   language: "__Host-oculus_language",
+  // Visitor analytics (T-203, D-970), only on a site that counts: a random ID
+  // of that site's own, signed, never read by anything else, and the
+  // visitor's answer to the notice ("all" or "essential").
+  insights: "__Host-oculus_insights",
+  insightsChoice: "__Host-oculus_insights_choice",
 } as const;
 
 export type OculusCookieName = (typeof OCULUS_COOKIES)[keyof typeof OCULUS_COOKIES];

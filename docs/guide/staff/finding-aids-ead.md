@@ -6,7 +6,7 @@ A **finding aid** describes an archival collection: its fonds, series, files and
 
 ## Importing a finding aid
 
-You need the right to create archival units on the site. The sidebar then shows **Import a finding aid**.
+You need the right to create archival units on the site. **Add**, at the top of the page, then offers **Import a finding aid**.
 
 1. Choose **Import a finding aid**, then **Choose an EAD file**. It takes `.xml` files in EAD 2002 or EAD3 (EAD 1.0 is read as 2002, with a warning), up to **50 MB** and **5,000 units**. For a bigger collection, split the file, for example one file per series.
 2. Choose the **Template for the units** (required). Every unit follows it. Values it has no field for go to the unit's notes or are listed in the report.

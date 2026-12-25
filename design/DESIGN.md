@@ -20,12 +20,12 @@ The mockup screens are in [`../mockup/`](../mockup/). Color and type values are 
 
 | Token | Hex | Used for |
 |---|---|---|
-| `--frame-dark` | `#26292c` | Back-end sidebar, wizard step rail |
-| `--frame-darker` | `#1d2023` | Wizard top bar |
+| `--frame-dark` | `#042c53` | Back-end sidebar, wizard step rail |
+| `--frame-darker` | `#03213f` | Wizard top bar |
 | `--frame-charcoal` | `#3c3c3c` | Public site header and footer; dark buttons in tables |
-| `--nav-active` | `#3c4044` | Selected sidebar item / current wizard step |
-| `--nav-text-muted` | `#c9cdd1` | Sidebar subtitles, badges |
-| `--nav-group-label` | `#aeb4ba` | Sidebar group headings (uppercase) |
+| `--nav-active` | `#0f3d6b` | Selected sidebar item / current wizard step |
+| `--nav-text-muted` | `#c5d6e8` | Sidebar subtitles, badges |
+| `--nav-group-label` | `#a9c0d8` | Sidebar group headings (uppercase) |
 | `--bg-admin` | `#f3f5f8` | Back-end page background |
 | `--bg-public` | `#e5e9ef` | Public page background |
 | `--surface` | `#ffffff` | Cards, tables, inputs |
@@ -93,8 +93,8 @@ All text pairs above pass WCAG AA contrast (4.5:1) at their sizes.
 ### Back end: sidebar + content
 - **Sidebar:** 236–260 px wide, `--frame-dark`.
   - The "Oculus" wordmark sits at 22 px with the organization name under it.
-  - Menu groups have uppercase labels; the items under a group are indented 22 px.
-  - The selected item gets a `--nav-active` fill and a 3 px accent bar on the left.
+  - One link per area of work, no folding groups (D-980); a thin line starts a new part. The pages of an area are tabs under the top bar.
+  - The selected area is white with `--frame-dark` text.
   - Badges (`[N]`) are right-aligned in `--nav-text-muted`.
 - **Top bar:** white, with a "Search everything" field, "+ Catalog an item" (primary), "Log an accession" (secondary), and a round account button with initials.
 - **Page header:** the h1, then one plain sentence about the screen (`--text-muted`, max 760 px wide), with action buttons aligned right. Lists add a filter field and filter chips under it.

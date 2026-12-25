@@ -55,6 +55,7 @@ export const VERSIONED_STATIC_PATHS: ReadonlySet<string> = new Set([
   "/site/search.js",
   "/site/tags.js",
   "/site/in-person.css",
+  "/site/insights.js",
 ]);
 
 /** Fixed files, the same for every site and every visitor (fonts, artifact icons, the page builder's shapes, the Oculus icon). */

@@ -934,7 +934,8 @@ type PaceEnv = Readonly<Record<string, string | undefined>>;
  *   `{ siteId?, stopped? }` (S-619, D-721; system managers): how the text of
  *   every file stands (`read`, `waiting`, `unread`, `stopped`, `notClean`,
  *   `stoppedFiles`), with `pace`, how many files the background job reads
- *   and how often in minutes; and "Read the text of every file not read
+ *   and how often in minutes, and `serverOff: true` when `OCULUS_OCR=off`
+ *   turned reading off on the server (S-1002); and "Read the text of every file not read
  *   yet" (202, the same and `queued`).
  */
 export function fileTextApiRoutes(
@@ -1010,7 +1011,10 @@ export function fileTextApiRoutes(
       path: "/api/system/page-text",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const result = await service.textBacklog(context, queryText(request, "site"));
-        return result.ok ? { ...result.value, pace: await pace() } : refused(result, reply, log);
+        if (!result.ok) return refused(result, reply, log);
+        // Off on the server itself: the switch in System settings can't turn it on (S-1002).
+        const off = shared.env?.OCULUS_OCR?.trim().toLowerCase() === "off";
+        return { ...result.value, pace: await pace(), ...(off ? { serverOff: true } : {}) };
       }),
     },
     {

@@ -61,6 +61,18 @@ function whyNot(reason: string | undefined): string {
   }
 }
 
+/** The record's public page as a visitor would find it (asked once for the button and the key facts). */
+export function usePublicPage(siteId: string, recordId: string, version: number, state: string) {
+  return useQuery({
+    queryKey: [...recordKey(recordId), "public-page", version, state],
+    queryFn: () =>
+      api<PublicPage>(`/api/records/${encodeURIComponent(recordId)}/public-page`, {
+        site: siteId,
+      }),
+    retry: false,
+  });
+}
+
 export function ViewOnPublicSite(props: {
   readonly siteId: string;
   readonly recordId: string;
@@ -75,14 +87,7 @@ export function ViewOnPublicSite(props: {
   const noteId = useId();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const page = useQuery({
-    queryKey: [...recordKey(recordId), "public-page", props.version, props.state],
-    queryFn: () =>
-      api<PublicPage>(`/api/records/${encodeURIComponent(recordId)}/public-page`, {
-        site: siteId,
-      }),
-    retry: false,
-  });
+  const page = usePublicPage(siteId, recordId, props.version, props.state);
   const address = publicPageAddress(page.data?.url, recordId);
   const hidden = page.data !== undefined && address === undefined;
 

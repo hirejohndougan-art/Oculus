@@ -16,6 +16,10 @@
       "types": "./dist/omeka-import-entry.d.ts",
       "import": "./dist/omeka-import-entry.js"
     },
+    "./blueprint-move": {
+      "types": "./dist/site-blueprint-move.d.ts",
+      "import": "./dist/site-blueprint-move.js"
+    },
     "./bag-check": {
       "types": "./dist/bag-check.d.ts",
       "import": "./dist/bag-check.js"

@@ -48,6 +48,8 @@ describe("PositionPanel", () => {
     });
     show();
     expect(await screen.findByText("No position yet.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /Latitude/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Type the coordinates" }));
     const save = screen.getByRole("button", { name: "Save the position" });
     await userEvent.type(screen.getByRole("textbox", { name: /Latitude/ }), "129.5");
     expect(screen.getByText("Write a latitude from −90 to 90, such as 29.46.")).toBeTruthy();

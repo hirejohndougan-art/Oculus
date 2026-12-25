@@ -472,6 +472,19 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
           { path: "sites/:siteId/item-messages", element: <ItemMessagesLazy /> },
           { path: "sites/:siteId/statistics", element: <StatisticsLazy /> },
+          // Visitors, heatmaps and their settings (T-203), loaded when opened.
+          {
+            path: "sites/:siteId/statistics/visitors",
+            element: <StatisticsLazy screen="visitors" />,
+          },
+          {
+            path: "sites/:siteId/statistics/heatmaps",
+            element: <StatisticsLazy screen="heatmaps" />,
+          },
+          {
+            path: "sites/:siteId/statistics/settings",
+            element: <StatisticsLazy screen="settings" />,
+          },
           // Use of collections (S-616), loaded when opened.
           { path: "sites/:siteId/uses", element: <CollectionUsesLazy /> },
           // Recurring care (S-555), loaded when opened.

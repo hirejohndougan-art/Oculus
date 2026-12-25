@@ -2,6 +2,13 @@
 declare const styles: {
   readonly account: string;
   readonly accountName: string;
+  readonly addButton: string;
+  readonly addMark: string;
+  readonly addWord: string;
+  readonly areaPart: string;
+  readonly areaTab: string;
+  readonly areaTabList: string;
+  readonly areaTabs: string;
   readonly backdrop: string;
   readonly body: string;
   readonly brand: string;
@@ -9,7 +16,6 @@ declare const styles: {
   readonly cardLine: string;
   readonly cards: string;
   readonly cardTitle: string;
-  readonly cog: string;
   readonly content: string;
   readonly findBox: string;
   readonly findCount: string;
@@ -18,10 +24,6 @@ declare const styles: {
   readonly foundGroup: string;
   readonly foundText: string;
   readonly frame: string;
-  readonly groupChevron: string;
-  readonly groupCount: string;
-  readonly groupHeading: string;
-  readonly groupName: string;
   readonly icon: string;
   readonly initials: string;
   readonly lead: string;
@@ -32,7 +34,6 @@ declare const styles: {
   readonly menuButton: string;
   readonly menuInfo: string;
   readonly menuItem: string;
-  readonly navGroup: string;
   readonly navLink: string;
   readonly navList: string;
   readonly option: string;
@@ -54,7 +55,6 @@ declare const styles: {
   readonly selectorButton: string;
   readonly selectorLabel: string;
   readonly separator: string;
-  readonly settingsButton: string;
   readonly sidebar: string;
   readonly sideNav: string;
   readonly skip: string;

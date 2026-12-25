@@ -2,12 +2,13 @@
 
 <!-- Written 2026-12-01 (U-011c) from main, where this is "merged, not reviewed" and may still change. NOT on main when this was written, so described as coming or left out: the popup that stays closed once a visitor closes it, with its small cookie (T-088g2), the logo asking before it is taken off and contrast problems shown on their own fields (T-084a2a), a way out when a site's chosen theme can't be read (T-084a2b2), the Society's approved legal wording as a starting point (T-102), forms and public submissions (T-088h). Update when they merge. -->
 
-Each site has a public face: the pages visitors see. People who manage a site, and system managers, change its look in **Design** and who may see it in **Site settings**. **Design** is a link of its own in the sidebar, straight below the site selector and above Find a page, always in view (on a phone, in the Menu); **Find a page** finds it too. Site settings is by your name at the top. Anyone else has no link, and a person who types the address is told that only the site's managers and system managers can change it. Read [part 2](publishing-review-and-history.md) for what is public.
+Each site has a public face: the pages visitors see. People who manage a site, and system managers, change its look in **Design** and who may see it in **Site settings**. **Design** is a link of its own in the sidebar, straight below the site selector and above Find a page, always in view (on a phone, in the Menu); **Find a page** finds it too. Site settings is **This site's settings**, under **Settings**. Anyone else has no link, and a person who types the address is told that only the site's managers and system managers can change it. Read [part 2](publishing-review-and-history.md) for what is public.
 
 ## Seeing the site
 
 - **View public site** in the sidebar opens the public home page in a new tab. If the site has no public address yet it is greyed out and says so. Visitors, and you in that tab, see only what is public; a private record shows as "not found".
 - On the Design page, **View the site with the edit bar** opens the site with a bar for signed-in managers. On one of the site's own pages, **Edit page** in the bar opens that page's editor. The bar is only a shortcut: the admin still checks who you are.
+- **When the bar shows:** for a site at a path on the admin's own address (such as `/archives/`), on every page for as long as you are signed in, however you got there; it goes when you sign out. A site with a web address of its own can't tell that you are signed in, so open it from the admin; there the bar has **Hide this bar**.
 
 ## Drafts, then publish
 
@@ -28,7 +29,7 @@ A **Main menu** (header) and a **Footer menu**, up to 30 links each. Each link h
 
 The site's own pages, such as About us or Visit: up to 50. Each has a **Title** and an **Address** (starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours; one already used is refused; **/** alone makes the page the site's home page), set here. What a page shows (headings, text, images, links, the catalog blocks such as the search box, item grid and **Collections**, theme blocks, forms and the builder's own widgets) is built in the **page builder**, with columns and a preview for phones and tablets: choose **Open in the page builder** on a saved page, and see [part 10](the-page-builder.md). A new page is a builder page; save the pages once, then open it. **Every image needs a description in words.** A record's image shows only while that record is public. Text is always plain text: markup is refused.
 
-A page made before the page builder opens in it as it is, looking the same. **Move the whole site to the page builder**, above the list, moves every page at once, with the header, footer and saved templates; what each page was is kept under its revisions.
+A site made before the page builder is moved to it by itself, in the background, looking the same. **Move the whole site to the page builder**, above the list while any page is still to move, does it at once, with the header, footer and saved templates; what each page was is kept under its revisions.
 
 - **Global blocks** are a named set of blocks you edit here once and place on any page with the builder's **Global block** widget. One still in use can't be removed.
 - **Popup**: choose a global block and a **Popup title**. It appears at the foot of the page with a Close button. For now **it appears every time the page is opened**, so keep it short. A setting that lets it stay closed, with a small cookie and a notice to visitors, is coming.

@@ -2,7 +2,7 @@
 
 ## Rights and licenses
 
-**Rights and licenses** (in the sidebar under Collection) keeps the full story of who may do what with your things. It is for staff only, and it doesn't change the rights statement visitors see on a record.
+**Rights and licenses** (under **Reports**) keeps the full story of who may do what with your things. It is for staff only, and it doesn't change the rights statement visitors see on a record.
 
 You need to be able to view all of a site's records to read it, and to edit them to add to it.
 
@@ -28,7 +28,7 @@ To renew one, change its last day. When it is over, set where it stands to **End
 
 ## Requests for copies
 
-**Requests for copies** (in the sidebar under Loans and visitors) follows a request for a picture or copy from the day it is asked to the day it is paid.
+**Requests for copies** (under **Loans and visitors**) follows a request for a picture or copy from the day it is asked to the day it is paid.
 
 1. **Record a request:** who asked, what it is for, and the records they want, with what of each (the front, page 3, a 300 dpi scan). If they have a record in Authorities, choose it: their contact details stay there, not on the request.
 2. **Check the rights.** The request shows what is recorded about the rights in each thing. If you give a license, record it under Rights and licenses and choose it on the request.

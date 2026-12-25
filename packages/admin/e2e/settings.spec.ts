@@ -9,7 +9,7 @@
 // Siteimprove Alfa's rules run on
 // each screen; no CSP refusal or script error may happen on the way.
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, openSidebarGroup, seed, signInRoot } from "./helpers";
+import { accessible, collectErrors, seed, signInRoot } from "./helpers";
 
 // System settings' pages are tabs in five category tabs (S-562, D-540): a
 // category's tab opens its first page, and each page is a tab of its row.
@@ -30,7 +30,6 @@ test("a system manager adds a site and reads the templates and the sign-in rules
 
   // The site's Design page (T-084a2b2): the system manager sees the link; its
   // tabs are read by the accessibility rules once the page has loaded.
-  await openSidebarGroup(page, "review");
   await press(page, "Design", "link");
   await expect(page.getByRole("heading", { level: 1, name: `Design: ${siteName}` })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Design" });
@@ -45,8 +44,8 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   await accessible(page, "Design: Theme settings");
 
   // Sites.
-  // The Settings cog by the account's name goes straight to System settings
-  // for a system manager (S-349: a link, no longer a menu).
+  // Settings in the sidebar goes straight to System settings for a system
+  // manager (T-204a).
   await press(page, "Settings", "link");
   await expect(page.getByRole("heading", { level: 1, name: "System settings" })).toBeVisible();
   await expect(page.getByRole("cell", { name: siteName, exact: true })).toBeVisible();

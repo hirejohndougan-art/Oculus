@@ -81,12 +81,12 @@ describe("the older Intake addresses", () => {
   });
 });
 
-describe("the Donor relations sidebar group", () => {
+describe("the Gifts and donors tabs", () => {
   it("offers Donor links and Signed forms", async () => {
     server();
     renderAt("/accessions");
-    // The sidebar's Donors group (S-561), open on its own pages; Deaccessions follows.
-    const nav = await screen.findByRole("list", { name: "Donors" });
+    // The tabs on every page of Gifts and donors (T-204a); Deaccessions follows.
+    const nav = await screen.findByRole("navigation", { name: "Gifts and donors" });
     const names = within(nav)
       .getAllByRole("link")
       .map((l) => l.textContent);

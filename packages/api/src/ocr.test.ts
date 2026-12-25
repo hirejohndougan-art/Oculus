@@ -21,12 +21,19 @@ import {
   queueScan,
   readAuditTrail,
   readPublicPageTexts,
+  readSystemSettings,
   recordScanResult,
   sql,
   type Database,
   type Queryable,
+  writeSystemSettings,
 } from "@oculus/db";
-import { markWantedFileText, releaseWantedFileTexts, wantedFileTexts } from "@oculus/db/on-demand";
+import {
+  markWantedFileText,
+  releaseWantedFileTexts,
+  wantFileText,
+  wantedFileTexts,
+} from "@oculus/db/on-demand";
 import { createService, openFileStore, type FileStore } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
@@ -311,6 +318,30 @@ describe("page images wanting their text (T-117b)", () => {
       },
     });
     expect(asked).toBe(false);
+  });
+
+  it("reads nothing while it is turned off in System settings, and the note waits (S-1002)", async () => {
+    const page = ids.page ?? "";
+    const start = await readSystemSettings(w.db);
+    if (!start.ok) throw new Error("settings");
+    const set = async (readPageText: boolean, version: number): Promise<number> => {
+      const settings = { ...start.value.settings, readPageText };
+      const saved = await writeSystemSettings(w.db, settings, version, w.root);
+      if (!saved.ok) throw new Error(JSON.stringify(saved.issues));
+      return saved.value.version;
+    };
+    await onlyNotes();
+    await wantFileText(w.db, w.a, page, null, `user:${w.root}`);
+    const stand = standIn(() => ({ ok: false, code: "unreadable" }));
+    const off = await set(false, start.value.version);
+    expect(await pass(stand.engine)).toEqual({ read: 0, marked: 0, available: true });
+    expect(stand.asked).toEqual([]);
+    expect(await note(page)).toMatchObject({ problem: null, attempts: 0 });
+    // Turned on again, the waiting file is read next.
+    await set(true, off);
+    expect(await pass(stand.engine)).toMatchObject({ marked: 1 });
+    expect(stand.asked).toHaveLength(1);
+    await onlyNotes();
   });
 
   it("lets people who may edit the record ask for it to be read again, in languages they name", async () => {

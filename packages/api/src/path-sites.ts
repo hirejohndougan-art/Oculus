@@ -50,6 +50,8 @@ export const PATH_SITE_COOKIES: readonly string[] = Object.freeze([
   OCULUS_COOKIES.editor,
   OCULUS_COOKIES.popups,
   OCULUS_COOKIES.searchView,
+  OCULUS_COOKIES.insights,
+  OCULUS_COOKIES.insightsChoice,
 ]);
 
 /** A site cookie's name in the browser for a path site (S-413). */

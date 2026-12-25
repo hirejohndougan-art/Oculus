@@ -125,6 +125,8 @@ Oculus also re-reads stored files in the background and compares them with their
 
 A file is read soon after it is added. Files added before Oculus could read pages, or whose reading stopped, wait until someone asks. **Read the text of every file not read yet** asks for all of them, on every site or one. It says first how many files that is and about how long the background job needs. Tick **Also try the files that stopped again** after something changed that could help, such as a new language installed on the server.
 
+To stop reading by machine, untick **Read the words on scanned pages and in PDFs** and press **Save**. Files added meanwhile wait their turn, and text already read stays and can still be searched. Tick it again to go on. If the server's settings file has `OCULUS_OCR=off`, reading stays off whatever is chosen here, and the page says so.
+
 - The background job reads a few files at a time, so the server stays quick. A page someone adds or asks for by itself is read before the rest.
 - A page a person has written or checked is never changed.
 - A file a virus scan hasn't found clean is left out until it has.
