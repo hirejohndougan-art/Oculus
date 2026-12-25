@@ -4,6 +4,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 CT — G3 — T-205a to T-205d Standard public pages and the main menu
+- Result: merged, not reviewed
+- What changed: standard pages and their locked elements are kept (core's standard-pages.ts, checked in the service); six can be hidden; a page can be marked as a draft, which publishing leaves out; menus link to standard pages by name; new sites start with the legal pages and the standard main menu; Design > Pages lists everything. Fixed on the way: Alt+Down in the page builder did nothing; saving exhibits dropped the site's global blocks.
+- Migration: 1020 (the public look says which pages are hidden)
+- Decisions: D-1010 to D-1012
+- Gate: PASS (13,755 tests, 28 browser tests; lint a package at a time)
+- Next: G5 (T-208): carry `SitePages.hidden` and `SitePage.draft` over to one row a page; S-1030, S-1031
+
 ## 2026-12-25 11:00 CT · T-204d, T-204f, T-204g and T-204h built and held (chat with John)
 
 - Panels as one line each, a home screen, one search, and Settings as one list, stacked on autopilot/T-204g for group G4 to merge. Group G2 took T-204i and T-204j from T-204d meanwhile, so this chat didn't build them.
