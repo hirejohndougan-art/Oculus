@@ -7,7 +7,15 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, makeMember, seed, signInAndSetUp } from "./helpers";
+import {
+  accessible,
+  ask,
+  collectErrors,
+  makeMember,
+  openItems,
+  seed,
+  signInAndSetUp,
+} from "./helpers";
 import { measure } from "./measure";
 
 const SHOTS = join("test-results", "loans");
@@ -48,7 +56,7 @@ test("the loan screens pass the accessibility rules, whole and restricted", asyn
     roles: ["cataloger", "donor_relations"],
   });
   await signInAndSetUp(page, "loan-keeper@example.org", password);
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   const siteId = /\/sites\/([^/?#]+)/.exec(page.url())?.[1] ?? "";
   const post = (path: string, body: unknown, version?: number) =>
     ask(
@@ -235,7 +243,7 @@ test("the loan screens pass the accessibility rules, whole and restricted", asyn
     roles: ["read_only"],
   });
   await signInAndSetUp(theirs, "loan-reader@example.org", password);
-  await expect(theirs.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(theirs, siteName);
   await theirs.goto("/loans");
   await expect(theirs.getByText("Restricted view").first()).toBeVisible();
   await check(theirs, "Loan book, restricted");

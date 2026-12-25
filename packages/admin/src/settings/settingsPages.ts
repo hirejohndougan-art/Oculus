@@ -1,6 +1,6 @@
 /**
  * System settings' pages, by the groups the list of settings shows them in
- * (T-204h, D-983; they replace S-562's and D-781's tabs). Every page keeps its
+ * (T-204h, D-1020; they replace S-562's and D-781's tabs). Every page keeps its
  * address. The list adds what isn't a system setting to them: the person's own
  * account, people, and the site they work on (SettingsList.tsx).
  */

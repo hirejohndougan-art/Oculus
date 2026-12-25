@@ -3,17 +3,14 @@
  * mockup of 2026-12-24, D-980; it replaces S-561's folding groups). The
  * sidebar has one link per area of work; the area's pages are tabs across the
  * top of each of them, so no page moved and none is more than two clicks
- * away. "Find a page" filters every page the person may see as they type
- * (arrows to move through the results, Enter to open one). Which pages there
- * are is decided where they are gathered (Frame, from what the server lets
+ * away. The one search in the top bar (FindAnything.tsx) finds every page the
+ * person may see by its name. Which pages there are is decided where they are gathered (Frame, from what the server lets
  * the person do); this only arranges them. A pinned link (Design, S-636)
- * sits on its own straight below the site selector, always in view, and Find
- * a page still finds it.
+ * sits on its own straight below the site selector, always in view, and
+ * the search finds it too.
  */
-import { useId, useRef, useState } from "react";
-import { Link, NavLink, matchPath, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, matchPath, useLocation } from "react-router";
 import { NavIcon } from "../icons/NavIcon";
-import { t } from "../i18n";
 import styles from "./Frame.module.css";
 
 export interface NavEntry {
@@ -31,6 +28,7 @@ export interface NavEntry {
 }
 
 export type NavGroupId =
+  | "home"
   | "items"
   | "collections"
   | "names"
@@ -199,12 +197,10 @@ export function AreaTabs(props: {
 
 export function SidebarNav(props: {
   readonly groups: readonly NavGroup[];
-  /** Links shown by PinnedLinks above, which Find a page also finds (S-636). */
+  /** Links shown by PinnedLinks above (S-636). */
   readonly pinned?: readonly NavEntry[];
 }) {
   const location = useLocation();
-  const navigate = useNavigate();
-  const baseId = useId();
   const groups = props.groups.filter((g) => g.links.length > 0);
   const areas = groups.filter((g) => g.id !== "add");
   const pinned = props.pinned ?? [];
@@ -213,129 +209,31 @@ export function SidebarNav(props: {
     ? undefined
     : groupOfPath(groups, location.pathname);
 
-  const [query, setQuery] = useState("");
-  const found = findLinks(groups, query, pinned);
-  const searching = query.trim() !== "";
-  const resultsRef = useRef<HTMLUListElement>(null);
-  // A new page clears the search, so the groups come back.
-  const [searchedAt, setSearchedAt] = useState(location.pathname);
-  if (searchedAt !== location.pathname) {
-    setSearchedAt(location.pathname);
-    setQuery("");
-  }
-  const resultLinks = () =>
-    Array.from(resultsRef.current?.querySelectorAll<HTMLAnchorElement>("a") ?? []);
-  const focusResult = (index: number) => {
-    const links = resultLinks();
-    if (links.length === 0) return;
-    links[(index + links.length) % links.length]?.focus();
-  };
-  const inputRef = useRef<HTMLInputElement>(null);
-
   if (groups.length === 0 && pinned.length === 0) return null;
   return (
     <div className={styles.sideNav}>
-      <div className={styles.findBox} role="search">
-        <label className={styles.findLabel} htmlFor={`${baseId}-find`}>
-          {t("frame.nav.find")}
-        </label>
-        <input
-          ref={inputRef}
-          id={`${baseId}-find`}
-          className={styles.findInput}
-          type="search"
-          autoComplete="off"
-          value={query}
-          aria-controls={`${baseId}-found`}
-          aria-describedby={`${baseId}-found-count`}
-          onChange={(e) => {
-            setQuery(e.target.value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown" && searching) {
-              e.preventDefault();
-              focusResult(0);
-            } else if (e.key === "ArrowUp" && searching) {
-              e.preventDefault();
-              focusResult(-1);
-            } else if (e.key === "Enter" && searching) {
-              e.preventDefault();
-              const first = found[0];
-              if (first !== undefined) void navigate(first.to);
-            } else if (e.key === "Escape" && query !== "") {
-              // Clears the box; the drawer's own Escape closes it next time.
-              e.stopPropagation();
-              e.nativeEvent.stopImmediatePropagation();
-              setQuery("");
-            }
-          }}
-        />
-        <p id={`${baseId}-found-count`} className={styles.findCount} aria-live="polite">
-          {searching ? t("frame.nav.found", { count: found.length }) : ""}
-        </p>
-      </div>
-      {searching ? (
-        <ul
-          ref={resultsRef}
-          id={`${baseId}-found`}
-          className={styles.navList}
-          aria-label={t("frame.nav.find_results")}
-          onKeyDown={(e) => {
-            const links = resultLinks();
-            const at = links.indexOf(document.activeElement as HTMLAnchorElement);
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              focusResult(at + 1);
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              if (at <= 0) inputRef.current?.focus();
-              else focusResult(at - 1);
-            } else if (e.key === "Escape") {
-              e.stopPropagation();
-              e.nativeEvent.stopImmediatePropagation();
-              setQuery("");
-              inputRef.current?.focus();
-            }
-          }}
-        >
-          {found.map((link) => (
-            <li key={link.to}>
-              <NavLink className={styles.navLink} to={link.to} end={link.end ?? false}>
-                <NavIcon id={link.icon} />
-                <span className={styles.foundText}>
-                  {link.label}
-                  {link.group === "" || link.group === link.label ? null : (
-                    <span className={styles.foundGroup}>{link.group}</span>
-                  )}
-                </span>
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <ul className={styles.navList} data-areas="">
-          {areas.map((area) => {
-            const first = area.links[0];
-            if (first === undefined) return null;
-            return (
-              <li
-                key={area.id}
-                data-area={area.id}
-                className={PART_STARTS.has(area.id) ? styles.areaPart : undefined}
+      <ul className={styles.navList} data-areas="">
+        {areas.map((area) => {
+          const first = area.links[0];
+          if (first === undefined) return null;
+          return (
+            <li
+              key={area.id}
+              data-area={area.id}
+              className={PART_STARTS.has(area.id) ? styles.areaPart : undefined}
+            >
+              <Link
+                className={styles.navLink}
+                to={first.to}
+                {...(area.id === current ? { "aria-current": "page" as const } : {})}
               >
-                <Link
-                  className={styles.navLink}
-                  to={first.to}
-                  {...(area.id === current ? { "aria-current": "page" as const } : {})}
-                >
-                  <NavIcon id={area.icon} />
-                  {area.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                <NavIcon id={area.icon} />
+                {area.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

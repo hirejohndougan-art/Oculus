@@ -38,6 +38,8 @@ import {
 } from "./SidebarNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
+import { FindAnything } from "./FindAnything";
+import { SETTINGS_CATEGORIES } from "../settings/settingsPages";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { useLastSiteId } from "./workingSite";
@@ -66,6 +68,20 @@ const MoveToAuthenticator = lazyScreen(() =>
   import("../screens/MoveToAuthenticator").then((m) => m.MoveToAuthenticator),
 );
 
+/** System settings' pages, as the one search finds them (T-204g). */
+const systemPages = (): NavGroup => ({
+  id: "settings",
+  label: t("frame.settings"),
+  icon: "key",
+  links: SETTINGS_CATEGORIES.flatMap((category) =>
+    category.pages.map((page) => ({
+      to: `/settings/${page.path}`,
+      label: page.label(),
+      icon: "key",
+    })),
+  ),
+});
+
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -82,6 +98,8 @@ export interface FrameContext {
   readonly switching: boolean;
   /** The site last worked in, while it is still one of theirs (S-928). */
   readonly lastSite?: SiteChoice | undefined;
+  /** What the Add menu offers here (T-204f: Home's "Start something"). */
+  readonly start: readonly NavEntry[];
 }
 
 export function Frame() {
@@ -290,6 +308,16 @@ export function Frame() {
   // One link per area in the sidebar, its pages as tabs across their top (T-204a,
   // D-980): the same pages, on the same answers from the server, as before.
   const navGroups: NavGroup[] = [
+    {
+      id: "home",
+      label: t("frame.nav.area.home"),
+      icon: "compass",
+      links: link(siteLinks, {
+        to: `${site}/home`,
+        label: t("frame.nav.area.home"),
+        icon: "compass",
+      }),
+    },
     {
       id: "items",
       label: t("frame.nav.area.items"),
@@ -601,7 +629,7 @@ export function Frame() {
 
   function chooseSite(site: SiteChoice) {
     if (site.organizationId === person.organizationId) {
-      void navigate(`/sites/${site.siteId}`);
+      void navigate(`/sites/${site.siteId}/home`);
       return;
     }
     // Another organization: a new session there first (D-019, D-069).
@@ -615,7 +643,7 @@ export function Frame() {
         forgetLists();
         queries.removeQueries({ predicate: (q) => q.queryKey[0] !== ME_KEY[0] });
         await queries.invalidateQueries({ queryKey: ME_KEY });
-        await navigate(`/sites/${site.siteId}`);
+        await navigate(`/sites/${site.siteId}/home`);
       })
       .catch((error: unknown) => {
         setStatus({ tone: "amber", text: problemText(error) });
@@ -629,7 +657,13 @@ export function Frame() {
   const inSettings =
     groupOfPath(navGroups, location.pathname) === "settings" ||
     accountLinks.some((entry) => entry.to === location.pathname);
-  const context: FrameContext = { me: person, chooseSite, switching, lastSite };
+  const context: FrameContext = {
+    me: person,
+    chooseSite,
+    switching,
+    lastSite,
+    start: navGroups.find((group) => group.id === "add")?.links ?? [],
+  };
   // Signing out after a period of no use (T-062, D-098). Without the
   // session's own limit and marker there is no timer: the server's limit
   // still holds, and nothing on screen guesses at it.
@@ -804,6 +838,13 @@ export function Frame() {
             </Popover>
           </MenuTrigger>
         </header>
+        {/* After the bar, so a narrow screen can give it a line of its own. */}
+        <FindAnything
+          groups={navGroups}
+          pinned={pinnedLinks}
+          settings={person.systemAdmin ? systemPages() : undefined}
+          siteId={viewer ? working?.siteId : undefined}
+        />
         <main id="main" className={styles.content} tabIndex={-1}>
           {/* Only what is urgent (T-202d); the bell has everything else. */}
           <UrgentNotifications />

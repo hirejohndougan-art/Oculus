@@ -1,5 +1,5 @@
 /**
- * Every setting in one list beside the page (T-204h, John's mockup, D-983):
+ * Every setting in one list beside the page (T-204h, John's mockup, D-1020):
  * seven groups, from the person's own account to the system, with the open
  * page's own unfolded, and a box that finds one by its name. Only what the
  * person may open is in it: the frame says which pages those are. On a narrow
