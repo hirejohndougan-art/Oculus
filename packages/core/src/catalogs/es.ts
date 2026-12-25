@@ -653,7 +653,6 @@ export const ES: MessageCatalog = Object.freeze({
   "public.item.date": "Fecha",
   "public.item.place": "Lugar",
   "public.item.rights": "Derechos:",
-  "public.item.download": "Descargar",
   "public.item.where": "Dónde",
   "public.item.topics": "Temas",
   "public.item.know_more": "¿Sabe algo más sobre este {noun}?",

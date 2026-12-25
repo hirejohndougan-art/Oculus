@@ -168,12 +168,23 @@ Oculus checks the fields as you go and when you save. A problem appears **beside
 
 An item, a collection unit or a scan opens with its **pictures** in a dark strip. Swipe or drag, use the arrows, or choose a picture at the side to go to the next one. **Zoom in** enlarges the one in the middle. **Turn** shows it turned; choose **Save it turned** to keep it that way everywhere. The uploaded file is never changed.
 
-Beside the pictures are the **key facts**: where it is, what it is filed in, what the public may do with it, who can see it, its condition and its gift. Choose one to go to where it is kept or changed. **More**, at the top, prints, moves, lends, deaccessions, duplicates or deletes the record.
+Beside the pictures are the **key facts**: where it is, what it is filed in, what the public may do with it, who can see it, its condition and its gift. Each kind of record says its own first:
+
+- **a collection or series:** what it is part of, its dates and what it holds;
+- **a scan:** what it is a scan of, and its file;
+- **a recording:** its length and captions, with a player in place of the pictures;
+- **a person, family or organization:** their dates, the people they are related to, and how many records name them;
+- **a place:** the larger place it is in, its address, its position, and how many records name it.
+
+Choose one to go to where it is kept or changed. **More**, at the top, prints, moves, lends, deaccessions, duplicates or deletes the record.
 
 ### The other tabs of a record
 
 A record opens on **Details**, with what it is and says about itself. Everything else about it is in the tabs beside that:
 
+- **What is in it** and **Finding aid** (collections and other archival units): its parts, to add to and move, and the finding aid to download or print.
+- **Related people** and **Records that use it** (people, places and events): who they are related to, every record that names them, and merging a duplicate into them.
+- **Donor and contact** (people, for staff who work with donors): their contact details, accessions and gifts.
 - **Files**: its photos, scans and recordings, and the people tagged in them.
 - **Text**: the words in its pages, and volunteer transcription.
 - **Storage and care**: where it is kept, its condition, treatments, valuations, checks and damage.
@@ -181,6 +192,8 @@ A record opens on **Details**, with what it is and says about itself. Everything
 - **Gift and deed**: the gift it came in, for people who work with donors.
 - **Work and sharing**: its working stage, exhibitions and shared reports.
 - **History**: what was done to it, and its earlier versions.
+
+Under **Storage and care**, **Rights and access** and **Work and sharing**, each part is one line that says where it stands, such as "Never checked". **Open** shows it at the side of the page (over the whole page on a phone); **Close**, the Escape key or a press beside it shuts it, and what you typed is still there if you open it again. **Open every field**, on Details, shows every field and every part at once instead.
 
 You see only the tabs that fit the kind of record and what your role allows.
 

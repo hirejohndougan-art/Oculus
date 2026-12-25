@@ -1212,7 +1212,6 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.item.date": "Date",
   "public.item.place": "Place",
   "public.item.rights": "Rights:",
-  "public.item.download": "Download",
   "public.item.where": "Where",
   "public.item.topics": "Topics",
   "public.item.know_more": "Do you know more about this {noun}?",

@@ -132,8 +132,7 @@ test("a published item's facts, folds, citations and larger picture", async ({ p
   // Beside the picture: its description, what may be pressed, and the facts.
   const head = visitor.locator(".item-head");
   await expect(head.getByText("seen from the invented tracks")).toBeVisible();
-  await expect(head.getByRole("link", { name: "In Copyright" })).toBeVisible();
-  await expect(head.getByRole("link", { name: "Download" })).toBeVisible();
+  await expect(head.getByRole("link", { name: "Cite this" })).toBeVisible();
   const picture = await visitor.locator("#item-image-1").boundingBox();
   const beside = await head.boundingBox();
   expect(beside?.x ?? 0).toBeGreaterThan((picture?.x ?? 0) + (picture?.width ?? 0));

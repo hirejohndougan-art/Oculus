@@ -6620,12 +6620,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.headers_footers_tab.notice_text": "Texto del aviso",
   "admin.sitedesign.headers_footers_tab.starts": "Comienza",
   "admin.sitedesign.headers_footers_tab.ends": "Termina",
-  "admin.sitedesign.headers_footers_tab.item_page_tabs": "Pestañas de la página del objeto",
+  "admin.sitedesign.headers_footers_tab.item_page_tabs": "Partes de la página del objeto",
   "admin.sitedesign.headers_footers_tab.type": "'{'type'}'",
-  "admin.sitedesign.headers_footers_tab.first_tab": "Primera pestaña",
+  "admin.sitedesign.headers_footers_tab.first_tab": "Primera parte",
   "admin.sitedesign.headers_footers_tab.usually_about_this_type":
     "Normalmente: Acerca de este '{'type'}'",
-  "admin.sitedesign.headers_footers_tab.second_tab": "Segunda pestaña",
+  "admin.sitedesign.headers_footers_tab.second_tab": "Última parte",
   "admin.sitedesign.headers_footers_tab.usually_technical_details":
     "Normalmente: Detalles técnicos",
   "admin.sitedesign.headers_footers_tab.no_blocks_yet": "Todavía no hay bloques.",
@@ -6649,7 +6649,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.headers_footers_tab.a_short_notice_shown_above_the":
     "Un aviso breve que se muestra sobre el encabezado en todas las páginas públicas desde su comienzo hasta su fin, por ejemplo, un cierre. Las horas están en {timeZoneName}. Deje los tres vacíos para no mostrar aviso.",
   "admin.sitedesign.headers_footers_tab.the_names_of_the_two_tabs":
-    "Los nombres de las dos pestañas de la página de cada objeto. Deje una casilla vacía para usar el nombre habitual. En la primera, {what} representa el tipo del objeto, como fotografía o carta.",
+    "Los nombres de dos de las partes plegables de la página de cada objeto. Deje una casilla vacía para usar el nombre habitual. En la primera, {what} representa el tipo del objeto, como fotografía o carta.",
   "admin.sitedesign.headers_footers_tab.part_block_value_type": "Bloque {value} de {part}: {type}",
   "admin.sitedesign.headers_footers_tab.a_new_part_block": "Un bloque nuevo de {part}",
   "admin.sitedesign.links.label": "Etiqueta",

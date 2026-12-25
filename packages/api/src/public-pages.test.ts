@@ -562,15 +562,15 @@ describe("the item page (T-080b)", () => {
     expect(page).toContain('class="item layout-side"');
   });
 
-  it("puts the description in the About tab, under the picture and title (S-432, S-625)", () => {
+  it("puts the description beside the picture, under the title and before the folds (T-204j)", () => {
     const page = itemPage(lookOf(stored(), false), view).body;
     const head = page.indexOf('class="item-head"');
     const story = page.indexOf('class="item-story"');
     expect(head).toBeGreaterThan(-1);
     expect(story).toBeGreaterThan(head);
     expect(page.indexOf("Pieced &lt;cotton&gt;", head)).toBeGreaterThan(story);
-    expect(story).toBeGreaterThan(page.indexOf('id="item-panel-about"'));
-    expect(story).toBeLessThan(page.indexOf('data-panel="citations"'));
+    expect(story).toBeGreaterThan(page.indexOf("<h1>", head));
+    expect(story).toBeLessThan(page.indexOf('id="item-panel-about"'));
     expect(page).not.toContain("is-unit");
   });
 

@@ -87,20 +87,6 @@ describe("the item page's first facts (S-204)", () => {
     expect(body).toContain("<h1>An invented thing</h1>");
   });
 
-  it("says the rights in the facts, a long statement only in its fold", () => {
-    const facts = (rights: string) => {
-      const body = page({ title: ["x"], rights: [rights] });
-      const start = body.indexOf('<dl class="item-facts">');
-      return start < 0 ? "" : body.slice(start, body.indexOf("</dl>", start));
-    };
-    expect(facts("http://rightsstatements.org/vocab/InC/1.0/")).toMatch(
-      /<dt>Rights<\/dt>\s*<dd><a href="http:\/\/rightsstatements\.org\/vocab\/InC\/1\.0\/">In Copyright<\/a><\/dd>/,
-    );
-    const long = `Ask first. ${"y".repeat(160)}`;
-    expect(facts(long)).toBe("");
-    expect(page({ title: ["x"], rights: [long] })).toContain(long);
-  });
-
   it("labels the item's type and names the About fold after it", () => {
     const body = page({ title: ["x"], type: ["http://purl.org/dc/dcmitype/StillImage"] });
     expect(body).toContain('<p class="item-kind">Still image</p>');
@@ -223,34 +209,23 @@ describe("the item page's folds (S-204, T-204j)", () => {
     expect(storyCut("y".repeat(2000))).toBeUndefined();
   });
 
-  it("offers a download, the citations and the form for what visitors know", () => {
-    const drawn = (files: { url: string }[], messages: boolean) => {
-      const body = itemPage(
-        look,
-        {
-          id: `http://127.0.0.1/records/${RECORD}`,
-          recordId: RECORD,
-          dublinCore: { title: ["x"] },
-          files: files.map((f) => ({ id: RECORD, mediaType: "application/pdf", size: 1, ...f })),
-        },
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        [],
-        [],
-        { messages },
-      ).body;
+  it("offers the citations, and the form for what visitors know where there is one", () => {
+    const drawn = (messages: boolean) => {
+      const view = {
+        id: `http://127.0.0.1/records/${RECORD}`,
+        recordId: RECORD,
+        dublinCore: { title: ["x"] },
+        files: [],
+      };
+      const none = [undefined, undefined, undefined, undefined] as const;
+      const body = itemPage(look, view, ...none, [], [], { messages }).body;
       const start = body.indexOf('<div class="item-actions">');
       return body.slice(start, body.indexOf("</div>", start));
     };
-    const all = drawn([{ url: "/records/a/files/b" }], true);
-    expect(all).toContain('<a href="/records/a/files/b" download>Download</a>');
-    expect(all).toContain(`/records/${RECORD}?tab=citations#item-panel-citations`);
-    expect(all).toContain(`<a href="/site/messages/${RECORD}">Tell us more about it</a>`);
-    const none = drawn([], false);
-    expect(none).not.toContain("Download");
-    expect(none).not.toContain("/site/messages/");
+    expect(drawn(true)).toContain(`/records/${RECORD}?tab=citations#item-panel-citations`);
+    expect(drawn(true)).toContain(`<a href="/site/messages/${RECORD}">Tell us more about it</a>`);
+    expect(drawn(false)).toContain("Cite this");
+    expect(drawn(false)).not.toContain("/site/messages/");
   });
 
   it("cites the item in APA and MLA from its public values, escaped (S-625)", () => {

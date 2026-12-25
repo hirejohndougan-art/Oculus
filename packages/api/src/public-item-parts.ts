@@ -4,8 +4,9 @@
  *
  * - **First, beside a large image:** the item's type as a small label, its
  *   title, its description (a long one's rest folded), what a visitor may
- *   press (Download, Cite this, Tell us more), then five facts (creator,
- *   given by, date, place, rights; each left out when empty, leaving no gap).
+ *   press (Cite this, Tell us more), then four facts (creator, given by,
+ *   date, place; each left out when empty, leaving no gap). The rights and
+ *   the files to download are in their folds, as John asked (S-430).
  * - **Folds** (`<details>`, so they work with scripts off), all shut but the
  *   one the address asks for (`?tab=rights`, as when they were tabs, S-625:
  *   an old link still opens its part). With /site/search.js the address
@@ -165,16 +166,6 @@ export function itemFacts(dc: Values, language?: string): SafeHtml | "" {
       </div>`,
     );
   }
-  // The statement in a few words; a long one is read in its fold.
-  const rights = valuesOf(dc, "rights")[0];
-  if (rights !== undefined && rights.length <= 160) {
-    facts.push(
-      html`<div>
-        <dt>${pt(language, "public.item.tab_rights")}</dt>
-        <dd>${termHtml("rights", rights, language)}</dd>
-      </div>`,
-    );
-  }
   return facts.length === 0 ? "" : html`<dl class="item-facts">${facts}</dl>`;
 }
 
@@ -256,20 +247,18 @@ export function itemStory(dc: Values, language?: string): SafeHtml | "" {
   </div>`;
 }
 
-/** What a visitor may press beside the picture (T-204j): each a link, working with scripts off. */
+/**
+ * What a visitor may press beside the picture (T-204j): each a link, working
+ * with scripts off. No Download here (John, S-430): the files are in
+ * Technical details.
+ */
 export function itemActions(
   recordId: string,
-  firstFile: { readonly url: string } | undefined,
   /** The site takes messages about its items (T-196a). */
   messages: boolean,
   language?: string,
 ): SafeHtml {
   return html`<div class="item-actions">
-    ${
-      firstFile === undefined
-        ? ""
-        : html`<a href="${firstFile.url}" download>${pt(language, "public.item.download")}</a>`
-    }
     <a href="/records/${recordId}?tab=citations#item-panel-citations" data-fold="citations"
       >${pt(language, "public.item.cite_this")}</a
     >

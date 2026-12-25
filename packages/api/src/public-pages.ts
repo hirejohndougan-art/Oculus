@@ -4451,7 +4451,7 @@ export function itemPage(
                   </p>`
             }
             ${itemStory(dc, look.language)}
-            ${itemActions(view.recordId, view.files[0], extras?.messages === true, look.language)}
+            ${itemActions(view.recordId, extras?.messages === true, look.language)}
             ${itemFacts(dc, look.language)} ${bookPlaceHtml(look.language, view)}
             ${tagged === undefined ? "" : photoTagsHtml(look.language, view, tagged.tags)}
             ${extras?.save === true ? saveLinkHtml(look.language, view.recordId) : ""}

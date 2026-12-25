@@ -6448,11 +6448,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.headers_footers_tab.notice_text": "Notice text",
   "admin.sitedesign.headers_footers_tab.starts": "Starts",
   "admin.sitedesign.headers_footers_tab.ends": "Ends",
-  "admin.sitedesign.headers_footers_tab.item_page_tabs": "Item page tabs",
+  "admin.sitedesign.headers_footers_tab.item_page_tabs": "Item page parts",
   "admin.sitedesign.headers_footers_tab.type": "'{'type'}'",
-  "admin.sitedesign.headers_footers_tab.first_tab": "First tab",
+  "admin.sitedesign.headers_footers_tab.first_tab": "First part",
   "admin.sitedesign.headers_footers_tab.usually_about_this_type": "Usually: About this '{'type'}'",
-  "admin.sitedesign.headers_footers_tab.second_tab": "Second tab",
+  "admin.sitedesign.headers_footers_tab.second_tab": "Last part",
   "admin.sitedesign.headers_footers_tab.usually_technical_details": "Usually: Technical details",
   "admin.sitedesign.headers_footers_tab.no_blocks_yet": "No blocks yet.",
   "admin.sitedesign.headers_footers_tab.move_up": "Move up",
@@ -6473,7 +6473,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.headers_footers_tab.a_short_notice_shown_above_the":
     "A short notice shown above the header on every public page from its start until its end, such as a closure. Times are in {timeZoneName}. Leave all three empty for no notice.",
   "admin.sitedesign.headers_footers_tab.the_names_of_the_two_tabs":
-    "The names of the two tabs on each item's page. Leave a box empty for the usual name. In the first, {what} stands for the item's type, such as photograph or letter.",
+    "The names of two of the parts that fold on each item's page. Leave a box empty for the usual name. In the first, {what} stands for the item's type, such as photograph or letter.",
   "admin.sitedesign.headers_footers_tab.part_block_value_type": "{part} block {value}: {type}",
   "admin.sitedesign.headers_footers_tab.a_new_part_block": "A new {part} block",
   "admin.sitedesign.links.label": "Label",
