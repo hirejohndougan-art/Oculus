@@ -8412,6 +8412,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "find.names": "Personas, lugares y eventos",
   "find.public_pages": "Páginas del sitio público",
   "find.public_page": "Página pública",
+  "find.public_draft": "Página pública, aún borrador",
   "find.places": "Cajas y estantes",
   "find.waiting": "Buscando…",
   "find.none": "No se encontró nada.",

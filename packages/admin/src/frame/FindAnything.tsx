@@ -137,7 +137,10 @@ export function FindAnything(props: {
     {
       key: "public",
       label: t("find.public_pages"),
-      found: publicPages.map((page): Found => ({ ...page, note: t("find.public_page") })),
+      found: publicPages.map(({ live, ...page }): Found => ({
+        ...page,
+        note: live ? t("find.public_page") : t("find.public_draft"),
+      })),
     },
     {
       key: "items",

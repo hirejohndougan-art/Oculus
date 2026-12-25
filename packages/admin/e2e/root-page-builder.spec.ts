@@ -29,7 +29,7 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   // The one search finds the public page and opens it here (T-204g).
   await page.getByRole("searchbox", { name: "Search everything" }).fill("about");
   const found = page.getByRole("list", { name: "Public site pages" }).getByRole("link").first();
-  await expect(found).toContainText("Public page");
+  await expect(found).toContainText("Public page, still a draft");
   await found.press("Enter");
   await expect(page).toHaveURL(new RegExp(`${address}$`));
   const canvas = page.frameLocator("iframe.bpb-frame");
