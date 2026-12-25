@@ -10,7 +10,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, newSiteId } from "@oculus/core";
-import { keptPageAt } from "@oculus/core/standard-pages";
 import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
@@ -138,26 +137,23 @@ const VISIT = "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 let shown = "";
 let hidden = "";
 
-/** `pages` with the site's live standard pages it leaves out: those always stay (T-205a). */
-async function withStandard<T extends { readonly pages: readonly { readonly address: string }[] }>(
-  pages: T,
-): Promise<T> {
+/** Publishes these pages (as the site's only ones) and menus. */
+async function publishDesign(pages: unknown, menus: unknown): Promise<void> {
   const as = { organizationId: w.a, actor: actorOf(w.root) };
-  const live = ok(await w.service.readSitePages(as, w.a1)).pages.pages;
-  const there = new Set(pages.pages.map((p) => p.address));
-  const kept = live.filter((p) => keptPageAt(p.address) !== undefined && !there.has(p.address));
-  return { ...pages, pages: [...pages.pages, ...kept] };
-}
-
-async function publishDesign(
-  pages: { readonly pages: readonly { readonly address: string }[] } | undefined,
-  menus: unknown,
-): Promise<void> {
-  const as = { organizationId: w.a, actor: actorOf(w.root) };
+  if (pages !== undefined) {
+    // These tests share a site, and a site keeps its standard pages (T-205a):
+    // each starts from a site that has none.
+    await w.db.execute(sql`
+      DELETE FROM public.site_design_drafts WHERE site_id = ${w.a1}::uuid AND part = 'pages'`);
+    await w.db.execute(sql`
+      UPDATE public.site_pages SET pages = '{"pages":[]}'::jsonb, version = version + 1,
+        changed_at = clock_timestamp()
+      WHERE site_id = ${w.a1}::uuid`);
+  }
   const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
   if (pages !== undefined) {
     ok(
-      await w.service.saveSitePagesDraft(as, w.a1, await withStandard(pages), {
+      await w.service.saveSitePagesDraft(as, w.a1, pages, {
         expectedVersion: draft.pages?.version ?? 0,
       }),
     );
@@ -343,7 +339,7 @@ describe("legal pages on the public host (T-088d, D-170)", () => {
       await w.service.saveSitePagesDraft(
         as,
         w.a1,
-        await withStandard({
+        {
           pages: [
             { id: ABOUT, title: "About", address: "/about", blocks: [] },
             {
@@ -352,8 +348,10 @@ describe("legal pages on the public host (T-088d, D-170)", () => {
               address: "/terms-of-use",
               blocks: [],
             },
+            { id: PRIVACY, title: "Privacy notice", address: "/privacy", blocks: [] },
+            { id: ACCESS, title: "Accessibility", address: "/accessibility", blocks: [] },
           ],
-        }),
+        },
         { expectedVersion: draft.pages?.version ?? 0 },
       ),
     );
