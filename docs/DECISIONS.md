@@ -6775,7 +6775,7 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **The background job moves every site** whose live pages, header or footer aren't in Blueprint's format, one transaction a site; what can't be converted stays as it is. The part's last publisher stays the one named, and the design history gets no entry, as nobody published anything.
 
 ## D-982: The background jobs get 128 MB a WebAssembly memory, whatever the cron line says (S-1001; 2026-12-24)
-- **Why.** Node reserves all of `--wasm-max-mem-pages` for its own CommonJS reader in the main thread, and again for each thread's WebAssembly. At 16384 pages (1 GB) a cron run stood at 1.75 GB of address space before any work and 2.9 GB while reading a page, and SiteGround ended it. At 2048 it peaks at 1.12 GB, and a 600 dpi letter page is still read.
+- **Why.** Node reserves all of `--wasm-max-mem-pages` for its own CommonJS reader in the main thread, and again for each thread's WebAssembly. At 16384 pages (1 GB) a cron run stood at 1.75 GB of address space before any work and 2.9 GB while reading a page (before S-994 gave that its own process), and SiteGround ended it. At 2048 it peaks at 1.12 GB, and a 600 dpi letter page is still read.
 - **Where.** `with-env.js` lowers it for `cgi-cron.js`, so an update is enough and nobody edits the host's cron line. An install that sets `OCULUS_OCR_MEMORY_MB` keeps its own.
 
 ## D-950: An item's scans have their own order, kept beside the records, and the import never undoes staff's (S-878; 2026-12-24, chat L29; builds on D-224)
