@@ -6902,7 +6902,13 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Browse, Search, Subjects, People, Places and the six pages that can be hidden have entries in `PAGE_PARTS`; nothing new is stored, and a page nobody arranged is drawn in the same order, with the same markup.
 - Search's title is locked as well as what the plan lists: a page's one main heading is how a screen reader finds its place. In the Research view the filters stay a column beside the results while they are next to them.
 - `/subjects` answered every request with data, so a menu link to it showed code. A browser now gets a page (100 subjects at a time); anything asking for JSON gets what it did.
-- Browse has no filters today, so none is locked there (S-1060).
+- Browse had no filters then; it has since S-1060 (D-1147), and they are locked.
+
+## D-1147: Browse's filters are links in three folds, counted from what is public now (S-1060; 2026-12-26, chat C7; completes D-1043)
+- The values are the public search's, but its table is as of the last background pass, so the read joins the records themselves: one withdrawn, moved, marked, under a protocol or held by an accession has no value, count or place from that moment (about 45 ms at 10,000 records). A value taken off a record still public goes at the next pass, as in Search and Subjects, but the record isn't listed under it.
+- Asking for a value no public record has answers 404 with the same page whatever was typed, so nothing tells a hidden value from a made-up one, and it is never kept or counted.
+- A copy is kept (D-983) of Browse with one filter, in the one spelling Oculus's links use; a mix is drawn each time, or a robot trying every mix would fill the folder. A pass that changes the lists clears the copies too.
+- *Rejected:* a form (an address of empty values, an extra press, never a kept copy); asking `record_public_on_site` of every record (5 seconds at 10,000), so it is asked only where a protocol, a mark or another site is involved.
 
 ## D-1050: An exhibit's pages are addressed under its main page, put there by the service (T-207a; 2026-12-25, group G7; amends D-175)
 - What belongs to an exhibit is what `site_exhibit_pages` says: a page in one is the exhibit's, every other page the site's. No second mark is stored.
