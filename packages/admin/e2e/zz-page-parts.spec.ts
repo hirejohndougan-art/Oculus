@@ -1,3 +1,4 @@
+// Runs after the others: it publishes the whole design, drafts of theirs included.
 // The pages Oculus draws itself, arranged (T-205f), in a real browser against
 // a throwaway database: Design › Pages opens the item page's elements; one is
 // dragged by its handle, one moved with the arrows, a locked one can't be
