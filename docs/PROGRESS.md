@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 1:43 AM CT · Group G12: T-209d built and held
+
+- Lessons for teachers, on T-209c with T-207a and T-205e merged in; a new site's main menu lists Lessons. Migration 1111, D-1102. G12 has nothing left to build; S-1120 (pictures beside the parts) is G14's.
+- Expect to join by hand with T-207b to d: `public-pages.ts` and `root-many-pages.spec.ts` (its address and version lines are already the same as theirs).
+- Gate on T-209d: 14,013 tests and 38 browser tests passed, none failed.
+
 ## 2026-12-26 12:15 AM CT · Merged: groups G5, G6 and G7, T-205f, T-205g and S-1031 (15 tasks)
 
 - John: "Begin merging what's ready." One merge of `autopilot/T-207d`, the same code its full gate passed on. The hold stays on everything else.
