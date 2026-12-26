@@ -1,3 +1,25 @@
+# ONE CHAT PER TASK: C1 to C9 (John, 2026-12-26 1:11 PM CT: "Open a chat for each remaining item and start building immediately. Hold the merging. When they all finish I'll ask you to merge them 1 at a time in order")
+
+**This section wins over everything below it for these nine tasks.** It replaces "one scheduled builder at a time" and groups G13, G14 and G15, which are turned off so nothing is built twice. **Build and hold: no chat merges code to main or takes the merge turn.** Only the chat John asks merges them, one at a time, in the order below (small and safe first, public pages last).
+
+| Merge order | Chat | Task | Migration | Decision | Follow-ups |
+|---|---|---|---|---|---|
+| 1 | C1 | S-1061, a thumbnail test with its own clock | 1141 | D-1141 | S-1210 to S-1219 |
+| 2 | C2 | S-1151, a download test that doesn't depend on speed | 1142 | D-1142 | S-1220 to S-1229 |
+| 3 | C3 | S-1150, backups pick PostgreSQL tools that fit the server | 1143 | D-1143 | S-1230 to S-1239 |
+| 4 | C4 | S-1110, QR codes on labels for a site under the admin's address | 1144 | D-1144 | S-1240 to S-1249 |
+| 5 | C5 | S-1100, no "changed since" mark from an update alone | 1145 | D-1145 | S-1250 to S-1259 |
+| 6 | C6 | S-1090, one-exhibit editors get the newer features | 1146 | D-1146 | S-1260 to S-1269 |
+| 7 | C7 | S-1060, filters on Browse | 1147 | D-1147 | S-1270 to S-1279 |
+| 8 | C8 | S-1120, pictures beside the parts of an arranged page | 1148 | D-1148 | S-1280 to S-1289 |
+| 9 | C9 | S-996, the home page's pictures kept, after a second check of S-1004 (saved copies of public pages) | 1149 | D-1149 | S-1290 to S-1299 |
+
+- **Each chat builds only its own task,** on `autopilot/<task>` made from main, and leaves the other branches alone. Use a migration only if one is truly needed. A new problem you find gets a follow-up line on the roadmap, not a fix here, unless your task caused it.
+- **Shared files:** C1 and C2 change the same test file (`staff-api.file-reads.test.ts`), so each touches only its own test. C5 and C6 both work on exhibits; C7, C8 and C9 on public pages. Keep changes to shared files small and put new code in files of its own.
+- **Checks per task:** code and tests (a bug fix needs a test that fails without it), typecheck, eslint on changed files, prettier, `i18n-literals` and Spanish when words change, the tests for what changed, and build and budgets when start-up code or the admin bundle changes. Merge main in before the last check if code there moved. The full gate runs once on all nine joined, by John's redesign chat, not by each chat.
+- **When done,** push docs only to main: one HELD.md line (task, plain name, branch, last commit, numbers used, database update or not, tests passed), the roadmap line starting `BUILT, NOT MERGED (held; chat C<n>, <date>)` with the branch, and one short PROGRESS.md note. If the push is refused, pull and try again; never force it.
+- A task that fails twice: `[!]` with one sentence on why, push the branch, stop.
+
 # BUILD AND MERGE IN TURN: groups G1 to G14 (John, 2026-12-25 05:52 CT: "Check for anything not scheduled to be built and schedule them in groups among a fair share of chats. Schedule them to merge where they don't interrupt each other")
 
 **HOLD AGAIN (John, 2026-12-25 2:53 PM CT: "can you start them all now and hold their merge"). This paragraph wins over everything below it in this section.** G4 to G14 build and hold: none of them merges code to main, takes the merge turn or uses the five merging steps, until John says so.
