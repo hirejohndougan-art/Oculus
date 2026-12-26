@@ -79,6 +79,7 @@ const Packs = lazy(() => import("./Packs").then((m) => ({ default: m.Packs })));
 import { PublishBar } from "./PublishBar";
 import { Swatch } from "./Swatch";
 import { ExhibitsTab } from "./ExhibitsTab";
+import { OfExhibit } from "./OfExhibit";
 import { PagesTab } from "./PagesTab";
 import { sitePagesKey, usePagesSummary } from "./pageLists";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
@@ -293,7 +294,10 @@ export function SiteDesign() {
             </Note>
           )
         ) : (
-          <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={pages.data} />
+          <>
+            <OfExhibit siteId={siteId} tab="menus" />
+            <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={pages.data} />
+          </>
         )
       ) : known.path === "search" ? (
         <SearchTab
@@ -323,7 +327,10 @@ export function SiteDesign() {
       ) : known.path === "events" ? (
         <EventsTab siteId={siteId} />
       ) : (
-        <HeadersFootersTab siteId={siteId} draft={drafts.data.draft.headerFooter ?? null} />
+        <>
+          <OfExhibit siteId={siteId} tab="header" />
+          <HeadersFootersTab siteId={siteId} draft={drafts.data.draft.headerFooter ?? null} />
+        </>
       )}
     </>
   );

@@ -22,8 +22,12 @@
  * **Secondary menus** (T-206c): as many as the site needs, each with a name,
  * by the main menu's rules. One shows where its Menu element is put, in the
  * header (Headers and Footers) or on a page (the page builder).
+ *
+ * An exhibit's own menus (T-207d) are edited by the same form, kept with
+ * the exhibit (ExhibitEditor.tsx): a main menu and as many others as it
+ * needs, and no footer menu, which is the site's.
  */
-import { useId, useState, type SubmitEvent } from "react";
+import { useId, useState, type ReactNode, type SubmitEvent } from "react";
 import {
   Button as AriaButton,
   CheckboxButton,
@@ -69,21 +73,36 @@ import {
   type MenuRow,
 } from "./menu-tree";
 
+/** Whose menus a form edits, where they differ. */
+export interface MenusOwner {
+  /** The menus there always are. */
+  readonly usual: readonly MenuName[];
+  /** Where the server's reasons about the main menu, or the secondary ones, are. */
+  readonly at: Readonly<Record<MenuName | "more", readonly (string | number)[]>>;
+  readonly title: string;
+  readonly help: string;
+  readonly mainHelp: string;
+  /** Where a secondary menu is put in the header. */
+  readonly header: string;
+  readonly saved: string;
+}
+
+const siteOwner = (siteId: string): MenusOwner => ({
+  usual: MENU_NAMES,
+  at: { main: ["menus", "main"], footer: ["menus", "footer"], more: ["menus", "more"] },
+  title: t("admin.sitedesign.menus_tab.menus"),
+  help: t("admin.sitedesign.menus_tab.each_link_has_a_label"),
+  mainHelp: t("admin.sitedesign.menus_tab.shown_in_the_header_of_every"),
+  header: `/sites/${siteId}/design/headers-footers`,
+  saved: t("admin.sitedesign.menus_tab.menus_saved_in_the_draft"),
+});
+
 const MENU_TITLES: Readonly<Record<MenuName, string>> = {
   get main() {
     return t("admin.sitedesign.menus_tab.main_menu");
   },
   get footer() {
     return t("admin.sitedesign.menus_tab.footer_menu");
-  },
-};
-
-const MENU_HELP: Readonly<Record<MenuName, string>> = {
-  get main() {
-    return t("admin.sitedesign.menus_tab.shown_in_the_header_of_every");
-  },
-  get footer() {
-    return t("admin.sitedesign.menus_tab.shown_in_the_footer_of_every");
   },
 };
 
@@ -103,9 +122,9 @@ interface EditedMenu {
   readonly rows: readonly MenuRow[];
 }
 
-function editedOf(menus: SiteMenus): readonly EditedMenu[] {
+function editedOf(menus: SiteMenus, usual: readonly MenuName[]): readonly EditedMenu[] {
   return [
-    ...MENU_NAMES.map((key) => ({ key, rows: menus[key].map(menuRowOf) })),
+    ...usual.map((key) => ({ key, rows: menus[key].map(menuRowOf) })),
     ...(menus.more ?? []).map(({ id, name, items }) => ({
       key: id,
       name,
@@ -164,38 +183,66 @@ export function MenusTab(props: {
     );
   }
   const start = draft?.menus ?? live.data?.menus ?? { main: [], footer: [] };
-  return <MenusForm siteId={siteId} draft={draft} start={start} pages={props.pages} />;
+  return <SiteMenusForm siteId={siteId} draft={draft} start={start} pages={props.pages} />;
 }
 
-function MenusForm(props: {
+/** Puts the site's menus in its design's draft, over the draft read here, or as the first. */
+export async function saveSiteMenus(
+  siteId: string,
+  menus: SiteMenus,
+  draft: MenusDraftView | null,
+): Promise<MenusDraftView> {
+  const reply = await api<{ menus: MenusDraftView }>(
+    `/api/sites/${encodeURIComponent(siteId)}/design/menus`,
+    {
+      method: "PUT",
+      body: menus,
+      ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
+    },
+  );
+  return reply.menus;
+}
+
+function SiteMenusForm(props: {
   readonly siteId: string;
   readonly draft: MenusDraftView | null;
   readonly start: SiteMenus;
   readonly pages: Pick<PagesSummary, "standard" | "hidden">;
 }) {
   const { siteId, draft } = props;
-  const standard = standardChoices(props.pages);
   const queries = useQueryClient();
-  const [menus, setMenus] = useState(() => editedOf(props.start));
+  return (
+    <MenusForm
+      siteId={siteId}
+      owner={siteOwner(siteId)}
+      start={props.start}
+      pages={props.pages}
+      save={async (menus) => {
+        const saved = await saveSiteMenus(siteId, menus, draft);
+        queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
+          draft: { theme: null, ...old?.draft, menus: saved },
+        }));
+      }}
+    />
+  );
+}
+
+export function MenusForm(props: {
+  readonly siteId: string;
+  readonly owner: MenusOwner;
+  readonly start: SiteMenus;
+  readonly pages: Pick<PagesSummary, "standard" | "hidden">;
+  readonly save: (menus: SiteMenus) => Promise<void>;
+  /** A save's refusal in words; left out, as `Problems` says it. */
+  readonly problems?: (error: unknown) => ReactNode;
+}) {
+  const { siteId, owner } = props;
+  const standard = standardChoices(props.pages);
+  const [menus, setMenus] = useState(() => editedOf(props.start, owner.usual));
   const [saved, setSaved] = useState(false);
   /** The secondary menu just taken out, by name. */
   const [removed, setRemoved] = useState<string>();
-  const save = useMutation({
-    mutationFn: async (menus: SiteMenus) => {
-      const reply = await api<{ menus: MenusDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/menus`,
-        {
-          method: "PUT",
-          body: menus,
-          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-        },
-      );
-      queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
-        draft: { theme: null, ...old?.draft, menus: reply.menus },
-      }));
-      return reply.menus;
-    },
-  });
+  const save = useMutation({ mutationFn: props.save });
 
   function change(menu: string, update: (list: readonly MenuRow[]) => readonly MenuRow[]) {
     setSaved(false);
@@ -233,12 +280,12 @@ function MenusForm(props: {
   return (
     <form className={records.panel} aria-labelledby="menus-title" onSubmit={submit}>
       <h2 id="menus-title" className={records.sectionTitle}>
-        {t("admin.sitedesign.menus_tab.menus")}
+        {owner.title}
       </h2>
-      <p className={records.meta}>{t("admin.sitedesign.menus_tab.each_link_has_a_label")}</p>
+      <p className={records.meta}>{owner.help}</p>
       {menus.map(({ key: menu, name: called, rows }, m) => {
         const title = isUsual(menu) ? MENU_TITLES[menu] : (called ?? "");
-        const at = isUsual(menu) ? ["menus", menu] : ["menus", "more", m - MENU_NAMES.length];
+        const at = isUsual(menu) ? owner.at[menu] : [...owner.at.more, m - owner.usual.length];
         const itemsAt = isUsual(menu) ? at : [...at, "items"];
         const dropDowns = menu !== "footer";
         return (
@@ -247,14 +294,16 @@ function MenusForm(props: {
               {title.trim() === "" ? t("menus.unnamed") : title}
             </legend>
             {isUsual(menu) ? (
-              <p className={records.meta}>{MENU_HELP[menu]}</p>
+              <p className={records.meta}>
+                {menu === "main"
+                  ? owner.mainHelp
+                  : t("admin.sitedesign.menus_tab.shown_in_the_footer_of_every")}
+              </p>
             ) : (
               <>
                 <p className={records.meta}>
                   {t("menus.secondary_help")}{" "}
-                  <TextLink href={`/sites/${siteId}/design/headers-footers`}>
-                    {t("menus.secondary_place")}
-                  </TextLink>
+                  <TextLink href={owner.header}>{t("menus.secondary_place")}</TextLink>
                 </p>
                 <Field
                   label={t("menus.name")}
@@ -440,7 +489,7 @@ function MenusForm(props: {
       <div className={settings.row}>
         <Button
           variant="secondary"
-          isDisabled={menus.length - MENU_NAMES.length >= MAX_SECONDARY_MENUS}
+          isDisabled={menus.length - owner.usual.length >= MAX_SECONDARY_MENUS}
           onPress={() => {
             setSaved(false);
             setRemoved(undefined);
@@ -453,10 +502,10 @@ function MenusForm(props: {
       <p className={records.meta} role="status">
         {removed === undefined ? "" : t("menus.menu_removed", { name: removed })}
       </p>
-      <Problems error={save.error} />
+      {props.problems === undefined ? <Problems error={save.error} /> : props.problems(save.error)}
       {saved ? (
         <div aria-live="polite">
-          <Note tone="green">{t("admin.sitedesign.menus_tab.menus_saved_in_the_draft")}</Note>
+          <Note tone="green">{owner.saved}</Note>
         </div>
       ) : null}
       <div className={records.actions}>

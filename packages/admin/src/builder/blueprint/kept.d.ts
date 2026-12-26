@@ -2,6 +2,8 @@ export interface KeptElement {
   /** Left out for a header's main menu, whichever element it is. */
   readonly id?: string;
   readonly mainMenu?: true;
+  /** An exhibit's link back to the main site, whichever element it is (T-207c). */
+  readonly siteLink?: true;
   /** Why it can't be removed, in the person's language. */
   readonly why: string;
 }

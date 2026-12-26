@@ -78,6 +78,7 @@ import { createHash } from "node:crypto";
 import {
   DEED_FORM_LIMITS,
   INSTITUTION_KEYS,
+  type Exhibit,
   type InstitutionKey,
   normalizeEmail,
   VISITOR_UNLOCK_SECONDS,
@@ -6850,6 +6851,8 @@ export interface PreviewInput {
   readonly look?: Pick<Look, "colors" | "fonts">;
   /** The site's menus as drafted, when they are (T-206c): checked here again. */
   readonly menus?: unknown;
+  /** The exhibit whose own header this is (T-207d), as its draft has it, and where its main page is. */
+  readonly exhibit?: { readonly exhibit: Exhibit; readonly address: string };
 }
 export type BuilderPreview = (
   siteId: string,
@@ -9897,6 +9900,35 @@ export function publicPages(options: PublicPageOptions): {
     const { baseSize } = look.text;
     const { origin } = site;
     const lookPart = { colors: look.colors, fonts: look.fonts };
+    if (input.exhibit !== undefined) {
+      // An exhibit's own header (T-207d), as it would be on the exhibit's pages.
+      const { exhibit, address } = input.exhibit;
+      const { picture } = exhibit.header ?? {};
+      // Its own words, as its row holds them: its pages are rows of their own (T-208b).
+      const { id, title, menu, more } = exhibit;
+      const drafted = {
+        id,
+        title,
+        ...(menu === undefined ? {} : { menu }),
+        ...(more === undefined ? {} : { more }),
+        header: { blocks: [], blueprint, ...(picture === undefined ? {} : { picture }) },
+      };
+      const addresses = await pagesNamed(site, idsNamed(drafted));
+      if (addresses === "unavailable") return undefined;
+      const own: PublicExhibit = {
+        exhibit: drafted,
+        passed: new Set(),
+        cover: { title, address },
+        pageAddresses: addresses,
+        publicRecords: [],
+      };
+      await readyExhibit(own);
+      const made = exhibitLook(stored, own);
+      if (made === undefined) return "refused";
+      const its = asExhibit({ ...siteLook(made, logoServed(made), now()), ...input.look }, own);
+      const page = layout(its, { title: "", main: html``, banner: false });
+      return { html: page.toString(), css: siteCss(its), look: lookPart, baseSize, origin };
+    }
     if (input.part !== "page") {
       const empty = { blocks: [] };
       const draft = { header: empty, footer: empty, [input.part]: { blocks: [], blueprint } };

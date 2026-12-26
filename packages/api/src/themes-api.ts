@@ -569,26 +569,36 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/builder-preview",
       handler: signedIn("read", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["part", "elements", "globals"], reply);
+        const extra = onlyKeys(body, ["part", "elements", "globals", "exhibit"], reply);
         if (extra) return extra;
         const siteId = request.params.id ?? "";
         // Those who may change the site's design, as for its drafts.
         const drafts = await service.readSiteDesign(context, siteId);
         if (!drafts.ok) return refused(drafts, reply, log);
-        const { part, elements, globals = [] } = body;
+        const { part, elements, globals = [], exhibit } = body;
         if (
           (part !== "page" && part !== "header" && part !== "footer") ||
           !Array.isArray(elements) ||
-          !Array.isArray(globals)
+          !Array.isArray(globals) ||
+          (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header"))
         ) {
           throw new Refusal(400, "bad_body");
         }
+        // An exhibit's own header (T-207d): with its name, menus and link back.
+        const own =
+          exhibit === undefined
+            ? undefined
+            : await service.readSiteExhibit(context, siteId, exhibit);
+        if (own?.ok === false) return refused(own, reply, log);
         const drawn = await editor?.preview?.(siteId, {
           part,
           elements,
           globals,
           ...(drafts.value.theme == null ? {} : { look: drafts.value.theme.settings.effective }),
           ...(drafts.value.menus == null ? {} : { menus: drafts.value.menus.menus }),
+          ...(own === undefined
+            ? {}
+            : { exhibit: { exhibit: own.value.exhibit, address: own.value.address } }),
         });
         // A site with no public address has no public page to draw.
         if (drawn === undefined) return { html: null, css: "" };

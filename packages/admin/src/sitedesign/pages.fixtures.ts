@@ -180,7 +180,8 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
     }
     for (const [kind, name] of LISTS) {
       for (const one of (changes[name] ?? []) as readonly Part[]) {
-        next.set(one.id, one);
+        // A header asked for as "site" is one of its own, made from the site's (T-207c).
+        next.set(one.id, one.header === "site" ? { ...one, header: { blocks: [] } } : one);
         kinds.set(one.id, kind);
       }
     }

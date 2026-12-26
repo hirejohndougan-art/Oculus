@@ -5,6 +5,9 @@
  * breadcrumbs and site map need (T-208c, D-1032), so a site's pages can be
  * as many as they like. A page's own version goes with each save; when
  * someone else has changed it since, their copy is asked about.
+ *
+ * With an exhibit named, "the header" is that exhibit's own (T-207d): kept
+ * with the exhibit, saved in its draft and published with it.
  */
 import type { BlueprintPage } from "@oculus/core/blueprint";
 import { ApiError, api } from "../../../api";
@@ -23,7 +26,8 @@ import type {
   SiteHeaderFooterView,
   SitePage,
 } from "../../../sitedesign/types";
-import { asBuilt, type StoredPart } from "../../pages";
+import type { Exhibit } from "../../../sitedesign/exhibits";
+import { asBuilt, asBuiltExhibit, type StoredPart } from "../../pages";
 
 /** A page by its ID, or the site's header or footer. */
 export type Target = string;
@@ -137,6 +141,8 @@ const isId = (id: string): boolean => /^[0-9a-z-]{1,64}$/i.test(id);
 
 export class EditedSite {
   readonly siteId: string;
+  /** The exhibit whose header is edited here, as it was last read or saved; undefined: the site's own. */
+  private exhibit: PartView<Exhibit> | undefined;
   private liveParts: SiteHeaderFooterView;
   private partsDoc: Doc<SiteHeaderFooter>;
   /** The pages' draft as a whole: a publish names it. */
@@ -154,10 +160,23 @@ export class EditedSite {
     this.pagesDraft = read.draft.pages?.version ?? null;
   }
 
-  static async open(siteId: string, id?: Target): Promise<EditedSite> {
+  static async open(siteId: string, id?: Target, exhibitId?: string): Promise<EditedSite> {
     const site = new EditedSite(siteId, await readSite(siteId));
+    if (exhibitId !== undefined) site.exhibit = await readPart<Exhibit>(siteId, exhibitId);
     if (id !== undefined) await site.load(id);
     return site;
+  }
+
+  /** The exhibit whose header is edited here. */
+  get exhibitId(): string | undefined {
+    return this.exhibit?.id;
+  }
+  get exhibitName(): string | undefined {
+    return this.exhibit?.document.title;
+  }
+  /** The secondary menus its header may show: the exhibit's own. */
+  get exhibitMenus(): readonly { readonly id: string; readonly name: string }[] {
+    return (this.exhibit?.document.more ?? []).map(({ id, name }) => ({ id, name }));
   }
 
   /** The pages whose names are known: those read, and those `learn` asked about. */
@@ -240,6 +259,10 @@ export class EditedSite {
   }
 
   private stored(id: Target, live = false): Stored | undefined {
+    if (id === "header" && this.exhibit !== undefined) {
+      const { document, liveDocument } = this.exhibit;
+      return (live && liveDocument !== undefined ? liveDocument : document)?.header;
+    }
     if (isPart(id)) return live ? this.liveParts.headerFooter[id] : this.partsDoc.value[id];
     const opened = this.opened.get(id);
     return live ? opened?.live : opened?.page;
@@ -255,6 +278,8 @@ export class EditedSite {
   copy(id: Target, live = false): Copy | undefined {
     const stored = this.stored(id, live);
     if (stored === undefined) return undefined;
+    if (id === "header" && this.exhibit !== undefined)
+      return { title: id, page: asBuiltExhibit(stored) };
     return { title: titleOf(stored, id), page: asBuilt(stored, isPart(id) ? id : undefined) };
   }
 
@@ -272,6 +297,7 @@ export class EditedSite {
   }
 
   changedAt(id: Target): string | undefined {
+    if (this.exhibit !== undefined && id === "header") return this.exhibit.changedAt;
     return isPart(id) ? this.partsDoc.changedAt : this.opened.get(id)?.changedAt;
   }
 
@@ -279,6 +305,15 @@ export class EditedSite {
   async alsoPublished(
     id: Target,
   ): Promise<{ readonly names: readonly string[]; readonly more: number }> {
+    if (this.exhibit !== undefined && id === "header") {
+      const { parts, total } = await someParts(
+        this.siteId,
+        { kind: "page", state: "changed", exhibit: this.exhibit.id },
+        NAMED_OTHERS,
+      );
+      const names = parts.filter((p) => !p.waiting).map((p) => p.name);
+      return { names, more: total - parts.length };
+    }
     if (isPart(id)) {
       const other = id === "header" ? "footer" : "header";
       return { names: this.hasDraft(other) ? [other] : [], more: 0 };
@@ -302,6 +337,8 @@ export class EditedSite {
     this.liveParts = read.liveParts;
     this.partsDoc = partsDoc(read);
     this.pagesDraft = read.draft.pages?.version ?? null;
+    if (this.exhibit !== undefined)
+      this.exhibit = await readPart<Exhibit>(this.siteId, this.exhibit.id);
     await this.load(id, true);
   }
 
@@ -316,7 +353,8 @@ export class EditedSite {
   async save(id: Target, next: Copy, force = false): Promise<void> {
     await this.load(id);
     // A first header or footer draft is made from the live site: make sure that is still what was read.
-    if ((isPart(id) && this.partsDoc.version === null) || force) {
+    const first = isPart(id) && this.exhibit === undefined && this.partsDoc.version === null;
+    if (first || force) {
       if (!(await this.sameAfterReload(id)) && !force) throw this.changed(id);
     }
     try {
@@ -333,6 +371,23 @@ export class EditedSite {
   }
 
   private async put(id: Target, next: Copy): Promise<void> {
+    if (this.exhibit !== undefined && id === "header") {
+      const { id: exhibitId, document, version } = this.exhibit;
+      // Its picture (T-206b) is set in Design, and kept here.
+      const picture = document.header?.picture;
+      const header = {
+        blocks: [],
+        blueprint: next.page,
+        ...(picture === undefined ? {} : { picture }),
+      };
+      const changed: Exhibit = { ...document, header };
+      await savePages(this.siteId, {
+        exhibits: [changed],
+        versions: { [exhibitId]: version },
+      });
+      this.exhibit = await readPart<Exhibit>(this.siteId, exhibitId);
+      return;
+    }
     if (isPart(id)) {
       const { value, version } = this.partsDoc;
       const reply = await api<{ headerFooter: HeaderFooterDraftView }>(
@@ -385,7 +440,10 @@ export class EditedSite {
     confirm: readonly { readonly code: string; readonly key: string }[],
   ): Promise<void> {
     await this.reload(id);
-    const exhibitId = this.opened.get(id)?.exhibitId;
+    const exhibitId =
+      id === "header" && this.exhibit !== undefined
+        ? this.exhibit.id
+        : this.opened.get(id)?.exhibitId;
     if (exhibitId !== undefined) {
       if (this.hasDraft(id)) {
         const at = `/api/sites/${encodeURIComponent(this.siteId)}/exhibits/${encodeURIComponent(exhibitId)}`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BlueprintPage } from "@oculus/core/blueprint";
-import { asBuilt } from "../builder/pages";
+import { asBuilt, asBuiltExhibit } from "../builder/pages";
 import {
   addWidget,
   additionOf,
@@ -73,5 +73,19 @@ describe("a header's elements as a list (T-206a)", () => {
       withWords(addWidget(standard(), additionOf("button")), "x", "y"),
     ).slice(-1);
     expect(button === undefined ? undefined : wordsOf(button)).toBeTruthy();
+  });
+
+  it("keeps an exhibit's link back to the main site, reworded or not (T-207d)", () => {
+    const page = asBuiltExhibit({ blocks: [], back: "To the archive" });
+    const link = headerWidgets(page).find((w) => w.widgetType === "site-link");
+    const id = link?.id ?? "";
+    expect(link === undefined ? undefined : wordsOf(link)).toBe("To the archive");
+    expect(isLockedWidget(page, id)).toBe(true);
+    expect(removeWidget(page, id)).toBe(page);
+    const say = (words: string) =>
+      headerWidgets(withWords(page, id, words)).find((w) => w.id === id)?.settings;
+    expect(say("Home again")).toEqual({ label: "Home again" });
+    // With none of its own it says "Back to" and the site's name.
+    expect(say(" ")).toEqual({});
   });
 });

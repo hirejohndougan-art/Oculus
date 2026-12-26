@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Each exhibit is published, taken down and thrown away by itself (T-207b,
-// D-1051), on the Exhibits tab. Every name is invented.
+// D-1051), on its workspace's Publish tab, and from the list. Every name is invented.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +30,7 @@ const PAGES = [
 ];
 const LIVE: WholePages = { pages: PAGES, exhibits: [RAILS, TIDES] };
 
-function serve(live: WholePages, draft?: WholePages) {
+function serve(live: WholePages, draft?: WholePages, path = "/exhibits") {
   const store = pagesStore(SITE_1, live, draft);
   const sent = fakeServer({
     "GET /api/me": [
@@ -48,38 +48,45 @@ function serve(live: WholePages, draft?: WholePages) {
     [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
     ...store.routes,
   });
-  renderAt(`/sites/${SITE_1}/design/exhibits`);
-  return { sent, store };
+  const { router } = renderAt(`/sites/${SITE_1}/design${path}`);
+  return { sent, store, router };
 }
 
 const row = async (name: string) => {
   const table = await screen.findByRole("table", { name: "The site's exhibits" });
   return within(table).getByRole("row", { name: new RegExp(name) });
 };
+const PUBLISH = `/exhibits/${RAILS.id}/publish`;
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 
 describe("an exhibit's own draft (T-207b)", () => {
   it("is published by itself, naming the draft it shows", async () => {
-    const { sent } = serve(LIVE, {
+    const { sent, router } = serve(LIVE, {
       ...LIVE,
       pages: PAGES.map((p) => (p.id === id(2) ? { ...p, title: "Newer" } : p)),
     });
     expect((await row("Rails")).textContent).toContain("Published, with changes to publish");
     expect((await row("Tides")).textContent).not.toContain("with changes");
-    await press("Edit Rails");
+    await router.navigate(`/sites/${SITE_1}/design${PUBLISH}`);
     await screen.findByText(/1 change to this exhibit isn't published yet/);
+    // What of it waits, by name.
+    expect(await screen.findByText("Newer")).toBeTruthy();
     await press("Publish the exhibit");
     await screen.findByText("Published. Visitors see the exhibit as it is here.");
     const [published] = sent.filter((s) => s.method === "POST");
     expect(published?.path).toBe(`/api/sites/${SITE_1}/exhibits/${RAILS.id}/publish`);
     expect(published?.headers["if-match"]).toBe('"d-exhibit.1"');
+    await waitFor(() => {
+      expect(screen.queryByText("Newer")).toBeNull();
+    });
+    await router.navigate(`/sites/${SITE_1}/design/exhibits`);
     await waitFor(async () => {
       expect((await row("Rails")).textContent).not.toContain("with changes");
     });
   });
 
   it("shows the accessibility check's warnings, and publishes only once they are confirmed", async () => {
-    const { sent, store } = serve({ pages: [] }, LIVE);
+    const { sent, store, router } = serve({ pages: [] }, LIVE);
     store.refusals.push([
       409,
       {
@@ -94,7 +101,7 @@ describe("an exhibit's own draft (T-207b)", () => {
       },
     ]);
     expect((await row("Rails")).textContent).toContain("Not published");
-    await press("Edit Rails");
+    await router.navigate(`/sites/${SITE_1}/design${PUBLISH}`);
     await screen.findByText("This exhibit isn't published yet.");
     await press("Publish the exhibit");
     await screen.findByText("A link says only Click here.");
@@ -106,9 +113,7 @@ describe("an exhibit's own draft (T-207b)", () => {
   });
 
   it("is taken down after asking, and one never published is thrown away with its pages", async () => {
-    const { store } = serve(LIVE, LIVE);
-    await screen.findByRole("table", { name: "The site's exhibits" });
-    await press("Edit Rails");
+    const { store, router } = serve(LIVE, LIVE, PUBLISH);
     await screen.findByText("Visitors see this exhibit as it is here.");
     await press("Take it down");
     await screen.findByText(/Visitors will no longer find this exhibit/);
@@ -121,6 +126,9 @@ describe("an exhibit's own draft (T-207b)", () => {
     await waitFor(() => {
       expect(store.whole().exhibits.map((e) => e.id)).toEqual([TIDES.id]);
     });
+    // Nothing is left to show here: back to the list.
+    await screen.findByRole("table", { name: "The site's exhibits" });
+    expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/design/exhibits`);
   });
 
   it("says which are coming off the site, until that is published", async () => {

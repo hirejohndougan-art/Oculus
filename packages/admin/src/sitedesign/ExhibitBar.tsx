@@ -11,7 +11,7 @@ import { t } from "../i18n";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
-import type { Exhibit } from "./ExhibitsTab";
+import type { Exhibit } from "./exhibits";
 import { PublishBar } from "./PublishBar";
 import { sitePagesKey } from "./pageLists";
 
@@ -50,6 +50,8 @@ export function ExhibitBar(props: {
   readonly exhibitId: string;
   /** Called once it is gone: thrown away before it was ever published, or taken off. */
   readonly onGone: () => void;
+  /** Called once it was published, taken down or put back, with it still there. */
+  readonly onChanged?: () => Promise<void>;
 }) {
   const { siteId, exhibitId } = props;
   const queries = useQueryClient();
@@ -64,6 +66,7 @@ export function ExhibitBar(props: {
       { ...options, ifMatchDraft: now?.tag ?? "d" },
     );
     if (exhibit === null) props.onGone();
+    else await props.onChanged?.();
   };
   const takeDown = useMutation({
     mutationFn: () => send("unpublish", { body: {} }),

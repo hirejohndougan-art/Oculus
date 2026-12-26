@@ -74,3 +74,30 @@ describe("the main menu a header always keeps (T-206a)", () => {
     expect(lostKept(kept, [el("logo")], [el("logo"), el("x")])).toBeUndefined();
   });
 });
+
+describe("an exhibit's link back to the main site (T-207d)", () => {
+  const kept = [
+    { mainMenu: true as const, why: "The menu stays" },
+    { siteLink: true as const, why: "The link stays" },
+  ];
+  const widget = (id: string, widgetType: string) => ({
+    id,
+    elType: "widget",
+    widgetType,
+    settings: {},
+  });
+  const header = [el("row", widget("m", "nav-menu"), widget("l", "site-link"))];
+
+  it("is refused its removal, and locked while it is the only one", () => {
+    expect(lostKept(kept, [el("row", widget("m", "nav-menu"))], header)?.why).toBe(
+      "The link stays",
+    );
+    expect(lostKept(kept, [el("row", widget("l", "site-link"))], header)?.why).toBe(
+      "The menu stays",
+    );
+    expect(keptNow(kept, header).map((k) => k.id)).toEqual(["m", "l"]);
+    expect(
+      lostKept(kept, [el("row", widget("l2", "site-link"), widget("m2", "nav-menu"))], header),
+    ).toBeUndefined();
+  });
+});

@@ -4,17 +4,20 @@
  * out or added without opening the page builder. Moving swaps elements
  * between the places the header has, so its rows and columns stay as they
  * are. The main menu is always there (core's `isMainMenu`): it moves, and
- * is never taken out while it is the only one.
+ * is never taken out while it is the only one. In an exhibit's own header
+ * (T-207d) so does the link back to the main site.
  */
 import {
   ALL_WIDGETS,
   isMainMenu,
+  isSiteLink,
   type BlueprintPage,
   type PageElement,
   type WidgetElement,
 } from "@oculus/core/blueprint";
 import { newNodeId } from "@oculus/core/builder";
 import { t } from "../i18n";
+import { without } from "./exhibits";
 
 /** The most rows a header holds (core's MAX_HEADER_FOOTER_SECTIONS). */
 const MAX_ROWS = 4;
@@ -71,10 +74,12 @@ export function removeWidget(page: BlueprintPage, id: string): BlueprintPage {
   return { ...left, elements: left.elements.filter((row) => holds(row)) };
 }
 
-/** Whether this is the header's only main menu. */
+/** Whether this is the header's only main menu, or an exhibit's only link back to the main site. */
 export function isLockedWidget(page: BlueprintPage, id: string): boolean {
-  const menus = headerWidgets(page).filter((w) => isMainMenu(w));
-  return menus.length === 1 && menus[0]?.id === id;
+  return [isMainMenu, isSiteLink].some((is) => {
+    const those = headerWidgets(page).filter((w) => is(w));
+    return those.length === 1 && those[0]?.id === id;
+  });
 }
 
 function idsOf(elements: readonly PageElement[], ids = new Set<string>()): Set<string> {
@@ -165,10 +170,11 @@ export function additionOf(kind: HeaderAddition): Pick<WidgetElement, "widgetTyp
 
 type Loose = Readonly<Record<string, unknown>>;
 
-/** The plain words of a heading, a one-paragraph text or a one-button element; undefined for the rest. */
+/** The plain words of a heading, a link back, a one-paragraph text or a one-button element; undefined for the rest. */
 export function wordsOf(widget: WidgetElement): string | undefined {
   const s = widget.settings;
   if (widget.widgetType === "heading") return typeof s.title === "string" ? s.title : undefined;
+  if (isSiteLink(widget)) return typeof s.label === "string" ? s.label : "";
   if (widget.widgetType === "text-editor") {
     const blocks = Array.isArray(s.editor) ? (s.editor as readonly Loose[]) : [];
     const runs = blocks[0]?.runs;
@@ -193,12 +199,18 @@ export function withWords(page: BlueprintPage, id: string, words: string): Bluep
     const settings =
       widget.widgetType === "heading"
         ? { ...s, title: words }
-        : widget.widgetType === "text-editor"
-          ? { ...s, editor: paragraph(words) }
-          : {
-              ...s,
-              buttons: (s.buttons as readonly Loose[]).map((b) => ({ ...b, text: words })),
-            };
+        : isSiteLink(widget)
+          ? // With no words of its own it says "Back to" and the site's name.
+            {
+              ...without(s, "label"),
+              ...(words.trim() === "" ? {} : { label: words }),
+            }
+          : widget.widgetType === "text-editor"
+            ? { ...s, editor: paragraph(words) }
+            : {
+                ...s,
+                buttons: (s.buttons as readonly Loose[]).map((b) => ({ ...b, text: words })),
+              };
     return { ...widget, settings };
   });
 }
@@ -207,7 +219,12 @@ export function withWords(page: BlueprintPage, id: string, words: string): Bluep
 export function nameOfWidget(
   widget: WidgetElement,
   menus: readonly { readonly id: string; readonly name: string }[] = [],
+  /** An exhibit's own header: its name and menu are the exhibit's. */
+  inExhibit = false,
 ): string {
+  if (inExhibit && isMainMenu(widget)) return t("exhibit.header.menu");
+  if (inExhibit && widget.widgetType === "site-logo") return t("exhibit.header.name");
+  if (isSiteLink(widget)) return t("exhibit.header.back");
   if (isMainMenu(widget)) return t("admin.sitedesign.menus_tab.main_menu");
   if (widget.widgetType === "nav-menu") {
     if (widget.settings.menu === "footer") return t("admin.sitedesign.menus_tab.footer_menu");

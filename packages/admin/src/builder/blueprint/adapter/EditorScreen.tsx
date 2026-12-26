@@ -98,8 +98,9 @@ async function viewPage(site: EditedSite, id: string): Promise<void> {
 
 export function EditorScreen() {
   const { me } = useOutletContext<FrameContext>();
-  const { siteId = "", pageId, part } = useParams();
-  const id = pageId ?? part ?? "";
+  const { siteId = "", pageId, part, exhibitId } = useParams();
+  // An exhibit's own header (T-207d), at `…/exhibits/:exhibitId/header/builder`.
+  const id = pageId ?? part ?? (exhibitId === undefined ? "" : "header");
   const [problem, setProblem] = useState<string>();
   const [asked, setAsked] = useState<Asked>();
   const started = useRef(false);
@@ -113,7 +114,7 @@ export function EditorScreen() {
     }
     const open = async () => {
       const [site, look, lock] = await Promise.all([
-        EditedSite.open(siteId, id),
+        EditedSite.open(siteId, id, exhibitId),
         lookOf(siteId),
         api<AdvancedDesignState>(`/api/sites/${encodeURIComponent(siteId)}/advanced-design`),
       ]);
@@ -126,7 +127,7 @@ export function EditorScreen() {
       const own = new OwnWidgets(site);
       const [start, menus] = await Promise.all([
         own.start(),
-        readSecondaryMenus(siteId),
+        exhibitId === undefined ? readSecondaryMenus(siteId) : site.exhibitMenus,
         pictures.know(copy.page.elements),
         site.learn(copy.page, id),
       ]);
@@ -178,7 +179,7 @@ export function EditorScreen() {
       const notTheirs = error instanceof ApiError && error.status === 404;
       setProblem(notTheirs ? t("builder.not_allowed") : problemText(error));
     });
-  }, [siteId, id, me]);
+  }, [siteId, id, exhibitId, me]);
 
   // Going back in the browser leaves the editor: load that screen afresh.
   useEffect(() => {
@@ -199,7 +200,11 @@ export function EditorScreen() {
           {problem}
         </Note>
         <p>
-          <TextLink href={`/sites/${siteId}/design/pages`}>{t("builder.back_to_pages")}</TextLink>
+          <TextLink
+            href={`/sites/${siteId}/design/${exhibitId === undefined ? "pages" : `exhibits/${exhibitId}`}`}
+          >
+            {t("builder.back_to_pages")}
+          </TextLink>
         </p>
       </>
     );

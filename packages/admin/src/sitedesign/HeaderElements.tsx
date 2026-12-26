@@ -2,7 +2,8 @@
  * What is in a header (T-206a), as Design › Headers and Footers shows it:
  * the elements in order, moved, reworded, taken out and added. The main
  * menu is locked. The page builder edits the same header, for everything
- * else about it (its rows, spacing and colors).
+ * else about it (its rows, spacing and colors). An exhibit's own header
+ * (T-207d) is edited the same way, with its link back to the main site.
  */
 import { useState } from "react";
 import type { BlueprintPage } from "@oculus/core/blueprint";
@@ -11,7 +12,8 @@ import { t } from "../i18n";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
-import { asBuilt } from "../builder/pages";
+import { isSiteLink } from "@oculus/core/blueprint";
+import { asBuilt, asBuiltExhibit } from "../builder/pages";
 import { ArrangeList } from "./ArrangeList";
 import {
   addWidget,
@@ -25,7 +27,7 @@ import {
   wordsOf,
   type HeaderAddition,
 } from "./headerWidgets";
-import { useSecondaryMenus } from "./secondaryMenus";
+import { useSecondaryMenus, type NamedMenu } from "./secondaryMenus";
 import type { BuiltPart } from "./types";
 
 const ADDITIONS: readonly (readonly [HeaderAddition, string | undefined, string])[] = [
@@ -41,15 +43,21 @@ export default function HeaderElements(props: {
   /** The header it starts from: made in the page builder's shape when it isn't, looking the same. */
   readonly start: BuiltPart;
   readonly onChange: (page: BlueprintPage) => void;
+  /** The exhibit whose own header it is: its secondary menus. Left out, it is the site's. */
+  readonly exhibit?: { readonly menus: readonly NamedMenu[] };
 }) {
+  const { exhibit } = props;
   const [page, setPage] = useState(() =>
-    asBuilt(props.start as Parameters<typeof asBuilt>[0], "header"),
+    exhibit === undefined
+      ? asBuilt(props.start as Parameters<typeof asBuilt>[0], "header")
+      : asBuiltExhibit(props.start as Parameters<typeof asBuiltExhibit>[0]),
   );
   const onChange = (next: BlueprintPage) => {
     setPage(next);
     props.onChange(next);
   };
-  const menus = useSecondaryMenus(props.siteId);
+  const sites = useSecondaryMenus(props.siteId, exhibit === undefined);
+  const menus = exhibit?.menus ?? sites;
   const widgets = headerWidgets(page);
   const has = (type: string) => widgets.some((w) => w.widgetType === type);
   return (
@@ -59,12 +67,16 @@ export default function HeaderElements(props: {
         label={t("admin.sitedesign.header.elements")}
         items={widgets.map((widget) => {
           const words = wordsOf(widget);
-          const name = nameOfWidget(widget, menus);
+          const name = nameOfWidget(widget, menus, exhibit !== undefined);
           return {
             id: widget.id,
             name,
             ...(isLockedWidget(page, widget.id)
-              ? { locked: t("admin.sitedesign.header.menu_locked") }
+              ? {
+                  locked: isSiteLink(widget)
+                    ? t("exhibit.header.back_locked")
+                    : t("admin.sitedesign.header.menu_locked"),
+                }
               : {}),
             ...(words === undefined
               ? {}
@@ -73,7 +85,8 @@ export default function HeaderElements(props: {
                     <TextInput
                       label={t("admin.sitedesign.header.words", { name })}
                       value={words}
-                      maxLength={200}
+                      maxLength={isSiteLink(widget) ? 60 : 200}
+                      {...(isSiteLink(widget) ? { help: t("exhibit.header.back_help") } : {})}
                       onChange={(next) => {
                         onChange(withWords(page, widget.id, next));
                       }}
@@ -101,7 +114,7 @@ export default function HeaderElements(props: {
               onChange(addWidget(page, additionOf(kind), kind === "logo"));
             }}
           >
-            {t(label)}
+            {t(kind === "logo" && exhibit !== undefined ? "exhibit.header.name" : label)}
           </Button>
         ))}
         {menus

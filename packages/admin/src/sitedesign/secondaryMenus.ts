@@ -13,10 +13,11 @@ export async function readSecondaryMenus(siteId: string): Promise<readonly Named
 }
 
 /** They, once read; none until then, or when they can't be. */
-export function useSecondaryMenus(siteId: string): readonly NamedMenu[] {
+export function useSecondaryMenus(siteId: string, enabled = true): readonly NamedMenu[] {
   const menus = useQuery({
     queryKey: ["site", siteId, "design", "secondary-menus"],
     queryFn: () => readSecondaryMenus(siteId),
+    enabled,
   });
   return menus.data ?? [];
 }

@@ -6557,9 +6557,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.exhibits_tab.loading": "Cargando…",
   "admin.sitedesign.exhibits_tab.exhibits": "Exhibiciones en línea",
   "admin.sitedesign.exhibits_tab.an_exhibit_tells_a_story":
-    "Una exhibición en línea cuenta una historia a través de las propias páginas del sitio: una portada y luego sus páginas en orden, cada una con el menú de la exhibición. Primero cree las páginas en la pestaña Páginas: sus direcciones quedarán bajo la de la portada. Los registros se muestran en ellas solo mientras sean públicos en este sitio.",
-  "admin.sitedesign.exhibits_tab.this_site_has_no_pages":
-    "Este sitio todavía no tiene páginas. Agregue las páginas de una exhibición en la pestaña Páginas.",
+    "Una exhibición cuenta una historia en páginas propias: una página principal y luego otras en orden, con su propio encabezado y menú. Elija una para abrirla. Los registros se muestran en sus páginas solo mientras sean públicos en este sitio.",
   "admin.sitedesign.exhibits_tab.this_site_has_no_exhibits":
     "Este sitio todavía no tiene exhibiciones en línea.",
   "admin.sitedesign.exhibits_tab.the_site_s_exhibits": "Las exhibiciones en línea del sitio",
@@ -6567,22 +6565,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.exhibits_tab.pages": "Páginas",
   "admin.sitedesign.exhibits_tab.on_view": "En exhibición",
   "admin.sitedesign.exhibits_tab.actions": "Acciones",
-  "admin.sitedesign.exhibits_tab.this_exhibit_needs_fixing_choose":
-    "Esta exhibición necesita correcciones: elija Editar.",
   "admin.sitedesign.exhibits_tab.no_days_set": "Sin fechas",
-  "admin.sitedesign.exhibits_tab.add_an_exhibit": "Agregar una exhibición",
   "admin.sitedesign.exhibits_tab.title": "Título",
-  "admin.sitedesign.exhibits_tab.cover_page": "Portada",
-  "admin.sitedesign.exhibits_tab.the_page_the_exhibit_opens":
-    "La página con la que se abre la exhibición: sus bloques son la portada.",
-  "admin.sitedesign.exhibits_tab.its_pages_in_the_order":
-    "Sus páginas, en el orden en que se leen:",
   "admin.sitedesign.exhibits_tab.no_pages_yet": "Todavía no hay páginas.",
-  "admin.sitedesign.exhibits_tab.move_up": "Subir",
-  "admin.sitedesign.exhibits_tab.move_down": "Bajar",
-  "admin.sitedesign.exhibits_tab.take_out": "Sacar",
-  "admin.sitedesign.exhibits_tab.a_page_to_add": "Una página para agregar",
-  "admin.sitedesign.exhibits_tab.add_the_page": "Agregar la página",
   "admin.sitedesign.exhibits_tab.summary_optional": "Resumen (opcional)",
   "admin.sitedesign.exhibits_tab.plain_text_shown_on_the":
     "Texto sin formato, que se muestra en la portada bajo el título.",
@@ -6592,15 +6577,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.exhibits_tab.on_view_until_optional": "En exhibición hasta (opcional)",
   "admin.sitedesign.exhibits_tab.shown_on_the_cover_the":
     "Se muestra en la portada. La exhibición sigue en línea después.",
-  "admin.sitedesign.exhibits_tab.exhibits_saved_in_the_draft":
-    "Exhibiciones guardadas. Cada una se publica por separado: ábrala y elija Publicar.",
-  "admin.sitedesign.exhibits_tab.save_exhibits": "Guardar exhibiciones",
   "admin.sitedesign.exhibits_tab.a_page_that_is_gone": "Una página que ya no existe",
-  "admin.sitedesign.exhibits_tab.a_new_exhibit": "Una exhibición nueva",
   "admin.sitedesign.exhibits_tab.what_to_what2": "{what} a {what2}",
-  "admin.sitedesign.exhibits_tab.edit_name": "Editar {name}",
   "admin.sitedesign.exhibits_tab.remove_name": "Quitar {name}",
-  "admin.sitedesign.exhibits_tab.exhibit_page_n_page_id": "Página {n} de la exhibición: {pageId}",
   "admin.sitedesign.field_display.loading": "Cargando…",
   "admin.sitedesign.field_display.fields_shown": "Campos visibles",
   "admin.sitedesign.field_display.turn_a_field_off_to":
@@ -8150,6 +8129,90 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.waits_removed": "Esta exhibición saldrá del sitio cuando se publique esto.",
   "exhibit.waits_changes":
     "{count, plural, one {# cambio de esta exhibición aún no está publicado} other {# cambios de esta exhibición aún no están publicados}}. Los visitantes la siguen viendo como estaba.",
+  "exhibit.tab.overview": "Resumen",
+  "exhibit.tab.pages": "Páginas",
+  "exhibit.tab.header": "Encabezado",
+  "exhibit.tab.menus": "Menús",
+  "exhibit.tab.publish": "Publicar",
+  "exhibit.editor.gone": "Esta exhibición no está aquí. Puede que se haya quitado.",
+  "exhibit.editor.all": "Todas las exhibiciones",
+  "exhibit.editor.lead":
+    "Todo lo que hay aquí es solo de esta exhibición. Los cambios quedan en su borrador hasta que la publique.",
+  "exhibit.editor.parts": "Esta exhibición",
+  "exhibit.saved": "Guardado en el borrador de la exhibición. Publíquela para mostrarlo.",
+  "exhibit.overview.save": "Guardar resumen",
+  "exhibit.menu.title": "En el menú del sitio principal",
+  "exhibit.menu.explore": "Explorar",
+  "exhibit.menu.not_in": "Esta exhibición no está en el menú del sitio principal.",
+  "exhibit.menu.at_top": "Está en el menú del sitio principal, en el primer nivel.",
+  "exhibit.menu.under": "Está en el menú del sitio principal, bajo {name}.",
+  "exhibit.menu.help":
+    "El enlace es parte del borrador del sitio principal y se muestra cuando se publican el sitio y esta exhibición.",
+  "exhibit.menu.open": "Abrir los menús del sitio",
+  "exhibit.menu.add_explore": "Añadir al menú principal, bajo Explorar",
+  "exhibit.menu.add_top": "Añadir en el primer nivel",
+  "exhibit.menu.move_explore": "Pasarlo bajo Explorar",
+  "exhibit.menu.move_top": "Pasarlo al primer nivel",
+  "exhibit.menu.take_out": "Quitarlo del menú",
+  "exhibit.menu.full":
+    "No hay espacio ahí: quite antes un enlace del menú del sitio o elija el otro lugar.",
+  "exhibit.publish_help":
+    "Solo se publica esta exhibición. El sitio principal y las demás exhibiciones quedan como están.",
+  "exhibit.pages_changed": "Sus páginas con cambios por publicar",
+  "exhibit.header.menu": "El menú de la exhibición",
+  "exhibit.header.name": "Logotipo y nombre de la exhibición",
+  "exhibit.header.back": "Enlace de vuelta al sitio principal",
+  "exhibit.header.back_locked":
+    "Toda exhibición tiene un enlace de vuelta al sitio principal. Puede moverlo y cambiar sus palabras, pero no quitarlo.",
+  "exhibit.header.back_help": "Déjelo vacío para «Volver a» y el nombre del sitio.",
+  "exhibit.header.help":
+    "Se muestra en las páginas de esta exhibición en lugar del encabezado del sitio principal.",
+  "exhibit.header.sites":
+    "Esta exhibición se muestra con el encabezado y los menús del sitio principal. Puede tener los suyos, a partir de una copia del encabezado del sitio con un menú de las páginas de la exhibición.",
+  "exhibit.header.give": "Darle su propio encabezado y menú",
+  "exhibit.header.save": "Guardar encabezado",
+  "exhibit.footer.title": "Pie de página",
+  "exhibit.footer.help": "El pie de página es el del sitio principal, igual en todas las páginas.",
+  "exhibit.footer.open": "Editarlo en el sitio principal",
+  "exhibit.menus.help":
+    "Estos menús son solo de esta exhibición. Cada enlace tiene un texto y un destino.",
+  "exhibit.menus.main_help": "El menú principal siempre está en el encabezado de la exhibición.",
+  "exhibit.pages.help":
+    "La página principal abre la exhibición. Las demás se leen en este orden, en direcciones bajo ella.",
+  "exhibit.pages.main": "Página principal",
+  "exhibit.pages.others": "Otras páginas, en orden",
+  "exhibit.pages.new": "Nueva: guarde y luego escríbala en el creador de páginas.",
+  "exhibit.pages.edit": "Editar {name} en el creador de páginas",
+  "exhibit.pages.comes_out":
+    "{name} sale de esta exhibición y de sus menús cuando guarde, y queda como una página del sitio.",
+  "exhibit.pages.delete_too": "Eliminar también la página",
+  "exhibit.pages.new_title": "Título de una página nueva",
+  "exhibit.pages.add_new": "Añadir una página nueva",
+  "exhibit.pages.existing": "O una página que ya tiene el sitio",
+  "exhibit.pages.add_existing": "Ponerla en la exhibición",
+  "exhibit.pages.change_main": "Usar otra página como página principal",
+  "exhibit.pages.change_main_help": "La que era la página principal queda en la exhibición.",
+  "exhibit.pages.save": "Guardar páginas",
+  "exhibit.of.menus": "Menús de una exhibición",
+  "exhibit.of.header": "Encabezado de una exhibición",
+  "exhibit.of.help": "Lo de abajo es del sitio principal. Elija una exhibición para abrir lo suyo.",
+  "exhibits.remove_sure": "¿Quitar {name}?",
+  "exhibits.remove_live": "Los visitantes la siguen viendo hasta que publique ese cambio.",
+  "exhibits.remove_draft": "Nunca se publicó, así que los visitantes no verán ningún cambio.",
+  "exhibits.remove_pages":
+    "{count, plural, one {Su página también se quita} other {Sus # páginas también se quitan}}",
+  "exhibits.remove_yes": "Quitarla",
+  "exhibits.remove_no": "Conservarla",
+  "exhibits.new": "Exhibición nueva",
+  "exhibits.new_help":
+    "Empieza con una página principal, una primera página, un encabezado como el del sitio y un menú propio. Los visitantes no ven nada de ella hasta que la publique.",
+  "exhibits.new_title": "Nombre de la exhibición",
+  "exhibits.new_from": "Página principal (opcional)",
+  "exhibits.new_from_help":
+    "Elija una página del sitio para armar la exhibición a partir de ella. Déjelo vacío para empezar con páginas nuevas.",
+  "exhibits.first_page": "Primera página",
+  "exhibits.menu_start": "Inicio",
+  "exhibits.make": "Crear la exhibición",
   "exhibits.find": "Buscar una exhibición",
   "exhibits.find_hint": "Parte de su título",
   "exhibits.none_found": "Ninguna exhibición coincide. Pruebe con otra palabra.",

@@ -23,6 +23,9 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.richtext.empty": "Write something to show.",
   "builder.hf.menu_kept":
     "The main menu is always in the header. You can move it and change its look, but not remove or hide it.",
+  "builder.hf.site_link_kept":
+    "Every exhibit has a link back to the main site. You can move it and change its words, but not remove or hide it.",
+  "builder.hf.title_exhibit_header": "The header of {name}",
   "builder.hf.title_header": "The site's header",
   "builder.hf.title_footer": "The site's footer",
   // Blueprint's editor (T-199c): what Oculus answers it with.

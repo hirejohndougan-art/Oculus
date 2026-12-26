@@ -6,6 +6,7 @@ import type { SitePage } from "../../../sitedesign/types";
 import { fakeServer, type Reply } from "../../../testing.fixtures";
 import { EditorProblem, blueprintHost } from "./host";
 import { Pictures } from "./pictures";
+import { postOf } from "./config";
 import { EditedSite } from "./site";
 
 const widget = (name: string, settings: object) => ({
@@ -397,5 +398,69 @@ describe("the packs a site offers (S-520)", () => {
     expect(saved).toContain('"widgetType":"image"');
     expect(saved).not.toContain('"recordId":""');
     expect(saved).not.toContain("visitor-basics");
+  });
+});
+
+describe("an exhibit's own header (T-207d)", () => {
+  const PICTURE = { kind: "color", color: "accent" } as const;
+  const SHOW = {
+    id: "e",
+    title: "Lamps",
+    coverPageId: "a",
+    pageIds: [],
+    header: { blocks: [], picture: PICTURE },
+    menu: [{ label: "Start", link: { type: "page", pageId: "a" } }],
+    more: [{ id: "mabcdefgh123", name: "Wicks", items: [] }],
+  };
+  const LIVE: WholePages = { pages: [blank("a", "A"), blank("b", "B")], exhibits: [SHOW] };
+
+  it("opens, saves and publishes only the exhibit, and keeps its picture and link back", async () => {
+    const { sent, store, publish } = server(LIVE);
+    const site = await EditedSite.open("s", "header", "e");
+    expect([site.exhibitName, site.exhibitMenus]).toEqual([
+      "Lamps",
+      [{ id: "mabcdefgh123", name: "Wicks" }],
+    ]);
+    expect(postOf(site, "header")).toMatchObject({
+      title: "The header of Lamps",
+      listUrl: "/sites/s/design/exhibits/e/header",
+      templateType: "header",
+      kept: [{ mainMenu: true }, { siteLink: true }],
+    });
+    const copy = site.copy("header");
+    const words = JSON.stringify(copy?.page);
+    expect(words).toContain('"site-link"');
+    expect(words).toContain('"menu":"main"');
+    const next = {
+      ...(copy?.page ?? { v: 1 as const, elements: [] }),
+      elements: [...(copy?.page.elements ?? []), ...(heading("New") as never[])],
+    };
+    await site.save("header", { title: "header", page: next });
+    expect(store.whole().exhibits).toEqual([
+      { ...SHOW, header: { blocks: [], blueprint: next, picture: PICTURE } },
+    ]);
+    expect(site.hasDraft("header")).toBe(true);
+    // The site's own header was never written.
+    expect(sent.some((s) => s.method === "PUT" && s.path.endsWith("/header-footer"))).toBe(false);
+    await site.publish("header", []);
+    expect(publish).toEqual([]);
+    expect(sent.filter((s) => s.method === "POST").map((s) => s.path)).toEqual([
+      "/api/sites/s/exhibits/e/publish",
+    ]);
+    expect(site.hasDraft("header")).toBe(false);
+  });
+
+  it("is never written over once someone else changed it", async () => {
+    const { store } = server(LIVE);
+    const site = await EditedSite.open("s", "header", "e");
+    const copy = site.copy("header");
+    if (copy === undefined) throw new Error("no header");
+    const other = await EditedSite.open("s", "header", "e");
+    const theirs = { v: 1 as const, elements: heading("Theirs") as never[] };
+    await other.save("header", { title: "header", page: theirs });
+    await expect(site.save("header", copy)).rejects.toThrow("version_conflict");
+    expect(JSON.stringify(store.whole().exhibits)).toContain("Theirs");
+    await site.save("header", copy, true);
+    expect(JSON.stringify(store.whole().exhibits)).not.toContain("Theirs");
   });
 });

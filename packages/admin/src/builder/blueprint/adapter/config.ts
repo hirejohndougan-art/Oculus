@@ -6,6 +6,7 @@
 import {
   ALL_WIDGETS,
   BLUEPRINT_ASSETS,
+  EXHIBIT_HEADER_ELEMENTS,
   HEADER_ELEMENTS,
   HEADER_FOOTER_ELEMENTS,
   HEADER_WIDGETS,
@@ -105,7 +106,7 @@ function canvasHtml(language: string, part: string, title: string): string {
 }
 
 /** Tabs a control's block is shown under, and each control told which. */
-function widgetConfig(name: string, menus: readonly NamedMenu[]): object {
+function widgetConfig(name: string, menus: readonly NamedMenu[], inExhibit: boolean): object {
   const info = ALL_WIDGETS[name];
   if (info === undefined) throw new Error(`no widget ${name}`);
   const sections: object[] = [];
@@ -150,7 +151,8 @@ function widgetConfig(name: string, menus: readonly NamedMenu[]): object {
     /** Where it may go: a page, or a header or footer. */
     on: {
       page: !HEADER_WIDGETS.has(name),
-      header: HEADER_ELEMENTS.has(name),
+      // The link back to the main site is in an exhibit's header only (T-207c).
+      header: (inExhibit ? EXHIBIT_HEADER_ELEMENTS : HEADER_ELEMENTS).has(name),
       footer: HEADER_FOOTER_ELEMENTS.has(name),
     },
     sections,
@@ -201,7 +203,13 @@ export interface OpenWith {
 /** The page's place in the editor: what it's called, whether it is live, and where its links go. */
 export function postOf(site: EditedSite, id: Target): object {
   const part = isPart(id);
-  const list = `/sites/${encodeURIComponent(site.siteId)}/design/${part ? "headers-footers" : "pages"}`;
+  const list = `/sites/${encodeURIComponent(site.siteId)}/design/${
+    site.exhibitId !== undefined
+      ? `exhibits/${encodeURIComponent(site.exhibitId)}/header`
+      : part
+        ? "headers-footers"
+        : "pages"
+  }`;
   const locks = part ? undefined : site.page(id)?.locks;
   return {
     id,
@@ -218,12 +226,19 @@ export function postOf(site: EditedSite, id: Target): object {
     templateType: part ? id : "",
     kept:
       id === "header"
-        ? [{ mainMenu: true, why: t("builder.hf.menu_kept") }]
+        ? [
+            { mainMenu: true, why: t("builder.hf.menu_kept") },
+            ...(site.exhibitId === undefined
+              ? []
+              : [{ siteLink: true, why: t("builder.hf.site_link_kept") }]),
+          ]
         : (locks ?? []).map((l) => ({ id: l.id, why: t("builder.kept", { name: l.name }) })),
   };
 }
 
 export function titleOf(site: EditedSite, id: Target): string {
+  if (id === "header" && site.exhibitName !== undefined)
+    return t("builder.hf.title_exhibit_header", { name: site.exhibitName });
   if (id === "header") return t("builder.hf.title_header");
   if (id === "footer") return t("builder.hf.title_footer");
   return site.copy(id)?.title ?? "";
@@ -244,7 +259,10 @@ export function editorConfig(open: OpenWith): BlueprintConfig {
   const { site, id, look } = open;
   const post = postOf(site, id) as { readonly listUrl: string };
   const widgets = Object.fromEntries(
-    Object.keys(ALL_WIDGETS).map((name) => [name, widgetConfig(name, open.menus ?? [])]),
+    Object.keys(ALL_WIDGETS).map((name) => [
+      name,
+      widgetConfig(name, open.menus ?? [], site.exhibitId !== undefined),
+    ]),
   );
   return {
     post,
