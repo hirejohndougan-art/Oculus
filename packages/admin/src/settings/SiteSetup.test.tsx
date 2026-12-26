@@ -369,9 +369,9 @@ describe("Set up a site step by step", () => {
     cleanup();
     server();
     renderAt("/settings/site-setup");
-    const nav = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(nav).getByRole("tab", { name: "Sites" }).getAttribute("aria-selected")).toBe(
-      "true",
+    const nav = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(nav).getByRole("link", { name: "Sites" }).getAttribute("aria-current")).toBe(
+      "page",
     );
   });
 

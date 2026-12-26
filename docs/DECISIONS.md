@@ -6841,6 +6841,11 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - So `/newspapers` (the titles shown) and `/deed-of-gift` (the forms offered) now exist. A site's own page or redirect at `/newspapers` still wins.
 - *Rejected:* a page link by ID, which refuses to publish while the page isn't live.
 
+## D-1020: Settings is one list in seven groups, with a search box, beside the page (T-204h; 2026-12-25, John's mockup; replaces S-562's and D-781's rows of tabs)
+- **Groups:** your account, people and access, this site, all your sites, records, files and safekeeping, system. Every page keeps its address and its rules; the list shows only what the person may open.
+- **The person's own pages** (profile, language, two-step sign-in, Claude connections) have the list too, and stay in the account menu.
+- **On a narrow screen** the list folds under "All settings".
+
 ## D-1120: On a page the site made itself, what is certain is kept without a lock, and a manager marks the rest (S-1030; 2026-12-25, run G14a; builds on D-1010)
 - **Certain:** a Contact page that shows the contact form, and a Collections page that shows the collection cards, must go on showing one, in whichever editor's format it is. `standardPageIssues` compares the two pages, so nothing is stored, no page is migrated, and a page without one is held to nothing (standard-locks.ts).
 - **Marked:** the page editor asks which element is the About text, Mission, Visit details, Contact details or Introduction. A mark is an ordinary lock (`SitePage.locks`).

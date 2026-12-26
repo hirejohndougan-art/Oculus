@@ -7,7 +7,7 @@
  * site (T-041e) have a list and a read-only view of their own.
  */
 import type { ReactNode } from "react";
-import { useOutletContext, useParams, useSearchParams } from "react-router";
+import { useOutletContext, useParams, useSearchParams, useLocation } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
 
 import { ItemList } from "../records/ItemList";
@@ -139,12 +139,32 @@ function SiteGuard(props: {
   return <>{props.render(site, context)}</>;
 }
 
+const HomeScreen = lazyScreen(() => import("./HomeScreen").then((m) => m.HomeScreen));
+
+/** `/sites/:siteId/home`: what needs doing, unfinished work and recent items (T-204f). */
+export function SiteHomeScreen() {
+  return (
+    <SiteGuard
+      render={(site, { start }) => (
+        <HomeScreen key={site.siteId} siteId={site.siteId} start={start} />
+      )}
+    />
+  );
+}
+
 /** `/sites/:siteId`: the site's item records. */
 export function SiteHome() {
+  // The one search's "See all" (T-204g) opens the list afresh with its words.
+  const { state, key } = useLocation() as { state: { searched?: unknown } | null; key: string };
+  const searched = typeof state?.searched === "string" ? key : "";
   return (
     <SiteGuard
       render={(site) => (
-        <ItemList key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
+        <ItemList
+          key={`${site.siteId} ${searched}`}
+          siteId={site.siteId}
+          siteName={site.siteName}
+        />
       )}
     />
   );

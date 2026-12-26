@@ -1,5 +1,7 @@
 # Placeholder fixes: items to come back to when T-132 is built
 
+**Done, 2026-12-25 (S-192):** every item listed here is handled on the live site, and nothing is left to copy. The details are in the project doc claude/oculus-live-changes-ready.md. What follows is the old list.
+
 T-132 (hidden images with a placeholder) is not built yet. Until it is, an item whose image must not be public is copied like this:
 
 - a **stand-in placeholder asset**, published: `available-in-person.png` (design A, still) from [design/placeholders/](design/placeholders/), with "STAND-IN PLACEHOLDER" in its staff notes;

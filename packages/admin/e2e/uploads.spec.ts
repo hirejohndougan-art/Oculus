@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type FileChooser, type Page } from "@playwright/test";
-import { accessible, collectErrors, gradientPng, seed, signInAndSetUp } from "./helpers";
+import { accessible, collectErrors, gradientPng, openItems, seed, signInAndSetUp } from "./helpers";
 
 /** A real 1×1 PNG (one invented grey pixel). */
 const PIXEL = Buffer.from(
@@ -40,7 +40,7 @@ test("a Scanner adds an image to a digital asset by keyboard", async ({ page }) 
   });
   await signInAndSetUp(page, scannerEmail, password);
 
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   const link = page.getByRole("link", { name: assetTitle, exact: true });
   await link.focus();
   await page.keyboard.press("Enter");

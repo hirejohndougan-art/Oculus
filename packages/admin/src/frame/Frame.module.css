@@ -143,6 +143,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 .topbar {
   display: flex;
@@ -251,6 +252,27 @@
 .screens {
   display: contents;
 }
+/* A setting's page beside the list of them (T-204h). */
+.settingsFrame {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 18px 32px;
+  align-items: start;
+}
+.settingsBody {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.settingsWait {
+  min-height: 44px;
+}
+@media (max-width: 1080px) {
+  .settingsFrame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .loading {
   padding: 28px;
 }
@@ -346,7 +368,7 @@
   outline: 3px solid #ffffff;
   outline-offset: 2px;
 }
-/* "Find a page" and the short menu (T-204a, D-980). */
+/* The short menu (T-204a, D-980). */
 .sideNav {
   display: flex;
   flex-direction: column;
@@ -362,53 +384,6 @@
   margin-top: 6px;
   padding-top: 10px;
   border-top: 1px solid rgb(255 255 255 / 20%);
-}
-.findBox {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0 10px;
-}
-.findLabel {
-  font: 600 11px var(--font-body);
-  text-transform: uppercase;
-  letter-spacing: 1.2px;
-  color: var(--nav-group-label);
-}
-.findInput {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: var(--control-height);
-  padding: 0 10px;
-  border: 1px solid var(--nav-group-label);
-  border-radius: var(--radius-control);
-  background: var(--frame-dark);
-  color: #ffffff;
-  font: 400 var(--size-small) var(--font-body);
-}
-.findInput:focus-visible {
-  outline: 3px solid #ffffff;
-  outline-offset: 2px;
-}
-.findCount {
-  margin: 0;
-  min-height: 0;
-  font-size: var(--size-caption);
-  color: var(--nav-text-muted);
-}
-.findCount:empty {
-  display: none;
-}
-.foundText {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-  padding: 4px 0;
-}
-.foundGroup {
-  font-weight: 400;
-  font-size: var(--size-caption);
-  color: var(--nav-text-muted);
 }
 /* "View public site" (T-070): under the site selector, and in Settings › Sites. */
 .publicLink,

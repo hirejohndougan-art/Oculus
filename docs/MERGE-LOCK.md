@@ -119,3 +119,6 @@ LOCKED: G3 · autopilot/T-205d · 2026-12-25 12:25 CT
 FREE
 LOCKED: G2 · autopilot/T-204j · 2026-12-25 13:40 CT
 FREE
+LOCKED: JOHN'S HOLD · nobody merges code to main, T-204f, g and h (autopilot/T-204-merge) included, until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-25 15:42 CT
+MERGED WITH JOHN'S LEAVE: T-204f, g and h · autopilot/T-204-merge · 2026-12-25 17:35 CT
+LOCKED: JOHN'S HOLD · still on for everything else: nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-25 17:35 CT

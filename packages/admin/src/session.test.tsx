@@ -85,15 +85,19 @@ describe("a session ending on the server", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Account: Grace Invented" })).toBeTruthy();
+    await router.navigate(`/sites/${SITE_1}`);
     const box = await screen.findByLabelText<HTMLInputElement>(/Search this site's records/);
     expect(box.value).toBe("");
     expect(await screen.findByText("This site has no records yet.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: ROW.title })).toBeNull();
     const lists = sent.slice(before).filter((s) => s.path.startsWith("/api/records?"));
-    expect(lists.map((s) => s.path)).toEqual(["/api/records?limit=25"]);
+    // Home's two and the list's own, none of them the last person's search.
+    expect(new Set(lists.map((s) => s.path))).toEqual(
+      new Set(["/api/records?limit=25", "/api/records?state=draft&limit=25"]),
+    );
   });
 });
 
@@ -125,7 +129,7 @@ describe("switching organization", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Invented archive site/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Invented library site" }));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe(`/sites/${SITE_3}`);
+      expect(router.state.location.pathname).toBe(`/sites/${SITE_3}/home`);
     });
     await router.navigate(`/sites/${SITE_3}/records/new`);
     await screen.findByRole("heading", { level: 1, name: "Catalog an item" });
