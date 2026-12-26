@@ -288,7 +288,12 @@ describe("PastPerfect import", () => {
     expect(comments).toContain("Date in PastPerfect: ca. 1910");
     expect(comments).toContain("FLAGNOTES: Check the globe");
     // Money isn't in notes everyone who sees the record reads.
-    expect(JSON.stringify(record)).not.toMatch(/POL-9|125/);
+    // Its IDs and times are left out: their digits may hold a "125" by chance.
+    const told = JSON.stringify(record, (key, value: unknown) =>
+      /^(id|organizationId|siteId|createdAt|updatedAt)$/.test(key) ? undefined : value,
+    );
+    expect(told).toContain("Lantern");
+    expect(told).not.toMatch(/POL-9|125/);
     const numbers = ok(await w.service.readRecordVersion(ctx(), lantern, 1));
     expect(JSON.stringify(numbers)).toContain("2001.1.1");
     // A date that can't be read is kept in words; a title is made from the name.
