@@ -8167,6 +8167,22 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "header.stays.menu": "El menú queda a la vista",
   "header.stays.help":
     "La parte del encabezado con el menú queda en la parte superior de la pantalla. En un teléfono es el botón Menú.",
+  "header.versions.title": "Versiones anteriores de este encabezado y sus menús",
+  "header.versions.help":
+    "Se conserva cada versión que vieron los visitantes. La que recupere será un borrador: nada cambia para los visitantes hasta que la publique.",
+  "header.versions.none":
+    "Todavía ninguna. La primera se guarda cuando se publica este encabezado o sus menús.",
+  "header.versions.by": "{when}, {name}",
+  "header.versions.live": "En el sitio ahora",
+  "header.versions.bring_back": "Recuperar como borrador",
+  "header.versions.sure": "Se reemplazan el encabezado y los menús de su borrador.",
+  "header.versions.replace": "Reemplazarlos",
+  "header.versions.keep": "Conservar mi borrador",
+  "header.versions.done":
+    "La versión del {when} está ahora en el borrador. Revísela y luego publíquela.",
+  "header.versions.left_out":
+    "{count, plural, one {Se omitió # enlace, elemento o imagen: el sitio ya no tiene lo que mostraba.} other {Se omitieron # enlaces, elementos o imágenes: el sitio ya no tiene lo que mostraban.}}",
+  "header.versions.open": "Versiones anteriores de estos menús y su encabezado",
   "exhibit.touch.title": "Pantalla táctil en el museo",
   "exhibit.touch.what":
     "Las mismas páginas publicadas con botones grandes, sin enlaces que salgan de la exposición, y de vuelta al inicio cuando nadie la usa.",

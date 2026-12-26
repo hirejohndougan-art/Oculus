@@ -953,6 +953,38 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    // Versions of a header and its menus (T-209b, D-1093): the site's, or with `exhibit` an
+    // exhibit's own. Listed, and one brought back into the draft (never live).
+    {
+      method: "GET",
+      path: "/api/sites/:id/header-versions",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { exhibit, before } = request.query;
+        const result = await service.listSiteHeaderVersions(context, request.params.id ?? "", {
+          ...(exhibit === undefined ? {} : { exhibitId: exhibit }),
+          ...(before === undefined ? {} : { before: Number(before) }),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/header-versions/:version/restore",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedDraft = draftMatch(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["exhibitId"], reply);
+        if (extra) return extra;
+        const { id = "", version = "" } = request.params;
+        const result = await service.restoreSiteHeaderVersion(context, id, Number(version), {
+          expectedDraft,
+          ...(body.exhibitId === undefined ? {} : { exhibitId: body.exhibitId }),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
     // Revisions of a builder page (T-131c2, D-247): listed, read with what
     // changed since, and restored into the pages' draft (never live), logged.
     {

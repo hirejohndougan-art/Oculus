@@ -82,6 +82,7 @@ import { ExhibitsTab } from "./ExhibitsTab";
 import { OfExhibit } from "./OfExhibit";
 import { PagesTab } from "./PagesTab";
 import { sitePagesKey, usePagesSummary } from "./pageLists";
+import { EarlierVersionsLink, HeaderVersions } from "./HeaderVersions";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
 import { OpenSiteButton } from "./OpenSite";
 import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
@@ -297,6 +298,7 @@ export function SiteDesign() {
           <>
             <OfExhibit siteId={siteId} tab="menus" />
             <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={pages.data} />
+            <EarlierVersionsLink href={`/sites/${siteId}/design/headers-footers`} />
           </>
         )
       ) : known.path === "search" ? (
@@ -329,7 +331,7 @@ export function SiteDesign() {
       ) : (
         <>
           <OfExhibit siteId={siteId} tab="header" />
-          <HeadersFootersTab siteId={siteId} draft={drafts.data.draft.headerFooter ?? null} />
+          <HeaderAndVersions key={siteId} siteId={siteId} draft={drafts.data.draft} />
         </>
       )}
     </>
@@ -341,6 +343,31 @@ export function designDraftKey(siteId: string) {
 }
 
 /** The site's design drafts (T-084b): `theme` null without one. */
+/** The site's header and footer, and the versions of its header and menus that were published (T-209b). */
+function HeaderAndVersions(props: { readonly siteId: string; readonly draft: SiteDesignDraft }) {
+  const { siteId, draft } = props;
+  const queries = useQueryClient();
+  /** Counts the versions brought back: what was typed over the old draft goes. */
+  const [loaded, setLoaded] = useState(0);
+  return (
+    <>
+      <HeadersFootersTab key={loaded} siteId={siteId} draft={draft.headerFooter ?? null} />
+      <HeaderVersions
+        siteId={siteId}
+        draftTag={draftTagOf(draft)}
+        drafted={draft.headerFooter != null || draft.menus != null}
+        reload={async () => {
+          await queries.refetchQueries(
+            { queryKey: designDraftKey(siteId) },
+            { throwOnError: true },
+          );
+          setLoaded((n) => n + 1);
+        }}
+      />
+    </>
+  );
+}
+
 export function useSiteDesignDraft(siteId: string | undefined) {
   return useQuery({
     queryKey: designDraftKey(siteId ?? ""),

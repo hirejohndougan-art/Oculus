@@ -1,0 +1,246 @@
+/**
+ * Bringing back a version of a header and its menus (T-209b, D-1093;
+ * storage: migration 1100). A version may name what the site no longer has:
+ * a page taken off, a record deleted, an image removed. Those are left out,
+ * and counted, so any version can be brought back; nothing is ever put in
+ * their place. The rest is checked and saved as any other change of the
+ * draft is (themes.ts), never straight to what visitors see. Loaded on
+ * demand (S-188's start-up budget). Pure: the caller looks up what is missing.
+ */
+import {
+  headerSettings,
+  menuItemLinks,
+  validateSiteMenus,
+  type ExhibitParts,
+  type Issue,
+  type SiteHeaderFooter,
+  type SiteMenuItem,
+  type SiteMenuLink,
+  type SiteMenus,
+  type Validated,
+} from "@oculus/core";
+import {
+  checkExhibitParts,
+  exhibitLinks,
+  exhibitPictures,
+  headerFooterLinks,
+  headerPictures,
+  validateSiteHeaderFooter,
+} from "@oculus/core/site-checks";
+
+type SiteHeader = SiteHeaderFooter["header"];
+
+/** A version of the site's own, or of an exhibit's, as core reads it. */
+export interface HeaderVersion {
+  readonly header: SiteHeader;
+  readonly menus: SiteMenus;
+}
+
+/** What the site no longer has, of what a version names. */
+export interface Missing {
+  readonly pages: ReadonlySet<string>;
+  readonly records: ReadonlySet<string>;
+  readonly media: ReadonlySet<string>;
+}
+
+/** Everything a version names, to look up. */
+export interface Named {
+  readonly pages: readonly string[];
+  readonly records: readonly string[];
+  readonly media: readonly string[];
+}
+
+const both = (document: unknown): { readonly header: unknown; readonly menus: unknown } => {
+  const { header, menus } = (document ?? {}) as { header?: unknown; menus?: unknown };
+  return { header, menus };
+};
+
+/** The site's own version, checked. */
+export function siteVersion(document: unknown): Validated<HeaderVersion> {
+  const { header, menus } = both(document);
+  const read = validateSiteHeaderFooter({ header });
+  if (!read.ok) return read;
+  const lists = validateSiteMenus(menus);
+  if (!lists.ok) return lists;
+  return { ok: true, value: { header: read.value.header, menus: lists.value } };
+}
+
+/** An exhibit's version, checked, as the exhibit keeps it. */
+export function exhibitVersion(document: unknown): Validated<ExhibitParts> {
+  const { header, menus } = both(document);
+  const { main, more } = (menus ?? {}) as { main?: unknown; more?: unknown };
+  const issues: Issue[] = [];
+  const parts = checkExhibitParts(
+    {
+      header,
+      ...(main === undefined ? {} : { menu: main }),
+      ...(more === undefined ? {} : { more }),
+    },
+    [],
+    issues,
+  );
+  return issues.length > 0 || parts.header === undefined
+    ? { ok: false, issues }
+    : { ok: true, value: parts };
+}
+
+function named(
+  links: readonly SiteMenuLink[],
+  pictures: { readonly mediaIds: readonly string[]; readonly recordIds: readonly string[] },
+): Named {
+  return {
+    pages: links.flatMap((l) => (l.type === "page" ? [l.pageId] : [])),
+    records: [
+      ...links.flatMap((l) => (l.type === "record" ? [l.recordId] : [])),
+      ...pictures.recordIds,
+    ],
+    media: pictures.mediaIds,
+  };
+}
+
+export function namedInSite({ header, menus }: HeaderVersion): Named {
+  const value: SiteHeaderFooter = { header, footer: { blocks: [] } };
+  const lists = [menus.main, menus.footer, ...(menus.more ?? []).map((m) => m.items)];
+  return named(
+    [
+      ...headerFooterLinks(value).map((l) => l.link),
+      ...lists.flatMap((items) => menuItemLinks(items).map((l) => l.item.link)),
+    ],
+    headerPictures(value),
+  );
+}
+
+export const namedInExhibit = (parts: ExhibitParts): Named =>
+  named(
+    exhibitLinks(parts).map((l) => l.link),
+    exhibitPictures(parts),
+  );
+
+/** Counts what is left out as it goes. */
+class Without {
+  left = 0;
+  readonly #missing: Missing;
+  readonly #ids: readonly string[];
+  constructor(missing: Missing) {
+    this.#missing = missing;
+    this.#ids = [...missing.pages, ...missing.records, ...missing.media];
+  }
+
+  #gone(link: SiteMenuLink | undefined): boolean {
+    return (
+      (link?.type === "page" && this.#missing.pages.has(link.pageId)) ||
+      (link?.type === "record" && this.#missing.records.has(link.recordId))
+    );
+  }
+
+  /** A menu without its dead links; what was under one takes its place, and an empty heading goes. */
+  menu(items: readonly SiteMenuItem[]): readonly SiteMenuItem[] {
+    return items.flatMap((item): readonly SiteMenuItem[] => {
+      const { children, link, ...rest } = item;
+      const kept = children?.filter((child) => !this.#gone(child.link));
+      this.left += (children?.length ?? 0) - (kept?.length ?? 0);
+      const under = kept === undefined || kept.length === 0 ? undefined : kept;
+      if (this.#gone(link)) {
+        this.left += 1;
+        return under ?? [];
+      }
+      if (link === undefined && under === undefined) return [];
+      return [
+        {
+          ...rest,
+          ...(link === undefined ? {} : { link }),
+          ...(under === undefined ? {} : { children: under }),
+        } as SiteMenuItem,
+      ];
+    });
+  }
+
+  /** Whether something of an element names what is gone. */
+  #names(value: unknown): boolean {
+    const text = JSON.stringify(value);
+    return this.#ids.some((id) => text.includes(id));
+  }
+
+  #elements(elements: readonly unknown[]): readonly unknown[] {
+    return elements.flatMap((element) => {
+      const one = element as { readonly elType: string; readonly elements?: readonly unknown[] };
+      if (one.elType === "widget" || one.elements === undefined) {
+        if (!this.#names(one)) return [one];
+        this.left += 1;
+        return [];
+      }
+      return [{ ...one, elements: this.#elements(one.elements) }];
+    });
+  }
+
+  header<T extends SiteHeader>(header: T): T {
+    const blocks = header.blocks.flatMap((block): SiteHeader["blocks"][number][] => {
+      if (block.type !== "links") return [block];
+      const items = block.items.filter((item) => !this.#gone(item.link));
+      this.left += block.items.length - items.length;
+      return items.length === 0 ? [] : [{ ...block, items }];
+    });
+    const { picture, homePicture, sticky } = headerSettings(header);
+    const lost = (id: string | undefined): boolean => {
+      const gone = id !== undefined && this.#missing.media.has(id);
+      if (gone) this.left += 1;
+      return gone;
+    };
+    const { blueprint } = header;
+    const {
+      picture: _picture,
+      homePicture: _home,
+      sticky: _sticky,
+      ...rest
+    } = header as SiteHeader;
+    return {
+      ...rest,
+      blocks,
+      ...(blueprint === undefined
+        ? {}
+        : { blueprint: { ...blueprint, elements: this.#elements(blueprint.elements) } }),
+      // Without its image there is no picture, never the falling icons nobody chose.
+      ...(picture === undefined
+        ? {}
+        : { picture: lost(picture.mediaId) ? { kind: "none" as const } : picture }),
+      // And the home page has the header every page has.
+      ...(homePicture === undefined || lost(homePicture.mediaId) ? {} : { homePicture }),
+      ...(sticky === undefined ? {} : { sticky }),
+    } as unknown as T;
+  }
+}
+
+/** The site's version without what is gone, and how many things that was. */
+export function siteVersionWithout(
+  version: HeaderVersion,
+  missing: Missing,
+): { readonly version: HeaderVersion; readonly left: number } {
+  const without = new Without(missing);
+  const { main, footer, more } = version.menus;
+  const header = without.header(version.header);
+  const menus: SiteMenus = {
+    main: without.menu(main),
+    footer: without.menu(footer),
+    ...(more === undefined
+      ? {}
+      : { more: more.map((m) => ({ ...m, items: without.menu(m.items) })) }),
+  };
+  return { version: { header, menus }, left: without.left };
+}
+
+/** The same for an exhibit's. */
+export function exhibitVersionWithout(
+  parts: ExhibitParts,
+  missing: Missing,
+): { readonly parts: ExhibitParts; readonly left: number } {
+  const without = new Without(missing);
+  const { header, menu, more } = parts;
+  const kept: ExhibitParts = {
+    ...(header === undefined ? {} : { header: without.header(header) }),
+    ...(menu === undefined ? {} : { menu: without.menu(menu) }),
+    ...(more === undefined
+      ? {}
+      : { more: more.map((m) => ({ ...m, items: without.menu(m.items) })) }),
+  };
+  return { parts: kept, left: without.left };
+}

@@ -8014,6 +8014,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "header.stays.menu": "The menu stays in view",
   "header.stays.help":
     "The part of the header with the menu stays at the top of the screen. On a phone that is the Menu button.",
+  "header.versions.title": "Earlier versions of this header and its menus",
+  "header.versions.help":
+    "Every version visitors have seen is kept. One you bring back is a draft: nothing changes for visitors until you publish it.",
+  "header.versions.none":
+    "None yet. The first is kept when this header or its menus are published.",
+  "header.versions.by": "{when}, {name}",
+  "header.versions.live": "On the site now",
+  "header.versions.bring_back": "Bring back as a draft",
+  "header.versions.sure": "The header and menus in your draft are replaced.",
+  "header.versions.replace": "Replace them",
+  "header.versions.keep": "Keep my draft",
+  "header.versions.done": "The version of {when} is in the draft now. Look at it, then publish it.",
+  "header.versions.left_out":
+    "{count, plural, one {# link, element or picture was left out: the site no longer has what it showed.} other {# links, elements or pictures were left out: the site no longer has what they showed.}}",
+  "header.versions.open": "Earlier versions of these menus and their header",
   "exhibit.touch.title": "Touch screen in the museum",
   "exhibit.touch.what":
     "The same published pages with large buttons, no links that leave the exhibit, and back to the start when nobody is using it.",

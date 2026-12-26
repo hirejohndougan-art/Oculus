@@ -20,11 +20,12 @@ import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { Problems } from "../settings/Settings";
-import { ExhibitBar } from "./ExhibitBar";
+import { ExhibitBar, useExhibit } from "./ExhibitBar";
 import { ExhibitCodes } from "./ExhibitCodes";
 import { ExhibitHeaderTab, ExhibitMenusTab } from "./ExhibitHeader";
 import { ExhibitPages } from "./ExhibitPages";
 import { ExhibitTouch } from "./ExhibitTouch";
+import { EarlierVersionsLink, HeaderVersions } from "./HeaderVersions";
 import { reasonsAt } from "./links";
 import { saveSiteMenus, siteMenusKey } from "./MenusTab";
 import {
@@ -152,9 +153,15 @@ function Workspace(props: {
       ) : tab === "pages" ? (
         <ExhibitPages key={loaded} work={work} />
       ) : tab === "header" ? (
-        <ExhibitHeaderTab key={loaded} work={work} />
+        <>
+          <ExhibitHeaderTab key={loaded} work={work} />
+          <ExhibitVersions work={work} />
+        </>
       ) : tab === "menus" ? (
-        <ExhibitMenusTab key={loaded} work={work} />
+        <>
+          <ExhibitMenusTab key={loaded} work={work} />
+          <EarlierVersionsLink href={`${home}/${id}/header`} />
+        </>
       ) : (
         <PublishTab
           work={work}
@@ -165,6 +172,22 @@ function Workspace(props: {
         />
       )}
     </>
+  );
+}
+
+/** The versions of its own header and menus that were published (T-209b). */
+function ExhibitVersions(props: { readonly work: ExhibitWork }) {
+  const { siteId, exhibit, reload } = props.work;
+  const now = useExhibit(siteId, exhibit.id).data;
+  if (now === undefined) return null;
+  return (
+    <HeaderVersions
+      siteId={siteId}
+      exhibitId={exhibit.id}
+      draftTag={now.tag}
+      drafted={now.changed > 0}
+      reload={reload}
+    />
   );
 }
 

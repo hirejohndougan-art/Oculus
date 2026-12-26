@@ -707,6 +707,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Kept here, as site-page-revisions.ts is loaded on demand (T-131t).
   site_page_revisions: ["INSERT", "DELETE"],
   site_page_revision_events: ["INSERT"],
+  // Every version of a header and its menus (T-209b, D-1093): written at publish, never changed or deleted.
+  // Kept here, as site-header-versions.ts is loaded on demand.
+  site_header_versions: ["INSERT"],
   // The page builder's library (T-131l, D-511): saved and deleted, never changed.
   // Kept here, as site-builder-templates.ts is loaded on demand (T-131t).
   site_builder_templates: ["INSERT", "DELETE"],

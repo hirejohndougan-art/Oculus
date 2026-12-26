@@ -1156,6 +1156,14 @@ export type {
   TransferFileRow,
   TransferState,
 } from "./archivematica.js";
+// Every version of a header and its menus (T-209b): written at publish, read in Design.
+export {
+  HEADER_VERSIONS_AT_ONCE,
+  keepHeaderVersion,
+  listHeaderVersions,
+  readHeaderVersion,
+  type HeaderVersionEntry,
+} from "./site-header-versions.js";
 // A public site's languages (T-139a4b, D-611): only its settings screen reads or changes them.
 export { readSiteLanguages, writeSiteLanguages } from "./site-languages.js";
 export type { StoredSiteLanguages } from "./site-languages.js";

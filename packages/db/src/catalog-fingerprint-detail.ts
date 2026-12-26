@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1062_public_exhibits.sql";
+export const CATALOG_DETAIL_MIGRATION = "1100_site_header_versions.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -306,6 +306,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_footer_credit_events: "938179d82c423fc3",
     site_footer_credits: "415aeac0adcfa42b",
     site_header_footers: "dc263df498684a49",
+    site_header_versions: "3fda7d8077b390e1",
     site_insights: "9a2700952144d470",
     site_language_events: "be96a7d93b1fa66e",
     site_languages: "10e72a6a2d2a8f6a",
@@ -684,6 +685,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_footer_credit_events: "aa982adeafd230a5",
     site_footer_credits: "3b54d080b3fb01ae",
     site_header_footers: "7d9011ccfc5851aa",
+    site_header_versions: "c3ded2b1b987256f",
     site_insights: "802a0a631b083b4c",
     site_language_events: "565b6144d3eea163",
     site_languages: "0b78b98cdeb95077",
@@ -1061,6 +1063,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_footer_credit_events: "808a2203fa2a0f89",
     site_footer_credits: "c7c9d96169841591",
     site_header_footers: "2545a4bf39bb446a",
+    site_header_versions: "a88b105fb67454b8",
     site_insights: "8ebb3b4dbf636272",
     site_language_events: "d7a47532ea15630a",
     site_languages: "bb77cf57559adfa8",
@@ -1436,6 +1439,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_footer_credit_events: "68985baa4b2c14b9",
     site_footer_credits: "80f058852dcc22c1",
     site_header_footers: "45b909112ef92051",
+    site_header_versions: "53a7aa1219dfe124",
     site_insights: "e98f5d781eefc592",
     site_language_events: "96e08580e1ad319f",
     site_languages: "f77de1bfa401947d",
@@ -1870,10 +1874,12 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_footer_credit_events_check_new: "97db9693d2d411ee",
     site_footer_credits_step: "786c17d5bc99e2d5",
     site_header_footers_step: "81963c0061ef06a7",
+    site_header_versions_fixed: "8c0626307d0dd8df",
     site_language_events_append_only: "03e733822f9f3723",
     site_language_events_check_new: "6728716073c6e4e8",
     site_language_tags_ok: "02d40c73ba9dce09",
     site_languages_step: "c84c89207040e03e",
+    site_live_header: "e793994b5ec0264b",
     site_logo_descriptions_stamp: "191e9ee9cc7d8a24",
     site_logos_check: "e59766e3364e3410",
     site_logos_log_description: "911bf260cdadeb78",
@@ -2153,6 +2159,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_footer_credit_events: "7d3e8b46f8c2c1a6",
     site_footer_credits: "00d518db971ac57d",
     site_header_footers: "d31ce94972a38691",
+    site_header_versions: "2c64336ba98e6aef",
     site_language_events: "cd31adb239dea585",
     site_languages: "dc567db88bc6b396",
     site_logo_descriptions: "d1edc4839b98c4c2",
