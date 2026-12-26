@@ -28,12 +28,16 @@ export interface DuePass {
 
 /** Publishes what is due; how many were. */
 export async function publishWhatIsDue({ db, service, env, log }: DuePass): Promise<number> {
-  const due = await duePublishDates(db, A_RUN);
   let published = 0;
-  for (const date of due) {
-    const why = await publishOne(service, date, log);
-    if (why === undefined) published += 1;
-    else if (why !== "again") await missPublishDate(db, date.id, why);
+  // Twice at most: a date may wait no more because its draft was put in
+  // another format meanwhile, and another row has it then.
+  for (let round = 0, moved = true; moved && round < 2; round += 1) {
+    moved = false;
+    for (const date of await duePublishDates(db, A_RUN)) {
+      const why = await publishOne(service, date, log);
+      if (why === undefined) published += 1;
+      else if (why !== "again" && !(await missPublishDate(db, date.id, why))) moved = true;
+    }
   }
   if (published > 0) {
     // No request did this, so the web server's copies of the site are cleared here.

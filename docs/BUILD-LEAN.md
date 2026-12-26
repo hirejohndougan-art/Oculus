@@ -11,7 +11,8 @@
 - **Merged on 2026-12-26 (John: "Begin merging what's ready"):** all of G5, G6 and G7, and T-205f, T-205g and S-1031. They are on main: merge main into your branch before your full gate. S-1010, S-1030 and S-1020 followed the same morning. The hold stays on everything else.
 - **Merged on 2026-12-26 (John: "Merge everything safe to merge"):** T-207e to k, n, q and r, and T-209a to d (G8, G9, G11 and G12). They are on main: merge main into your branch before your full gate. The hold is back on everything else.
 - **G10:** use migrations 1115 to 1119, not 1090 to 1099, since 1110 and 1111 are on main. Start from main, which has G8's work.
-- **Still held:** G10's tasks, S-1120, S-996, S-1004, S-139 and S-140.
+- **G15 (John, 2026-12-26 7:23 AM CT: "Schedule the 5 small"; offered as held until he says merge):** S-1061, S-1110, S-1150, S-1090 and S-1060, each on its own branch from main, starting Dec 26, 7:20 PM. G14 also joins G15's held branches in its full gate and its "ready to merge" report; if G15 is still working then, G14 leaves its unfinished tasks to it.
+- **Still held:** G10's tasks, S-1120, G15's tasks, S-996, S-1004, S-139 and S-140.
 - **G4's T-204f, g and h (Home, one search, Settings) are merged** (John, 2026-12-25 5:34 PM CT: "Merge"). The hold stays on everything else. Merge main into your branch before your full gate: signing in now leads to Home (`/sites/:id/home`), Find a page is gone, and Settings is a list, not tabs.
 
 **For the tasks in this table only, John had lifted the merge hold.** Each chat builds its group, then merges it to main when it has the merge turn. This replaces "HOLD THE MERGE", "one scheduled builder at a time" and the words BUILD LATER for these tasks. Everything else stays held (S-139 and S-140 above all). **Exception: G13 builds and holds; it is not merged** until John says so, because a mistake there could show a private page.
@@ -32,6 +33,7 @@
 | G12 | Record and system pages rearranged, broken links, lessons | T-205f, T-205g, T-209c, T-209d | G2, G7 merged | 1110 to 1114 | D-1100 to D-1109 | S-1120 to S-1129 | Dec 26, 1:20 PM |
 | G13 | Saved copies of public pages: the home page's pictures, and a second look at S-1004 | S-996, S-1004 | G1, G12 merged | 1120 to 1129 | D-1110 to D-1119 | S-1130 to S-1139 | Dec 26, 6:20 PM |
 | G14 | Catch-up: whatever is unfinished or unmerged above, and three small fixes | S-1010, S-1030, S-1031 (done by G14a), S-1120 | main | 1130 to 1139 | D-1120 to D-1129 | S-1140 to S-1149 | Dec 27, 12:20 AM |
+| G15 | Five small jobs (build and hold) | S-1061, S-1110, S-1150, S-1090, S-1060 | main | 1140 to 1144, only if one is needed | D-1130 to D-1134 | S-1155 to S-1159 | Dec 26, 7:20 PM |
 
 **Building**
 

@@ -7000,5 +7000,5 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 ## D-1081: A set date publishes the draft as it was when the date was set, as the person who set it, or not at all (T-207m; 2026-12-26, group G10; follows D-423, D-162, D-1051)
 - Setting a date runs the whole publish and rolls it back, so its refusals and warnings are met by a person; the accepted warnings are kept with the date (`site_publish_dates`, 1116).
 - When it comes the background job calls the same publish operations with the draft's tag, the accepted warnings and the setter as actor: every check, their permission included, is made again. No other way to publish was added.
-- A draft changed since is not published. An exhibit's editor could otherwise put unreviewed words live by editing after a site manager set the date.
+- A draft changed since is not published. An exhibit's editor could otherwise put unreviewed words live by editing after a site manager set the date. Only its format changing (the page builder move, S-999) moves the date with it.
 - The date ends in the publish's own transaction, so two runs publish once. A refusal is kept with its reason and shown in the bell; it isn't tried again.

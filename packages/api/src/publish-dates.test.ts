@@ -3,6 +3,7 @@
 // job with every check again, as whoever set it; and every way it must not
 // publish: a draft changed since, a person who may no longer, a date taken
 // away, two runs at once. Everything is invented.
+import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -308,8 +309,9 @@ describe("publishing on a set date (T-207m)", () => {
   it("is forgotten when a person publishes, takes down or throws away what it was for", async () => {
     const id = await exhibit("Quays");
     const service = h.w.service;
-    const set = async () =>
+    const set = async () => {
       expect((await put(id, { at: await inDays(id, 1) })).statusCode).toBe(200);
+    };
     await set();
     ok(await service.publishSiteExhibit(as(manager), h.w.a1, id));
     expect((await read(id)).date).toBeNull();
@@ -360,6 +362,52 @@ describe("publishing on a set date (T-207m)", () => {
     ok(await h.w.service.discardSiteDesignDraft(as(h.w.root), h.w.a1));
     expect((await read(h.w.a1)).date).toBeNull();
     expect(id).toBeTruthy();
+  });
+
+  it("stands when an update puts the unchanged draft in the page builder's format", async () => {
+    const { moveSitesToBlueprint } = await import("@oculus/service/blueprint-move");
+    const older = async () => {
+      // A live page in the older format is what has a site moved.
+      const name = `older-${randomUUID().slice(0, 8)}`;
+      const page = h.page(`/${name}`, name, text("As it was."));
+      await h.pages(h.w.a1, [page]);
+    };
+    const move = async () => {
+      const problems: unknown[] = [];
+      expect(await moveSitesToBlueprint(h.w.db, (e) => problems.push(e))).toBeGreaterThan(0);
+      expect(problems).toEqual([]);
+    };
+    const kept = await exhibit("Trawlers");
+    const edited = await exhibit("Jetties");
+    await older();
+    await come(kept);
+    await come(edited);
+    await change(edited, "Changed since.");
+    const before = await tagOf(kept);
+    await move();
+    expect(await tagOf(kept)).not.toBe(before);
+    expect((await read(kept)).date).toMatchObject({ state: "waiting", changedSince: false });
+    expect((await read(edited)).date).toMatchObject({ state: "waiting", changedSince: true });
+    expect(await pass()).toBe(1);
+    expect(await seen("/exhibits/trawlers")).toBe(true);
+    // One somebody did change still waits for a person to look at it.
+    expect(await seen("/exhibits/jetties")).toBe(false);
+    expect((await read(edited)).date?.state).toBe("failed");
+
+    // The move made while a run was already on its way with the date as it was.
+    const during = await exhibit("Breakwaters");
+    await older();
+    await come(during);
+    let moved = false;
+    const service = {
+      publishOnDate: async (date: Parameters<typeof h.w.service.publishOnDate>[0]) => {
+        if (!moved) await move();
+        moved = true;
+        return h.w.service.publishOnDate(date);
+      },
+    };
+    expect(await publishWhatIsDue({ db: h.w.db, service, env: {}, log: () => undefined })).toBe(1);
+    expect(await seen("/exhibits/breakwaters")).toBe(true);
   });
 
   it("is kept by a server's own background job", async () => {

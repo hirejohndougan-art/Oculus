@@ -164,12 +164,41 @@ export async function keepPublishDate(tx: Queryable, id: string): Promise<boolea
   return rows.length > 0;
 }
 
-/** Marks a date that has come as not kept, and why; nothing when it no longer waits. */
-export async function missPublishDate(db: Queryable, id: string, reason: string): Promise<void> {
-  await db.execute(sql`
+/** The site's dates still waiting: the site's own, and its exhibits'. */
+export async function waitingPublishDates(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly { readonly id: string; readonly owner: string; readonly tag: string }[]> {
+  return tx.rows<{ id: string; owner: string; tag: string }>(sql`
+    SELECT id::text AS id, owner_id::text AS owner, tag FROM public.site_publish_dates
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND state = 'waiting'
+    ORDER BY id FOR UPDATE`);
+}
+
+/** Puts a waiting date in its own place for the draft as it is now, all else the same: only its format changed. */
+export async function movePublishDate(tx: Queryable, id: string, tag: string): Promise<void> {
+  // A date never changes, so the old row ends and another takes over.
+  const rows = await tx.rows(sql`
+    UPDATE public.site_publish_dates SET state = 'cancelled', ended_at = clock_timestamp()
+    WHERE id = ${id}::uuid AND state = 'waiting' RETURNING 1`);
+  if (rows.length === 0) return;
+  await tx.execute(sql`
+    INSERT INTO public.site_publish_dates
+      (organization_id, site_id, id, owner_id, publish_at, tag, confirmed, set_by)
+    SELECT organization_id, site_id, ${randomUUID()}::uuid, owner_id, publish_at, ${tag},
+           confirmed, set_by
+    FROM public.site_publish_dates WHERE id = ${id}::uuid`);
+}
+
+/** Marks a date that has come as not kept, and why; false when it no longer waits. */
+export async function missPublishDate(db: Queryable, id: string, reason: string): Promise<boolean> {
+  const rows = await db.rows(sql`
     UPDATE public.site_publish_dates
     SET state = 'failed', ended_at = clock_timestamp(), reason = ${reason.slice(0, 2000) || "?"}
-    WHERE id = ${id}::uuid AND state = 'waiting'`);
+    WHERE id = ${id}::uuid AND state = 'waiting' RETURNING 1`);
+  return rows.length > 0;
 }
 
 /** What the bell says of a site's dates. */
