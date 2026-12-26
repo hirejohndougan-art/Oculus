@@ -328,13 +328,13 @@ test("an earlier version of the header comes back as a draft (T-209b)", async ()
   const visitor = await page.context().newPage();
   await visitor.goto(`${publicSite}/`);
   const band = visitor.locator(".home-banner");
-  await expect(band).toHaveCount(0);
   /** The public site keeps how it looks for a moment, so it is asked again. */
   const seen = (count: number) =>
     expect(async () => {
       await visitor.reload();
       await expect(band).toHaveCount(count, { timeout: 500 });
     }).toPass({ timeout: 15_000 });
+  await seen(0);
   const section = page.getByRole("region", {
     name: "Earlier versions of this header and its menus",
   });
