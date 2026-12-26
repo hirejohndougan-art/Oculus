@@ -72,6 +72,7 @@ describe("starterSite (S-195)", () => {
           "Books",
           "Newspapers",
           "Dictionary",
+          "Lessons",
           "Research",
           "Timeline",
         ],
@@ -166,7 +167,8 @@ describe("starterSite (S-195)", () => {
   });
 
   it("names no organization, place or record: placeholders only", () => {
-    const text = JSON.stringify(site);
+    // Elements' IDs are random letters, which can spell anything.
+    const text = JSON.stringify(site, (key, value: unknown) => (key === "id" ? "" : value));
     expect(text).not.toMatch(/Dickinson|Texas|Galveston|DHS/iu);
     expect(text).not.toMatch(/recordId|mediaId/u);
     expect(text).toContain("[Your organization's name]");

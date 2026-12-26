@@ -140,7 +140,7 @@ const PAGES = {
     {
       id: ABOUT,
       title: "About",
-      address: "/about",
+      address: "/visit/about",
       blocks: [],
       layout: {
         sections: [
@@ -271,7 +271,7 @@ describe("a public page trusts the mark of a check it passed (S-551)", () => {
     ]) {
       expect(visit.body).toContain(words);
     }
-    const about = await get("/about", BROWSER);
+    const about = await get("/visit/about", BROWSER);
     expect(about.body).toContain('<section class="bl bl-sec001">');
     const css = /href="(\/site\/page-styles\/[^"]+)"/.exec(about.body)?.[1] ?? "/nothing";
     expect((await get(css)).body).toContain(".bl-sec001{display:grid");
@@ -288,13 +288,13 @@ describe("a public page trusts the mark of a check it passed (S-551)", () => {
     expect(bad.body).not.toContain("Closed on holidays.");
     // Its neighbours are still trusted.
     checked.kinds.length = 0;
-    expect((await get("/about", BROWSER)).statusCode).toBe(200);
+    expect((await get("/visit/about", BROWSER)).statusCode).toBe(200);
     expect(checked.kinds).toEqual([]);
   });
 
   it("refuses a built page with a bad style or element, its stylesheet too", async () => {
     await tamperPages(ABOUT, "{layout,sections,0,id}", "x{}body{display:none}");
-    expect((await get("/about", BROWSER)).statusCode).toBe(404);
+    expect((await get("/visit/about", BROWSER)).statusCode).toBe(404);
     expect((await get(`/site/page-styles/${ABOUT}.css`)).statusCode).toBe(404);
     await tamperPages(BUILT, "{blueprint,elements,0,elements,0,widgetType}", "html");
     expect((await get("/garden", BROWSER)).statusCode).toBe(404);
@@ -351,7 +351,7 @@ describe("a public page trusts the mark of a check it passed (S-551)", () => {
     checked.kinds.length = 0;
     expect((await get("/visit", BROWSER)).statusCode).toBe(200);
     expect(checked.kinds).toEqual([]);
-    expect((await get("/about", BROWSER)).statusCode).toBe(404);
+    expect((await get("/visit/about", BROWSER)).statusCode).toBe(404);
     expect(checked.kinds).toEqual(["page"]);
 
     await w.db.execute(
