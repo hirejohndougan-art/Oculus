@@ -1019,6 +1019,9 @@ function Editor(props: EditorProps) {
         return;
       }
       await api(base, { method: "PUT", body: { record }, ifMatch: reply.version, site: siteId });
+      // The new version starts a fresh form, so it is there before the page
+      // says so: a field opened in between would close and lose what was typed.
+      await queries.invalidateQueries({ queryKey: recordKey(reply.record.id) });
       setStatus({
         tone: "green",
         text:
@@ -1027,7 +1030,6 @@ function Editor(props: EditorProps) {
             : t("admin.records.record_editor.saved"),
       });
       await queries.invalidateQueries({ queryKey: ["items", siteId] });
-      await queries.invalidateQueries({ queryKey: recordKey(reply.record.id) });
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         const differences = (error.body.conflict as { differences?: unknown } | undefined)
@@ -1149,6 +1151,8 @@ function Editor(props: EditorProps) {
         ifMatch: reply.version,
         site: siteId,
       });
+      // As after a save: the new version's fresh form first, then the word that it is done.
+      await queries.invalidateQueries({ queryKey: recordKey(reply.record.id) });
       setStatus(
         which === "publish" && unmapped
           ? { tone: "amber", text: PUBLISHED_UNSHOWN() }
@@ -1156,7 +1160,6 @@ function Editor(props: EditorProps) {
       );
       await queries.invalidateQueries({ queryKey: ["items", siteId] });
       await queries.invalidateQueries({ queryKey: ["review-queue"] });
-      await queries.invalidateQueries({ queryKey: recordKey(reply.record.id) });
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         setConflict({ changed: [] });
