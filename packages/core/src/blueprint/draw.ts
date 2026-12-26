@@ -8,6 +8,7 @@
 import { SHAPES } from "./art.js";
 import { colorCss, text } from "./css.js";
 import { CHOSEN_DRAWS } from "./draw-chosen.js";
+import { CREDIT_DRAWS } from "./draw-credits.js";
 import { CONTENT_DRAWS } from "./draw-content.js";
 import { PROMOTION_DRAWS } from "./draw-promotion.js";
 import { PRESSED_DRAWS } from "./draw-pressed.js";
@@ -181,6 +182,7 @@ const DRAWS: Readonly<Record<string, Draw>> = {
   ...SITE_DRAWS,
   ...CHART_DRAWS,
   ...PATH_DRAWS,
+  ...CREDIT_DRAWS,
 
   heading(s, site, element) {
     const title = text(s.title);
