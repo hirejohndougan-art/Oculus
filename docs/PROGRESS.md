@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 2:19 PM CT · Chat C8: S-1120 built and held
+
+- Design › Pages › Arrange offers a picture beside heading, text and links: chosen from the site's own media by looking at it, with words for people who can't see it, a caption, and a side (left or right of the next element, or a line of its own). On a phone it is always above. Not on the password and restricted pages.
+- One removed, or found infected, stops showing on every page and is not sent; another site's is refused. A picture since removed never stops the header or another page from being saved. A site with no such picture has the same pages and stylesheet as before.
+- The picture is sent as it was uploaded (at most 5 MB) and only scaled to fit: Oculus makes no smaller copies of site media today. No migration, no follow-ups.
+
 ## 2026-12-26 2:20 PM CT · Chat C9: saved pages checked again, S-996 built, both held
 
 - S-1004's second check, through index.php, a real Oculus and a real database. Withdrawing, deleting, closing, passwords, protocols, exhibits, set dates, previews, forms, search, sign-in and visit counts all held. What didn't, now fixed with tests: a culturally restricted item could show for up to six hours after its season ended (its card about an hour); changes brought in by a sync from another install cleared nothing; a site with two languages gave each visitor the last one's language; an item opened on an exhibit's touch screen was saved; a copy left by a stopped script, or made across an update, could be shown.
