@@ -430,6 +430,23 @@ describe("the whole check on a stand-in for the shared host", () => {
       })
     ).tools;
     expect(old.detail).toContain("version 9, older than the database");
+    // Too new only for a server before 17 (S-1150).
+    const [version] = await db.rows<{ v: string }>(
+      sql`SELECT current_setting('server_version_num') AS v`,
+    );
+    const serverMajor = Math.floor(Number(version?.v) / 10000);
+    const newer = (
+      await check(settings(), {
+        findTools: async (...args) => ({ ...(await findToolsAtLeast(...args)), major: 99 }),
+      })
+    ).tools;
+    if (serverMajor < 17) {
+      expect(newer.status).toBe("do");
+      expect(newer.detail).toContain("too new for the database");
+      expect(newer.steps?.join("\n")).toContain(
+        `install the PostgreSQL ${String(serverMajor)} client tools`,
+      );
+    } else expect(newer.detail).not.toContain("too new");
     const unset = (await check(settings({ OCULUS_BACKUP_DATABASE_URL: undefined }))).tools;
     expect(unset.detail).toContain("no database account is set for backups");
   });

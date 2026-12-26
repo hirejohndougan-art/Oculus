@@ -28,7 +28,7 @@ Setup refuses a database holding anything Oculus didn't make, and roles holding 
 ## Choosing PostgreSQL version and tools
 
 - Use 15 or newer. Newer is fine; the project tests on 16.
-- `pg_dump`, `pg_restore` and `psql` must be at least as new as the server: backups refuse otherwise (D-271). If they are installed somewhere Oculus doesn't look, set `PG_BIN` to their folder.
+- `pg_dump`, `pg_restore` and `psql` must be at least as new as the server: backups refuse otherwise (D-271). Best is the server's own version, which Oculus uses whenever it is installed. On a server older than 17 it is needed: `pg_restore` 17 and newer can't restore into it, and a backup made by `pg_dump` 17 or newer can only go into 17 or newer. On Debian and Ubuntu, for a version 15 server: `apt install postgresql-client-15` (from PostgreSQL's own package repository if the system doesn't have it). If the tools are installed somewhere Oculus doesn't look, set `PG_BIN` to their folder.
 - Keep the server's own settings ordinary. Oculus needs no extensions.
 
 ## Hosts that manage the database for you

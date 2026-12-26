@@ -33,7 +33,9 @@ import { createServer } from "node:net";
 import { isAbsolute, join } from "node:path";
 import { connect as tlsConnect } from "node:tls";
 import {
-  findToolsAtLeast,
+  findToolsFor,
+  installTools,
+  restoresInto,
   readCronRuns,
   sql,
   type CronRuns,
@@ -197,7 +199,7 @@ export const defaultHostCheckDeps: HostCheckDeps = {
   pgTools: async (env, minMajor) => {
     // pg_dump's version stands for the pair: toolCandidates only lists
     // folders that hold both.
-    const found = await findToolsAtLeast({ ...env }, ["pg_dump", "pg_restore"], minMajor);
+    const found = await findToolsFor({ ...env }, ["pg_dump", "pg_restore"], minMajor);
     return { major: found.major };
   },
   clamdAnswers: async (env) => {
@@ -528,7 +530,7 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
   try {
     const tools = await withTimeout(deps.pgTools(input.env, major));
     out.push(
-      tools.major >= major
+      restoresInto(tools.major, major)
         ? {
             feature: "backups",
             label: "Backups",
@@ -536,14 +538,23 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
             using: `pg_dump and pg_restore ${String(tools.major)}`,
             detail: "Backups, and the backup before an update, use PostgreSQL's own tools.",
           }
-        : {
-            feature: "backups",
-            label: "Backups",
-            status: "warning",
-            using: "none",
-            detail: `The newest pg_dump found is version ${String(tools.major)}, older than the database (${String(major)}), so it can't back it up. A database update then goes ahead only once a system manager confirms the host's own backup (D-271).`,
-            fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder. Until then, keep your host's backups (on SiteGround: Site Tools, Security, Backups; check that a backup's Restore Databases lists the PostgreSQL database) and make one by hand before a database update.`,
-          },
+        : tools.major >= major
+          ? {
+              feature: "backups",
+              label: "Backups",
+              status: "warning",
+              using: `pg_dump and pg_restore ${String(tools.major)}`,
+              detail: `These tools are too new for the database (${String(major)}): Oculus can make backups with them, but such a backup can't be restored into a PostgreSQL ${String(major)} database, only into 17 or newer.`,
+              fix: `${installTools(major)}; then make a new backup.`,
+            }
+          : {
+              feature: "backups",
+              label: "Backups",
+              status: "warning",
+              using: "none",
+              detail: `The newest pg_dump found is version ${String(tools.major)}, older than the database (${String(major)}), so it can't back it up. A database update then goes ahead only once a system manager confirms the host's own backup (D-271).`,
+              fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder. Until then, keep your host's backups (on SiteGround: Site Tools, Security, Backups; check that a backup's Restore Databases lists the PostgreSQL database) and make one by hand before a database update.`,
+            },
     );
   } catch {
     out.push({
