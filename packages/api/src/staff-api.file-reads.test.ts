@@ -26,7 +26,7 @@ import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { csrfTokenFor, newRecordId, type OrganizationId, type UserId } from "@oculus/core";
 import { endSession, readAuditTrail, rotateSession, sql } from "@oculus/db";
 import {
@@ -1337,26 +1337,37 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
   });
 
   it("answers 503 busy past an organization's thumbnails a minute, and serves the cache still (B3)", async () => {
-    // One minute throughout: the limit starts again with each, and a slow machine can cross into the next.
-    const minute = new Date();
+    // The limit starts again with each minute, so it counts on a clock of its
+    // own that only this test moves, never the machine's (S-1061).
+    const start = Date.now();
+    let own = new Date(start);
     const to = await serveAlso({
       thumbnails: renderer,
       thumbnailLimits: { perMinute: 2 },
-      now: () => minute,
+      now: () => own,
     });
     const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented busy photograph"));
-    const ids3 = [];
+    const ids3: string[] = [];
     for (let n = 0; n < 3; n++)
       ids3.push(await add(asset, makeJpeg(30 + n, 20), `busy ${String(n)}.jpg`));
-    const statuses = [];
-    for (const id of ids3) {
-      statuses.push((await send(fileUrl(asset, id, "thumbnail"), { as: "cataloger", to })).status);
+    const status = async (n: number) =>
+      (await send(fileUrl(asset, ids3[n] ?? "", "thumbnail"), { as: "cataloger", to })).status;
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    try {
+      expect(await status(0)).toBe(200);
+      // The machine's minute turns while the test runs: the count goes on.
+      vi.setSystemTime(start + 60_000);
+      expect([await status(1), await status(2)]).toEqual([200, 503]);
+      vi.setSystemTime(start + 120_000);
+      expect(await status(2)).toBe(503);
+      // Cached ones don't count.
+      expect(await status(0)).toBe(200);
+      // Its own minute turns: the third is made.
+      own = new Date(start + 60_000);
+      expect(await status(2)).toBe(200);
+    } finally {
+      vi.useRealTimers();
     }
-    expect(statuses).toEqual([200, 200, 503]);
-    // Cached ones don't count.
-    expect(
-      (await send(fileUrl(asset, ids3[0] ?? "", "thumbnail"), { as: "cataloger", to })).status,
-    ).toBe(200);
   });
 
   it("never remembers a worker failure as no thumbnail (B3)", async () => {
