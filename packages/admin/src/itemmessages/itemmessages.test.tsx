@@ -69,7 +69,7 @@ function show(routes: Record<string, Reply | Handler>, path = "") {
         siteName: "Invented Archive",
         organizationName: "Invented Society",
         publicOrigin: "https://archive.example",
-      } as never,
+      },
     ]),
   };
   const router = createMemoryRouter(
@@ -292,7 +292,7 @@ describe("from a message to the tagger and a person record (T-196c4)", () => {
           siteName: "Invented Archive",
           organizationName: "Invented Society",
           publicOrigin: null,
-        } as never,
+        },
       ]),
     };
     function Started() {

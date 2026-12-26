@@ -123,7 +123,7 @@ describe("the frame", () => {
 
   it("opens the site's public home in a new tab, with nothing of the session (T-070)", async () => {
     fakeServer({
-      "GET /api/me": [200, me([{ ...A1, publicOrigin: "http://localhost:4781" } as typeof A1])],
+      "GET /api/me": [200, me([{ ...A1, publicOrigin: "http://localhost:4781" }])],
     });
     renderAt("/");
     const nav = await screen.findByRole("navigation", { name: "Oculus" });
@@ -143,7 +143,7 @@ describe("the frame", () => {
       [[404, { error: "not_found" }], "http://localhost:4781/"],
     ] as const) {
       const sent = fakeServer({
-        "GET /api/me": [200, me([{ ...A1, publicOrigin: "http://localhost:4781" } as typeof A1])],
+        "GET /api/me": [200, me([{ ...A1, publicOrigin: "http://localhost:4781" }])],
         [`POST /api/sites/${SITE_1}/editor-pass`]: reply,
       });
       const tab = { opener: {} as unknown, location: { replace: vi.fn() } };
@@ -170,7 +170,7 @@ describe("the frame", () => {
       "GET /api/me": [
         200,
         {
-          ...me([{ ...A1, publicOrigin: "http://localhost:4781" } as typeof A1]),
+          ...me([{ ...A1, publicOrigin: "http://localhost:4781" }]),
           opensPublicSites: "desktop",
         },
       ],
@@ -198,7 +198,7 @@ describe("the frame", () => {
       "GET /api/me": [
         200,
         {
-          ...me([{ ...A1, publicOrigin: "http://localhost:4781" } as typeof A1]),
+          ...me([{ ...A1, publicOrigin: "http://localhost:4781" }]),
           opensPublicSites: "desktop",
         },
       ],
@@ -223,7 +223,7 @@ describe("the frame", () => {
       "GET /api/me": [
         200,
         {
-          ...me([{ ...A1, publicOrigin: "http://localhost:4781" } as typeof A1]),
+          ...me([{ ...A1, publicOrigin: "http://localhost:4781" }]),
           opensPublicSites: "desktop",
         },
       ],
