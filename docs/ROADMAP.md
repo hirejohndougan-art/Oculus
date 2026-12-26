@@ -302,7 +302,7 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
   - [x] T-204h MERGED, NOT REVIEWED (chat with John, 2026-12-25): Settings is one list in seven groups with a search box; every address unchanged. **Settings in seven groups with a search box,** each setting's page unchanged; one row of tabs in place of today's three. Build on T-204a.
   - [x] T-204i MERGED, NOT REVIEWED (group G2, 2026-12-25): scans, recordings, people, places and collections each show their own facts first, with their own tabs. **The scan, recording, person, place and collection pages** in the same shape as an item, each with its own facts first. Build on T-204e.
   - [x] T-204j MERGED, NOT REVIEWED (group G2, 2026-12-25): description and facts beside the picture, longer parts folded; old links still open their part. **The public item page:** the facts beside the picture, the long parts folded. Its themes' looks stay as they are.
-  - [~] S-1020 In progress (John's chat, 2026-12-25; John: "Bring back both" and "Yes, add it"): on the public item page, a Download button and the rights beside the picture (this replaces S-430's removal), and "More from this collection" under the page. From T-204j.
+  - [x] S-1020 BUILT, NOT MERGED (held; John's chat, 2026-12-25; branch autopilot/S-1020). Was: In progress (John's chat, 2026-12-25; John: "Bring back both" and "Yes, add it"): on the public item page, a Download button and the rights beside the picture (this replaces S-430's removal), and "More from this collection" under the page. From T-204j.
 
 ## Permanent public pages (John, 2026-12-25 03:47 CT)
 
