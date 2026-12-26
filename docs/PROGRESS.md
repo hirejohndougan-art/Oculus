@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 3:20 AM CT · Group G8: T-207e to T-207h built and held
+
+- The Exhibits page, editing one exhibit and nothing else, past exhibits, and an exhibit's own colours and fonts. Migrations 1070 and 1071, D-1060 to D-1063. Merging `autopilot/T-207h` (3001e330c) merges all four; G10 starts from it.
+- Rules later groups meet: an exhibit's `look` goes with its header, so send the exhibit whole, as read; its editors may name only what visitors can see; anything new of an exhibit needs a place in `beyondExhibits` and its tests.
+- Gate on T-207h: 14,079 tests and 40 browser tests; HELD.md says which four failed first and what was run again. Budgets: start-up 332 of 332, at the limit.
+
 ## 2026-12-26 1:43 AM CT · Group G12: T-209d built and held
 
 - Lessons for teachers, on T-209c with T-207a and T-205e merged in; a new site's main menu lists Lessons. Migration 1111, D-1102. G12 has nothing left to build; S-1120 (pictures beside the parts) is G14's.
