@@ -8,7 +8,7 @@ Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive
 
 - Headers, the header's picture, secondary menus, and the list pages rearranged (with T-205f's page parts). Merging autopilot/T-205e merges all four with T-208a to d, T-205f and T-205g. No migration of its own; decisions D-1040 to D-1043; follow-ups S-1060 and S-1061.
 - Fixed on the way: a main menu's Subjects link showed code instead of a page; search results in the Research view made a phone's page scroll sideways; the handles in a menu's order were too small to touch.
-- Gate on T-205e: 13,960 tests passed, none failed; types, build, budgets (start-up 332 of 332, at the limit), audit and licenses; lint a package at a time (memory). Browser tests: see HELD.md.
+- Gate on T-205e: 13,960 tests and 36 browser tests passed, none failed; types, build, budgets (start-up 332 of 332, at the limit), audit and licenses; lint a package at a time (memory).
 
 ## 2026-12-25 8:50 PM CT · John's chat: S-1020 built and held; live records changed with his yes
 
