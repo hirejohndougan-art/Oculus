@@ -93,7 +93,9 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh and the web folder (S-18
     const icon = join(cache, "favicon.ico");
     const fresh = join(cache, "v", "0123456789abcdef", "site.css");
     const old = join(cache, "v", "fedcba9876543210", "site.css");
-    for (const f of [font, icon, fresh, old]) {
+    // A whole page saved (S-1004): the version before drew it (S-1300).
+    const saved = join(cache, "card", "page", `.ht${"a".repeat(64)}.json`);
+    for (const f of [font, icon, fresh, old, saved]) {
       mkdirSync(join(f, ".."), { recursive: true });
       writeFileSync(f, "x");
     }
@@ -105,6 +107,7 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh and the web folder (S-18
     expect(readFileSync(join(home, "web", "react-aria.css"), "utf8")).toBe("a\n");
     expect(existsSync(font)).toBe(false);
     expect(existsSync(icon)).toBe(false);
+    expect(existsSync(saved)).toBe(false);
     expect(existsSync(fresh)).toBe(true);
     expect(existsSync(old)).toBe(false);
     expect(existsSync(join(cache, "v", "fedcba9876543210"))).toBe(false);

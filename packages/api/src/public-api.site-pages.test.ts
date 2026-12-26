@@ -1972,6 +1972,8 @@ describe("exhibits on the public host (T-088i1)", () => {
     const two = (await get("/depot/moving-day", BROWSER)).body;
     expect(two).toContain('<a href="/depot/arrival" rel="prev">Previous: Arrival</a>');
     expect(two).not.toContain('rel="next"');
+    // Where Next was, the way back to the main page (S-1300).
+    expect(two).toContain('<a href="/depot">Back to the main page: Saving the &lt;depot&gt;</a>');
     // A page in no exhibit shows none of it.
     const about = (await get("/about", BROWSER)).body;
     expect(about).not.toContain("exhibit");
