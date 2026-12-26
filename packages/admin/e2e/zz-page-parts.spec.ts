@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, gradientPng, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, gradientPng, seed, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 150_000 });
 const shots = join("test-results", "page-parts");
@@ -40,12 +40,19 @@ const order = (page: Page) =>
 async function siteOf(page: Page): Promise<{ siteId: string; origin: string }> {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInRoot(page);
-  await page.locator('a[href^="/sites/"]').first().click();
-  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
+  // By its name: another test may have made a second site.
+  const { siteName } = seed();
+  const siteId = await page.evaluate(async (name) => {
+    const me = (await (await fetch("/api/me")).json()) as {
+      sites: { siteId: string; siteName: string }[];
+    };
+    return me.sites.find((s) => s.siteName === name)?.siteId ?? "";
+  }, siteName);
+  expect(siteId).toMatch(/^[0-9a-f-]{36}$/);
   const url = new URL(page.url());
   mkdirSync(shots, { recursive: true });
   return {
-    siteId: url.pathname.split("/")[2] ?? "",
+    siteId,
     origin: url.origin.replace("localhost", "127.0.0.1"),
   };
 }

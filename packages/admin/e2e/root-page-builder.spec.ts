@@ -175,7 +175,10 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await page.goto(`/sites/${site}/design/headers-footers/header/builder`);
   await expect(canvas.getByText("Since 1909, invented")).toBeVisible();
   await expect(editor.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
-  await expect(editor.getByRole("button", { name: "Image", exact: true })).toHaveCount(0);
+  // Pictures too since T-206b, but nothing that belongs on a page.
+  await expect(editor.getByRole("button", { name: "Image", exact: true }).first()).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Gallery", exact: true })).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Recently Added" })).toHaveCount(0);
   await shot(page, "d-header");
   await editor.getByRole("button", { name: "Menu", exact: true }).click();
   await expect(canvas.getByRole("link", { name: "Browse" }).first()).toBeVisible();

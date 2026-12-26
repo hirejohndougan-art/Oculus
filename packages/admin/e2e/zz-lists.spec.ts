@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, signInRoot } from "./helpers";
+import { accessible, collectErrors, openSeedSite, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 150_000 });
 const SHOTS = join("test-results", "lists");
@@ -33,8 +33,7 @@ test("Browse and Search are arranged, and Subjects is a page", async ({ page }) 
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInRoot(page);
-  await page.locator('a[href^="/sites/"]').first().click();
-  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
+  await openSeedSite(page);
   const design = `/sites/${new URL(page.url()).pathname.split("/")[2] ?? ""}/design`;
   const site = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
   const order = () =>

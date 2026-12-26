@@ -99,6 +99,10 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   await expect(page.getByRole("option")).toHaveCount(0);
   // With the list closed: while one is open, everything around it is hidden from readers on purpose.
   await expect(page.locator("[data-live-announcer]")).toHaveText("", { timeout: 15_000 });
+  // From the top: scrolled, the bar that stays in view covers part of the tabs.
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
   await accessible(page, "Design, a page chosen");
 
   for (const [name, width] of [
