@@ -86,20 +86,6 @@ export interface SiteExhibitView {
   readonly tag: string;
 }
 
-/** What an exhibit's draft is known by: its own and its pages' versions, live or drafted. */
-export function exhibitTag(parts: Awaited<ReturnType<typeof exhibitParts>>): string {
-  const print = createHash("sha256")
-    .update(
-      parts
-        .map((p) => `${p.id} ${String(p.version)} ${String(p.live)} ${String(p.drafted)}`)
-        .sort()
-        .join("\n"),
-    )
-    .digest("hex");
-  // As the design's own tags look (`designDraftTag`), so one rule reads both.
-  return `d-exhibit.${String(parseInt(print.slice(0, 12), 16))}`;
-}
-
 /** The exhibit of this ID, or undefined when the site has none. */
 export async function readExhibit(
   tx: Queryable,
@@ -114,7 +100,16 @@ export async function readExhibit(
   if (part?.document == null) return undefined;
   const exhibit = part.document as Exhibit;
   const plan = await planExhibit(tx, org, site, exhibitId);
-  const tag = exhibitTag(parts);
+  const print = createHash("sha256")
+    .update(
+      parts
+        .map((p) => `${p.id} ${String(p.version)} ${String(p.live)} ${String(p.drafted)}`)
+        .sort()
+        .join("\n"),
+    )
+    .digest("hex");
+  // As the design's own tags look (`designDraftTag`), so one rule reads both.
+  const tag = `d-exhibit.${String(parseInt(print.slice(0, 12), 16))}`;
   const review = await readExhibitReview(tx, org, site, exhibitId);
   return Object.freeze({
     id: exhibitId,

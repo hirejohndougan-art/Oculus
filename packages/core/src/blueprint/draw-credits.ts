@@ -25,7 +25,7 @@ function creditHtml(item: Settings, site: DrawSite): string {
   // One nobody filled in yet is for the editor alone.
   const name = written === UNNAMED && !site.editor ? "" : written;
   const typed = text(item.alt).trim();
-  const own = (item.logo as PictureValue | undefined)?.alt?.trim() ?? "";
+  const own = (item.logo as PictureValue | undefined)?.alt?.trim();
   // With no name beside it, a logo is never left unsaid: its role is what is known of it.
   const said = typed || own || (name ? undefined : text(item.role).trim() || site.words.picture);
   const logo = pictureTag(item.logo, site, said);
