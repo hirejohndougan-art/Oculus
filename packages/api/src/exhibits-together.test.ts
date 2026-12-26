@@ -272,3 +272,83 @@ describe("a lesson in an exhibit, with another site's item (T-207j, T-209d)", ()
     await nowhere();
   });
 });
+
+describe("an exhibit with everything of its own (T-207h, T-207n, T-207q, T-209a, T-209b)", () => {
+  const HEADER = {
+    blocks: [],
+    homePicture: { kind: "color", color: "accent" },
+    sticky: true,
+  };
+  const LOOK = { colors: { accent: "#7a1f3d", onAccent: "#ffffff" } };
+  const more = { header: HEADER, look: LOOK, touchMinutes: 5 };
+
+  it("has its own colors on its touch screen too, from under that address", async () => {
+    const { w } = h;
+    const id = await h.exhibit(
+      w.a1,
+      "Red rooms",
+      [h.page("/exhibits/red", "Red rooms"), h.page("/exhibits/red/two", "Second of red rooms")],
+      { more },
+    );
+    const sheets = (page: string) =>
+      [...page.matchAll(/href="([^"]*exhibit-styles[^"]*)"/g)].map((m) =>
+        (m[1] ?? "").replaceAll("&amp;", "&"),
+      );
+    const page = await body("/exhibits/red");
+    const touch = await body("/exhibits/red/touch");
+    expect(sheets(page).length).toBeGreaterThan(0);
+    expect(sheets(touch)).toEqual(sheets(page).map((url) => `/exhibits/red/touch${url}`));
+    expect(sheets(page)[0]).toContain(id);
+    for (const url of [...sheets(page), ...sheets(touch)]) {
+      const sheet = await h.get("a1", url, "text/css");
+      expect([url, sheet.statusCode]).toEqual([url, 200]);
+    }
+    expect((await h.get("a1", sheets(touch)[0] ?? "", "text/css")).body).toContain("#7a1f3d");
+    // The main page's own picture is on both, and it waits as long as the exhibit says.
+    for (const one of [page, touch]) expect(one).toContain("home-banner");
+    expect(touch).toContain('data-idle="300"');
+  });
+
+  it("keeps all of it in a copy, and its colors when an earlier header comes back", async () => {
+    const { w } = h;
+    const id = await h.exhibit(
+      w.a1,
+      "Blue rooms",
+      [h.page("/exhibits/blue", "Blue rooms"), h.page("/exhibits/blue/two", "Second of blue")],
+      { more },
+    );
+    const copy = ok(await w.service.copySiteExhibit(root(), w.a1, id));
+    const copied = ok(await w.service.readSiteExhibit(root(), w.a1, copy.id));
+    expect(copied.exhibit).toMatchObject(more);
+    expect(copied.live).toBe(false);
+    expect(await body("/exhibits")).not.toContain(copied.exhibit.title);
+
+    const now = ok(await w.service.readSiteExhibit(root(), w.a1, id));
+    ok(
+      await w.service.saveSitePageChanges(root(), w.a1, {
+        exhibits: [
+          {
+            ...now.exhibit,
+            header: { blocks: [] },
+            look: { colors: { accent: "#5a1f7a", onAccent: "#ffffff" } },
+          },
+        ],
+        versions: { [id]: now.version },
+      }),
+    );
+    ok(await w.service.publishSiteExhibit(root(), w.a1, id));
+    const { tag } = ok(await w.service.readSiteExhibit(root(), w.a1, id));
+    ok(
+      await w.service.restoreSiteHeaderVersion(root(), w.a1, 1, {
+        exhibitId: id,
+        expectedDraft: tag,
+      }),
+    );
+    // Its header as it was, its colors and its touch screen as they are now.
+    expect(ok(await w.service.readSiteExhibit(root(), w.a1, id)).exhibit).toMatchObject({
+      header: HEADER,
+      look: { colors: { accent: "#5a1f7a", onAccent: "#ffffff" } },
+      touchMinutes: 5,
+    });
+  });
+});
