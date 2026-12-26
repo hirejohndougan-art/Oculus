@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 1:32 PM CT · Chat C3: S-1150 built and held
+
+- A backup or restore uses the server's own version of `pg_dump` and `pg_restore` wherever it is installed. With only 17 or newer on a server before 17, a restore is refused before anything is touched and names what to install; a backup is still made, with a warning that it can't go back into that server. The host and server checks say so too.
+- Real `pg_restore` 18 into PostgreSQL 16 failed as reported, and is now refused first. The only version 18 tools to hand were a third-party build whose own dumps don't restore anywhere, so a backup made by the official 17 or newer wasn't tried into 17 or newer.
+- S-887's test stand-in now gives the server's version, not 99, so it still runs and fails as that test needs. No migration, no follow-ups.
+
 ## 2026-12-26 1:25 PM CT · Chat C5: S-1100 built and held
 
 - When the background job puts a draft in the page builder's format, the tag of an exhibit's review (sent or sent back) moves with it, as T-207m's dates do, but only if nobody changed the exhibit since. A person's change just before, during or just after the job is still marked; each is tested.
