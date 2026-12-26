@@ -4,6 +4,18 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 9:28 PM CT · Group G6: T-206a, T-206b, T-206c and T-205e built and held
+
+- Headers, the header's picture, secondary menus, and the list pages rearranged (with T-205f's page parts). Merging autopilot/T-205e merges all four with T-208a to d, T-205f and T-205g. No migration of its own; decisions D-1040 to D-1043; follow-ups S-1060 and S-1061.
+- Fixed on the way: a main menu's Subjects link showed code instead of a page; search results in the Research view made a phone's page scroll sideways; the handles in a menu's order were too small to touch.
+- Gate on T-205e: 13,960 tests and 36 browser tests passed, none failed; types, build, budgets (start-up 332 of 332, at the limit), audit and licenses; lint a package at a time (memory).
+
+## 2026-12-25 8:50 PM CT · John's chat: S-1020 built and held; live records changed with his yes
+
+- S-1020: Download, rights and "More from this collection" on public item pages. 766 tests passed; no full gate yet.
+- Live site: S-192 done; new subjects on 24 records (S-426); 9 bid, contract and deed records withdrawn.
+- The live site's background job still runs hourly. S-994 is live, so its cron line can go back to `2-59/5 * * * *` (John, in SiteGround).
+
 ## 2026-12-25 8:20 PM CT · Group G12: T-205f, T-205g and T-209c built and held
 
 - Record pages, Home and the system pages are arranged by a list of their parts, kept with the header and footer (T-205e uses the same). Broken links are checked weekly in the background, through the guarded fetch. Migration 1110.
