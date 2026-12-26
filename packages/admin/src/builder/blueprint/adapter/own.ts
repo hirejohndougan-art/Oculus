@@ -5,11 +5,15 @@
  * a page's in one request; until then, and for a site with no public
  * address, the canvas says what goes there.
  */
-import { widgetNameOf, type PageElement, type WidgetElement } from "@oculus/core/blueprint";
-import { ALL_WIDGETS } from "@oculus/core/blueprint";
+import {
+  ALL_WIDGETS,
+  widgetNameOf,
+  type PageElement,
+  type WidgetElement,
+} from "@oculus/core/blueprint";
 import { api } from "../../../api";
 import type { SiteThemeView } from "../../../sitedesign/types";
-import type { EditedSite, Target } from "./site";
+import { isPart, type EditedSite, type Target } from "./site";
 
 interface Preview {
   readonly html: string | null;
@@ -62,11 +66,13 @@ export class OwnWidgets {
     return JSON.stringify([part, element.widgetType, element.settings]);
   }
 
-  private async ask(part: string, elements: readonly object[]): Promise<Preview> {
+  private async ask(part: string, elements: readonly object[], page?: string): Promise<Preview> {
     return api<Preview>(`/api/sites/${encodeURIComponent(this.site.siteId)}/builder-preview`, {
       body: {
         part,
         elements,
+        // Which page it is: an exhibit's can list its pages (T-207e), and its editor may see it (T-207f).
+        ...(page === undefined ? {} : { page }),
         ...(part === "header" && this.site.exhibitId !== undefined
           ? { exhibit: this.site.exhibitId }
           : {}),
@@ -75,9 +81,10 @@ export class OwnWidgets {
   }
 
   /** The public site's stylesheet and look, its draft theme's included; none when they can't be had. */
-  async start(): Promise<Omit<Preview, "html">> {
+  async start(id: Target): Promise<Omit<Preview, "html">> {
     try {
-      return await this.ask("page", []);
+      const header = id === "header" && this.site.exhibitId !== undefined;
+      return await this.ask(header ? "header" : "page", [], isPart(id) ? undefined : id);
     } catch {
       return { css: "" };
     }
@@ -94,14 +101,18 @@ export class OwnWidgets {
     // Its own short IDs: the same widget may be on the page twice.
     const asked = [...wanted].map(([key, element], i) => ({ key, id: `own${String(i)}`, element }));
     try {
-      const { html } = await this.ask(part, [
-        {
-          id: "own",
-          elType: "container",
-          settings: {},
-          elements: asked.map((one) => ({ ...one.element, id: one.id })),
-        },
-      ]);
+      const { html } = await this.ask(
+        part,
+        [
+          {
+            id: "own",
+            elType: "container",
+            settings: {},
+            elements: asked.map((one) => ({ ...one.element, id: one.id })),
+          },
+        ],
+        part === "page" ? id : undefined,
+      );
       const page = html === null ? undefined : new DOMParser().parseFromString(html, "text/html");
       for (const one of asked) {
         const inner = page?.querySelector(`.bpb-el-${one.id} > .bpb-widget__inner`);

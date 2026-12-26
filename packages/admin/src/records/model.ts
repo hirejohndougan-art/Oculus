@@ -405,6 +405,8 @@ export interface SiteAbilities {
   readonly roles?: readonly string[];
   /** Whether they may change donors, accessions and deeds there (S-931c); absent from an older server. */
   readonly donors?: boolean;
+  /** Whether they may edit some of the site's exhibits and nothing else of it (T-207f). */
+  readonly exhibits?: boolean;
 }
 
 export interface Issue {

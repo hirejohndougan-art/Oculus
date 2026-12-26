@@ -1457,3 +1457,22 @@ export {
   writePreservationSchedule,
 } from "./preservation-schedule.js";
 export type { Pace, PreservationSchedule } from "./preservation-schedule.js";
+export {
+  EXHIBITS_ON_A_PAGE,
+  readPublicExhibits,
+  type ShownExhibit,
+  type ShownExhibits,
+} from "./public-exhibits.js";
+export {
+  addExhibitEditor,
+  endExhibitReview,
+  exhibitsInReview,
+  listExhibitEditors,
+  readExhibitReview,
+  removeExhibitEditor,
+  shownOnSite,
+  writeExhibitReview,
+  type ExhibitEditor,
+  type ExhibitReview,
+  type WaitingExhibit,
+} from "./exhibit-editors.js";

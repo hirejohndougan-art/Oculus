@@ -4,6 +4,7 @@ import { hasMainMenu, isSiteLink, withSiteLink } from "./blueprint/main-menu.js"
 import type { BlueprintPage } from "./blueprint/types.js";
 import { pageElements } from "./blueprint/walk.js";
 import {
+  EXHIBIT_COLOR_ROLES,
   exhibitLinks,
   exhibitPictures,
   keptExhibitHeader,
@@ -84,6 +85,45 @@ describe("an exhibit's header and menus", () => {
       ["menu.0.link.pageId", "unknown_page"],
       ["more.0.items.0.link.pageId", "unknown_page"],
       ["header.blocks.0.items.0.link.pageId", "unknown_page"],
+    ]);
+  });
+
+  it("come with colors and fonts of its own, but never the footer's (T-207h)", () => {
+    const header = { blocks: [] };
+    const look = { colors: { page: "#101010", accent: "#aa3300" }, fonts: { heading: "lora" } };
+    const words: object = { id: EXHIBIT.id, title: EXHIBIT.title, header, menu: [], look };
+    expect(validateExhibitWords(words)).toEqual({ ok: true, value: words });
+    expect(EXHIBIT_COLOR_ROLES).toHaveLength(17);
+    // Changing nothing is as having none.
+    const empty = check({ header, look: { colors: {} } });
+    expect(empty.ok && "look" in (empty.value.exhibits?.[0] ?? {})).toBe(false);
+    expect(codes({ look })).toEqual([["look", "header_needed"]]);
+    expect(codes({ header, look: "blue" })).toEqual([["look", "not_an_object"]]);
+    expect(codes({ header, look: { colors: [], layouts: {} } })).toEqual([
+      ["look.layouts", "unknown_key"],
+      ["look.colors", "not_an_object"],
+    ]);
+    expect(
+      codes({
+        header,
+        look: {
+          colors: {
+            page: "red;}body{",
+            text: "#ABCDEF",
+            footerText: "#ffffff",
+            footerBackground: "#000000",
+          },
+          fonts: { body: "https://fonts.example/a.woff2", title: "lora", mono: 4 },
+        },
+      }),
+    ).toEqual([
+      ["look.colors.page", "invalid_color"],
+      ["look.colors.text", "invalid_color"],
+      ["look.colors.footerText", "unknown_key"],
+      ["look.colors.footerBackground", "unknown_key"],
+      ["look.fonts.body", "invalid_choice"],
+      ["look.fonts.title", "unknown_key"],
+      ["look.fonts.mono", "invalid_choice"],
     ]);
   });
 

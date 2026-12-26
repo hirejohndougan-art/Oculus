@@ -537,6 +537,41 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
         });
       }),
     },
+    // Who may edit one exhibit and nothing else of its site (T-207f, D-1061).
+    {
+      method: "GET",
+      path: "/api/sites/:id/exhibits/:exhibitId/editors",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { id, exhibitId } = request.params;
+        const result = await service.listExhibitEditors(context, id, exhibitId);
+        return answer(result, reply, (editors) => ({ editors }));
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/exhibits/:exhibitId/editors",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["userId"], reply);
+        if (extra) return extra;
+        const { id, exhibitId } = request.params;
+        const people = changeContext(request, context);
+        const result = await service.changeExhibitEditor(people, id, exhibitId, body.userId, true);
+        return answer(result, reply, (editors) => ({ editors }));
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/exhibits/:exhibitId/editors/:userId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const read = bodyOf(request, reply, []);
+        if ("refusal" in read) return read.refusal;
+        const { id, exhibitId, userId: person } = request.params;
+        const people = changeContext(request, context);
+        const result = await service.changeExhibitEditor(people, id, exhibitId, person, false);
+        return answer(result, reply, (editors) => ({ editors }));
+      }),
+    },
     {
       method: "DELETE",
       path: "/api/role-assignments/:id",

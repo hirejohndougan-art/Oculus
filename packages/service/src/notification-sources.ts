@@ -36,6 +36,7 @@ import {
 } from "@oculus/db";
 import {
   decidedChanges,
+  exhibitsInReview,
   failingContents,
   finishedBags,
   newItemMessagesBySite,
@@ -52,9 +53,10 @@ import {
   waitingReportReplies,
   unseenFixityFailures,
   type SiteWaiting,
+  type WaitingExhibit,
   type WaitingReportReplies,
 } from "@oculus/db/on-demand";
-import { RecordAccess, notPermitted, readAccess } from "./access.js";
+import { RecordAccess, notPermitted, readAccess, readExhibitAccess } from "./access.js";
 import type { SiteRunner } from "./authorities.js";
 import type { RecordService, ServiceContext, ServiceResult } from "./service.js";
 
@@ -1190,6 +1192,53 @@ const reportReplies: NotificationSource = {
   },
 };
 
+/**
+ * Exhibits sent for review, for those who publish them, and those sent back,
+ * for whoever was given them to edit (T-207f).
+ */
+const exhibitReviews: NotificationSource = {
+  kinds: ["exhibits_to_review", "exhibit_sent_back"],
+  async find({ context, run }) {
+    const found = await run("notifications", context, async (tx, who) => {
+      const access = await readExhibitAccess(tx, who.organizationId, who.actor);
+      if (!access.ok) return access;
+      const org = who.organizationId;
+      const managed = await sitesWith(tx, org, access.value, "site.settings");
+      const sites = managed === "all" ? await organizationSiteIds(tx, org) : managed;
+      const mine = (access.value.exhibits ?? []).map((e) => e.exhibitId);
+      const limit = MAX_PER_SOURCE + 1;
+      return {
+        ok: true,
+        value: {
+          sent:
+            sites.length === 0
+              ? []
+              : await exhibitsInReview(tx, org, "sent", { sites: sites as SiteId[] }, limit),
+          back:
+            mine.length === 0
+              ? []
+              : await exhibitsInReview(tx, org, "returned", { exhibits: mine }, limit),
+        },
+      };
+    });
+    const fact =
+      (kind: NotificationKind) =>
+      (e: WaitingExhibit): NotificationFact => ({
+        kind,
+        id: e.exhibitId,
+        level: levelOf(e.at),
+        at: e.at,
+        siteId: e.siteId,
+        name: e.name,
+        link: `/sites/${e.siteId}/design/exhibits/${e.exhibitId}/publish`,
+      });
+    return from(found, ({ sent, back }) => [
+      ...sent.map(fact("exhibits_to_review")),
+      ...back.map(fact("exhibit_sent_back")),
+    ]);
+  },
+};
+
 export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze([
   reviewQueue,
   proposals,
@@ -1212,4 +1261,5 @@ export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze
   copyRequests,
   incidents,
   reportReplies,
+  exhibitReviews,
 ]);

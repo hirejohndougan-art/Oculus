@@ -469,6 +469,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{what}, ingrese de nuevo su contraseña{what2}.",
   "admin.people.shared.every_site": "todos los sitios",
   "admin.people.shared.a_site_you_can_t_open": "un sitio que usted no puede abrir",
+  "admin.people.shared.one_exhibit_to_edit": "una exhibición para editar",
   "admin.people.shared.one_collection": "una colección",
   "admin.people.shared.role_on_site_scope": "{role} en {site}{scope}",
   "admin.readingroom.reading_room.you_may_not_see_researchers_here":
@@ -6576,7 +6577,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Un día escrito como YYYY-MM-DD, por ejemplo 2026-03-01.",
   "admin.sitedesign.exhibits_tab.on_view_until_optional": "En exhibición hasta (opcional)",
   "admin.sitedesign.exhibits_tab.shown_on_the_cover_the":
-    "Se muestra en la portada. La exhibición sigue en línea después.",
+    "Se muestra en la página principal. Al día siguiente, la exhibición pasa a Exhibiciones pasadas en la página de exhibiciones y sigue en la misma dirección.",
   "admin.sitedesign.exhibits_tab.a_page_that_is_gone": "Una página que ya no existe",
   "admin.sitedesign.exhibits_tab.what_to_what2": "{what} a {what2}",
   "admin.sitedesign.exhibits_tab.remove_name": "Quitar {name}",
@@ -8133,6 +8134,24 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.tab.pages": "Páginas",
   "exhibit.tab.header": "Encabezado",
   "exhibit.tab.menus": "Menús",
+  "exhibit.tab.look": "Colores y tipos de letra",
+  "exhibit.look.lead":
+    "Esta exhibición tiene los colores y tipos de letra del sitio principal hasta que cambie alguno aquí. El pie de página conserva los del sitio.",
+  "exhibit.look.help":
+    "Deje un color vacío para usar el del sitio. Los colores se escriben con # y seis cifras o letras de la a a la f, por ejemplo #1d4f73. Al guardar se comprueba que el texto se lea bien sobre su fondo.",
+  "exhibit.look.unreadable":
+    "Los colores del sitio principal cambiaron y las palabras de esta exhibición ya no se leen bien sobre ellos. Sus páginas tienen los colores y tipos de letra del sitio hasta que cambie los colores aquí y publique.",
+  "exhibit.look.site_color": "Sitio: {color}",
+  "exhibit.look.site_font": "El del sitio ({font})",
+  "exhibit.look.site_font_unknown": "El del sitio",
+  "exhibit.look.clear": "Volver a usar los del sitio",
+  "exhibit.look.sites":
+    "Esta exhibición se muestra con el encabezado, los menús, los colores y los tipos de letra del sitio principal. Cuando tenga su propio encabezado y menú, podrá tener también sus propios colores y tipos de letra.",
+  "exhibit.look.sites_only":
+    "Esta exhibición se muestra con el encabezado, los menús, los colores y los tipos de letra del sitio principal. Un administrador del sitio puede darle los suyos.",
+  "exhibit.tab.review": "Enviar a revisión",
+  "exhibit.editor.lead_only":
+    "Todo lo que hay aquí es solo de esta exhibición. Los visitantes ven sus cambios cuando un administrador del sitio los publica.",
   "exhibit.tab.publish": "Publicar",
   "exhibit.editor.gone": "Esta exhibición no está aquí. Puede que se haya quitado.",
   "exhibit.editor.all": "Todas las exhibiciones",
@@ -8156,6 +8175,43 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.menu.take_out": "Quitarlo del menú",
   "exhibit.menu.full":
     "No hay espacio ahí: quite antes un enlace del menú del sitio o elija el otro lugar.",
+  "exhibit.editors.title": "Quién puede editar solo esta exhibición",
+  "exhibit.editors.help":
+    "Ven las páginas, el encabezado y los menús de esta exhibición, y nada más del sitio. Se la envían a usted para que la publique.",
+  "exhibit.editors.none": "Nadie. Los administradores del sitio siempre pueden editarla.",
+  "exhibit.editors.who": "Persona",
+  "exhibit.editors.who_help":
+    "Personas con una cuenta en su organización. Un administrador del sistema invita a las nuevas en Personas.",
+  "exhibit.editors.choose": "Elija una persona",
+  "exhibit.editors.nobody_else": "No hay nadie más a quien pueda dársela.",
+  "exhibit.editors.give": "Permitirle editarla",
+  "exhibit.editors.given": "{name} puede editar esta exhibición y nada más del sitio.",
+  "exhibit.editors.take": "Quitársela",
+  "exhibit.editors.take_name": "Quitársela a {name}",
+  "exhibit.editors.taken": "{name} ya no puede editarla.",
+  "exhibit.editors.reauth": "Para cambiar quién puede editar una exhibición",
+  "exhibit.review.help":
+    "Un administrador del sitio mira la exhibición y la publica. Usted puede seguir cambiándola mientras espera.",
+  "exhibit.review.note": "Nota para el administrador del sitio (opcional)",
+  "exhibit.review.note_help": "Qué hay de nuevo, o de qué no está seguro.",
+  "exhibit.review.send": "Enviarla a revisión",
+  "exhibit.review.sent_own":
+    "{name} la envió a revisión el {day}. Un administrador del sitio la mirará.",
+  "exhibit.review.sent": "{name} la envió para que se publique el {day}.",
+  "exhibit.review.returned": "{name} la devolvió el {day}.",
+  "exhibit.review.changed_since": "Se cambió desde entonces.",
+  "exhibit.review.send_back": "Devolverla",
+  "exhibit.review.what_to_change": "Qué cambiar",
+  "exhibit.review.what_to_change_help": "Lo lee quien edita la exhibición.",
+  "exhibit.review.not_now": "Ahora no",
+  "exhibit.header.picture_only":
+    "Un administrador del sitio elige la imagen de la parte superior de las páginas de la exhibición.",
+  "exhibit.header.sites_only":
+    "Esta exhibición se muestra con el encabezado y los menús del sitio principal. Un administrador del sitio puede darle los suyos.",
+  "exhibit.pages.deleted": "{name} se eliminará cuando guarde.",
+  "my_exhibits.title": "Sus exhibiciones",
+  "my_exhibits.lead":
+    "Las exhibiciones de {site} que puede editar. Un administrador del sitio las publica.",
   "exhibit.publish_help":
     "Solo se publica esta exhibición. El sitio principal y las demás exhibiciones quedan como están.",
   "exhibit.pages_changed": "Sus páginas con cambios por publicar",
@@ -8203,6 +8259,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{count, plural, one {Su página también se quita} other {Sus # páginas también se quitan}}",
   "exhibits.remove_yes": "Quitarla",
   "exhibits.remove_no": "Conservarla",
+  "exhibits.past": "Cerrada: en Exhibiciones pasadas, todavía se puede leer",
   "exhibits.new": "Exhibición nueva",
   "exhibits.new_help":
     "Empieza con una página principal, una primera página, un encabezado como el del sitio y un menú propio. Los visitantes no ven nada de ella hasta que la publique.",
@@ -8212,6 +8269,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Elija una página del sitio para armar la exhibición a partir de ella. Déjelo vacío para empezar con páginas nuevas.",
   "exhibits.first_page": "Primera página",
   "exhibits.menu_start": "Inicio",
+  "exhibits.start.introduction": "[Diga en unas frases de qué trata esta exhibición.]",
+  "exhibits.start.first_text": "[Empiece aquí la historia.]",
+  "exhibits.start.introduction_name": "Introducción",
+  "exhibits.start.list_name": "Lista de las páginas de la exhibición",
   "exhibits.make": "Crear la exhibición",
   "exhibits.find": "Buscar una exhibición",
   "exhibits.find_hint": "Parte de su título",
@@ -8294,6 +8355,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_parts.name.explore": "Formas de explorar",
   "page_parts.name.browse_all": "Enlace para explorar todo",
   "page_parts.name.letters": "Letras de la A a la Z",
+  "page_parts.name.past": "Exhibiciones pasadas",
   "page_parts.name.word_lists": "Listas de palabras",
   "page_parts.name.contact": "Enlace a Contacto",
   "page_parts.name.lead": "Introducción",
@@ -8322,6 +8384,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "standard_pages.name.privacy": "Privacidad",
   "standard_pages.name.terms": "Condiciones de uso",
   "standard_pages.name.accessibility": "Accesibilidad",
+  "standard_pages.name.exhibits": "Exhibiciones",
   "standard_pages.name.news": "Noticias",
   "standard_pages.name.events": "Eventos",
   "standard_pages.name.books": "Libros",
@@ -12672,6 +12735,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{count, plural, one {# membresía termina} other {# membresías terminan}} en los próximos 30 días",
   "notifications.kind.nagpra_due":
     "{detail, select, summary {Un resumen NAGPRA vence el {on}} summary_late {Un resumen NAGPRA está vencido: vencía el {on}} inventory {Un inventario NAGPRA vence el {on}} inventory_late {Un inventario NAGPRA está vencido: vencía el {on}} notice {Un aviso NAGPRA vence el {on}} notice_late {Un aviso NAGPRA está vencido: vencía el {on}} request_late {Un paso de una solicitud NAGPRA está vencido: vencía el {on}} other {Un paso de una solicitud NAGPRA vence el {on}}}",
+  "notifications.kind.exhibits_to_review": "La exhibición «{name}» está en espera de revisión",
+  "notifications.kind.exhibit_sent_back":
+    "La exhibición «{name}» se le devolvió para que la termine",
   "notifications.kind.record_sent_back":
     "{named, select, yes {«{name}» se le devolvió} other {Un registro suyo se le devolvió}} para que lo termine",
   "notifications.kind.records_published":

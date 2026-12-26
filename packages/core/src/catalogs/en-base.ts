@@ -801,6 +801,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "frame.nav.wizards": "Wizards",
   "frame.nav.import_ead": "Import a finding aid",
   "frame.nav.design": "Design",
+  "frame.nav.exhibits": "Your exhibits",
   "frame.nav.submissions": "Public submissions",
   "frame.nav.review": "Waiting for review",
   "frame.nav.found":
@@ -1153,6 +1154,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.popup.cookie":
     "Closing this box saves one small cookie in your browser, so it doesn't come back. The cookie holds only which boxes you closed, and is used for nothing else.",
   "public.exhibit.back": "Back to {site}",
+  "public.exhibits.title": "Exhibits",
+  "public.exhibits.lead": "Stories told with the collection. Choose one to begin.",
+  "public.exhibits.none_now": "No exhibits are on view now. Past ones can still be read below.",
+  "public.exhibits.past": "Past exhibits",
+  "public.exhibits.past_pages": "Pages of past exhibits",
+  "public.exhibits.none": "No exhibits have been published here yet.",
   "public.exhibit.contents": "In this exhibit",
   "public.exhibit.part_of": "Part of the exhibit",
   "public.exhibit.page_of": ", page {page, number} of {pages, number}",

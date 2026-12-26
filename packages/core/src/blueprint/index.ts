@@ -36,6 +36,15 @@ export {
   withMainMenu,
   withSiteLink,
 } from "./main-menu.js";
+export {
+  EXHIBIT_PAGES_WIDGET,
+  STARTING_WORDS,
+  slugOf,
+  startingFirstPage,
+  startingMainPage,
+  startingMenu,
+  type StartingWords,
+} from "./starting-exhibit.js";
 export { drawBlueprint, iconSvg, type DrawnPicture, type DrawSite } from "./draw.js";
 export {
   ALL_WIDGETS,

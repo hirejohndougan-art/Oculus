@@ -2529,6 +2529,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.shared.cancel": "Cancel",
   "admin.people.shared.every_site": "every site",
   "admin.people.shared.a_site_you_can_t_open": "a site you can't open",
+  "admin.people.shared.one_exhibit_to_edit": "one exhibit to edit",
   "admin.people.shared.one_collection": "one collection",
   "admin.people.shared.role_on_site_scope": "{role} on {site}{scope}",
   "admin.readingroom.reading_room.reading_room_screens": "Reading room screens",
@@ -6406,7 +6407,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "A day written YYYY-MM-DD, such as 2026-03-01.",
   "admin.sitedesign.exhibits_tab.on_view_until_optional": "On view until (optional)",
   "admin.sitedesign.exhibits_tab.shown_on_the_cover_the":
-    "Shown on the cover. The exhibit stays online after it.",
+    "Shown on the main page. The day after, the exhibit moves to Past exhibits on the Exhibits page and stays at the same address.",
   "admin.sitedesign.exhibits_tab.a_page_that_is_gone": "A page that is gone",
   "admin.sitedesign.exhibits_tab.what_to_what2": "{what} to {what2}",
   "admin.sitedesign.exhibits_tab.remove_name": "Remove {name}",
@@ -7980,6 +7981,24 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.tab.pages": "Pages",
   "exhibit.tab.header": "Header",
   "exhibit.tab.menus": "Menus",
+  "exhibit.tab.look": "Colours and fonts",
+  "exhibit.look.lead":
+    "This exhibit has the main site's colours and fonts until you change one here. The footer keeps the site's.",
+  "exhibit.look.help":
+    "Leave a colour empty to use the site's. Colours are written as # and six digits or letters a to f, for example #1d4f73. Saving checks that text stays readable on its background.",
+  "exhibit.look.unreadable":
+    "The main site's colours changed, and this exhibit's words can't be read well on them any more. Its pages have the site's colours and fonts until you change the colours here and publish.",
+  "exhibit.look.site_color": "Site: {color}",
+  "exhibit.look.site_font": "The site's ({font})",
+  "exhibit.look.site_font_unknown": "The site's",
+  "exhibit.look.clear": "Use the site's again",
+  "exhibit.look.sites":
+    "This exhibit is shown with the main site's header, menus, colours and fonts. Once it has its own header and menu, it can have its own colours and fonts too.",
+  "exhibit.look.sites_only":
+    "This exhibit is shown with the main site's header, menus, colours and fonts. A site manager can give it its own.",
+  "exhibit.tab.review": "Send for review",
+  "exhibit.editor.lead_only":
+    "Everything here is only this exhibit's. Visitors see your changes once a site manager publishes them.",
   "exhibit.tab.publish": "Publish",
   "exhibit.editor.gone": "This exhibit isn't here. It may have been taken off.",
   "exhibit.editor.all": "All exhibits",
@@ -8003,6 +8022,41 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.menu.take_out": "Take it out of the menu",
   "exhibit.menu.full":
     "There is no room there: take a link out of the site's menu first, or choose the other place.",
+  "exhibit.editors.title": "Who can edit only this exhibit",
+  "exhibit.editors.help":
+    "They see this exhibit's pages, header and menus, and nothing else of the site. They send it to you to publish.",
+  "exhibit.editors.none": "Nobody. The site's managers can always edit it.",
+  "exhibit.editors.who": "Person",
+  "exhibit.editors.who_help":
+    "People with an account in your organization. A system manager invites someone new under People.",
+  "exhibit.editors.choose": "Choose a person",
+  "exhibit.editors.nobody_else": "There is nobody else you can give it to.",
+  "exhibit.editors.give": "Let them edit it",
+  "exhibit.editors.given": "{name} can edit this exhibit and nothing else of the site.",
+  "exhibit.editors.take": "Take it back",
+  "exhibit.editors.take_name": "Take it back from {name}",
+  "exhibit.editors.taken": "{name} can no longer edit it.",
+  "exhibit.editors.reauth": "To change who can edit an exhibit",
+  "exhibit.review.help":
+    "A site manager looks at the exhibit and publishes it. You can still change it while it waits.",
+  "exhibit.review.note": "Note to the site manager (optional)",
+  "exhibit.review.note_help": "What is new, or what you are unsure of.",
+  "exhibit.review.send": "Send it for review",
+  "exhibit.review.sent_own": "Sent for review by {name} on {day}. A site manager will look at it.",
+  "exhibit.review.sent": "{name} sent it to be published on {day}.",
+  "exhibit.review.returned": "{name} sent it back on {day}.",
+  "exhibit.review.changed_since": "It was changed since.",
+  "exhibit.review.send_back": "Send it back",
+  "exhibit.review.what_to_change": "What to change",
+  "exhibit.review.what_to_change_help": "Whoever edits the exhibit reads this.",
+  "exhibit.review.not_now": "Not now",
+  "exhibit.header.picture_only":
+    "A site manager chooses the picture at the top of the exhibit's pages.",
+  "exhibit.header.sites_only":
+    "This exhibit is shown with the main site's header and menus. A site manager can give it its own.",
+  "exhibit.pages.deleted": "{name} will be deleted when you save.",
+  "my_exhibits.title": "Your exhibits",
+  "my_exhibits.lead": "The exhibits of {site} you can edit. A site manager publishes them.",
   "exhibit.publish_help":
     "Only this exhibit goes public. The main site and other exhibits stay as they are.",
   "exhibit.pages_changed": "Its pages with changes to publish",
@@ -8048,6 +8102,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibits.remove_pages": "{count, plural, one {Its page goes too} other {Its # pages go too}}",
   "exhibits.remove_yes": "Take it off",
   "exhibits.remove_no": "Keep it",
+  "exhibits.past": "Closed: under Past exhibits, still readable",
   "exhibits.new": "New exhibit",
   "exhibits.new_help":
     "It starts with a main page, a first page, a header like the site's and a menu of its own. Visitors see nothing of it until you publish it.",
@@ -8057,6 +8112,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Choose a page the site has to build the exhibit around it. Leave it empty to start with new pages.",
   "exhibits.first_page": "First page",
   "exhibits.menu_start": "Start",
+  "exhibits.start.introduction": "[Say in a few sentences what this exhibit is about.]",
+  "exhibits.start.first_text": "[Begin the story here.]",
+  "exhibits.start.introduction_name": "Introduction",
+  "exhibits.start.list_name": "List of the exhibit's pages",
   "exhibits.make": "Make the exhibit",
   "exhibits.find": "Find an exhibit",
   "exhibits.find_hint": "Part of its title",
@@ -8138,6 +8197,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "page_parts.name.explore": "Ways to explore",
   "page_parts.name.browse_all": "Link to browse everything",
   "page_parts.name.letters": "Letters A to Z",
+  "page_parts.name.past": "Past exhibits",
   "page_parts.name.word_lists": "Word lists",
   "page_parts.name.contact": "Link to Contact",
   "page_parts.name.lead": "Introduction",
@@ -8166,6 +8226,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "standard_pages.name.privacy": "Privacy",
   "standard_pages.name.terms": "Terms of use",
   "standard_pages.name.accessibility": "Accessibility",
+  "standard_pages.name.exhibits": "Exhibits",
   "standard_pages.name.news": "News",
   "standard_pages.name.events": "Events",
   "standard_pages.name.books": "Books",
@@ -12662,6 +12723,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, one {# membership ends} other {# memberships end}} in the next 30 days",
   "notifications.kind.nagpra_due":
     "{detail, select, summary {A NAGPRA summary is due {on}} summary_late {A NAGPRA summary is overdue: it was due {on}} inventory {A NAGPRA inventory is due {on}} inventory_late {A NAGPRA inventory is overdue: it was due {on}} notice {A NAGPRA notice is due {on}} notice_late {A NAGPRA notice is overdue: it was due {on}} request_late {A step on a NAGPRA request is overdue: it was due {on}} other {A step on a NAGPRA request is due {on}}}",
+  "notifications.kind.exhibits_to_review": 'The exhibit "{name}" is waiting for review',
+  "notifications.kind.exhibit_sent_back": 'The exhibit "{name}" was sent back to you to finish',
   "notifications.kind.record_sent_back":
     '{named, select, yes {"{name}" was} other {A record of yours was}} sent back to you to finish',
   "notifications.kind.records_published":

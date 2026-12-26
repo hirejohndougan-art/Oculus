@@ -863,6 +863,8 @@ export {
   SITE_PERMISSIONS,
   SYSTEM_PERMISSIONS,
   BUILT_IN_ROLES,
+  EXHIBIT_EDITOR,
+  exhibitsOnSite,
   ROLE_LABELS,
   ROLE_PERMISSIONS,
   WHOLE_CATALOG_ROLES,
@@ -896,6 +898,7 @@ export type {
   CustomRole,
   CustomRolePermission,
   RoleGrant,
+  ExhibitGrant,
   Access,
   PermissionTarget,
 } from "./permissions.js";
@@ -1288,7 +1291,7 @@ export type {
   Exhibit,
   ExhibitWords,
 } from "./site-pages.js";
-export type { ExhibitHeader, ExhibitParts } from "./site-exhibit-parts.js";
+export type { ExhibitHeader, ExhibitLook, ExhibitParts } from "./site-exhibit-parts.js";
 export {
   STARTER_THEMES,
   DEFAULT_STARTER_THEME_KEY,

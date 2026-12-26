@@ -42,6 +42,7 @@ import {
   validateSystemSettings,
   type Access,
   type BuiltInRole,
+  type ExhibitGrant,
   type Issue,
   type OrganizationId,
   type RecordId,
@@ -94,15 +95,21 @@ export async function loadAccess(
   // under a lock before anything is changed (a role change locks the
   // people's rows FOR NO KEY UPDATE itself, so it must not hold FOR SHARE on
   // them first: two such changes would then deadlock on the upgrade).
-  const [user] =
-    options.lock === false
-      ? await db.rows<{ system_admin: boolean; active: boolean }>(sql`
-          SELECT system_admin, disabled_at IS NULL AS active FROM public.users
-          WHERE id = ${userId}::uuid`)
-      : await db.rows<{ system_admin: boolean; active: boolean }>(sql`
-          SELECT system_admin, disabled_at IS NULL AS active FROM public.users
-          WHERE id = ${userId}::uuid
-          FOR SHARE`);
+  // With the exhibits they were given to edit (T-207f), in the same read; the
+  // key to organization_members keeps those to members.
+  const [user] = await db.rows<{
+    system_admin: boolean;
+    active: boolean;
+    exhibits: readonly { readonly site: string; readonly id: string }[] | null;
+  }>(sql`
+    SELECT u.system_admin, u.disabled_at IS NULL AS active,
+           (SELECT jsonb_agg(jsonb_build_object('site', e.site_id, 'id', e.exhibit_id)
+                             ORDER BY e.site_id, e.exhibit_id)
+            FROM public.site_exhibit_editors e
+            WHERE e.organization_id = ${organizationId}::uuid AND e.user_id = u.id) AS exhibits
+    FROM public.users u
+    WHERE u.id = ${userId}::uuid
+    ${options.lock === false ? sql`` : sql`FOR SHARE OF u`}`);
   if (!user?.active) return undefined;
   // A custom role's permissions are read with its grant (T-041a, D-121): a
   // change to the role locks its holders' rows first, so this read and that
@@ -143,17 +150,27 @@ export async function loadAccess(
       }),
     );
   }
+  const exhibits = (user.exhibits ?? []).flatMap((e): ExhibitGrant[] =>
+    isSiteId(e.site) ? [Object.freeze({ siteId: e.site, exhibitId: e.id })] : [],
+  );
+  // `standing`: the person's rights as granted, whatever any session
+  // has unlocked (S-086a: someone else's rights, asked in a request
+  // that isn't theirs; the request's session says nothing about them).
+  const whole = user.system_admin || options.standing === true;
   const access: Access = Object.freeze({
     organizationId,
     systemManager: user.system_admin,
     grants: Object.freeze(
-      // `standing`: the person's rights as granted, whatever any session
-      // has unlocked (S-086a: someone else's rights, asked in a request
-      // that isn't theirs; the request's session says nothing about them).
-      user.system_admin || options.standing === true
-        ? grants
-        : await withoutLockedSites(db, organizationId, userId, grants),
+      whole ? grants : await withoutLockedSites(db, organizationId, userId, grants),
     ),
+    ...(exhibits.length === 0
+      ? {}
+      : {
+          exhibits: Object.freeze(
+            // A site this session hasn't unlocked keeps its exhibits closed too.
+            whole ? exhibits : await withoutLockedSites(db, organizationId, userId, exhibits),
+          ),
+        }),
   });
   // A request the service marked as Claude's for this person (T-107a,
   // D-210): their access cut down to their level, in this same read, so
@@ -178,12 +195,12 @@ export async function loadAccess(
  * reach a locked site through it. System managers are never limited: they
  * set and remove site passwords (D-128).
  */
-async function withoutLockedSites(
+async function withoutLockedSites<T extends { readonly siteId: SiteId | null }>(
   db: Queryable,
   organizationId: OrganizationId,
   userId: UserId,
-  grants: readonly RoleGrant[],
-): Promise<readonly RoleGrant[]> {
+  grants: readonly T[],
+): Promise<readonly T[]> {
   const [setting] = await db.rows<{ session: string | null }>(sql`
     SELECT nullif(pg_catalog.current_setting('oculus.session', true), '') AS session`);
   const session = setting?.session ?? null;
@@ -212,7 +229,7 @@ async function withoutLockedSites(
         .map((r) => r.id)
         .filter((id) => !closed.has(id))
     : [];
-  const open: RoleGrant[] = [];
+  const open: T[] = [];
   for (const grant of grants) {
     if (grant.siteId !== null) {
       if (!closed.has(grant.siteId)) open.push(grant);
@@ -629,6 +646,11 @@ export async function sitesForPerson(
               ON m.organization_id = a.organization_id AND m.user_id = a.user_id
             WHERE a.organization_id = s.organization_id AND a.user_id = ${userId}::uuid
               AND (a.site_id IS NULL OR a.site_id = s.id)))
+       -- Or an exhibit of the site to edit, and nothing else of it (T-207f).
+       OR (EXISTS (SELECT 1 FROM person) AND EXISTS (
+            SELECT 1 FROM public.site_exhibit_editors e
+            WHERE e.organization_id = s.organization_id AND e.site_id = s.id
+              AND e.user_id = ${userId}::uuid))
     ORDER BY o.name, s.name, s.id`);
   return Object.freeze(
     rows.map((r) =>

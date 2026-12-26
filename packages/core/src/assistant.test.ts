@@ -188,6 +188,22 @@ describe("capAccess: never more than the person, never more than the level", () 
     expect(capAccess(admin, { reach: "system" }, all)).toBe(admin);
   });
 
+  it("keeps the exhibits someone was given only on the level's sites, with the site's design (T-207f)", () => {
+    const exhibits = [
+      { siteId: siteA, exhibitId: newRecordId() },
+      { siteId: siteB, exhibitId: newRecordId() },
+    ];
+    const p = { ...person([]), exhibits };
+    const kept = (level: AssistantLevel) => capAccess(p, level, all).exhibits;
+    expect(kept(sitesLevel([siteA], ["read", "site_setup"]))).toEqual([exhibits[0]]);
+    expect(kept(sitesLevel([siteA, siteB], ["read", "catalog"]))).toBeUndefined();
+    expect(kept(sitesLevel([siteC], ["read", "site_setup"]))).toBeUndefined();
+    expect(kept({ reach: "none" })).toBeUndefined();
+    // And they are no permission of any kind.
+    expect(everything(p, [siteA, siteB, siteC]).size).toBe(0);
+    expect(worksOnSite(p, siteA)).toBe(false);
+  });
+
   it("a sites level keeps only the level's sites and abilities", () => {
     const p = person([managerEverywhere]);
     const capped = capAccess(p, sitesLevel([siteA], ["catalog"]), all);

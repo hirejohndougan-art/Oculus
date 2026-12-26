@@ -13,6 +13,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
+import {
+  startingFirstPage,
+  startingMainPage,
+  startingMenu,
+  type StartingWords,
+} from "@oculus/core/blueprint";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { TextInput } from "../records/controls";
@@ -20,7 +26,6 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
-import { EMPTY_BUILT } from "../builder/pages";
 import { ShowMore } from "./PageList";
 import { PartPicker, type FreshPart } from "./PartPicker";
 import {
@@ -33,7 +38,7 @@ import {
   type ListedPart,
 } from "./pageLists";
 import { ExhibitBar } from "./ExhibitBar";
-import { labelOf, slugOf, type Exhibit } from "./exhibits";
+import { slugOf, type Exhibit } from "./exhibits";
 import { MAX_PAGE_TITLE, type SitePage } from "./types";
 import { t } from "../i18n";
 
@@ -120,7 +125,15 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
                       </TextLink>
                     </td>
                     <td>{String(e.pages ?? 0)}</td>
-                    <td>{daysOf(e)}</td>
+                    <td>
+                      {daysOf(e)}
+                      {e.past === true ? (
+                        <>
+                          <br />
+                          <span className={records.meta}>{t("exhibits.past")}</span>
+                        </>
+                      ) : null}
+                    </td>
                     <td>
                       <span
                         className={`${records.pill} ${stateOf(e) === "live" ? records.green : records.amber}`}
@@ -246,6 +259,16 @@ async function freeAddress(siteId: string, wanted: string): Promise<string> {
   return tries.find((address) => !taken.has(address)) ?? wanted;
 }
 
+/** What a new exhibit says until someone writes it, in the person's language. */
+const startingWords = (): StartingWords => ({
+  firstPage: t("exhibits.first_page"),
+  start: t("exhibits.menu_start"),
+  introduction: t("exhibits.start.introduction"),
+  firstText: t("exhibits.start.first_text"),
+  introductionName: t("exhibits.start.introduction_name"),
+  listName: t("exhibits.start.list_name"),
+});
+
 /** Makes an exhibit, and opens it. */
 function NewExhibit(props: { readonly siteId: string; readonly hasPages: boolean }) {
   const { siteId } = props;
@@ -262,31 +285,26 @@ function NewExhibit(props: { readonly siteId: string; readonly hasPages: boolean
     const id = crypto.randomUUID();
     try {
       const pages: SitePage[] = [];
-      const page = (name: string, address: string): string => {
-        const pageId = crypto.randomUUID();
-        pages.push({ id: pageId, title: name, address, blocks: [], blueprint: EMPTY_BUILT });
-        return pageId;
-      };
+      const said = startingWords();
       const address =
         from?.address ?? (await freeAddress(siteId, `/exhibits/${slugOf(words) || "exhibit"}`));
-      const coverPageId = from?.id ?? page(words, address);
+      const coverPageId = from?.id ?? crypto.randomUUID();
+      if (from === undefined) {
+        pages.push(startingMainPage({ id: coverPageId, title: words, address }, said) as SitePage);
+      }
       // An exhibit leads through at least one page besides its main one.
-      const name = t("exhibits.first_page");
-      const under = `${address}/${slugOf(name)}`;
-      const pageIds = [page(name, from === undefined ? under : await freeAddress(siteId, under))];
-      const linkTo = (label: string, pageId: string) => ({
-        label: labelOf(label),
-        link: { type: "page" as const, pageId },
-      });
+      const under = `${address}/${slugOf(said.firstPage)}`;
+      const first = {
+        id: crypto.randomUUID(),
+        address: from === undefined ? under : await freeAddress(siteId, under),
+      };
+      pages.push(startingFirstPage(first, said) as SitePage);
       const exhibit: Exhibit = {
         id,
         title: words,
         coverPageId,
-        pageIds,
-        menu: [
-          linkTo(t("exhibits.menu_start"), coverPageId),
-          ...pageIds.map((pageId) => linkTo(name, pageId)),
-        ],
+        pageIds: [first.id],
+        menu: startingMenu(coverPageId, first.id, said),
       };
       await save.mutateAsync({
         pages,

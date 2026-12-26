@@ -10,6 +10,11 @@ import { SaveProblems } from "./SaveProblems";
 export interface ExhibitWork {
   readonly siteId: string;
   readonly exhibit: Exhibit;
+  /**
+   * The person may edit this exhibit and nothing else of the site (T-207f):
+   * what only a site manager may do isn't offered. The server refuses it.
+   */
+  readonly exhibitOnly: boolean;
   /** Saves a change of it, with whatever else goes with it; refused, it rejects with why. */
   readonly save: (exhibit: SavedExhibit, more?: Partial<PageChanges>) => Promise<void>;
   /** Reads it again, in place of what is held here. */

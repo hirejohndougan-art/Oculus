@@ -94,6 +94,8 @@ import {
   type PartState,
 } from "@oculus/db/on-demand";
 import { hasOnly, own } from "./admin.js";
+import { beyondExhibits } from "./exhibit-editors.js";
+import { lookIssues, pageColors, sameLook, type DrawnTheme } from "./exhibit-looks.js";
 import type { ServiceRefusal } from "./service.js";
 
 const refused = (issues: readonly Issue[]): ServiceRefusal => ({
@@ -580,6 +582,8 @@ export async function savePageChanges(
   site: SiteId,
   changes: PageChanges,
   by: UserId,
+  /** For someone who may edit only these exhibits (T-207f, D-1061). */
+  only?: ReadonlySet<string>,
 ): Promise<SavedPageChanges | ServiceRefusal> {
   await lockSitePages(tx, org, site);
   const lists = [
@@ -594,6 +598,11 @@ export async function savePageChanges(
   const stored = new Map(
     (await readPartStates(tx, org, site, idsNamed(touched))).map((p) => [p.id, p]),
   );
+  if (only !== undefined) {
+    // Before anything else is said about what is there.
+    const beyond = await beyondExhibits(tx, org, site, changes, stored, only);
+    if (beyond !== undefined) return beyond;
+  }
   const conflicts = touched.flatMap((id) => {
     const now = stored.get(id);
     const there = now !== undefined && !now.removed;
@@ -655,6 +664,8 @@ export async function savePageChanges(
   const placed = await placeSaved(tx, org, site, again.value, removed);
   if (!placed.ok) return placed;
   const { pages, moves, also } = placed;
+  const looks = await lookIssues(tx, org, site, pages.exhibits ?? [], false);
+  if (looks.length > 0) return refused(looks);
 
   const problems: Issue[] = [];
   lists.forEach(([list, kind, values]) => {
@@ -726,7 +737,10 @@ export async function savePageChanges(
   const outside = await outsideTheSite(tx, org, site, pages);
   if (outside.length > 0) return refused(outside);
   const inUse = await stillUsed(tx, org, site, changes.remove, saving);
-  if (inUse.length > 0) return refused(inUse);
+  if (inUse.length > 0) {
+    // What else of the site uses it is not an exhibit's editor's to know.
+    return only === undefined ? refused(inUse) : refused(inUse.map((i) => stillUsedElsewhere(i)));
+  }
 
   // The standard pages and locked elements of what is live, and of the draft, stay (T-205a, D-1010).
   const lost: Issue[] = [];
@@ -764,6 +778,7 @@ export async function savePageChanges(
     changes.remove.some(
       (id) => drafted.has(id) || (stored.get(id)?.kind !== "exhibit" && !taken.has(id)),
     );
+  if (only !== undefined && sites) throw new Error("An exhibit's editor changed the site.");
   const draft = sites
     ? await touchPagesDraft(tx, org, site, by, hides ? pagesDraftDocument(pages) : undefined)
     : undefined;
@@ -896,6 +911,13 @@ async function readDraftHides(
   const hidden = (document as { readonly hidden?: unknown } | null)?.hidden;
   return Array.isArray(hidden) ? hidden.filter((k): k is string => typeof k === "string") : [];
 }
+
+const stillUsedElsewhere = ({ path }: Issue): Issue =>
+  issue(
+    [...path],
+    "still_used",
+    "A page or menu still links to this one, so it can't be deleted yet. Take the link out first; one outside the exhibit is a site manager's to change.",
+  );
 
 /** Once this many uses of what is taken off are said, no more pages are looked through. */
 const MAX_USES_SAID = 20;
@@ -1189,8 +1211,15 @@ export async function publishExhibit(
         ),
     };
   }
+  const [was] = await readSiteParts(tx, org, site, [exhibitId], true);
   await goLive(tx, org, site, plan, by, false);
-  return { ok: true, nothing: false, published: plan.going };
+  const [now] = await readSiteParts(tx, org, site, [exhibitId], true);
+  // New colours are under every page of it, so all of them are checked again (T-207h).
+  const all =
+    now?.document == null || sameLook(was?.document, now.document)
+      ? []
+      : [(now.document as Exhibit).coverPageId, ...(now.document as Exhibit).pageIds];
+  return { ok: true, nothing: false, published: [...new Set([...plan.going, ...all])] };
 }
 
 /** Makes a checked plan live. */
@@ -1366,6 +1395,8 @@ async function checkPlan(
     if (!result.ok) return refused(result.issues);
     const missing = await outsideTheSite(tx, org, site, result.value);
     if (missing.length > 0) return refused(missing);
+    const looks = await lookIssues(tx, org, site, result.value.exhibits ?? [], true);
+    if (looks.length > 0) return refused(looks);
     const header = result.value.exhibits?.[0]?.header;
     if (outside !== undefined && header !== undefined) {
       const found = await outside(header);
@@ -1397,7 +1428,8 @@ export async function checkLiveDesign(
   tx: Queryable,
   org: OrganizationId,
   site: SiteId,
-  design: Omit<DesignForAccessibility, "pages" | "takenTitles"> & {
+  design: Omit<DesignForAccessibility, "pages" | "takenTitles" | "pageColors"> & {
+    readonly theme: DrawnTheme;
     readonly menus: SiteMenus;
     readonly headerFooter: SiteHeaderFooter;
   },
@@ -1429,6 +1461,13 @@ export async function checkLiveDesign(
       ...checkDesignAccessibility({
         ...none,
         pages: pages.value,
+        pageColors: await pageColors(
+          tx,
+          org,
+          site,
+          pages.value.pages.map((p) => p.id),
+          design.theme,
+        ),
         takenTitles: await pagesWithTakenTitle(tx, org, site, some, checked),
       }),
     );

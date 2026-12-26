@@ -327,6 +327,10 @@ export function capAccess(
   });
   if (level.reach !== "sites") return none;
   const sites = level.sites.filter((s) => organizationSites.has(s));
+  // The exhibits they were given (T-207f) are part of a site's design, so they go with that ability.
+  const exhibits = level.abilities.includes("site_setup")
+    ? (access.exhibits ?? []).filter((e) => sites.includes(e.siteId))
+    : [];
   const allowed = new Set<RolePermission>(
     level.abilities.flatMap((a) => ASSISTANT_ABILITY_PERMISSIONS[a]),
   );
@@ -353,5 +357,6 @@ export function capAccess(
     organizationId: access.organizationId,
     systemManager: false,
     grants: Object.freeze(grants),
+    ...(exhibits.length === 0 ? {} : { exhibits: Object.freeze(exhibits) }),
   });
 }

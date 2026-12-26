@@ -130,9 +130,12 @@ export async function readSitePart(
   org: OrganizationId,
   site: SiteId,
   id: string,
+  /** For someone who may edit only these exhibits (T-207f). */
+  within?: readonly string[],
 ): Promise<SitePartView | undefined> {
   const { parts } = await listParts(tx, org, site, {
     ids: [id],
+    ...(within === undefined ? {} : { within }),
     state: "all",
     sort: "order",
     offset: 0,

@@ -173,12 +173,27 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   await page.getByRole("button", { name: "Save menus" }).click();
   await expect(saved).toBeVisible();
 
+  // Its own colours and fonts (T-207h): ones that can't be read are refused where they are.
+  await tab("Colours and fonts");
+  const color = (name: string) => page.getByRole("textbox", { name, exact: true });
+  await expect(page.getByText(/^Site: #/).first()).toBeVisible();
+  await expect(color("Footer background")).toHaveCount(0);
+  await color("Page background").fill("#fff6e5");
+  await color("Body text").fill("#fff0d0");
+  await page.getByRole("button", { name: "Save colours and fonts" }).click();
+  await expect(page.getByText(/^Some colours are too low in contrast/)).toBeVisible();
+  await expect(color("Body text")).toBeFocused();
+  await accessible(page, "Design, an exhibit's colours refused");
+  await color("Body text").fill("#3a1f00");
+  await page.getByRole("button", { name: "Save colours and fonts" }).click();
+  await expect(saved).toBeVisible();
+
   for (const [name, width] of [
     ["phone", 390],
     ["desktop", 1280],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
-    for (const part of ["", "/overview", "/pages", "/header", "/menus", "/publish"]) {
+    for (const part of ["", "/overview", "/pages", "/header", "/menus", "/look", "/publish"]) {
       const path = part === "" ? `${design}/exhibits` : `${exhibit}${part}`;
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
@@ -199,6 +214,8 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   await expect(canvas.getByRole("link", { name: "To the invented archive" })).toBeVisible();
   await expect(canvas.getByRole("link", { name: "Invented tides" }).first()).toBeVisible();
   await expect(canvas.getByRole("link", { name: "Shoreline" }).first()).toBeVisible();
+  // Drawn in the exhibit's own colours.
+  await expect(canvas.locator("body")).toHaveCSS("color", "rgb(58, 31, 0)");
   await page.screenshot({ path: join(SHOTS, "header-builder.png") });
 
   // Published by itself; a visitor sees its own header and menu, and the site's footer.
@@ -215,9 +232,21 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
     const header = visitor.getByRole("banner");
     await expect(header.getByRole("link", { name: "To the invented archive" })).toBeVisible();
     await expect(header.getByRole("link", { name: "Invented tides" }).first()).toBeVisible();
+    // Its own colours, and the site's in the footer, as on the site's own pages (T-207h).
+    await expect(visitor.locator("body")).toHaveCSS("background-color", "rgb(255, 246, 229)");
+    await expect(visitor.locator("body")).toHaveCSS("color", "rgb(58, 31, 0)");
+    const footer = () =>
+      visitor.getByRole("contentinfo").evaluate((at) => {
+        const { color, backgroundColor, fontFamily, borderTopColor } = getComputedStyle(at);
+        return { color, backgroundColor, fontFamily, borderTopColor };
+      });
+    const own = await footer();
     expect(await fits(visitor)).toBeLessThanOrEqual(0);
     await accessible(visitor, `An exhibit's main page with its own header (${name})`);
     await visitor.screenshot({ path: join(SHOTS, `public-${name}.png`), fullPage: true });
+    await visitor.goto(`${publicSite}/exhibits`);
+    await expect(visitor.locator("body")).not.toHaveCSS("background-color", "rgb(255, 246, 229)");
+    expect(own).toEqual(await footer());
   }
   await visitor.close();
 

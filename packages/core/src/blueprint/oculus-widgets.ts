@@ -120,6 +120,12 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     label: "Its words",
     description: "Leave empty for \u201cBack to\u201d and the site's name.",
   }),
+  // On an exhibit's main page (T-207e): locked on one Oculus started.
+  "exhibit-pages": content("The exhibit's pages", {
+    ...HEADING,
+    description:
+      "Leave empty for the usual words. The list shows on an exhibit's main page only, and follows the order of its pages.",
+  }),
   "nav-menu": content("Menu", {
     name: "menu",
     type: "select",
@@ -326,6 +332,7 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
   own("visiting-details", "Visiting Details", "clock", ["hours", "address", "contact"]),
   own("site-logo", "Logo and Site Name", "home", ["brand", "header"], false),
   own("site-link", "Link Back to the Main Site", "home", ["back", "header", "exhibit"], false),
+  own("exhibit-pages", "Pages of the Exhibit", "list", ["exhibit", "contents", "pages", "list"]),
   own("nav-menu", "Menu", "menu", ["navigation", "links", "header"], false),
   own("oculus-block", "Oculus Block", "box", [], false),
 ]);

@@ -146,6 +146,7 @@
  */
 import {
   issue,
+  type Exhibit,
   isSiteId,
   STARTER_THEMES,
   starterTheme,
@@ -189,7 +190,7 @@ import {
   type Handler,
 } from "./staff-api.js";
 
-import type { BuilderPreview } from "./public-pages.js";
+import type { BuilderPreview, publicPages } from "./public-pages.js";
 
 /** What the public reader says of a record on a site (S-907c). */
 export type PublicShowing = "shown" | "no_mapping" | "not_shown";
@@ -203,6 +204,9 @@ export interface EditorPassOptions {
   readonly shown?: (siteId: string, recordId: string) => Promise<PublicShowing>;
   /** Draws the page builder's own widgets as the public page would (T-199e). */
   readonly preview?: BuilderPreview;
+  /** What of the catalog visitors see already, for an exhibit's editor (T-207f). */
+  readonly shownRecords?: ReturnType<typeof publicPages>["shownRecords"];
+  readonly shownPicture?: ReturnType<typeof publicPages>["shownPicture"];
 }
 
 interface Shared {
@@ -234,6 +238,49 @@ function pageListOf(query: Readonly<Record<string, unknown>>): Record<string, un
 
 export function themeApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn, editor } = shared;
+
+  /** The site, for someone who works on its pages or an exhibit of it; not found for anyone else. */
+  async function designs(
+    context: Parameters<RecordService["siteAbilities"]>[0],
+    siteId: string,
+  ): Promise<string> {
+    if (!isSiteId(siteId)) throw new Refusal(404, "not_found");
+    const may = await service.siteAbilities({ ...context, siteId });
+    if (!may.ok || (!may.value.design && !may.value.exhibits)) throw new Refusal(404, "not_found");
+    return siteId;
+  }
+
+  /** The exhibit a page is in, with its own colours and fonts as drafted (T-207h). */
+  async function exhibitOf(context: unknown, siteId: string, pageId: string) {
+    const page = await service.listSitePages(context, siteId, { kind: "page", ids: [pageId] });
+    const exhibit = page.ok ? page.value.parts[0]?.exhibit : undefined;
+    if (exhibit === undefined) return undefined;
+    const read = await service.readSitePage(context, siteId, exhibit.id);
+    const look = read.ok ? (read.value.document as Exhibit).look : undefined;
+    return { ...exhibit, ...(look === undefined ? {} : { look }) };
+  }
+
+  /** The exhibit whose main page this is, with its pages as drafted (T-207e); undefined for any other page. */
+  async function exhibitLed(
+    context: unknown,
+    siteId: string,
+    exhibit: { readonly id: string; readonly name: string; readonly at: number },
+  ) {
+    if (exhibit.at !== 0) return undefined;
+    const { id, name } = exhibit;
+    const all = await service.listSitePages(context, siteId, {
+      kind: "page",
+      exhibit: id,
+      limit: 100,
+    });
+    if (!all.ok) return undefined;
+    const pages = all.value.parts.map((p) => ({
+      id: p.id,
+      title: p.name,
+      address: p.address ?? "",
+    }));
+    return { id, title: name, pages };
+  }
 
   return [
     {
@@ -569,18 +616,16 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/builder-preview",
       handler: signedIn("read", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["part", "elements", "globals", "exhibit"], reply);
+        const extra = onlyKeys(body, ["part", "elements", "globals", "exhibit", "page"], reply);
         if (extra) return extra;
         const siteId = request.params.id ?? "";
-        // Those who may change the site's design, as for its drafts.
-        const drafts = await service.readSiteDesign(context, siteId);
-        if (!drafts.ok) return refused(drafts, reply, log);
-        const { part, elements, globals = [], exhibit } = body;
+        const { part, elements, globals = [], exhibit, page } = body;
         if (
           (part !== "page" && part !== "header" && part !== "footer") ||
           !Array.isArray(elements) ||
           !Array.isArray(globals) ||
-          (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header"))
+          (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header")) ||
+          (page !== undefined && (typeof page !== "string" || part !== "page"))
         ) {
           throw new Refusal(400, "bad_body");
         }
@@ -600,12 +645,29 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
                 limit: 100,
               });
         if (pages?.ok === false) return refused(pages, reply, log);
+        // Those who may change the site's design see it with its drafts. Someone
+        // who may only edit an exhibit (T-207f) sees its own things with what
+        // visitors see now, and never the site's drafts.
+        const design = await service.readSiteDesign(context, siteId);
+        if (!design.ok) {
+          const theirs =
+            own?.ok === true ||
+            (page !== undefined && (await service.readSitePage(context, siteId, page)).ok);
+          if (!theirs) return refused(design, reply, log);
+        }
+        const { theme = null, menus = null } = design.ok ? design.value : {};
+        const listed = page !== undefined && JSON.stringify(elements).includes('"exhibit-pages"');
+        const holds = page === undefined ? undefined : await exhibitOf(context, siteId, page);
+        const mainPageOf =
+          listed && holds !== undefined ? await exhibitLed(context, siteId, holds) : undefined;
         const drawn = await editor?.preview?.(siteId, {
           part,
           elements,
           globals,
-          ...(drafts.value.theme == null ? {} : { look: drafts.value.theme.settings.effective }),
-          ...(drafts.value.menus == null ? {} : { menus: drafts.value.menus.menus }),
+          ...(mainPageOf === undefined ? {} : { mainPageOf }),
+          ...(holds?.look === undefined ? {} : { exhibitLook: holds.look }),
+          ...(theme == null ? {} : { look: theme.settings.effective }),
+          ...(menus == null ? {} : { menus: menus.menus }),
           ...(own === undefined
             ? {}
             : {
@@ -1130,6 +1192,51 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return { exhibit: result.value };
       }),
     },
+    // The records an exhibit's editor may put in it, found and drawn as visitors have them (T-207f).
+    {
+      method: "GET",
+      path: "/api/sites/:id/shown-records",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const siteId = await designs(context, request.params.id ?? "");
+        const { q = "" } = request.query;
+        if (typeof q !== "string" || q.length > 200) throw new Refusal(400, "bad_query");
+        const found =
+          q.trim() === "" ? [] : await editor?.shownRecords?.(siteId, q.normalize("NFC").trim());
+        // A site with no public address has nothing visitors see.
+        return { records: found ?? [] };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/shown-records/:recordId/picture",
+      handler: signedIn("read", false, async (request, _reply, { context }) => {
+        const siteId = await designs(context, request.params.id ?? "");
+        const sent = await editor?.shownPicture?.(siteId, request.params.recordId ?? "", request);
+        if (sent === undefined) throw new Refusal(404, "not_found");
+        return sent;
+      }),
+    },
+    // Sent to a site manager to be published, or back to its editors with a note (T-207f, D-1061).
+    ...(["review", "return"] as const).map((step): OculusRoute => ({
+      method: "POST",
+      path: `/api/sites/:id/exhibits/:exhibitId/${step}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["note"], reply);
+        if (extra) return extra;
+        const { id = "", exhibitId = "" } = request.params;
+        const options = {
+          ...(body.note === undefined ? {} : { note: body.note }),
+          expectedDraft: draftMatch(request),
+        };
+        const result =
+          step === "review"
+            ? await service.sendSiteExhibitForReview(context, id, exhibitId, options)
+            : await service.returnSiteExhibit(context, id, exhibitId, options);
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
+      }),
+    })),
     {
       method: "POST",
       path: "/api/sites/:id/exhibits/:exhibitId/publish",

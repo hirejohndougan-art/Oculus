@@ -102,6 +102,7 @@ import {
   isRecordId,
   filedUnder,
   isSessionId,
+  exhibitsOnSite,
   isSiteId,
   holdsForWholeCatalog,
   containerTrail,
@@ -160,6 +161,7 @@ import {
   noSuchRecord,
   notPermitted,
   readAccess,
+  readExhibitAccess,
   wholeSites,
   type Refusal,
 } from "./access.js";
@@ -1007,6 +1009,11 @@ export interface SiteAbilities {
    * only; every save is checked as before.
    */
   readonly donors: boolean;
+  /**
+   * Whether they were given exhibits of the working site to edit and don't
+   * manage it (T-207f): the admin shows them those, and nothing else for it.
+   */
+  readonly exhibits: boolean;
 }
 
 /** A page of the items list (T-046): records with their state, newest change first or by title. */
@@ -7526,10 +7533,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "siteAbilities",
         context,
         async (tx, who): Promise<ServiceResult<SiteAbilities>> => {
-          const access = await readAccess(tx, who.organizationId, who.actor);
+          const access = await readExhibitAccess(tx, who.organizationId, who.actor);
           if (!access.ok) return access;
+          const given = who.siteId !== null && exhibitsOnSite(access.value, who.siteId).size > 0;
           const checker = new RecordAccess(tx, who.organizationId, access.value, "read");
-          if (who.siteId !== null && !(await checker.worksOn(who.siteId))) {
+          if (who.siteId !== null && !given && !(await checker.worksOn(who.siteId))) {
             return unknownSite(["context", "siteId"]);
           }
           const site = who.siteId;
@@ -7558,6 +7566,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               edit: (site !== null || access.value.systemManager) && onSite("records.edit"),
               donors: (site !== null || access.value.systemManager) && onSite("donors.edit"),
               review: holdsAnywhere(access.value, "records.publish"),
+              exhibits:
+                given &&
+                site !== null &&
+                !permits(access.value, "site.settings", { on: "site", siteId: site }),
               design:
                 site !== null &&
                 permits(access.value, "site.settings", { on: "site", siteId: site }),

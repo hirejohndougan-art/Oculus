@@ -12,6 +12,7 @@ import { ApiError, api, problemText } from "../../../api";
 import { Note, TextLink } from "../../../components/ui";
 import type { FrameContext } from "../../../frame/Frame";
 import { adminLanguage, t } from "../../../i18n";
+import type { SiteAbilities } from "../../../records/model";
 import records from "../../../records/Records.module.css";
 import { passLink } from "../../../frame/openPublic";
 import type {
@@ -113,21 +114,26 @@ export function EditorScreen() {
       return;
     }
     const open = async () => {
+      // Someone who may only edit an exhibit has nothing of the site's own design (T-207f).
+      const may = await api<SiteAbilities>("/api/working-site", { site: siteId });
+      const only = may.exhibits === true;
       const [site, look, lock] = await Promise.all([
-        EditedSite.open(siteId, id, exhibitId),
-        lookOf(siteId),
-        api<AdvancedDesignState>(`/api/sites/${encodeURIComponent(siteId)}/advanced-design`),
+        EditedSite.open(siteId, id, exhibitId, only),
+        only ? PLAIN_LOOK : lookOf(siteId),
+        only
+          ? { enabled: false }
+          : api<AdvancedDesignState>(`/api/sites/${encodeURIComponent(siteId)}/advanced-design`),
       ]);
       const copy = site.has(id) ? site.copy(id) : undefined;
       if (copy === undefined) {
         setProblem(t("builder.page_gone"));
         return;
       }
-      const pictures = new Pictures(siteId);
+      const pictures = new Pictures(siteId, only);
       const own = new OwnWidgets(site);
       const [start, menus] = await Promise.all([
-        own.start(),
-        exhibitId === undefined ? readSecondaryMenus(siteId) : site.exhibitMenus,
+        own.start(id),
+        exhibitId !== undefined ? site.exhibitMenus : only ? [] : readSecondaryMenus(siteId),
         pictures.know(copy.page.elements),
         site.learn(copy.page, id),
       ]);

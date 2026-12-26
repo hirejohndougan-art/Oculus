@@ -47,10 +47,12 @@
  */
 import {
   BUILT_IN_ROLES,
+  EXHIBIT_EDITOR,
   ROLE_LABELS,
   ROLE_PERMISSIONS,
   grantPermissions,
   isRecordId,
+  isSiteId,
   isUserId,
   issue,
   mayManageRole,
@@ -72,6 +74,7 @@ import {
   isAuditCursor,
   listCustomRoles,
   listMembers,
+  lockPersonForRoleChange,
   memberGrants,
   membersGrants,
   memberSecondStep,
@@ -112,6 +115,7 @@ import {
   type SecretKeyring,
   sql,
 } from "@oculus/db";
+import type { ExhibitEditor } from "@oculus/db/on-demand";
 import { actorUser, notPermitted, readAccess } from "./access.js";
 import {
   checkInvitedRole,
@@ -291,6 +295,27 @@ export interface PeopleOperations {
     context: PeopleContext,
     assignmentId: unknown,
   ): Promise<ServiceResult<RoleAssignment>>;
+  /**
+   * Who was given this exhibit to edit and nothing else (T-207f, D-1061),
+   * for those who may give it: site managers of its site.
+   */
+  listExhibitEditors(
+    context: ServiceContext,
+    siteId: unknown,
+    exhibitId: unknown,
+  ): Promise<ServiceResult<readonly ExhibitEditor[]>>;
+  /**
+   * Gives a member an exhibit to edit (`give`), or takes it back, with a
+   * recent re-entry and a line in the change log. It is no role: it opens
+   * that exhibit's pages, header and menus as drafts, and nothing else.
+   */
+  changeExhibitEditor(
+    context: PeopleContext,
+    siteId: unknown,
+    exhibitId: unknown,
+    userId: unknown,
+    give: boolean,
+  ): Promise<ServiceResult<readonly ExhibitEditor[]>>;
   /** Resets two-step sign-in (D-077): needs the admin's own code or recovery code now. */
   resetPersonSecondStep(
     context: PeopleContext,
@@ -605,6 +630,39 @@ export function peopleOperations(
       if (member === undefined) return unknownPerson();
       return { ok: true, value: { actorId: viewer.value.userId, userId: member.userId, member } };
     });
+  }
+
+  /** The site and exhibit someone may hand out: one of a site whose design and people they manage. */
+  async function exhibitToGive(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    siteId: unknown,
+    exhibitId: unknown,
+  ): Promise<
+    ServiceResult<{
+      readonly viewer: Viewer;
+      readonly site: SiteId;
+      readonly exhibitId: string;
+    }>
+  > {
+    const viewer = await viewerOf(tx, who);
+    if (!viewer.ok) return viewer;
+    const { access, sites } = viewer.value;
+    if (
+      !isSiteId(siteId) ||
+      !sites.includes(siteId) ||
+      !permits(access, "site.settings", { on: "site", siteId })
+    ) {
+      return refusal(["siteId"], "unknown_site", "There is no such site.");
+    }
+    const { readPartStates } = await import("@oculus/db/on-demand");
+    const [part] = isRecordId(exhibitId)
+      ? await readPartStates(tx, who.organizationId, siteId, [exhibitId])
+      : [];
+    if (part?.kind !== "exhibit") {
+      return refusal(["exhibitId"], "unknown_exhibit", "This site has no such exhibit.");
+    }
+    return { ok: true, value: { viewer: viewer.value, site: siteId, exhibitId: part.id } };
   }
 
   /** Writes a change-log row after a database function's own transaction. */
@@ -1098,6 +1156,55 @@ export function peopleOperations(
           scope: a.scope,
         });
         return granted;
+      });
+    },
+
+    async listExhibitEditors(context, siteId, exhibitId) {
+      return run("listExhibitEditors", context, async (tx, who) => {
+        const at = await exhibitToGive(tx, who, siteId, exhibitId);
+        if (!at.ok) return at;
+        const { listExhibitEditors } = await import("@oculus/db/on-demand");
+        const { site, exhibitId: exhibit } = at.value;
+        return {
+          ok: true,
+          value: await listExhibitEditors(tx, who.organizationId, site, exhibit),
+        };
+      });
+    },
+
+    async changeExhibitEditor(context, siteId, exhibitId, userId, give) {
+      return run("changeExhibitEditor", context, async (tx, who) => {
+        const at = await exhibitToGive(tx, who, siteId, exhibitId);
+        if (!at.ok) return at;
+        const { viewer, site, exhibitId: exhibit } = at.value;
+        const { addExhibitEditor, listExhibitEditors, removeExhibitEditor } =
+          await import("@oculus/db/on-demand");
+        const org = who.organizationId;
+        // Taking it back needs no more than that they hold it: their other roles may have changed since.
+        const held = (await listExhibitEditors(tx, org, site, exhibit)).find(
+          (e) => e.userId === userId,
+        );
+        const member = held ?? (await visibleMember(tx, org, viewer, userId));
+        if (member === undefined) return unknownPerson();
+        const stale = await notRecent<readonly ExhibitEditor[]>(tx, context, who);
+        if (stale) return stale;
+        // What they are saving now finishes first, and what they save next is checked anew.
+        await lockPersonForRoleChange(tx, member.userId);
+        const changed = give
+          ? await addExhibitEditor(tx, org, site, exhibit, member.userId, viewer.userId)
+          : await removeExhibitEditor(tx, org, site, exhibit, member.userId);
+        if (changed) {
+          await insertPeopleEvent(tx, {
+            id: newRecordId(),
+            organizationId: org,
+            actorId: viewer.userId,
+            subjectId: member.userId,
+            kind: give ? "role_granted" : "role_revoked",
+            role: EXHIBIT_EDITOR,
+            siteId: site,
+          });
+        }
+        return { ok: true, value: await listExhibitEditors(tx, org, site, exhibit) };
       });
     },
 

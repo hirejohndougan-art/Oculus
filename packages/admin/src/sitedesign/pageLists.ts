@@ -39,6 +39,8 @@ export interface ListedPart {
   readonly unpublished?: boolean;
   readonly opensOn?: string;
   readonly closesOn?: string;
+  /** Its last day is over: it is under Past exhibits (T-207g). */
+  readonly past?: true;
   readonly placedOn?: { readonly count: number; readonly names: readonly string[] };
 }
 

@@ -62,12 +62,15 @@ import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import { Choice, TextInput } from "../records/controls";
+import { useSiteAbilities } from "../records/queries";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
 import { ThemePreview } from "./ThemePreview";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
+import { LookFields, badColors, contrastRefusals, labelOf, pickedLook } from "./LookFields";
+import { MyExhibits } from "./MyExhibits";
 import { MenusTab, siteMenusKey } from "./MenusTab";
 import { SaveProblems, isConflict } from "./SaveProblems";
 import { StarterThemes } from "./StarterThemes";
@@ -90,16 +93,12 @@ import { SearchTab } from "./SearchTab";
 import { MediaTab } from "./MediaTab";
 import { EventsTab, NewsTab } from "./NewsEventsTabs";
 import {
-  COLOR_LABELS,
   COLOR_ROLES,
-  FONT_LABELS,
-  FONT_USES,
   FONTS,
   LAYOUT_LABELS,
   PAGE_TEMPLATE_CHOICES,
   PAGE_TEMPLATE_KEYS,
   PAGE_TEMPLATE_LABELS,
-  isColor,
   type ColorRole,
   type ContrastFinding,
   type FontUse,
@@ -211,6 +210,7 @@ export function SiteDesign() {
   const { siteId = "", tab } = useParams();
   const site = me.sites.find((s) => s.siteId === siteId);
   const theme = useSiteTheme(siteId);
+  const abilities = useSiteAbilities(siteId === "" ? undefined : siteId);
   const stored = theme.data?.settings ?? null;
   const unreadableTheme = stored !== null && "unreadableTheme" in stored ? stored : null;
   const live: SiteThemeView | null =
@@ -229,6 +229,9 @@ export function SiteDesign() {
       <p className={records.lead}>{t("admin.sitedesign.site_design.how_this_site_s_public")}</p>
     </div>
   );
+  // Someone who may edit only some of its exhibits has those here (T-207f).
+  if (abilities.data?.exhibits === true)
+    return <MyExhibits siteId={siteId} siteName={site?.siteName ?? ""} />;
   if (theme.error instanceof ApiError && theme.error.status === 404) {
     return (
       <>
@@ -718,10 +721,6 @@ function ThemesTab(props: {
 }
 
 /** A colour's name for people (the server's role name if it is one this screen doesn't know). */
-function labelOf(role: string): string {
-  return (COLOR_ROLES as readonly string[]).includes(role) ? COLOR_LABELS[role as ColorRole] : role;
-}
-
 function findingLine(w: ContrastFinding): string {
   return t("admin.sitedesign.site_design.foreground_on_background_to_fixed_to", {
     foreground: labelOf(w.foreground),
@@ -826,39 +825,6 @@ function ThemeSettingsTab(props: {
   );
 }
 
-const CONTRAST_MESSAGE =
-  /^"(\w+)" \(#[0-9a-fA-F]{6}\) on "(\w+)" \(#[0-9a-fA-F]{6}\) has a contrast of ([\d.]+):1; it needs at least ([\d.]+):1/;
-
-/**
- * The contrast check's refusals by the colour each is about (T-084a2a):
- * the server names the pair by its roles; here each goes on its own field,
- * in the fields' words. `undefined` when the refusal holds anything else
- * (then the general wording shows all of it).
- */
-function contrastRefusals(error: unknown): ReadonlyMap<ColorRole, readonly string[]> | undefined {
-  if (!(error instanceof ApiError) || error.code !== "invalid") return undefined;
-  const issues = issuesOf(error.body);
-  if (issues.length === 0) return undefined;
-  const byRole = new Map<ColorRole, string[]>();
-  for (const issue of issues) {
-    const role = issue.path.at(-1);
-    if (issue.code !== "low_contrast" || !(COLOR_ROLES as readonly unknown[]).includes(role)) {
-      return undefined;
-    }
-    const m = CONTRAST_MESSAGE.exec(issue.message);
-    const line =
-      m === null
-        ? issue.message
-        : t("admin.sitedesign.site_design.too_little_contrast_on_label_of", {
-            labelOf: labelOf(m[2] ?? ""),
-            value: m[3] ?? "",
-            value2: m[4] ?? "",
-          });
-    byRole.set(role as ColorRole, [...(byRole.get(role as ColorRole) ?? []), line]);
-  }
-  return byRole;
-}
-
 function ColoursAndFonts(props: {
   readonly siteId: string;
   readonly current: SiteThemeView;
@@ -882,10 +848,7 @@ function ColoursAndFonts(props: {
     ...(current.adjustments.fonts ?? {}),
   });
   const save = useSaveTheme(props.siteId, props.draft);
-  const badColors = COLOR_ROLES.filter((r) => {
-    const v = colors[r];
-    return v !== undefined && v !== "" && !isColor(v);
-  });
+  const bad = badColors(colors);
 
   const contrast = contrastRefusals(save.error);
   // A refused Save moves focus to the first colour to fix (its error is read with it).
@@ -898,7 +861,7 @@ function ColoursAndFonts(props: {
     event.preventDefault();
     // A new try: the last one's "saved" message and refusal don't stay beside it.
     props.onSaved(undefined);
-    if (badColors.length > 0) {
+    if (bad.length > 0) {
       save.reset();
       setTried((n) => n + 1);
       return;
@@ -906,26 +869,10 @@ function ColoursAndFonts(props: {
     // The site's page layouts stay as they are (the Page templates tab's).
     const adjustments: ThemeAdjustments =
       current.adjustments.layouts === undefined ? {} : { layouts: current.adjustments.layouts };
-    const pickedColors = Object.fromEntries(
-      COLOR_ROLES.flatMap((r) => {
-        const v = colors[r];
-        return v === undefined || v === "" ? [] : [[r, v.toLowerCase()]];
-      }),
-    );
-    const pickedFonts = Object.fromEntries(
-      FONT_USES.flatMap((u) => {
-        const v = fonts[u];
-        return v === undefined || v === "" ? [] : [[u, v]];
-      }),
-    );
     save.mutate(
       {
         themeKey: current.themeKey,
-        adjustments: {
-          ...adjustments,
-          ...(Object.keys(pickedColors).length > 0 ? { colors: pickedColors } : {}),
-          ...(Object.keys(pickedFonts).length > 0 ? { fonts: pickedFonts } : {}),
-        },
+        adjustments: { ...adjustments, ...pickedLook(colors, fonts) },
       },
       {
         onSuccess: (reply) => {
@@ -948,77 +895,43 @@ function ColoursAndFonts(props: {
       {themes.error === null ? null : (
         <Note tone="amber">{t("admin.sitedesign.site_design.the_theme_s_own_colours")}</Note>
       )}
-      {/* Nothing is typed into a save on its way: the form starts again from its answer. */}
-      <fieldset className={records.fieldset} disabled={save.isPending}>
-        <legend className={records.legend}>{t("admin.sitedesign.site_design.colours")}</legend>
-        <div className={styles.colorGrid}>
-          {COLOR_ROLES.map((role) => (
-            <div key={role} className={styles.colorRow}>
-              <Swatch
-                color={
-                  isColor(colors[role])
-                    ? colors[role]
-                    : // An empty field gives the theme's colour. Without the
-                      // themes list, the settings' own answer is the theme's
-                      // only where the site has changed nothing.
-                      (base?.colors[role] ??
-                      (current.adjustments.colors?.[role] === undefined
-                        ? current.effective.colors[role]
-                        : ""))
-                }
-              />
-              <TextInput
-                className={styles.colorInput}
-                label={COLOR_LABELS[role]}
-                value={colors[role] ?? ""}
-                onChange={(value) => {
-                  setColors((old) => ({ ...old, [role]: value.trim() }));
-                }}
-                // Room for a pasted value's spaces, which are trimmed.
-                maxLength={20}
-                help={
-                  base === undefined
-                    ? ""
-                    : t("admin.sitedesign.site_design.theme_role", { role: base.colors[role] })
-                }
-                errors={[
-                  ...(tried > 0 && badColors.includes(role)
-                    ? [t("admin.sitedesign.site_design.write_it_as_n_and_six")]
-                    : []),
-                  ...(contrast?.get(role) ?? []),
-                ]}
-              />
-            </div>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset className={records.fieldset} disabled={save.isPending}>
-        <legend className={records.legend}>{t("admin.sitedesign.site_design.fonts")}</legend>
-        <div className={records.grid}>
-          {FONT_USES.map((use) => (
-            <Choice
-              key={use}
-              label={FONT_LABELS[use]}
-              value={fonts[use] ?? ""}
-              options={[
-                {
-                  id: "",
-                  label:
-                    base === undefined
-                      ? t("admin.sitedesign.site_design.the_theme_s")
-                      : t("admin.sitedesign.site_design.the_theme_s_use", {
-                          use: FONTS[base.fonts[use]] ?? base.fonts[use],
-                        }),
-                },
-                ...Object.entries(FONTS).map(([id, label]) => ({ id, label })),
-              ]}
-              onChange={(value) => {
-                setFonts((old) => ({ ...old, [use]: value }));
-              }}
-            />
-          ))}
-        </div>
-      </fieldset>
+      <LookFields
+        roles={COLOR_ROLES}
+        colors={colors}
+        fonts={fonts}
+        disabled={save.isPending}
+        onColor={(role, value) => {
+          setColors((old) => ({ ...old, [role]: value }));
+        }}
+        onFont={(use, value) => {
+          setFonts((old) => ({ ...old, [use]: value }));
+        }}
+        under={(role) =>
+          // An empty field gives the theme's colour. Without the themes list,
+          // the settings' own answer is the theme's only where the site has
+          // changed nothing.
+          base?.colors[role] ??
+          (current.adjustments.colors?.[role] === undefined ? current.effective.colors[role] : "")
+        }
+        colorHelp={(role) =>
+          base === undefined
+            ? ""
+            : t("admin.sitedesign.site_design.theme_role", { role: base.colors[role] })
+        }
+        fontUnder={(use) =>
+          base === undefined
+            ? t("admin.sitedesign.site_design.the_theme_s")
+            : t("admin.sitedesign.site_design.the_theme_s_use", {
+                use: FONTS[base.fonts[use]] ?? base.fonts[use],
+              })
+        }
+        errors={(role) => [
+          ...(tried > 0 && bad.includes(role)
+            ? [t("admin.sitedesign.site_design.write_it_as_n_and_six")]
+            : []),
+          ...(contrast?.get(role) ?? []),
+        ]}
+      />
       {contrast !== undefined ? (
         <div role="alert">
           <Note tone="amber">{t("admin.sitedesign.site_design.some_colours_are_too_low")}</Note>

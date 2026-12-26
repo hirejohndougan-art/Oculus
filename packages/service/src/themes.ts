@@ -28,8 +28,6 @@
 import { createHash } from "node:crypto";
 import type { AccessibilityFinding } from "@oculus/core/site-accessibility";
 import {
-  DEFAULT_STARTER_THEME_KEY,
-  starterTheme,
   contrastReport,
   applicableFieldDisplay,
   effectiveTheme,
@@ -39,6 +37,7 @@ import {
   EMPTY_PAGES,
   fieldDisplayIssues,
   isRecordId,
+  exhibitsOnSite,
   isSiteId,
   issue,
   menuPageIds,
@@ -57,6 +56,7 @@ import {
   type ContrastFinding,
   type PageLayout,
   type EffectiveTheme,
+  type ExhibitLook,
   type Issue,
   type OrganizationId,
   type SiteFieldDisplay,
@@ -100,7 +100,7 @@ import {
   type StoredDesignDraft,
   type Queryable,
 } from "@oculus/db";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, readAccess, readExhibitAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 import type { SiteExhibitView } from "./site-exhibits.js";
@@ -115,6 +115,16 @@ const pageChanges = () => import("./site-page-changes.js");
 const pageLists = () => import("./site-page-lists.js");
 /** Loaded only for one exhibit's own screens (T-207b). */
 const siteExhibits = () => import("./site-exhibits.js");
+/** Loaded only for its reviews (T-207f). */
+const exhibitReviews = () => import("./exhibit-reviews.js");
+/** Loaded only for its own colours and fonts, and a publish's checks (T-207h). */
+const exhibitLooks = () => import("./exhibit-looks.js");
+
+/** An exhibit as someone who may edit only it sees it: not what of the site it waits for. */
+function forEditor(exhibit: SiteExhibitView): SiteExhibitView {
+  const { waits, ...rest } = exhibit;
+  return waits === undefined ? exhibit : Object.freeze(rest);
+}
 
 /** An installed theme, as checked by core. */
 export interface InstalledTheme {
@@ -320,6 +330,35 @@ export interface ThemeOperations {
     context: unknown,
     siteId: unknown,
     exhibitId: unknown,
+  ): Promise<ServiceResult<SiteExhibitView>>;
+  /**
+   * Starts an exhibit of this name in the draft (T-207e, D-1060), as the
+   * Exhibits screen does: its main page, with its introduction and the list
+   * of its pages locked, a first page under it, a header like the site's and
+   * a menu that leads to both.
+   */
+  startSiteExhibit(
+    context: unknown,
+    siteId: unknown,
+    title: unknown,
+  ): Promise<ServiceResult<SiteExhibitView>>;
+  /**
+   * Says an exhibit is ready for a site manager to look at and publish
+   * (T-207f, D-1061), `options` `{ note?, expectedDraft? }`: for whoever may
+   * edit it. It can still be changed; what was sent is known by its tag.
+   */
+  sendSiteExhibitForReview(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<SiteExhibitView>>;
+  /** Sends one back to its editors, `options` `{ note }` saying what to change: site managers only. */
+  returnSiteExhibit(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    options?: unknown,
   ): Promise<ServiceResult<SiteExhibitView>>;
   /**
    * Makes one exhibit and its pages live as drafted, and nothing else of the
@@ -740,12 +779,15 @@ async function checkLiveAccessibility(
   hf: Validated<SiteHeaderFooter> | undefined,
   pages: { readonly published: readonly string[]; readonly every: boolean },
   confirmed: ReadonlySet<string>,
+  /** The colours of the exhibit published, whose header and menus these are (T-207h). */
+  look?: ExhibitLook,
 ): Promise<ServiceResult<null>> {
   if (menus?.ok === false) return UNREADABLE_MENUS();
   if (hf?.ok === false) return UNREADABLE_HEADER_FOOTER();
   const logo = await readSiteLogo(tx, organizationId, siteId);
   // Loaded on demand: only a publish needs it (S-188's budget).
   const { checkLiveDesign } = await pageChanges();
+  const { drawnWith, liveTheme } = await exhibitLooks();
   const checked = await checkLiveDesign(
     tx,
     organizationId,
@@ -755,7 +797,7 @@ async function checkLiveAccessibility(
       headerFooter: hf?.value ?? EMPTY_HEADER_FOOTER,
       ...(logo === undefined ? {} : { logoDescription: logo.description }),
       // What builder pages draw with (T-131e): the live theme, as the public pages read it.
-      theme: await liveDrawingTheme(tx, organizationId, siteId),
+      theme: drawnWith(await liveTheme(tx, organizationId, siteId), look),
       // With Advanced design on, builder findings are warnings (T-131f, D-247).
       advancedDesign:
         (
@@ -787,31 +829,6 @@ async function checkLiveAccessibility(
   };
 }
 
-/**
- * The colours and body text size the site's public pages draw with now
- * (T-131e): its theme with its adjustments, or the default starter when it
- * has none or its theme can't be read, as the public pages do (T-081c).
- */
-async function liveDrawingTheme(
-  tx: Queryable,
-  organizationId: OrganizationId,
-  siteId: SiteId,
-): Promise<{ colors: EffectiveTheme["colors"]; baseSize: number }> {
-  const stored = await readSiteTheme(tx, organizationId, siteId);
-  const row = stored === undefined ? undefined : await readTheme(tx, stored.themeKey);
-  const read = row === undefined ? undefined : validateTheme(row.theme);
-  if (stored !== undefined && read?.ok === true) {
-    const adjustments = validateThemeAdjustments(stored.adjustments);
-    return {
-      colors: effectiveTheme(read.value, adjustments.ok ? adjustments.value : {}).colors,
-      baseSize: read.value.text.baseSize,
-    };
-  }
-  const fallback = starterTheme(DEFAULT_STARTER_THEME_KEY);
-  if (fallback === undefined) throw new Error("The default starter theme is missing.");
-  return { colors: fallback.colors, baseSize: fallback.text.baseSize };
-}
-
 /** Anyone who may choose a theme for some site: `site.settings` on any site, or a system manager. */
 function managesSomeSite(access: Access): boolean {
   if (access.systemManager) return true;
@@ -841,6 +858,33 @@ export function themeOperations(run: Runner): ThemeOperations {
     // One the person can't manage answers like a missing one.
     if (!permits(access, "site.settings", { on: "site", siteId })) return UNKNOWN_SITE();
     return { ok: true, siteId };
+  }
+
+  /**
+   * Who may work on the site's pages: those who manage it, and those given
+   * an exhibit of it to edit (T-207f, D-1061), for whom `only` says which.
+   */
+  async function designer(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    siteId: unknown,
+  ): Promise<
+    | {
+        readonly ok: true;
+        readonly siteId: SiteId;
+        readonly userId: UserId;
+        readonly only: ReadonlySet<string> | undefined;
+      }
+    | Refusal
+  > {
+    const found = await readExhibitAccess(tx, who.organizationId, who.actor);
+    if (!found.ok) return found;
+    const { value: access, userId } = found;
+    const site = await managedSite(tx, who.organizationId, access, siteId);
+    if (site.ok) return { ...site, userId, only: undefined };
+    const only = isSiteId(siteId) ? exhibitsOnSite(access, siteId) : new Set<string>();
+    // Someone with a role elsewhere is told what they always were.
+    return only.size === 0 || !isSiteId(siteId) ? site : { ok: true, siteId, userId, only };
   }
 
   /**
@@ -1228,6 +1272,8 @@ export function themeOperations(run: Runner): ThemeOperations {
 
   /** One change of an exhibit, in its transaction. */
   interface ExhibitWork {
+    /** They may edit the exhibit, not the site (T-207f). */
+    readonly editor: boolean;
     readonly tx: Queryable;
     readonly org: OrganizationId;
     readonly site: SiteId;
@@ -1235,7 +1281,8 @@ export function themeOperations(run: Runner): ThemeOperations {
   }
 
   /**
-   * Runs `work` on one exhibit of a site the person manages (T-207b):
+   * Runs `work` on one exhibit of a site the person manages (T-207b), or,
+   * with `editors`, that they were given to edit (T-207f):
    * `unknown_exhibit` when there is none, `version_conflict` when it is no
    * longer as `options.expectedDraft` (its tag) has it.
    */
@@ -1245,26 +1292,35 @@ export function themeOperations(run: Runner): ThemeOperations {
     siteId: unknown,
     exhibitId: unknown,
     options: unknown,
-    changes: boolean,
+    { changes, editors = false }: { readonly changes: boolean; readonly editors?: boolean },
     work: (exhibit: SiteExhibitView, where: ExhibitWork) => Promise<ServiceResult<T>>,
   ): Promise<ServiceResult<T>> {
     return run(operation, context, async (tx, who): Promise<ServiceResult<T>> => {
-      const may = await accessOf(tx, who);
-      if (!may.ok) return may;
-      const site = await managedSite(tx, who.organizationId, may.access, siteId);
+      const site = await designer(tx, who, siteId);
       if (!site.ok) return site;
       const org = who.organizationId;
       const { lockSitePages, readExhibit } = await siteExhibits();
       if (changes) await lockSitePages(tx, org, site.siteId);
-      const exhibit = isRecordId(exhibitId)
-        ? await readExhibit(tx, org, site.siteId, exhibitId)
-        : undefined;
+      // One that isn't theirs is as one there isn't.
+      const theirs = site.only === undefined || site.only.has(exhibitId as string);
+      const exhibit =
+        isRecordId(exhibitId) && theirs
+          ? await readExhibit(tx, org, site.siteId, exhibitId)
+          : undefined;
       if (exhibit === undefined) {
         return refusal(["exhibitId"], "unknown_exhibit", "This site has no such exhibit.");
       }
+      const editor = site.only !== undefined;
+      if (editor && !editors) {
+        return refusal(
+          ["exhibitId"],
+          "not_permitted",
+          "You can edit this exhibit; a site manager publishes it. Send it for review.",
+        );
+      }
       const expected = own(options, "expectedDraft");
       if (expected !== undefined && expected !== exhibit.tag) return DRAFT_CHANGED();
-      return work(exhibit, { tx, org, site: site.siteId, by: may.userId });
+      return work(exhibit, { editor, tx, org, site: site.siteId, by: site.userId });
     });
   }
 
@@ -1272,7 +1328,7 @@ export function themeOperations(run: Runner): ThemeOperations {
   async function logged(
     action: "published" | "unpublished" | "discarded",
     exhibitId: string,
-    { tx, org, site, by }: ExhibitWork,
+    { tx, org, site, by }: Omit<ExhibitWork, "editor">,
   ): Promise<ServiceResult<SiteExhibitView | null>> {
     await insertExhibitPublication(tx, {
       organizationId: org,
@@ -1281,6 +1337,11 @@ export function themeOperations(run: Runner): ThemeOperations {
       exhibitId,
       action,
     });
+    // Whatever was waiting for a site manager is done (T-207f).
+    if (action !== "unpublished") {
+      const { endExhibitReview } = await import("@oculus/db/on-demand");
+      await endExhibitReview(tx, org, site, exhibitId);
+    }
     const now = await (await siteExhibits()).readExhibit(tx, org, site, exhibitId);
     return { ok: true, value: now ?? null };
   }
@@ -1544,9 +1605,7 @@ export function themeOperations(run: Runner): ThemeOperations {
 
     listSitePages(context, siteId, options) {
       return run("listSitePages", context, async (tx, who) => {
-        const may = await accessOf(tx, who);
-        if (!may.ok) return may;
-        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        const site = await designer(tx, who, siteId);
         if (!site.ok) return site;
         const { MAX_LISTED_PARTS, listSiteParts, readPartListing } = await pageLists();
         const asked = readPartListing(options ?? {});
@@ -1557,19 +1616,28 @@ export function themeOperations(run: Runner): ThemeOperations {
             `A list is asked for with { kind: page, global or exhibit; find; state: all, live, draft, unpublished or changed; exhibit; ids; addresses; sort: order, name, address or changed; offset; limit }, at most ${String(MAX_LISTED_PARTS)} at a time.`,
           );
         }
-        const listed = await listSiteParts(tx, who.organizationId, site.siteId, asked);
+        const listed = await listSiteParts(tx, who.organizationId, site.siteId, {
+          ...asked,
+          ...(site.only === undefined ? {} : { within: [...site.only] }),
+        });
         return { ok: true, value: Object.freeze(listed) };
       });
     },
 
     readSitePage(context, siteId, partId) {
       return run("readSitePage", context, async (tx, who): Promise<ServiceResult<SitePartView>> => {
-        const may = await accessOf(tx, who);
-        if (!may.ok) return may;
-        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        const site = await designer(tx, who, siteId);
         if (!site.ok) return site;
         const part = isRecordId(partId)
-          ? await (await pageLists()).readSitePart(tx, who.organizationId, site.siteId, partId)
+          ? await (
+              await pageLists()
+            ).readSitePart(
+              tx,
+              who.organizationId,
+              site.siteId,
+              partId,
+              site.only === undefined ? undefined : [...site.only],
+            )
           : undefined;
         if (part === undefined) {
           return refusal(["pageId"], "unknown_page", "This site has no such page.");
@@ -2024,9 +2092,7 @@ export function themeOperations(run: Runner): ThemeOperations {
 
     saveSitePageChanges(context, siteId, changes) {
       return run("saveSitePageChanges", context, async (tx, who) => {
-        const may = await accessOf(tx, who);
-        if (!may.ok) return may;
-        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        const site = await designer(tx, who, siteId);
         if (!site.ok) return site;
         const { MAX_CHANGES, readPageChanges, savePageChanges } = await pageChanges();
         const asked = readPageChanges(changes);
@@ -2037,7 +2103,14 @@ export function themeOperations(run: Runner): ThemeOperations {
             `Changes are { pages, globals, exhibits, remove, hide, show, versions }, at most ${String(MAX_CHANGES)} of each, with the version each was read at (0 for a new one).`,
           );
         }
-        const saved = await savePageChanges(tx, who.organizationId, site.siteId, asked, may.userId);
+        const saved = await savePageChanges(
+          tx,
+          who.organizationId,
+          site.siteId,
+          asked,
+          site.userId,
+          site.only,
+        );
         if (!saved.ok) return saved;
         return {
           ok: true,
@@ -2051,9 +2124,71 @@ export function themeOperations(run: Runner): ThemeOperations {
     },
 
     readSiteExhibit(context, siteId, exhibitId) {
-      return withExhibit("readSiteExhibit", context, siteId, exhibitId, {}, false, (exhibit) =>
-        Promise.resolve({ ok: true, value: exhibit }),
+      return withExhibit(
+        "readSiteExhibit",
+        context,
+        siteId,
+        exhibitId,
+        {},
+        { changes: false, editors: true },
+        async (exhibit, { editor, tx, org, site }) => {
+          const { liveTheme, lookProblems } = await exhibitLooks();
+          const theme = await liveTheme(tx, org, site);
+          return {
+            ok: true,
+            value: Object.freeze({
+              ...(editor ? forEditor(exhibit) : exhibit),
+              siteLook: Object.freeze({ colors: theme.colors, fonts: theme.fonts }),
+              ...(lookProblems(theme, exhibit.exhibit.look).length === 0
+                ? {}
+                : { lookUnreadable: true as const }),
+            }),
+          };
+        },
       );
+    },
+
+    sendSiteExhibitForReview(context, siteId, exhibitId, options) {
+      return withExhibit(
+        "sendSiteExhibitForReview",
+        context,
+        siteId,
+        exhibitId,
+        options,
+        { changes: true, editors: true },
+        async (exhibit, { editor, tx, org, site, by }): Promise<ServiceResult<SiteExhibitView>> => {
+          const { sendForReview } = await exhibitReviews();
+          const sent = await sendForReview(tx, org, site, exhibit, own(options, "note"), by);
+          if (!sent.ok) return sent;
+          return { ok: true, value: editor ? forEditor(sent.value) : sent.value };
+        },
+      );
+    },
+
+    returnSiteExhibit(context, siteId, exhibitId, options) {
+      return withExhibit(
+        "returnSiteExhibit",
+        context,
+        siteId,
+        exhibitId,
+        options,
+        { changes: true },
+        async (exhibit, { tx, org, site, by }): Promise<ServiceResult<SiteExhibitView>> => {
+          const { sendBack } = await exhibitReviews();
+          return sendBack(tx, org, site, exhibit, own(options, "note"), by);
+        },
+      );
+    },
+
+    startSiteExhibit(context, siteId, title) {
+      return run("startSiteExhibit", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const { startExhibit } = await siteExhibits();
+        return startExhibit(tx, who.organizationId, site.siteId, title, may.userId);
+      });
     },
 
     publishSiteExhibit(context, siteId, exhibitId, options) {
@@ -2063,7 +2198,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         siteId,
         exhibitId,
         options,
-        true,
+        { changes: true },
         async (exhibit, { tx, org, site, by }): Promise<ServiceResult<SiteExhibitView | null>> => {
           const confirmed = readConfirm(options);
           if (!confirmed.ok) return confirmed;
@@ -2116,6 +2251,7 @@ export function themeOperations(run: Runner): ThemeOperations {
             own.hf,
             { published: done.published, every: false },
             confirmed.value,
+            exhibit.exhibit.look,
           );
           if (!checked.ok) return checked;
           return logged("published", exhibit.id, { tx, org, site, by });
@@ -2130,7 +2266,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         siteId,
         exhibitId,
         options,
-        true,
+        { changes: true },
         async (exhibit, where): Promise<ServiceResult<SiteExhibitView | null>> => {
           const { tx, org, site, by } = where;
           const done = await (await siteExhibits()).takeDownExhibit(tx, org, site, exhibit, by);
@@ -2146,7 +2282,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         siteId,
         exhibitId,
         options,
-        true,
+        { changes: true },
         async (exhibit, where): Promise<ServiceResult<SiteExhibitView | null>> => {
           const { tx, org, site } = where;
           const done = await (await siteExhibits()).discardExhibit(tx, org, site, exhibit.id);

@@ -134,6 +134,7 @@ import {
   checkExhibitParts,
   exhibitLinks,
   type ExhibitHeader,
+  type ExhibitLook,
 } from "./site-exhibit-parts.js";
 import {
   HIDEABLE_PAGE_KEYS,
@@ -491,6 +492,8 @@ export interface Exhibit {
   readonly header?: ExhibitHeader;
   readonly menu?: readonly SiteMenuItem[];
   readonly more?: readonly SecondaryMenu[];
+  /** Its own colours and fonts, over the site's (T-207h). */
+  readonly look?: ExhibitLook;
 }
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
