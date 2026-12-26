@@ -11,6 +11,7 @@ import {
   notFoundPage,
   passwordPage,
   restrictedPage,
+  siteCss,
   type HomeContent,
   type Look,
 } from "./public-pages.js";
@@ -134,6 +135,66 @@ describe.each(["item", "collection", "entity"] as const)("the %s page, arranged"
       said(draw(kind)).filter((s) => s !== "item-tab"),
     );
     expect(at(body, "item-panel-rights")).toBeGreaterThan(at(body, "/site/messages/"));
+  });
+});
+
+describe("a picture added to an arranged page (S-1120)", () => {
+  const picture = (beside?: "left" | "right"): DrawnEntry => ({
+    picture: {
+      mediaId: OTHER,
+      version: 3,
+      width: 1600,
+      height: 900,
+      description: 'The "invented" quay',
+      caption: "Invented <quay>",
+    },
+    ...(beside === undefined ? {} : { beside }),
+  });
+  const FIGURE = `src="/site/media/${OTHER}?v=3"`;
+
+  it("has a line of its own between two parts, with its words escaped", () => {
+    const parts = usual("item");
+    const i = parts.findIndex((e) => "part" in e && e.part === "about");
+    const body = draw("item", [...parts.slice(0, i), picture(), ...parts.slice(i)]);
+    expect(at(body, FIGURE)).toBeLessThan(at(body, "item-panel-about"));
+    expect(body).toContain('alt="The &quot;invented&quot; quay"');
+    expect(body).toContain('width="1600"');
+    expect(body).toContain("Invented &lt;quay&gt;");
+    expect(body).not.toContain("page-beside");
+  });
+
+  it.each(["left", "right"] as const)("sits on the %s of what comes next, in its place", (side) => {
+    const parts = usual("item");
+    const i = parts.findIndex((e) => "part" in e && e.part === "rights");
+    const body = draw("item", [...parts.slice(0, i), picture(side), ...parts.slice(i)]);
+    expect(main(body)).toMatch(
+      new RegExp(
+        `page-beside on-${side}">\\s*<figure[^]*</figure>\\s*<div>\\s*<details[^>]*rights`,
+      ),
+    );
+    // The folds are still one group, and nothing else is lost.
+    expect(body.match(/class="item-folds"/g)).toHaveLength(1);
+    expect(said(body)).toEqual(expect.arrayContaining(said(draw("item"))));
+  });
+
+  it("skips a part with nothing to show, and stands alone with nothing or a picture next", () => {
+    const heading = { block: { type: "heading", level: 2, text: "Visit us" } } as const;
+    const beside = draw("item", [
+      picture("left"),
+      { part: "labels" },
+      heading,
+      ...usual("item").filter((e) => !("part" in e && e.part === "labels")),
+    ]);
+    expect(main(beside)).toMatch(/on-left">\s*<figure[^]*<\/figure>\s*<div>\s*<h2>Visit us/);
+    const last = draw("item", [...usual("item"), picture("left"), picture("right")]);
+    expect(last).not.toContain("page-beside");
+    expect(last.split(FIGURE)).toHaveLength(3);
+  });
+
+  it("changes the stylesheet only of a site that has one", () => {
+    const plain = siteCss(look());
+    expect(siteCss(look({ item: usual("item") }))).toBe(plain);
+    expect(siteCss(look({ item: [picture("left")] }))).toContain(".page-beside{");
   });
 });
 

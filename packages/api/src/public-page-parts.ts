@@ -111,10 +111,11 @@ function besideNext(list: readonly Placed[]): Placed[] {
 
 /** What a page with a picture added needs of the stylesheet; only a site with one has it. */
 export const PART_PICTURE_CSS =
-  ".page-beside{display:flex;flex-wrap:wrap;gap:1.25rem;align-items:flex-start}" +
+  ".page-beside{display:flex;flex-wrap:wrap;gap:1.25rem;align-items:flex-start;margin:1.25rem 0}" +
   ".page-beside.on-right{flex-direction:row-reverse;justify-content:flex-end}" +
   ".page-beside>.page-image{flex:0 1 18rem;margin:0;min-width:0;max-width:100%}" +
   ".page-beside>div{flex:1 1 20rem;min-width:0}" +
+  ".page-beside>div>:first-child{margin-top:0}" +
   ".page-beside>.page-image img{display:block}" +
   "@media (max-width:40em){.page-beside{display:block}.page-beside>.page-image{margin:0 0 1rem}}";
 

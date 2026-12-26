@@ -6,12 +6,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { newSiteId } from "@oculus/core";
+import { csrfTokenFor, newSiteId } from "@oculus/core";
 import { PAGE_PARTS } from "@oculus/core/page-part-list";
 import {
   grantPublicReaderRole,
   openDatabase,
+  queueScan,
   readPublicAccess,
+  recordScanResult,
   sql,
   writePublicAccess,
   type Database,
@@ -22,7 +24,18 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
-import { actorOf, makeObject, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
+import { pngOf } from "../../service/src/images.fixtures.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { CSRF_HEADER } from "./staff-api.js";
+import {
+  actorOf,
+  fullSession,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -240,6 +253,155 @@ describe("arranged list pages on their public host (T-205e)", () => {
     await save(null);
     await publish();
     expect((await get("/browse")).body).toBe(before);
+  });
+});
+
+describe("a picture on an arranged page, on its public host (S-1120)", () => {
+  const as = () => ({ organizationId: w.a, actor: actorOf(w.root) });
+  let headers: Record<string, string>;
+  const add = async (site: string, body: Buffer, description: string): Promise<string> => {
+    const r = await app.inject({
+      method: "POST",
+      url: `/api/sites/${site}/media?description=${encodeURIComponent(description)}`,
+      headers: { ...headers, "content-type": "application/octet-stream" },
+      payload: body,
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    return r.json<{ media: { id: string } }>().media.id;
+  };
+  const remove = async (id: string) => {
+    const r = await app.inject({
+      method: "DELETE",
+      url: `/api/sites/${w.a1}/media/${id}`,
+      headers,
+    });
+    expect(r.statusCode, r.body).toBe(200);
+  };
+  const picture = (mediaId: string, description: string, beside?: string) => ({
+    block: { type: "media", mediaId, description },
+    ...(beside === undefined ? {} : { beside }),
+  });
+  const trySave = async (pageParts: unknown) => {
+    const draft = ok(await w.service.readSiteDesignDraft(as(), w.a1));
+    return w.service.saveSiteHeaderFooterDraft(
+      as(),
+      w.a1,
+      { pageParts },
+      { expectedVersion: draft.headerFooter?.version ?? 0 },
+    );
+  };
+
+  beforeAll(async () => {
+    const { token } = await fullSession(w.db, w.root, w.a);
+    headers = {
+      host: "localhost",
+      origin: ADMIN,
+      cookie: `${OCULUS_COOKIES.session}=${token}`,
+      [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+    };
+  });
+
+  it("shows on every kind of page it was added to, and stops when removed, replaced or infected", async () => {
+    const before = (await get("/browse")).body;
+    const quay = await add(w.a1, pngOf(1200, 800, new Uint8Array([11])), "Staff note: quay");
+    const depot = await add(w.a1, pngOf(300, 200, new Uint8Array([12])), "Staff note: depot");
+    const flagged = await add(w.a1, pngOf(300, 200, new Uint8Array([13])), "Staff note: flagged");
+    await save({
+      item: [picture(quay, "The invented quay", "left"), ...usual("item")],
+      home: [picture(quay, "The invented quay"), ...usual("home")],
+      browse: [...usual("browse"), picture(depot, "The invented depot")],
+      not_found: [picture(depot, "The invented depot", "right"), ...usual("not_found")],
+      search: [picture(flagged, "The invented flag"), ...usual("search")],
+    });
+    // A draft shows nobody anything.
+    expect((await get("/browse")).body).toBe(before);
+    await publish();
+    const record = await get(`/records/${published}`);
+    expect(record.body).toMatch(/page-beside on-left/);
+    for (const [url, id, words] of [
+      [`/records/${published}`, quay, "The invented quay"],
+      ["/", quay, "The invented quay"],
+      ["/browse", depot, "The invented depot"],
+      ["/no-such-page", depot, "The invented depot"],
+      ["/search", flagged, "The invented flag"],
+    ] as const) {
+      const { body } = await get(url);
+      expect(body, url).toContain(`src="/site/media/${id}?v=1"`);
+      expect(body, url).toContain(`alt="${words}"`);
+      expect(body, url).not.toContain("Staff note");
+      const [css] = /\/site\.css[^"]*/.exec(body) ?? ["/site.css"];
+      expect((await get(css)).body, url).toContain(".page-beside{");
+    }
+    // Found infected: neither drawn nor sent, from then on.
+    await w.db.transaction(async (tx) => {
+      const [row] = await tx.rows<{ sha256: string }>(
+        sql`SELECT sha256 FROM public.site_media WHERE id = ${flagged}::uuid`,
+      );
+      const sha = row?.sha256 ?? "";
+      await queueScan(tx, w.a, sha);
+      await recordScanResult(
+        tx,
+        w.a,
+        sha,
+        { state: "infected", signature: "Oculus.Invented.Marker" },
+        "system:virus-scan",
+        0,
+      );
+    });
+    const search = await get("/search");
+    expect([search.statusCode, search.body.includes(flagged)]).toEqual([200, false]);
+    expect(search.body).not.toContain("invented flag");
+    expect((await get(`/site/media/${flagged}?v=1`)).statusCode).toBe(404);
+    // Removed: gone from every page at once, whose other parts stay.
+    await remove(quay);
+    for (const url of [`/records/${published}`, "/"]) {
+      const { statusCode, body } = await get(url);
+      expect(statusCode, url).toBe(200);
+      expect(body, url).toContain("<h1");
+      expect(body, url).not.toContain(quay);
+      expect(body, url).not.toContain("invented quay");
+      expect(body, url).not.toContain("page-beside on");
+    }
+    // The header is still saved and published, though a page names a picture that is gone.
+    const draft = ok(await w.service.readSiteDesignDraft(as(), w.a1));
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as(),
+        w.a1,
+        { footer: { blocks: [{ type: "text", paragraphs: ["Since 1909"] }] } },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    await publish();
+    expect((await get("/browse")).body).toContain("Since 1909");
+    // Replaced by another: only the new one shows.
+    const again = await add(w.a1, pngOf(1200, 800, new Uint8Array([14])), "Staff note: again");
+    await save({
+      home: [picture(again, "The invented quay again"), ...usual("home")],
+      browse: [...usual("browse"), picture(depot, "The invented depot")],
+    });
+    await publish();
+    const home = (await get("/")).body;
+    expect(home).toContain(`/site/media/${again}?v=1`);
+    expect(home).not.toContain(quay);
+    await save(null);
+    await publish();
+    expect((await get("/browse")).body).not.toContain(depot);
+  });
+
+  it("is only one of the site's own: another site's, or none, is refused where it is", async () => {
+    const other = await add(w.a2, pngOf(40, 40, new Uint8Array([15])), "The second site's");
+    const mine = await add(w.a1, pngOf(40, 40, new Uint8Array([16])), "Soon gone");
+    await remove(mine);
+    for (const id of [other, mine, published]) {
+      const refused = await trySave({ item: [...usual("item"), picture(id, "Not here")] });
+      expect(refused.ok ? [] : refused.issues.map((i) => [i.code, i.path.join("/")])).toEqual([
+        [
+          "unknown_media",
+          `headerFooter/pageParts/item/${String(PAGE_PARTS.item.length)}/block/mediaId`,
+        ],
+      ]);
+    }
   });
 });
 

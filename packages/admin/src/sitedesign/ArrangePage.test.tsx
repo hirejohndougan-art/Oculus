@@ -34,12 +34,17 @@ const HEADER = {
 };
 const SAVE = `PUT /api/sites/${SITE_1}/design/header-footer`;
 
-function server(draft: object | null, save?: (s: Sent) => Reply): Sent[] {
+function server(
+  draft: object | null,
+  save?: (s: Sent) => Reply,
+  media: readonly object[] = [],
+): Sent[] {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
     "GET /api/working-site": [200, { createKinds: ["object"], review: false, design: true }],
     [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, headerFooter: draft } }],
     [`GET /api/sites/${SITE_1}/header-footer`]: [200, { headerFooter: HEADER, version: 1 }],
+    [`GET /api/sites/${SITE_1}/media`]: [200, { media }],
     [SAVE]:
       save ??
       ((s) => [
@@ -118,6 +123,53 @@ describe("arranging the item page", () => {
     const item = sentParts(sent).item as unknown[];
     expect(item).toContainEqual({ part: "rights", words: "Using this" });
     expect(item.at(-1)).toEqual({ block: { type: "text", paragraphs: ["Ask us."] } });
+  });
+
+  it("adds a picture of the site's media, with its words, beside the next element (S-1120)", async () => {
+    const quay = "0b0e0c4a-1111-4222-8333-444455556666";
+    const flagged = "0b0e0c4a-1111-4222-8333-444455557777";
+    const gone = "0b0e0c4a-1111-4222-8333-444455558888";
+    const lost = { block: { type: "media", mediaId: gone, description: "The old depot" } };
+    const sent = server(
+      {
+        headerFooter: { ...HEADER, pageParts: { item: [lost] } },
+        version: 2,
+        basedOn: 1,
+        changedAt: "x",
+      },
+      undefined,
+      [
+        { id: quay, description: "The invented quay", scan: "clean" },
+        { id: flagged, description: "The flagged one", scan: "infected" },
+      ],
+    );
+    const user = userEvent.setup();
+    open("item");
+    // One that was removed from Media says so, and nothing is guessed in its place.
+    await user.click(await screen.findByRole("button", { name: "Picture", expanded: false }));
+    expect(await screen.findByText(/was removed from Media/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Remove this element" }));
+    await user.click(screen.getByRole("button", { name: "Picture" }));
+    expect(screen.queryByRole("radio", { name: "The flagged one" })).toBeNull();
+    await user.click(await screen.findByRole("radio", { name: "The invented quay" }));
+    const words = screen.getByRole("textbox", { name: /What the picture shows/ });
+    expect((words as HTMLInputElement).value).toBe("The invented quay");
+    await user.type(words, " at dusk");
+    await user.click(screen.getByRole("button", { name: /Where it goes/ }));
+    await user.click(screen.getByRole("option", { name: "Left of the next element" }));
+    await user.click(screen.getByRole("button", { name: "Save this page" }));
+    await screen.findByText(/Saved in the draft/);
+    expect((sentParts(sent).item as unknown[]).at(-1)).toEqual({
+      block: { type: "media", mediaId: quay, description: "The invented quay at dusk" },
+      beside: "left",
+    });
+  });
+
+  it("offers no picture on a page the site is closed to", async () => {
+    server(null);
+    open("password");
+    expect(await screen.findByRole("button", { name: "Heading" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Picture" })).toBeNull();
   });
 
   it("starts from the draft, keeps other pages' lists, and can put this one back", async () => {

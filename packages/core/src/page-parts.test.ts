@@ -2,7 +2,7 @@
 // what always stays, and what a list from an older version still reads as.
 import { describe, expect, it } from "vitest";
 import { PAGE_PARTS, isArrangedPageKey, type ArrangedPageKey } from "./page-part-list.js";
-import { leftOutParts } from "./page-parts.js";
+import { leftOutParts, partPictures } from "./page-parts.js";
 import { headerFooterLinks, validateSiteHeaderFooter } from "./site-header-footer.js";
 import { STANDARD_PAGES } from "./site-page-parts.js";
 
@@ -188,6 +188,52 @@ describe("Home and the system pages (T-205g)", () => {
       "not_here pageParts/not_found/0/block/items",
     ]);
     expect(codes({ not_found: links({ type: "search", query: "depot" }) })).toEqual([]);
+  });
+});
+
+describe("a picture added to a page (S-1120)", () => {
+  const mediaId = "0b0e0c4a-1111-4222-8333-444455556666";
+  const picture = { type: "media", mediaId, description: "An invented quay" };
+
+  it("is one of the site's own images, on a line of its own or beside what comes next", () => {
+    const entries = [{ block: picture, beside: "left" }, { block: picture }, ...usual("item")];
+    const read = check({ item: entries });
+    expect(read.ok && read.value.pageParts?.item?.slice(0, 2)).toEqual(entries.slice(0, 2));
+    expect(read.ok && partPictures(read.value)).toEqual([
+      { path: ["pageParts", "item", 0, "block", "mediaId"], mediaId },
+      { path: ["pageParts", "item", 1, "block", "mediaId"], mediaId },
+    ]);
+    expect(partPictures({})).toEqual([]);
+  });
+
+  it("needs a picture, what it shows, and a side there is; a record's or an address isn't one", () => {
+    const one = (entry: object) => codes({ home: [entry] });
+    expect(one({ block: { ...picture, mediaId: "" } })).toEqual([
+      "invalid_media pageParts/home/0/block/mediaId",
+    ]);
+    expect(one({ block: { ...picture, description: "" } })[0]).toMatch(
+      /pageParts\/home\/0\/block\/description$/,
+    );
+    expect(one({ block: picture, beside: "above" })).toEqual([
+      "not_a_choice pageParts/home/0/beside",
+    ]);
+    expect(one({ block: { type: "heading", level: 2, text: "x" }, beside: "left" })).toHaveLength(
+      1,
+    );
+    expect(one({ block: { type: "image", recordId: mediaId, description: "x" } })).toEqual([
+      "not_here pageParts/home/0/block/type",
+    ]);
+    expect(
+      one({ block: { type: "media", url: "https://x.test/a.png", description: "x" } }),
+    ).toEqual(["invalid_media pageParts/home/0/block/mediaId"]);
+  });
+
+  it("is never on a page seen by people the site is closed to", () => {
+    for (const key of ["password", "restricted"]) {
+      expect(codes({ [key]: [{ block: picture }] })).toEqual([
+        `not_here pageParts/${key}/0/block/type`,
+      ]);
+    }
   });
 });
 
