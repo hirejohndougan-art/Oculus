@@ -21,6 +21,10 @@
  * A locked box counts as gone once nothing is left in it, so its content
  * can be changed freely but not emptied (the legal pages' text).
  *
+ * A standard page the site made itself has no locks at first: what is
+ * certain on it is kept all the same, and a manager marks the rest
+ * (S-1030, standard-locks.ts).
+ *
  * **Drafts** (`SitePage.draft`, T-205b): a page that isn't ready. Publishing
  * leaves it out and keeps it in the site's design draft, so an unfinished
  * legal page never holds up the rest.
@@ -34,6 +38,7 @@ import { issue, type Issue } from "./issues.js";
 import { shownElements } from "./blueprint/main-menu.js";
 import { pageLinkIds, type SitePage, type SitePages } from "./site-pages.js";
 import { keptPageAt } from "./site-page-parts.js";
+import { certainPartShown } from "./standard-locks.js";
 
 /**
  * The locked elements of `before` that `after` has lost, by name: gone,
@@ -54,12 +59,17 @@ export function lostLocks(before: SitePage, after: SitePage): readonly string[] 
  * Why `after` can't replace `before`: a standard page removed or moved, or a
  * locked element gone. Paths are into `after`'s pages where there is one.
  * `live`: `before` is what visitors see now, so none of its standard pages
- * may go back to being a draft either (T-205b).
+ * may go back to being a draft either (T-205b). `published`: what visitors
+ * see now, where `before` is the draft: a mark a manager made on a page that
+ * is out without it (S-1030) can still be taken back.
  */
 export function standardPageIssues(
   before: SitePages | undefined,
   after: SitePages,
-  { live = false }: { readonly live?: boolean } = {},
+  {
+    live = false,
+    published,
+  }: { readonly live?: boolean; readonly published?: SitePages | undefined } = {},
 ): readonly Issue[] {
   const issues: Issue[] = [];
   const now = new Map(after.pages.map((page, p) => [page.id, { page, p }]));
@@ -92,7 +102,15 @@ export function standardPageIssues(
         ),
       );
     }
-    for (const name of lostLocks(was, found.page)) {
+    const out = published?.pages.find((p) => p.id === was.id);
+    const held =
+      out === undefined || was.locks === undefined
+        ? was
+        : { ...was, locks: was.locks.filter((l) => out.locks?.some((o) => o.id === l.id)) };
+    const lost = new Set(lostLocks(held, found.page));
+    const certain = kept === undefined ? undefined : certainPartShown(was);
+    if (certain !== undefined && certainPartShown(found.page) === undefined) lost.add(certain);
+    for (const name of lost) {
       issues.push(
         issue(
           ["pages", found.p, "locks"],

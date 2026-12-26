@@ -28,6 +28,16 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.back_to_pages": "Volver a Páginas",
   "builder.kept":
     "«{name}» siempre permanece en esta página. Puede moverlo y cambiar su texto, pero no quitarlo ni ocultarlo.",
+  "builder.keep.ask":
+    "¿Es esta una de las partes que esta página siempre debe conservar? Márquela y nadie podrá quitarla por error.",
+  "builder.keep.undo": "Retirar esta marca",
+  "builder.keep.about_text": "Texto de presentación",
+  "builder.keep.mission": "Misión",
+  "builder.keep.visit_details": "Datos para la visita",
+  "builder.keep.contact_details": "Datos de contacto",
+  "builder.keep.contact_form": "Formulario de contacto",
+  "builder.keep.introduction": "Introducción",
+  "builder.keep.collection_cards": "Tarjetas de colecciones",
   "builder.not_allowed":
     "Solo los administradores de este sitio y los administradores del sistema pueden construir sus páginas.",
   "builder.page_gone": "Esta página ya no existe: es posible que se haya quitado.",

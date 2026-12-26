@@ -23,7 +23,21 @@ const config = {
   ...fixture,
   canvasHtmlFor: () => "",
   // An element the page always keeps (T-205d).
-  post: { ...fixture.post, kept: [{ id: "hea0001", why: WHY }] },
+  post: {
+    ...fixture.post,
+    kept: [{ id: "hea0001", why: WHY }],
+    // And the parts of it a manager may mark (S-1030).
+    toKeep: [{ name: "Visit details", label: "Visit details" }],
+    keepAsk: "One of these?",
+  },
+  keep: (now: { kept: object[] }, _elements: unknown, id: string, name?: string) => ({
+    ...now,
+    kept: [
+      ...now.kept.filter((k) => (k as { id: string }).id !== id),
+      ...(name === undefined ? [] : [{ id, why: `“${name}” stays.`, undo: "Take it back" }]),
+    ],
+    toKeep: name === undefined ? [{ name: "Visit details", label: "Visit details" }] : [],
+  }),
 };
 
 /** A pack's preset, as the adapter hands it over (S-520). */
@@ -190,6 +204,22 @@ describe("the editor, opened", () => {
     });
     expect(within(structure).getByText("Heading")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "View" }));
+  });
+
+  it("asks which part an element is, marks it, and takes the mark back (S-1030)", async () => {
+    const structure = root.querySelector<HTMLElement>(".bpb-navigator");
+    if (structure === null) throw new Error("Structure is not open");
+    // Nothing is asked about one that is kept already.
+    expect(screen.queryByRole("group", { name: "One of these?" })).toBeNull();
+    fireEvent.click(within(structure).getByText("Column"));
+    const ask = await screen.findByRole("group", { name: "One of these?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Visit details" }));
+    const back = await screen.findByRole("button", { name: "Take it back" });
+    expect(screen.getByRole("note").textContent).toContain("“Visit details” stays.");
+    expect(within(structure).getByTitle("“Visit details” stays.")).toBeTruthy();
+    fireEvent.click(back);
+    expect(await screen.findByRole("group", { name: "One of these?" })).toBeTruthy();
+    expect(within(structure).queryByTitle("“Visit details” stays.")).toBeNull();
   });
 
   it("leaves Delete and hiding out of its menu, and of what holds it (T-205d)", () => {

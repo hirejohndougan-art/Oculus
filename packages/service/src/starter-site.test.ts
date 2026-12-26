@@ -3,6 +3,7 @@
 // are saved as the site's design drafts (nothing live), readable in Site
 // Design and published like any draft; left out, a site starts empty.
 // Every name here is invented.
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newOrganizationId, newRecordId, type SitePage, type Validated } from "@oculus/core";
 import {
@@ -305,6 +306,68 @@ describe("createSite with the starter page set (S-195)", () => {
     expect(live.pages.some((p) => p.title === "About our society" && p.locks?.length === 3)).toBe(
       true,
     );
+  });
+
+  it("keeps the contact form of a site's own Contact page, and what a manager marks (S-1030)", async () => {
+    const o = await org();
+    const site = ok(await service.createSite(o.as, { name: "Invented own contact" }));
+    const id = randomUUID();
+    const text = (one: string) => ({
+      id: one,
+      elType: "widget",
+      widgetType: "text-editor",
+      settings: { editor: [{ type: "paragraph", runs: [{ text: "Invented words." }] }] },
+    });
+    const form = {
+      id: "forma01",
+      elType: "widget",
+      widgetType: "site-form",
+      settings: { kind: "contact" },
+    };
+    const page = (elements: object[], extra: object = {}) => ({
+      id,
+      title: "Contact",
+      address: "/contact",
+      blocks: [],
+      blueprint: {
+        v: 1,
+        elements: [{ id: "box0001", elType: "container", settings: {}, elements }],
+      },
+      ...extra,
+    });
+    const save = async (contact: object) => {
+      const drafted = ok(await service.readSiteDesignDraft(o.as, site.id)).pages;
+      const result = await service.saveSitePagesDraft(
+        o.as,
+        site.id,
+        { pages: [contact] },
+        { expectedVersion: drafted?.version ?? 0 },
+      );
+      return result.ok ? [] : result.issues.map((i) => i.message.split('"')[1]);
+    };
+    // As a site had it before the standard pages: plain blocks, live, no locks.
+    const words = { type: "text", paragraphs: ["Call us."] };
+    const old = { id, title: "Contact", address: "/contact" };
+    expect(await save({ ...old, blocks: [words, { type: "form", kind: "contact" }] })).toEqual([]);
+    ok(await service.publishSiteDesign(o.as, site.id));
+    const live = ok(await service.readSitePages(o.as, site.id)).pages;
+    expect(live.pages[0]).not.toHaveProperty("locks");
+    expect(await save({ ...old, blocks: [words] })).toEqual(["Contact form"]);
+    // Turned into a builder page, its text gone: only the form is certain.
+    expect(await save(page([text("texta01")]))).toEqual(["Contact form"]);
+    expect(await save(page([form]))).toEqual([]);
+    expect(await save(page([form, text("texta01"), text("textb01")]))).toEqual([]);
+    ok(await service.publishSiteDesign(o.as, site.id));
+    // Marked, taken back while it is a draft, marked again and published: then it stays.
+    const locks = [{ id: "texta01", name: "Contact details" }];
+    const all = [text("texta01"), form];
+    expect(await save(page(all, { locks }))).toEqual([]);
+    expect(await save(page([form], { locks }))).toEqual(["Contact details"]);
+    expect(await save(page([form]))).toEqual([]);
+    expect(await save(page(all, { locks }))).toEqual([]);
+    ok(await service.publishSiteDesign(o.as, site.id));
+    expect(await save(page([form]))).toEqual(["Contact details"]);
+    expect(await save(page(all))).toEqual(["Contact details"]);
   });
 
   it("starts a site empty when not asked for", async () => {
