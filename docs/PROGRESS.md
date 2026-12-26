@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 1:45 PM CT · Chat C4: S-1110 built and held
+
+- A label's QR code is printed for a site at `https://host/name` as for one with its own host. Labels, exhibit signs and the admin's links now share one file for these addresses, `packages/core/src/public-address.ts`. The code fits every label size, even with the longest site name.
+- The inventory's camera refused such a code too, so labels would have printed that Oculus couldn't scan. It reads them now.
+- As before, an unpublished item's label carries a code, and scanning it answers the same "not found" as an ID nobody has (tested through `/archives/`). No migration, no follow-ups.
+
 ## 2026-12-26 1:40 PM CT · Chat C2: S-1151 built and held
 
 - S-081's test of three downloads at once now holds the first as it opens its file until the other two are answered. The cap itself is unchanged.
