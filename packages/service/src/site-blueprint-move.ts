@@ -13,7 +13,8 @@
  * (`moveSitesToBlueprint`). Only the format changes, so whoever last
  * published a part stays the one named on it, and the site's design history
  * gets no entry: nobody published anything. A date an unchanged draft is to
- * be published on (T-207m) stands, for the draft in its new format.
+ * be published on (T-207m) stands, for the draft in its new format, and so
+ * does an unchanged exhibit's review (S-1100).
  */
 import { randomInt } from "node:crypto";
 import {
@@ -65,12 +66,14 @@ import {
   markSiteDocument,
   markSiteParts,
   movePublishDate,
+  moveReviewTag,
   olderPages,
   partBatches,
   publishPagesHeader,
   readPagesHeader,
   readPartStates,
   readSiteParts,
+  reviewTags,
   rewritePages,
   waitingPublishDates,
 } from "@oculus/db/on-demand";
@@ -197,6 +200,10 @@ async function move(
   const dates: Awaited<ReturnType<typeof waitingPublishDates>>[number][] = [];
   for (const date of await waitingPublishDates(tx, organizationId, siteId))
     if ((await tagOf(date.owner)) === date.tag) dates.push(date);
+  // And the exhibits nobody changed since they were sent for review, or sent back.
+  const reviews: Awaited<ReturnType<typeof reviewTags>>[number][] = [];
+  for (const review of await reviewTags(tx, organizationId, siteId))
+    if ((await tagOf(review.owner)) === review.tag) reviews.push(review);
   const published: ("pages" | "header_footer")[] = [];
   let pages = 0;
   let draftPages = 0;
@@ -333,6 +340,11 @@ async function move(
   for (const date of dates) {
     const tag = await tagOf(date.owner);
     if (tag !== undefined && tag !== date.tag) await movePublishDate(tx, date.id, tag);
+  }
+  for (const { owner, tag: was } of reviews) {
+    const tag = await tagOf(owner);
+    if (tag !== undefined && tag !== was)
+      await moveReviewTag(tx, organizationId, siteId, owner, tag);
   }
 
   let templates = 0;
