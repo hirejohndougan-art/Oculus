@@ -22,6 +22,20 @@ const COLORS = {
   ...{ muted: "#d0d0d0", link: "#9fd3ff", highlight: "#ffd27f", inputBorder: "#c0c0c0" },
   ...{ inputBackground: "#101820", accent: "#ffd27f", onAccent: "#101820" },
 };
+const BUILT = {
+  v: 1,
+  elements: [
+    {
+      ...{ id: "box1", elType: "container", settings: {} },
+      elements: [
+        {
+          ...{ id: "w1", elType: "widget", widgetType: "text-editor" },
+          settings: { editor: [{ type: "paragraph", runs: [{ text: "The last page." }] }] },
+        },
+      ],
+    },
+  ],
+};
 const LONG = "The long summer when every tugboat on the invented bay was painted green";
 const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -31,9 +45,13 @@ const drawn = (page: Page) =>
     links.map((a) => {
       const { left, right, top, bottom, width, height } = a.getBoundingClientRect();
       const { backgroundColor, color, borderTopColor } = getComputedStyle(a);
+      // The room the two share: the nav's, within its own padding.
+      const nav = a.parentElement ?? a;
+      const { paddingLeft, paddingRight } = getComputedStyle(nav);
+      const line = nav.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
       return {
         ...{ left, right, top, bottom, width, height, backgroundColor, color, borderTopColor },
-        line: a.parentElement?.getBoundingClientRect().width ?? 0,
+        line,
       };
     }),
   );
@@ -69,7 +87,8 @@ test("an exhibit's pages lead on and back with buttons", async ({ page, browser 
     pages: [
       { id: uuid(1), title: "Invented tugboats", address: at, blocks: text("Main page.") },
       { id: uuid(2), title: LONG, address: `${at}/green`, blocks: text("The first page.") },
-      { id: uuid(3), title: "Nets", address: `${at}/nets`, blocks: text("The last page.") },
+      // Made in the page builder, whose own stylesheet comes after the site's.
+      { id: uuid(3), title: "Nets", address: `${at}/nets`, blocks: [], blueprint: BUILT },
     ],
     exhibits: [
       {
