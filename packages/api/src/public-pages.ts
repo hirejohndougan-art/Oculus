@@ -2095,11 +2095,8 @@ export function layout(
     const blocks = blocksHtml(look.headerFooter?.header);
     // The phone menu (John, 2026-12-10, S-437): a "Menu" button that opens the main menu.
     // A checkbox and its label, so it works with no script on every page.
-    const bar = html`${brandHtml(look, logo)}<input
-        type="checkbox"
-        id="menu-toggle"
-        class="menu-toggle"
-      /><label for="menu-toggle" class="menu-button"
+    const toggle = html`<input type="checkbox" id="menu-toggle" class="menu-toggle" />`;
+    const bar = html`${brandHtml(look, logo)}${toggle}<label for="menu-toggle" class="menu-button"
         >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
       >${nav(pt(look.language, "public.nav.main"), mainMenuOf(look))}`;
     if (!stays) {
