@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 1:40 PM CT · Chat C2: S-1151 built and held
+
+- S-081's test of three downloads at once now holds the first as it opens its file until the other two are answered. The cap itself is unchanged.
+- With the third request made late, the old test failed as reported and the new one passes. With the cap broken on purpose (counted only after the reads), the new test fails, as it should.
+- 300 runs in a row passed, 100 of them with the processor busy. No migration, no decision, no follow-ups.
+
 ## 2026-12-26 1:32 PM CT · Chat C3: S-1150 built and held
 
 - A backup or restore uses the server's own version of `pg_dump` and `pg_restore` wherever it is installed. With only 17 or newer on a server before 17, a restore is refused before anything is touched and names what to install; a backup is still made, with a warning that it can't go back into that server. The host and server checks say so too.
