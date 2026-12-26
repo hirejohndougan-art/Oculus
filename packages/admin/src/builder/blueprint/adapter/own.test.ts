@@ -5,7 +5,11 @@ import { canvasSiteCss } from "./config";
 import { OwnWidgets, adminPictures } from "./own";
 import type { EditedSite } from "./site";
 
-const site = { siteId: "s", globals: [{ id: "g" }] } as unknown as EditedSite;
+const site = {
+  siteId: "s",
+  globals: [{ id: "g" }],
+  inExhibit: (id: string) => id === "in-exhibit",
+} as unknown as EditedSite;
 const widget = (id: string, widgetType: string, settings: object = {}) =>
   ({ id, elType: "widget", widgetType, settings }) as unknown as WidgetElement;
 const box = (...elements: WidgetElement[]) =>
@@ -50,6 +54,24 @@ describe("Oculus's own widgets on the canvas", () => {
     expect(own.html(form, "page-id")).toBe("<form></form>");
     // The header's menu isn't the page's.
     expect(own.html(recent, "header")).toBeUndefined();
+  });
+
+  it("asks for an exhibit's page as one, and shows another site's picture through this site (T-207j)", async () => {
+    const asked = serve({
+      html:
+        '<main><div class="bpb-el-own0"><div class="bpb-widget__inner">' +
+        '<img src="/site/images/rec/file?from=other"><img src="/site/images/mine/file"></div></div></main>',
+      css: "",
+    });
+    const own = new OwnWidgets(site);
+    const lamp = widget("r1", "featured-record");
+    await own.know(box(lamp), "in-exhibit");
+    expect(asked[0]).toMatchObject({ inExhibit: true });
+    expect(own.html(lamp, "in-exhibit")).toBe(
+      '<img src="/api/sites/s/other-sites/rec/picture"><img src="/api/records/mine/files/file/thumbnail?size=medium">',
+    );
+    await own.know(box(widget("r2", "random-items")), "page-id");
+    expect(asked[1]).not.toHaveProperty("inExhibit");
   });
 
   it("shows nothing of its own for a site with no public address", async () => {

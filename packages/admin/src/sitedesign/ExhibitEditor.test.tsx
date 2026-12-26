@@ -440,7 +440,8 @@ describe("items visitors no longer see (T-207i)", () => {
       ],
     });
     const said = await screen.findByText("Visitors no longer see 2 items of this exhibit:");
-    const note = said.parentElement!;
+    const note = said.closest("div, section, aside");
+    if (!(note instanceof HTMLElement)) throw new Error("no note");
     expect(
       within(note)
         .getAllByRole("listitem")

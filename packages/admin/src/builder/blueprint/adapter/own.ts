@@ -37,10 +37,14 @@ export function adminPictures(root: Element, siteId: string): void {
   const site = encodeURIComponent(siteId);
   for (const img of Array.from(root.querySelectorAll("img"))) {
     const src = img.getAttribute("src") ?? "";
-    const [, record, file] = /^\/site\/images\/([\w-]+)\/([\w-]+)/.exec(src) ?? [];
+    const [, record, file, query = ""] =
+      /^\/site\/images\/([\w-]+)\/([\w-]+)(?:\?(.*))?$/.exec(src) ?? [];
     const [, media] = /^\/site\/media\/([\w-]+)/.exec(src) ?? [];
     img.removeAttribute("srcset");
-    if (record !== undefined && file !== undefined) {
+    if (record !== undefined && new URLSearchParams(query).has("from")) {
+      // Another site's item, in an exhibit (T-207j): the person may have no part in that site.
+      img.setAttribute("src", `/api/sites/${site}/other-sites/${record}/picture`);
+    } else if (record !== undefined && file !== undefined) {
       img.setAttribute("src", `/api/records/${record}/files/${file}/thumbnail?size=medium`);
     } else if (media !== undefined) {
       img.setAttribute("src", `/api/sites/${site}/media/${media}/content`);
@@ -62,11 +66,16 @@ export class OwnWidgets {
     return JSON.stringify([part, element.widgetType, element.settings]);
   }
 
-  private async ask(part: string, elements: readonly object[]): Promise<Preview> {
+  private async ask(
+    part: string,
+    elements: readonly object[],
+    inExhibit = false,
+  ): Promise<Preview> {
     return api<Preview>(`/api/sites/${encodeURIComponent(this.site.siteId)}/builder-preview`, {
       body: {
         part,
         elements,
+        ...(inExhibit ? { inExhibit } : {}),
         ...(part === "header" && this.site.exhibitId !== undefined
           ? { exhibit: this.site.exhibitId }
           : {}),
@@ -94,14 +103,18 @@ export class OwnWidgets {
     // Its own short IDs: the same widget may be on the page twice.
     const asked = [...wanted].map(([key, element], i) => ({ key, id: `own${String(i)}`, element }));
     try {
-      const { html } = await this.ask(part, [
-        {
-          id: "own",
-          elType: "container",
-          settings: {},
-          elements: asked.map((one) => ({ ...one.element, id: one.id })),
-        },
-      ]);
+      const { html } = await this.ask(
+        part,
+        [
+          {
+            id: "own",
+            elType: "container",
+            settings: {},
+            elements: asked.map((one) => ({ ...one.element, id: one.id })),
+          },
+        ],
+        this.site.inExhibit(id),
+      );
       const page = html === null ? undefined : new DOMParser().parseFromString(html, "text/html");
       for (const one of asked) {
         const inner = page?.querySelector(`.bpb-el-${one.id} > .bpb-widget__inner`);

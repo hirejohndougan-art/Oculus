@@ -123,7 +123,7 @@ export function EditorScreen() {
         setProblem(t("builder.page_gone"));
         return;
       }
-      const pictures = new Pictures(siteId);
+      const pictures = new Pictures(siteId, site.inExhibit(id));
       const own = new OwnWidgets(site);
       const [start, menus] = await Promise.all([
         own.start(),

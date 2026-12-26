@@ -137,7 +137,10 @@ export async function goneExhibitItems(
       SELECT max(v.recorded_at) AS at FROM public.record_versions v
       WHERE v.organization_id = ${organizationId}::uuid AND v.record_id = n.record_id
         AND v.action IN ('withdraw', 'delete')) went ON true
-    WHERE (r.id IS NULL OR NOT public.record_public_on_site(r, n.site_id))
+    -- Public on its own site, another of the organization's, it still shows (T-207j).
+    WHERE (r.id IS NULL
+           OR NOT (public.record_public_on_site(r, n.site_id)
+                   OR (r.site_id IS NOT NULL AND public.record_public_on_site(r, r.site_id))))
       AND EXISTS (SELECT 1 FROM public.record_versions v
                   WHERE v.organization_id = ${organizationId}::uuid AND v.record_id = n.record_id
                     AND v.action = 'publish')

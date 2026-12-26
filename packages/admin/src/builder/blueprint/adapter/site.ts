@@ -171,6 +171,10 @@ export class EditedSite {
   get exhibitId(): string | undefined {
     return this.exhibit?.id;
   }
+  /** Whether this page is one of an exhibit's: it may show items from other sites (T-207j). */
+  inExhibit(id: string): boolean {
+    return this.opened.get(id)?.exhibitId !== undefined;
+  }
   get exhibitName(): string | undefined {
     return this.exhibit?.document.title;
   }

@@ -149,6 +149,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "sheet.saved": "{count, plural, one {# draft was saved.} other {# drafts were saved.}}",
   "sheet.nav": "Import a spreadsheet",
   // Picking a record or a person by search (T-198e, T-168c).
+  "picker.on_site": "{title} ({site})",
   "picker.search": "Search",
   "picker.words": "{label}: words to search for",
   "picker.none": "Nothing found.",
@@ -1153,6 +1154,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.popup.cookie":
     "Closing this box saves one small cookie in your browser, so it doesn't come back. The cookie holds only which boxes you closed, and is used for nothing else.",
   "public.exhibit.back": "Back to {site}",
+  "public.elsewhere.heading": "From our other sites",
+  "public.elsewhere.from": "From {site}",
   "public.exhibit.contents": "In this exhibit",
   "public.exhibit.part_of": "Part of the exhibit",
   "public.exhibit.page_of": ", page {page, number} of {pages, number}",

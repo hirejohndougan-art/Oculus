@@ -132,6 +132,9 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.bp.pick.add": "Agregarla y usarla",
   "builder.bp.pick.record": "Usar la imagen de un registro",
   "builder.bp.pick.record_label": "Registro",
+  "builder.bp.pick.other_sites":
+    "Esta página está en una exposición, así que también puede mostrar una pieza pública de otro de sus sitios. La página dice de qué sitio es y enlaza con ella allí.",
+  "builder.bp.pick.other_sites_label": "Pieza de otro sitio",
   "builder.bp.pick.use_record": "Usar la imagen de este registro",
   "builder.bp.pick.no_picture": "Ese registro no tiene imagen que mostrar.",
   "builder.bp.pick.cancel": "Cancelar",

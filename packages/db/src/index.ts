@@ -1123,6 +1123,7 @@ export {
   readPublicMapTiles,
   readPublicPlacePoints,
   listPublicPages,
+  readBorrowedRecords,
   readPublicExhibit,
   readPublicPageAddresses,
   readPublicSitePage,

@@ -12799,6 +12799,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Vuelva a colocar el archivo desde una copia de seguridad que sepa que está bien; adjuntar el mismo archivo a otro registro también reemplaza una copia que cambió. Un archivo fallido se vuelve a comprobar cada semana.",
   "sheet.cell_forms":
     "Cómo escribir una celda: un número de ID como TIPO: número (solo el número si el campo tiene un único tipo); un enlace como https://… o Etiqueta <https://…>; sí o no como yes o no; coordenadas como 29.46, -95.05; dinero como 12.50 USD; una medida como 10 x 20 cm; una duración como 1 h 30 min o PT1H30M; varios valores en una celda separados por |. Las palabras que da el CSV de un informe (1,250.00 USD, 8 × 10 in. (20.3 × 25.4 cm)) también se vuelven a leer. Los términos y lugares se buscan por nombre, y un enlace a un registro por su título o número de ID. Los derechos no se leen.",
+  "picker.on_site": "{title} ({site})",
   "picker.search": "Buscar",
   "picker.words": "{label}: palabras que buscar",
   "picker.none": "No se encontró nada.",

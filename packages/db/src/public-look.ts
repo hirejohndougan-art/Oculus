@@ -513,6 +513,36 @@ export async function readPublicExhibit(
   });
 }
 
+/** The most records one read asks about (T-207j). */
+export const MAX_BORROWED_ASKED = 200;
+
+/**
+ * Of these records, those a published exhibit of the site shows from another
+ * site of the organization, each with that site's ID (T-207j, 1080): not
+ * public on this one, public now on their own.
+ */
+export async function readBorrowedRecords(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordIds: readonly string[],
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<Readonly<Record<string, string>>> {
+  const ids = recordIds.filter((id) => isRecordId(id)).slice(0, MAX_BORROWED_ASKED);
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || ids.length === 0) return {};
+  return publicRead(db, options, async (tx) => {
+    const rows = await tx.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_borrowed_records(${organizationId}::uuid, ${siteId}::uuid,
+                                                 ${ids}::uuid[]) AS found`);
+    const found = rows[0]?.found;
+    return typeof found !== "object" || found === null
+      ? {}
+      : Object.fromEntries(
+          Object.entries(found).filter((e): e is [string, string] => typeof e[1] === "string"),
+        );
+  });
+}
+
 /** How many live pages a site has, and some of them by address, for its sitemap (T-208b). */
 export async function listPublicPages(
   db: Database,

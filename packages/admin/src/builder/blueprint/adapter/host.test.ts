@@ -464,3 +464,41 @@ describe("an exhibit's own header (T-207d)", () => {
     expect(JSON.stringify(store.whole().exhibits)).not.toContain("Theirs");
   });
 });
+
+describe("items from the organization's other sites (T-207j)", () => {
+  const LAMP = { recordId: "lamp", title: "A lamp", siteId: "other", siteName: "Invented library" };
+  const answers = {
+    "GET /api/records": [200, { records: [] }] as Reply,
+    "GET /api/sites/s/other-sites": [200, { items: [LAMP] }] as Reply,
+    "GET /api/records/lamp/files": [404, { error: "not_found" }] as Reply,
+    "GET /api/records/dark/files": [404, { error: "not_found" }] as Reply,
+    "GET /api/sites/s/other-sites/lamp": [200, { item: { ...LAMP, picture: true } }] as Reply,
+    "GET /api/sites/s/other-sites/dark": [404, { error: "not_found" }] as Reply,
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("are offered as links and pictures on an exhibit's page only", async () => {
+    const store = pagesStore("s", { pages: [blank("a", "A")] });
+    const sent = fakeServer({ ...store.routes, ...answers });
+    const search = async (inExhibit: boolean) =>
+      blueprintHost({
+        site: await EditedSite.open("s", "a"),
+        pictures: new Pictures("s", inExhibit),
+        media: () => Promise.resolve([]),
+      }).fetch({ path: "/wp/v2/search?search=lamp" });
+    expect(await search(false)).toEqual([]);
+    expect(sent.some((r) => r.path.includes("other-sites"))).toBe(false);
+    expect(await search(true)).toMatchObject([
+      { title: "A lamp (Invented library)", url: "record:lamp", subtype: "record" },
+    ]);
+
+    const [here, away] = [new Pictures("s"), new Pictures("s", true)];
+    for (const pictures of [here, away])
+      await pictures.know([{ recordId: "lamp" }, { recordId: "dark" }]);
+    expect(here.url({ recordId: "lamp" })).toBe("");
+    expect(away.url({ recordId: "lamp" })).toBe("/api/sites/s/other-sites/lamp/picture");
+    expect(away.url({ recordId: "dark" })).toBe("");
+  });
+});

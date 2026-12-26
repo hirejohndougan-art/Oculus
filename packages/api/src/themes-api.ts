@@ -189,7 +189,7 @@ import {
   type Handler,
 } from "./staff-api.js";
 
-import type { BuilderPreview } from "./public-pages.js";
+import type { BuilderElsewhere, BuilderPreview } from "./public-pages.js";
 
 /** What the public reader says of a record on a site (S-907c). */
 export type PublicShowing = "shown" | "no_mapping" | "not_shown";
@@ -203,6 +203,8 @@ export interface EditorPassOptions {
   readonly shown?: (siteId: string, recordId: string) => Promise<PublicShowing>;
   /** Draws the page builder's own widgets as the public page would (T-199e). */
   readonly preview?: BuilderPreview;
+  /** Public items of the organization's other sites (T-207j); left out where public pages aren't served. */
+  readonly elsewhere?: BuilderElsewhere;
 }
 
 interface Shared {
@@ -569,18 +571,23 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/builder-preview",
       handler: signedIn("read", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["part", "elements", "globals", "exhibit"], reply);
+        const extra = onlyKeys(
+          body,
+          ["part", "elements", "globals", "exhibit", "inExhibit"],
+          reply,
+        );
         if (extra) return extra;
         const siteId = request.params.id ?? "";
         // Those who may change the site's design, as for its drafts.
         const drafts = await service.readSiteDesign(context, siteId);
         if (!drafts.ok) return refused(drafts, reply, log);
-        const { part, elements, globals = [], exhibit } = body;
+        const { part, elements, globals = [], exhibit, inExhibit } = body;
         if (
           (part !== "page" && part !== "header" && part !== "footer") ||
           !Array.isArray(elements) ||
           !Array.isArray(globals) ||
-          (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header"))
+          (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header")) ||
+          (inExhibit !== undefined && typeof inExhibit !== "boolean")
         ) {
           throw new Refusal(400, "bad_body");
         }
@@ -604,6 +611,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           part,
           elements,
           globals,
+          ...(inExhibit === true ? { inExhibit } : {}),
           ...(drafts.value.theme == null ? {} : { look: drafts.value.theme.settings.effective }),
           ...(drafts.value.menus == null ? {} : { menus: drafts.value.menus.menus }),
           ...(own === undefined
@@ -622,6 +630,44 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (drawn === undefined) return { html: null, css: "" };
         if (drawn === "refused") throw new Refusal(422, "invalid");
         return drawn;
+      }),
+    },
+    // An exhibit's items from the organization's other sites (T-207j): only
+    // what is public there now, for those who may change this site's design.
+    {
+      method: "GET",
+      path: "/api/sites/:id/other-sites",
+      handler: signedIn("search", false, async (request, reply, { context }) => {
+        const siteId = request.params.id ?? "";
+        const may = await service.readSiteTheme(context, siteId);
+        if (!may.ok) return refused(may, reply, log);
+        const { q } = request.query;
+        if (typeof q !== "string" || q.length > 200) throw new Refusal(400, "bad_query");
+        return { items: (await editor?.elsewhere?.find(siteId, q)) ?? [] };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/other-sites/:recordId",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { id: siteId = "", recordId = "" } = request.params;
+        const may = await service.readSiteTheme(context, siteId);
+        if (!may.ok) return refused(may, reply, log);
+        const item = await editor?.elsewhere?.one(siteId, recordId);
+        if (item === undefined) throw new Refusal(404, "not_found");
+        return { item };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/other-sites/:recordId/picture",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { id: siteId = "", recordId = "" } = request.params;
+        const may = await service.readSiteTheme(context, siteId);
+        if (!may.ok) return refused(may, reply, log);
+        const picture = await editor?.elsewhere?.picture(siteId, recordId);
+        if (picture === undefined) throw new Refusal(404, "not_found");
+        return picture;
       }),
     },
     {

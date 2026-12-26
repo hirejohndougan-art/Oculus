@@ -122,6 +122,9 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.pick.add": "Add and use it",
   "builder.bp.pick.record": "Use a record's picture",
   "builder.bp.pick.record_label": "Record",
+  "builder.bp.pick.other_sites":
+    "This page is in an exhibit, so it can also show an item that is public on another of your sites. The page says which site it is from and links to it there.",
+  "builder.bp.pick.other_sites_label": "Item from another site",
   "builder.bp.pick.use_record": "Use this record's picture",
   "builder.bp.pick.no_picture": "That record has no picture to show.",
   "builder.bp.pick.cancel": "Cancel",
