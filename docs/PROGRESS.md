@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 8:20 PM CT · Group G12: T-205f, T-205g and T-209c built and held
+
+- Record pages, Home and the system pages are arranged by a list of their parts, kept with the header and footer (T-205e uses the same). Broken links are checked weekly in the background, through the guarded fetch. Migration 1110.
+- Fixed on the way: the item page's tab names couldn't be saved from Design (the API refused them).
+- Gate on T-209c: 13,913 tests, 33 browser tests, all passed. T-209d (lessons) is on its own branch, being tested.
+
 ## 2026-12-25 19:09 CT · Run G14a: S-1010, S-1030 and S-1031 built and held
 
 - Each on its own branch; HELD.md has the lines. No database change. Decision D-1120. Nothing merged.
