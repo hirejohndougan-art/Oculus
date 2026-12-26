@@ -53,6 +53,7 @@ import {
   type StoredPublicSubjects,
 } from "@oculus/db";
 import { Refusal } from "./errors.js";
+import { wantsPage, type PageReply } from "./pages.js";
 import { clientKey, originOf } from "./public-api.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -647,6 +648,11 @@ export function publicSubjectsRoutes(options: {
   readonly subjects: PublicSubjects;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
+  /** The Subjects page for a visitor's browser (T-205e); anything else gets the counts as JSON. */
+  readonly page?: (
+    request: { readonly protocol: string; readonly host: string; readonly page: unknown },
+    subjects: readonly { readonly label: string; readonly records: number }[] | null,
+  ) => Promise<PageReply | undefined>;
 }): OculusRoute[] {
   const limiter = new SessionRateLimiter(
     { ...DEFAULT_RATE_LIMITS, ...options.rateLimits },
@@ -666,6 +672,14 @@ export function publicSubjectsRoutes(options: {
         }
         const result = await options.subjects.servedFor(origin);
         if (result === undefined) throw new Refusal(404, "not_found");
+        if (options.page !== undefined && wantsPage(request.headers.accept)) {
+          const drawn = await options.page(
+            { protocol: request.protocol, host: request.host, page: request.query.page },
+            result?.counts ?? null,
+          );
+          if (drawn === undefined) throw new Refusal(404, "not_found");
+          return drawn;
+        }
         if (result === null) {
           reply.status(503).header("retry-after", "30");
           return { error: "not_ready" };

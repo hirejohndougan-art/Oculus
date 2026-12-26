@@ -64,7 +64,13 @@ export class OwnWidgets {
 
   private async ask(part: string, elements: readonly object[]): Promise<Preview> {
     return api<Preview>(`/api/sites/${encodeURIComponent(this.site.siteId)}/builder-preview`, {
-      body: { part, elements, globals: this.site.globals },
+      body: {
+        part,
+        elements,
+        ...(part === "header" && this.site.exhibitId !== undefined
+          ? { exhibit: this.site.exhibitId }
+          : {}),
+      },
     });
   }
 

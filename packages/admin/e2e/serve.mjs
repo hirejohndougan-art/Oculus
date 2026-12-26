@@ -451,6 +451,8 @@ try {
   app = await buildAdminServer({
     db,
     publicDb: reader,
+    // The Subjects page's counts (T-205e), worked out in the background.
+    countsDb: db,
     env: {
       NODE_ENV: "test",
       OCULUS_ORIGINS: `${origin},${publicOrigin}`,

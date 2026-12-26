@@ -1496,12 +1496,12 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "read_site_design",
     description:
-      "A site's unpublished design draft (theme, menus, pages, header and footer, field display), what differs from what is live.",
+      "A site's unpublished design draft (theme, menus, header and footer, field display), what differs from what is live. Of its pages, only how many are new, changed or still marked as drafts: read_site_pages with state 'changed' lists them.",
     input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
     kind: "read",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
-      outcome(await service.readSiteDesignDraft(context, str(input, "siteId"))),
+      outcome(await service.readSiteDesign(context, str(input, "siteId"))),
   },
   {
     name: "read_site_insights",
@@ -1563,11 +1563,6 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ],
       ["read_site_menus", "readSiteMenus", "A site's menus, live and draft, with the version."],
       [
-        "read_site_pages",
-        "readSitePages",
-        "A site's pages and their blocks, live and draft, with the version.",
-      ],
-      [
         "read_site_header_footer",
         "readSiteHeaderFooter",
         "A site's header and footer, with the version.",
@@ -1614,19 +1609,13 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "save_site_menus_draft",
         "saveSiteMenusDraft",
         "menus",
-        "Saves a site's menus as its draft (read_site_menus for the shape). A link { type: 'standard', page } goes to a standard page by its key (browse, search, subjects, people, places, collections, about, contact, reading, privacy, terms, accessibility, news, events, books, newspapers, dictionary, deed) and leaves the menu while that page is hidden or not published.",
-      ],
-      [
-        "save_site_pages_draft",
-        "saveSitePagesDraft",
-        "pages",
-        "Saves a site's pages and their blocks as its draft: the whole set of pages (read_site_pages first, change what you mean to). Standard pages (About, Contact, Collections, How to read our records and the legal pages) and the elements in a page's `locks` can be changed but not removed. A page with `draft: true` is left out when the design is published. `hidden` lists the standard pages the site hides: news, events, books, newspapers, dictionary, deed.",
+        "Saves a site's menus as its draft (read_site_menus for the shape). A link { type: 'standard', page } goes to a standard page by its key (browse, search, subjects, people, places, collections, about, contact, reading, privacy, terms, accessibility, news, events, books, newspapers, dictionary, deed) and leaves the menu while that page is hidden or not published. more: [{ id, name, items }] holds the secondary menus, by the main menu's rules (id: 'm' and 7 to 15 small letters or digits, the same as long as the menu lives); a nav-menu element whose menu is that ID shows it in the header or on a page. Send back every menu you were given: one left out is removed.",
       ],
       [
         "save_site_header_footer_draft",
         "saveSiteHeaderFooterDraft",
         "document",
-        "Saves a site's header and footer as its draft.",
+        "Saves a site's header and footer as its draft. The main menu always stays in the header (a built header's nav-menu widget): it can be moved and restyled, and a header sent without it gets it back beside the logo. header.picture is the band at the top: { kind: 'icons' (the falling icons, also when it is left out) | 'image' (mediaId, with description or decorative: true) | 'color' (color: accent, highlight, surface, border, headerBackground or footerBackground) | 'none', height and phoneHeight in pixels (40 to 480), width: 'screen' | 'page', place: 'above' | 'behind' | 'below' }. `pageParts` arranges the pages Oculus draws itself (home, browse, search, subjects, people, places, news, events, books, newspapers, dictionary, deed, item, collection, entity, not_found, password, restricted): each a list of the page's own parts, { part, words, off }, and of headings, text and links added, { block }. List every part of the page: `off: true` leaves one out, and a part that always stays can only move. Left out, the pages stay as they are arranged; null puts them back as they were.",
       ],
       [
         "save_site_field_display_draft",
@@ -1669,6 +1658,83 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ),
   })),
   {
+    name: "read_site_pages",
+    description:
+      "Lists a site's pages, global blocks and exhibits, 50 at a time (total says how many there are; pass offset for the next). Each comes with its name, address, whether it is live, drafted or still marked as a draft, its version and its exhibit, not what it holds: read_site_page gives one whole. find looks for words in names and addresses.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        kind: { type: "string", enum: ["page", "global", "exhibit"] },
+        find: { type: "string" },
+        state: { type: "string", enum: ["all", "live", "draft", "unpublished", "changed"] },
+        exhibit: { type: "string", description: "Only the pages of this exhibit, in its order." },
+        sort: { type: "string", enum: ["order", "name", "address", "changed"] },
+        offset: { type: "integer" },
+        limit: { type: "integer", description: "At most 100." },
+      },
+      ["siteId"],
+    ),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) => {
+      const asked: Record<string, unknown> = { ...input };
+      delete asked.siteId;
+      return outcome(await service.listSitePages(context, str(input, "siteId"), asked));
+    },
+  },
+  {
+    name: "read_site_page",
+    description:
+      "One of a site's pages, global blocks or exhibits whole, by its ID: its blocks or elements, as the draft has it, else as is live, with the version to pass when saving it (and what visitors see now, when that differs).",
+    input_schema: schema({ siteId: SITE_ID, pageId: { type: "string" } }, ["siteId", "pageId"]),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(await service.readSitePage(context, str(input, "siteId"), str(input, "pageId"))),
+  },
+  {
+    name: "save_site_page_draft",
+    description:
+      "Saves one page, global block or exhibit of a site in its draft, whole (read_site_page first, change what you mean to), or takes one off with remove; the site's other pages stay as they are. hide and show list standard pages to hide from visitors or show again: news, events, books, newspapers, dictionary, deed. Standard pages (About, Contact, Collections, How to read our records and the legal pages) and the elements in a page's `locks` can be changed but not removed. A page with `draft: true` is left out when the design is published. An exhibit's pages (its coverPageId, the main page, and its pageIds) are put under the main page's address by themselves; the reply's `moved` says which. An exhibit has its own `header` { blocks, blueprint, picture, back } (back: the words of its link back to the main site), `menu` and `more` (secondary menus), shaped as read_site_header_footer and read_site_menus show the site's; left out for a new exhibit they start as the site's header with a menu of its pages, and `header: 'site'` starts them again. Its menu and the link back always stay in its header; its footer is the site's. Nothing changes on the public site until publish_site_design, or publish_site_exhibit for an exhibit and its pages.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        kind: { type: "string", enum: ["page", "global", "exhibit"] },
+        document: {
+          type: "object",
+          description: "The page, global block or exhibit whole, as read_site_page shows it.",
+        },
+        remove: { type: "string", description: "The ID of one to take off, in place of document." },
+        expectedVersion: {
+          type: "integer",
+          description: "Its version as read (0 for a new one, with an ID of your making).",
+        },
+        hide: { type: "array", items: { type: "string" } },
+        show: { type: "array", items: { type: "string" } },
+      },
+      ["siteId"],
+    ),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) => {
+      const { document, remove, kind, hide, show } = input;
+      const id =
+        typeof document === "object" && document !== null
+          ? (document as { readonly id?: unknown }).id
+          : remove;
+      const list = kind === "global" ? "globals" : kind === "exhibit" ? "exhibits" : "pages";
+      return outcome(
+        await service.saveSitePageChanges(context, str(input, "siteId"), {
+          ...(document === undefined ? {} : { [list]: [document] }),
+          ...(remove === undefined ? {} : { remove: [remove] }),
+          ...(hide === undefined ? {} : { hide }),
+          ...(show === undefined ? {} : { show }),
+          versions: typeof id === "string" ? { [id]: input.expectedVersion } : {},
+        }),
+      );
+    },
+  },
+  {
     name: "discard_site_design_draft",
     description:
       "Throws away a site's unpublished design draft (what is live stays). Pass draftTag, the draft's tag from read_site_design, so a draft someone changed since is not thrown away unseen.",
@@ -1700,6 +1766,84 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           ...(input.confirm === undefined ? {} : { confirm: input.confirm }),
           ...(input.draftTag === undefined ? {} : { expectedDraft: input.draftTag }),
         }),
+      ),
+  },
+  {
+    name: "read_site_exhibit",
+    description:
+      "One exhibit of a site whole, by its ID, with how its own draft stands: whether visitors see it, how many of its pages are still marked as drafts (waiting), what else changed, why it can't be published yet (waits), and its tag, which publishing it takes. Each exhibit is drafted and published apart from the site and the other exhibits.",
+    input_schema: schema({ siteId: SITE_ID, exhibitId: { type: "string" } }, [
+      "siteId",
+      "exhibitId",
+    ]),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.readSiteExhibit(context, str(input, "siteId"), str(input, "exhibitId")),
+      ),
+  },
+  {
+    name: "publish_site_exhibit",
+    description:
+      "Publishes one exhibit and its pages, and nothing else of the site: everyone sees it at once. The accessibility check runs as for publish_site_design. Pass confirm only to accept the warnings Oculus reported on the last try. Pass draftTag, the exhibit's tag from read_site_exhibit, so a draft someone changed since is not published unseen.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        exhibitId: { type: "string" },
+        confirm: { type: "object" },
+        draftTag: { type: "string" },
+      },
+      ["siteId", "exhibitId"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.publishSiteExhibit(context, str(input, "siteId"), str(input, "exhibitId"), {
+          ...(input.confirm === undefined ? {} : { confirm: input.confirm }),
+          ...(input.draftTag === undefined ? {} : { expectedDraft: input.draftTag }),
+        }),
+      ),
+  },
+  {
+    name: "unpublish_site_exhibit",
+    description:
+      "Takes a published exhibit and its pages off the public site, keeping all of it as a draft. Its addresses then answer as page not found, and links to it are left out.",
+    input_schema: schema(
+      { siteId: SITE_ID, exhibitId: { type: "string" }, draftTag: { type: "string" } },
+      ["siteId", "exhibitId"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.unpublishSiteExhibit(
+          context,
+          str(input, "siteId"),
+          str(input, "exhibitId"),
+          input.draftTag === undefined ? {} : { expectedDraft: input.draftTag },
+        ),
+      ),
+  },
+  {
+    name: "discard_site_exhibit_draft",
+    description:
+      "Throws away one exhibit's unpublished changes, its pages' with them. One never published is gone, with the pages made for it. Pass draftTag, the exhibit's tag from read_site_exhibit.",
+    input_schema: schema(
+      { siteId: SITE_ID, exhibitId: { type: "string" }, draftTag: { type: "string" } },
+      ["siteId", "exhibitId"],
+    ),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.discardSiteExhibitDraft(
+          context,
+          str(input, "siteId"),
+          str(input, "exhibitId"),
+          input.draftTag === undefined ? {} : { expectedDraft: input.draftTag },
+        ),
       ),
   },
   {

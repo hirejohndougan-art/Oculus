@@ -5,7 +5,15 @@
  * (`…/design/to-blueprint`) does the same on the server, by the theme's own
  * spacing; here a page is turned as it is opened, and kept only when saved.
  */
-import { convertLayout, type BlueprintPage, type ConvertTheme } from "@oculus/core/blueprint";
+import {
+  convertLayout,
+  isSiteLink,
+  withMainMenu,
+  withSiteLink,
+  type BlueprintPage,
+  type ConvertTheme,
+  type PageElement,
+} from "@oculus/core/blueprint";
 import { layoutFromBlocks, newNodeId, type PageLayout } from "@oculus/core/builder";
 
 const PLAIN_LOOK: ConvertTheme = { spacing: 1, corner: 4, borderWidth: 1 };
@@ -62,6 +70,26 @@ function partFromBlocks(part: "header" | "footer", blocks: Blocks): BlueprintPag
 
 /** What the builder opens: the page as saved in it, or as it was before, turned. */
 export function asBuilt(stored: StoredPart, part?: "header" | "footer"): BlueprintPage {
+  const page = builtOf(stored, part);
+  // The main menu is always in the header (T-206a): one from before that opens with it back.
+  return part === "header" ? withMainMenu(page) : page;
+}
+
+/** The same of an exhibit's own header (T-207d): with its link back to the main site, saying what it said. */
+export function asBuiltExhibit(stored: StoredPart & { readonly back?: string }): BlueprintPage {
+  const page = withSiteLink(asBuilt(stored, "header"));
+  const { back } = stored;
+  if (stored.blueprint !== undefined || back === undefined) return page;
+  const said = (element: PageElement): PageElement =>
+    element.elType !== "widget"
+      ? ({ ...element, elements: element.elements.map(said) } as PageElement)
+      : isSiteLink(element)
+        ? { ...element, settings: { ...element.settings, label: back } }
+        : element;
+  return { ...page, elements: page.elements.map(said) as unknown as BlueprintPage["elements"] };
+}
+
+function builtOf(stored: StoredPart, part?: "header" | "footer"): BlueprintPage {
   if (stored.blueprint !== undefined) return stored.blueprint;
   if (stored.layout !== undefined) return convertLayout(stored.layout, PLAIN_LOOK, part);
   return part === undefined ? builtFromBlocks(stored.blocks) : partFromBlocks(part, stored.blocks);

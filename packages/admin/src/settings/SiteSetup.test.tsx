@@ -10,11 +10,12 @@ import {
   checkAddress,
   legalDefaults,
   missingLegalPages,
-  withLegalPages,
+  newLegalPages,
   workersOf,
 } from "./SiteSetupMore";
 import type { ProfileRow } from "./Profiles";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { pagesStore } from "../sitedesign/pages.fixtures";
 
 afterEach(() => {
   cleanup();
@@ -152,6 +153,9 @@ function server(extra: Record<string, Reply> = {}, systemAdmin = true) {
       200,
       { settings: { themeKey: "reading-room", adjustments: {}, version: 1 } },
     ],
+    ...pagesStore(NEW_SITE, {
+      pages: [{ id: "p1", title: "About", address: "/about", blocks: [] }],
+    }).routes,
     [`GET /api/sites/${NEW_SITE}/design`]: () => [
       200,
       { draft: { theme: themeSaved ? { settings: { version: 1 } } : null, tag: "d" } },
@@ -162,14 +166,6 @@ function server(extra: Record<string, Reply> = {}, systemAdmin = true) {
       return [200, { theme: { settings: { version: 1 } } }];
     },
     [`POST /api/sites/${NEW_SITE}/design/publish`]: [200, { published: ["theme"] }],
-    [`GET /api/sites/${NEW_SITE}/pages`]: [
-      200,
-      {
-        pages: { pages: [{ id: "p1", title: "About", address: "/about", blocks: [] }] },
-        version: 0,
-      },
-    ],
-    [`PUT /api/sites/${NEW_SITE}/design/pages`]: [200, { pages: { version: 1 } }],
     "GET /api/people": [
       200,
       {
@@ -260,48 +256,30 @@ describe("site setup's ID numbers and looks", () => {
 });
 
 describe("site setup's pages, people and address check", () => {
-  it("adds only the legal pages a site lacks, keeping everything else", () => {
-    const pages = {
-      pages: [{ id: "p", title: "Privacy notice", address: "/privacy", blocks: [] }],
-      globals: [],
-      exhibits: [{ any: 1 }],
-    };
-    const missing = missingLegalPages(pages);
+  it("adds only the legal pages a site lacks", () => {
+    const missing = missingLegalPages([{ address: "/privacy" }]);
     expect(missing.map((m) => m.address)).toEqual(["/terms-of-use", "/accessibility"]);
     let n = 0;
-    const next = withLegalPages(pages, missing, new Set(), () => `id-${String((n += 1))}`);
-    expect(next.pages.map((p) => [p.id, p.address])).toEqual([
-      ["p", "/privacy"],
+    const made = newLegalPages(missing, new Set(), () => `id-${String((n += 1))}`);
+    expect(made.map((p) => [p.id, p.address])).toEqual([
       ["id-1", "/terms-of-use"],
       ["id-2", "/accessibility"],
     ]);
-    expect(next.exhibits).toEqual([{ any: 1 }]);
-    expect(next.pages[1]?.blueprint).toBeTruthy();
+    expect(made[0]?.blueprint).toBeTruthy();
     // Drafts, so their blanks never hold up a publish, with their text locked (T-205b).
-    expect(next.pages.map((p) => p.draft)).toEqual([undefined, true, true]);
-    expect(next.pages[1]?.locks?.map((l) => l.name)).toEqual(["Legal text"]);
+    expect(made.map((p) => p.draft)).toEqual([true, true]);
+    expect(made[0]?.locks?.map((l) => l.name)).toEqual(["Legal text"]);
   });
 
   it("ticks the legal paragraphs for what the site's pages use, as the Pages tab does", () => {
-    const pages = {
-      pages: [
-        {
-          id: "p",
-          title: "Visit",
-          address: "/visit",
-          blocks: [{ type: "map" }],
-          popup: { globalId: "g", title: "Notice" },
-        },
-      ],
-    } as never;
-    expect(legalDefaults(pages, true)).toEqual({
+    expect(legalDefaults({ popups: true, maps: true, forms: false }, true)).toEqual({
       password: true,
       popups: true,
       maps: true,
       forms: true,
       deedForm: false,
     });
-    expect(legalDefaults({ pages: [] }, false)).toMatchObject({ maps: false, popups: false });
+    expect(legalDefaults(undefined, false)).toMatchObject({ maps: false, popups: false });
   });
 
   it("lists the people with a role here or on every site", () => {
@@ -525,16 +503,18 @@ describe("Set up a site step by step", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add the legal pages" }));
     expect(await screen.findByText("Added 3 pages to the drafts.")).toBeTruthy();
     const pagesPut = sent.find((r) => r.path === `/api/sites/${NEW_SITE}/design/pages`);
-    expect(pagesPut?.headers["if-none-match"]).toBe("*");
-    const putPages = (pagesPut?.body as { pages: { address: string; blueprint?: unknown }[] })
-      .pages;
-    expect(putPages.map((p) => p.address)).toEqual([
-      "/about",
+    // Only the pages added are sent, as new ones: the site's own stay as they are.
+    const added = pagesPut?.body as {
+      pages: { id: string; address: string; blueprint?: unknown }[];
+      versions: Record<string, number>;
+    };
+    expect(added.pages.map((p) => p.address)).toEqual([
       "/privacy",
       "/terms-of-use",
       "/accessibility",
     ]);
-    expect(putPages[1]?.blueprint).toBeTruthy();
+    expect(added.versions).toEqual(Object.fromEntries(added.pages.map((p) => [p.id, 0])));
+    expect(added.pages[0]?.blueprint).toBeTruthy();
     await next();
 
     // Who works here: a role on the new site for someone already here.

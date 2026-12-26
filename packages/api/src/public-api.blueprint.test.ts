@@ -3,6 +3,7 @@
 // Oculus's own widgets as the blocks they stand for, links and pictures only
 // where they may be shown, and the styles, masks and patterns served from
 // the site itself. Every name is invented.
+import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -462,6 +463,45 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
       });
       expect(drawn.json.html).toContain('class="site-brand"');
       expect(drawn.json.html).toContain('href="/browse"');
+    });
+
+    it("draws an exhibit's own header with its name, its menu and the link back (T-207d)", async () => {
+      const as = { organizationId: w.a, actor: actorOf(w.root) };
+      const [cover, show, first] = [randomUUID(), randomUUID(), randomUUID()];
+      const saved = await w.service.saveSitePageChanges(as, w.a1, {
+        pages: [
+          { id: cover, title: "Wicks", address: "/invented-wicks", blocks: [] },
+          { id: first, title: "Trimming", address: "/invented-wicks/trimming", blocks: [] },
+        ],
+        exhibits: [{ id: show, title: "Invented & wicks", coverPageId: cover, pageIds: [first] }],
+        versions: { [cover]: 0, [first]: 0, [show]: 0 },
+      });
+      expect(saved.ok ? [] : saved.issues).toEqual([]);
+      const elements = [
+        box("own", [
+          widget("own0", "site-logo", {}),
+          widget("own1", "nav-menu", {}),
+          widget("own2", "site-link", { label: "To the archive" }),
+        ]),
+      ];
+      const drawn = await preview(w.root, { part: "header", elements, exhibit: show });
+      expect(drawn.status).toBe(200);
+      expect(drawn.json.html).toContain("Invented &amp; wicks</a>");
+      expect(drawn.json.html).toContain(">To the archive</a");
+      // Its menu leads to its pages, though none is published.
+      expect(drawn.json.html).toContain('href="/invented-wicks/trimming"');
+      expect(drawn.json.html).not.toContain('href="/browse"');
+      // The site's own header has no such link, and only a header is an exhibit's.
+      expect((await preview(w.root, { part: "header", elements })).status).toBe(422);
+      expect((await preview(w.root, { part: "page", elements: [], exhibit: show })).status).toBe(
+        400,
+      );
+      expect((await preview(w.root, { part: "header", elements, exhibit: cover })).status).toBe(
+        404,
+      );
+      expect((await preview(w.cataloger, { part: "header", elements, exhibit: show })).status).toBe(
+        404,
+      );
     });
 
     it("refuses what a page may not hold, and people who may not change the design", async () => {

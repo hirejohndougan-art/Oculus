@@ -322,7 +322,19 @@ export interface SiteMenuItem {
   readonly children?: readonly MenuItem[];
 }
 
-export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>>;
+/** A menu besides the main one and the footer's (T-206c); its ID stays whatever it is called. */
+export interface SecondaryMenu {
+  readonly id: string;
+  readonly name: string;
+  readonly items: readonly SiteMenuItem[];
+}
+
+export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>> & {
+  readonly more?: readonly SecondaryMenu[];
+};
+/** Core's MAX_SECONDARY_MENUS and MAX_MENU_NAME. */
+export const MAX_SECONDARY_MENUS = 20;
+export const MAX_MENU_NAME = 60;
 export const MAX_MENU_ITEMS = 30;
 export const MAX_MENU_SUBITEMS = 12;
 export const MAX_MENU_LABEL = 60;
@@ -506,11 +518,8 @@ export interface GlobalBlock {
   readonly blocks: readonly PageBlock[];
 }
 
-export const MAX_GLOBAL_BLOCKS = 50;
 export const MAX_GLOBAL_BLOCK_BLOCKS = 20;
 export const MAX_GLOBAL_BLOCK_NAME = 80;
-
-export const MAX_PAGES = 50;
 
 /**
  * The legal pages' fixed places (T-088d, D-170; core's `LEGAL_PAGES`): a
@@ -553,18 +562,17 @@ export const MAX_PAGE_BLOCKS = 50;
 export const MAX_PAGE_TITLE = 120;
 export const MAX_PAGE_ADDRESS = 100;
 
-/** The site's live pages (`GET /api/sites/:id/pages`). */
-export interface SitePagesView {
-  readonly pages: SitePages;
-  readonly version: number;
-}
-
-/** A draft of the site's pages (T-084d). */
+/** The pages' draft in numbers (T-208c): what it holds is read a screenful at a time. */
 export interface PagesDraftView {
-  readonly pages: SitePages;
   readonly version: number;
   readonly basedOn: number;
   readonly changedAt: string;
+  /** Pages still marked as drafts: publishing leaves them out. */
+  readonly waiting: number;
+  /** Everything else new, changed or taken off. */
+  readonly changed: number;
+  /** Publishing would change nothing: only pages still marked as drafts are left. */
+  readonly nothing: boolean;
 }
 
 /** A dated notice above the header (T-088b, D-168): times are UTC instants. */
@@ -582,6 +590,21 @@ export interface BuiltPart {
   readonly blocks: readonly PageBlock[];
   readonly layout?: PageLayout;
   readonly blueprint?: BlueprintPage;
+  /** The header's picture (T-206b); left out: the falling icons, as they have always been. */
+  readonly picture?: HeaderPicture;
+}
+
+/** The header's picture: core's HeaderPicture, checked there. */
+export interface HeaderPicture {
+  readonly kind: "icons" | "image" | "color" | "none";
+  readonly mediaId?: string;
+  readonly description?: string;
+  readonly decorative?: true;
+  readonly color?: string;
+  readonly height?: number;
+  readonly phoneHeight?: number;
+  readonly width?: "screen" | "page";
+  readonly place?: "above" | "behind" | "below";
 }
 
 /** A site's header and footer (T-084f, D-161): headings, text and links, and the notice. */
@@ -593,7 +616,14 @@ export interface SiteHeaderFooter {
   readonly notice?: SiteNotice | null;
   /** The item page's tab labels, if renamed (S-213): `{type}` stands for the item's type. */
   readonly itemTabs?: { readonly about?: string; readonly details?: string };
+  /** How the site arranged the pages Oculus draws (T-205f), by standard page; null in a save: none. */
+  readonly pageParts?: Readonly<Record<string, readonly PageEntry[]>> | null;
 }
+
+/** One entry of an arranged page: a part of its own, or something the site added. */
+export type PageEntry =
+  | { readonly part: string; readonly words?: string; readonly off?: true }
+  | { readonly block: PageBlock };
 
 export const MAX_HEADER_FOOTER_BLOCKS = 10;
 

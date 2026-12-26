@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 12:15 AM CT · Merged: groups G5, G6 and G7, T-205f, T-205g and S-1031 (15 tasks)
+
+- John: "Begin merging what's ready." One merge of `autopilot/T-207d`, the same code its full gate passed on. The hold stays on everything else.
+- GitHub's own gate on main was already failing before this, on every finished run since 8:20 PM: the Collections block's order (S-370's test in `public-api.site-pages.test.ts`: a title with `<` sorts by the database's language rules there) and, on PostgreSQL 15, `host-managed-restore.test.ts` (S-887). To fix next.
+
 ## 2026-12-25 10:59 PM CT · Group G7: T-207a to T-207d built and held
 
 - Exhibits have addresses under their main page, publish by themselves, and have their own header, menus and workspace in Design. Migrations 1060 to 1062, D-1050 to D-1052. G8, G9 and G11 start from `autopilot/T-207d`.

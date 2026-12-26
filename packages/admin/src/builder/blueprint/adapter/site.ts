@@ -1,23 +1,33 @@
 /**
- * The pages, header and footer the editor works on (T-199c): read from the
- * server, and saved into the site's design draft one at a time, with the
- * rest of the document as it is. What the draft was when it was read goes
- * with each save; when someone else has changed it since, their change to
- * anything else is kept and only a change to this same page is asked about.
+ * The page, header or footer the editor works on (T-199c): read from the
+ * server, and saved into the site's design draft one at a time. Only the
+ * page being edited is read whole; of the others, only the names its links,
+ * breadcrumbs and site map need (T-208c, D-1032), so a site's pages can be
+ * as many as they like. A page's own version goes with each save; when
+ * someone else has changed it since, their copy is asked about.
+ *
+ * With an exhibit named, "the header" is that exhibit's own (T-207d): kept
+ * with the exhibit, saved in its draft and published with it.
  */
 import type { BlueprintPage } from "@oculus/core/blueprint";
 import { ApiError, api } from "../../../api";
+import {
+  namedParts,
+  readPart,
+  savePages,
+  someParts,
+  type ListedPart,
+  type PartView,
+} from "../../../sitedesign/pageLists";
 import type {
   HeaderFooterDraftView,
-  PagesDraftView,
   SiteDesignDraft,
   SiteHeaderFooter,
   SiteHeaderFooterView,
   SitePage,
-  SitePages,
-  SitePagesView,
 } from "../../../sitedesign/types";
-import { asBuilt, type StoredPart } from "../../pages";
+import type { Exhibit } from "../../../sitedesign/exhibits";
+import { asBuilt, asBuiltExhibit, type StoredPart } from "../../pages";
 
 /** A page by its ID, or the site's header or footer. */
 export type Target = string;
@@ -59,40 +69,203 @@ function tagOf(value: unknown): string {
   return `${text.length.toString(36)}-${hash.toString(36)}`;
 }
 
+/** What is known of one of the site's pages without reading it. */
+export type KnownPage = Pick<SitePage, "id" | "title" | "address">;
+
+const known = (p: ListedPart): KnownPage => ({ id: p.id, title: p.name, address: p.address ?? "" });
+
+/** One page as it was last read or saved. */
+interface Opened {
+  readonly page: SitePage;
+  /** As visitors see it; undefined when they don't. */
+  readonly live: SitePage | undefined;
+  readonly version: number;
+  readonly changedAt: string;
+  /** The exhibit it belongs to: published with it, apart from the site (T-207b). */
+  readonly exhibitId: string | undefined;
+}
+
+const openedOf = (read: PartView<SitePage>): Opened => ({
+  page: read.document,
+  live: read.liveDocument === undefined ? read.document : (read.liveDocument ?? undefined),
+  version: read.version,
+  changedAt: read.changedAt,
+  exhibitId: read.exhibit?.id,
+});
+
+/** How many pages at most a site map on the canvas is drawn from. */
+const MAPPED_PAGES = 100;
+/** How many other pages a publish names before saying how many more. */
+const NAMED_OTHERS = 20;
+
+/** What a page's content names: pages by ID and by address, and whether it maps the site. */
+function namesIn(value: unknown): {
+  readonly ids: Set<string>;
+  readonly addresses: Set<string>;
+  readonly maps: boolean;
+} {
+  const ids = new Set<string>();
+  const addresses = new Set<string>();
+  let maps = false;
+  const words = (text: string) => {
+    const typed = text.trim();
+    // A home page and an address with words or a query in it is no page's.
+    if (/^\/[^\s?#]+$/.test(typed) && typed.length <= 200) addresses.add(typed);
+    if (typed.startsWith("page:")) ids.add(typed.slice(5).trim());
+    for (const [, to = ""] of text.matchAll(/href="([^"]*)"/g)) {
+      if (to !== text) words(to);
+    }
+  };
+  const walk = (v: unknown): void => {
+    if (typeof v === "string") words(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (typeof v === "object" && v !== null) {
+      const { type, pageId, widgetType } = v as Record<string, unknown>;
+      if (type === "page" && typeof pageId === "string") ids.add(pageId);
+      if (widgetType === "sitemap") maps = true;
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(value);
+  return { ids, addresses, maps };
+}
+
+/** The addresses above one: /visit for /visit/hours. */
+const above = (address: string): string[] =>
+  address
+    .split("/")
+    .slice(1, -1)
+    .map((_part, i, parts) => `/${parts.slice(0, i + 1).join("/")}`);
+
+const isId = (id: string): boolean => /^[0-9a-z-]{1,64}$/i.test(id);
+
 export class EditedSite {
   readonly siteId: string;
-  private livePages: SitePagesView;
+  /** The exhibit whose header is edited here, as it was last read or saved; undefined: the site's own. */
+  private exhibit: PartView<Exhibit> | undefined;
   private liveParts: SiteHeaderFooterView;
-  private pagesDoc: Doc<SitePages>;
   private partsDoc: Doc<SiteHeaderFooter>;
+  /** The pages' draft as a whole: a publish names it. */
+  private pagesDraft: number | null;
+  private readonly opened = new Map<string, Opened>();
+  private readonly names = new Map<string, KnownPage>();
+  /** IDs and addresses asked about that no page has. */
+  private readonly nobody = new Set<string>();
+  private mapped = false;
 
   private constructor(siteId: string, read: Read) {
     this.siteId = siteId;
-    this.livePages = read.livePages;
     this.liveParts = read.liveParts;
-    this.pagesDoc = pagesDoc(read);
     this.partsDoc = partsDoc(read);
+    this.pagesDraft = read.draft.pages?.version ?? null;
   }
 
-  static async open(siteId: string): Promise<EditedSite> {
-    return new EditedSite(siteId, await readSite(siteId));
+  static async open(siteId: string, id?: Target, exhibitId?: string): Promise<EditedSite> {
+    const site = new EditedSite(siteId, await readSite(siteId));
+    if (exhibitId !== undefined) site.exhibit = await readPart<Exhibit>(siteId, exhibitId);
+    if (id !== undefined) await site.load(id);
+    return site;
   }
 
-  get pages(): readonly SitePage[] {
-    return this.pagesDoc.value.pages;
+  /** The exhibit whose header is edited here. */
+  get exhibitId(): string | undefined {
+    return this.exhibit?.id;
+  }
+  get exhibitName(): string | undefined {
+    return this.exhibit?.document.title;
+  }
+  /** The secondary menus its header may show: the exhibit's own. */
+  get exhibitMenus(): readonly { readonly id: string; readonly name: string }[] {
+    return (this.exhibit?.document.more ?? []).map(({ id, name }) => ({ id, name }));
   }
 
-  get globals(): readonly unknown[] {
-    return this.pagesDoc.value.globals ?? [];
+  /** The pages whose names are known: those read, and those `learn` asked about. */
+  get pages(): readonly KnownPage[] {
+    return [...this.names.values()];
   }
 
+  /** A page read whole, as the draft has it. */
+  page(id: Target): SitePage | undefined {
+    return this.opened.get(id)?.page;
+  }
+
+  /** Whether it is there: the header and footer always, a page once it is loaded. */
   has(id: Target): boolean {
-    return isPart(id) || this.pages.some((p) => p.id === id);
+    return isPart(id) || this.opened.has(id);
+  }
+
+  /** Reads a page whole, unless it was; one that is gone is not there. */
+  async load(id: Target, again = false): Promise<void> {
+    if (isPart(id) || (this.opened.has(id) && !again)) return;
+    try {
+      const read = await readPart<SitePage>(this.siteId, id);
+      if (read.kind === "page") this.keep(id, openedOf(read));
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      this.opened.delete(id);
+      this.names.delete(id);
+    }
+  }
+
+  private keep(id: Target, opened: Opened): void {
+    this.opened.set(id, opened);
+    const { title, address } = opened.page;
+    this.names.set(id, { id, title, address });
+  }
+
+  /**
+   * Has the names of the pages this content links to, by ID or by the
+   * address typed, and of those above page `id`. What is known is not asked
+   * for again; with `again`, what wasn't there last time is.
+   */
+  async learn(content: unknown, id?: Target, again = false): Promise<void> {
+    if (again) this.nobody.clear();
+    const { ids, addresses, maps } = namesIn(content);
+    const here = id === undefined ? undefined : this.page(id)?.address;
+    if (here !== undefined) for (const address of above(here)) addresses.add(address);
+    const has = new Set(this.pages.map((p) => p.address));
+    const unknown = (list: Iterable<string>, isKnown: (v: string) => boolean) =>
+      [...list].filter((v) => !isKnown(v) && !this.nobody.has(v));
+    const askIds = unknown(ids, (v) => this.names.has(v) || !isId(v));
+    const askAddresses = unknown(addresses, (v) => has.has(v) || v.includes(","));
+    const asked: Promise<readonly ListedPart[]>[] = [];
+    for (let i = 0; i < askIds.length; i += 100) {
+      asked.push(namedParts(this.siteId, { ids: askIds.slice(i, i + 100) }));
+    }
+    for (let i = 0; i < askAddresses.length; i += 50) {
+      asked.push(namedParts(this.siteId, { addresses: askAddresses.slice(i, i + 50) }));
+    }
+    if (maps && !this.mapped) {
+      this.mapped = true;
+      asked.push(
+        someParts(this.siteId, { kind: "page", state: "live", sort: "address" }, MAPPED_PAGES).then(
+          (l) => l.parts,
+        ),
+      );
+    }
+    for (const p of (await Promise.all(asked)).flat()) {
+      if (p.kind === "page") this.names.set(p.id, known(p));
+    }
+    const found = new Set(this.pages.map((p) => p.address));
+    for (const v of askIds) if (!this.names.has(v)) this.nobody.add(v);
+    for (const v of askAddresses) if (!found.has(v)) this.nobody.add(v);
+  }
+
+  /** The first few pages with these words in their title or address. */
+  async find(words: string, limit: number): Promise<readonly KnownPage[]> {
+    const { parts } = await someParts(this.siteId, { kind: "page", find: words }, limit);
+    for (const p of parts) this.names.set(p.id, known(p));
+    return parts.map(known);
   }
 
   private stored(id: Target, live = false): Stored | undefined {
+    if (id === "header" && this.exhibit !== undefined) {
+      const { document, liveDocument } = this.exhibit;
+      return (live && liveDocument !== undefined ? liveDocument : document)?.header;
+    }
     if (isPart(id)) return live ? this.liveParts.headerFooter[id] : this.partsDoc.value[id];
-    return (live ? this.livePages.pages : this.pagesDoc.value).pages.find((p) => p.id === id);
+    const opened = this.opened.get(id);
+    return live ? opened?.live : opened?.page;
   }
 
   private tag(id: Target, live = false): string {
@@ -105,6 +278,8 @@ export class EditedSite {
   copy(id: Target, live = false): Copy | undefined {
     const stored = this.stored(id, live);
     if (stored === undefined) return undefined;
+    if (id === "header" && this.exhibit !== undefined)
+      return { title: id, page: asBuiltExhibit(stored) };
     return { title: titleOf(stored, id), page: asBuilt(stored, isPart(id) ? id : undefined) };
   }
 
@@ -122,45 +297,64 @@ export class EditedSite {
   }
 
   changedAt(id: Target): string | undefined {
-    return (isPart(id) ? this.partsDoc : this.pagesDoc).changedAt;
+    if (this.exhibit !== undefined && id === "header") return this.exhibit.changedAt;
+    return isPart(id) ? this.partsDoc.changedAt : this.opened.get(id)?.changedAt;
   }
 
   /** The other pages (or the header or footer) whose saved changes publishing this one would also publish. */
-  alsoPublished(id: Target): readonly string[] {
+  async alsoPublished(
+    id: Target,
+  ): Promise<{ readonly names: readonly string[]; readonly more: number }> {
+    if (this.exhibit !== undefined && id === "header") {
+      const { parts, total } = await someParts(
+        this.siteId,
+        { kind: "page", state: "changed", exhibit: this.exhibit.id },
+        NAMED_OTHERS,
+      );
+      const names = parts.filter((p) => !p.waiting).map((p) => p.name);
+      return { names, more: total - parts.length };
+    }
     if (isPart(id)) {
       const other = id === "header" ? "footer" : "header";
-      return this.hasDraft(other) ? [other] : [];
+      return { names: this.hasDraft(other) ? [other] : [], more: 0 };
     }
+    const { parts, total } = await someParts(
+      this.siteId,
+      { kind: "page", state: "changed", exhibit: this.opened.get(id)?.exhibitId ?? "none" },
+      NAMED_OTHERS + 1,
+    );
     // A page still marked as a draft (T-205b) stays behind, so it isn't one of them.
-    const now = this.pages
-      .filter((p) => p.id !== id && p.draft !== true && this.hasDraft(p.id))
-      .map((p) => p.title);
-    const gone = this.livePages.pages.pages
-      .filter((p) => !this.pages.some((n) => n.id === p.id))
-      .map((p) => p.title);
-    return [...now, ...gone];
+    const others = parts.filter((p) => p.id !== id && !p.waiting);
+    return {
+      names: others.slice(0, NAMED_OTHERS).map((p) => p.name),
+      more: total - parts.length + Math.max(0, others.length - NAMED_OTHERS),
+    };
   }
 
-  private async reload(): Promise<void> {
+  /** Reads again: the drafts first, so what is published is never newer than what was read. */
+  private async reload(id: Target): Promise<void> {
     const read = await readSite(this.siteId);
-    this.livePages = read.livePages;
     this.liveParts = read.liveParts;
-    this.pagesDoc = pagesDoc(read);
     this.partsDoc = partsDoc(read);
+    this.pagesDraft = read.draft.pages?.version ?? null;
+    if (this.exhibit !== undefined)
+      this.exhibit = await readPart<Exhibit>(this.siteId, this.exhibit.id);
+    await this.load(id, true);
   }
 
   /** Reads again and says whether this page is as it was. */
   private async sameAfterReload(id: Target): Promise<boolean> {
     const before = this.tag(id);
-    await this.reload();
+    await this.reload(id);
     return this.tag(id) === before;
   }
 
   /** Saves a page into the design draft. With `force`, over someone else's newer copy. */
   async save(id: Target, next: Copy, force = false): Promise<void> {
-    const doc = isPart(id) ? this.partsDoc : this.pagesDoc;
-    // A first draft is made from the live site: make sure that is still what was read.
-    if (doc.version === null || force) {
+    await this.load(id);
+    // A first header or footer draft is made from the live site: make sure that is still what was read.
+    const first = isPart(id) && this.exhibit === undefined && this.partsDoc.version === null;
+    if (first || force) {
       if (!(await this.sameAfterReload(id)) && !force) throw this.changed(id);
     }
     try {
@@ -177,14 +371,41 @@ export class EditedSite {
   }
 
   private async put(id: Target, next: Copy): Promise<void> {
-    const site = `/api/sites/${encodeURIComponent(this.siteId)}/design`;
+    if (this.exhibit !== undefined && id === "header") {
+      const { id: exhibitId, document, version } = this.exhibit;
+      // Its picture (T-206b) is set in Design, and kept here.
+      const picture = document.header?.picture;
+      const header = {
+        blocks: [],
+        blueprint: next.page,
+        ...(picture === undefined ? {} : { picture }),
+      };
+      const changed: Exhibit = { ...document, header };
+      await savePages(this.siteId, {
+        exhibits: [changed],
+        versions: { [exhibitId]: version },
+      });
+      this.exhibit = await readPart<Exhibit>(this.siteId, exhibitId);
+      return;
+    }
     if (isPart(id)) {
       const { value, version } = this.partsDoc;
-      const reply = await api<{ headerFooter: HeaderFooterDraftView }>(`${site}/header-footer`, {
-        method: "PUT",
-        body: { ...value, [id]: { blocks: [], blueprint: next.page } },
-        ...(version === null ? { ifNoneMatch: true } : { ifMatch: version }),
-      });
+      const reply = await api<{ headerFooter: HeaderFooterDraftView }>(
+        `/api/sites/${encodeURIComponent(this.siteId)}/design/header-footer`,
+        {
+          method: "PUT",
+          // The header's picture (T-206b) is set in Design, and kept here.
+          body: {
+            ...value,
+            [id]: {
+              blocks: [],
+              blueprint: next.page,
+              ...(value[id].picture === undefined ? {} : { picture: value[id].picture }),
+            },
+          },
+          ...(version === null ? { ifNoneMatch: true } : { ifMatch: version }),
+        },
+      );
       const saved = reply.headerFooter;
       this.partsDoc = {
         value: saved.headerFooter,
@@ -193,31 +414,49 @@ export class EditedSite {
       };
       return;
     }
-    const { value, version } = this.pagesDoc;
-    if (!value.pages.some((p) => p.id === id)) throw new ApiError(404, "unknown_page", {});
-    const reply = await api<{ pages: PagesDraftView }>(`${site}/pages`, {
-      method: "PUT",
-      body: { ...value, pages: value.pages.map((p) => (p.id === id ? edited(p, next) : p)) },
-      ...(version === null ? { ifNoneMatch: true } : { ifMatch: version }),
-    });
-    const saved = reply.pages;
-    this.pagesDoc = { value: saved.pages, version: saved.version, changedAt: saved.changedAt };
+    const now = this.opened.get(id);
+    if (now === undefined) throw new ApiError(404, "unknown_page", {});
+    const page = edited(now.page, next);
+    const saved = await savePages(this.siteId, { pages: [page], versions: { [id]: now.version } });
+    const version = saved.versions[id] ?? now.version;
+    if (saved.draft !== undefined) this.pagesDraft = saved.draft.version;
+    const changedAt = saved.draft?.changedAt ?? now.changedAt;
+    this.keep(id, { ...now, page, version, changedAt });
+    // As the server keeps it, unless someone changed it in between: then the next save asks.
+    const read = await readPart<SitePage>(this.siteId, id);
+    if (read.version === version) this.keep(id, openedOf(read));
   }
 
   /** Puts the live page back in the draft; nothing else in the draft changes. */
   async discard(id: Target): Promise<void> {
-    await this.reload();
+    await this.reload(id);
     const live = this.copy(id, true);
     if (live !== undefined && this.hasDraft(id)) await this.put(id, live);
   }
 
-  /** Publishes the pages, or the header and footer, as they are in the draft. */
+  /** Publishes the site's own pages, the page's exhibit, or the header and footer, as they are in the draft. */
   async publish(
     id: Target,
     confirm: readonly { readonly code: string; readonly key: string }[],
   ): Promise<void> {
-    await this.reload();
-    const { version } = isPart(id) ? this.partsDoc : this.pagesDoc;
+    await this.reload(id);
+    const exhibitId =
+      id === "header" && this.exhibit !== undefined
+        ? this.exhibit.id
+        : this.opened.get(id)?.exhibitId;
+    if (exhibitId !== undefined) {
+      if (this.hasDraft(id)) {
+        const at = `/api/sites/${encodeURIComponent(this.siteId)}/exhibits/${encodeURIComponent(exhibitId)}`;
+        const { exhibit } = await api<{ exhibit: { readonly tag: string } }>(at);
+        await api(`${at}/publish`, {
+          body: confirm.length === 0 ? {} : { confirm },
+          ifMatchDraft: exhibit.tag,
+        });
+      }
+      await this.reload(id);
+      return;
+    }
+    const version = isPart(id) ? this.partsDoc.version : this.pagesDraft;
     const part = isPart(id) ? "header_footer" : "pages";
     if (version !== null && this.hasDraft(id)) {
       await api(`/api/sites/${encodeURIComponent(this.siteId)}/design/publish`, {
@@ -229,7 +468,7 @@ export class EditedSite {
         ifMatchDraft: `d-${part}.${String(version)}`,
       });
     }
-    await this.reload();
+    await this.reload(id);
   }
 }
 
@@ -250,25 +489,16 @@ function edited(page: SitePage, next: Copy): SitePage {
 
 interface Read {
   readonly draft: SiteDesignDraft;
-  readonly livePages: SitePagesView;
   readonly liveParts: SiteHeaderFooterView;
 }
 
 async function readSite(siteId: string): Promise<Read> {
   const site = `/api/sites/${encodeURIComponent(siteId)}`;
-  const [design, livePages, liveParts] = await Promise.all([
+  const [design, liveParts] = await Promise.all([
     api<{ draft: SiteDesignDraft }>(`${site}/design`),
-    api<SitePagesView>(`${site}/pages`),
     api<SiteHeaderFooterView>(`${site}/header-footer`),
   ]);
-  return { draft: design.draft, livePages, liveParts };
-}
-
-function pagesDoc({ draft, livePages }: Read): Doc<SitePages> {
-  const d = draft.pages ?? null;
-  return d === null
-    ? { value: livePages.pages, version: null }
-    : { value: d.pages, version: d.version, changedAt: d.changedAt };
+  return { draft: design.draft, liveParts };
 }
 
 function partsDoc({ draft, liveParts }: Read): Doc<SiteHeaderFooter> {

@@ -71,7 +71,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
     pictureUrl: (p) => pictures.url(p),
   };
   const shown = async (page: { readonly elements: readonly PageElement[] }) => {
-    await pictures.know(page.elements);
+    await Promise.all([pictures.know(page.elements), site.learn(page.elements)]);
     return editorElements(page.elements, values);
   };
 
@@ -79,9 +79,9 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
 
   const pictureUrl = (p: PictureValue) => pictures.url(p) || undefined;
   const cssSite: CssSite = { fontStack: stackOf, pictureUrl, asset: assetUrl };
-  /** The site's pages as they are now, and which of them is open. */
+  /** The pages whose names are known, and which of them is open. */
   const hereOf = (id: Target): Pick<DrawSite, "here" | "pages"> => {
-    const here = site.pages.find((p) => p.id === id);
+    const here = site.page(id);
     return { pages: site.pages, ...(here === undefined ? {} : { here }) };
   };
   const drawSite = (id: Target): DrawSite => ({
@@ -168,8 +168,9 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
   }
 
   async function render(body: Body): Promise<unknown> {
-    const elements = drawable(list(body.elements));
     const id = str(body.post_id);
+    await site.learn(body.elements, id);
+    const elements = drawable(list(body.elements));
     await ready(elements, id);
     const parts = blueprintCssParts(elements, cssSite);
     return {
@@ -185,6 +186,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       readonly previous?: unknown;
     }[];
     const id = str(body.post_id);
+    await site.learn(items, id);
     const out = [];
     for (const item of items) {
       const [element] = drawable([item.element]);
@@ -226,6 +228,8 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
 
   async function save(body: Body): Promise<unknown> {
     const id = str(body.post_id);
+    // A page made since the link was typed is there now.
+    await site.learn(body.elements, id, true);
     const next = {
       title: str(body.title),
       page: {
@@ -255,15 +259,21 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
   async function publish(id: Target, page: string): Promise<unknown> {
     const answered = asked?.page === page ? asked : undefined;
     asked = undefined;
-    const others = site.alsoPublished(id);
-    if (others.length > 0 && answered?.others !== true) {
+    const others = await site.alsoPublished(id);
+    if (others.names.length > 0 && answered?.others !== true) {
       asked = { page, others: true, confirm: [] };
       throw blocked(false, [
         {
           id: null,
           code: "other-pages",
           msg: t("builder.bp.also_published"),
-          text: others.join(", "),
+          text:
+            others.more > 0
+              ? t("builder.bp.more_problems", {
+                  message: others.names.join(", "),
+                  count: others.more,
+                })
+              : others.names.join(", "),
         },
       ]);
     }
@@ -362,6 +372,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
           modified: one.savedAt,
         }));
       case "POST /bpb/v1/library/templates":
+        await site.learn(body.elements, undefined, true);
         return api(`${base}/builder-templates`, {
           body: {
             name: str(body.title).trim(),
@@ -387,6 +398,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       return api(`${base}/builder-templates/${encodeURIComponent(last)}`, { method: "DELETE" });
     }
     if (route.startsWith("GET /bpb/v1/document/")) {
+      await site.load(last);
       if (!site.has(last)) throw new EditorProblem("gone", t("builder.page_gone"));
       const post = postOf(site, last) as Body;
       const { elements, pageSettings, title, ...saving } = (await copyFor(last)) as Body;
@@ -431,12 +443,14 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
 
   /** Where a link can go, for the words typed: the site's pages first, then its records. */
   async function searchLinks(words: string): Promise<unknown> {
-    const term = words.trim().toLowerCase();
-    if (term === "") return [];
-    const pages = site.pages
-      .filter((p) => p.title.toLowerCase().includes(term) || p.address.includes(term))
-      .slice(0, 5)
-      .map((p) => ({ id: p.id, title: p.title, url: p.address, type: "post", subtype: "page" }));
+    if (words.trim() === "") return [];
+    const pages = (await site.find(words.trim(), 5)).map((p) => ({
+      id: p.id,
+      title: p.title,
+      url: p.address,
+      type: "post",
+      subtype: "page",
+    }));
     let records: readonly { readonly recordId: string; readonly title: string }[] = [];
     try {
       const q = encodeURIComponent(words.trim());

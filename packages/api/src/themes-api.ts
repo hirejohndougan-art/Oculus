@@ -58,6 +58,11 @@
  * - `PUT /api/sites/:id/design/theme` `{ themeKey, adjustments }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the theme settings as a draft, checked as the live ones are.
+ * - `GET /api/sites/:id/exhibits/:exhibitId` (T-207b, D-1051): one exhibit
+ *   with how its own draft stands and its `tag`; `POST …/publish`
+ *   `{ confirm? }` and `POST …/unpublish` `{}` make it live or take it down,
+ *   and `DELETE …/draft` throws its draft away, each with `If-Match` its
+ *   `tag`; none touches the site's own draft or another exhibit's.
  * - `POST /api/sites/:id/design/publish` `{}` or `{ confirm }`: publishes
  *   every draft (or with `only: ["theme"]` just those parts', as the Themes
  *   tab's Apply button does) (`409`-style refusals: `published_changed` when the live
@@ -70,16 +75,26 @@
  * - `DELETE /api/sites/:id/design/draft`: throws the drafts away.
  * - `GET /api/sites/:id/menus`: the site's live menus (T-084c, D-159),
  *   `{ menus: { main, footer }, version }` (version 0 before any).
- * - `PUT /api/sites/:id/design/menus` `{ main, footer }` (with
+ * - `PUT /api/sites/:id/design/menus` `{ main, footer, more? }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the menus as a draft, checked whole by core; a link to a record
  *   that isn't the organization's is `unknown_record`, as a missing one.
- * - `GET /api/sites/:id/pages`: the site's live pages (T-084d2, D-161),
- *   `{ pages: { pages }, version }` (version 0 before any).
- * - `PUT /api/sites/:id/design/pages` `{ pages, globals?, exhibits?, hidden? }` (with
- *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft
- *   version>"`): saves all the site's pages, and its global blocks
- *   (T-088f1, D-172), as a draft, checked whole by core.
+ * - `GET /api/sites/:id/pages?kind=&find=&words=&state=&exhibit=&sort=&offset=&limit=`:
+ *   some of the site's pages, global blocks and exhibits (T-208c, D-1032),
+ *   as they would be with everything published, by name and address, never
+ *   what they hold: `{ parts, total, offset }`, 50 at a time, at most 100.
+ *   `ids` and `addresses` (separated by commas) ask for those by name;
+ *   `words` finds every word typed, in any order, ignoring accents;
+ *   `exhibit=none` for pages in no exhibit; `added=1` leaves out the
+ *   standard pages.
+ * - `GET /api/sites/:id/pages/:pageId`: one of them whole, `{ page }`, with
+ *   its version (`404 unknown_page`).
+ * - `GET /api/sites/:id/page-summary`: how many there are, the standard
+ *   pages the site has and hides, and with `features=1` what its pages use.
+ * - `PUT /api/sites/:id/design/pages` `{ pages?, globals?, exhibits?,
+ *   remove?, hide?, show?, versions }`: saves those in the draft and nothing
+ *   else (T-208a, D-1030), each whole; `versions` says which version each
+ *   was read at (0 for a new one), and one changed since is `412`.
  * - `GET /api/sites/:id/header-footer`: the site's live header and footer
  *   (T-084f1, D-161), `{ headerFooter: { header, footer }, version }`.
  * - `PUT /api/sites/:id/design/header-footer` `{ header, footer, notice? }` (with
@@ -199,6 +214,22 @@ interface Shared {
     unsafe: boolean,
     handler: Handler,
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
+}
+
+/** What a list of pages is asked for with, from the address: numbers as numbers, lists by commas. */
+function pageListOf(query: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const asked: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(query)) {
+    if (typeof value !== "string") asked[key] = value;
+    else if (key === "offset" || key === "limit") {
+      asked[key] = /^\d{1,9}$/.test(value) ? Number(value) : value;
+    } else if (key === "ids" || key === "addresses") {
+      asked[key] = value === "" ? [] : value.split(",");
+    } else if (key === "added") asked[key] = value === "1" ? true : value;
+    else if (key === "exhibit") asked[key] = value === "none" ? null : value;
+    else asked[key] = value;
+  }
+  return asked;
 }
 
 export function themeApiRoutes(shared: Shared): OculusRoute[] {
@@ -495,7 +526,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "GET",
       path: "/api/sites/:id/design",
       handler: signedIn("read", false, async (request, reply, { context }) => {
-        const result = await service.readSiteDesignDraft(context, request.params.id ?? "");
+        const result = await service.readSiteDesign(context, request.params.id ?? "");
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"${result.value.tag}"`);
         return { draft: result.value };
@@ -538,25 +569,54 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/builder-preview",
       handler: signedIn("read", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["part", "elements", "globals"], reply);
+        const extra = onlyKeys(body, ["part", "elements", "globals", "exhibit"], reply);
         if (extra) return extra;
         const siteId = request.params.id ?? "";
         // Those who may change the site's design, as for its drafts.
-        const drafts = await service.readSiteDesignDraft(context, siteId);
+        const drafts = await service.readSiteDesign(context, siteId);
         if (!drafts.ok) return refused(drafts, reply, log);
-        const { part, elements, globals = [] } = body;
+        const { part, elements, globals = [], exhibit } = body;
         if (
           (part !== "page" && part !== "header" && part !== "footer") ||
           !Array.isArray(elements) ||
-          !Array.isArray(globals)
+          !Array.isArray(globals) ||
+          (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header"))
         ) {
           throw new Refusal(400, "bad_body");
         }
+        // An exhibit's own header (T-207d): with its name, menus and link back.
+        const own =
+          exhibit === undefined
+            ? undefined
+            : await service.readSiteExhibit(context, siteId, exhibit);
+        if (own?.ok === false) return refused(own, reply, log);
+        // Its own pages' addresses, published or not: its menu mostly leads to them.
+        const pages =
+          own === undefined
+            ? undefined
+            : await service.listSitePages(context, siteId, {
+                kind: "page",
+                exhibit: own.value.id,
+                limit: 100,
+              });
+        if (pages?.ok === false) return refused(pages, reply, log);
         const drawn = await editor?.preview?.(siteId, {
           part,
           elements,
           globals,
           ...(drafts.value.theme == null ? {} : { look: drafts.value.theme.settings.effective }),
+          ...(drafts.value.menus == null ? {} : { menus: drafts.value.menus.menus }),
+          ...(own === undefined
+            ? {}
+            : {
+                exhibit: {
+                  exhibit: own.value.exhibit,
+                  address: own.value.address,
+                  pages: Object.fromEntries(
+                    (pages?.value.parts ?? []).map((p) => [p.id, p.address ?? ""]),
+                  ),
+                },
+              }),
         });
         // A site with no public address has no public page to draw.
         if (drawn === undefined) return { html: null, css: "" };
@@ -688,7 +748,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["main", "footer"], reply);
+        const extra = onlyKeys(body, ["main", "footer", "more"], reply);
         if (extra) return extra;
         const result = await service.saveSiteMenusDraft(context, request.params.id ?? "", body, {
           expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
@@ -698,29 +758,50 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return { menus: result.value };
       }),
     },
+    // The site's pages, global blocks and exhibits, a screenful at a time (T-208c, D-1032).
     {
       method: "GET",
       path: "/api/sites/:id/pages",
       handler: signedIn("read", false, async (request, reply, { context }) => {
-        const result = await service.readSitePages(context, request.params.id ?? "");
+        const asked = pageListOf(request.query);
+        const result = await service.listSitePages(context, request.params.id ?? "", asked);
         if (!result.ok) return refused(result, reply, log);
         return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/page-summary",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.summarizeSitePages(context, request.params.id ?? "", {
+          features: request.query.features === "1",
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { summary: result.value };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/pages/:pageId",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { id = "", pageId = "" } = request.params;
+        const result = await service.readSitePage(context, id, pageId);
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return { page: result.value };
       }),
     },
     {
       method: "PUT",
       path: "/api/sites/:id/design/pages",
       handler: signedIn("write", true, async (request, reply, { context }) => {
-        const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["pages", "globals", "exhibits", "hidden"], reply);
+        const keys = ["pages", "globals", "exhibits", "remove", "hide", "show", "versions"];
+        const extra = onlyKeys(body, keys, reply);
         if (extra) return extra;
-        const result = await service.saveSitePagesDraft(context, request.params.id ?? "", body, {
-          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
-        });
+        const result = await service.saveSitePageChanges(context, request.params.id ?? "", body);
         if (!result.ok) return refused(result, reply, log);
-        reply.header("etag", `"v${String(result.value.version)}"`);
-        return { pages: result.value };
+        return { saved: result.value };
       }),
     },
     {
@@ -738,7 +819,11 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["header", "footer", "notice"], reply);
+        const extra = onlyKeys(
+          body,
+          ["header", "footer", "notice", "itemTabs", "pageParts"],
+          reply,
+        );
         if (extra) return extra;
         const result = await service.saveSiteHeaderFooterDraft(
           context,
@@ -1032,6 +1117,63 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         });
         if (!result.ok) return refused(result, reply, log);
         return result.value;
+      }),
+    },
+    // One exhibit by itself (T-207b, D-1051): its draft, publish and take down are its own.
+    {
+      method: "GET",
+      path: "/api/sites/:id/exhibits/:exhibitId",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.readSiteExhibit(context, id, exhibitId);
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/exhibits/:exhibitId/publish",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedDraft = draftMatch(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["confirm"], reply);
+        if (extra) return extra;
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.publishSiteExhibit(context, id, exhibitId, {
+          ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
+          expectedDraft,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/exhibits/:exhibitId/unpublish",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedDraft = draftMatch(request);
+        const extra = onlyKeys(objectBody(request), [], reply);
+        if (extra) return extra;
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.unpublishSiteExhibit(context, id, exhibitId, {
+          expectedDraft,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/exhibits/:exhibitId/draft",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const expectedDraft = draftMatch(request);
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.discardSiteExhibitDraft(context, id, exhibitId, {
+          expectedDraft,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
       }),
     },
     {

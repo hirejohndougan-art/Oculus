@@ -1,0 +1,122 @@
+/* The header's picture (T-206b). */
+.images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.image {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 150px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.image:has(input:checked) {
+  border-color: var(--link);
+  box-shadow: 0 0 0 1px var(--link);
+}
+.image input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.image input:focus-visible,
+.height input:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.image img {
+  width: 100%;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--surface-soft);
+}
+.height {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 360px;
+  font-weight: 600;
+  color: var(--text-label);
+}
+.height input {
+  width: 100%;
+  height: 44px;
+}
+.drawings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: flex-start;
+  margin: 14px 0 0;
+}
+.computer,
+.phone {
+  margin: 0;
+  font-size: var(--size-small);
+  color: var(--text);
+}
+.computer {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+.phone {
+  flex: 0 0 96px;
+}
+.page {
+  position: relative;
+  min-height: 90px;
+  overflow: hidden;
+  border: 1px solid var(--border-input);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.band {
+  overflow: hidden;
+  background: #f3f5f9;
+}
+.band[data-width="page"] {
+  width: 78%;
+  margin: 0 auto;
+}
+.band[data-place="behind"] {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.band img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dots {
+  display: block;
+  height: 100%;
+  background-image: radial-gradient(#8a94a3 2px, transparent 3px);
+  background-size: 18px 14px;
+}
+.bar {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px;
+}
+.bar span {
+  width: 34%;
+  height: 10px;
+  border-radius: 3px;
+  background: #56606e;
+}

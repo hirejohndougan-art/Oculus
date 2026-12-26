@@ -15,6 +15,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
+import { PAGE_PARTS } from "@oculus/core/page-part-list";
 import { validateSitePages } from "@oculus/core/site-checks";
 import {
   grantPublicReaderRole,
@@ -1325,9 +1326,9 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     expect(live.pages).toEqual(draft.pages);
     // Stored pages core refuses are never shown as they are.
     await s.owner.execute(sql`
-      UPDATE public.site_pages SET pages = '{"pages":[{"id":"x"}]}'::jsonb, version = version + 1,
-        changed_at = clock_timestamp()
-      WHERE site_id = ${w.site}::uuid`);
+      UPDATE public.site_page_parts SET live = jsonb_build_object('id', id, 'script', 'x'),
+        version = version + 1, live_version = live_version + 1
+      WHERE site_id = ${w.site}::uuid AND kind = 'page'`);
     expect(codes(await service.readSitePages(as_(w, w.manager), w.site))).toEqual([
       "unreadable_pages",
     ]);
@@ -1900,10 +1901,11 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     expect(
       ok(
         await service.restorePageRevision(as_(w, w.manager), w.site, pageId, 1, {
-          expectedVersion: 0,
+          // The page's own version (T-208c): saved twice.
+          expectedVersion: 2,
         }),
       ),
-    ).toEqual({ version: 1 });
+    ).toEqual({ version: 3 });
     const draft = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages;
     expect(JSON.stringify(draft)).toContain("Our hours");
     expect(JSON.stringify(ok(await service.readSitePages(as_(w, w.manager), w.site)))).toContain(
@@ -2048,7 +2050,11 @@ describe("a site's own pages (T-084d1, D-161)", () => {
       blueprint: { v: 1 },
       changes: [],
     });
-    ok(await service.restorePageRevision(who, w.site, pageId, 1, { expectedVersion: 0 }));
+    ok(
+      await service.restorePageRevision(who, w.site, pageId, 1, {
+        expectedVersion: ok(await service.readSitePage(who, w.site, pageId)).version,
+      }),
+    );
     const draft = JSON.stringify(ok(await service.readSiteDesignDraft(who, w.site)).pages);
     expect(draft).toContain("Our hours");
     expect(draft).not.toContain("blueprint");
@@ -2250,6 +2256,90 @@ describe("a site's header and footer (T-084f1, D-161)", () => {
     expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
       "unknown_page",
     ]);
+  });
+
+  it("never lose the header's main menu, by whatever way they are saved (T-206a)", async () => {
+    await ready();
+    const w = await world();
+    const built = (...elements: object[]) => ({
+      header: {
+        blocks: [],
+        blueprint: {
+          v: 1,
+          elements: [{ id: "row1", elType: "container", settings: {}, elements }],
+        },
+      },
+      footer: { blocks: [] },
+    });
+    const logo = { id: "logo1", elType: "widget", widgetType: "site-logo", settings: {} };
+    const draft = ok(
+      await service.saveSiteHeaderFooterDraft(as_(w, w.manager), w.site, built(logo), {
+        expectedVersion: 0,
+      }),
+    );
+    const row = draft.headerFooter.header.blueprint?.elements[0];
+    expect(row?.elements.map((el) => ("widgetType" in el ? el.widgetType : el.elType))).toEqual([
+      "site-logo",
+      "nav-menu",
+    ]);
+    // A draft from before the rule gets it back when it is published.
+    const older = JSON.stringify(built(logo));
+    await s.owner.execute(sql`
+      UPDATE public.site_design_drafts SET document = ${older}::jsonb, version = version + 1,
+             changed_at = clock_timestamp()
+      WHERE site_id = ${w.site}::uuid AND part = 'header_footer'`);
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    const live = ok(await service.readSiteHeaderFooter(as_(w, w.manager), w.site));
+    expect(JSON.stringify(live.headerFooter)).toContain('"nav-menu"');
+  });
+
+  it("keep how the record pages are arranged, unless the save says otherwise (T-205f)", async () => {
+    await ready();
+    const w = await world();
+    let version = 0;
+    const save = async (document: unknown) => {
+      const saved = await service.saveSiteHeaderFooterDraft(as_(w, w.manager), w.site, document, {
+        expectedVersion: version,
+      });
+      if (saved.ok) version = saved.value.version;
+      return saved;
+    };
+    const every = PAGE_PARTS.entity.map((p) => ({ part: p.key }));
+    // A locked part left out or switched off is refused, and so is one just forgotten.
+    const left = (part: string) => every.filter((p) => p.part !== part);
+    expect(codes(await save({ pageParts: { entity: left("related") } }))).toEqual([
+      "locked_element",
+    ]);
+    expect(
+      codes(
+        await save({ pageParts: { entity: [...left("related"), { part: "related", off: true }] } }),
+      ),
+    ).toEqual(["locked_element"]);
+    expect(codes(await save({ pageParts: { entity: left("subjects") } }))).toEqual([
+      "part_left_out",
+    ]);
+    // A link added to a page is checked as the footer's are.
+    const to = (link: object) => ({ block: { type: "links", items: [{ label: "x", link }] } });
+    expect(
+      codes(
+        await save({
+          pageParts: { entity: [...every, to({ type: "record", recordId: newRecordId() })] },
+        }),
+      ),
+    ).toEqual(["unknown_record"]);
+    expect(
+      codes(await save({ pageParts: { entity: [...every, to({ type: "page", pageId: PAGE })] } })),
+    ).toEqual(["unknown_page"]);
+
+    const entity = [...left("subjects"), { part: "subjects", off: true }];
+    ok(await save({ pageParts: { entity } }));
+    // The header saved by a screen that knows nothing of it: the draft's, then the live one's.
+    const header = { blocks: [{ type: "text", paragraphs: ["Since 1909"] }] };
+    expect(ok(await save({ header })).headerFooter.pageParts).toEqual({ entity });
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    version = 0;
+    expect(ok(await save({ header })).headerFooter.pageParts).toEqual({ entity });
+    expect(ok(await save({ header, pageParts: null })).headerFooter.pageParts).toBeUndefined();
   });
 
   it("refuse images, other organizations' records, and anyone but the site's managers", async () => {

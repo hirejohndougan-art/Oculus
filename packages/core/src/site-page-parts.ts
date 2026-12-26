@@ -8,7 +8,13 @@
 import type { SiteHeaderFooter, SiteNotice } from "./site-header-footer.js";
 import type { SitePage, SitePages } from "./site-pages.js";
 
-export const MAX_PAGES = 50;
+/**
+ * A site has as many pages, global blocks and exhibits as its people want,
+ * and an exhibit as many pages (T-208d, D-1033). What is held to a size is
+ * one of them: the most characters a page or global block is saved with, so
+ * no single page is too heavy to open.
+ */
+export const MAX_PART_SIZE = 500_000;
 export const MAX_PAGE_BLOCKS = 50;
 /**
  * The most records' pictures, and the most site images, one builder page
@@ -26,7 +32,6 @@ export const MAX_IMAGE_DESCRIPTION = 250;
 export const MAX_IMAGE_CAPTION = 500;
 export const MAX_BLOCK_LINKS = 20;
 export const MAX_BLOCK_LINK_LABEL = 60;
-export const MAX_GLOBAL_BLOCKS = 50;
 export const MAX_GLOBAL_BLOCK_BLOCKS = 20;
 export const MAX_GLOBAL_BLOCK_NAME = 80;
 export const MAX_POPUP_TITLE = 80;
@@ -91,8 +96,6 @@ export function isBuilderPage(page: SitePage): boolean {
   return page.layout !== undefined || page.blueprint !== undefined;
 }
 
-export const MAX_EXHIBITS = 20;
-export const MAX_EXHIBIT_PAGES = 30;
 export const MAX_EXHIBIT_SUMMARY = 1000;
 
 /** A site with no pages yet. */
@@ -301,6 +304,11 @@ export function hiddenPagesOf(stored: unknown): ReadonlySet<HideablePageKey> {
 export type KeptPage = Extract<StandardPage, { readonly kind: "own" }>;
 export const KEPT_PAGES: readonly KeptPage[] = Object.freeze(
   STANDARD_PAGES.filter((p): p is KeptPage => p.kind === "own"),
+);
+
+/** Where they are. */
+export const KEPT_PAGE_ADDRESSES: readonly string[] = Object.freeze(
+  KEPT_PAGES.map((p) => p.address),
 );
 
 /** The standard page whose fixed address this is (as stored: lower case, no trailing slash). */

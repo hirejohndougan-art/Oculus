@@ -10,8 +10,8 @@
  * at start-up.
  */
 import type { PublicDictionaryEntry } from "@oculus/core";
-import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
-import { layout, pageNumbers, type Look } from "./public-pages.js";
+import { html, type PageReply, type SafeHtml } from "./pages.js";
+import { arrangedPage, listPage, pageNumbers, type Look } from "./public-pages.js";
 import { pt } from "./public-words.js";
 
 /** One entry as the page shows it: only public output. */
@@ -140,43 +140,45 @@ export function dictionaryPage(
           </ul>
         </nav>`;
   const groups = byLanguage(words);
-  return pageReply(
-    200,
-    layout(look, {
-      title,
-      main: html`<h1>${heading}</h1>
-        <p class="muted">${pt(language, "public.dictionary.lead")}</p>
-        ${letters}
-        ${
-          words.length === 0
-            ? html`<p class="muted">
-                ${
-                  letter === undefined
-                    ? pt(language, "public.dictionary.none")
-                    : pt(language, "public.dictionary.none_letter", { letter })
-                }
-              </p>`
-            : groups.map(
-                ([name, list]) =>
-                  html`<section class="dictionary-language">
-                    <h2>${name ?? pt(language, "public.dictionary.other_language")}</h2>
-                    <ul class="dictionary-list">
-                      ${list.map((w) => wordHtml(language, w))}
-                    </ul>
-                  </section>`,
-              )
-        }
-        ${pageNumbers(page, pages, (n) => dictionaryHref(letter, n), language)}
-        ${
-          where.lists.length === 0
-            ? ""
-            : html`<section class="dictionary-lists" aria-labelledby="dictionary-lists">
-                <h2 id="dictionary-lists">${pt(language, "public.dictionary.word_lists")}</h2>
-                <ul>
-                  ${where.lists.map((l) => html`<li><a href="/records/${l.id}">${l.title}</a></li>`)}
-                </ul>
-              </section>`
-        }`,
-    }),
-  );
+  const arranged = arrangedPage(look, "dictionary");
+  return listPage(look, "dictionary", {
+    title: heading,
+    tab: title,
+    fixed: letter !== undefined,
+    lead: pt(language, "public.dictionary.lead"),
+    parts: {
+      letters,
+      list: html`${
+        words.length === 0
+          ? html`<p class="muted">
+              ${
+                letter === undefined
+                  ? pt(language, "public.dictionary.none")
+                  : pt(language, "public.dictionary.none_letter", { letter })
+              }
+            </p>`
+          : groups.map(
+              ([name, list]) =>
+                html`<section class="dictionary-language">
+                  <h2>${name ?? pt(language, "public.dictionary.other_language")}</h2>
+                  <ul class="dictionary-list">
+                    ${list.map((w) => wordHtml(language, w))}
+                  </ul>
+                </section>`,
+            )
+      } `,
+      page_numbers: pageNumbers(page, pages, (n) => dictionaryHref(letter, n), language),
+      word_lists:
+        where.lists.length === 0
+          ? ""
+          : html`<section class="dictionary-lists" aria-labelledby="dictionary-lists">
+              <h2 id="dictionary-lists">
+                ${arranged?.words("word_lists") ?? pt(language, "public.dictionary.word_lists")}
+              </h2>
+              <ul>
+                ${where.lists.map((l) => html`<li><a href="/records/${l.id}">${l.title}</a></li>`)}
+              </ul>
+            </section>`,
+    },
+  });
 }

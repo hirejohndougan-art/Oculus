@@ -17,6 +17,7 @@ import { Field, conditionMet, ColorControl, SectionControls, STATE_LABELS } from
 import { refreshHoverPreview, setHoverPreview } from "./force-state";
 import { Icon, PanelSection, Button } from "./ui";
 import * as tree from "./tree";
+import { keptNow } from "./kept";
 
 /**
  * Whether a control shows in the panel. "ui_condition" only hides a control
@@ -249,7 +250,7 @@ function styleKeys(type) {
 }
 
 /** Whether a widget goes where we are: a page, or a header or footer (Oculus). */
-export const fitsHere = (w) => !w.on || ((config.post || {}).templateType ? w.on.part : w.on.page);
+export const fitsHere = (w) => !w.on || w.on[(config.post || {}).templateType || "page"];
 
 function PresetBar({ el, type }) {
   const { state, dispatch } = useStore();
@@ -441,7 +442,7 @@ export function ElementPanel() {
   const isLayout = "section" === el.elType || "column" === el.elType || "container" === el.elType;
   const locked = isLocked(state.elements, el.id);
   // An element the page always keeps (T-205d).
-  const kept = (config.post.kept || []).find((k) => k.id === el.id);
+  const kept = keptNow(config.post.kept, state.elements).find((k) => k.id === el.id);
   const restricted = CONTENT_ONLY || (locked && !config.canEditKit);
   const tabs = restricted
     ? [["content", __("Content", "blueprint-builder")]]

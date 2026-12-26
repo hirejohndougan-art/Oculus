@@ -6,8 +6,11 @@
 import {
   ALL_WIDGETS,
   BLUEPRINT_ASSETS,
+  EXHIBIT_HEADER_ELEMENTS,
+  HEADER_ELEMENTS,
   HEADER_FOOTER_ELEMENTS,
   HEADER_WIDGETS,
+  MENU_WIDGET,
   ICONS,
   THEME_FONTS,
   blueprintBaseCss,
@@ -25,6 +28,7 @@ import { COLOR_LABELS, COLOR_ROLES, FONTS, type SiteThemeView } from "../../../s
 import a11yAuditUrl from "../canvas/a11y-audit.js?url";
 import canvasCssUrl from "../canvas/canvas.css?url";
 import canvasUrl from "../canvas/canvas.js?url";
+import type { NamedMenu } from "../../../sitedesign/secondaryMenus";
 import type { BlueprintConfig } from "../open";
 import { isPart, type EditedSite, type Target } from "./site";
 import { richHtml } from "./values";
@@ -102,7 +106,7 @@ function canvasHtml(language: string, part: string, title: string): string {
 }
 
 /** Tabs a control's block is shown under, and each control told which. */
-function widgetConfig(name: string): object {
+function widgetConfig(name: string, menus: readonly NamedMenu[], inExhibit: boolean): object {
   const info = ALL_WIDGETS[name];
   if (info === undefined) throw new Error(`no widget ${name}`);
   const sections: object[] = [];
@@ -119,7 +123,21 @@ function widgetConfig(name: string): object {
     });
     for (const control of block.controls) {
       if (control.default !== undefined) defaults[control.name] = editorDefault(control);
-      controls.push({ ...control, tab: block.tab, section: block.id, ...editorControl(control) });
+      controls.push({
+        ...control,
+        tab: block.tab,
+        section: block.id,
+        ...editorControl(control),
+        // The site's own secondary menus besides the two every site has (T-206c).
+        ...(name === MENU_WIDGET && control.name === "menu"
+          ? {
+              options: {
+                ...control.options,
+                ...Object.fromEntries(menus.map((m) => [m.id, m.name])),
+              },
+            }
+          : {}),
+      });
     }
   }
   return {
@@ -129,9 +147,14 @@ function widgetConfig(name: string): object {
     type: info.type,
     categories: info.categories,
     keywords: info.keywords,
-    show: info.show || HEADER_WIDGETS.has(name),
+    show: info.show || HEADER_WIDGETS.has(name) || name === MENU_WIDGET,
     /** Where it may go: a page, or a header or footer. */
-    on: { page: !HEADER_WIDGETS.has(name), part: HEADER_FOOTER_ELEMENTS.has(name) },
+    on: {
+      page: !HEADER_WIDGETS.has(name),
+      // The link back to the main site is in an exhibit's header only (T-207c).
+      header: (inExhibit ? EXHIBIT_HEADER_ELEMENTS : HEADER_ELEMENTS).has(name),
+      footer: HEADER_FOOTER_ELEMENTS.has(name),
+    },
     sections,
     controls,
     defaults,
@@ -171,6 +194,8 @@ export interface OpenWith {
   readonly advanced: boolean;
   /** Oculus's own accessibility check of what is on the canvas, in the editor's shape. */
   readonly check: (elements: readonly unknown[], part: string) => readonly object[];
+  /** The site's secondary menus (T-206c), to choose from. */
+  readonly menus?: readonly NamedMenu[];
   /** The public site's own stylesheet in the look being drafted, or "". */
   readonly siteCss: string;
 }
@@ -178,8 +203,14 @@ export interface OpenWith {
 /** The page's place in the editor: what it's called, whether it is live, and where its links go. */
 export function postOf(site: EditedSite, id: Target): object {
   const part = isPart(id);
-  const list = `/sites/${encodeURIComponent(site.siteId)}/design/${part ? "headers-footers" : "pages"}`;
-  const locks = part ? undefined : site.pages.find((p) => p.id === id)?.locks;
+  const list = `/sites/${encodeURIComponent(site.siteId)}/design/${
+    site.exhibitId !== undefined
+      ? `exhibits/${encodeURIComponent(site.exhibitId)}/header`
+      : part
+        ? "headers-footers"
+        : "pages"
+  }`;
+  const locks = part ? undefined : site.page(id)?.locks;
   return {
     id,
     title: titleOf(site, id),
@@ -193,11 +224,21 @@ export function postOf(site: EditedSite, id: Target): object {
     canvasUrl: "",
     listUrl: list,
     templateType: part ? id : "",
-    kept: (locks ?? []).map((l) => ({ id: l.id, why: t("builder.kept", { name: l.name }) })),
+    kept:
+      id === "header"
+        ? [
+            { mainMenu: true, why: t("builder.hf.menu_kept") },
+            ...(site.exhibitId === undefined
+              ? []
+              : [{ siteLink: true, why: t("builder.hf.site_link_kept") }]),
+          ]
+        : (locks ?? []).map((l) => ({ id: l.id, why: t("builder.kept", { name: l.name }) })),
   };
 }
 
 export function titleOf(site: EditedSite, id: Target): string {
+  if (id === "header" && site.exhibitName !== undefined)
+    return t("builder.hf.title_exhibit_header", { name: site.exhibitName });
   if (id === "header") return t("builder.hf.title_header");
   if (id === "footer") return t("builder.hf.title_footer");
   return site.copy(id)?.title ?? "";
@@ -218,7 +259,10 @@ export function editorConfig(open: OpenWith): BlueprintConfig {
   const { site, id, look } = open;
   const post = postOf(site, id) as { readonly listUrl: string };
   const widgets = Object.fromEntries(
-    Object.keys(ALL_WIDGETS).map((name) => [name, widgetConfig(name)]),
+    Object.keys(ALL_WIDGETS).map((name) => [
+      name,
+      widgetConfig(name, open.menus ?? [], site.exhibitId !== undefined),
+    ]),
   );
   return {
     post,

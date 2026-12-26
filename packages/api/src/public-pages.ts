@@ -78,6 +78,7 @@ import { createHash } from "node:crypto";
 import {
   DEED_FORM_LIMITS,
   INSTITUTION_KEYS,
+  type Exhibit,
   type InstitutionKey,
   normalizeEmail,
   VISITOR_UNLOCK_SECONDS,
@@ -159,11 +160,13 @@ import {
   type WidgetNode,
   MAX_PAGE_PICTURES,
   type PublicCulturalLabel,
-  type Exhibit,
+  type ExhibitWords,
   type GlobalBlock,
+  type HeaderPicture,
   type SiteHeaderFooter,
   type SitePageBlock,
   type SitePartKind,
+  type ArrangedPageKey,
   publicOutputIn,
 } from "@oculus/core";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
@@ -223,6 +226,9 @@ import {
   unlockSiteForVisitor,
   visitorUnlocked,
   readPublicSiteMedia,
+  listPublicPages,
+  readPublicExhibit,
+  readPublicPageAddresses,
   readPublicSitePage,
   sitePartPassed,
   type FacetCount,
@@ -240,6 +246,7 @@ import {
   type ShownRecord,
   type PublicFile,
   type PublicSiteMedia,
+  type PublicExhibit,
   type PublicSitePage,
   readPublicMapTiles,
   readPublicPlacePoints,
@@ -290,6 +297,7 @@ import type { ItemMessageRequest } from "./item-message-page.js";
 import type { TranscribeRequest } from "./transcribe-page.js";
 import type { VisitorPage } from "./visitor-pages.js";
 import type { ShownBook } from "./public-books.js";
+import type { DrawnEntry, Pieces } from "./public-page-parts.js";
 import type { PersonPhoto, SitePeople, personnelBlockHtml } from "./public-personnel.js";
 import type { recordFilesHtml } from "./public-record-files.js";
 import type { RecordMapView, recordMapHtml } from "./record-map.js";
@@ -381,6 +389,7 @@ import {
   itemNoun,
   itemStory,
   itemTabLabels,
+  itemFold,
   itemFolds,
   rightsPanel,
   subjectsPanel,
@@ -492,6 +501,11 @@ export interface Look {
   readonly menus?: {
     readonly main: readonly DrawnMenuItem[];
     readonly footer: readonly DrawnMenuItem[];
+    /** Its secondary menus (T-206c), by their IDs. */
+    readonly more?: ReadonlyMap<
+      string,
+      { readonly name: string; readonly items: readonly DrawnMenuItem[] }
+    >;
   };
   /** The footer's links to the site's live legal pages (T-088d, D-170). */
   readonly legal?: readonly DrawnLink[];
@@ -508,6 +522,10 @@ export interface Look {
   readonly headerFooter?: {
     readonly header: readonly DrawnBlock[];
     readonly footer: readonly DrawnBlock[];
+    /** The header's picture (T-206b); left out: the falling icons, as before. */
+    readonly picture?: HeaderPicture;
+    /** The pictures the header shows that may be served now. */
+    readonly pictures?: HeaderPictures;
     /**
      * A header or footer built in the page builder (T-131p, D-514): its
      * layout, drawn with the records public on the site and the live pages'
@@ -526,6 +544,8 @@ export interface Look {
   readonly notice?: string;
   /** The item page's tab labels as the site renamed them (S-213, D-305): plain text. */
   readonly itemTabs?: ItemTabLabels;
+  /** The pages Oculus draws that the site arranged (T-205f): links that may be shown only. */
+  readonly pageParts?: Readonly<Partial<Record<ArrangedPageKey, readonly DrawnEntry[]>>>;
   /** Whether the footer ends with "Powered by Oculus" (T-108, D-218); shown unless `false`. */
   readonly poweredBy?: boolean;
   /** The language the page's own words show in (T-139a3); English when left out. */
@@ -536,6 +556,19 @@ export interface Look {
    * drawn only when there is more than one.
    */
   readonly languages?: { readonly offered: readonly string[]; readonly back: string };
+  /**
+   * On a page of an exhibit with its own header (T-207c, D-1052): the menus
+   * and header above are the exhibit's, its name stands where the site's
+   * does, and its stylesheets are its own; the footer stays the site's.
+   */
+  readonly exhibit?: {
+    readonly id: string;
+    readonly title: string;
+    /** Where its main page is. */
+    readonly address: string;
+    /** What the link back to the main site says, in a header not built in the page builder. */
+    readonly back?: string;
+  };
 }
 
 /** The path the language switcher sends `/site/language` (T-139a4b). */
@@ -700,7 +733,7 @@ async function letIn(
 interface PassedPart {
   readonly page: SitePage;
   readonly global: GlobalBlock;
-  readonly exhibit: Exhibit;
+  readonly exhibit: ExhibitWords;
   readonly header_footer: SiteHeaderFooter;
 }
 
@@ -711,11 +744,20 @@ function passedPart<K extends SitePartKind>(kind: K, stored: unknown): PassedPar
   return part?.kind === kind ? (part.value as PassedPart[K] | undefined) : undefined;
 }
 
+/** The images a header shows that may be served now (T-206b): the site's own, and records' by record. */
+interface HeaderPictures {
+  readonly images: ReadonlyMap<string, PageImage>;
+  readonly media: ReadonlyMap<string, PageMedia>;
+}
+/** By the header and footer as read, so a look kept for the next visitors keeps them too. */
+const headerPicturesRead = new WeakMap<SiteHeaderFooter, HeaderPictures>();
+
 /** A site's look made ready to draw: its header and footer let in, and what draws them loaded. */
 export async function readyLook(stored: PublicSiteLook): Promise<void> {
   await letIn("header_footer", stored.headerFooter, stored.passed);
   const checked = checkedHeaderFooter(stored);
   if (checked === undefined) return;
+  if (checked.pageParts !== undefined) await loadPageParts();
   const parts = [checked.header, checked.footer];
   if (parts.some((p) => p.blueprint !== undefined)) await loadBlueprintEngine();
   if (parts.some((p) => p.layout !== undefined)) await loadLayoutEngine();
@@ -726,9 +768,17 @@ export async function readyPage(found: PublicSitePage): Promise<void> {
   await letIn("page", found.page, found.passed);
   for (const global of Object.values(found.globals)) await letIn("global", global, found.passed);
   await letIn("exhibit", found.exhibit?.exhibit, found.passed);
+  if (found.exhibit?.own !== undefined) await readyExhibit(found.exhibit.own);
   const page = passedPart("page", found.page);
   if (page?.blueprint !== undefined) await loadBlueprintEngine();
   if (page?.layout !== undefined) await loadLayoutEngine();
+}
+
+/** An exhibit with its own header made ready to draw (T-207c). */
+async function readyExhibit(own: PublicExhibit): Promise<void> {
+  await letIn("exhibit", own.exhibit, own.passed);
+  if (passedPart("exhibit", own.exhibit)?.header?.blueprint !== undefined)
+    await loadBlueprintEngine();
 }
 
 /** The header and footer that may be drawn; none when there are none or core refuses them. */
@@ -746,6 +796,23 @@ function noticeOf(stored: PublicSiteLook, now: number): string | undefined {
 /** The item page's tab labels as the site renamed them (S-213); none when core refuses the document. */
 function itemTabsOf(stored: PublicSiteLook): ItemTabLabels | undefined {
   return checkedHeaderFooter(stored)?.itemTabs;
+}
+
+/** The pages the site arranged (T-205f), each added link kept only where it may be shown. */
+function pagePartsOf(stored: PublicSiteLook): Look["pageParts"] {
+  const parts = checkedHeaderFooter(stored)?.pageParts;
+  if (parts === undefined) return undefined;
+  const records = new Set(stored.publicRecords ?? []);
+  return Object.freeze(
+    Object.fromEntries(
+      Object.entries(parts).map(([key, entries]) => [
+        key,
+        entries.map((e): DrawnEntry =>
+          "part" in e ? e : { block: drawnBlock(e.block, records, stored.pageAddresses ?? {}) },
+        ),
+      ]),
+    ),
+  );
 }
 
 /**
@@ -768,11 +835,14 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
   const addresses = stored.pageAddresses ?? {};
   const header = checked.header.layout;
   const footer = checked.footer.layout;
-  const { blueprint: headerElements } = checked.header;
+  const { blueprint: headerElements, picture } = checked.header;
+  const pictures = headerPicturesRead.get(checked);
   const { blueprint: footerElements } = checked.footer;
   return Object.freeze({
     header: Object.freeze(checked.header.blocks.map((b) => drawnBlock(b, records, addresses))),
     footer: Object.freeze(checked.footer.blocks.map((b) => drawnBlock(b, records, addresses))),
+    ...(picture === undefined ? {} : { picture }),
+    ...(pictures === undefined ? {} : { pictures }),
     ...(header === undefined &&
     footer === undefined &&
     headerElements === undefined &&
@@ -890,9 +960,76 @@ function menusOf(stored: PublicSiteLook): Look["menus"] {
   const hidden = hiddenPagesOf(stored.hiddenPages);
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
+  const { main, footer, more } = menus.value;
   return Object.freeze({
-    main: drawnMenu(menus.value.main, records, addresses, hidden),
-    footer: drawnMenu(menus.value.footer, records, addresses, hidden),
+    main: drawnMenu(main, records, addresses, hidden),
+    footer: drawnMenu(footer, records, addresses, hidden),
+    ...(more === undefined
+      ? {}
+      : {
+          more: new Map(
+            more.map(({ id, name, items }) => [
+              id,
+              { name, items: drawnMenu(items, records, addresses, hidden) },
+            ]),
+          ),
+        }),
+  });
+}
+
+/**
+ * What a page of an exhibit with its own header is drawn from (T-207c): the
+ * site's stored look with the exhibit's header and menus in place of the
+ * site's own, its secondary menus included; the footer, its menu and the
+ * rest are the site's. Undefined when the exhibit has no header of its own,
+ * or core refuses it.
+ */
+function exhibitLook(stored: PublicSiteLook, own: PublicExhibit): PublicSiteLook | undefined {
+  const exhibit = passedPart("exhibit", own.exhibit);
+  if (exhibit?.header === undefined) return undefined;
+  const { blocks, blueprint, picture } = exhibit.header;
+  const site = checkedHeaderFooter(stored);
+  // Both halves passed the full check, so what they make together has.
+  const headerFooter: SiteHeaderFooter = {
+    ...(site ?? { footer: { blocks: [] } }),
+    header: {
+      blocks,
+      ...(blueprint === undefined ? {} : { blueprint }),
+      ...(picture === undefined ? {} : { picture }),
+    },
+  };
+  passedParts.set(headerFooter, { kind: "header_footer", value: headerFooter });
+  const menus = validateSiteMenus(stored.menus ?? {});
+  return {
+    ...stored,
+    headerFooter,
+    menus: {
+      main: exhibit.menu ?? [],
+      footer: menus.ok ? menus.value.footer : [],
+      ...(exhibit.more === undefined ? {} : { more: exhibit.more }),
+    },
+    pageAddresses: { ...stored.pageAddresses, ...own.pageAddresses },
+    publicRecords: [...(stored.publicRecords ?? []), ...own.publicRecords],
+  };
+}
+
+/** The look of an exhibit's pages, from the site's look made with `exhibitLook` (T-207c). */
+function asExhibit(look: Look, own: PublicExhibit): Look {
+  const exhibit = passedPart("exhibit", own.exhibit);
+  const { title, address } = own.cover;
+  if (exhibit === undefined || !isPageAddress(address)) return look;
+  return Object.freeze({
+    ...look,
+    // One with nothing in its menu that may be shown still leads to its main page.
+    ...(look.menus === undefined || look.menus.main.length > 0
+      ? {}
+      : { menus: { ...look.menus, main: [{ label: title, href: address }] } }),
+    exhibit: {
+      id: exhibit.id,
+      title: exhibit.title,
+      address,
+      ...(exhibit.header?.back === undefined ? {} : { back: exhibit.header.back }),
+    },
   });
 }
 
@@ -1035,8 +1172,8 @@ export function sitemapXml(
   origin: string,
   pages: readonly { readonly address: string; readonly day?: string | undefined }[],
   records: readonly { readonly id: string; readonly day?: string | null | undefined }[],
-  /** A later part of a big site's (S-440c): its records only, the home page is in the first. */
-  recordsOnly = false,
+  /** A later part of a big site's (S-440c): the home page is in the first. */
+  later = false,
 ): string {
   const seen = new Set<string>();
   const pageUrls = pages
@@ -1044,7 +1181,7 @@ export function sitemapXml(
     .sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0))
     .map((p) => ({ loc: `${origin}${p.address}`, day: p.day }));
   const urls = [
-    ...(recordsOnly ? [] : [{ loc: `${origin}/`, day: undefined as string | null | undefined }]),
+    ...(later ? [] : [{ loc: `${origin}/`, day: undefined as string | null | undefined }]),
     ...pageUrls,
     ...records
       .filter((r) => isRecordId(r.id))
@@ -1091,7 +1228,7 @@ export function sitemapParts(
   return parts;
 }
 
-/** The index naming a big site's parts (S-440c): `/sitemap.xml?part=1` its pages, the rest its records. */
+/** The index naming a big site's parts (S-440c): its pages' first, then its records'. */
 export function sitemapIndexXml(origin: string, parts: number): string {
   const body = Array.from(
     { length: parts },
@@ -1134,6 +1271,7 @@ export function lookOf(
   const headerFooter = headerFooterOf(stored);
   const notice = noticeOf(stored, now);
   const itemTabs = itemTabsOf(stored);
+  const pageParts = pagePartsOf(stored);
   const legal = legalOf(stored);
   const base = {
     siteName: stored.siteName,
@@ -1142,6 +1280,7 @@ export function lookOf(
     ...(headerFooter === undefined ? {} : { headerFooter }),
     ...(notice === undefined ? {} : { notice }),
     ...(itemTabs === undefined ? {} : { itemTabs }),
+    ...(pageParts === undefined ? {} : { pageParts }),
     ...(legal.length === 0 ? {} : { legal }),
     ...(Object.values(stored.pageAddresses ?? {}).includes(READING_PAGE_ADDRESS)
       ? { reading: true as const }
@@ -1468,6 +1607,7 @@ export function siteCss(look: Look): string {
     `.dictionary-letters{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.dictionary-letters a[aria-current]{font-weight:700}.dictionary-list{list-style:none;padding:0;display:grid;gap:${unit(1)}}.dictionary-entry{border-bottom:1px solid ${color(c.border)};padding-bottom:${unit(0.75)}}.dictionary-entry h3{margin:0 0 ${unit(0.25)}}`,
     // A site's Books page (T-149e2): the search box, then one card a book.
     `.book-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:end;margin:${unit(1)} 0}.book-search label{flex-basis:100%;font-weight:700}`,
+    ".subject-list{columns:16rem;padding-left:1.25rem}.subject-list li{break-inside:avoid;margin:0 0 0.35rem}",
     `.book-list{list-style:none;padding:0;display:grid;gap:${unit(1)}}.book-card{border-bottom:1px solid ${color(c.border)};padding-bottom:${unit(0.75)}}.book-card h2{margin:0 0 ${unit(0.25)}}.book-card dl{display:grid;grid-template-columns:max-content 1fr;gap:0 ${unit(0.75)};margin:${unit(0.25)} 0 0}.book-card dt{font-weight:700}`,
     // The deed of gift form (T-067c1): fields, problems beside them, and the honeypot out of sight.
     `.field{margin:${unit(1)} 0}.field label,.field legend{display:block;font-weight:700}`,
@@ -1480,6 +1620,14 @@ export function siteCss(look: Look): string {
     "[hidden]{display:none!important}",
     // The home page banner of falling icons (John, 2026-12-07).
     homeBannerCss(),
+    headerBandCss(look),
+    secondaryMenuCss(look),
+    // An exhibit's link back to the main site, on a line of its own above its name (T-207c).
+    ...(look.exhibit === undefined
+      ? []
+      : [
+          `.site-header>.site-link{flex-basis:100%;grid-column:1/-1}.site-header a.site-link{color:${color(c.headerText)};padding:${unit(0.25)} 0}`,
+        ]),
     // Files sent with the form (T-067c2c2).
     `.files input[type=file]{display:block;margin:${unit(0.5)} 0}.file-list{margin:${unit(0.5)} 0;padding-left:${unit(1.25)}}.file-list button{margin-left:${unit(0.5)};padding:${unit(0.2)} ${unit(0.6)}}.file-status{min-height:1.6em}`,
     // Focus rings where the page colours aren't behind them (S-113): `accent`
@@ -1566,6 +1714,43 @@ function shownNav(name: string, links: readonly DrawnMenuItem[] | undefined): Sa
   return drawn === "" ? "" : html`<div class="nav-always">${drawn}</div>`;
 }
 
+/** One of the site's menus outside the header's own place for it (T-206c); nothing for one that is gone. */
+function siteMenuHtml(look: Look, menu: unknown): SafeHtml | string {
+  if (menu === "footer") {
+    return shownNav(pt(look.language, "public.nav.footer"), look.menus?.footer);
+  }
+  if (typeof menu !== "string" || menu === "" || menu === "main") {
+    return shownNav(pt(look.language, "public.nav.main"), mainMenuOf(look));
+  }
+  const other = look.menus?.more?.get(menu);
+  return other === undefined ? "" : shownNav(other.name, other.items);
+}
+
+/** The main menu's links: the site's, or the usual ones while it has none. */
+const mainMenuOf = (look: Look): readonly DrawnMenuItem[] =>
+  look.menus === undefined || look.menus.main.length === 0
+    ? defaultMainMenu(look.language)
+    : look.menus.main;
+
+/**
+ * The header's secondary menus inside the phone's Menu button (T-206c),
+ * under their own names; on wider screens they are where the header has them.
+ */
+function foldedMenus(look: Look, ids: readonly string[]): SafeHtml | string {
+  const drawn = ids.flatMap((id) => {
+    const menu = look.menus?.more?.get(id);
+    return menu === undefined || menu.items.length === 0 ? [] : [menu];
+  });
+  if (drawn.length === 0) return "";
+  return html`<div class="nav-fold">
+    ${drawn.map(
+      (menu) =>
+        html`<p aria-hidden="true">${menu.name}</p>
+          ${nav(menu.name, menu.items)}`,
+    )}
+  </div>`;
+}
+
 /**
  * A drop-down in a menu (T-131v, D-516), with no script: a \`details\` whose
  * summary opens it by click, tap, Enter or Space (its state announced as
@@ -1637,6 +1822,30 @@ const MENU_ICON = html`<svg
   <path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
 </svg>`;
 
+/** Where an exhibit's own stylesheets are: `<exhibit>.css` and `<exhibit>-blueprint.css` (T-207c). */
+export const EXHIBIT_STYLES_PATH = "/site/exhibit-styles";
+
+/** Where a look's stylesheet is: the site's, or, with an exhibit's own header, the exhibit's. */
+function lookStylesheet(look: Look, sheet: "site" | "blueprint"): string {
+  if (look.exhibit === undefined) return sheet === "site" ? "/site.css" : "/site/blueprint.css";
+  return `${EXHIBIT_STYLES_PATH}/${look.exhibit.id}${sheet === "site" ? "" : "-blueprint"}.css`;
+}
+
+/** The name in a header: the site's, or the exhibit's on its own pages. */
+function brandHtml(look: Look, logo: SafeHtml | string): SafeHtml {
+  const { address = "/", title = look.siteName } = look.exhibit ?? {};
+  return html`<span class="site-brand">${logo}<a href="${address}">${title}</a></span>`;
+}
+
+/** An exhibit's link back to the main site (T-207c); nothing on the site's own pages. */
+function siteLinkHtml(look: Look, words?: unknown): SafeHtml | string {
+  if (look.exhibit === undefined) return "";
+  const said = typeof words === "string" && words.trim() !== "" ? words : look.exhibit.back;
+  return html`<a class="site-link" href="/"
+    >${said ?? pt(look.language, "public.exhibit.back", { site: look.siteName })}</a
+  >`;
+}
+
 /** A whole page on the site's layout. */
 export function layout(
   look: Look,
@@ -1703,6 +1912,12 @@ export function layout(
   // The phone's Menu button (its ID is the page's one) belongs to the
   // header's first main menu; a header not built draws its own.
   let mainMenuDrawn = built?.header === undefined && built?.blueprint?.header === undefined;
+  // Its secondary menus fold into that button on a phone, when a phone shows it (T-206c).
+  const inHeader =
+    built?.blueprint?.header === undefined || look.menus?.more === undefined
+      ? undefined
+      : blueprintEngine().headerMenus(built.blueprint.header);
+  const folded = inHeader?.folds === true ? inHeader.secondary : [];
   const drawBuilt = (widget: WidgetNode, part: "header" | "footer") =>
     drawPart({ ...widget.settings, type: widget.widget } as unknown as HeaderFooterWidget, part);
   const drawPart = (
@@ -1713,24 +1928,24 @@ export function layout(
     const addresses = built?.addresses ?? {};
     switch (block.type) {
       case "logo":
-        return [html`<span class="site-brand">${logo}<a href="/">${look.siteName}</a></span>`];
+        return [brandHtml(look, logo)];
       case "menu": {
         // A menu with no Menu button of its own is always shown, phones included.
-        if (block.menu === "footer")
-          return [shownNav(pt(look.language, "public.nav.footer"), look.menus?.footer)];
-        const links =
-          look.menus === undefined || look.menus.main.length === 0
-            ? defaultMainMenu(look.language)
-            : look.menus.main;
-        if (mainMenuDrawn || part === "footer")
-          return [shownNav(pt(look.language, "public.nav.main"), links)];
+        const menu: string = block.menu;
+        if (menu !== "main") {
+          const drawn = siteMenuHtml(look, menu);
+          return part === "header" && folded.includes(menu) && drawn !== ""
+            ? [html`<div class="nav-folded">${drawn}</div>`]
+            : [drawn];
+        }
+        if (mainMenuDrawn || part === "footer") return [siteMenuHtml(look, "main")];
         mainMenuDrawn = true;
         return [
           html`<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
               for="menu-toggle"
               class="menu-button"
               >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-            >${nav(pt(look.language, "public.nav.main"), links)}`,
+            >${nav(pt(look.language, "public.nav.main"), mainMenuOf(look))}${foldedMenus(look, folded)}`,
         ];
       }
       case "sitesearch":
@@ -1767,18 +1982,19 @@ export function layout(
         look,
         {
           href: (l) => hrefOf(l, records, addresses),
-          images: new Map(),
-          media: new Map(),
+          images: look.headerFooter?.pictures?.images ?? new Map(),
+          media: look.headerFooter?.pictures?.media ?? new Map(),
           records,
         },
         {
           richText: (content) => richTextParts(content, records, addresses),
           own: (element, s) => {
+            if (element.widgetType === "site-link") return html`${siteLinkHtml(look, s.label)}`;
             const block = (
               element.widgetType === "site-logo"
                 ? { type: "logo" }
                 : element.widgetType === "nav-menu"
-                  ? { type: "menu", menu: s.menu === "footer" ? "footer" : "main" }
+                  ? { type: "menu", menu: s.menu === "" ? "main" : (s.menu ?? "main") }
                   : s.block
             ) as HeaderFooterWidget | undefined;
             return block === undefined ? undefined : html`${drawPart(block, part)}`;
@@ -1799,6 +2015,10 @@ export function layout(
         />`;
   // The home page's title is the site's name: name it once (S-173).
   const pageTitle = page.title === look.siteName ? page.title : `${page.title} · ${look.siteName}`;
+  const band = page.banner === false ? "" : headerBandHtml(look);
+  const bandPlace = headerBandPlace(look);
+  const behind = band !== "" && bandPlace === "behind" ? " picture-behind" : "";
+  const bodyClass = `header-${look.header.style}${behind}`;
   return html`<!doctype html>
     <html
       lang="${page.lang ?? look.language ?? "en"}"
@@ -1809,19 +2029,19 @@ export function layout(
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>${pageTitle}</title>
         ${head}
-        <link rel="stylesheet" href="/site.css?v=${siteCssVersion(look)}" />
+        <link rel="stylesheet" href="${lookStylesheet(look, "site")}?v=${siteCssVersion(look)}" />
         ${
           page.blueprint === true || built?.blueprint !== undefined
             ? html`<link
                 rel="stylesheet"
-                href="/site/blueprint.css?v=${blueprintEngine().blueprintSiteCss(look).version}"
+                href="${lookStylesheet(look, "blueprint")}?v=${blueprintEngine().blueprintSiteCss(look).version}"
               />`
             : ""
         }
         ${page.stylesheet === undefined ? "" : html`<link rel="stylesheet" href="${page.stylesheet}" />`}
         ${iconLinks(search.favicon)}
       </head>
-      <body class="header-${look.header.style}">
+      <body class="${bodyClass}">
         <a class="skip" href="#main">${page.skip ?? pt(look.language, "public.skip")}</a>
         <!--oculus-editor-bar-->
         ${
@@ -1831,13 +2051,7 @@ export function layout(
                 <p>${look.notice}</p>
               </aside>`
         }
-        ${
-          page.banner !== false
-            ? html`<div class="home-banner" aria-hidden="true">
-                ${homeBannerIcons().map((id) => html`<span>${artifactIconHtml(id)}</span>`)}
-              </div>`
-            : ""
-        }
+        ${bandPlace === "below" ? "" : band}
         <div class="site-shell">
           ${
             built?.blueprint?.header !== undefined
@@ -1846,8 +2060,7 @@ export function layout(
                 </header>`
               : built?.header === undefined
                 ? html`<header class="site-header" role="banner">
-                    <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
-                    >${
+                    ${siteLinkHtml(look)}${brandHtml(look, logo)}${
                       // The phone menu (John, 2026-12-10, S-437): a "Menu" button
                       // that opens the main menu. A checkbox and its label, so it
                       // works with no script on every page.
@@ -1856,13 +2069,14 @@ export function layout(
                       for="menu-toggle"
                       class="menu-button"
                       >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-                    >${nav(pt(look.language, "public.nav.main"), look.menus === undefined || look.menus.main.length === 0 ? defaultMainMenu(look.language) : look.menus.main)}
+                    >${nav(pt(look.language, "public.nav.main"), mainMenuOf(look))}
                     ${blocksHtml(look.headerFooter?.header)}
                   </header>`
                 : html`<header class="site-header site-header-built" role="banner">
                     ${builderLayoutHtml(built.header, (w) => drawBuilt(w, "header"))}
                   </header>`
           }
+          ${bandPlace === "below" ? band : ""}
           ${
             page.blueprint === true
               ? html`<main id="main" class="blueprint-page" tabindex="-1">${page.main}</main>`
@@ -2587,6 +2801,38 @@ function layoutEngine(): NonNullable<typeof layouts> {
   return layouts;
 }
 
+/** What puts an arranged page's parts in order, loaded the first time a site has one (T-205f). */
+let pagePartsEngine: typeof import("./public-page-parts.js") | undefined;
+export async function loadPageParts(): Promise<void> {
+  pagePartsEngine ??= await import("./public-page-parts.js");
+}
+
+/** A page as the site arranged it: how to draw it, and the wording it gave a part. */
+export interface Arranged {
+  readonly words: (part: string) => string | undefined;
+  /** Whether the site left the part out. */
+  readonly off: (part: string) => boolean;
+  readonly draw: (
+    how: "arrangedRecord" | "arrangedHome" | "arrangedPanel" | "arrangedList" | "arrangedSearch",
+    pieces: Pieces,
+  ) => SafeHtml;
+}
+
+/** How the site arranged a page; undefined when it didn't, and the page is drawn as usual. */
+export function arrangedPage(look: Look, key: ArrangedPageKey): Arranged | undefined {
+  const entries = look.pageParts?.[key];
+  const engine = pagePartsEngine;
+  if (entries === undefined || engine === undefined) return undefined;
+  return {
+    words: (part) =>
+      entries
+        .flatMap((e) => ("part" in e && e.part === part ? (e.words ?? []) : []))[0]
+        ?.replaceAll("{site}", () => look.siteName),
+    off: (part) => entries.some((e) => "part" in e && e.part === part && e.off === true),
+    draw: (how, pieces) => engine[how](entries, pieces, blockHtml),
+  };
+}
+
 /** A page's blocks, as core's `pageBlocks` lists them, with only what this page needs loaded. */
 function blocksOfPage(page: SitePage): readonly SitePageBlock[] {
   if (page.blueprint !== undefined) {
@@ -2882,7 +3128,8 @@ export function sitePage(
     return html`<div class="bpb bpb-doc">
       ${engine.blueprintHtml(elements, look, shownNow, {
         richText: (content) => richTextParts(content, records, found.pageAddresses),
-        own: (element) => {
+        own: (element, s) => {
+          if (element.widgetType === "nav-menu") return html`${siteMenuHtml(look, s.menu)}`;
           const blocks = own.get(element.id);
           return blocks === undefined ? undefined : html`${blocks.map((one) => one())}`;
         },
@@ -2940,7 +3187,7 @@ export function sitePage(
     // The popup's too (S-177): a map there draws now that its data is read.
     (blocks.some((b) => b.toString().includes('class="map"')) ||
       popup.toString().includes('class="map"'));
-  const exhibit = exhibitHtml(page, found, look.language);
+  const exhibit = exhibitHtml(found, look.language);
   return pageReply(
     status,
     layout(look, {
@@ -2996,7 +3243,6 @@ function dayWords(day: string, language?: string): string {
  * in no exhibit or core refuses the stored one.
  */
 function exhibitHtml(
-  page: SitePage,
   found: PublicSitePage,
   language?: string,
 ): { top: SafeHtml | string; bottom: SafeHtml | string } {
@@ -3004,16 +3250,12 @@ function exhibitHtml(
   if (found.exhibit === undefined) return none;
   const exhibit = passedPart("exhibit", found.exhibit.exhibit);
   if (exhibit === undefined) return none;
+  const { at, of } = found.exhibit;
   // Only addresses core would accept become links (never `javascript:` and the like).
-  const parts = found.exhibit.parts.filter((p) => isPageAddress(p.address));
-  const cover = parts.find((p) => p.id === exhibit.coverPageId);
-  const pages = exhibit.pageIds.flatMap((id) => {
-    const part = parts.find((p) => p.id === id);
-    return part === undefined ? [] : [part];
-  });
+  const [cover, ...pages] = found.exhibit.parts.filter((p) => isPageAddress(p.address));
   if (cover === undefined) return none;
   const label = pt(language, "public.exhibit.label", { title: exhibit.title });
-  if (page.id === exhibit.coverPageId) {
+  if (at === 0) {
     const days =
       exhibit.opensOn !== undefined && exhibit.closesOn !== undefined
         ? pt(language, "public.exhibit.on_view", {
@@ -3043,13 +3285,12 @@ function exhibitHtml(
             </nav>`,
     };
   }
-  const at = pages.findIndex((p) => p.id === page.id);
-  if (at === -1) return none;
-  const before = at === 0 ? cover : pages[at - 1];
-  const after = pages[at + 1];
+  // The cover, then the page before this one (when that isn't the cover), and the one after.
+  const before = at > 1 ? pages[0] : cover;
+  const after = pages[at > 1 ? 1 : 0];
   // Built here so Prettier can't wrap the template and add spaces to the line.
   const partOf = pt(language, "public.exhibit.part_of");
-  const pageOf = pt(language, "public.exhibit.page_of", { page: at + 1, pages: pages.length });
+  const pageOf = pt(language, "public.exhibit.page_of", { page: at, pages: of });
   const link = html`<a href="${cover.address}">${exhibit.title}</a>`;
   return {
     top: html`<p class="exhibit-of">${partOf} ${link}${pageOf}</p>`,
@@ -3216,6 +3457,56 @@ function pager(look: Look, base: string, page: number, more: boolean): SafeHtml 
   </nav>`;
 }
 
+/**
+ * A list's page (T-205e): the title, its words and the rest one after
+ * another in their usual order, or as the site arranged them, with its
+ * wording. A title that says more than the page's name (a search's results,
+ * one letter's words) is `fixed`: no wording replaces it.
+ */
+export function listPage(
+  look: Look,
+  key: ArrangedPageKey,
+  page: {
+    /** The page's heading, and what the browser's tab says when that is something else. */
+    readonly title: string;
+    readonly tab?: string;
+    /** After the tab's words: "page 2". */
+    readonly suffix?: string;
+    readonly fixed?: boolean;
+    /** The words under the title, quieter than the rest unless they are `plain`. */
+    readonly lead?: string | undefined;
+    readonly plain?: true;
+    /** 503: what it lists isn't ready yet. */
+    readonly status?: 200 | 503;
+    /** Its other parts, in their usual order. */
+    readonly parts: Pieces;
+  },
+): PageReply {
+  const arranged = arrangedPage(look, key);
+  const own = page.fixed === true ? undefined : arranged?.words("title");
+  const lead = arranged?.words("lead") ?? page.lead;
+  const pieces: Pieces = {
+    title: html`<h1>${own ?? page.title}</h1>`,
+    lead:
+      lead === undefined
+        ? ""
+        : page.plain === true
+          ? html`<p>${lead}</p>`
+          : html`<p class="muted">${lead}</p>`,
+    ...page.parts,
+  };
+  return pageReply(
+    page.status ?? 200,
+    layout(look, {
+      title: `${own ?? page.tab ?? page.title}${page.suffix ?? ""}`,
+      main:
+        arranged === undefined
+          ? html`${Object.values(pieces).map((piece) => html`${piece} `)}`
+          : arranged.draw("arrangedList", pieces),
+    }),
+  );
+}
+
 /** The site's news (T-088j2): one page of published posts, newest first. */
 export function newsListPage(
   look: Look,
@@ -3231,21 +3522,18 @@ export function newsListPage(
         <p>${post.paragraphs[0] ?? ""}</p>
       </li>`,
   );
-  return pageReply(
-    200,
-    layout(look, {
-      title: pt(look.language, "public.news.title"),
-      main: html`<h1>${pt(look.language, "public.news.title")}</h1>
-        ${
-          list.posts.length === 0
-            ? html`<p>${pt(look.language, "public.news.none")}</p>`
-            : html`<ul class="news-list">
-                ${items}
-              </ul>`
-        }
-        ${pager(look, "/news", list.page, list.more)}`,
-    }),
-  );
+  return listPage(look, "news", {
+    title: pt(look.language, "public.news.title"),
+    parts: {
+      list:
+        list.posts.length === 0
+          ? html`<p>${pt(look.language, "public.news.none")}</p>`
+          : html`<ul class="news-list">
+              ${items}
+            </ul>`,
+      page_numbers: pager(look, "/news", list.page, list.more),
+    },
+  });
 }
 
 /** One published news post (T-088j2). */
@@ -3286,21 +3574,18 @@ export function eventsListPage(
         </p>
       </li>`,
   );
-  return pageReply(
-    200,
-    layout(look, {
-      title: pt(look.language, "public.events.title"),
-      main: html`<h1>${pt(look.language, "public.events.title")}</h1>
-        ${
-          list.events.length === 0
-            ? html`<p>${pt(look.language, "public.events.none")}</p>`
-            : html`<ul class="news-list">
-                ${items}
-              </ul>`
-        }
-        ${pager(look, "/events", list.page, list.more)}`,
-    }),
-  );
+  return listPage(look, "events", {
+    title: pt(look.language, "public.events.title"),
+    parts: {
+      list:
+        list.events.length === 0
+          ? html`<p>${pt(look.language, "public.events.none")}</p>`
+          : html`<ul class="news-list">
+              ${items}
+            </ul>`,
+      page_numbers: pager(look, "/events", list.page, list.more),
+    },
+  });
 }
 
 /** One published event (T-088j2), its time in the organization's zone. */
@@ -3377,62 +3662,66 @@ export function defaultMainMenu(language?: string): readonly DrawnLink[] {
  * live page at `/` replaces it.
  */
 export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }): PageReply {
+  const arranged = arrangedPage(look, "home");
   const lead =
     look.search?.description !== undefined && look.search.description !== ""
       ? look.search.description
       : pt(look.language, "public.home.lead", { site: look.siteName });
   const types = home.facets?.types ?? [];
   const tries = (home.facets?.subjects ?? []).slice(0, 4);
-  const hero = html`<section class="home-hero" aria-labelledby="home-title">
-    <h1 id="home-title">${look.siteName}</h1>
-    <p class="home-lead">${lead}</p>
-    <form class="home-search" action="/search" method="get" role="search">
-      <div class="home-search-q">
-        <label for="home-q">${pt(look.language, "public.search.label")}</label>
-        <input
-          id="home-q"
-          name="q"
-          type="search"
-          maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
-          placeholder="${pt(look.language, "public.search.placeholder")}"
-        />
-      </div>
-      ${
-        types.length === 0
-          ? ""
-          : html`<div class="home-search-type">
-              <label for="home-type">${pt(look.language, "public.search.type")}</label>
-              <select id="home-type" name="type">
-                <option value="">${pt(look.language, "public.search.all_types")}</option>
-                ${types.map(
-                  (t) =>
-                    html`<option value="${t.value}">
-                      ${facetLabel("type", t.value, look.language)}
-                    </option>`,
-                )}
-              </select>
-            </div>`
-      }
-      <button type="submit">${pt(look.language, "public.search.submit")}</button>
-    </form>
-    ${advancedPanel({}, home.facets, {}, false, home.facets?.decades, look.language)}
+  const title = html`<h1 id="home-title">${look.siteName}</h1>`;
+  const searchLabel = arranged?.words("search") ?? pt(look.language, "public.search.label");
+  const leadHtml = html`<p class="home-lead">${arranged?.words("lead") ?? lead}</p>`;
+  const search = html`<form class="home-search" action="/search" method="get" role="search">
+    <div class="home-search-q">
+      <label for="home-q">${searchLabel}</label>
+      <input
+        id="home-q"
+        name="q"
+        type="search"
+        maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+        placeholder="${pt(look.language, "public.search.placeholder")}"
+      />
+    </div>
     ${
-      tries.length === 0
+      types.length === 0
         ? ""
-        : html`<p class="home-tries">
-            <span>${pt(look.language, "public.home.try")}</span>
-            ${tries.map(
-              (t) => html`<a href="${searchHref("", { subject: t.value })}">${t.value}</a>`,
-            )}
-          </p>`
+        : html`<div class="home-search-type">
+            <label for="home-type">${pt(look.language, "public.search.type")}</label>
+            <select id="home-type" name="type">
+              <option value="">${pt(look.language, "public.search.all_types")}</option>
+              ${types.map(
+                (t) =>
+                  html`<option value="${t.value}">
+                    ${facetLabel("type", t.value, look.language)}
+                  </option>`,
+              )}
+            </select>
+          </div>`
     }
-  </section>`;
+    <button type="submit">${pt(look.language, "public.search.submit")}</button>
+  </form>`;
+  const advanced = advancedPanel({}, home.facets, {}, false, home.facets?.decades, look.language);
+  const triesHtml =
+    tries.length === 0
+      ? ""
+      : html`<p class="home-tries">
+          <span>${pt(look.language, "public.home.try")}</span>
+          ${tries.map(
+            (t) => html`<a href="${searchHref("", { subject: t.value })}">${t.value}</a>`,
+          )}
+        </p>`;
+  const headings = {
+    types: arranged?.words("types") ?? pt(look.language, "public.home.browse_collection"),
+    recent: arranged?.words("recent") ?? pt(look.language, "public.home.recent"),
+    random: arranged?.words("random") ?? pt(look.language, "public.home.random"),
+  };
   const typeTiles =
     types.length === 0
       ? ""
       : html`<section class="home-section" aria-labelledby="home-types">
           <div class="home-section-head">
-            <h2 id="home-types">${pt(look.language, "public.home.browse_collection")}</h2>
+            <h2 id="home-types">${headings.types}</h2>
             <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
           <ul class="home-tiles">
@@ -3467,7 +3756,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
         </section>`
       : html`<section class="home-section" aria-labelledby="home-recent">
           <div class="home-section-head">
-            <h2 id="home-recent">${pt(look.language, "public.home.recent")}</h2>
+            <h2 id="home-recent">${headings.recent}</h2>
             <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
           ${homeCards(home.recent, look.search, look.language)}
@@ -3477,17 +3766,34 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
       ? ""
       : html`<section class="home-section" aria-labelledby="home-random">
           <div class="home-section-head">
-            <h2 id="home-random">${pt(look.language, "public.home.random")}</h2>
+            <h2 id="home-random">${headings.random}</h2>
             <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
           ${homeCards(home.random, look.search, look.language)}
         </section>`;
-  const decades = decadesBlockHtml(undefined, home.facets?.decades, look.language);
+  const decades = decadesBlockHtml(arranged?.words("decades"), home.facets?.decades, look.language);
   return pageReply(
     200,
     layout(look, {
       title: look.siteName,
-      main: html`${hero}${typeTiles}${random}${recent}${decades}`,
+      main:
+        arranged === undefined
+          ? html`<section class="home-hero" aria-labelledby="home-title">
+                ${title} ${leadHtml} ${search} ${advanced} ${triesHtml}
+              </section>
+              ${typeTiles}${random}${recent}${decades}`
+          : // Arranged by the site (T-205g).
+            arranged.draw("arrangedHome", {
+              title,
+              lead: leadHtml,
+              search,
+              advanced,
+              tries: triesHtml,
+              types: typeTiles,
+              random,
+              recent,
+              decades,
+            }),
       banner: true,
     }),
     { script: true },
@@ -3598,26 +3904,51 @@ async function cardPicture(
 }
 
 export function notFoundPage(look: Look): PageReply {
+  const { language } = look;
+  const arranged = arrangedPage(look, "not_found");
+  const heading = arranged?.words("title") ?? pt(language, "public.not_found.title");
+  const title = html`<h1>${heading}</h1>`;
+  const message = html`<p>
+    ${arranged?.words("message") ?? pt(language, "public.not_found.text")}
+  </p>`;
+  // On every missing page alike (D-133): it says nothing about this address.
+  const account =
+    look.visitorSignIn === true
+      ? html`<p>
+          ${pt(language, "public.account.not_found")}
+          <a href="/site/account">${pt(language, "public.account.link")}</a>
+        </p>`
+      : "";
+  const homeWords =
+    arranged?.words("home") ?? pt(language, "public.go_home", { site: look.siteName });
+  const home = html`<p><a href="/">${homeWords}</a></p>`;
   return pageReply(
     404,
     layout(look, {
-      title: pt(look.language, "public.not_found.title"),
-      main: html`<h1>${pt(look.language, "public.not_found.title")}</h1>
-        <div class="panel">
-          <p>${pt(look.language, "public.not_found.text")}</p>
-          ${
-            // On every missing page alike (D-133): it says nothing about this address.
-            look.visitorSignIn === true
-              ? html`<p>
-                  ${pt(look.language, "public.account.not_found")}
-                  <a href="/site/account">${pt(look.language, "public.account.link")}</a>
-                </p>`
-              : ""
-          }
-          <p>
-            <a href="/">${pt(look.language, "public.go_home", { site: look.siteName })}</a>
-          </p>
-        </div>`,
+      title: heading,
+      main:
+        arranged === undefined
+          ? html`${title}
+              <div class="panel">${message} ${account} ${home}</div>`
+          : arranged.draw("arrangedPanel", {
+              title,
+              message,
+              // A new site has this from the start, and any other once it arranges the page (T-205g).
+              search: html`<form class="page-search" action="/search" method="get" role="search">
+                <label for="missing-q"
+                  >${arranged.words("search") ?? pt(language, "public.search.label")}</label
+                >
+                <input
+                  id="missing-q"
+                  name="q"
+                  type="search"
+                  maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+                />
+                <button type="submit">${pt(language, "public.search.submit")}</button>
+              </form>`,
+              account,
+              home,
+            }),
     }),
   );
 }
@@ -3837,6 +4168,8 @@ function contentsHtml(
   contents: UnitContents,
   /** The unit's public title, for "Search this collection" (S-433). */
   collection?: string,
+  /** The site's own heading (T-205f). */
+  named?: string,
 ): SafeHtml {
   if (contents.parts.length === 0 && !contents.previous) return html``;
   const listClass = look.layouts.collection === "grid" ? "contents grid" : "contents";
@@ -3869,10 +4202,12 @@ function contentsHtml(
                 </nav>`
               : ""
           }`;
-  const heading = pt(
-    look.language,
-    contents.kind === "tree" ? "public.item.finding_aid" : "public.contents.title",
-  );
+  const heading =
+    named ??
+    pt(
+      look.language,
+      contents.kind === "tree" ? "public.item.finding_aid" : "public.contents.title",
+    );
   return html`<section class="panel" aria-labelledby="item-contents">
     <h2 id="item-contents">${heading}</h2>
     ${unitSearchHtml(look, collection)} ${body}
@@ -3898,10 +4233,17 @@ export interface NamingPart extends ContentsPart {
   readonly relations?: readonly string[];
 }
 
-function namingHtml(recordId: string, naming: EntityNaming, language?: string): SafeHtml {
+function namingHtml(
+  recordId: string,
+  naming: EntityNaming,
+  language?: string,
+  /** The site's own heading (T-205f). */
+  named?: string,
+): SafeHtml {
   if (naming.records.length === 0 && !naming.previous) return html``;
+  const heading = named ?? pt(language, "public.naming.title", { noun: naming.noun });
   return html`<section class="panel" aria-labelledby="item-naming">
-    <h2 id="item-naming">${pt(language, "public.naming.title", { noun: naming.noun })}</h2>
+    <h2 id="item-naming">${heading}</h2>
     <ul class="contents">
       ${naming.records.map((p) =>
         p.relations === undefined || p.relations.length === 0
@@ -4441,6 +4783,79 @@ export function itemPage(
     { tab: "details", body: details },
   ];
   const hasScript = true;
+  const arranged = arrangedPage(
+    look,
+    contents !== undefined ? "collection" : naming !== undefined ? "entity" : "item",
+  );
+  const { language } = look;
+  // The page's parts, each drawn once and put in its usual place or, when the
+  // site arranged this kind of page (T-205f), where the site put it.
+  const parts = {
+    picture: pictures,
+    title: html`${kind === undefined ? "" : html`<p class="item-kind">${kind}</p>`}
+      <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>
+      ${
+        view.sharedFrom === undefined
+          ? ""
+          : html`<p class="muted">
+              ${pt(language, "public.item.shared_from", { site: view.sharedFrom.site, organization: view.sharedFrom.organization })}
+            </p>`
+      }
+      ${
+        view.membersOnly === true
+          ? html`<p class="muted">${pt(language, "public.account.members_only")}</p>`
+          : ""
+      }`,
+    part_of:
+      view.partOf === undefined
+        ? ""
+        : html`<p class="part-of">
+            ${arranged?.words("part_of") ?? pt(language, "public.item.part_of")}
+            <a href="${view.partOf.url}">${view.partOf.title}</a>
+          </p>`,
+    description: itemStory(dc, language),
+    actions: itemActions(
+      view.recordId,
+      extras?.messages === true,
+      language,
+      arranged?.off("citations") !== true,
+    ),
+    facts: itemFacts(dc, language),
+    book_place: bookPlaceHtml(language, view),
+    photo_tags: tagged === undefined ? "" : photoTagsHtml(language, view, tagged.tags),
+    save: extras?.save === true ? saveLinkHtml(language, view.recordId) : "",
+    labels: culturalLabelsHtml(look, view.culturalLabels),
+    community: communityRecordsHtml(look, view.communityRecords),
+    recordings: recordingsHtml(look, view.recordId, recordings),
+    texts: pageTextsHtml(view, language),
+    newspaper: extras?.newspaper ?? "",
+    contents:
+      contents === undefined
+        ? ""
+        : contentsHtml(look, view.recordId, contents, titles[0], arranged?.words("contents")),
+    related:
+      naming === undefined
+        ? ""
+        : namingHtml(view.recordId, naming, language, arranged?.words("related")),
+    photos_of: tagged?.photosOf === undefined ? "" : photosOfHtml(language, tagged.photosOf),
+    transcribe: extras?.transcribe === true ? transcribeLinkHtml(language, view.recordId) : "",
+    messages: extras?.messages === true ? messageLinkHtml(language, view.recordId) : "",
+    reading: readingLinkHtml(look, "item-reading-link"),
+  };
+  const labels = itemTabLabels(noun, look.itemTabs, language);
+  const arrangedParts = (page: Arranged): SafeHtml =>
+    page.draw("arrangedRecord", {
+      ...parts,
+      ...Object.fromEntries(
+        panels.map((p) => [
+          p.tab,
+          itemFold(view.tab, p, {
+            ...labels,
+            [p.tab]: page.words(p.tab)?.replaceAll("{type}", () => noun) ?? labels[p.tab],
+          }),
+        ]),
+      ),
+    });
   return pageReply(
     200,
     layout(look, {
@@ -4449,49 +4864,21 @@ export function itemPage(
       main: html`<article
         class="item layout-${layoutName}${contents === undefined ? "" : " is-unit"}"
       >
-        <div class="item-top${pictures === "" ? "" : " has-picture"}">
-          ${pictures}
-          <div class="item-head">
-            ${kind === undefined ? "" : html`<p class="item-kind">${kind}</p>`}
-            <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>
-            ${
-              view.sharedFrom === undefined
-                ? ""
-                : html`<p class="muted">
-                    ${pt(look.language, "public.item.shared_from", { site: view.sharedFrom.site, organization: view.sharedFrom.organization })}
-                  </p>`
-            }
-            ${
-              view.membersOnly === true
-                ? html`<p class="muted">${pt(look.language, "public.account.members_only")}</p>`
-                : ""
-            }
-            ${
-              view.partOf === undefined
-                ? ""
-                : html`<p class="part-of">
-                    ${pt(look.language, "public.item.part_of")}
-                    <a href="${view.partOf.url}">${view.partOf.title}</a>
-                  </p>`
-            }
-            ${itemStory(dc, look.language)}
-            ${itemActions(view.recordId, extras?.messages === true, look.language)}
-            ${itemFacts(dc, look.language)} ${bookPlaceHtml(look.language, view)}
-            ${tagged === undefined ? "" : photoTagsHtml(look.language, view, tagged.tags)}
-            ${extras?.save === true ? saveLinkHtml(look.language, view.recordId) : ""}
-          </div>
-        </div>
-        ${culturalLabelsHtml(look, view.culturalLabels)}
-        ${communityRecordsHtml(look, view.communityRecords)}
-        ${recordingsHtml(look, view.recordId, recordings)}
-        ${itemFolds(view.tab, panels, itemTabLabels(noun, look.itemTabs, look.language))}
-        ${pageTextsHtml(view, look.language)} ${extras?.newspaper ?? ""}
-        ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
-        ${naming === undefined ? "" : namingHtml(view.recordId, naming, look.language)}
-        ${tagged?.photosOf === undefined ? "" : photosOfHtml(look.language, tagged.photosOf)}
-        ${extras?.transcribe === true ? transcribeLinkHtml(look.language, view.recordId) : ""}
-        ${extras?.messages === true ? messageLinkHtml(look.language, view.recordId) : ""}
-        ${readingLinkHtml(look, "item-reading-link")}
+        ${
+          arranged !== undefined
+            ? arrangedParts(arranged)
+            : html`<div class="item-top${pictures === "" ? "" : " has-picture"}">
+                  ${pictures}
+                  <div class="item-head">
+                    ${parts.title} ${parts.part_of} ${parts.description} ${parts.actions}
+                    ${parts.facts} ${parts.book_place} ${parts.photo_tags} ${parts.save}
+                  </div>
+                </div>
+                ${parts.labels} ${parts.community} ${parts.recordings}
+                ${itemFolds(view.tab, panels, labels)} ${parts.texts} ${parts.newspaper}
+                ${parts.contents} ${parts.related} ${parts.photos_of} ${parts.transcribe}
+                ${parts.messages} ${parts.reading}`
+        }
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
           (view.wordHits !== undefined && view.wordHits.hits.length > 0)
@@ -4700,7 +5087,8 @@ function wordFindHtml(view: PublicItemView, language?: string): SafeHtml {
 /** The site's contact page, when its menus link one (S-203, S-204): a path on the site. */
 export function contactOf(look: Look): string | undefined {
   // Drop-downs' links too (T-131v).
-  const links = [...(look.menus?.main ?? []), ...(look.menus?.footer ?? [])].flatMap(
+  const others = [...(look.menus?.more?.values() ?? [])].flatMap((menu) => menu.items);
+  const links = [...(look.menus?.main ?? []), ...(look.menus?.footer ?? []), ...others].flatMap(
     (item): readonly { label: string; href?: string }[] =>
       "children" in item ? [item, ...item.children] : [item],
   );
@@ -5233,6 +5621,7 @@ export const MAX_BROWSE_PAGE = Math.floor(MAX_SHOWN_OFFSET / BROWSE_PAGE_SIZE) +
  * ever shown: a donor's address or phone, held in staff-only fields, never.
  */
 export interface Listing {
+  readonly key: "browse" | "people" | "places";
   readonly path: "/browse" | "/people" | "/places";
   readonly kinds?: readonly ("agent" | "place")[];
   /** The page's words, by their keys in the catalog. */
@@ -5243,6 +5632,7 @@ export interface Listing {
 }
 
 const BROWSE_LISTING: Listing = {
+  key: "browse",
   path: "/browse",
   title: "public.listing.browse.title",
   heading: "public.listing.browse.heading",
@@ -5253,6 +5643,7 @@ const BROWSE_LISTING: Listing = {
 export const LISTINGS: readonly Listing[] = Object.freeze([
   BROWSE_LISTING,
   {
+    key: "people",
     path: "/people",
     kinds: ["agent"],
     title: "public.listing.people.title",
@@ -5261,6 +5652,7 @@ export const LISTINGS: readonly Listing[] = Object.freeze([
     none: "public.listing.people.none",
   },
   {
+    key: "places",
     path: "/places",
     kinds: ["place"],
     title: "public.listing.places.title",
@@ -5348,27 +5740,25 @@ export function browsePage(
   listing: Listing = BROWSE_LISTING,
 ): PageReply {
   const say = (key: string) => pt(look.language, key);
-  const name = say(listing.title);
   const list =
     cards.length === 0
       ? html`<p class="muted">${say(page === 1 ? listing.none : "public.naming.none_more")}</p>`
       : homeCards(cards, look.search, look.language);
-  return pageReply(
-    200,
-    layout(look, {
-      title:
-        page === 1 ? name : `${name}${pt(look.language, "public.search.page_suffix", { page })}`,
-      main: html`<h1>${say(listing.heading)}</h1>
-        <p class="muted">${say(listing.lead)}</p>
-        <nav aria-label="${say("public.listing.records")}">${list}</nav>
-        ${pageNumbers(
-          page,
-          pages,
-          (n) => (n === 1 ? listing.path : `${listing.path}?page=${String(n)}`),
-          look.language,
-        )}`,
-    }),
-  );
+  return listPage(look, listing.key, {
+    title: say(listing.heading),
+    tab: say(listing.title),
+    suffix: page === 1 ? "" : pt(look.language, "public.search.page_suffix", { page }),
+    lead: say(listing.lead),
+    parts: {
+      list: html`<nav aria-label="${say("public.listing.records")}">${list}</nav>`,
+      page_numbers: pageNumbers(
+        page,
+        pages,
+        (n) => (n === 1 ? listing.path : `${listing.path}?page=${String(n)}`),
+        look.language,
+      ),
+    },
+  });
 }
 
 /**
@@ -5953,29 +6343,39 @@ export function passwordPage(
   }
   const invalid =
     state.kind === "ask" ? "" : html` aria-invalid="true" aria-describedby="password-error"`;
+  const { language } = look;
+  const arranged = arrangedPage(look, "password");
+  const heading = arranged?.words("title") ?? pt(language, "public.password.title");
+  const title = html`<h1>${heading}</h1>`;
+  const message = html`<p>
+    ${arranged?.words("message") ?? pt(language, "public.password.lead", { site: look.siteName })}
+  </p>`;
+  const form = html`<form method="post" action="/site/unlock">
+    <input type="hidden" name="return" value="${returnTo}" />
+    <label for="site-password">${pt(language, "public.password.label")}</label>
+    <input
+      type="password"
+      id="site-password"
+      name="password"
+      autocomplete="current-password"
+      maxlength="1024"
+      required${invalid}
+    />
+    <button type="submit">${pt(language, "public.password.open")}</button>
+  </form>`;
+  const ask = html`<p class="muted">
+    ${arranged?.words("ask") ?? pt(language, "public.password.ask", { site: look.siteName })}
+  </p>`;
   return pageReply(
     403,
     layout(look, {
-      title: `${state.kind === "ask" ? "" : pt(look.language, "public.password.error_prefix")}${pt(look.language, "public.password.title")}`,
-      main: html`<h1>${pt(look.language, "public.password.title")}</h1>
-        <div class="panel">
-          <p>${pt(look.language, "public.password.lead", { site: look.siteName })}</p>
-          ${error}
-          <form method="post" action="/site/unlock">
-            <input type="hidden" name="return" value="${returnTo}" />
-            <label for="site-password">${pt(look.language, "public.password.label")}</label>
-            <input
-              type="password"
-              id="site-password"
-              name="password"
-              autocomplete="current-password"
-              maxlength="1024"
-              required${invalid}
-            />
-            <button type="submit">${pt(look.language, "public.password.open")}</button>
-          </form>
-          <p class="muted">${pt(look.language, "public.password.ask", { site: look.siteName })}</p>
-        </div>`,
+      title: `${state.kind === "ask" ? "" : pt(language, "public.password.error_prefix")}${heading}`,
+      main:
+        arranged === undefined
+          ? html`${title}
+              <div class="panel">${message} ${error} ${form} ${ask}</div>`
+          : // What went wrong stays with the box it is about, wherever that goes.
+            arranged.draw("arrangedPanel", { title, message, form: html`${error} ${form}`, ask }),
     }),
   );
 }
@@ -5987,14 +6387,22 @@ export function passwordPage(
  * nowhere inside the site (all of it is closed). `403`.
  */
 export function restrictedPage(look: Look): PageReply {
+  const { language } = look;
+  const arranged = arrangedPage(look, "restricted");
+  const heading = arranged?.words("title") ?? pt(language, "public.restricted.title");
+  const title = html`<h1>${heading}</h1>`;
+  const message = html`<p>
+    ${arranged?.words("message") ?? pt(language, "public.restricted.text", { site: look.siteName })}
+  </p>`;
   return pageReply(
     403,
     layout(look, {
-      title: pt(look.language, "public.restricted.title"),
-      main: html`<h1>${pt(look.language, "public.restricted.title")}</h1>
-        <div class="panel">
-          <p>${pt(look.language, "public.restricted.text", { site: look.siteName })}</p>
-        </div>`,
+      title: heading,
+      main:
+        arranged === undefined
+          ? html`${title}
+              <div class="panel">${message}</div>`
+          : arranged.draw("arrangedPanel", { title, message }),
     }),
   );
 }
@@ -6441,6 +6849,15 @@ export interface PreviewInput {
   readonly elements: readonly unknown[];
   readonly globals: readonly unknown[];
   readonly look?: Pick<Look, "colors" | "fonts">;
+  /** The site's menus as drafted, when they are (T-206c): checked here again. */
+  readonly menus?: unknown;
+  /** The exhibit whose own header this is (T-207d), as its draft has it, and where its main page is. */
+  readonly exhibit?: {
+    readonly exhibit: Exhibit;
+    readonly address: string;
+    /** Its own pages' addresses as drafted, by ID. */
+    readonly pages: Readonly<Record<string, string>>;
+  };
 }
 export type BuilderPreview = (
   siteId: string,
@@ -6481,6 +6898,11 @@ export function publicPages(options: PublicPageOptions): {
   readonly hooks: PublicPageHooks;
   /** Oculus's own widgets as a site's public page would draw them, for the page builder (T-199e). */
   readonly preview: BuilderPreview;
+  /** The Subjects page (T-205e) of the host's site, from the counts it serves; null: none to show yet. */
+  readonly subjectsPage: (
+    request: { readonly protocol: string; readonly host: string; readonly page: unknown },
+    subjects: readonly { readonly label: string; readonly records: number }[] | null,
+  ) => Promise<PageReply | undefined>;
   readonly notFoundPage: (request: {
     readonly protocol: string;
     readonly host: string;
@@ -6625,6 +7047,7 @@ export function publicPages(options: PublicPageOptions): {
         await loadPublicWords(language);
       }
       await readyLook(look);
+      await readHeaderPictures(site, look);
     }
     return look;
   };
@@ -7884,10 +8307,16 @@ export function publicPages(options: PublicPageOptions): {
     return origin === undefined ? undefined : byOrigin.get(origin);
   };
 
-  /** The look for a locked site's pages; the default one (named) when it can't be read. */
+  /**
+   * The look for a locked site's pages; the default one (named) when it can't
+   * be read. No link to a record in its menus, header or footer (T-205g): a
+   * link's words name the record, and someone kept out may not be told it.
+   */
   const lookFor = async (site: PublicSite): Promise<Look | undefined> => {
     const stored = await read(site);
-    return stored === undefined ? undefined : siteLook(stored, logoServed(stored), now());
+    return stored === undefined
+      ? undefined
+      : siteLook({ ...stored, publicRecords: [] }, logoServed(stored), now());
   };
 
   /**
@@ -8174,22 +8603,70 @@ export function publicPages(options: PublicPageOptions): {
   };
 
   /**
+   * The pictures a site's header shows (T-206b), read once for each look: a
+   * site whose header has none reads nothing. Those that can't be read now
+   * are left out of this visit's page, and read again for the next.
+   */
+  const readHeaderPictures = async (site: PublicSite, look: PublicSiteLook): Promise<void> => {
+    const checked = checkedHeaderFooter(look);
+    if (checked === undefined || headerPicturesRead.has(checked)) return;
+    const { blueprint, picture } = checked.header;
+    const blocks =
+      blueprint === undefined
+        ? []
+        : blueprintEngine()
+            .elementBlocks(blueprint.elements)
+            .map((b) => b.block);
+    const media = await mediaOf(site, [
+      ...(picture?.mediaId === undefined
+        ? []
+        : [{ type: "media" as const, mediaId: picture.mediaId, description: "" }]),
+      ...blocks,
+    ]);
+    const images = await imagesOf(site, blocks, new Set(look.publicRecords ?? []));
+    if (media === "unavailable" || images === "unavailable") return;
+    if (media.size + images.size > 0) headerPicturesRead.set(checked, { images, media });
+  };
+
+  /**
    * The picture of each image block whose record is public on the site: its
    * first image file the public file rules serve (T-084d4). At most
    * `MAX_PAGE_IMAGES` records are read for a page.
    */
-  const pageImages = async (
+  const pageImages = (
     site: PublicSite,
     page: SitePage,
     found: PublicSitePage,
+  ): Promise<ReadonlyMap<string, PageImage> | "unavailable"> =>
+    imagesOf(
+      site,
+      [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)],
+      new Set(found.publicRecords),
+    );
+
+  /** What an exhibit's pages are drawn with, its header's pictures read; undefined without its own header. */
+  const lookOfExhibit = async (
+    site: PublicSite,
+    stored: PublicSiteLook,
+    own: PublicExhibit,
+  ): Promise<Look | undefined> => {
+    const made = exhibitLook(stored, own);
+    if (made === undefined) return undefined;
+    await readHeaderPictures(site, made);
+    return asExhibit(siteLook(made, logoServed(made), now()), own);
+  };
+
+  const imagesOf = async (
+    site: PublicSite,
+    blocks: readonly SitePageBlock[],
+    records: ReadonlySet<string>,
   ): Promise<ReadonlyMap<string, PageImage> | "unavailable"> => {
     const out = new Map<string, PageImage>();
     const files = options.files;
     if (files === undefined) return out;
-    const records = new Set(found.publicRecords);
     const wanted = [
       ...new Set(
-        [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)].flatMap((b) =>
+        blocks.flatMap((b) =>
           (b.type === "image" || b.type === "featured" || b.type === "postcard") &&
           records.has(b.recordId)
             ? [b.recordId]
@@ -8225,15 +8702,20 @@ export function publicPages(options: PublicPageOptions): {
    * The site's media a page's media blocks show (T-088e2): each image of the
    * site the public file rules serve, at most `MAX_PAGE_IMAGES` read.
    */
-  const pageMedia = async (
+  const pageMedia = (
     site: PublicSite,
     page: SitePage,
     found: PublicSitePage,
+  ): Promise<ReadonlyMap<string, PageMedia> | "unavailable"> =>
+    // The blocks as drawn, global blocks' and the popup's too (S-177).
+    mediaOf(site, [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)]);
+
+  const mediaOf = async (
+    site: PublicSite,
+    drawn: readonly SitePageBlock[],
   ): Promise<ReadonlyMap<string, PageMedia> | "unavailable"> => {
     const out = new Map<string, PageMedia>();
     if (options.files === undefined) return out;
-    // The blocks as drawn, global blocks' and the popup's too (S-177).
-    const drawn = [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)];
     const wanted = [
       ...new Set(
         drawn.flatMap((b) =>
@@ -8472,6 +8954,87 @@ export function publicPages(options: PublicPageOptions): {
     } finally {
       slots.give();
     }
+  };
+
+  /** One of the site's published exhibits; undefined for any other; "unavailable" when it can't be read now. */
+  const readExhibitOf = async (
+    site: PublicSite,
+    exhibitId: string,
+  ): Promise<PublicExhibit | undefined | "unavailable"> => {
+    if (!slots.take()) return "unavailable";
+    try {
+      const own = await readPublicExhibit(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        exhibitId,
+        timeLimit,
+      );
+      if (own !== undefined) await readyExhibit(own);
+      return own;
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "readPublicExhibit",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /** Where these of the site's live pages are, by ID; "unavailable" when they can't be read now. */
+  const pagesNamed = async (
+    site: PublicSite,
+    ids: readonly string[],
+  ): Promise<Readonly<Record<string, string>> | "unavailable"> => {
+    if (ids.length === 0) return {};
+    if (!slots.take()) return "unavailable";
+    try {
+      return await readPublicPageAddresses(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        ids,
+        timeLimit,
+      );
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "readPublicPageAddresses",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /** Some of the site's live pages by address, and how many it has, for its sitemap. */
+  const listedPages = async (site: PublicSite, offset: number, limit: number) => {
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const range = { offset, limit };
+      return await listPublicPages(options.db, site.organizationId, site.siteId, range, timeLimit);
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "listPublicPages",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      throw new Refusal(503, "unavailable");
+    } finally {
+      slots.give();
+    }
+  };
+
+  /** Where the site's live page of this ID is; undefined when there is none. */
+  const addressOfPage = async (site: PublicSite, id: string): Promise<string | undefined> => {
+    if (!isRecordId(id)) return undefined;
+    const addresses = await pagesNamed(site, [id]);
+    if (addresses === "unavailable") throw new Refusal(503, "unavailable");
+    return addresses[id];
   };
 
   /** Where the site's old link `path` now goes; "unavailable" when it can't be read now. */
@@ -9156,10 +9719,9 @@ export function publicPages(options: PublicPageOptions): {
     const site = siteOf(request);
     const stored = await read(site);
     if (stored === undefined) throw new Refusal(503, "unavailable");
-    const look = siteLook(stored, logoServed(stored));
+    let look = siteLook(stored, logoServed(stored));
     const pageId = request.params.pageId ?? "";
-    const addresses = stored.pageAddresses ?? {};
-    const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+    const address = await addressOfPage(site, pageId);
     if (forms === undefined || address === undefined || !isSitePageAddress(address)) {
       return notFoundPage(look);
     }
@@ -9170,6 +9732,10 @@ export function publicPages(options: PublicPageOptions): {
     const block = page === undefined ? undefined : formOfPage(page);
     if (found === undefined || page === undefined || block === undefined) {
       return notFoundPage(look);
+    }
+    // A form on an exhibit's page answers as the exhibit does (T-207c).
+    if (found.exhibit?.own !== undefined) {
+      look = (await lookOfExhibit(site, stored, found.exhibit.own)) ?? look;
     }
     const body = request.body;
     const fields: Record<string, string> =
@@ -9318,11 +9884,56 @@ export function publicPages(options: PublicPageOptions): {
     const stored = await read(site);
     if (stored === undefined) return undefined;
     await loadBlueprintEngine();
+    const { idsNamed } = await import("@oculus/core/site-checks");
     const blueprint = { v: 1, elements: input.elements };
-    const look = { ...siteLook(stored, logoServed(stored), now()), ...input.look };
+    // The menus as they are being drafted (T-206c), so a new one can be seen where it is put.
+    const named = input.menus === undefined ? {} : await pagesNamed(site, idsNamed(input.menus));
+    if (named === "unavailable") return undefined;
+    const menus =
+      input.menus === undefined
+        ? undefined
+        : menusOf({
+            ...stored,
+            menus: input.menus,
+            pageAddresses: { ...stored.pageAddresses, ...named },
+          });
+    const look = {
+      ...siteLook(stored, logoServed(stored), now()),
+      ...input.look,
+      ...(menus === undefined ? {} : { menus }),
+    };
     const { baseSize } = look.text;
     const { origin } = site;
     const lookPart = { colors: look.colors, fonts: look.fonts };
+    if (input.exhibit !== undefined) {
+      // An exhibit's own header (T-207d), as it would be on the exhibit's pages.
+      const { exhibit, address } = input.exhibit;
+      const { picture } = exhibit.header ?? {};
+      // Its own words, as its row holds them: its pages are rows of their own (T-208b).
+      const { id, title, menu, more } = exhibit;
+      const drafted = {
+        id,
+        title,
+        ...(menu === undefined ? {} : { menu }),
+        ...(more === undefined ? {} : { more }),
+        header: { blocks: [], blueprint, ...(picture === undefined ? {} : { picture }) },
+      };
+      const addresses = await pagesNamed(site, idsNamed(drafted));
+      if (addresses === "unavailable") return undefined;
+      const own: PublicExhibit = {
+        exhibit: drafted,
+        passed: new Set(),
+        cover: { title, address },
+        pageAddresses: { ...addresses, ...input.exhibit.pages },
+        publicRecords: [],
+      };
+      await readyExhibit(own);
+      const made = exhibitLook(stored, own);
+      if (made === undefined) return "refused";
+      const its = asExhibit({ ...siteLook(made, logoServed(made), now()), ...input.look }, own);
+      const page = layout(its, { title: "", main: html``, banner: false });
+      return { html: page.toString(), css: siteCss(its), look: lookPart, baseSize, origin };
+    }
     if (input.part !== "page") {
       const empty = { blocks: [] };
       const draft = { header: empty, footer: empty, [input.part]: { blocks: [], blueprint } };
@@ -9330,6 +9941,8 @@ export function publicPages(options: PublicPageOptions): {
       const checked = passedPart("header_footer", draft);
       if (checked === undefined) return "refused";
       const drawn = checked[input.part].blueprint;
+      const addresses = await pagesNamed(site, idsNamed(drawn));
+      if (addresses === "unavailable") return undefined;
       const own = Object.freeze({
         ...look,
         headerFooter: {
@@ -9338,7 +9951,7 @@ export function publicPages(options: PublicPageOptions): {
           built: {
             blueprint: drawn === undefined ? {} : { [input.part]: drawn },
             records: new Set(stored.publicRecords ?? []),
-            addresses: stored.pageAddresses ?? {},
+            addresses,
           },
         },
       });
@@ -9372,10 +9985,12 @@ export function publicPages(options: PublicPageOptions): {
     for (const id of [...recordsNamed([page, globals])].slice(0, MAX_PREVIEW_RECORDS)) {
       if ((await entryOf(site, id)) !== undefined) publicRecords.push(id);
     }
+    const pageAddresses = await pagesNamed(site, idsNamed([page, globals]));
+    if (pageAddresses === "unavailable") return undefined;
     const found: PublicSitePage = {
       page: draft,
       globals,
-      pageAddresses: stored.pageAddresses ?? {},
+      pageAddresses,
       publicRecords,
     };
     const images = await pageImages(site, page, found);
@@ -9474,7 +10089,8 @@ export function publicPages(options: PublicPageOptions): {
           // where there is no listing connection.
           let records: readonly string[];
           const listDb = options.listDb;
-          const own = 1 + new Set(Object.values(stored.pageAddresses ?? {})).size;
+          const listed = await listedPages(site, 0, MAX_SITEMAP_URLS);
+          const own = 1 + listed.count;
           if (listDb !== undefined) {
             if (!slots.take()) throw new Refusal(503, "busy");
             try {
@@ -9514,7 +10130,11 @@ export function publicPages(options: PublicPageOptions): {
             reply.header("x-oculus-card-copy", "1");
           }
           reply.type("text/plain; charset=utf-8");
-          return sitemapText(site.origin, Object.values(stored.pageAddresses ?? {}), records);
+          return sitemapText(
+            site.origin,
+            listed.pages.map((p) => p.address),
+            records,
+          );
         },
       },
       {
@@ -9523,7 +10143,8 @@ export function publicPages(options: PublicPageOptions): {
         // stored it (day only, in the organization's time zone). The same
         // rules as /sitemap.txt; robots.txt names this one. Past one file's
         // 50,000 addresses it is the index of its parts instead (S-440c):
-        // `?part=1` the site's pages, the others its records by ID. An
+        // `?part=1` the site's pages (and as many after it as
+        // they need, T-208b), the others its records by ID. An
         // address with a part there isn't is not found, so only as many
         // parts as there are can ever be asked for or kept.
         method: "GET",
@@ -9541,7 +10162,15 @@ export function publicPages(options: PublicPageOptions): {
             throw new Refusal(404, "not_found");
           }
           const part = asked === undefined ? undefined : Number(asked);
-          const own = 1 + new Set(Object.values(stored.pageAddresses ?? {})).size;
+          // Its pages too, past what one part holds (T-208b): this part's, or all for one file.
+          const listed = await listedPages(
+            site,
+            part === undefined ? 0 : (part - 1) * sitemapPart,
+            part === undefined ? MAX_SITEMAP_URLS : sitemapPart,
+          );
+          const own = 1 + listed.count;
+          const pageParts = Math.max(1, Math.ceil(listed.count / sitemapPart));
+          const pagesPart = part !== undefined && part <= pageParts;
           let records: readonly { readonly id: string; readonly day?: string | null }[] = [];
           let pageDays: Readonly<Record<string, string>> = {};
           /** The part's records, or how many parts there are: only on a site too big for one file. */
@@ -9553,9 +10182,9 @@ export function publicPages(options: PublicPageOptions): {
               return;
             }
             const parts = sitemapParts(counts, sitemapPart);
-            if (part === undefined) index = parts.length + 1;
-            else if (part > 1) {
-              range = parts[part - 2];
+            if (part === undefined) index = parts.length + pageParts;
+            else if (!pagesPart) {
+              range = parts[part - pageParts - 1];
               if (range === undefined) throw new Refusal(404, "not_found");
             }
           };
@@ -9567,14 +10196,14 @@ export function publicPages(options: PublicPageOptions): {
                 options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
               place(await countSitemapRecords(listDb, site.organizationId, site.siteId, timeLimit));
               if (index === undefined) {
-                const listed = await listSitemapDays(listDb, site.organizationId, site.siteId, {
+                const listedDays = await listSitemapDays(listDb, site.organizationId, site.siteId, {
                   ...timeLimit,
                   // The pages' own part lists no record: one is the least that can be asked for.
-                  ...(part === 1 ? { limit: 1 } : {}),
+                  ...(pagesPart ? { limit: 1 } : {}),
                   ...(range === undefined ? {} : { range }),
                 });
-                records = part === 1 ? [] : listed.records;
-                pageDays = listed.pageDays;
+                records = pagesPart ? [] : listedDays.records;
+                pageDays = listedDays.pageDays;
               }
             } catch (error) {
               if (error instanceof Refusal) throw error;
@@ -9595,12 +10224,11 @@ export function publicPages(options: PublicPageOptions): {
             }
             place(counts);
             const { from, to } = range ?? { from: "000", to: "fff" };
-            records =
-              part === 1
-                ? []
-                : shown
-                    .filter((id) => id.slice(0, 3) >= from && id.slice(0, 3) <= to)
-                    .map((id) => ({ id }));
+            records = pagesPart
+              ? []
+              : shown
+                  .filter((id) => id.slice(0, 3) >= from && id.slice(0, 3) <= to)
+                  .map((id) => ({ id }));
           }
           const cardCopy =
             options.cardCopies === true &&
@@ -9608,7 +10236,7 @@ export function publicPages(options: PublicPageOptions): {
               (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
                 .then((a) => a?.effective === "open")
                 .catch(() => false)));
-          const pages = Object.entries(stored.pageAddresses ?? {}).map(([id, address]) => ({
+          const pages = listed.pages.map(({ id, address }) => ({
             address,
             day: Object.hasOwn(pageDays, id) ? pageDays[id] : undefined,
           }));
@@ -9617,7 +10245,7 @@ export function publicPages(options: PublicPageOptions): {
               ? sitemapIndexXml(site.origin, index)
               : range !== undefined
                 ? sitemapXml(site.origin, [], records, true)
-                : sitemapXml(site.origin, pages, records);
+                : sitemapXml(site.origin, pages, records, part !== undefined && part > 1);
           return sitemapXmlReply(xml, { cardCopy });
         },
       },
@@ -9765,8 +10393,7 @@ export function publicPages(options: PublicPageOptions): {
           if (stored === undefined) throw new Refusal(503, "unavailable");
           const file = request.params.file ?? "";
           const pageId = file.endsWith(".css") ? file.slice(0, -4) : "";
-          const addresses = stored.pageAddresses ?? {};
-          const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+          const address = await addressOfPage(site, pageId);
           if (address === undefined || !isSitePageAddress(address)) {
             throw new Refusal(404, "not_found");
           }
@@ -9793,6 +10420,27 @@ export function publicPages(options: PublicPageOptions): {
           if (layoutOf === undefined) throw new Refusal(404, "not_found");
           reply.type("text/css; charset=utf-8");
           return pageStyles(layoutOf, siteLook(stored, logoServed(stored), now())).css;
+        },
+      },
+      {
+        // The stylesheets of a published exhibit with its own header (T-207c): never one nobody published.
+        method: "GET",
+        path: `${EXHIBIT_STYLES_PATH}/:file`,
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const named = /^([0-9a-f-]{36})(-blueprint)?\.css$/.exec(request.params.file ?? "");
+          if (named === null) throw new Refusal(404, "not_found");
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const own = await readExhibitOf(site, named[1] ?? "");
+          if (own === "unavailable") throw new Refusal(503, "unavailable");
+          const look = own === undefined ? undefined : await lookOfExhibit(site, stored, own);
+          if (look?.exhibit === undefined) throw new Refusal(404, "not_found");
+          if (named[2] !== undefined) await loadBlueprintEngine();
+          reply.type("text/css; charset=utf-8");
+          return named[2] === undefined
+            ? siteCss(look)
+            : blueprintEngine().blueprintSiteCss(look).css;
         },
       },
       {
@@ -10406,6 +11054,7 @@ export function publicPages(options: PublicPageOptions): {
             cards: (cards) => homeCards(cards, look.search, look.language),
             pageNumbers: (page, pages, href) => pageNumbers(page, pages, href, look.language),
             scriptSrc: `/site/search.js?v=${SEARCH_VERSION}`,
+            arranged: arrangedPage(look, "search"),
           };
           const at = site.siteId;
           const cached = <T>(key: string, load: () => Promise<T>): Promise<T> =>
@@ -11515,6 +12164,14 @@ export function publicPages(options: PublicPageOptions): {
       const cookie = readOculusCookie(cookies, OCULUS_COOKIES.editor);
       return withBar(editor.passes.barShown(cookie, site.siteId), false);
     },
+    async subjectsPage(request, subjects) {
+      const site = byOrigin.get(`${request.protocol}://${request.host}`);
+      const stored = site === undefined ? undefined : await read(site);
+      if (stored === undefined) return undefined;
+      const { subjectsPage } = await import("./public-standard-lists.js");
+      const look = siteLook(stored, logoServed(stored), now());
+      return subjectsPage(look, subjects, request.page);
+    },
     async notFoundPage(request) {
       const drawn = await answerPage(request);
       const site = siteAt(request.protocol, request.host);
@@ -11572,7 +12229,7 @@ export function publicPages(options: PublicPageOptions): {
     const stored = await read(site);
     // The site's name can't be read: the plain JSON 404 rather than a half page.
     if (stored === undefined) return undefined;
-    const look = siteLook(stored, logoServed(stored), now());
+    let look = siteLook(stored, logoServed(stored), now());
     // The site's news and events (T-088j2, D-176)?
     const news = newsAddressOf(request.url);
     if (news !== undefined) {
@@ -11594,6 +12251,9 @@ export function publicPages(options: PublicPageOptions): {
         const page = passedPart("page", found.page);
         // A stored page core refuses is never drawn as it is.
         if (page?.address === address) {
+          const own = found.exhibit?.own;
+          // An exhibit's page has the exhibit's own header and menus (T-207c).
+          if (own !== undefined) look = (await lookOfExhibit(site, stored, own)) ?? look;
           const images = await pageImages(site, page, found);
           if (images === "unavailable") return undefined;
           const media = await pageMedia(site, page, found);
@@ -11771,6 +12431,9 @@ function isShownPage(answer: unknown): answer is PageReply {
  * the band costs no extra requests: no script, nothing from elsewhere.
  */
 
+/** How high the band is when nobody says, in pixels (core's HEADER_PICTURE_HEIGHTS, loaded only by staff). */
+export const HEADER_BAND_HEIGHTS = { usual: 160, phone: 96 } as const;
+
 /** How many icons are in the band at once. */
 export const HOME_BANNER_ICONS = 36;
 const SIZES = [32, 40, 48, 56] as const;
@@ -11783,6 +12446,86 @@ function seeded(seed: number): () => number {
     state = (state * 16807) % 2147483647;
     return state / 2147483647;
   };
+}
+
+/** Where a header's picture is (T-206b); beside a sidebar header there is only above. */
+function headerBandPlace(look: Look): "above" | "behind" | "below" {
+  return look.header.style === "sidebar" ? "above" : (look.headerFooter?.picture?.place ?? "above");
+}
+
+/** The header's picture (T-206b): the falling icons unless the site chose another, or none. */
+function headerBandHtml(look: Look): SafeHtml | "" {
+  const picture = look.headerFooter?.picture;
+  switch (picture?.kind ?? "icons") {
+    case "none":
+      return "";
+    case "color":
+      return html`<div class="home-banner" aria-hidden="true"></div>`;
+    case "image": {
+      const shown = look.headerFooter?.pictures?.media.get(picture?.mediaId ?? "");
+      // One taken away, or not scanned yet: no band, never a broken picture.
+      if (shown === undefined) return "";
+      return html`<div class="home-banner home-banner-image">
+        <img
+          src="/site/media/${shown.mediaId}?v=${shown.version}"
+          alt="${picture?.description ?? ""}"
+          width="${shown.width}"
+          height="${shown.height}"
+        />
+      </div>`;
+    }
+    case "icons":
+      return html`<div class="home-banner" aria-hidden="true">
+        ${homeBannerIcons().map((id) => html`<span>${artifactIconHtml(id)}</span>`)}
+      </div>`;
+  }
+}
+
+/**
+ * The size, color and place of a header's picture the site chose (T-206b):
+ * nothing for a site that chose nothing, so its stylesheet is as it was.
+ * Behind the header, the header's parts keep the header's own ground, so
+ * their words are as easy to read as without a picture.
+ */
+function headerBandCss(look: Look): string {
+  const picture = look.headerFooter?.picture;
+  if (picture === undefined || picture.kind === "none") return "";
+  const { usual, phone } = HEADER_BAND_HEIGHTS;
+  const high = `${String(picture.height ?? usual)}px`;
+  const low = `${String(picture.phoneHeight ?? phone)}px`;
+  const c = look.colors;
+  const ground = color(look.header.style === "plain" ? c.page : c.headerBackground);
+  const page =
+    picture.width === "page" ? ";max-width:62rem;margin-left:auto;margin-right:auto" : "";
+  const fill = picture.color === undefined ? "" : `;background:${color(c[picture.color])}`;
+  const onPhones = (rules: string) => `@media (max-width:47.99rem){${rules}}`;
+  return [
+    `.home-banner{height:${high}${page}${fill}}`,
+    onPhones(`.home-banner{height:${low}}`),
+    ".home-banner-image img{display:block;width:100%;height:100%;object-fit:cover}",
+    ...(headerBandPlace(look) === "behind"
+      ? [
+          ".picture-behind .home-banner{position:absolute;left:0;right:0}.picture-behind .site-shell{position:relative}",
+          `.picture-behind .site-header{background:none;min-height:${high};box-sizing:border-box;position:relative}`,
+          // One built in the page builder: each of its elements has the ground, and the picture shows between them.
+          `.picture-behind .site-header>:not(.menu-toggle,.bpb),.picture-behind .site-header-bp .bpb-widget{background:${ground};padding:0.5rem 0.75rem;box-sizing:border-box;border-radius:${px(look.shape.corner, 0, 12)}}`,
+          onPhones(`.picture-behind .site-header{min-height:${low}}`),
+        ]
+      : []),
+  ].join("");
+}
+
+/**
+ * Secondary menus (T-206c), for a site that has any: on a phone one in the
+ * header shows inside the Menu button under its own name, and on a page a
+ * menu's drop-downs open in the page, on the page's own ground.
+ */
+function secondaryMenuCss(look: Look): string {
+  if (look.menus?.more === undefined) return "";
+  return [
+    ".nav-fold{display:none}main .site-nav .sub-menu{position:static;background:none;border:0}",
+    "@media (max-width:47.99rem){.nav-folded{display:none}.menu-toggle:checked~.nav-fold{display:block;flex-basis:100%}.site-header .nav-fold .site-nav{display:block}.nav-fold p{margin:1rem 0 0.25rem;font-weight:700}}",
+  ].join("");
 }
 
 /** The drawings falling today, one per icon place. */

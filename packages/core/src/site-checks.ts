@@ -7,6 +7,9 @@
  */
 export * from "./site-pages.js";
 export * from "./site-header-footer.js";
+export * from "./site-exhibit-parts.js";
+export * from "./site-exhibits.js";
+export { leftOutParts } from "./page-parts.js";
 export * from "./builder-layout.js";
 export * from "./builder-styles.js";
 export * from "./builder-blocks.js";
@@ -16,7 +19,7 @@ export * from "./rich-text.js";
 import { canonicalJson, type SitePartKind } from "./site-check-marks.js";
 import type { Validated } from "./issues.js";
 import { validateSiteHeaderFooter } from "./site-header-footer.js";
-import { validateExhibit, validateGlobalBlock, validateSitePage } from "./site-pages.js";
+import { validateExhibitWords, validateGlobalBlock, validateSitePage } from "./site-pages.js";
 
 /** The full check of one part, as the public pages need it. */
 export function checkSitePart(kind: SitePartKind, value: unknown): Validated<unknown> {
@@ -26,7 +29,7 @@ export function checkSitePart(kind: SitePartKind, value: unknown): Validated<unk
     case "global":
       return validateGlobalBlock(value);
     case "exhibit":
-      return validateExhibit(value);
+      return validateExhibitWords(value);
     case "header_footer":
       return validateSiteHeaderFooter(value);
   }
@@ -57,8 +60,11 @@ export function markableParts(
           ...listOf("globals").map((value) => ({ kind: "global" as const, value })),
           ...listOf("exhibits").map((value) => ({ kind: "exhibit" as const, value })),
         ];
-  return all.filter(({ kind, value }) => {
-    const checked = checkSitePart(kind, value);
-    return checked.ok && canonicalJson(checked.value) === canonicalJson(value);
-  });
+  return all.filter(({ kind, value }) => markable(kind, value));
+}
+
+/** Whether one part may carry a mark. */
+export function markable(kind: SitePartKind, value: unknown): boolean {
+  const checked = checkSitePart(kind, value);
+  return checked.ok && canonicalJson(checked.value) === canonicalJson(value);
 }

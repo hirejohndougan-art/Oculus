@@ -10,6 +10,7 @@ import { CONTENT_ONLY, config, useStore, typeOf, titleOf, nestedInfo } from "./s
 import { itemOf, hiddenLayouts } from "./nested";
 import { Icon } from "./ui";
 import * as tree from "./tree";
+import { keptNow } from "./kept";
 import { canDrop, resolveDrop, zoneAt, isNoop, keyboardMove, positionOf } from "./tree-moves";
 import { useEditorHidden, setEditorHidden, showAllInEditor } from "./editor-hidden";
 
@@ -113,6 +114,7 @@ export function Navigator({ actions, toast }) {
       (s._css_classes || "")
     ).toLowerCase();
   };
+  const kept = keptNow(config.post.kept, state.elements);
   const rows = [];
   const walk = (els, depth, parent, dimmed) => {
     els.forEach((el) => {
@@ -608,7 +610,7 @@ export function Navigator({ actions, toast }) {
             const devs = hiddenDevices(el);
             const isDraft = el.settings && "yes" === el.settings._draft;
             const isLockedEl = el.settings && "yes" === el.settings._locked;
-            const keptEl = (config.post.kept || []).find((k) => k.id === el.id);
+            const keptEl = kept.find((k) => k.id === el.id);
             const cls = ["bpb-navigator__row"];
             if (selected) {
               cls.push("is-selected");

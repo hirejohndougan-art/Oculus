@@ -198,6 +198,10 @@ const SiteSettings = lazyScreen(() =>
   import("./sitesettings/SiteSettings").then((m) => m.SiteSettings),
 );
 const PageEditor = lazyScreen(() => import("./sitedesign/PageEditor").then((m) => m.PageEditor));
+const ExhibitEditor = lazyScreen(() =>
+  import("./sitedesign/ExhibitEditor").then((m) => m.ExhibitEditor),
+);
+const ArrangePage = lazyScreen(() => import("./sitedesign/ArrangePage").then((m) => m.ArrangePage));
 const SiteSubmissions = lazyScreen(() =>
   import("./submissions/Submissions").then((m) => m.SiteSubmissions),
 );
@@ -464,8 +468,17 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/design/:tab", element: <SiteDesignLazy /> },
           // Edit mode for one page, from the public site's edit bar (T-087b).
           { path: "sites/:siteId/design/pages/:pageId", element: <PageEditor /> },
+          // The parts of a page Oculus draws itself (T-205f).
+          { path: "sites/:siteId/design/pages/:pageKey/parts", element: <ArrangePage /> },
           // The page builder for one page (T-199, D-634).
           { path: "sites/:siteId/design/pages/:pageId/builder", element: <PageBuilderLazy /> },
+          // One exhibit's own workspace, and its header in the builder (T-207d).
+          { path: "sites/:siteId/design/exhibits/:exhibitId", element: <ExhibitEditor /> },
+          { path: "sites/:siteId/design/exhibits/:exhibitId/:tab", element: <ExhibitEditor /> },
+          {
+            path: "sites/:siteId/design/exhibits/:exhibitId/header/builder",
+            element: <PageBuilderLazy />,
+          },
           // The site's header or footer in the builder (T-131p, D-514).
           {
             path: "sites/:siteId/design/headers-footers/:part/builder",

@@ -22,6 +22,7 @@ import {
 import { markUncheckedSites } from "@oculus/db/on-demand";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { tamperPart } from "../../db/src/site-page-parts.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
@@ -139,7 +140,7 @@ const PAGES = {
     {
       id: ABOUT,
       title: "About",
-      address: "/about",
+      address: "/visit/about",
       blocks: [],
       layout: {
         sections: [
@@ -213,20 +214,23 @@ async function publishAll(): Promise<void> {
     }),
   );
   ok(await w.service.publishSiteDesign(as, w.a1));
+  // The exhibit and its pages are published by themselves (T-207b).
+  const { nothing } = ok(await w.service.readSiteExhibit(as, w.a1, SHOW));
+  if (!nothing) ok(await w.service.publishSiteExhibit(as, w.a1, SHOW));
 }
 
-/** Changes the stored pages behind Oculus's back, their marks left as they were. */
-const tamperPages = (path: string, value: unknown) =>
-  w.db.execute(sql`
-    UPDATE public.site_pages
-    SET pages = jsonb_set(pages, ${path}::text[], ${JSON.stringify(value)}::jsonb),
-        version = version + 1, changed_at = clock_timestamp()
-    WHERE site_id = ${w.a1}::uuid`);
+/** Changes a stored page behind Oculus's back, its mark left as it was. */
+const tamperPages = (id: string, path: string, value: unknown) =>
+  tamperPart(w.db, w.a1, id, path, value);
 const tamperHeaderFooter = (path: string, value: unknown) =>
   w.db.execute(sql`
     UPDATE public.site_header_footers
     SET document = jsonb_set(document, ${path}::text[], ${JSON.stringify(value)}::jsonb),
         version = version + 1, changed_at = clock_timestamp()
+    WHERE site_id = ${w.a1}::uuid`);
+const pageMarks = async () =>
+  w.db.rows<{ version: string; mark: string | null }>(sql`
+    SELECT check_version AS version, check_mark AS mark FROM public.site_page_parts
     WHERE site_id = ${w.a1}::uuid`);
 const marksOf = async (part: string) =>
   (
@@ -242,13 +246,14 @@ describe("a public page trusts the mark of a check it passed (S-551)", () => {
   });
 
   it("marks every page, global block and exhibit, and the header and footer, when they are published", async () => {
-    const pages = await marksOf("pages");
-    expect(pages?.check_version).toBe(SITE_CHECK_VERSION);
-    expect([...(pages?.marks ?? [])].sort()).toEqual(
+    const pages = await pageMarks();
+    expect(new Set(pages.map((p) => p.version))).toEqual(new Set([SITE_CHECK_VERSION]));
+    expect(pages.map((p) => p.mark).sort()).toEqual(
       [
         ...PAGES.pages.map((p) => sitePartMark("page", p)),
         ...PAGES.globals.map((g) => sitePartMark("global", g)),
-        ...PAGES.exhibits.map((e) => sitePartMark("exhibit", e)),
+        // An exhibit's own words: its pages are rows of their own (T-208b).
+        ...PAGES.exhibits.map((e) => sitePartMark("exhibit", { id: e.id, title: e.title })),
       ].sort(),
     );
     expect((await marksOf("header_footer"))?.marks).toEqual([
@@ -269,7 +274,7 @@ describe("a public page trusts the mark of a check it passed (S-551)", () => {
     ]) {
       expect(visit.body).toContain(words);
     }
-    const about = await get("/about", BROWSER);
+    const about = await get("/visit/about", BROWSER);
     expect(about.body).toContain('<section class="bl bl-sec001">');
     const css = /href="(\/site\/page-styles\/[^"]+)"/.exec(about.body)?.[1] ?? "/nothing";
     expect((await get(css)).body).toContain(".bl-sec001{display:grid");
@@ -278,7 +283,7 @@ describe("a public page trusts the mark of a check it passed (S-551)", () => {
   });
 
   it("checks a page changed behind its back in full, and never draws a bad one", async () => {
-    await tamperPages("{pages,0,blocks,0}", { type: "text", paragraphs: "<script>raw()</script>" });
+    await tamperPages(VISIT, "{blocks,0}", { type: "text", paragraphs: "<script>raw()</script>" });
     const bad = await get("/visit", BROWSER);
     expect(checked.kinds).toEqual(["page"]);
     expect(bad.statusCode).toBe(404);
@@ -286,22 +291,22 @@ describe("a public page trusts the mark of a check it passed (S-551)", () => {
     expect(bad.body).not.toContain("Closed on holidays.");
     // Its neighbours are still trusted.
     checked.kinds.length = 0;
-    expect((await get("/about", BROWSER)).statusCode).toBe(200);
+    expect((await get("/visit/about", BROWSER)).statusCode).toBe(200);
     expect(checked.kinds).toEqual([]);
   });
 
   it("refuses a built page with a bad style or element, its stylesheet too", async () => {
-    await tamperPages("{pages,1,layout,sections,0,id}", "x{}body{display:none}");
-    expect((await get("/about", BROWSER)).statusCode).toBe(404);
+    await tamperPages(ABOUT, "{layout,sections,0,id}", "x{}body{display:none}");
+    expect((await get("/visit/about", BROWSER)).statusCode).toBe(404);
     expect((await get(`/site/page-styles/${ABOUT}.css`)).statusCode).toBe(404);
-    await tamperPages("{pages,2,blueprint,elements,0,elements,0,widgetType}", "html");
+    await tamperPages(BUILT, "{blueprint,elements,0,elements,0,widgetType}", "html");
     expect((await get("/garden", BROWSER)).statusCode).toBe(404);
     expect((await get(`/site/page-styles/${BUILT}.css`)).statusCode).toBe(404);
     expect(new Set(checked.kinds)).toEqual(new Set(["page"]));
   });
 
   it("draws a changed page that passes the full check, as the check gives it", async () => {
-    await tamperPages("{pages,0,blocks,0,paragraphs,0}", "  Open on Fridays.  ");
+    await tamperPages(VISIT, "{blocks,0,paragraphs,0}", "  Open on Fridays.  ");
     const page = await get("/visit", BROWSER);
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("<p>Open on Fridays.</p>");
@@ -309,8 +314,8 @@ describe("a public page trusts the mark of a check it passed (S-551)", () => {
   });
 
   it("leaves out a changed global block or exhibit that is refused, and draws the rest", async () => {
-    await tamperPages("{globals,0,blocks,0}", { type: "text", paragraphs: ["Bad"], onclick: "x" });
-    await tamperPages("{exhibits,0,summary}", 7);
+    await tamperPages(NOTE, "{blocks,0}", { type: "text", paragraphs: ["Bad"], onclick: "x" });
+    await tamperPages(SHOW, "{summary}", 7);
     const page = await get("/visit", BROWSER);
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("Open on Tuesdays.");
@@ -332,26 +337,41 @@ describe("a public page trusts the mark of a check it passed (S-551)", () => {
   it("checks in full what older checks marked, or nothing did, until the background job marks it", async () => {
     await w.db.execute(sql`
       UPDATE public.site_checks SET check_version = '0123456789abcdef' WHERE site_id = ${w.a1}::uuid`);
+    await w.db.execute(sql`
+      UPDATE public.site_page_parts SET check_version = '0123456789abcdef'
+      WHERE site_id = ${w.a1}::uuid`);
     expect((await get("/visit", BROWSER)).statusCode).toBe(200);
     expect([...checked.kinds].sort()).toEqual(["exhibit", "global", "header_footer", "page"]);
 
     // An old, now refused document gets no mark and is still never drawn.
-    await tamperPages("{pages,1,layout,sections,0,kind}", "script");
-    expect(await markUncheckedSites(w.db)).toBe(2);
+    await tamperPages(ABOUT, "{layout,sections,0,kind}", "script");
+    // Three pages, a global block, an exhibit, and the header and footer.
+    expect(await markUncheckedSites(w.db)).toBe(6);
     expect(await markUncheckedSites(w.db)).toBe(0);
-    expect((await marksOf("pages"))?.marks).not.toContain(sitePartMark("page", PAGES.pages[1]));
+    expect((await pageMarks()).map((p) => p.mark)).not.toContain(
+      sitePartMark("page", PAGES.pages[1]),
+    );
     checked.kinds.length = 0;
     expect((await get("/visit", BROWSER)).statusCode).toBe(200);
     expect(checked.kinds).toEqual([]);
-    expect((await get("/about", BROWSER)).statusCode).toBe(404);
+    expect((await get("/visit/about", BROWSER)).statusCode).toBe(404);
     expect(checked.kinds).toEqual(["page"]);
 
     await w.db.execute(
-      sql`UPDATE public.site_checks SET marks = '[]' WHERE site_id = ${w.a1}::uuid`,
+      sql`UPDATE public.site_page_parts SET check_mark = NULL WHERE site_id = ${w.a1}::uuid`,
     );
     checked.kinds.length = 0;
     expect((await get("/visit", BROWSER)).statusCode).toBe(200);
     expect(checked.kinds).toContain("page");
+    // Looked at by the background job again, they have their marks back.
+    await w.db.execute(
+      sql`UPDATE public.site_page_parts SET check_version = NULL WHERE site_id = ${w.a1}::uuid`,
+    );
+    expect(await markUncheckedSites(w.db)).toBe(5);
+    expect(await pageMarks()).toContainEqual({
+      version: SITE_CHECK_VERSION,
+      mark: sitePartMark("page", PAGES.pages[0]),
+    });
   });
 
   it("gives the public reader marks only, and only of the site asked for", async () => {

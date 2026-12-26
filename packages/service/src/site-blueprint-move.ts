@@ -24,6 +24,8 @@ import {
   validateTheme,
   type OrganizationId,
   type SiteId,
+  type SitePage,
+  type SitePages,
   type UserId,
 } from "@oculus/core";
 import {
@@ -32,7 +34,7 @@ import {
   validateBlueprint,
   validatePageLayout,
   validateSiteHeaderFooter,
-  validateSitePages,
+  validateSitePage,
 } from "@oculus/core/site-checks";
 import { isBlueprintStored } from "@oculus/core/builder-revisions";
 import { convertLayout, type ConvertTheme } from "@oculus/core/blueprint";
@@ -42,13 +44,12 @@ import {
   insertDesignPublication,
   readDesignDrafts,
   readSiteHeaderFooter,
-  readSitePages,
+  pagesDraftDocument,
   readSiteTheme,
   readTheme,
   siteOfOrganization,
   writeDesignDraft,
   writeSiteHeaderFooter,
-  writeSitePages,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -58,7 +59,16 @@ import {
   insertBuilderTemplate,
   insertPageRevisions,
   listBuilderTemplates,
+  lockSitePages,
   markSiteDocument,
+  markSiteParts,
+  olderPages,
+  partBatches,
+  publishPagesHeader,
+  readPagesHeader,
+  readPartStates,
+  readSiteParts,
+  rewritePages,
 } from "@oculus/db/on-demand";
 import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
@@ -169,50 +179,74 @@ async function move(
   const kept = new Set<string>();
   const parts = new Set<"header" | "footer">();
   // The drafts and the live rows locked, so a save or publish waits and then finds a new version.
+  await lockSitePages(tx, organizationId, siteId);
   const drafts = await readDesignDrafts(tx, organizationId, siteId, { lock: true });
-  const livePages = await readSitePages(tx, organizationId, siteId, { lock: true });
+  const livePages = await readPagesHeader(tx, organizationId, siteId, { lock: true });
   const liveHf = await readSiteHeaderFooter(tx, organizationId, siteId, { lock: true });
   const published: ("pages" | "header_footer")[] = [];
   let pages = 0;
   let draftPages = 0;
 
-  let pagesVersion = livePages.version;
-  if (livePages.version > 0) {
-    const read = validateSitePages(livePages.pages);
-    if (!read.ok) kept.add("The live pages");
-    else {
-      const moved = blueprintSitePages(read.value, theme, makeId);
-      for (const id of moved.kept) kept.add(titleOf(read.value.pages, id));
-      pages = moved.switched.length;
-      if (pages > 0) {
-        const ids = new Set(moved.switched);
-        await insertPageRevisions(
-          tx,
-          organizationId,
-          siteId,
-          read.value.pages
-            .filter((p) => ids.has(p.id))
-            .map((p) => ({
-              id: p.id,
-              title: p.title,
-              layout: p.layout ?? layoutFromBlocks(p.blocks, makeId),
-            })),
-          pagesBy,
-        );
-        const written = await writeSitePages(
-          tx,
-          organizationId,
-          siteId,
-          moved.pages,
-          livePages.version,
-          pagesBy,
-        );
-        if (!written.ok) return written;
-        pagesVersion = written.value.version;
-        await markSiteDocument(tx, organizationId, siteId, "pages", moved.pages);
-        published.push("pages");
-      }
+  // Only the pages still in an older form are read, a few at a time, however many the site has (T-208d).
+  const moved = (parts: readonly { readonly id: string; readonly document: unknown }[]) => {
+    const before = new Map<string, SitePage>();
+    for (const { id, document } of parts) {
+      const read = validateSitePage(document);
+      if (!read.ok) kept.add(pageName((document as { title?: unknown }).title, id));
+      else if (read.value.blueprint === undefined) before.set(id, read.value);
     }
+    const now = blueprintSitePages({ pages: [...before.values()] }, theme, makeId);
+    for (const id of now.kept) kept.add(pageName(before.get(id)?.title, id));
+    const switched = new Set(now.switched);
+    return { before, pages: now.pages.pages.filter((p) => switched.has(p.id)) };
+  };
+  const older = await olderPages(tx, organizationId, siteId);
+  for (const ids of await partBatches(tx, organizationId, siteId, older)) {
+    const live = moved(await readSiteParts(tx, organizationId, siteId, ids, true));
+    // Only what the draft changes is its own; the rest is the live pages.
+    const own = (await readPartStates(tx, organizationId, siteId, ids))
+      .filter((p) => p.drafted && !p.removed)
+      .map((p) => p.id);
+    const drafted = moved(await readSiteParts(tx, organizationId, siteId, own));
+    if (live.pages.length + drafted.pages.length === 0) continue;
+    await insertPageRevisions(
+      tx,
+      organizationId,
+      siteId,
+      live.pages.flatMap(({ id }) => {
+        const page = live.before.get(id);
+        return page === undefined
+          ? []
+          : [
+              {
+                id,
+                title: page.title,
+                layout: page.layout ?? layoutFromBlocks(page.blocks, makeId),
+              },
+            ];
+      }),
+      pagesBy,
+    );
+    await rewritePages(tx, organizationId, siteId, live.pages, drafted.pages, pagesBy);
+    await markSiteParts(
+      tx,
+      organizationId,
+      siteId,
+      live.pages.map((p) => p.id),
+    );
+    pages += live.pages.length;
+    draftPages += drafted.pages.length;
+  }
+  let pagesVersion = livePages.version;
+  if (pages > 0) {
+    pagesVersion = await publishPagesHeader(
+      tx,
+      organizationId,
+      siteId,
+      pagesDraftDocument(livePages.document as SitePages),
+      pagesBy,
+    );
+    published.push("pages");
   }
 
   let hfVersion = liveHf.version;
@@ -256,16 +290,12 @@ async function move(
       );
     };
     if (draft.part === "pages") {
-      const read = validateSitePages(draft.document);
-      if (!read.ok) {
-        kept.add("The pages' draft");
-        continue;
-      }
-      const moved = blueprintSitePages(read.value, theme, makeId);
-      for (const id of moved.kept) kept.add(titleOf(read.value.pages, id));
-      draftPages = moved.switched.length;
       if (draftPages > 0 || pagesVersion !== livePages.version) {
-        const written = await rebase(moved.pages, livePages.version, pagesVersion);
+        const written = await rebase(
+          pagesDraftDocument(draft.document as SitePages),
+          livePages.version,
+          pagesVersion,
+        );
         if (!written.ok) return written;
       }
     } else if (draft.part === "header_footer") {
@@ -326,9 +356,5 @@ async function move(
   };
 }
 
-function titleOf(
-  pages: readonly { readonly id: string; readonly title: string }[],
-  id: string,
-): string {
-  return `The page "${pages.find((p) => p.id === id)?.title ?? id}"`;
-}
+const pageName = (title: unknown, id: string): string =>
+  `The page "${typeof title === "string" ? title : id}"`;

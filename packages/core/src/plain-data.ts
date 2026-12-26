@@ -32,6 +32,12 @@ export interface ReadLimits {
   readonly maxKeyLength: number;
   /** All text in the copy (keys and values) added together. */
   readonly maxTotalChars: number;
+  /**
+   * When given, `maxValues` and `maxTotalChars` hold for each value at this
+   * depth by itself, not for all of them together: a site's pages, each as
+   * large as one may be, however many there are (T-208d).
+   */
+  readonly eachAtDepth?: number;
 }
 
 /** Collects issues, stopping after a limit so a hostile input can't produce millions. */
@@ -103,6 +109,10 @@ function read(
   depth: number,
   ctx: Context,
 ): JsonValue | typeof NOT_READ {
+  if (depth === ctx.limits.eachAtDepth) {
+    ctx.values = 0;
+    ctx.chars = 0;
+  }
   ctx.values += 1;
   if (ctx.values > ctx.limits.maxValues) {
     overBudget(

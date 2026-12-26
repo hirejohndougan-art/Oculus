@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { legalDefaults } from "../settings/SiteSetupMore";
 import { blockOf, blockRowOf, emptyBlock } from "./PagesTab";
-import type { SitePageBlock, SitePages } from "./types";
+import type { SitePageBlock } from "./types";
 
 describe("the records map block", () => {
   it("keeps its heading and 'Use linked places' through the editor", () => {
@@ -22,16 +22,7 @@ describe("the records map block", () => {
   });
 
   it("ticks Maps in the privacy notice's wording", () => {
-    const pages = {
-      pages: [
-        {
-          id: "2e5a7c9b-1d3f-4b6a-8c0e-4f6a8b0c2d4e",
-          title: "Everything",
-          address: "/everything",
-          blocks: [{ type: "recordmap" }],
-        },
-      ],
-    } as unknown as SitePages;
-    expect(legalDefaults(pages, false).maps).toBe(true);
+    // The server says a site's pages hold a map, a record map one of them (partFeatures).
+    expect(legalDefaults({ popups: false, maps: true, forms: false }, false).maps).toBe(true);
   });
 });

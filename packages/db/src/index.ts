@@ -1077,6 +1077,7 @@ export {
   SITE_DESIGN_TABLE_PRIVILEGES,
   deleteDesignDrafts,
   insertDesignPublication,
+  insertExhibitPublication,
   readDesignDrafts,
   writeDesignDraft,
 } from "./site-designs.js";
@@ -1088,7 +1089,12 @@ export {
   writeSiteMenus,
 } from "./site-menus.js";
 export type { StoredSiteMenus } from "./site-menus.js";
-export { SITE_PAGE_TABLE_PRIVILEGES, readSitePages, writeSitePages } from "./site-pages.js";
+export {
+  SITE_PAGE_TABLE_PRIVILEGES,
+  pagesDraftDocument,
+  readNextSitePages,
+  readSitePages,
+} from "./site-pages.js";
 export {
   PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
   SUBMISSION_RECORD_TABLE_PRIVILEGES,
@@ -1116,9 +1122,13 @@ export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
 export {
   readPublicMapTiles,
   readPublicPlacePoints,
+  listPublicPages,
+  readPublicExhibit,
+  readPublicPageAddresses,
   readPublicSitePage,
   readPublicSiteMedia,
   type PublicPlacePoint,
+  type PublicExhibit,
   type PublicSitePage,
   type PublicSiteMedia,
   type ExhibitPart,

@@ -15,7 +15,7 @@ import {
   nestedInfo,
   settingsWithDefaults,
 } from "./store";
-import { keptIn, lostKept } from "./kept";
+import { keptIn, keptNow, lostKept } from "./kept";
 import * as tree from "./tree";
 import {
   WidgetsPanel,
@@ -122,7 +122,10 @@ export default function App() {
     const { kept } = config.post;
     const hides =
       "UPDATE_SETTINGS" === action.type &&
-      Object.keys(action.patch).some((k) => "_draft" === k || 0 === k.indexOf("_hide_"));
+      Object.keys(action.patch).some(
+        // Another menu chosen where the main one was takes it away too (T-206a).
+        (k) => "_draft" === k || "menu" === k || 0 === k.indexOf("_hide_"),
+      );
     const now = stateRef.current;
     const lost =
       kept && kept.length && ("SET_ELEMENTS" === action.type || hides)
@@ -140,7 +143,7 @@ export default function App() {
   /** The element the page always keeps that is this one or inside it, if any (T-205d). */
   const keptOf = (id) => {
     const r = id ? tree.find(stateRef.current.elements, id) : null;
-    return r ? keptIn(config.post.kept, r.el) : undefined;
+    return r ? keptIn(keptNow(config.post.kept, stateRef.current.elements), r.el) : undefined;
   };
   const frameRef = useRef(null);
   const canvasRef = useRef(null);

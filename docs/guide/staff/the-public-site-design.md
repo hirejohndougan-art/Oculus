@@ -15,6 +15,7 @@ Each site has a public face: the pages visitors see. People who manage a site, a
 Most of Design works on a **draft**. You change things, save, and visitors still see the old site until you **publish**.
 
 - **Drafted** (published together): the theme, colours, fonts and layouts, Menus, Pages, the header, footer and notice, and Fields shown.
+- **Each exhibit by itself**: its pages, header, menus and words are its own draft, published from the exhibit, never with the site.
 - **Live at once** (no draft): the logo, Media, Redirects, Search and sharing, and Site settings.
 
 While a draft exists a bar says "Not published yet: …" and lists the parts. Press **Publish changes** to publish them all, or **Discard changes** (it asks "Throw these changes away?"). If an accessibility check finds problems when you publish, Oculus lists them and offers **Go back and fix them** or **Publish anyway**: a warning, not a block. If the live site changed since your draft began, publishing is refused rather than overwrite it: reload and redo. If two people edit at once you see "Someone else changed this while you had it open…" with **Load their version**. Who published what, and when, is recorded.
@@ -25,13 +26,16 @@ The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings,
 
 A **Main menu** (header) and a **Footer menu**, up to 30 links each. Each link has a **Label** (up to 60 characters, plain text) and **Goes to**: the site's home page, one of the site's pages, **a standard page** (such as Browse, News or Contact), a record, a search, or a web address (https only). A link to a record shows only while that record is public on this site, and one to a standard page only while that page is public: a hidden page, or one still a draft, leaves the menu, and so does a heading with nothing left under it. A new site starts with a main menu that holds every standard page. Use Move up, Move down and Remove, then **Save menus**. A main-menu item can also open a drop-down of links: see [the page builder](the-page-builder.md#drop-down-menus).
 
+**Add a secondary menu** makes another menu with a name of its own, by the main menu's rules (drop-downs, and pages that leave it while they are hidden). It shows where you put it: in the header, with **Menu:** and its name under **Headers and Footers**, or on a page, with the page builder's **Menu** element. On a phone, one in the header is inside the Menu button under its own name. **Remove this menu** takes it out everywhere.
+
 ## Pages
 
-The site's own pages, such as About us or Visit: up to 50. Each has a **Title** and an **Address** (starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours; one already used is refused; **/** alone makes the page the site's home page), set here. What a page shows (headings, text, images, links, the catalog blocks such as the search box, item grid and **Collections**, theme blocks, forms and the builder's own widgets) is built in the **page builder**, with columns and a preview for phones and tablets: choose **Open in the page builder** on a saved page, and see [part 10](the-page-builder.md). A new page is a builder page; save the pages once, then open it. **Every image needs a description in words.** A record's image shows only while that record is public. Text is always plain text: markup is refused.
+The site's own pages, such as About us or Visit: as many as you want. The list shows 50 at a time, with **Show more** under it; type in **Find a page** to find one by its title or address, and narrow or sort the list beside it. Only what you change is saved, so two people can work on two pages at once; if someone else saved the same page first, you are told and can load their version. Each has a **Title** and an **Address** (starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours; one already used is refused; **/** alone makes the page the site's home page), set here. What a page shows (headings, text, images, links, the catalog blocks such as the search box, item grid and **Collections**, theme blocks, forms and the builder's own widgets) is built in the **page builder**, with columns and a preview for phones and tablets: choose **Open in the page builder** on a saved page, and see [part 10](the-page-builder.md). A new page is a builder page; save the pages once, then open it. **Every image needs a description in words.** A record's image shows only while that record is public. Text is always plain text: markup is refused. One page can hold up to about 500,000 characters; past that you are asked to move some of it to another page.
 
 **Standard pages.** Every site has the same standard pages, listed first. They can be changed but not removed, and in the page builder the elements a page needs show a lock: move them and change their words, but they can't be deleted or hidden.
 
 - **Those Oculus draws** (Browse, Search, Subjects, People, Places, record pages and the like) are listed so you can see them. Six can be hidden: News, Events, Books, Newspapers, Dictionary and Deed of gift. Choose **Hide**, then **Save pages** and publish. A hidden page answers "Page not found". A link you gave one donor to a deed form still works.
+- **Arrange** beside one of them opens its elements: drag the dots or use the arrows, change the wording of those that have some, add a heading, text or links, and take off any without a lock. **Put it back as it was** undoes all of it. Nothing shows until you publish.
 - **Your own** (Collections, About, Contact, How to read our records and the three legal pages): one the site doesn't have yet shows as **Draft** with **Start**, which makes it with starter wording.
 - **A draft** is left out when you publish and stays here until you untick **This page is still a draft**, or choose **Publish** in the page builder.
 
@@ -40,6 +44,17 @@ A site made before the page builder is moved to it by itself, in the background,
 - **Global blocks** are a named set of blocks you edit here once and place on any page with the builder's **Global block** widget. One still in use can't be removed.
 - **Popup**: choose a global block and a **Popup title**. It appears at the foot of the page with a Close button. For now **it appears every time the page is opened**, so keep it short. A setting that lets it stay closed, with a small cookie and a notice to visitors, is coming.
 - **Legal pages**: Privacy notice, Terms of use and Accessibility statement have fixed addresses (/privacy, /terms-of-use, /accessibility). **Add the privacy notice** (and the others) makes the page, as a builder page; **…from the starter wording** fills it with that wording as builder widgets, to finish in the builder; once it is published, every page's footer links it. **Oculus supplies no legal wording yet: write your own, and have your attorney review it.** Don't publish wording nobody has checked.
+
+## Exhibits
+
+An exhibit is a small site within the site: a main page, other pages in order, and its own header and menu. **Design**, then **Exhibits** lists them. The footer is always the main site's.
+
+- **New exhibit**: type its name and choose **Make the exhibit**. It gets a main page at `/exhibits/<its name>`, a first page, a copy of the site's header and a menu. To use a page you already have as its main page, choose it first.
+- **Overview**: its title, summary and dates, and whether the main site's menu links to it. **Add to main menu, under Explore** or **Add at the top level** puts the link in the site's own draft, so publish the site too.
+- **Pages**: add a new page or put in one the site has, and put them in order. Each page's address is under the main page's; old addresses keep working. Every page you add gets a link in the exhibit's menu. A page taken out stays on the site unless you tick **Delete the page too**.
+- **Header** and **Menus**: work as the site's do. The exhibit's menu and the link back to the main site can be moved, and the link's words changed, but neither can be taken out. An older exhibit is shown with the site's header until you choose **Give it its own header and menu**.
+- **Publish**: publishes only this exhibit. Until then visitors see "page not found" at its addresses, and no link to it anywhere. **Take it down** hides it again and keeps it here as a draft.
+- **Remove** in the list takes an exhibit off. It asks whether its pages go too. One that visitors can see stays up until you publish that, under **Coming off the site**.
 
 ## Themes and Theme settings
 
@@ -58,6 +73,10 @@ An item's page has its picture with the title, description, main facts and the *
 ## Headers and Footers
 
 One header and one footer for the whole site, each with up to 10 blocks of headings, text and links. The **Notice** is a dated bar above the header on every page: **Notice text** (up to 300 characters, plain text), **Starts** and **Ends** (in your computer's time zone; the end must be after the start). Leave them empty for no notice.
+
+**Header picture** is the band at the top of every page: the **falling icons** (what a site has until you change it), one of the site's **pictures** from Media, a **plain color** of the theme, or **nothing**. Set its height for a computer and for a phone, how wide it is, and whether it is above, behind or below the menu.
+
+**Move, add or take out what is in the header** lists the header's elements. Drag the dots, press the arrow keys on them, or use the up and down buttons. The main menu has a lock: it can go anywhere in the header, but it always stays. The logo, site name, search box, text, buttons and secondary menus can be added and taken out.
 
 The header and footer can also be built in the page builder, with the logo, menus and a search box: see [part 10](the-page-builder.md#opening-it).
 

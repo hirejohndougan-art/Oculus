@@ -196,13 +196,9 @@ export async function usageReport(
   const topPages = () =>
     db.rows<{ subject: string; n: string; title: string | null }>(sql`
       SELECT u.subject, u.n::text AS n,
-             (SELECT p.value ->> 'title' FROM public.site_pages sp
-              CROSS JOIN LATERAL jsonb_array_elements(
-                CASE WHEN jsonb_typeof(sp.pages -> 'pages') = 'array' THEN sp.pages -> 'pages'
-                     ELSE '[]'::jsonb END) AS p(value)
-              WHERE sp.organization_id = ${organizationId}::uuid AND sp.site_id = ${siteId}::uuid
-                AND p.value ->> 'address' = u.subject
-              LIMIT 1) AS title
+             (SELECT p.live_name FROM public.site_page_parts p
+              WHERE p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
+                AND p.live_address = u.subject) AS title
       FROM (SELECT subject, sum(count) AS n FROM public.usage_counts
             WHERE ${where} AND kind = 'page'
             GROUP BY subject ORDER BY 2 DESC, 1 LIMIT ${USAGE_TOP}) u

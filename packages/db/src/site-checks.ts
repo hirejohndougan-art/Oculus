@@ -6,15 +6,51 @@
  * public host's reading side is public-look.ts.
  */
 import { SITE_CHECK_VERSION, type OrganizationId, type SiteId, type UserId } from "@oculus/core";
-import { markableParts } from "@oculus/core/site-checks";
+import { markable, markableParts } from "@oculus/core/site-checks";
 import type { Database, Queryable } from "./client.js";
 import { sitePartMark } from "./public-look.js";
 import { readSiteHeaderFooter } from "./site-header-footers.js";
-import { readSitePages } from "./site-pages.js";
+import {
+  lockSitePages,
+  ownDocument,
+  partBatches,
+  readSiteParts,
+  uncheckedParts,
+  writePartMarks,
+} from "./site-page-parts.js";
 import { sql } from "./sql.js";
 
-/** Which of a site's documents. */
-export type CheckedDocument = "pages" | "header_footer";
+/** Which of a site's documents; its pages, global blocks and exhibits keep their marks on their own rows (T-208a). */
+export type CheckedDocument = "header_footer";
+
+/** How many pages the background job checks and marks in one transaction. */
+const PARTS_AT_ONCE = 100;
+
+/**
+ * Checks the site's live pages, global blocks and exhibits of these IDs as
+ * stored, and keeps the mark of each that passes. In the transaction that
+ * publishes them, or under the same lock.
+ */
+export async function markSiteParts(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  ids: readonly string[],
+): Promise<void> {
+  for (const some of await partBatches(tx, organizationId, siteId, ids)) {
+    const parts = await readSiteParts(tx, organizationId, siteId, some, true);
+    await writePartMarks(
+      tx,
+      organizationId,
+      siteId,
+      parts.map(({ id, kind, document }) => {
+        // As the public host is given it: an exhibit's own words, its pages apart.
+        const own = ownDocument({ kind, value: document as object });
+        return { id, mark: markable(kind, own) ? sitePartMark(kind, own) : null };
+      }),
+    );
+  }
+}
 
 /**
  * Checks a document as stored and keeps the marks of the parts that pass,
@@ -42,39 +78,46 @@ export async function markSiteDocument(
 
 /**
  * Marks what no row covers with today's checks (a database just updated, an
- * upgrade that changed the checks), at most `limit` documents, of every
- * organization: the background job's. Each in its own transaction under the
- * document's row lock, which a publish holds too, so the marks kept are
- * always those of the newest document. Returns how many it looked at.
+ * upgrade that changed the checks), at most `limit` headers and footers and
+ * ten times as many pages, of every organization: the background job's. Each
+ * site's in its own transaction, under the lock a publish holds too, so the
+ * marks kept are always those of what is live. Returns how many it looked at.
  */
 export async function markUncheckedSites(db: Database, limit = 100): Promise<number> {
-  const rows = await db.rows<{
-    organization_id: OrganizationId;
-    site_id: SiteId;
-    part: CheckedDocument;
-  }>(sql`
-    SELECT d.organization_id, d.site_id, d.part
-    FROM (
-      SELECT organization_id, site_id, 'pages' AS part FROM public.site_pages
-      UNION ALL
-      SELECT organization_id, site_id, 'header_footer' FROM public.site_header_footers
-    ) d
+  const parts = await uncheckedParts(db, limit * 10);
+  const sites = new Map<
+    string,
+    { organizationId: OrganizationId; siteId: SiteId; ids: string[] }
+  >();
+  for (const { organizationId, siteId, id } of parts) {
+    const site = sites.get(siteId) ?? { organizationId, siteId, ids: [] };
+    site.ids.push(id);
+    sites.set(siteId, site);
+  }
+  for (const { organizationId, siteId, ids } of sites.values()) {
+    for (let i = 0; i < ids.length; i += PARTS_AT_ONCE) {
+      await db.transaction(async (tx) => {
+        await lockSitePages(tx, organizationId, siteId);
+        await markSiteParts(tx, organizationId, siteId, ids.slice(i, i + PARTS_AT_ONCE));
+      });
+    }
+  }
+  const rows = await db.rows<{ organization_id: OrganizationId; site_id: SiteId }>(sql`
+    SELECT d.organization_id, d.site_id
+    FROM public.site_header_footers d
     LEFT JOIN public.site_checks c
-      ON c.organization_id = d.organization_id AND c.site_id = d.site_id AND c.part = d.part
+      ON c.organization_id = d.organization_id AND c.site_id = d.site_id
+     AND c.part = 'header_footer'
     WHERE c.check_version IS DISTINCT FROM ${SITE_CHECK_VERSION}
-    ORDER BY d.organization_id, d.site_id, d.part
+    ORDER BY d.organization_id, d.site_id
     LIMIT ${limit}`);
-  for (const row of rows) {
-    const { organization_id: organizationId, site_id: siteId, part } = row;
+  for (const { organization_id: organizationId, site_id: siteId } of rows) {
     await db.transaction(async (tx) => {
-      const document =
-        part === "pages"
-          ? (await readSitePages(tx, organizationId, siteId, { lock: true })).pages
-          : (await readSiteHeaderFooter(tx, organizationId, siteId, { lock: true })).document;
-      await markSiteDocument(tx, organizationId, siteId, part, document);
+      const { document } = await readSiteHeaderFooter(tx, organizationId, siteId, { lock: true });
+      await markSiteDocument(tx, organizationId, siteId, "header_footer", document);
     });
   }
-  return rows.length;
+  return parts.length + rows.length;
 }
 
 /** A site whose live pages, header or footer aren't in the page builder's format (S-999). */
@@ -104,7 +147,9 @@ export async function sitesNotInBlueprint(
     LEFT JOIN public.site_pages p ON p.organization_id = s.organization_id AND p.site_id = s.id
     LEFT JOIN public.site_header_footers h
       ON h.organization_id = s.organization_id AND h.site_id = s.id
-    WHERE jsonb_path_exists(p.pages, '$.pages[*] ? (!exists(@.blueprint))')
+    WHERE EXISTS (SELECT 1 FROM public.site_page_parts o
+                  WHERE o.organization_id = s.organization_id AND o.site_id = s.id
+                    AND o.live_older)
        OR jsonb_path_exists(h.document, '$.header.layout')
        OR jsonb_path_exists(h.document, '$.footer.layout')
     ORDER BY least(p.changed_at, h.changed_at), s.id

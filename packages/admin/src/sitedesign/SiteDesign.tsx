@@ -69,15 +69,19 @@ import { ThemePreview } from "./ThemePreview";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
+import { SaveProblems, isConflict } from "./SaveProblems";
 import { StarterThemes } from "./StarterThemes";
 
 // Packs and the directory (T-123b, T-123c): system managers only, loaded when shown.
 // Which of them the site's page builder offers (S-520): its managers.
 const SitePacks = lazy(() => import("./SitePacks").then((m) => ({ default: m.SitePacks })));
 const Packs = lazy(() => import("./Packs").then((m) => ({ default: m.Packs })));
+import { PublishBar } from "./PublishBar";
 import { Swatch } from "./Swatch";
 import { ExhibitsTab } from "./ExhibitsTab";
-import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
+import { OfExhibit } from "./OfExhibit";
+import { PagesTab } from "./PagesTab";
+import { sitePagesKey, usePagesSummary } from "./pageLists";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
 import { OpenSiteButton } from "./OpenSite";
 import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
@@ -102,7 +106,6 @@ import {
   type PageTemplateKey,
   type InstalledTheme,
   type SiteDesignDraft,
-  type SitePages,
   type SiteLogo,
   type SiteThemeView,
   type SiteThemeUnreadable,
@@ -213,12 +216,7 @@ export function SiteDesign() {
   const live: SiteThemeView | null =
     stored !== null && !("unreadableTheme" in stored) ? stored : null;
   const drafts = useSiteDesignDraft(theme.data === undefined ? undefined : siteId);
-  const livePages = useSitePages(
-    siteId,
-    theme.data !== undefined && (tab === "menus" || tab === "headers-footers"),
-  );
-  const linkSet = drafts.data?.draft.pages?.pages ?? livePages.data?.pages ?? { pages: [] };
-  const linkPages = linkSet.pages;
+  const pages = usePagesSummary(siteId, { enabled: theme.data !== undefined && tab === "menus" });
   if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/themes`} replace />;
   const known = TABS.find((t) => t.path === tab);
   const heading = (
@@ -287,7 +285,20 @@ export function SiteDesign() {
           draft={drafts.data.draft.theme?.settings ?? null}
         />
       ) : known.path === "menus" ? (
-        <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkSet} />
+        pages.data === undefined ? (
+          pages.error === null ? (
+            <p role="status">{t("admin.sitedesign.site_design.loading")}</p>
+          ) : (
+            <Note tone="amber" alert>
+              {problemText(pages.error)}
+            </Note>
+          )
+        ) : (
+          <>
+            <OfExhibit siteId={siteId} tab="menus" />
+            <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={pages.data} />
+          </>
+        )
       ) : known.path === "search" ? (
         <SearchTab
           siteId={siteId}
@@ -295,9 +306,9 @@ export function SiteDesign() {
           publicOrigin={site?.publicOrigin}
         />
       ) : known.path === "pages" ? (
-        <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
+        <PagesTab key={siteId} siteId={siteId} />
       ) : known.path === "exhibits" ? (
-        <ExhibitsTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
+        <ExhibitsTab key={siteId} siteId={siteId} />
       ) : known.path === "page-templates" ? (
         <>
           <PageTemplatesTab
@@ -316,11 +327,10 @@ export function SiteDesign() {
       ) : known.path === "events" ? (
         <EventsTab siteId={siteId} />
       ) : (
-        <HeadersFootersTab
-          siteId={siteId}
-          draft={drafts.data.draft.headerFooter ?? null}
-          pages={linkPages}
-        />
+        <>
+          <OfExhibit siteId={siteId} tab="header" />
+          <HeadersFootersTab siteId={siteId} draft={drafts.data.draft.headerFooter ?? null} />
+        </>
       )}
     </>
   );
@@ -408,28 +418,10 @@ const PART_NAMES: Readonly<Record<string, string>> = {
   },
 };
 
-/** A value as JSON with every object's keys in order: a draft just saved and one read back compare alike. */
-const inOrder = (value: unknown): string =>
-  JSON.stringify(value, (_key, v: unknown) =>
-    typeof v === "object" && v !== null && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : v,
-  );
-
-/** Whether the pages' draft is what visitors see now, but for pages still marked as drafts (T-205b). */
-export function onlyDrafts(draft: SitePages, live: SitePages): boolean {
-  const { pages, ...rest } = draft;
-  const { pages: shown, ...others } = live;
-  return inOrder([pages.filter((p) => p.draft !== true), rest]) === inOrder([shown, others]);
-}
-
 /** Says what is waiting to be published, and publishes or discards it. */
 function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDraft }) {
   const queries = useQueryClient();
-  const [done, setDone] = useState<string>();
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  // The accessibility check's warnings (T-083, D-027): shown, then confirmed.
-  const [warnings, setWarnings] = useState<Confirmation>();
+  const at = `/api/sites/${encodeURIComponent(props.siteId)}/design`;
   const refresh = async () => {
     await queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
@@ -438,46 +430,6 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteFieldDisplayKey(props.siteId) });
   };
-  const publish = useMutation({
-    mutationFn: (confirm?: Confirmation["confirm"]) =>
-      api<{ published: string[] }>(
-        `/api/sites/${encodeURIComponent(props.siteId)}/design/publish`,
-        {
-          body: confirm === undefined ? {} : { confirm },
-          // What this editor sees (S-413): a draft changed since isn't published.
-          ifMatchDraft: draftTagOf(props.draft),
-        },
-      ),
-    onSuccess: async () => {
-      setWarnings(undefined);
-      setDone(t("admin.sitedesign.site_design.published_the_public_site_shows_your"));
-      await refresh();
-    },
-    onError: (error) => {
-      if (error instanceof ApiError && error.code === "confirmation_required") {
-        const asked = confirmationOf(issuesOf(error.body));
-        setWarnings(asked.confirm.length > 0 ? asked : undefined);
-      } else {
-        setWarnings(undefined);
-      }
-    },
-  });
-  const publishError =
-    publish.error instanceof ApiError && publish.error.code === "confirmation_required"
-      ? null
-      : publish.error;
-  const discard = useMutation({
-    mutationFn: () =>
-      api<{ discarded: string[] }>(`/api/sites/${encodeURIComponent(props.siteId)}/design/draft`, {
-        method: "DELETE",
-        ifMatchDraft: draftTagOf(props.draft),
-      }),
-    onSuccess: async () => {
-      setConfirmDiscard(false);
-      setDone(t("admin.sitedesign.site_design.your_changes_were_thrown_away_the"));
-      await refresh();
-    },
-  });
   const parts = [
     ...(props.draft.theme === null ? [] : ["theme"]),
     ...((props.draft.menus ?? null) === null ? [] : ["menus"]),
@@ -486,155 +438,34 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     ...((props.draft.fieldDisplay ?? null) === null ? [] : ["page_templates"]),
   ];
   // Only pages still marked as drafts are left (T-205b): nothing a publish would do.
-  const waiting = props.draft.pages?.pages.pages.filter((p) => p.draft === true).length ?? 0;
-  const live = useSitePages(props.siteId, parts.length === 1 && waiting > 0);
-  if (
-    parts.length === 1 &&
-    waiting > 0 &&
-    props.draft.pages !== undefined &&
-    props.draft.pages !== null &&
-    live.data !== undefined &&
-    onlyDrafts(props.draft.pages.pages, live.data.pages)
-  ) {
-    return (
-      <div aria-live="polite">
-        {done === undefined ? null : <Note tone="green">{done}</Note>}
-        <p className={records.meta}>{t("page_list.only_drafts", { count: waiting })}</p>
-      </div>
-    );
-  }
+  const { pages } = props.draft;
+  const drafts = parts.length === 1 && pages?.nothing === true ? pages.waiting : undefined;
   return (
-    <div aria-live="polite">
-      {parts.length === 0 ? (
-        done === undefined ? null : (
-          <Note tone="green">{done}</Note>
-        )
-      ) : (
-        <div className={styles.draftBar}>
-          <p className={styles.draftText}>
-            {t("admin.sitedesign.site_design.not_published_yet_parts_visitors_still", {
+    <PublishBar
+      text={
+        parts.length === 0 || drafts !== undefined
+          ? undefined
+          : t("admin.sitedesign.site_design.not_published_yet_parts_visitors_still", {
               parts: parts.map((p) => PART_NAMES[p] ?? p).join(", "),
-            })}
-          </p>
-          {confirmDiscard ? (
-            <div className={settings.row}>
-              <span>{t("admin.sitedesign.site_design.throw_these_changes_away")}</span>
-              <Button
-                variant="primary"
-                isDisabled={discard.isPending}
-                onPress={() => {
-                  discard.mutate();
-                }}
-              >
-                {t("admin.sitedesign.site_design.throw_them_away")}
-              </Button>
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  setConfirmDiscard(false);
-                }}
-              >
-                {t("admin.sitedesign.site_design.keep_them")}
-              </Button>
-            </div>
-          ) : warnings !== undefined ? (
-            <div role="alert">
-              <Note tone="amber">
-                {t("admin.sitedesign.site_design.the_accessibility_check_found_things")}
-                <ul className={records.issues}>
-                  {warnings.messages.map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
-                </ul>
-              </Note>
-              <div className={settings.row}>
-                <Button
-                  variant="secondary"
-                  onPress={() => {
-                    setWarnings(undefined);
-                    publish.reset();
-                  }}
-                >
-                  {t("admin.sitedesign.site_design.go_back_and_fix_them")}
-                </Button>
-                <Button
-                  variant="primary"
-                  isDisabled={publish.isPending}
-                  onPress={() => {
-                    publish.mutate(warnings.confirm);
-                  }}
-                >
-                  {t("admin.sitedesign.site_design.publish_anyway")}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className={settings.row}>
-              <Button
-                variant="primary"
-                isDisabled={publish.isPending}
-                onPress={() => {
-                  setDone(undefined);
-                  publish.mutate(undefined);
-                }}
-              >
-                {t("admin.sitedesign.site_design.publish_changes")}
-              </Button>
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  setDone(undefined);
-                  setConfirmDiscard(true);
-                }}
-              >
-                {t("admin.sitedesign.site_design.discard_changes")}
-              </Button>
-            </div>
-          )}
-          <Problems error={publishError ?? discard.error} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Whether a save was refused because someone else saved first (or chose the first theme). */
-function isConflict(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 412;
-}
-
-/**
- * A save's refusal. A version conflict says so and offers the other
- * person's version (the house pattern, System settings); everything else
- * is `Problems`'s wording.
- */
-function SaveProblems(props: {
-  readonly error: unknown;
-  /** Reads the other person's version; rejects when it can't be read. */
-  readonly onReload: () => Promise<void>;
-}) {
-  const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
-  if (!isConflict(props.error)) return <Problems error={props.error} />;
-  return (
-    <div role="alert">
-      <Note tone="amber">{t("admin.sitedesign.site_design.someone_else_changed_this_while")}</Note>
-      {state === "failed" ? (
-        <Note tone="amber">{t("admin.sitedesign.site_design.their_version_couldn_t_be")}</Note>
-      ) : null}
-      <Button
-        variant="secondary"
-        isDisabled={state === "loading"}
-        onPress={() => {
-          setState("loading");
-          props.onReload().catch(() => {
-            // Still here (the refusal stands): say so, with the button to try again.
-            setState("failed");
-          });
-        }}
-      >
-        {t("admin.sitedesign.site_design.load_their_version")}
-      </Button>
-    </div>
+            })
+      }
+      note={drafts === undefined ? undefined : t("page_list.only_drafts", { count: drafts })}
+      publish={(confirm) =>
+        api<{ published: string[] }>(`${at}/publish`, {
+          body: confirm === undefined ? {} : { confirm },
+          // What this editor sees (S-413): a draft changed since isn't published.
+          ifMatchDraft: draftTagOf(props.draft),
+        })
+      }
+      published={t("admin.sitedesign.site_design.published_the_public_site_shows_your")}
+      discard={() =>
+        api<{ discarded: string[] }>(`${at}/draft`, {
+          method: "DELETE",
+          ifMatchDraft: draftTagOf(props.draft),
+        })
+      }
+      refresh={refresh}
+    />
   );
 }
 

@@ -1,27 +1,28 @@
 /**
- * A site's live pages (T-084d1, D-161; migration 0158). Reads return the
- * stored JSON as it is; the service checks it with core
- * (`validateSitePages`) before writing and again when reading. Drafts are
- * site-designs.ts's (part `pages`). Nothing here decides who may do what.
+ * A site's pages, global blocks and exhibits read as one document (T-084d1,
+ * D-161), put together from their rows (T-208a, D-1030; migration 1040).
+ * For what must see all of them at once; a save, a publish and a visit read
+ * only the rows they are about (site-page-parts.ts, loaded on demand).
+ * Nothing here decides who may do what.
  */
 import {
   isOrganizationId,
   isSiteId,
-  issue,
   type OrganizationId,
   type SiteId,
   type SitePages,
-  type UserId,
-  type Validated,
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0158's table (D-067 allow-list, roles.ts), and on 0851's. */
+/** The writer's grants on 0158's and 1040's tables (D-067 allow-list, roles.ts), and on 0851's. */
 export const SITE_PAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Made at the first publish, then changed; never deleted.
     site_pages: Object.freeze(["INSERT", "UPDATE"]),
+    // A page goes when it is taken off the site; its published versions stay in site_page_revisions.
+    site_page_parts: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    site_exhibit_pages: Object.freeze(["INSERT", "DELETE"]),
     // The marks of what passed the checks (S-551, 0851): replaced, never deleted.
     site_checks: Object.freeze(["INSERT", "UPDATE"]),
   });
@@ -32,7 +33,11 @@ export interface StoredSitePages {
   readonly version: number;
 }
 
-/** The site's live pages (`{ pages: undefined, version: 0 }` before any); `lock`: FOR UPDATE. */
+/**
+ * The site's live pages, whole; `lock`: FOR UPDATE. `pages` is undefined
+ * before any; version 0 until its own are published, though an exhibit may
+ * be live before them (T-207b).
+ */
 export async function readSitePages(
   db: Queryable,
   organizationId: OrganizationId,
@@ -42,55 +47,36 @@ export async function readSitePages(
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) {
     return { pages: undefined, version: 0 };
   }
-  const [row] = await db.rows<{ pages: unknown; version: number }>(
+  // The lock first, then the rows: what a publish that held it wrote is seen.
+  const [row] = await db.rows<{ version: number }>(
     options.lock === true
-      ? sql`SELECT pages, version FROM public.site_pages
+      ? sql`SELECT version FROM public.site_pages
             WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
             FOR UPDATE`
-      : sql`SELECT pages, version FROM public.site_pages
+      : sql`SELECT version FROM public.site_pages
             WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid`,
   );
-  return Object.freeze({ pages: row?.pages, version: row?.version ?? 0 });
+  const [whole] = await db.rows<{ pages: unknown }>(sql`
+    SELECT public.site_pages_whole(${organizationId}::uuid, ${siteId}::uuid, true) AS pages
+    WHERE ${row !== undefined} OR EXISTS (
+      SELECT 1 FROM public.site_page_parts
+      WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+        AND live IS NOT NULL)`);
+  return Object.freeze({ pages: whole?.pages, version: row?.version ?? 0 });
 }
 
-/**
- * Stores the site's pages (already checked) if still at `expectedVersion`
- * (0: none yet); `version_conflict` otherwise. Returns the new version.
- */
-export async function writeSitePages(
+/** The site's pages as they would be with everything published, whole: the draft's, else the live ones. */
+export async function readNextSitePages(
   db: Queryable,
   organizationId: OrganizationId,
   siteId: SiteId,
-  pages: SitePages,
-  expectedVersion: number,
-  changedBy: UserId,
-): Promise<Validated<{ readonly version: number }>> {
-  const json = JSON.stringify(pages);
-  const [row] =
-    expectedVersion === 0
-      ? await db.rows<{ version: number }>(sql`
-          INSERT INTO public.site_pages (organization_id, site_id, pages, version, changed_by)
-          VALUES (${organizationId}::uuid, ${siteId}::uuid, ${json}::jsonb, 1, ${changedBy}::uuid)
-          ON CONFLICT (organization_id, site_id) DO NOTHING
-          RETURNING version`)
-      : await db.rows<{ version: number }>(sql`
-          UPDATE public.site_pages
-          SET pages = ${json}::jsonb, version = version + 1, changed_by = ${changedBy}::uuid,
-              changed_at = clock_timestamp()
-          WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
-            AND version = ${expectedVersion}
-          RETURNING version`);
-  if (row === undefined) {
-    return {
-      ok: false,
-      issues: [
-        issue(
-          ["expectedVersion"],
-          "version_conflict",
-          "The site's pages were changed by someone else meanwhile. Read them again.",
-        ),
-      ],
-    };
-  }
-  return { ok: true, value: Object.freeze({ version: row.version }) };
+): Promise<unknown> {
+  const [row] = await db.rows<{ pages: unknown }>(sql`
+    SELECT public.site_pages_whole(${organizationId}::uuid, ${siteId}::uuid, false) AS pages`);
+  return row?.pages;
+}
+
+/** The part of the pages' draft that is no row of its own: which standard pages it hides. */
+export function pagesDraftDocument(pages: Pick<SitePages, "hidden">): object {
+  return pages.hidden === undefined ? {} : { hidden: pages.hidden };
 }

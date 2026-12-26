@@ -168,6 +168,19 @@
   border: 1px solid #d7dce2;
   border-radius: 6px;
 }
+/* A menu's order: the handle each item is dragged by, big enough to touch. */
+.orderGrip {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: grab;
+}
+.orderGrip[data-focus-visible] {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
 /* Design › Pages (T-084d2). */
 .pageRow {
   display: flex;
@@ -300,4 +313,36 @@
 .designTab:focus-visible {
   outline: 3px solid var(--link);
   outline-offset: 2px;
+}
+
+/* Choosing a page, exhibit or global block by typing (T-208c). */
+.picker {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.pickerField {
+  position: relative;
+}
+.pickerField input {
+  padding-right: 44px;
+}
+.pickerButton {
+  position: absolute;
+  /* As tall as the field, 44 px, so it is big enough to touch. */
+  inset: 0 0 0 auto;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.pickerNote {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
 }

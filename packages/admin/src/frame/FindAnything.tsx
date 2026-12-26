@@ -127,7 +127,7 @@ export function FindAnything(props: {
       label: link.label,
       note: link.group === link.label || link.group === "" ? undefined : link.group,
     }));
-  const publicPages = useSitePagesNamed(props.editsPagesOf, query);
+  const publicPages = useSitePagesNamed(props.editsPagesOf, useRested(query));
   const asFound = (r: (typeof records)[number]): Found[] => {
     const to = siteId === undefined ? undefined : recordPath(siteId, r.recordId);
     return to === undefined ? [] : [{ to, label: r.title, note: KIND_LABELS[r.kind] ?? r.kind }];

@@ -595,6 +595,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.heatmap.end": "Hasta el final",
   "public.popup.cookie":
     "Al cerrar este cuadro se guarda una pequeña cookie en su navegador para que no vuelva a aparecer. La cookie solo guarda qué cuadros cerró y no se usa para nada más.",
+  "public.exhibit.back": "Volver a {site}",
   "public.exhibit.contents": "En esta exposición",
   "public.exhibit.part_of": "Parte de la exposición",
   "public.exhibit.page_of": ", página {page, number} de {pages, number}",
@@ -992,6 +993,12 @@ export const ES: MessageCatalog = Object.freeze({
   "public.dictionary.variants": "También se escribe: {list}",
   "public.dictionary.listen": "Escuchar {word}",
   "public.dictionary.word_lists": "Listas de palabras",
+  "public.subjects.title": "Temas",
+  "public.subjects.lead": "De qué trata la colección, con cuántos registros tratan de cada tema.",
+  "public.subjects.none": "Ningún registro publicado menciona un tema todavía.",
+  "public.subjects.not_ready":
+    "La lista de temas se está preparando. Vuelva a mirar en unos minutos.",
+  "public.subjects.records": "{count, plural, one {# registro} other {# registros}}",
   "public.newspapers.title": "Periódicos",
   "public.newspapers.page_title": "Periódicos, página {n}",
   "public.newspapers.lead": "Los periódicos que hay aquí, para leer número por número.",

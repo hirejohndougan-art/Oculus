@@ -20,6 +20,7 @@ import {
 } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { tamperPart } from "../../db/src/site-page-parts.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
@@ -235,11 +236,7 @@ describe("a site's global blocks on its public pages", () => {
     );
     expect((await get("/about", BROWSER)).body).not.toContain("Drafted hours.");
     // A stored global block core refuses (written past the service).
-    await w.db.execute(sql`
-      UPDATE public.site_pages
-      SET pages = jsonb_set(pages, '{globals,0,blocks,0}', '{"type":"script","src":"x"}'::jsonb),
-          version = version + 1, changed_at = clock_timestamp()
-      WHERE site_id = ${w.a1}::uuid`);
+    await tamperPart(w.db, w.a1, G_HOURS, "{blocks,0}", { type: "script", src: "x" });
     const page = await get("/about", BROWSER);
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("Before the hours");

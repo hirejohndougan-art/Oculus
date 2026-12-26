@@ -19,6 +19,7 @@ import {
 } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { tamperPart } from "../../db/src/site-page-parts.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
@@ -199,11 +200,7 @@ describe("a page's popup on the public site", () => {
   });
 
   it("draws no box when the stored global block can't be drawn", async () => {
-    await w.db.execute(sql`
-      UPDATE public.site_pages
-      SET pages = jsonb_set(pages, '{globals,0,blocks,0}', '{"type":"script","src":"x"}'::jsonb),
-          version = version + 1, changed_at = clock_timestamp()
-      WHERE site_id = ${w.a1}::uuid`);
+    await tamperPart(w.db, w.a1, G_NOTICE, "{blocks,0}", { type: "script", src: "x" });
     const page = await get("/about", BROWSER);
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("The page itself.");
@@ -212,11 +209,10 @@ describe("a page's popup on the public site", () => {
 
   it("remembers a closed popup in one small cookie, and shows it once (T-088g2, D-203)", async () => {
     // The page set up by the first test is gone from the third test's damage: put it back.
-    await w.db.execute(sql`
-      UPDATE public.site_pages
-      SET pages = jsonb_set(pages, '{globals,0,blocks,0}', '{"type":"text","paragraphs":["We reopen."]}'::jsonb),
-          version = version + 1, changed_at = clock_timestamp()
-      WHERE site_id = ${w.a1}::uuid`);
+    await tamperPart(w.db, w.a1, G_NOTICE, "{blocks,0}", {
+      type: "text",
+      paragraphs: ["We reopen."],
+    });
     const post = (payload: string, cookie?: string, host = "127.0.0.1") =>
       app.inject({
         method: "POST",

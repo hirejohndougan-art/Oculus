@@ -1207,10 +1207,12 @@ export {
   MAX_MENU_ITEMS,
   MAX_MENU_LINKS,
   MAX_MENU_SUBITEMS,
+  everyMenu,
   menuItemLinks,
   MAX_MENU_LABEL,
   MAX_MENU_SEARCH,
   MAX_MENU_URL,
+  MAX_SECONDARY_MENUS,
   MENU_NAMES,
   isMenuUrl,
   menuPageIds,
@@ -1219,6 +1221,7 @@ export {
 } from "./site-menus.js";
 export {
   HIDEABLE_PAGE_KEYS,
+  KEPT_PAGE_ADDRESSES,
   STANDARD_PAGES,
   hiddenPagesOf,
   isHideablePageKey,
@@ -1236,6 +1239,7 @@ export {
   type SiteMenuEntry,
   type SiteMenuItem,
   type SiteMenuLink,
+  type SecondaryMenu,
   type SiteMenus,
 } from "./site-menus.js";
 export {
@@ -1244,12 +1248,11 @@ export {
   READING_PAGE_ADDRESS,
   MAX_GLOBAL_BLOCK_BLOCKS,
   MAX_GLOBAL_BLOCK_NAME,
-  MAX_GLOBAL_BLOCKS,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
   MAX_PAGE_PICTURES,
   MAX_PAGE_TITLE,
-  MAX_PAGES,
+  MAX_PART_SIZE,
   MAX_FILMSTRIP_ITEMS,
   MAX_MAP_PLACES,
   MAX_GRID_ITEMS,
@@ -1266,8 +1269,6 @@ export {
   legalPageAt,
   legalPagesAmong,
   isBuilderPage,
-  MAX_EXHIBITS,
-  MAX_EXHIBIT_PAGES,
   MAX_EXHIBIT_SUMMARY,
 } from "./site-page-parts.js";
 // The checks of pages, headers and footers are `@oculus/core/site-checks`: loaded only when a design
@@ -1285,7 +1286,9 @@ export type {
   GlobalBlockPlacement,
   SitePageBlock,
   Exhibit,
+  ExhibitWords,
 } from "./site-pages.js";
+export type { ExhibitHeader, ExhibitParts } from "./site-exhibit-parts.js";
 export {
   STARTER_THEMES,
   DEFAULT_STARTER_THEME_KEY,
@@ -1320,11 +1323,14 @@ export type {
   HeaderFooterBlock,
   HeaderFooterPart,
   HeaderFooterWidget,
+  HeaderPicture,
   HeaderWidgetBlock,
   ItemTabLabels,
   SiteHeaderFooter,
   SiteNotice,
 } from "./site-header-footer.js";
+export type { AddedBlock, PageEntry, PageParts, PartEntry } from "./page-parts.js";
+export type { ArrangedPageKey, PagePart } from "./page-part-list.js";
 // The accessibility check of a whole design, and the legal starters' placeholders it looks for,
 // are `@oculus/core/site-accessibility`: loaded only when a design is published (S-188's budget).
 export type {

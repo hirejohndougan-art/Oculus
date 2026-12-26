@@ -78,7 +78,7 @@ export function withRestoredLayout(
     pages: Object.freeze(
       pages.pages.map((p) => {
         if (p.id !== pageId) return p;
-        const { id, title, address, popup } = p;
+        const { id, title, address, popup, locks, draft } = p;
         return Object.freeze({
           id,
           title,
@@ -86,6 +86,9 @@ export function withRestoredLayout(
           blocks: Object.freeze([]),
           ...(popup === undefined ? {} : { popup }),
           ...("elements" in built ? { blueprint: built } : { layout: built }),
+          // What it always keeps, and that it isn't ready, are the page's (T-205a, T-205b).
+          ...(locks === undefined ? {} : { locks }),
+          ...(draft === undefined ? {} : { draft }),
         });
       }),
     ),

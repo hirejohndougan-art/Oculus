@@ -1,0 +1,418 @@
+// @vitest-environment jsdom
+// An exhibit's own workspace in Design (T-207d): the list it is opened from,
+// making one and taking one off, and its Overview, Pages, Header and Menus.
+// Every name is invented.
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fakeServer, me, ORG_A, renderAt, SITE_1, type Reply } from "../testing.fixtures";
+import { without, type Exhibit } from "./exhibits";
+import { pagesStore, type WholePages } from "./pages.fixtures";
+import type { SiteMenus } from "./types";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const id = (n: number) => `1a2f4c1e-3b5d-4e7f-8a9b-${String(n).padStart(12, "0")}`;
+const page = (n: number, title: string, address: string) => ({
+  id: id(n),
+  title,
+  address,
+  blocks: [],
+});
+const to = (n: number, label: string) => ({ label, link: { type: "page", pageId: id(n) } });
+const DEPOT = page(1, "The depot", "/depot");
+const ARRIVAL = page(2, "Arrival", "/depot/arrival");
+const MOVING = page(3, "Moving day", "/depot/moving-day");
+const VISIT = page(4, "Visit", "/visit");
+const PAGES = [DEPOT, ARRIVAL, MOVING, VISIT];
+const RAILS = {
+  id: id(90),
+  title: "Saving the depot",
+  coverPageId: id(1),
+  pageIds: [id(2), id(3)],
+  header: { blocks: [] },
+  menu: [to(1, "Start"), to(2, "Arrival"), to(3, "Moving day")],
+  more: [{ id: "mabcdefgh123", name: "Rail links", items: [to(3, "The move")] }],
+};
+const HOME = { label: "Home", link: { type: "home" } };
+const SITE_MENUS = { main: [HOME, { label: "Explore", children: [] }], footer: [] };
+
+function serve(
+  path = `/${RAILS.id}/overview`,
+  live: WholePages = { pages: PAGES, exhibits: [RAILS] },
+) {
+  const store = pagesStore(SITE_1, live);
+  let menus: { menus: SiteMenus; version: number } | undefined;
+  const sent = fakeServer({
+    "GET /api/me": [
+      200,
+      me([
+        {
+          siteId: SITE_1,
+          organizationId: ORG_A,
+          siteName: "Invented archive site",
+          organizationName: "Invented Archive",
+        },
+      ]),
+    ],
+    "GET /api/working-site": [200, { createKinds: ["object"], review: false, design: true }],
+    [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+    ...store.routes,
+    [`GET /api/sites/${SITE_1}/menus`]: [200, { menus: SITE_MENUS, version: 1 }],
+    [`GET /api/sites/${SITE_1}/design`]: (): Reply => [
+      200,
+      {
+        draft: {
+          theme: null,
+          pages: store.draftView(),
+          ...(menus === undefined ? {} : { menus }),
+        },
+      },
+    ],
+    [`PUT /api/sites/${SITE_1}/design/menus`]: (request): Reply => {
+      menus = { menus: request.body as SiteMenus, version: (menus?.version ?? 0) + 1 };
+      return [200, { menus }];
+    },
+  });
+  const { router } = renderAt(`/sites/${SITE_1}/design/exhibits${path}`);
+  const put = (what = "pages") =>
+    sent.filter((s) => s.method === "PUT" && s.path.endsWith(`/design/${what}`));
+  const kept = () => store.whole().exhibits.find((e) => e.id === RAILS.id) as unknown as Exhibit;
+  return { store, sent, put, kept, router };
+}
+
+const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+const type = (name: RegExp, words: string) =>
+  userEvent.type(screen.getByRole("textbox", { name }), words);
+
+describe("the Exhibits list (T-088i2, T-207d)", () => {
+  it("opens each in its own workspace, with tabs of its own", async () => {
+    const { router } = serve("");
+    const table = await screen.findByRole("table", { name: "The site's exhibits" });
+    expect(within(table).getByText("No days set")).toBeTruthy();
+    await userEvent.click(within(table).getByRole("link", { name: "Saving the depot" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Saving the depot" })).toBeTruthy();
+    expect(router.state.location.pathname).toMatch(/\/overview$/);
+    const tabs = screen.getByRole("navigation", { name: "This exhibit" });
+    expect(
+      within(tabs)
+        .getAllByRole("link")
+        .map((a) => a.textContent),
+    ).toEqual(["Overview", "Pages", "Header", "Menus", "Publish"]);
+  });
+
+  it("makes one: a main page at its own address, a first page, and a menu to both", async () => {
+    const taken = page(5, "Older lamps", "/exhibits/town-lamps");
+    const { put, store, router } = serve("", { pages: [...PAGES, taken] });
+    await screen.findByText("This site has no exhibits yet.");
+    await type(/Name of the exhibit/, "Town lamps");
+    await press("Make the exhibit");
+    await screen.findByRole("heading", { level: 1, name: "Town lamps" });
+    expect(put()).toHaveLength(1);
+    const body = put()[0]?.body as WholePages & { versions: Record<string, number> };
+    const [cover, first] = body.pages as (typeof DEPOT)[];
+    expect([cover?.title, cover?.address]).toEqual(["Town lamps", "/exhibits/town-lamps-2"]);
+    expect([first?.title, first?.address]).toEqual([
+      "First page",
+      "/exhibits/town-lamps-2/first-page",
+    ]);
+    expect(body.exhibits).toEqual([
+      {
+        id: expect.any(String) as string,
+        title: "Town lamps",
+        coverPageId: cover?.id,
+        pageIds: [first?.id],
+        header: "site",
+        menu: [
+          { label: "Start", link: { type: "page", pageId: cover?.id } },
+          { label: "First page", link: { type: "page", pageId: first?.id } },
+        ],
+      },
+    ]);
+    expect(Object.values(body.versions)).toEqual([0, 0, 0]);
+    const made = store.whole().exhibits[0] as unknown as Exhibit;
+    expect(router.state.location.pathname).toBe(
+      `/sites/${SITE_1}/design/exhibits/${made.id}/overview`,
+    );
+  });
+
+  it("makes one around a page the site has, and says why when the server refuses it", async () => {
+    const { put, store } = serve("");
+    await screen.findByRole("table", { name: "The site's exhibits" });
+    store.refusals.push([
+      422,
+      {
+        error: "invalid",
+        issues: [
+          {
+            path: ["pages", "exhibits", 0, "title"],
+            code: "duplicate_title",
+            message: "Another exhibit has this title.",
+          },
+        ],
+      },
+    ]);
+    await type(/Name of the exhibit/, "Visiting");
+    await userEvent.click(screen.getByRole("combobox", { name: /Main page/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Visit (/visit)" }));
+    await press("Make the exhibit");
+    expect(await screen.findByText(/Another exhibit has this title\./)).toBeTruthy();
+    await press("Make the exhibit");
+    await screen.findByRole("heading", { level: 1, name: "Visiting" });
+    // The page itself is as it was; one more is made under it.
+    const [first, ...more] = (put().at(-1)?.body as WholePages).pages as (typeof DEPOT)[];
+    expect([first?.title, first?.address, more]).toEqual(["First page", "/visit/first-page", []]);
+    expect(put().at(-1)?.body).toMatchObject({
+      exhibits: [
+        { title: "Visiting", coverPageId: VISIT.id, pageIds: [first?.id], header: "site" },
+      ],
+    });
+  });
+
+  it("takes one off after asking, with its pages or without them", async () => {
+    for (const [withPages, left] of [
+      [true, [VISIT.id]],
+      [false, PAGES.map((p) => p.id)],
+    ] as const) {
+      const { put, store } = serve("");
+      const table = await screen.findByRole("table", { name: "The site's exhibits" });
+      await userEvent.click(within(table).getByRole("button", { name: "Remove Saving the depot" }));
+      const asks = await screen.findByRole("group", { name: "Take Saving the depot off?" });
+      expect(within(asks).getByText(/Visitors still see it until/)).toBeTruthy();
+      const box = within(asks).getByRole("checkbox", { name: "Its 3 pages go too" });
+      if (!withPages) await userEvent.click(box);
+      expect(put()).toHaveLength(0);
+      await press("Take it off");
+      await waitFor(() => {
+        expect(store.whole().exhibits).toEqual([]);
+      });
+      expect(store.whole().pages.map((p) => (p as typeof DEPOT).id)).toEqual(left);
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("an exhibit's Overview (T-207d)", () => {
+  it("saves its words and days, and nothing else of it changes", async () => {
+    const { put, kept } = serve();
+    await screen.findByRole("heading", { level: 2, name: "Overview" });
+    await type(/Summary/, "How it was saved.");
+    await type(/On view from/, "2026-03-01");
+    await press("Save overview");
+    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
+    const next = { ...RAILS, summary: "How it was saved.", opensOn: "2026-03-01" };
+    expect(put()[0]?.body).toEqual({ exhibits: [next], versions: { [RAILS.id]: 1 } });
+    // Saved again from here: at the version it has now, a summary emptied left out.
+    await userEvent.clear(screen.getByRole("textbox", { name: /Summary/ }));
+    await press("Save overview");
+    await waitFor(() => {
+      expect(kept()).toEqual({ ...RAILS, opensOn: "2026-03-01" });
+    });
+    expect((put()[1]?.body as { versions: object }).versions).toEqual({ [RAILS.id]: 2 });
+  });
+
+  it("shows the server's reasons by the field, and never writes over someone else's change", async () => {
+    const { store } = serve();
+    await screen.findByRole("heading", { level: 2, name: "Overview" });
+    store.refusals.push(
+      [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["pages", "exhibits", 0, "title"],
+              code: "duplicate_title",
+              message: "Another exhibit has this title.",
+            },
+          ],
+        },
+      ],
+      [412, { error: "version_conflict" }],
+    );
+    const title = () => screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ });
+    await userEvent.type(title(), "!");
+    await press("Save overview");
+    expect((await screen.findAllByText("Another exhibit has this title.")).length).toBeGreaterThan(
+      0,
+    );
+    await press("Save overview");
+    await press((await screen.findByRole("button", { name: /Load their version/ })).textContent);
+    await waitFor(() => {
+      expect(title().value).toBe("Saving the depot");
+    });
+  });
+
+  it("puts it in the site's menu draft under Explore, moves it to the top level, and takes it out", async () => {
+    const { put } = serve();
+    await screen.findByText("This exhibit isn't in the main site's menu.");
+    const link = to(1, "Saving the depot");
+    await press("Add to main menu, under Explore");
+    await screen.findByText("It is in the main site's menu, under Explore.");
+    expect(put("menus")[0]?.body).toEqual({
+      main: [HOME, { label: "Explore", children: [link] }],
+      footer: [],
+    });
+    expect(put("menus")[0]?.headers["if-none-match"]).toBe("*");
+    await press("Move it to the top level");
+    await screen.findByText("It is in the main site's menu, at the top level.");
+    expect((put("menus")[1]?.body as SiteMenus).main).toEqual([HOME, link]);
+    await press("Take it out of the menu");
+    await screen.findByText("This exhibit isn't in the main site's menu.");
+    expect((put("menus")[2]?.body as SiteMenus).main).toEqual([HOME]);
+    // The exhibit itself was never touched.
+    expect(put()).toHaveLength(0);
+  });
+
+  it("says so when there is no such exhibit, or tab", async () => {
+    serve(`/${id(77)}/overview`);
+    expect(await screen.findByText(/This exhibit isn't here/)).toBeTruthy();
+    cleanup();
+    vi.unstubAllGlobals();
+    serve(`/${VISIT.id}/overview`);
+    expect(await screen.findByText(/This exhibit isn't here/)).toBeTruthy();
+  });
+});
+
+describe("an exhibit's Pages (T-207d)", () => {
+  it("lists only its own, in order, and moves them", async () => {
+    const { kept } = serve(`/${RAILS.id}/pages`);
+    const list = await screen.findByRole("list", { name: "Other pages, in order" });
+    await within(list).findByText("Arrival");
+    expect(screen.queryByText("Visit")).toBeNull();
+    await press("Move up: Moving day");
+    await press("Save pages");
+    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
+    expect(kept()).toEqual({ ...RAILS, pageIds: [id(3), id(2)] });
+  });
+
+  it("makes a new page under the main one, with a link in its menu", async () => {
+    const { put } = serve(`/${RAILS.id}/pages`);
+    await screen.findByText("Arrival");
+    await type(/Title of a new page/, "Arrival");
+    await press("Add a new page");
+    await press("Save pages");
+    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
+    const body = put()[0]?.body as { pages: (typeof DEPOT)[]; exhibits: Exhibit[] };
+    const made = body.pages[0];
+    // Its name is taken there already: a number after it.
+    expect([made?.title, made?.address]).toEqual(["Arrival", "/depot/arrival-2"]);
+    expect(body.exhibits[0]?.pageIds).toEqual([id(2), id(3), made?.id]);
+    expect(body.exhibits[0]?.menu?.at(-1)).toEqual({
+      label: "Arrival",
+      link: { type: "page", pageId: made?.id },
+    });
+  });
+
+  it("puts in one the site has, and makes another the main page", async () => {
+    const { kept } = serve(`/${RAILS.id}/pages`);
+    await screen.findByText("Arrival");
+    await userEvent.click(screen.getByRole("combobox", { name: /Or a page the site has/ }));
+    // Neither the main page nor those in it are offered.
+    await screen.findByRole("option", { name: "Visit (/visit)" });
+    expect(screen.queryByRole("option", { name: "Arrival (/depot/arrival)" })).toBeNull();
+    await userEvent.click(screen.getByRole("option", { name: "Visit (/visit)" }));
+    await press("Put it in the exhibit");
+    await userEvent.click(screen.getByRole("combobox", { name: /Use another page/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Arrival (/depot/arrival)" }));
+    await press("Save pages");
+    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
+    expect(kept()).toMatchObject({ coverPageId: id(2), pageIds: [id(1), id(3), id(4)] });
+    expect(kept().menu?.at(-1)).toEqual(to(4, "Visit"));
+  });
+
+  it("takes one out of it and its menus in one save, deleting the page only when asked", async () => {
+    const { put, kept } = serve(`/${RAILS.id}/pages`);
+    await screen.findByText("Arrival");
+    await press("Remove Arrival");
+    await press("Remove Moving day");
+    const out = await screen.findByRole("group", { name: "Moving day" });
+    await userEvent.click(within(out).getByRole("checkbox", { name: "Delete the page too" }));
+    await press("Save pages");
+    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
+    expect(put()[0]?.body).toMatchObject({
+      remove: [id(3)],
+      versions: { [RAILS.id]: 1, [id(3)]: 1 },
+    });
+    expect(kept()).toEqual({
+      ...RAILS,
+      pageIds: [],
+      menu: [to(1, "Start")],
+      more: [{ ...RAILS.more[0], items: [] }],
+    });
+  });
+});
+
+describe("an exhibit's Header and Menus (T-207d)", () => {
+  it("keeps its menu and the link back, which can be reworded but not taken out", async () => {
+    const { kept } = serve(`/${RAILS.id}/header`);
+    const list = await screen.findByRole("list", { name: "Header elements" });
+    expect(within(list).getByText("The exhibit's menu")).toBeTruthy();
+    expect(within(list).getByText("Logo and exhibit name")).toBeTruthy();
+    expect(within(list).getByText("Link back to the main site")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove Logo and exhibit name" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove The exhibit's menu" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove Link back to the main site" })).toBeNull();
+    await userEvent.type(
+      within(list).getByRole("textbox", { name: /Words: Link back/ }),
+      "Back to the archive",
+    );
+    // Its own secondary menu is offered; the footer is the site's.
+    await press("Menu: Rail links");
+    expect(screen.getByRole("link", { name: "Edit it on the main site" })).toBeTruthy();
+    await press("Save header");
+    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
+    const { header, ...rest } = kept();
+    expect({ ...rest, header: RAILS.header }).toEqual(RAILS);
+    const words = JSON.stringify(header?.blueprint);
+    expect(words).toContain('"widgetType":"site-link","settings":{"label":"Back to the archive"}');
+    expect(words).toContain('"menu":"main"');
+    expect(words).toContain(`"menu":"${RAILS.more[0]?.id ?? ""}"`);
+  });
+
+  it("edits its own menus by the site's rules, with no footer menu", async () => {
+    const { kept, store } = serve(`/${RAILS.id}/menus`);
+    const main = await screen.findByRole("group", { name: "Main menu" });
+    expect(screen.queryByRole("group", { name: "Footer menu" })).toBeNull();
+    const start = within(main).getByRole("group", { name: "Main menu: Start" });
+    store.refusals.push([
+      422,
+      {
+        error: "invalid",
+        issues: [
+          {
+            path: ["pages", "exhibits", 0, "menu", 0, "label"],
+            code: "too_long",
+            message: "That label is too long.",
+          },
+        ],
+      },
+    ]);
+    const label = () => within(start).getByRole("textbox", { name: /Label/ });
+    await userEvent.type(label(), " here");
+    await press("Save menus");
+    expect(await within(main).findByText("That label is too long.")).toBeTruthy();
+    await press("Save menus");
+    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
+    expect(kept()).toEqual({
+      ...RAILS,
+      menu: [to(1, "Start here"), ...RAILS.menu.slice(1)],
+    });
+  });
+
+  it("gives one shown with the site's header its own, when asked", async () => {
+    const old = without(RAILS, "header", "menu", "more");
+    const { put } = serve(`/${RAILS.id}/menus`, { pages: PAGES, exhibits: [old] });
+    await screen.findByText(/shown with the main site's header and menus/);
+    await press("Give it its own header and menu");
+    await screen.findByRole("group", { name: "Main menu" });
+    expect(put()[0]?.body).toEqual({
+      exhibits: [{ ...old, header: "site" }],
+      versions: { [RAILS.id]: 1 },
+    });
+  });
+});

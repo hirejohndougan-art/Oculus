@@ -17,7 +17,7 @@ import {
   type SiteId,
   type SitePartKind,
 } from "@oculus/core";
-import type { Database } from "./client.js";
+import type { Database, Queryable } from "./client.js";
 import { SCAN_FAILURES, SCAN_STATES, type StoredScan } from "./file-scans.js";
 import { sql } from "./sql.js";
 import { MAX_PUBLIC_READ_TIME_LIMIT_MS, PUBLIC_READ_TIME_LIMIT_MS } from "./workflow.js";
@@ -45,7 +45,10 @@ export interface PublicSiteLook {
   readonly headerFooter?: unknown;
   /** The marks of what passed today's checks on the site (S-551); none before any. */
   readonly passed?: ReadonlySet<string>;
-  /** Each live page's ID and address, as stored (for menu links to pages). */
+  /**
+   * The IDs and addresses of the live pages its menus, header and footer
+   * link to, and of its standard pages (T-208b): never the site's whole list.
+   */
   readonly pageAddresses?: Readonly<Record<string, string>>;
   /** The standard pages the site hides (T-205a, 1020), as stored; none when left out. */
   readonly hiddenPages?: readonly string[];
@@ -91,7 +94,7 @@ export function sitePartPassed(
 }
 
 /** The marks `public_site_checks` gave for one document, if of today's checks. */
-function passedOf(value: unknown, part: "pages" | "header_footer"): ReadonlySet<string> {
+function passedOf(value: unknown, part: "header_footer"): ReadonlySet<string> {
   const none = new Set<string>();
   if (typeof value !== "object" || value === null || !Object.hasOwn(value, part)) return none;
   const row = (value as Record<string, unknown>)[part];
@@ -99,6 +102,17 @@ function passedOf(value: unknown, part: "pages" | "header_footer"): ReadonlySet<
   const { version, marks } = row as { version?: unknown; marks?: unknown };
   if (version !== SITE_CHECK_VERSION || !Array.isArray(marks)) return none;
   return new Set(marks.filter((m): m is string => typeof m === "string"));
+}
+
+/** The marks `public_site_page` gave for a page and what it shows, if of today's checks (T-208a). */
+function pageMarksOf(value: unknown): ReadonlySet<string> {
+  const marks = new Set<string>();
+  for (const row of Array.isArray(value) ? (value as unknown[]) : []) {
+    if (!Array.isArray(row)) continue;
+    const [version, mark] = row as unknown[];
+    if (version === SITE_CHECK_VERSION && typeof mark === "string") marks.add(mark);
+  }
+  return marks;
 }
 
 function languagesOf(
@@ -122,17 +136,51 @@ export interface PublicSitePage {
   readonly globals: Readonly<Record<string, unknown>>;
   /** The marks of what passed today's checks on the site (S-551); none before any. */
   readonly passed?: ReadonlySet<string>;
+  /** The live pages it and its global blocks name, by ID (T-208b). */
   readonly pageAddresses: Readonly<Record<string, string>>;
-  /** Every live page's title and address, in the site's order (T-200d2, 0831). */
+  /**
+   * The live pages above it, for breadcrumbs (T-200d2), or every one, in the
+   * site's order, on a page that lists them (T-208b).
+   */
   readonly pages?: readonly PublicPageName[];
   /** Which records the page uses are public on the site. */
   readonly publicRecords: readonly string[];
   /**
    * The exhibit the page is the cover or one of the pages of (T-088i1,
-   * migration 0240): the stored exhibit, unchecked (the caller checks it
-   * with core), and its live pages in order, the cover first.
+   * T-208b): its own words as stored, unchecked (the caller checks them with
+   * core).
    */
-  readonly exhibit?: { readonly exhibit: unknown; readonly parts: readonly ExhibitPart[] };
+  readonly exhibit?: PageInExhibit;
+}
+
+/** Where a page is in its exhibit. */
+export interface PageInExhibit {
+  readonly exhibit: unknown;
+  /** Which of its pages this is; 0 for the cover. */
+  readonly at: number;
+  /** How many pages it leads through, its cover not one of them. */
+  readonly of: number;
+  /**
+   * In order, the cover first: on the cover, all of its pages; on another,
+   * the one before it and the one after.
+   */
+  readonly parts: readonly ExhibitPart[];
+  /** The exhibit with what its own header and menus need; left out when it has none (T-207c). */
+  readonly own?: PublicExhibit;
+}
+
+/** One of a site's live exhibits (T-207c, 1062). */
+export interface PublicExhibit {
+  /** Its own words, header and menus as stored, unchecked (the caller checks them with core). */
+  readonly exhibit: unknown;
+  /** The mark of the checks it passed, if of today's; none before any. */
+  readonly passed: ReadonlySet<string>;
+  /** Its main page. */
+  readonly cover: PublicPageName;
+  /** The live pages its header and menus name, by ID. */
+  readonly pageAddresses: Readonly<Record<string, string>>;
+  /** Which records they name are public on the site. */
+  readonly publicRecords: readonly string[];
 }
 
 /** One of the site's live pages, as breadcrumbs and a sitemap name it. */
@@ -165,8 +213,10 @@ function exhibitEntry(value: unknown): Pick<PublicSitePage, "exhibit"> {
 
 function exhibitOf(value: unknown): PublicSitePage["exhibit"] {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const found = value as { exhibit?: unknown; parts?: unknown };
+  const found = value as { exhibit?: unknown; at?: unknown; of?: unknown; parts?: unknown };
+  const { at, of } = found;
   if (found.exhibit === undefined || !Array.isArray(found.parts)) return undefined;
+  if (typeof at !== "number" || typeof of !== "number") return undefined;
   const parts: ExhibitPart[] = [];
   for (const part of found.parts as unknown[]) {
     if (typeof part !== "object" || part === null) continue;
@@ -175,7 +225,28 @@ function exhibitOf(value: unknown): PublicSitePage["exhibit"] {
       parts.push(Object.freeze({ id, title, address }));
     }
   }
-  return Object.freeze({ exhibit: found.exhibit, parts: Object.freeze(parts) });
+  const own = ownOf((value as { own?: unknown }).own);
+  return Object.freeze({
+    exhibit: found.exhibit,
+    at,
+    of,
+    parts: Object.freeze(parts),
+    ...(own === undefined ? {} : { own }),
+  });
+}
+
+function ownOf(value: unknown): PublicExhibit | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const found = value as Record<string, unknown>;
+  const [cover] = pageNamesOf([found.cover]);
+  if (cover === undefined) return undefined;
+  return Object.freeze({
+    exhibit: found.exhibit,
+    passed: pageMarksOf(found.checks),
+    cover,
+    pageAddresses: addressesOf(found.pageAddresses),
+    publicRecords: idsOf(found.publicRecords),
+  });
 }
 
 function addressesOf(value: unknown): Readonly<Record<string, string>> {
@@ -359,9 +430,8 @@ export async function readPublicSitePage(
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
     );
-    const rows = await tx.rows<{ found: Record<string, unknown> | null; checks: unknown }>(sql`
-      SELECT public.public_site_page(${organizationId}::uuid, ${siteId}::uuid, ${address}) AS found,
-             public.public_site_checks(${organizationId}::uuid, ${siteId}::uuid) AS checks`);
+    const rows = await tx.rows<{ found: Record<string, unknown> | null }>(sql`
+      SELECT public.public_site_page(${organizationId}::uuid, ${siteId}::uuid, ${address}) AS found`);
     const found = rows[0]?.found;
     if (found === null || found === undefined) return undefined;
     const globals: Record<string, unknown> = {};
@@ -374,12 +444,98 @@ export async function readPublicSitePage(
     return Object.freeze({
       page: found.page,
       globals: Object.freeze(globals),
-      passed: passedOf(rows[0]?.checks, "pages"),
+      passed: pageMarksOf(found.checks),
       pageAddresses: addressesOf(found.pageAddresses),
       pages: pageNamesOf(found.pages),
       publicRecords: idsOf(found.publicRecords),
       ...exhibitEntry(found.exhibit),
     });
+  });
+}
+
+/** Runs one read as the public reader does: one snapshot, read only, under the time limit. */
+async function publicRead<T>(
+  db: Database,
+  options: { readonly timeLimitMs?: number },
+  read: (tx: Queryable) => Promise<T>,
+): Promise<T> {
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    return read(tx);
+  });
+}
+
+/** Where these of the site's live pages are, by ID; one that isn't live is left out (T-208b). */
+export async function readPublicPageAddresses(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  ids: readonly string[],
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<Readonly<Record<string, string>>> {
+  const wanted = ids.filter((id) => isRecordId(id));
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || wanted.length === 0) return {};
+  return publicRead(db, options, async (tx) => {
+    const rows = await tx.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_page_addresses(${organizationId}::uuid, ${siteId}::uuid,
+                                               ${wanted}::uuid[]) AS found`);
+    return addressesOf(rows[0]?.found);
+  });
+}
+
+/** One of the site's live exhibits; undefined for one that isn't live, whatever it is (T-207c). */
+export async function readPublicExhibit(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  exhibitId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<PublicExhibit | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(exhibitId)) {
+    return undefined;
+  }
+  return publicRead(db, options, async (tx) => {
+    const rows = await tx.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_exhibit(${organizationId}::uuid, ${siteId}::uuid,
+                                        ${exhibitId}::uuid) AS found`);
+    return ownOf(rows[0]?.found);
+  });
+}
+
+/** How many live pages a site has, and some of them by address, for its sitemap (T-208b). */
+export async function listPublicPages(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  range: { readonly offset: number; readonly limit: number },
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<{
+  readonly count: number;
+  readonly pages: readonly { readonly id: string; readonly address: string }[];
+}> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return { count: 0, pages: [] };
+  return publicRead(db, options, async (tx) => {
+    const rows = await tx.rows<{ found: { count?: unknown; pages?: unknown } | null }>(sql`
+      SELECT public.public_site_page_list(${organizationId}::uuid, ${siteId}::uuid,
+                                          ${range.offset}, ${range.limit}) AS found`);
+    const found = rows[0]?.found;
+    const pages: { id: string; address: string }[] = [];
+    for (const row of Array.isArray(found?.pages) ? (found.pages as unknown[]) : []) {
+      const [id, address] = Array.isArray(row) ? (row as unknown[]) : [];
+      if (typeof id === "string" && typeof address === "string") pages.push({ id, address });
+    }
+    return { count: typeof found?.count === "number" ? found.count : 0, pages };
   });
 }
 

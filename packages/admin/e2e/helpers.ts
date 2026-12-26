@@ -233,6 +233,19 @@ export async function signInRoot(page: Page): Promise<void> {
 }
 
 /**
+ * Opens the seed's own site after signing in. Once another test has made a
+ * second site, whoever has no site yet is asked to choose one first.
+ */
+export async function openSeedSite(page: Page): Promise<void> {
+  const link = page.locator('a[href^="/sites/"]').first();
+  const choice = page.getByRole("button", { name: new RegExp(`^${seed().siteName}`) }).first();
+  await link.or(choice).first().waitFor();
+  if (!(await link.isVisible())) await choice.click();
+  await link.click();
+  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
+}
+
+/**
  * Moves every session of the person with `email` back by `seconds`, as the
  * database's owner, with the session change triggers off inside this one
  * transaction (as the unit tests' `ageSession`, D-067): the server-side half

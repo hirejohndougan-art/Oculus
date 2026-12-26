@@ -145,54 +145,46 @@ describe("the one search", () => {
 });
 
 describe("the site's public pages in the search", () => {
-  const PAGES = {
-    version: 3,
-    pages: {
-      pages: [
-        { id: "p1", title: "Visit the <b>depot</b>", address: "/visit", blocks: [] },
-        { id: "p2", title: "About us", address: "/about", blocks: [] },
-      ],
-    },
-  };
+  const page = (id: string, name: string, live: boolean) => ({
+    id,
+    kind: "page",
+    name,
+    address: `/${id}`,
+    live,
+    drafted: !live,
+    removed: false,
+    waiting: false,
+    version: 1,
+    changedAt: "2026-12-20T10:00:00.000Z",
+  });
+  // The server finds them, however many there are, once typing rests.
+  const ASKED = `GET /api/sites/${SITE_1}/pages?kind=page&words=depot&limit=4`;
+  const list = (...parts: object[]) => [200, { parts, total: parts.length, offset: 0 }] as const;
 
   it("are found by those who may edit them, labelled, and open in the editor", async () => {
     const { container } = open({
-      [`GET /api/sites/${SITE_1}/pages`]: [200, PAGES],
-      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
+      [ASKED]: [...list(page("p1", "Visit the <b>depot</b>", true))],
     });
     await screen.findByRole("link", { name: "Design" });
     await userEvent.type(await box(), "depot");
-    const list = await screen.findByRole("list", { name: "Public site pages" });
-    const link = within(list).getByRole("link");
+    const found = await screen.findByRole("list", { name: "Public site pages" });
+    const link = within(found).getByRole("link");
     expect(link.textContent).toBe("Visit the <b>depot</b>Public page");
     expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/design/pages/p1`);
     expect(container.querySelector("b")).toBeNull();
   });
 
   it("are found while still a draft too, and say so", async () => {
-    const plans = { id: "p3", title: "Depot plans", address: "/plans", blocks: [] };
     open({
-      [`GET /api/sites/${SITE_1}/pages`]: [200, PAGES],
-      [`GET /api/sites/${SITE_1}/design`]: [
-        200,
-        {
-          draft: {
-            theme: null,
-            pages: {
-              pages: { pages: [...PAGES.pages.pages, plans] },
-              version: 1,
-              basedOn: 3,
-              changedAt: "2026-12-20T10:00:00.000Z",
-            },
-          },
-        },
+      [ASKED]: [
+        ...list(page("p1", "Visit the <b>depot</b>", true), page("p3", "Depot plans", false)),
       ],
     });
     await screen.findByRole("link", { name: "Design" });
     await userEvent.type(await box(), "depot");
-    const list = await screen.findByRole("list", { name: "Public site pages" });
+    const found = await screen.findByRole("list", { name: "Public site pages" });
     expect(
-      within(list)
+      within(found)
         .getAllByRole("link")
         .map((l) => l.textContent),
     ).toEqual(["Visit the <b>depot</b>Public page", "Depot plansPublic page, still a draft"]);
@@ -204,13 +196,13 @@ describe("the site's public pages in the search", () => {
         200,
         { createKinds: ["object"], review: false, design: false, view: true },
       ],
-      [`GET /api/sites/${SITE_1}/pages`]: [200, PAGES],
+      [ASKED]: [...list(page("p1", "Visit the depot", true))],
     });
     await screen.findByRole("link", { name: "Storage and care" });
     await userEvent.type(await box(), "depot");
     await screen.findByRole("list", { name: "Items" });
     expect(screen.queryByRole("list", { name: "Public site pages" })).toBeNull();
-    expect(sent.some((s) => s.path === `/api/sites/${SITE_1}/pages`)).toBe(false);
+    expect(sent.some((s) => s.path.startsWith(`/api/sites/${SITE_1}/pages`))).toBe(false);
   });
 });
 
