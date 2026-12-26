@@ -4,6 +4,27 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 8:20 PM CT · Group G12: T-205f, T-205g and T-209c built and held
+
+- Record pages, Home and the system pages are arranged by a list of their parts, kept with the header and footer (T-205e uses the same). Broken links are checked weekly in the background, through the guarded fetch. Migration 1110.
+- Fixed on the way: the item page's tab names couldn't be saved from Design (the API refused them).
+- Gate on T-209c: 13,913 tests, 33 browser tests, all passed. T-209d (lessons) is on its own branch, being tested.
+
+## 2026-12-25 19:09 CT · Run G14a: S-1010, S-1030 and S-1031 built and held
+
+- Each on its own branch; HELD.md has the lines. No database change. Decision D-1120. Nothing merged.
+- Gate on the three joined on main 8752b1470 (throwaway branch): 13,787 tests passed, none failed; types, build, budgets (start-up 332 of 332, at the limit), 29 browser tests, audit and licenses; lint a package at a time (memory). With T-204 merged to main since: types, build, budgets, the changed tests and five browser tests passed again.
+- S-1010 needed no migration: removing one file keeps what was added to it in the table deletions already use (1000), and the hourly clean-up empties it once the file can't be taken back.
+- Next: G14 joins these with G5 to G12; S-1030 clashes with T-208 and T-206 as its HELD.md line says.
+
+## 2026-12-25 CT · Group G5, second run · T-208a to T-208d As many pages as wanted, built and held
+
+- Result: built, held, not reviewed. T-208a to c checked against their lines: a missing decision (D-1032), lint, a browser test that had never passed and a page picker that could choose the wrong page were put right on autopilot/T-208c. T-208d built on autopilot/T-208d.
+- Migrations 1040 and 1041 (T-208a, T-208b); decisions D-1030 to D-1033. No follow-ups.
+- Measured under a shared host's memory limit (`scripts/many-pages.mjs`): 10,000 pages of 20 KB and 1,000 exhibits; a visit 32 ms, a save 138 ms, all pages published at once 69 seconds; at most 1,043 of 1,978 MB.
+- Gate: PASS on autopilot/T-208d with main a006b2737 merged in: 13,845 tests, 30 browser tests, build, budgets, audit, licenses; lint a package at a time (memory).
+- Next: G6 and later need autopilot/T-208c's da6cfa305 merged in; T-208d changes `PartPicker`, `site-page-changes.ts` and `site-pages.ts`.
+
 ## 2026-12-25 17:35 CT · T-204f, T-204g and T-204h merged (chat with John)
 
 - Home, one search and Settings are on main; every part of T-204 is now merged, not reviewed. Everything else stays held.
