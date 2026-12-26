@@ -120,6 +120,32 @@ export async function writeExhibitReview(
           note = EXCLUDED.note, tag = EXCLUDED.tag`);
 }
 
+/** What each of the site's exhibits in review was when it was sent, or sent back. */
+export async function reviewTags(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly { readonly owner: string; readonly tag: string }[]> {
+  return tx.rows<{ owner: string; tag: string }>(sql`
+    SELECT exhibit_id::text AS owner, tag FROM public.site_exhibit_reviews
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+    ORDER BY exhibit_id FOR UPDATE`);
+}
+
+/** Keeps a review for the exhibit as it is now, all else the same: only its format changed. */
+export async function moveReviewTag(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  exhibitId: string,
+  tag: string,
+): Promise<void> {
+  await tx.execute(sql`
+    UPDATE public.site_exhibit_reviews SET tag = ${tag}
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND exhibit_id = ${exhibitId}::uuid`);
+}
+
 /** The review is over: the exhibit was published, or its draft thrown away. */
 export async function endExhibitReview(
   tx: Queryable,
