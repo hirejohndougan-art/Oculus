@@ -27,12 +27,22 @@ import { planPublish } from "./site-page-changes.js";
 export const MAX_LISTED_PARTS = 100;
 export const LISTED_PARTS = 50;
 
+/** Each word typed, in lower case and without accents, so "cafe" finds "Café". */
+const wordsOf = (typed: string): readonly string[] =>
+  typed
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .split(/\s+/);
+
 /** A list as asked for (untrusted), or undefined when it isn't one. */
 export function readPartListing(input: unknown): PartListing | undefined {
   if (
     !hasOnly(input, [
       "kind",
       "find",
+      "words",
       "state",
       "exhibit",
       "added",
@@ -47,6 +57,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
   }
   const kind = own(input, "kind");
   const find = own(input, "find");
+  const words = own(input, "words");
   const state = own(input, "state") ?? "all";
   const exhibit = own(input, "exhibit");
   const added = own(input, "added");
@@ -64,6 +75,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
   if (
     (kind !== undefined && kind !== "page" && kind !== "global" && kind !== "exhibit") ||
     (find !== undefined && (typeof find !== "string" || find.length > 200)) ||
+    (words !== undefined && (typeof words !== "string" || words.length > 200)) ||
     !PART_STATES.some((s) => s === state) ||
     (exhibit !== undefined && exhibit !== null && !isRecordId(exhibit)) ||
     (added !== undefined && typeof added !== "boolean") ||
@@ -78,6 +90,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
   return {
     ...(kind === undefined ? {} : { kind }),
     ...(find === undefined || find.trim() === "" ? {} : { find: find.trim() }),
+    ...(words === undefined || words.trim() === "" ? {} : { words: wordsOf(words) }),
     state: state as PartListing["state"],
     ...(exhibit === undefined ? {} : { exhibit }),
     ...(added === true ? { added } : {}),

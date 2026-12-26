@@ -205,7 +205,7 @@ function MenusForm(props: {
               }}
             />
           ) : null}
-          <ol className={styles.menuList}>
+          <div className={styles.menuList}>
             {rows[menu].map((row, index) => {
               const name =
                 row.label.trim() === ""
@@ -213,7 +213,7 @@ function MenusForm(props: {
                   : row.label;
               const reasons = reasonsAt(save.error, ["menus", menu, index]);
               return (
-                <li
+                <div
                   key={row.key}
                   className={styles.menuRow}
                   role="group"
@@ -318,10 +318,10 @@ function MenusForm(props: {
                       }}
                     />
                   )}
-                </li>
+                </div>
               );
             })}
-          </ol>
+          </div>
           <Button
             variant="secondary"
             isDisabled={rows[menu].length >= MAX_MENU_ITEMS}

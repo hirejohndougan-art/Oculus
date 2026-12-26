@@ -180,7 +180,7 @@ describe("the idle warning", () => {
     const sent = server();
     renderAt(`/sites/${SITE_1}`);
     await frame();
-    const search = screen.getByLabelText(/Search/);
+    const search = screen.getByLabelText(/^Search this site/);
     search.focus();
     const dialog = await untilWarning();
     expect(dialog).toBe(screen.getByRole("alertdialog", { name: "Are you still there?" }));

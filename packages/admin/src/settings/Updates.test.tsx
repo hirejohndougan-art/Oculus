@@ -377,8 +377,8 @@ describe("the Updates screen", () => {
   it("is reached from the System settings tabs", async () => {
     server(BASE);
     renderAt("/settings/updates");
-    const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("tab", { name: "Updates" }).getAttribute("href")).toBe(
+    const tabs = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(tabs).getByRole("link", { name: "Updates" }).getAttribute("href")).toBe(
       "/settings/updates",
     );
     expect(await screen.findByRole("heading", { level: 2, name: "Updates" })).toBeTruthy();

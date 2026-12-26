@@ -78,7 +78,9 @@ export function PartPicker(props: {
   const has = (p: FreshPart) => labelOf(p).toLowerCase().includes(words.toLowerCase());
   const offered: readonly FreshPart[] = [
     ...fresh.filter(has),
-    ...list.parts.filter((p) => !fresh.some((f) => f.id === p.id)),
+    // The last answer stays while the next is on its way: what no longer matches isn't offered,
+    // so a quick Enter never chooses it.
+    ...list.parts.filter((p) => has(p) && !fresh.some((f) => f.id === p.id)),
   ].filter((p) => !without.includes(p.id));
   // An exhibit can have hundreds of pages, none of them offered again: the ones after them are (T-208d).
   const { more, loadingMore, showMore, parts } = list;
@@ -146,7 +148,9 @@ export function PartPicker(props: {
           className={records.listbox}
           renderEmptyState={() => (
             <p className={styles.pickerNote}>
-              {list.loaded && !more ? t("part_picker.none") : t("common.loading")}
+              {list.loaded && !more && settled === words
+                ? t("part_picker.none")
+                : t("common.loading")}
             </p>
           )}
         >

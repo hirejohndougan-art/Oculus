@@ -56,6 +56,8 @@ export interface PartList {
 export interface PartQuery {
   readonly kind: PartKind;
   readonly find?: string;
+  /** Every word of these, in any order, ignoring accents. */
+  readonly words?: string;
   readonly state?: "all" | "live" | "draft" | "unpublished" | "changed";
   /** An exhibit's ID, or `none`. */
   readonly exhibit?: string;
@@ -91,6 +93,7 @@ const at = (siteId: string) => `/api/sites/${encodeURIComponent(siteId)}`;
 function listAddress(siteId: string, query: PartQuery, offset: number, limit: number): string {
   const asked = new URLSearchParams({ kind: query.kind });
   if (query.find !== undefined && query.find !== "") asked.set("find", query.find);
+  if (query.words !== undefined) asked.set("words", query.words);
   if (query.state !== undefined && query.state !== "all") asked.set("state", query.state);
   if (query.exhibit !== undefined) asked.set("exhibit", query.exhibit);
   if (query.added === true) asked.set("added", "1");

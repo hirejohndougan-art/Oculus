@@ -74,11 +74,12 @@
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the menus as a draft, checked whole by core; a link to a record
  *   that isn't the organization's is `unknown_record`, as a missing one.
- * - `GET /api/sites/:id/pages?kind=&find=&state=&exhibit=&sort=&offset=&limit=`:
+ * - `GET /api/sites/:id/pages?kind=&find=&words=&state=&exhibit=&sort=&offset=&limit=`:
  *   some of the site's pages, global blocks and exhibits (T-208c, D-1032),
  *   as they would be with everything published, by name and address, never
  *   what they hold: `{ parts, total, offset }`, 50 at a time, at most 100.
  *   `ids` and `addresses` (separated by commas) ask for those by name;
+ *   `words` finds every word typed, in any order, ignoring accents;
  *   `exhibit=none` for pages in no exhibit; `added=1` leaves out the
  *   standard pages.
  * - `GET /api/sites/:id/pages/:pageId`: one of them whole, `{ page }`, with

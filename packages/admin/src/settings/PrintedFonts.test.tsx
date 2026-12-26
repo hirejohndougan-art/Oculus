@@ -45,12 +45,12 @@ describe("Fonts for printed forms", () => {
       "POST /api/system/printed-fonts/jp/download": [200, fonts(["sc", "jp"])],
     });
     renderAt("/settings/printed-fonts");
-    const nav = await screen.findByRole("navigation", { name: "System settings" });
+    const nav = await screen.findByRole("navigation", { name: "All settings" });
     expect(
       within(nav)
-        .getByRole("tab", { name: "Fonts for printed forms" })
-        .getAttribute("aria-selected"),
-    ).toBe("true");
+        .getByRole("link", { name: "Fonts for printed forms" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
     const table = await screen.findByRole("table", { name: "Fonts by language" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => r.textContent)).toEqual([
