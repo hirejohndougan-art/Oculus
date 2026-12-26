@@ -71,6 +71,29 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
     await accessible(visitor, `An exhibit's main page as Oculus starts it (${name})`);
     await visitor.screenshot({ path: join(SHOTS, `main-${name}.png`), fullPage: true });
   }
+
+  // Its last day over, it is under Past exhibits, at the same address (T-207g).
+  await page.goto(`${exhibit}/overview`);
+  await page.getByRole("textbox", { name: /On view until/ }).fill("2001-05-06");
+  await page.getByRole("button", { name: "Save overview" }).click();
+  await expect(page.getByText("Saved in the exhibit's draft.", { exact: false })).toBeVisible();
+  await page.goto(`${exhibit}/publish`);
+  await page.getByRole("button", { name: "Publish the exhibit" }).click();
+  await expect(page.getByText("Published. Visitors see the exhibit as it is here.")).toBeVisible();
+  for (const [name, width] of WIDTHS) {
+    await visitor.setViewportSize({ width, height: 900 });
+    await visitor.goto(`${publicSite}/exhibits`);
+    const past = visitor.getByRole("region", { name: "Past exhibits" });
+    await expect(past.getByText("On view until 6 May 2001")).toBeVisible();
+    expect(await fits(visitor)).toBeLessThanOrEqual(0);
+    await accessible(visitor, `The Exhibits page with past exhibits (${name})`);
+    await visitor.screenshot({ path: join(SHOTS, `past-${name}.png`), fullPage: true });
+    await past.getByRole("link", { name: "Invented harbour lights" }).click();
+    await expect(visitor).toHaveURL(`${publicSite}/exhibits/invented-harbour-lights`);
+  }
+  await page.goto(`${design}/exhibits`);
+  await expect(page.getByText("Closed: under Past exhibits, still readable")).toBeVisible();
+  await accessible(page, "Design, the exhibits, one of them past");
   await visitor.close();
 
   await page.goto(`${design}/exhibits`);

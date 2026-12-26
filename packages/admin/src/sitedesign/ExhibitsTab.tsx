@@ -125,7 +125,15 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
                       </TextLink>
                     </td>
                     <td>{String(e.pages ?? 0)}</td>
-                    <td>{daysOf(e)}</td>
+                    <td>
+                      {daysOf(e)}
+                      {e.past === true ? (
+                        <>
+                          <br />
+                          <span className={records.meta}>{t("exhibits.past")}</span>
+                        </>
+                      ) : null}
+                    </td>
                     <td>
                       <span
                         className={`${records.pill} ${stateOf(e) === "live" ? records.green : records.amber}`}

@@ -3,6 +3,7 @@
 // site can hide the page. Every name is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { startingMainPage } from "@oculus/core/blueprint";
+import { sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { servePublicSite, type PublicServer } from "./public-server.fixtures.js";
 import { actorOf, makeWorld, ok, type World } from "./staff-api.fixtures.js";
@@ -161,4 +162,83 @@ describe("an exhibit's main page as Oculus starts it (T-207e)", () => {
     const none = await w.service.startSiteExhibit(as(), w.a1, "  ");
     expect(none.ok).toBe(false);
   });
+});
+
+describe("past exhibits (T-207g)", () => {
+  /** The day it is in a time zone, this many days from now. */
+  const day = (zone: string, days: number) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(
+      new Date(Date.now() + days * 86_400_000),
+    );
+  const zone = (name: string) =>
+    w.db.execute(sql`UPDATE public.organizations SET time_zone = ${name} WHERE id = ${w.a}::uuid`);
+  /** What is listed as open, and as past, each in order. */
+  const listed = async (path = "/exhibits") => {
+    const { body } = await get(path);
+    const [open = "", past = ""] = body.split('id="past-exhibits"');
+    const names = (html: string) =>
+      [...html.matchAll(/<h[23]><a href="\/exhibits\/[^"]+">([^<]*)<\/a>/g)].map((m) => m[1]);
+    return { open: names(open), past: names(past) };
+  };
+
+  it("move there the day after they close, by the organization's own day, and stay readable", async () => {
+    // Days that end 25 hours apart: it is never the same day in both.
+    const [east, west] = ["Pacific/Kiritimati", "Pacific/Pago_Pago"];
+    await zone(west);
+    const today = day(west, 0);
+    await exhibit("Closing tonight", { opensOn: "2020-01-01", closesOn: today });
+    await exhibit("Closed long ago", { closesOn: "2001-05-06", summary: "Words of old." });
+    await exhibit("Closed last week", { closesOn: day(west, -7) });
+    await exhibit("Hidden and closed", { closesOn: "2001-05-06" }, false);
+    const here = await listed();
+    expect(here.open).not.toContain("Closed long ago");
+    expect(here.past).toEqual(["Closed last week", "Closed long ago"]);
+    expect((await listed("/exhibits?page=2")).open).toContain("Closing tonight");
+    // Where it is already tomorrow, tonight is over.
+    await zone(east);
+    expect((await listed()).past).toEqual([
+      "Closing tonight",
+      "Closed last week",
+      "Closed long ago",
+    ]);
+    const old = await get("/exhibits/closed-long-ago");
+    expect(old.statusCode).toBe(200);
+    expect(old.body).toContain("Words of old.");
+    expect((await get("/exhibits/closed-long-ago/first-page")).statusCode).toBe(200);
+    // The admin's list says so too.
+    const { parts } = ok(
+      await w.service.listSitePages(as(), w.a1, { kind: "exhibit", find: "clos" }),
+    );
+    expect(Object.fromEntries(parts.map((p) => [p.name, p.past]))).toEqual({
+      "Closing tonight": true,
+      "Closed long ago": true,
+      "Closed last week": true,
+      "Hidden and closed": true,
+    });
+    // Its days changed and published, it is back among the open ones.
+    const [reopened] = parts.filter((p) => p.name === "Closed last week");
+    const now = ok(await w.service.readSiteExhibit(as(), w.a1, reopened?.id));
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        exhibits: [{ ...now.exhibit, closesOn: "2199-01-01" }],
+        versions: { [now.id]: now.version },
+      }),
+    );
+    expect((await listed()).past).toContain("Closed last week");
+    await publish(now.id);
+    expect((await listed()).past).not.toContain("Closed last week");
+  }, 30_000);
+
+  it("have pages of their own, and only those there are", async () => {
+    for (let n = 1; n <= 50; n += 1)
+      await exhibit(`Old case ${String(n)}`, { closesOn: "1999-01-01" });
+    const first = await get("/exhibits");
+    expect(first.body).toContain('href="/exhibits?past=2#past-exhibits"');
+    expect(first.body).toContain('aria-label="Pages of past exhibits"');
+    expect((await listed("/exhibits?past=2")).past).toHaveLength(2);
+    // Each list keeps the other's place.
+    expect((await get("/exhibits?page=2&past=2")).body).toContain('href="/exhibits?past=2"');
+    for (const asked of ["past=3", "past=0", "past=x", "past=1&past=2"])
+      expect([asked, (await get(`/exhibits?${asked}`)).statusCode]).toEqual([asked, 404]);
+  }, 60_000);
 });

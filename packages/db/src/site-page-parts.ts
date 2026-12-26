@@ -933,6 +933,8 @@ export interface ListedPart {
   readonly unpublished?: boolean;
   readonly opensOn?: string;
   readonly closesOn?: string;
+  /** Its last day is over, by the organization's own days (T-207g). */
+  readonly past?: true;
   /** Where a global block is placed: how many pages, and the first few by name. */
   readonly placedOn?: { readonly count: number; readonly names: readonly string[] };
 }
@@ -1025,6 +1027,7 @@ export async function listParts(
     unpublished: boolean | null;
     opensOn: string | null;
     closesOn: string | null;
+    past: boolean | null;
     placed: number | null;
     placedOn: string[] | null;
   }>(sql`
@@ -1042,6 +1045,10 @@ export async function listParts(
              WHERE m.organization_id = ${organizationId}::uuid AND m.site_id = ${siteId}::uuid
                AND NOT m.live AND m.exhibit_id = l.id AND q.draft IS NOT NULL) END AS unpublished,
            l.words ->> 'opensOn' AS "opensOn", l.words ->> 'closesOn' AS "closesOn",
+           -- As public_site_exhibits has it (1070).
+           l.words ->> 'closesOn' < to_char(now() AT TIME ZONE coalesce(
+             (SELECT o.time_zone FROM public.organizations o
+              WHERE o.id = ${organizationId}::uuid), 'UTC'), 'YYYY-MM-DD') AS past,
            u.placed, u.names AS "placedOn"
     FROM (
       SELECT p.id, p.kind, p.next_name AS name, p.next_address AS address, p.live IS NOT NULL AS live,
@@ -1086,6 +1093,7 @@ export async function listParts(
         ...(r.unpublished === null ? {} : { unpublished: r.unpublished }),
         ...(r.opensOn === null ? {} : { opensOn: r.opensOn }),
         ...(r.closesOn === null ? {} : { closesOn: r.closesOn }),
+        ...(r.past === true ? { past: true as const } : {}),
         ...(r.placed === null
           ? {}
           : { placedOn: { count: r.placed, names: Object.freeze(r.placedOn ?? []) } }),

@@ -6577,7 +6577,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Un día escrito como YYYY-MM-DD, por ejemplo 2026-03-01.",
   "admin.sitedesign.exhibits_tab.on_view_until_optional": "En exhibición hasta (opcional)",
   "admin.sitedesign.exhibits_tab.shown_on_the_cover_the":
-    "Se muestra en la portada. La exhibición sigue en línea después.",
+    "Se muestra en la página principal. Al día siguiente, la exhibición pasa a Exhibiciones pasadas en la página de exhibiciones y sigue en la misma dirección.",
   "admin.sitedesign.exhibits_tab.a_page_that_is_gone": "Una página que ya no existe",
   "admin.sitedesign.exhibits_tab.what_to_what2": "{what} a {what2}",
   "admin.sitedesign.exhibits_tab.remove_name": "Quitar {name}",
@@ -8244,6 +8244,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{count, plural, one {Su página también se quita} other {Sus # páginas también se quitan}}",
   "exhibits.remove_yes": "Quitarla",
   "exhibits.remove_no": "Conservarla",
+  "exhibits.past": "Cerrada: en Exhibiciones pasadas, todavía se puede leer",
   "exhibits.new": "Exhibición nueva",
   "exhibits.new_help":
     "Empieza con una página principal, una primera página, un encabezado como el del sitio y un menú propio. Los visitantes no ven nada de ella hasta que la publique.",
@@ -8336,6 +8337,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_parts.name.explore": "Formas de explorar",
   "page_parts.name.browse_all": "Enlace para explorar todo",
   "page_parts.name.letters": "Letras de la A a la Z",
+  "page_parts.name.past": "Exhibiciones pasadas",
   "page_parts.name.word_lists": "Listas de palabras",
   "page_parts.name.contact": "Enlace a Contacto",
   "page_parts.name.lead": "Introducción",

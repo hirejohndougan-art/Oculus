@@ -6407,7 +6407,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "A day written YYYY-MM-DD, such as 2026-03-01.",
   "admin.sitedesign.exhibits_tab.on_view_until_optional": "On view until (optional)",
   "admin.sitedesign.exhibits_tab.shown_on_the_cover_the":
-    "Shown on the cover. The exhibit stays online after it.",
+    "Shown on the main page. The day after, the exhibit moves to Past exhibits on the Exhibits page and stays at the same address.",
   "admin.sitedesign.exhibits_tab.a_page_that_is_gone": "A page that is gone",
   "admin.sitedesign.exhibits_tab.what_to_what2": "{what} to {what2}",
   "admin.sitedesign.exhibits_tab.remove_name": "Remove {name}",
@@ -8087,6 +8087,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibits.remove_pages": "{count, plural, one {Its page goes too} other {Its # pages go too}}",
   "exhibits.remove_yes": "Take it off",
   "exhibits.remove_no": "Keep it",
+  "exhibits.past": "Closed: under Past exhibits, still readable",
   "exhibits.new": "New exhibit",
   "exhibits.new_help":
     "It starts with a main page, a first page, a header like the site's and a menu of its own. Visitors see nothing of it until you publish it.",
@@ -8178,6 +8179,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "page_parts.name.explore": "Ways to explore",
   "page_parts.name.browse_all": "Link to browse everything",
   "page_parts.name.letters": "Letters A to Z",
+  "page_parts.name.past": "Past exhibits",
   "page_parts.name.word_lists": "Word lists",
   "page_parts.name.contact": "Link to Contact",
   "page_parts.name.lead": "Introduction",

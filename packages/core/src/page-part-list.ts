@@ -115,7 +115,8 @@ export const PAGE_PARTS = Object.freeze({
   subjects: list(),
   people: list(),
   places: list(),
-  exhibits: list(),
+  // Those that have closed always have their place on it (T-207g).
+  exhibits: list({ after: "page_numbers", part: lock("past", HEADING) }),
   news: list(),
   events: list(),
   books: list({ after: "lead", part: free("search", HEADING) }),

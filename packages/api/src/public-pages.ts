@@ -5803,6 +5803,8 @@ export function pageNumbers(
   pages: number,
   href: (n: number) => string = (n) => (n === 1 ? "/browse" : `/browse?page=${String(n)}`),
   language?: string,
+  /** What these are the pages of, where a page has two lists. */
+  label = pt(language, "public.pager.label"),
 ): SafeHtml {
   if (pages <= 1) return html``;
   const pageLabel = (n: number) => pt(language, "public.pager.page", { page: n });
@@ -5811,7 +5813,7 @@ export function pageNumbers(
     if (n === 1 || n === pages || Math.abs(n - page) <= 2) shown.push(n);
     else if (shown[shown.length - 1] !== "gap") shown.push("gap");
   }
-  return html`<nav class="page-numbers" aria-label="${pt(language, "public.pager.label")}">
+  return html`<nav class="page-numbers" aria-label="${label}">
     <ul>
       ${
         page > 1
@@ -12452,19 +12454,23 @@ export function publicPages(options: PublicPageOptions): {
     url: string,
   ): Promise<PageReply | undefined | "unavailable"> {
     const { exhibitsPage, exhibitsPageAsked } = await import("./public-exhibits.js");
-    const page = exhibitsPageAsked(url);
-    if (page === undefined) return undefined;
+    const asked = exhibitsPageAsked(url);
+    if (asked === undefined) return undefined;
     if (!slots.take()) return "unavailable";
     try {
       const { readPublicExhibits } = await import("@oculus/db/on-demand");
-      const found = await readPublicExhibits(
-        options.db,
-        site.organizationId,
-        site.siteId,
-        { now: new Date(now()), page },
-        timeLimit,
-      );
-      return exhibitsPage(look, found, page);
+      // Those still on view, or with no last day, and those that closed (T-207g), by one clock.
+      const today = new Date(now());
+      const listed = (past: boolean) =>
+        readPublicExhibits(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          { now: today, past, page: past ? asked.past : asked.page },
+          timeLimit,
+        );
+      const [current, past] = [await listed(false), await listed(true)];
+      return exhibitsPage(look, { current, past }, asked);
     } catch (error) {
       log({
         event: "service_error",
