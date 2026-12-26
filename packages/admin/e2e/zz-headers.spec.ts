@@ -99,11 +99,13 @@ test("a header's elements are arranged, and the menu always stays (T-206a)", asy
   const canvas = page.frameLocator("iframe.bpb-frame");
   const editor = page.locator("#bpb-editor");
   await expect(canvas.getByText("Open Saturdays, invented")).toBeVisible();
-  await canvas.getByRole("link", { name: "Browse" }).first().click();
+  // Whatever the menu links to: other tests change it.
+  const mainMenu = canvas.getByRole("navigation", { name: "Main" });
+  await mainMenu.getByRole("link").first().click();
   const why = /The main menu is always in the header/;
   await expect(editor.getByRole("note").filter({ hasText: why })).toBeVisible();
   await page.keyboard.press("Delete");
-  await expect(canvas.getByRole("link", { name: "Browse" })).toHaveCount(1);
+  await expect(mainMenu).toHaveCount(1);
   await page.screenshot({ path: join(SHOTS, "builder.png") });
 
   // As visitors see it: the menu before the site's name.
@@ -177,7 +179,8 @@ test("the header's picture is chosen, sized and placed (T-206b)", async () => {
   expect((await band.boundingBox())?.height).toBe(100);
   expect(await fits(visitor)).toBe(true);
   await visitor.getByText("Menu", { exact: true }).click();
-  await expect(visitor.getByRole("link", { name: "Browse" }).first()).toBeVisible();
+  const menuNow = visitor.getByRole("navigation", { name: "Main" });
+  await expect(menuNow.getByRole("link").first()).toBeVisible();
   await visitor.screenshot({ path: join(SHOTS, "public-behind-phone.png") });
 
   // A color, below the menu; then nothing at all.
