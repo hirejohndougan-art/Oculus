@@ -57,7 +57,10 @@ beforeEach(() => {
     intervals.push(timer);
     return timer;
   }) as typeof setInterval);
-  vi.stubGlobal("fetch", () => Promise.resolve({ ok }));
+  // As the server does: a page only for a request that asks for one.
+  vi.stubGlobal("fetch", (_url: string, asked?: { headers?: { accept?: string } }) =>
+    Promise.resolve({ ok: ok && asked?.headers?.accept === "text/html" }),
+  );
 });
 afterEach(() => {
   for (const timer of intervals) clearInterval(timer);

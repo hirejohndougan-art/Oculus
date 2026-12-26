@@ -6918,3 +6918,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The public pages draw an exhibit's page from the site's look with those parts in place of the site's; the footer, theme and notices stay the site's. Its stylesheets are at `/site/exhibit-styles/<exhibit>.css`, only while it is published. Migration 1062 adds the read (`public_site_exhibit`).
 - The site's own secondary menus aren't shown on an exhibit's pages, nor an exhibit's on the site's.
 - *Rejected:* rows of their own for exhibits' headers and menus (a third thing to draft and publish together with the exhibit's pages).
+
+## D-1090: An exhibit's touch screen is the ordinary page gone through at `<exhibit>/touch`, and everything it loads is under that address (T-207q; 2026-12-26, group G11)
+- The ordinary page is drawn first, then `public-touch.ts` keeps what is on its list: links within the exhibit and to items, this host's own pictures, styles, scripts and recordings. Anything new is left out until it is let in there, so a touch screen never shows or leads to more than the page does. Nothing is stored but `touchMinutes`, in the exhibit's words.
+- `/touch/<file>` and `/touch/items/<id>` are answered by the usual routes (`underTouch` in `paths.ts`, a fixed list, GET only), so a tablet that allows only addresses starting there works. Files there say nothing new: each answers as at its usual address.
+- `touch` is refused as a page's address in an exhibit. A site's own page already there keeps its address, and wins.
+- It goes back to the start only once the start answers, so a tablet that lost its connection never shows the browser's own error page. Videos and maps are left out: they load from other hosts.

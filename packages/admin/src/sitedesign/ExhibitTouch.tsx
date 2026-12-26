@@ -31,7 +31,8 @@ export function useExhibitAddress(siteId: string, exhibitId: string): string | u
 
 export function ExhibitTouch(props: { readonly work: ExhibitWork }) {
   const { siteId, exhibit, save, reload } = props.work;
-  const address = useExhibitAddress(siteId, exhibit.id);
+  const main = useExhibitAddress(siteId, exhibit.id);
+  const address = main === undefined ? undefined : `${main}/touch`;
   const [minutes, setMinutes] = useState(exhibit.touchMinutes ?? USUAL);
   const [saved, setSaved] = useState(false);
   const sending = useMutation({
@@ -63,8 +64,8 @@ export function ExhibitTouch(props: { readonly work: ExhibitWork }) {
       ) : (
         <p>
           {t("exhibit.touch.address")}{" "}
-          <a href={`${address}/touch`} target="_blank" rel="noopener noreferrer">
-            {`${address}/touch`}
+          <a href={address} target="_blank" rel="noopener noreferrer">
+            {address}
           </a>
         </p>
       )}

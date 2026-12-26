@@ -52,7 +52,8 @@ export const TOUCH_SCRIPT = `(function () {
     if (leaving) return;
     leaving = true;
     var there = home.href;
-    fetch(there, { cache: "no-store", credentials: "same-origin" }).then(
+    // Asked for as a page, or the server answers that there is no such data.
+    fetch(there, { cache: "no-store", credentials: "same-origin", headers: { accept: "text/html" } }).then(
       function (reply) {
         if (!reply.ok) throw new Error("not now");
         if (leaving) location.replace(there);
