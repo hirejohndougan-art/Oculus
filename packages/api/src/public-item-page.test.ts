@@ -275,3 +275,45 @@ describe("the item page's fold labels as a site renames them (S-213)", () => {
     expect(body).toMatch(/About this \w+/);
   });
 });
+
+describe("Download and the rights beside the picture (S-1020)", () => {
+  const head = (dublinCore: Record<string, string[]>, files: number) => {
+    const { body } = itemPage(look, {
+      id: `http://127.0.0.1/records/${RECORD}`,
+      recordId: RECORD,
+      dublinCore,
+      files: Array.from({ length: files }, (_, n) => ({
+        id: `file-${String(n)}`,
+        url: `/records/${RECORD}/files/file-${String(n)}`,
+        size: 10,
+        mediaType: "application/pdf",
+      })),
+    });
+    return body.slice(body.indexOf('class="item-head"'), body.indexOf('class="item-folds"'));
+  };
+
+  it("downloads the one file, lists several, and offers nothing with none", () => {
+    const dc = { title: ["An invented depot"] };
+    expect(head(dc, 1)).toContain(
+      `<a class="item-download" href="/records/${RECORD}/files/file-0" download>Download</a>`,
+    );
+    expect(head(dc, 3)).toMatch(
+      new RegExp(
+        `href="/records/${RECORD}\\?tab=details#item-panel-details"\\s+data-fold="details"`,
+      ),
+    );
+    expect(head(dc, 3)).not.toContain(" download>");
+    expect(head(dc, 0)).not.toContain("item-download");
+  });
+
+  it("names a standard statement and links it, escapes other words, leaves long ones to the fold", () => {
+    const uri = "http://rightsstatements.org/vocab/InC/1.0/";
+    const out = head({ title: ["A"], rights: [uri, "Ask <us>", "x".repeat(201)] }, 0);
+    const rights = out.slice(out.indexOf("item-rights"));
+    expect(rights).toContain("<dt>Rights</dt>");
+    expect(rights).toMatch(new RegExp(`<a href="${uri}">[^<]+</a>`));
+    expect(rights).toContain("Ask &lt;us&gt;");
+    expect(rights).not.toContain("xxx");
+    expect(head({ title: ["A"] }, 0)).not.toContain("item-rights");
+  });
+});

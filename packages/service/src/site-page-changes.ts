@@ -734,8 +734,8 @@ export async function savePageChanges(
   const published = await pagesById(tx, org, site, compared, true);
   lost.push(...standardPageIssues(published, pages, { live: true }));
   // A mark visitors haven't seen can still be taken back (S-1030).
-  const drafted = await pagesById(tx, org, site, compared, false);
-  lost.push(...standardPageIssues(drafted, pages, { published }));
+  const stood = await pagesById(tx, org, site, compared, false);
+  lost.push(...standardPageIssues(stood, pages, { published }));
   if (lost.length > 0) return refused(once(lost));
 
   const own = await othersOfExhibits(tx, org, site, [

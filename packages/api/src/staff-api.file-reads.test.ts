@@ -1337,7 +1337,13 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
   });
 
   it("answers 503 busy past an organization's thumbnails a minute, and serves the cache still (B3)", async () => {
-    const to = await serveAlso({ thumbnails: renderer, thumbnailLimits: { perMinute: 2 } });
+    // One minute throughout: the limit starts again with each, and a slow machine can cross into the next.
+    const minute = new Date();
+    const to = await serveAlso({
+      thumbnails: renderer,
+      thumbnailLimits: { perMinute: 2 },
+      now: () => minute,
+    });
     const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented busy photograph"));
     const ids3 = [];
     for (let n = 0; n < 3; n++)

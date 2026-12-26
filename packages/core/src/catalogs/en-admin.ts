@@ -8103,8 +8103,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "page_parts.name.title": "Title",
   "page_parts.name.part_of": "What it is part of",
   "page_parts.name.description": "Description",
+  "page_parts.name.download": "Download button",
   "page_parts.name.actions": "Cite and Tell us more buttons",
   "page_parts.name.facts": "Main facts",
+  "page_parts.name.rights_beside": "Rights beside the picture",
   "page_parts.name.book_place": "Its place in a book",
   "page_parts.name.photo_tags": "People in the photo",
   "page_parts.name.save": "Save to your lists",
@@ -8124,6 +8126,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "page_parts.name.transcribe": "Help transcribe link",
   "page_parts.name.messages": "Do you know more? link",
   "page_parts.name.reading": "How to read our records link",
+  "page_parts.name.more_from": "More from this collection",
   "page_parts.words_site":
     "Leave it empty for the usual wording. Keep {site}: it stands for the site's name, which this page always shows.",
   "page_parts.name.list": "The list",

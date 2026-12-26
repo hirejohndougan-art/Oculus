@@ -8259,8 +8259,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_parts.name.title": "Título de la página",
   "page_parts.name.part_of": "De qué forma parte",
   "page_parts.name.description": "Descripción",
+  "page_parts.name.download": "Botón para descargar",
   "page_parts.name.actions": "Botones para citar y contarnos más",
   "page_parts.name.facts": "Datos principales",
+  "page_parts.name.rights_beside": "Derechos junto a la imagen",
   "page_parts.name.book_place": "Su lugar en un libro",
   "page_parts.name.photo_tags": "Personas en la foto",
   "page_parts.name.save": "Guardar en sus listas",
@@ -8280,6 +8282,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_parts.name.transcribe": "Enlace para ayudar a transcribir",
   "page_parts.name.messages": "Enlace «¿Sabe algo más?»",
   "page_parts.name.reading": "Enlace a cómo leer nuestros registros",
+  "page_parts.name.more_from": "Más de esta colección",
   "page_parts.words_site":
     "Déjelo vacío para usar el texto habitual. Conserve {site}: representa el nombre del sitio, que esta página siempre muestra.",
   "page_parts.name.list": "La lista",

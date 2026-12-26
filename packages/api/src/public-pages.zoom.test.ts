@@ -181,8 +181,8 @@ describe("the item page's pictures (T-058d)", () => {
       expect.stringMatching(/^<script src="\/site\/search\.js\?v=[0-9a-f]{16}">$/),
     ]);
     expect(plain.body).not.toContain('class="zoom"');
-    // No Download or Share in the first block (S-430); the numbered list is in Technical details.
-    expect(plain.body).not.toContain(">Download</a>");
+    // The one file to download beside it (S-1020), numbered in Technical details too; no Share (S-430).
+    expect(plain.body).toMatch(/<a class="item-download" href="[^"]+" download>Download<\/a>/);
     expect(plain.body).not.toContain("<summary>Share</summary>");
   });
   it("puts the picture in the HTML first, with its controls on it, one image (S-429)", () => {

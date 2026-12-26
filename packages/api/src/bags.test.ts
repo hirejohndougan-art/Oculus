@@ -13,6 +13,7 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  readlinkSync,
   readFileSync,
   rmSync,
   statSync,
@@ -100,6 +101,19 @@ async function attach(body: Buffer, name: string): Promise<void> {
   if (!done.ok) throw new Error(JSON.stringify(done.issues));
 }
 
+/** The unfinished bag files this process holds open (Linux; elsewhere nothing is known). */
+function openParts(): string[] {
+  if (!existsSync("/proc/self/fd")) return [];
+  return readdirSync("/proc/self/fd").flatMap((fd) => {
+    try {
+      const path = readlinkSync(`/proc/self/fd/${fd}`);
+      return path.startsWith(bagDir) && path.includes(".tar") ? [path] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** Runs passes (each `budgetMs` of a clock that moves a second a call) until the bag is done. */
 async function build(budgetMs = 60_000): Promise<number> {
   let clock = 0;
@@ -110,6 +124,8 @@ async function build(budgetMs = 60_000): Promise<number> {
       budgetMs,
       now: () => (clock += 250),
     });
+    // However far it got, it leaves no bag file open.
+    expect(openParts()).toEqual([]);
     const left = await w.db.rows<{ n: number }>(sql`
       SELECT count(*)::integer AS n FROM public.bag_exports
       WHERE organization_id = ${w.a}::uuid AND state IN ('waiting', 'building')`);

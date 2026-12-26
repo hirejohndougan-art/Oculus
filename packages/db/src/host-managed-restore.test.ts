@@ -8,7 +8,7 @@
 // checks the backup as the plain owner, and still refuses anything else.
 // Every name here is invented.
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -162,7 +162,7 @@ describe("restoring on a host that owns schema public (S-887)", () => {
   it("restores and checks the backup as the plain owner with the option on", async () => {
     await onTarget(async (_target, asOwner) => {
       const done = await cli({ OCULUS_DATABASE_URL: asOwner, OCULUS_HOST_MANAGED_SCHEMA: "on" });
-      expect([done.code, done.text]).toEqual([0, done.text]);
+      expect(done.code, done.text).toBe(0);
       expect(done.text).toContain("Done: restored and checked");
       await withDb(asOwner, async (db) => {
         const [found] = await db.rows<{ owners: number; schema: string }>(sql`
@@ -180,6 +180,30 @@ describe("restoring on a host that owns schema public (S-887)", () => {
           ).length,
         ).toBe(0);
       });
+    });
+  }, 120_000);
+
+  it("says why when pg_restore fails, and leaves the database empty to try again", async () => {
+    // A pg_restore that gives its version and then fails, with nothing restored.
+    const bin = mkdtempSync(join(home, "bin-"));
+    const tool = join(bin, "pg_restore");
+    writeFileSync(
+      tool,
+      '#!/bin/sh\ncase "$1" in --version) echo "pg_restore (PostgreSQL) 99.1";; *) cat >/dev/null; echo "an invented reason" >&2; exit 1;; esac\n',
+    );
+    chmodSync(tool, 0o700);
+    await onTarget(async (_target, asOwner) => {
+      const failed = await cli({
+        OCULUS_DATABASE_URL: asOwner,
+        OCULUS_HOST_MANAGED_SCHEMA: "on",
+        PG_BIN: bin,
+      });
+      expect(failed.code).toBe(1);
+      expect(failed.text).toContain("nothing was restored");
+      expect(failed.text).toContain("an invented reason");
+      expect(failed.text).not.toContain("after committing");
+      const again = await cli({ OCULUS_DATABASE_URL: asOwner, OCULUS_HOST_MANAGED_SCHEMA: "on" });
+      expect(again.code, again.text).toBe(0);
     });
   }, 120_000);
 

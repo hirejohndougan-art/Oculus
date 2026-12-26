@@ -14,6 +14,7 @@ import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
   insertTemplateVersion,
+  listBesideOnSite,
   openDatabase,
   publicTermCountsForStaff,
   queueScan,
@@ -549,10 +550,10 @@ describe("a public record's page", () => {
   });
 
   it("lists a digital asset's files by number and type, never by name, with its IIIF manifest", async () => {
-    // In the Technical details tab (S-204); the first block has no Download or Share (S-430).
+    // Beside the picture, the one file to download (S-1020); no Share (S-430).
     const first = await get(`/records/${ids.asset ?? ""}`, BROWSER);
-    expect(first.body).not.toContain(
-      `href="${PUBLIC}/records/${ids.asset ?? ""}/files/${ids.file ?? ""}" download>Download</a>`,
+    expect(first.body).toContain(
+      `<a class="item-download" href="${PUBLIC}/records/${ids.asset ?? ""}/files/${ids.file ?? ""}" download>Download</a>`,
     );
     expect(first.body).not.toContain("<summary>Share</summary>");
     expect(first.body).not.toContain("Private");
@@ -944,6 +945,67 @@ describe("the items filed in a collection, on its public page", () => {
       SELECT public.public_record_contents(${w.a}::uuid, ${w.a1}::uuid, ${ids.series ?? ""}::uuid,
         0, 50) AS c`);
     expect(rows[0]?.c.children.map((c) => c.id)).toEqual([ids.shown]);
+  });
+
+  it("shows a few others of the collection on an item's page, only public ones (S-1020)", async () => {
+    // Alone in its collection: no section.
+    const alone = await get(`/records/${ids.shown ?? ""}`, BROWSER);
+    expect(alone.statusCode).toBe(200);
+    expect(alone.body).not.toContain("More from this collection");
+    const made: string[] = [];
+    for (let n = 1; n <= 6; n++) {
+      const id = await item(`Invented lens ${String(n)}`, ids.series ?? "");
+      await publishAs(w, w.a, id);
+      made.push(id);
+    }
+    // The background pass's list, with a draft and a since-hidden item in it.
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map(
+        [...made, ids.shown, ids.draft, ids.under, ids.series].map((id) => [
+          id ?? "",
+          "f".repeat(64),
+        ]),
+      ),
+    );
+    const more = async (id: string | undefined) => {
+      const body = (await get(`/records/${id ?? ""}`, BROWSER)).body;
+      const at = body.indexOf('class="home-section item-more-from"');
+      return at < 0 ? undefined : body.slice(at, body.indexOf("</section>", at));
+    };
+    const titles = (html: string | undefined) =>
+      [...(html ?? "").matchAll(/class="home-card-title">([^<]*)</g)].map((m) => m[1]);
+    const first = await more(ids.shown);
+    expect(first).toContain("More from this collection");
+    expect(first).toContain(`<a href="/records/${ids.series ?? ""}"`);
+    expect(first).toContain("See all of Invented series of lighthouse things");
+    // The four after it, never itself or the draft.
+    expect(titles(first)).toEqual([1, 2, 3, 4].map((n) => `Invented lens ${String(n)}`));
+    // Near the end it goes on from the start.
+    expect(titles(await more(made[4]))).toEqual([
+      "Invented lens 6",
+      "Invented keeper lantern",
+      "Invented lens 1",
+      "Invented lens 2",
+    ]);
+    // Not on the collection's own page, nor for an item in an unpublished unit.
+    expect(await more(ids.series)).toBeUndefined();
+    expect(await more(ids.under)).toBeUndefined();
+    // Nothing on another site, and only checked IDs and limits.
+    expect(await listBesideOnSite(w.db, w.a, w.a2, ids.shown ?? "", 4)).toBeUndefined();
+    await expect(listBesideOnSite(w.db, w.a, w.a1, "x", 4)).rejects.toThrow(TypeError);
+    await expect(listBesideOnSite(w.db, w.a, w.a1, ids.shown ?? "", 0)).rejects.toThrow(TypeError);
+    // The collection withdrawn: its items name it no more.
+    ok(
+      await w.service.withdraw(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        ids.series as never,
+        { expectedVersion: 2 },
+      ),
+    );
+    expect(await more(ids.shown)).toBeUndefined();
   });
 });
 

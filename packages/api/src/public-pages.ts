@@ -207,6 +207,7 @@ import {
   asVisitor,
   readPublicSiteLook,
   isDatabaseTimeout,
+  listBesideOnSite,
   listRandomShownOnSite,
   listCollectionPictureCandidates,
   listFirstScanCandidates,
@@ -384,6 +385,7 @@ import {
   citationSource,
   citationsPanel,
   itemActions,
+  itemDownload,
   itemFacts,
   itemKind,
   itemNoun,
@@ -391,6 +393,7 @@ import {
   itemTabLabels,
   itemFold,
   itemFolds,
+  itemRights,
   rightsPanel,
   subjectsPanel,
   IN_PERSON_STYLE,
@@ -3640,6 +3643,8 @@ export const MAX_PAGE_RANDOM_BLOCKS = 3;
 
 /** How many records the home page's "From the collection" shows (S-189). */
 export const HOME_RANDOM_COUNT = 4;
+/** How many others of its collection an item's page shows (S-1020). */
+export const MORE_FROM_COUNT = 4;
 
 /** How many of the newest records the default home page shows (T-113). */
 export const HOME_RECENT_COUNT = 8;
@@ -4674,6 +4679,8 @@ export function itemPage(
     /** Signed-in visitors may put it in their lists (T-172e). */
     readonly save?: boolean;
     readonly newspaper?: SafeHtml;
+    /** Others of the collection it is in (S-1020). */
+    readonly more?: MoreFromCollection;
   },
   now = Date.now(),
 ): PageReply {
@@ -4814,6 +4821,7 @@ export function itemPage(
             <a href="${view.partOf.url}">${view.partOf.title}</a>
           </p>`,
     description: itemStory(dc, language),
+    download: itemDownload(view.recordId, view.files, language, arranged?.off("details") !== true),
     actions: itemActions(
       view.recordId,
       extras?.messages === true,
@@ -4821,6 +4829,7 @@ export function itemPage(
       arranged?.off("citations") !== true,
     ),
     facts: itemFacts(dc, language),
+    rights_beside: itemRights(dc, language),
     book_place: bookPlaceHtml(language, view),
     photo_tags: tagged === undefined ? "" : photoTagsHtml(language, view, tagged.tags),
     save: extras?.save === true ? saveLinkHtml(language, view.recordId) : "",
@@ -4841,6 +4850,10 @@ export function itemPage(
     transcribe: extras?.transcribe === true ? transcribeLinkHtml(language, view.recordId) : "",
     messages: extras?.messages === true ? messageLinkHtml(language, view.recordId) : "",
     reading: readingLinkHtml(look, "item-reading-link"),
+    more_from:
+      extras?.more === undefined
+        ? ""
+        : moreFromHtml(look, extras.more, arranged?.words("more_from")),
   };
   const labels = itemTabLabels(noun, look.itemTabs, language);
   const arrangedParts = (page: Arranged): SafeHtml =>
@@ -4870,14 +4883,15 @@ export function itemPage(
             : html`<div class="item-top${pictures === "" ? "" : " has-picture"}">
                   ${pictures}
                   <div class="item-head">
-                    ${parts.title} ${parts.part_of} ${parts.description} ${parts.actions}
-                    ${parts.facts} ${parts.book_place} ${parts.photo_tags} ${parts.save}
+                    ${parts.title} ${parts.part_of} ${parts.description} ${parts.download}
+                    ${parts.actions} ${parts.facts} ${parts.rights_beside} ${parts.book_place}
+                    ${parts.photo_tags} ${parts.save}
                   </div>
                 </div>
                 ${parts.labels} ${parts.community} ${parts.recordings}
                 ${itemFolds(view.tab, panels, labels)} ${parts.texts} ${parts.newspaper}
                 ${parts.contents} ${parts.related} ${parts.photos_of} ${parts.transcribe}
-                ${parts.messages} ${parts.reading}`
+                ${parts.messages} ${parts.reading} ${parts.more_from}`
         }
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
@@ -4902,6 +4916,26 @@ export function itemPage(
         : {}),
     },
   );
+}
+
+/** A few others of an item's collection, and the collection itself (S-1020). */
+export interface MoreFromCollection {
+  readonly collection: { readonly id: string; readonly title: string };
+  readonly cards: readonly HomeCard[];
+}
+
+/** "More from this collection" (S-1020): the site's usual picture cards. */
+function moreFromHtml(look: Look, more: MoreFromCollection, words?: string): SafeHtml | "" {
+  if (more.cards.length === 0) return "";
+  return html`<section class="home-section item-more-from" aria-labelledby="item-more-from">
+    <div class="home-section-head">
+      <h2 id="item-more-from">${words ?? pt(look.language, "public.item.more_from")}</h2>
+      <a href="/records/${more.collection.id}"
+        >${pt(look.language, "public.item.more_from_all", { title: more.collection.title })}</a
+      >
+    </div>
+    ${homeCards(more.cards, look.search, look.language)}
+  </section>`;
 }
 
 /**
@@ -8548,6 +8582,68 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /**
+   * A few others of the collection an item is in (S-1020). The staff
+   * connection only names candidates; the collection and each item are read
+   * again through the public reader, their pictures in one read together. A
+   * collection that isn't public here, no others, no free read slot or a
+   * failure: no section, never an error.
+   */
+  const moreFromCollection = async (
+    site: PublicSite,
+    recordId: string,
+  ): Promise<MoreFromCollection | undefined> => {
+    const listDb = options.listDb;
+    if (listDb === undefined || !isRecordId(recordId) || !slots.take()) return undefined;
+    try {
+      const found = await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        // Twice as many as shown: some may no longer be public.
+        return listBesideOnSite(
+          tx,
+          site.organizationId,
+          site.siteId,
+          recordId,
+          MORE_FROM_COUNT * 2,
+        );
+      });
+      if (found === undefined) return undefined;
+      const collection = await entryOf(site, found.parentId);
+      if (collection === undefined) return undefined;
+      const entries: BrowseEntry[] = [];
+      for (const id of found.ids) {
+        if (entries.length >= MORE_FROM_COUNT) break;
+        const entry = await entryOf(site, id);
+        if (entry !== undefined) entries.push(entry);
+      }
+      if (entries.length === 0) return undefined;
+      const pictures = await partPictures(
+        site,
+        entries.map((e) => e.id),
+      );
+      const cards = await withPlaceholders(
+        site,
+        entries.map((e) => ({ ...e, ...pictures.get(e.id) })),
+      );
+      return { collection: { id: collection.id, title: collection.title }, cards };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "itemMoreFrom",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+      return undefined;
+    } finally {
+      slots.give();
+    }
+  };
+
   const homeContent = async (site: PublicSite, look: Look): Promise<HomeContent> => {
     const page: SitePage = {
       id: "default-home",
@@ -12075,6 +12171,18 @@ export function publicPages(options: PublicPageOptions): {
             ? undefined
             : await newspaperYears(site, view.recordId, look);
         const tagged = await itemTags(site, view, naming !== undefined && naming.noun !== "place");
+        // Others of its collection (S-1020): on an item's page only, never a
+        // unit's, a name's, a scan's, a shared item's or one kept to groups.
+        const more =
+          contents === undefined &&
+          naming === undefined &&
+          view.partOf === undefined &&
+          view.sharedFrom === undefined &&
+          view.membersOnly !== true &&
+          // Not looked for when the site leaves it off its item pages (T-205f).
+          arrangedPage(look, "item")?.off("more_from") !== true
+            ? await moreFromCollection(site, view.recordId)
+            : undefined;
         // Open for volunteer transcription here (T-140c): a shared item's belongs to its home site.
         // A failure leaves the link out, never the item page (review).
         let transcribe = false;
@@ -12115,6 +12223,7 @@ export function publicPages(options: PublicPageOptions): {
             // A shared item is saved on its home site (T-172e).
             save: look.visitorSignIn === true && view.sharedFrom === undefined,
             ...(newspaper === undefined ? {} : { newspaper }),
+            ...(more === undefined ? {} : { more }),
           },
           now(),
         );

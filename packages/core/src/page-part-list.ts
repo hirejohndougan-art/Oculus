@@ -30,13 +30,14 @@ const free = (key: string, words?: number): PagePart =>
 
 /**
  * What every record's page may hold. The cultural labels, what the community
- * said, and the rights stay on every kind: they say how a record may be used
- * (a rights statement can't be hidden, D-164).
+ * said, and the rights, in full and beside the picture, stay on every kind:
+ * they say how a record may be used (a rights statement can't be hidden, D-164).
  */
 const record = (
   locked: readonly string[],
   keys: readonly string[],
   own: readonly string[] = [],
+  last: readonly string[] = [],
 ): readonly PagePart[] =>
   Object.freeze(
     [
@@ -44,8 +45,10 @@ const record = (
       "title",
       "part_of",
       "description",
+      "download",
       "actions",
       "facts",
+      "rights_beside",
       "book_place",
       "photo_tags",
       "save",
@@ -63,6 +66,7 @@ const record = (
       "transcribe",
       "messages",
       "reading",
+      ...last,
     ]
       .filter((key) => !keys.includes(key))
       .map((key) => {
@@ -79,8 +83,15 @@ const RECORD_WORDS: ReadonlySet<string> = new Set([
   "details",
   "contents",
   "related",
+  "more_from",
 ]);
-const ALWAYS: ReadonlySet<string> = new Set(["title", "labels", "community", "rights"]);
+const ALWAYS: ReadonlySet<string> = new Set([
+  "title",
+  "labels",
+  "community",
+  "rights",
+  "rights_beside",
+]);
 
 /** A list's page: its title, some words, the list and its page numbers, and what only this one has. */
 const list = (...own: readonly { readonly after: string; readonly part: PagePart }[]) => {
@@ -143,6 +154,9 @@ export const PAGE_PARTS = Object.freeze({
   item: record(
     ["picture", "part_of", "description", "facts", "recordings", "about", "citations"],
     [],
+    [],
+    // Others of its collection (S-1020).
+    ["more_from"],
   ),
   collection: record(
     ["description", "facts", "about", "contents"],
