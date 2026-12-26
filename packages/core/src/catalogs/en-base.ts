@@ -1154,6 +1154,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.popup.cookie":
     "Closing this box saves one small cookie in your browser, so it doesn't come back. The cookie holds only which boxes you closed, and is used for nothing else.",
   "public.exhibit.back": "Back to {site}",
+  "public.item.seen_in": "Seen in",
+  "public.item.seen_on": "On {site}",
   "public.elsewhere.heading": "From our other sites",
   "public.elsewhere.from": "From {site}",
   "public.exhibit.contents": "In this exhibit",

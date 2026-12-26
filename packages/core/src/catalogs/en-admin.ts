@@ -8117,6 +8117,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "page_parts.name.citations": "Citations",
   "page_parts.name.details": "Technical details and files",
   "page_parts.name.texts": "Text of its pages",
+  "page_parts.name.seen": "Seen in (exhibits)",
   "page_parts.name.newspaper": "Newspaper issues",
   "page_parts.name.contents": "Contents list",
   "page_parts.name.related": "Related records",

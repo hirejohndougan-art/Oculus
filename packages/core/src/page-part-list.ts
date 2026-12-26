@@ -57,6 +57,7 @@ const record = (
       "rights",
       "citations",
       "details",
+      "seen",
       "texts",
       "newspaper",
       ...own,
@@ -77,6 +78,7 @@ const RECORD_WORDS: ReadonlySet<string> = new Set([
   "rights",
   "citations",
   "details",
+  "seen",
   "contents",
   "related",
 ]);

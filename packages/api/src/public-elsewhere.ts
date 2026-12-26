@@ -15,8 +15,14 @@
  * What is shown says which site it came from and links to its page there;
  * its picture is served by this host, after the same checks again.
  */
-import { isRecordId, type OrganizationId } from "@oculus/core";
-import { readPublicAccess, searchShownOnSite, sql, type Database } from "@oculus/db";
+import { isRecordId, isSitePageAddress, type OrganizationId } from "@oculus/core";
+import {
+  readPublicAccess,
+  readRecordExhibits,
+  searchShownOnSite,
+  sql,
+  type Database,
+} from "@oculus/db";
 import { html, type SafeHtml } from "./pages.js";
 import type { PublicSite } from "./public-sites.js";
 import { pt } from "./public-words.js";
@@ -127,7 +133,44 @@ export interface OfferedItem {
   readonly siteName: string;
 }
 
+/** A published exhibit a record is seen in (T-207k). */
+export interface SeenIn {
+  readonly title: string;
+  readonly href: string;
+  /** The site it is on, when it isn't this one. */
+  readonly siteName?: string;
+}
+
+/** "Seen in" on a record's page: the published exhibits that use it, or nothing. */
+export function seenInHtml(
+  exhibits: readonly SeenIn[],
+  language: string | undefined,
+  heading?: string,
+): SafeHtml | "" {
+  if (exhibits.length === 0) return "";
+  return html`<section class="item-seen" aria-labelledby="item-seen">
+    <h2 id="item-seen">${heading ?? pt(language, "public.item.seen_in")}</h2>
+    <ul class="page-links">
+      ${exhibits.map(
+        (e) =>
+          html`<li>
+            <a href="${e.href}">${e.title}</a>
+            ${
+              e.siteName === undefined
+                ? ""
+                : html`<span class="from-site muted"
+                    >${pt(language, "public.item.seen_on", { site: e.siteName })}</span
+                  >`
+            }
+          </li>`,
+      )}
+    </ul>
+  </section>`;
+}
+
 interface Deps {
+  /** The public reader. */
+  readonly db: Database;
   readonly sites: readonly PublicSite[];
   /** The staff connection, for who is open and the search index; none where it isn't had. */
   readonly accessDb: Database | undefined;
@@ -246,5 +289,34 @@ export function otherSites(deps: Deps) {
         };
   };
 
-  return { shownFrom, homesOf, find, one };
+  /**
+   * The published exhibits that use a record this site shows (T-207k), each
+   * with where its main page is: another site's only while that site is
+   * open to everyone.
+   */
+  const exhibitsOf = async (here: PublicSite, recordId: string): Promise<readonly SeenIn[]> => {
+    const out: SeenIn[] = [];
+    const opened = new Map<string, Awaited<ReturnType<typeof openSite>>>();
+    for (const e of await readRecordExhibits(
+      deps.db,
+      here.organizationId,
+      here.siteId,
+      recordId,
+      deps.timeLimitMs === undefined ? {} : { timeLimitMs: deps.timeLimitMs },
+    )) {
+      if (!isSitePageAddress(e.address)) continue;
+      if (e.siteId === here.siteId) {
+        out.push({ title: e.title, href: e.address });
+        continue;
+      }
+      if (!opened.has(e.siteId))
+        opened.set(e.siteId, await openSite(here.organizationId, e.siteId));
+      const home = opened.get(e.siteId);
+      if (home !== undefined)
+        out.push({ title: e.title, href: `${home.site.origin}${e.address}`, siteName: home.name });
+    }
+    return out;
+  };
+
+  return { shownFrom, homesOf, find, one, exhibitsOf };
 }

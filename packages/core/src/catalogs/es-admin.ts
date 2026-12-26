@@ -8273,6 +8273,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_parts.name.citations": "Citas",
   "page_parts.name.details": "Detalles técnicos y archivos",
   "page_parts.name.texts": "Texto de sus páginas",
+  "page_parts.name.seen": "Aparece en (exposiciones)",
   "page_parts.name.newspaper": "Números del periódico",
   "page_parts.name.contents": "Lista del contenido",
   "page_parts.name.related": "Registros relacionados",

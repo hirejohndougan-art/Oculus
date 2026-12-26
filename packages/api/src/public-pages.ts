@@ -360,8 +360,10 @@ import {
   otherSites,
   pictureSrc,
   recordHref,
+  seenInHtml,
   type FromSite,
   type OfferedItem,
+  type SeenIn,
 } from "./public-elsewhere.js";
 import {
   FONT_FILE_NAMES,
@@ -4702,6 +4704,8 @@ export function itemPage(
     /** Signed-in visitors may put it in their lists (T-172e). */
     readonly save?: boolean;
     readonly newspaper?: SafeHtml;
+    /** The published exhibits that use it (T-207k). */
+    readonly seenIn?: readonly SeenIn[];
   },
   now = Date.now(),
 ): PageReply {
@@ -4855,6 +4859,7 @@ export function itemPage(
     labels: culturalLabelsHtml(look, view.culturalLabels),
     community: communityRecordsHtml(look, view.communityRecords),
     recordings: recordingsHtml(look, view.recordId, recordings),
+    seen: seenInHtml(extras?.seenIn ?? [], language, arranged?.words("seen")),
     texts: pageTextsHtml(view, language),
     newspaper: extras?.newspaper ?? "",
     contents:
@@ -4903,9 +4908,9 @@ export function itemPage(
                   </div>
                 </div>
                 ${parts.labels} ${parts.community} ${parts.recordings}
-                ${itemFolds(view.tab, panels, labels)} ${parts.texts} ${parts.newspaper}
-                ${parts.contents} ${parts.related} ${parts.photos_of} ${parts.transcribe}
-                ${parts.messages} ${parts.reading}`
+                ${itemFolds(view.tab, panels, labels)} ${parts.seen} ${parts.texts}
+                ${parts.newspaper} ${parts.contents} ${parts.related} ${parts.photos_of}
+                ${parts.transcribe} ${parts.messages} ${parts.reading}`
         }
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
@@ -7734,12 +7739,30 @@ export function publicPages(options: PublicPageOptions): {
 
   /** The organization's other sites, for an exhibit's items from them (T-207j). */
   const elsewhere = otherSites({
+    db: options.db,
     sites: options.sites,
     accessDb: options.accessDb,
     listDb: options.listDb,
     ...timeLimit,
     titleOn: async (home, id) => (await asAnyone(() => entryOf(home, id)))?.title,
   });
+
+  /** The published exhibits that use a record (T-207k); a failure leaves them out, never the page. */
+  const seenIn = async (site: PublicSite, recordId: string): Promise<readonly SeenIn[]> => {
+    if (!slots.take()) return [];
+    try {
+      return await elsewhere.exhibitsOf(site, recordId);
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "seenIn",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return [];
+    } finally {
+      slots.give();
+    }
+  };
 
   /**
    * What the page's collection blocks show (T-085a): each featured record
@@ -12270,6 +12293,8 @@ export function publicPages(options: PublicPageOptions): {
             // A shared item is saved on its home site (T-172e).
             save: look.visitorSignIn === true && view.sharedFrom === undefined,
             ...(newspaper === undefined ? {} : { newspaper }),
+            // Another organization's item is never in this one's exhibits.
+            ...(view.sharedFrom === undefined ? { seenIn: await seenIn(site, view.recordId) } : {}),
           },
           now(),
         );
