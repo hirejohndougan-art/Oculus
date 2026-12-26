@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 3:53 PM CT · C1 to C9 merged (John: "Go ahead and merge")
+
+- Nine tasks and the fixes from the second check of saved public pages are on main; the full gate passed on all of them joined. No database update.
+- Still held: S-1300, S-139 and S-140.
+
 ## 2026-12-26 2:43 PM CT · Chat C10: S-1300 built and held
 
 - Under each page of an exhibit, Previous is an outlined button and Next a filled one, in the exhibit's own colours or the site's, each naming its page; on the last page, "Back to the main page: …" stands where Next was. One under the other and full width on a phone. The same on the touch screen and the preview link, never leading out of the exhibit.
