@@ -415,6 +415,36 @@ describe("workflow and delete", () => {
     expect(posts[0]?.headers["if-match"]).toBe('"v3"');
   });
 
+  it("says a record is published once its new version is on the screen, so a field opened then stays open", async () => {
+    const done = "Published. It is on the public site now.";
+    let version = 3;
+    let release: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server([200, recordReply({ can: ALL })], {
+      [`POST ${API}/publish`]: () => {
+        version = 4;
+        return [200, { version: 4 }];
+      },
+      [`GET ${API}`]: () => [200, recordReply({ can: ALL, version })],
+    });
+    // The read after publishing takes a while.
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (input === API && version === 4) await waiting;
+      return real(input, init);
+    });
+    renderAt(PATH);
+    await opened();
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(version).toBe(4);
+    expect(screen.queryByText(done)).toBeNull();
+    release();
+    expect(await screen.findByText(done)).toBeTruthy();
+  });
+
   it("asks too when only the server knows the unit is marked, and sends no confirmation for other records", async () => {
     let confirmed = false;
     const sent = server([200, recordReply({ can: ALL })], {
