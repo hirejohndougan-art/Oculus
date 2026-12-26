@@ -40,18 +40,19 @@ const order = (page: Page) =>
 async function siteOf(page: Page): Promise<{ siteId: string; origin: string }> {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInRoot(page);
-  // Another test may have made a second site: then it asks which one first.
+  // By its name: another test may have made a second site.
   const { siteName } = seed();
-  const home = page.getByRole("heading", { level: 1, name: siteName });
-  const choose = page.getByRole("main").getByRole("button", { name: siteName });
-  await expect(home.or(choose).first()).toBeVisible();
-  if (!(await home.isVisible())) await choose.click();
-  await expect(home).toBeVisible();
-  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
+  const siteId = await page.evaluate(async (name) => {
+    const me = (await (await fetch("/api/me")).json()) as {
+      sites: { siteId: string; siteName: string }[];
+    };
+    return me.sites.find((s) => s.siteName === name)?.siteId ?? "";
+  }, siteName);
+  expect(siteId).toMatch(/^[0-9a-f-]{36}$/);
   const url = new URL(page.url());
   mkdirSync(shots, { recursive: true });
   return {
-    siteId: url.pathname.split("/")[2] ?? "",
+    siteId,
     origin: url.origin.replace("localhost", "127.0.0.1"),
   };
 }
