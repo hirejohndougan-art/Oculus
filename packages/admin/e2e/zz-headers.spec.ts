@@ -6,22 +6,12 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, openSeedSite, signInRoot } from "./helpers";
+import { accessible, collectErrors, openSeedSite, publish, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 120_000, mode: "serial" });
 
 const SHOTS = join("test-results", "headers");
 const SAVED = "Header and footer saved in the draft. Publish to show them.";
-
-/** Publishes the design, whatever the accessibility check asks about. */
-async function publish(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Publish changes" }).click();
-  const anyway = page.getByRole("button", { name: "Publish anyway" });
-  const done = page.getByText("Published. The public site shows", { exact: false });
-  await expect(anyway.or(done)).toBeVisible();
-  if (await anyway.isVisible()) await anyway.click();
-  await expect(done).toBeVisible();
-}
 
 /** One signed-in page for the whole file: each sign-in uses up one of the first admin's codes. */
 let page: Page;
@@ -42,7 +32,14 @@ test.afterAll(async () => {
 });
 
 async function saveHeader(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Save header and footer" }).click();
+  // The server's answer, since the words may still be those of the save before.
+  const [answer] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.request().method() === "PUT" && r.url().endsWith("/design/header-footer"),
+    ),
+    page.getByRole("button", { name: "Save header and footer" }).click(),
+  ]);
+  expect(answer.ok()).toBe(true);
   await expect(page.getByText(SAVED)).toBeVisible();
 }
 

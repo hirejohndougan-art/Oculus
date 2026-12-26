@@ -529,3 +529,24 @@ export function gradientPng(width: number, height: number): Buffer {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
+
+/**
+ * Publishes the design, whatever the accessibility check asks about. It waits
+ * for the server's answer: the words on the page may still be those of the
+ * publish before.
+ */
+export async function publish(page: Page): Promise<void> {
+  const press = async (name: string): Promise<number> => {
+    const [answer] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.request().method() === "POST" && r.url().endsWith("/design/publish"),
+      ),
+      page.getByRole("button", { name }).click(),
+    ]);
+    return answer.status();
+  };
+  let status = await press("Publish changes");
+  if (status === 409) status = await press("Publish anyway");
+  expect(status).toBe(200);
+  await expect(page.getByText("Published. The public site shows", { exact: false })).toBeVisible();
+}
