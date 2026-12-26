@@ -30,6 +30,7 @@ import { buildAdminServer } from "./admin-server.js";
 import { askedFilters, browseHref } from "./public-browse-filters.js";
 import { PublicSubjects } from "./public-subjects.js";
 import {
+  atLocalHour,
   INC,
   actorOf,
   field,
@@ -506,12 +507,10 @@ describe("the copies the front keeps of a filtered Browse (S-1060, S-1004)", () 
   });
 
   it("are marked only where records are listed, and count as no visit of their own", async () => {
+    await atLocalHour(w.db, w.a, 12);
     const later = Date.now;
     // The failed read of the test above keeps every copy back for a minute.
-    // Nor is a copy kept past midnight, so in the day's last two hours this is after it.
-    const left = 86_400_000 - (later() % 86_400_000);
-    const ahead = left < 7_200_000 ? left + 61_000 : 61_000;
-    Date.now = () => later() + ahead;
+    Date.now = () => later() + 61_000;
     try {
       const note = async (url: string) => (await get(url)).headers[PAGE_COPY_HEADER];
       expect(JSON.parse(String(await note("/browse")))).toMatchObject({
