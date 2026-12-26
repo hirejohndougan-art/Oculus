@@ -1319,3 +1319,39 @@ export async function listRandomShownOnSite(
     LIMIT ${limit}`);
   return rows.map((row) => row.id);
 }
+
+/**
+ * The records beside one in the archival unit it is in, and that unit
+ * (S-1020: an item page's "More from this collection"): those after it in
+ * the order they were added, then from the start, scans left out. Only when
+ * the record and its unit are published on the site. Candidates only, as
+ * `listShownOnSite`: the unit and each record are read again through the
+ * public reader before anything of them is shown.
+ */
+export async function listBesideOnSite(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  recordId: string,
+  limit: number,
+): Promise<{ readonly parentId: string; readonly ids: readonly string[] } | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) bad();
+  if (!Number.isInteger(limit) || limit < 1 || limit > 24) bad();
+  const rows = await db.rows<{ id: string; parent: string }>(sql`
+    SELECT s.id::text AS id, p.id::text AS parent
+    FROM public.records me
+    JOIN public.records p ON p.organization_id = me.organization_id AND p.id = me.parent_id
+    JOIN public.records s ON s.organization_id = p.organization_id AND s.parent_id = p.id
+    JOIN public.oai_datestamps d
+      ON d.organization_id = s.organization_id AND d.site_id = ${siteId}::uuid
+        AND d.record_id = s.id AND NOT d.deleted
+    WHERE me.organization_id = ${organizationId}::uuid AND me.id = ${recordId}::uuid
+      AND me.site_id = ${siteId}::uuid AND me.workflow_state = 'published'
+      AND p.kind = 'archival_unit' AND p.site_id = ${siteId}::uuid
+      AND p.workflow_state = 'published'
+      AND s.id <> me.id AND s.kind <> 'digital_asset' AND s.workflow_state = 'published'
+    ORDER BY (s.created_at, s.id) < (me.created_at, me.id), s.created_at, s.id
+    LIMIT ${limit}`);
+  const parentId = rows[0]?.parent;
+  return parentId === undefined ? undefined : { parentId, ids: rows.map((row) => row.id) };
+}

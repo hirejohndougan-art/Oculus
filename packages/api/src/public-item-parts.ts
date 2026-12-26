@@ -249,16 +249,32 @@ export function itemStory(dc: Values, language?: string): SafeHtml | "" {
 
 /**
  * What a visitor may press beside the picture (T-204j): each a link, working
- * with scripts off. No Download here (John, S-430): the files are in
- * Technical details.
+ * with scripts off. Download is back (John, S-1020, instead of S-430): the
+ * file itself when there is one, else the numbered list in Technical details.
  */
 export function itemActions(
   recordId: string,
   /** The site takes messages about its items (T-196a). */
   messages: boolean,
   language?: string,
+  /** The files the page lists to download; none, no Download. */
+  files: readonly { readonly url: string }[] = [],
 ): SafeHtml {
+  const only = files.length === 1 ? files[0] : undefined;
+  const words = pt(language, "public.item.download");
   return html`<div class="item-actions">
+    ${
+      only !== undefined
+        ? html`<a class="item-download" href="${only.url}" download>${words}</a>`
+        : files.length > 1
+          ? html`<a
+              class="item-download"
+              href="/records/${recordId}?tab=details#item-panel-details"
+              data-fold="details"
+              >${words}</a
+            >`
+          : ""
+    }
     <a href="/records/${recordId}?tab=citations#item-panel-citations" data-fold="citations"
       >${pt(language, "public.item.cite_this")}</a
     >
@@ -268,6 +284,27 @@ export function itemActions(
         : ""
     }
   </div>`;
+}
+
+/** A statement longer than this is left to the Rights fold. */
+const RIGHTS_BESIDE = 200;
+
+/**
+ * The rights beside the picture (S-1020): the statement and license, a
+ * standard one by its name and linked. The Rights fold keeps everything.
+ */
+export function itemRights(dc: Values, language?: string): SafeHtml | "" {
+  const shown = (["rights", "license"] as const)
+    .flatMap((term) => valuesOf(dc, term).map((value) => ({ term, value })))
+    .filter(({ value }) => value.length <= RIGHTS_BESIDE)
+    .slice(0, 3);
+  if (shown.length === 0) return "";
+  return html`<dl class="item-facts item-rights">
+    <div>
+      <dt>${pt(language, "public.item.tab_rights")}</dt>
+      ${shown.map(({ term, value }) => html`<dd>${termHtml(term, value, language)}</dd>`)}
+    </div>
+  </dl>`;
 }
 
 /**

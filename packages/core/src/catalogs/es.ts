@@ -251,6 +251,9 @@ export const ES: MessageCatalog = Object.freeze({
   "public.item.tab_citations": "Citas",
   "public.item.read_more": "Leer más",
   "public.item.cite_this": "Citar",
+  "public.item.download": "Descargar",
+  "public.item.more_from": "Más de esta colección",
+  "public.item.more_from_all": "Ver todo: {title}",
   "public.item.tell_more": "Cuéntenos más",
   "public.item.cite_intro":
     "Cite este objeto en un trabajo o proyecto. Copie el estilo que le pida su docente o editorial.",

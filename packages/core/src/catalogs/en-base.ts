@@ -2549,6 +2549,10 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // The item page's tabs and citations, and the picture overlay (S-625).
   "public.item.read_more": "Read more",
   "public.item.cite_this": "Cite this",
+  // Beside the picture and under the page (S-1020).
+  "public.item.download": "Download",
+  "public.item.more_from": "More from this collection",
+  "public.item.more_from_all": "See all of {title}",
   "public.item.tell_more": "Tell us more about it",
   "public.item.tab_subjects": "Subjects",
   "public.item.tab_rights": "Rights",
