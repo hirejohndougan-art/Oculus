@@ -91,7 +91,25 @@ describe("descriptionText", () => {
 
 describe("robots.txt (T-088c2)", () => {
   it("allows everything by default", () => {
-    expect(robotsTxt({ indexing: "allow", description: "" })).toBe("User-agent: *\nAllow: /\n");
+    expect(robotsTxt({ indexing: "allow", description: "" })).toBe(
+      "User-agent: *\nAllow: /\nDisallow: /browse?*&\n",
+    );
+  });
+
+  it("keeps robots out of Browse's mixes of filters, never Browse, one filter or a later page", () => {
+    for (const indexing of ["allow", "ask_not"] as const) {
+      const text = robotsTxt({ indexing, description: "" });
+      const rules = [...text.matchAll(/^Disallow: (\S+)$/gm)].map(
+        ([, rule = ""]) =>
+          new RegExp(`^${rule.replace(/[.?+^$()|[\]{}]/g, "\\$&").replace(/\*/g, ".*")}`),
+      );
+      const kept = (url: string) => rules.some((rule) => rule.test(url));
+      expect(kept("/browse?type=Image&subject=Trains")).toBe(true);
+      expect(kept("/browse?decade=1950&page=3")).toBe(true);
+      for (const url of ["/browse", "/browse?page=2", "/browse?type=Image", "/records/a?b&c"]) {
+        expect(kept(url)).toBe(false);
+      }
+    }
   });
 
   it("asked not to index, leaves pages open to see their noindex and closes files and images", () => {
@@ -222,7 +240,7 @@ describe("the sitemap (T-088c4a)", () => {
 
   it("is named in robots.txt only while the site may be indexed", () => {
     expect(robotsTxt({ indexing: "allow", description: "" }, ORIGIN)).toBe(
-      `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`,
+      `User-agent: *\nAllow: /\nDisallow: /browse?*&\n\nSitemap: ${ORIGIN}/sitemap.xml\n`,
     );
     expect(robotsTxt({ indexing: "ask_not", description: "" }, ORIGIN)).not.toContain("Sitemap");
   });

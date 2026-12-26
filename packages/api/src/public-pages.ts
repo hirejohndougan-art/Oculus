@@ -1175,6 +1175,13 @@ function searchOf(stored: PublicSiteLook): SiteSearchSettings {
   return checked.ok ? checked.value : { indexing: "ask_not", description: "" };
 }
 
+/**
+ * Browse with more than one filter, or a later page of one: a list drawn
+ * each time (D-1147), in more mixes than a shared host could draw for a
+ * robot. Every record in them is in the sitemap and on Browse itself.
+ */
+const BROWSE_MIXES = "Disallow: /browse?*&";
+
 /** A site's `robots.txt` (RFC 9309) for its search settings. */
 export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
   return search.indexing === "ask_not"
@@ -1184,11 +1191,13 @@ export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
         "Disallow: /records/*/files/",
         "Disallow: /iiif/",
         "Disallow: /site/images/",
+        BROWSE_MIXES,
         "",
       ].join("\n")
     : [
         "User-agent: *",
         "Allow: /",
+        BROWSE_MIXES,
         // S-440d: the XML sitemap, which carries each address's last-changed day.
         ...(origin === undefined ? [] : ["", `Sitemap: ${origin}/sitemap.xml`]),
         "",
