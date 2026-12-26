@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 10:59 PM CT · Group G7: T-207a to T-207d built and held
+
+- Exhibits have addresses under their main page, publish by themselves, and have their own header, menus and workspace in Design. Migrations 1060 to 1062, D-1050 to D-1052. G8, G9 and G11 start from `autopilot/T-207d`.
+- Rules later groups meet: an exhibit needs at least one page besides its main one; a standard page can't be in an exhibit; a save that leaves out an exhibit's header takes it away, so send the exhibit whole, as read.
+- Gate on T-207d: 14,036 tests and 38 browser tests passed. Three browser tests failed in the gate's first run and were fixed; the browser tests were then run again in full.
+
 ## 2026-12-25 9:28 PM CT · Group G6: T-206a, T-206b, T-206c and T-205e built and held
 
 - Headers, the header's picture, secondary menus, and the list pages rearranged (with T-205f's page parts). Merging autopilot/T-205e merges all four with T-208a to d, T-205f and T-205g. No migration of its own; decisions D-1040 to D-1043; follow-ups S-1060 and S-1061.
