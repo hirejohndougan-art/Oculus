@@ -1524,6 +1524,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.listing.browse.heading": "Browse the collection",
   "public.listing.browse.lead": "Recently added and changed records first.",
   "public.listing.browse.none": "Nothing has been published here yet.",
+  "public.listing.browse.filters": "Filter the records",
+  "public.listing.browse.all_subjects": "All subjects",
   "public.listing.people.title": "People and organizations",
   "public.listing.people.heading": "People, families and organizations",
   "public.listing.people.lead":

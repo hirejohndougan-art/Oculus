@@ -24,6 +24,10 @@
       "types": "./dist/authority-merges.d.ts",
       "import": "./dist/authority-merges.js"
     },
+    "./browse-filters": {
+      "types": "./dist/browse-filters.d.ts",
+      "import": "./dist/browse-filters.js"
+    },
     "./lessons": {
       "types": "./dist/lessons.d.ts",
       "import": "./dist/lessons.js"

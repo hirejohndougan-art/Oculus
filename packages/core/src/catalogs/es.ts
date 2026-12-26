@@ -971,6 +971,8 @@ export const ES: MessageCatalog = Object.freeze({
   "public.listing.browse.heading": "Explorar la colección",
   "public.listing.browse.lead": "Primero los registros añadidos y cambiados hace poco.",
   "public.listing.browse.none": "Todavía no se ha publicado nada aquí.",
+  "public.listing.browse.filters": "Filtrar los registros",
+  "public.listing.browse.all_subjects": "Todos los temas",
   "public.listing.people.title": "Personas y organizaciones",
   "public.listing.people.heading": "Personas, familias y organizaciones",
   "public.listing.people.lead":

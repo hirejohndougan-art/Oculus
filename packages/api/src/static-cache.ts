@@ -122,6 +122,23 @@ const CARD_PATH = new RegExp(`^/site/images/${UUID4}/${UUID4}$`);
 
 /** The lists whose pages may be saved, by their number; every other address only without a query. */
 const LIST_COPY = /^\/(?:browse|people|places|books|dictionary)(?:\?page=[1-9][0-9]{0,3})?$/;
+/** What Browse can be narrowed by (S-1060), in the order its addresses name them. */
+export const BROWSE_FILTERS = ["type", "decade", "subject"] as const;
+/**
+ * Browse with one filter (S-1060); with two or three Oculus draws it each
+ * time, or a robot trying every mix would fill the folder and leave no room
+ * for the pages people read. index.php's oculusIsPageUri asks the same.
+ */
+const FILTERED_COPY =
+  /^\/browse\?(?:type|decade|subject)=((?:[A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2}){1,600})(?:&page=(?:[2-9]|[1-9][0-9]{1,3}))?$/;
+/** Whether an address's value is spelled as Oculus's own links spell it, so each page has one copy. */
+function isOwnSpelling(value: string): boolean {
+  try {
+    return encodeURIComponent(decodeURIComponent(value)) === value;
+  } catch {
+    return false;
+  }
+}
 const RECORD_COPY = new RegExp(`^/records/(${UUID4})$`);
 /** One spelling of each address (lower case, no closing slash), so nobody can make copies without end. */
 const PLAIN_COPY = /^\/(?:[a-z0-9-]{1,80}(?:\/[a-z0-9-]{1,80}){0,7})?$/;
@@ -149,6 +166,8 @@ export function pageCopyKind(
   const record = RECORD_COPY.exec(url)?.[1];
   if (record !== undefined) return routed ? { kind: "record", recordId: record } : undefined;
   if (LIST_COPY.test(url)) return { kind: "list" };
+  const filter = FILTERED_COPY.exec(url)?.[1];
+  if (filter !== undefined) return routed && isOwnSpelling(filter) ? { kind: "list" } : undefined;
   return !routed && PLAIN_COPY.test(url) && !NEVER_COPY.test(url) ? { kind: "page" } : undefined;
 }
 

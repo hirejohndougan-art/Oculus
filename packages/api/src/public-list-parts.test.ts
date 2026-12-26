@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { PAGE_PARTS, type ArrangedPageKey } from "@oculus/core/page-part-list";
 import { html, isPageReply } from "./pages.js";
 import { booksPage } from "./public-books.js";
+import { browseFilters, browseHref, filterWords } from "./public-browse-filters.js";
 import { dictionaryPage } from "./public-dictionary.js";
 import type { DrawnEntry } from "./public-page-parts.js";
 import {
@@ -66,6 +67,13 @@ const results = (view: "browse" | "research"): SearchResults => ({
   chipCounts: new Map([["type", 4]]),
   sortFields: [{ key: "taken", label: "Taken" }],
 });
+const NARROWED = {
+  ids: ["r1"],
+  total: 60,
+  types: [{ value: PHOTOGRAPH, count: 3 }],
+  decades: [{ value: "1920", count: 60 }],
+  subjects: [{ value: "Boats & <b>", count: 2 }],
+};
 const search = (view: "browse" | "research" | "form") => (l: Look) =>
   searchResultsPage(
     {
@@ -84,6 +92,16 @@ const search = (view: "browse" | "research" | "form") => (l: Look) =>
 
 const PAGES: readonly (readonly [string, Key, (l: Look) => string])[] = [
   ["browse", "browse", (l) => browsePage(l, cards, 2, 3).body],
+  [
+    "browse, narrowed",
+    "browse",
+    (l) =>
+      browsePage(l, cards, 1, 3, undefined, {
+        filters: browseFilters({ decade: 1920 }, NARROWED, undefined),
+        words: filterWords({ decade: 1920 }),
+        href: (n) => browseHref({ decade: 1920 }, n),
+      }).body,
+  ],
   ["people", "people", (l) => browsePage(l, cards, 1, 3, listing("/people")).body],
   ["places", "places", (l) => browsePage(l, cards, 1, 3, listing("/places")).body],
   [
@@ -178,7 +196,9 @@ describe.each(PAGES)("the %s page, arranged (T-205e)", (_name, key, draw) => {
 describe("arranging the lists", () => {
   it("locks what the plan says each keeps", () => {
     const locked = (key: Key) => PAGE_PARTS[key].filter((p) => p.locked === true).map((p) => p.key);
-    for (const key of ["browse", "subjects", "people", "places"] as const) {
+    // Browse keeps its filters too (S-1060).
+    expect(locked("browse")).toEqual(["title", "filters", "list", "page_numbers"]);
+    for (const key of ["subjects", "people", "places"] as const) {
       expect(locked(key)).toEqual(["title", "list", "page_numbers"]);
     }
     expect(locked("search")).toEqual(

@@ -1,0 +1,201 @@
+/**
+ * Browse's filters (S-1060, D-1147): which records on the site have a type,
+ * a decade and a subject, and what there is to choose from. The values are
+ * the public search's (`public_search_documents`: public output only), but
+ * that table is as of the last background pass, and a list of values has no
+ * reader to check each record again, so this asks the records themselves:
+ * one withdrawn, moved, marked or held back since the pass has no value, no
+ * count and no place in the pages from that moment. Loaded with
+ * `import("@oculus/db/browse-filters")` where used, never at start-up.
+ */
+import { isOrganizationId, isSiteId } from "@oculus/core";
+import type { Database, Queryable } from "./client.js";
+import { MAX_SHOWN_OFFSET } from "./oai.js";
+import {
+  MAX_DECADES_SHOWN,
+  isSearchFilters,
+  type FacetCount,
+  type PublicSearchFilters,
+} from "./public-search.js";
+import { sql, type Sql } from "./sql.js";
+
+/** What Browse can be narrowed by: one value of each at most. */
+export type BrowseFilters = Pick<PublicSearchFilters, "type" | "decade" | "subject">;
+
+/** The most types and subjects offered; the Subjects page lists every subject. */
+export const BROWSE_VALUES_SHOWN = 30;
+
+export interface BrowseFound {
+  /** The page's records, newest change first, to be read again through the public reader. */
+  readonly ids: readonly string[];
+  /** How many there are, counted to `MAX_SHOWN_OFFSET` + 1. */
+  readonly total: number;
+  /**
+   * What each filter offers, with the other two as chosen, so another value
+   * of one already chosen can be picked in its place. Types and subjects by
+   * how many records have them, decades earliest first.
+   */
+  readonly types: readonly FacetCount[];
+  readonly decades: readonly FacetCount[];
+  readonly subjects: readonly FacetCount[];
+}
+
+function has(filters: BrowseFilters, except?: keyof BrowseFilters): Sql {
+  const { type, decade, subject } = filters;
+  return sql`true
+    ${type === undefined || except === "type" ? sql`` : sql`AND b.types @> ARRAY[${type}::text]`}
+    ${decade === undefined || except === "decade" ? sql`` : sql`AND b.decades @> ARRAY[${decade}::integer]`}
+    ${subject === undefined || except === "subject" ? sql`` : sql`AND b.subjects @> ARRAY[${subject}::text]`}`;
+}
+
+/**
+ * The records `filters` leaves, a page at a time, and what else could be
+ * chosen: one statement, so the counts and the list are of the same moment.
+ * `limit` 0 reads only the choices (Browse with nothing chosen, whose list
+ * is read as ever). The caller checks what a visitor typed; malformed
+ * arguments throw a `TypeError`.
+ */
+export async function browseFiltered(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  filters: BrowseFilters,
+  options: { readonly offset?: number; readonly limit: number; readonly timeLimitMs?: number },
+): Promise<BrowseFound> {
+  const { offset = 0, limit, timeLimitMs = 5_000 } = options;
+  const whole = (n: number, most: number, least = 0) =>
+    Number.isInteger(n) && n >= least && n <= most;
+  if (
+    !isOrganizationId(organizationId) ||
+    !isSiteId(siteId) ||
+    !isSearchFilters(filters) ||
+    !whole(offset, MAX_SHOWN_OFFSET) ||
+    !whole(limit, 100) ||
+    !whole(timeLimitMs, 60_000, 1)
+  ) {
+    throw new TypeError("invalid browse arguments");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    return read(tx, organizationId, siteId, filters, offset, limit);
+  });
+}
+
+async function read(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  filters: BrowseFilters,
+  offset: number,
+  limit: number,
+): Promise<BrowseFound> {
+  const rows = await db.rows<{ facet: string; value: string; count: string }>(sql`
+    WITH RECURSIVE held(id) AS (
+      -- What an accession holds back today, and all below it (D-114), as
+      -- access-holds.ts reads it: the public reader refuses these at once,
+      -- whatever state they are stored in.
+      SELECT ar.record_id
+      FROM public.accession_records ar
+      JOIN public.accessions a
+        ON a.organization_id = ar.organization_id AND a.id = ar.accession_id
+      WHERE a.organization_id = ${organizationId}::uuid
+        AND (a.deed_status IN ('missing', 'sent')
+             OR (a.access_restriction IS NOT NULL
+                 AND (a.access_restriction ->> 'kind' IS DISTINCT FROM 'closed_until'
+                      OR (a.access_restriction ->> 'until') IS NULL
+                      OR (a.access_restriction ->> 'until') COLLATE "C"
+                         > coalesce(public.organization_local_day(${organizationId}::uuid), '') COLLATE "C")))
+      UNION
+      SELECT r.id FROM public.records r JOIN held ON r.organization_id = ${organizationId}::uuid
+        AND (r.parent_id = held.id OR r.represents_id = held.id)
+    ),
+    -- What a protocol or the NAGPRA mark may hide, and all below it.
+    guarded(id) AS (
+      SELECT x.record_id
+      FROM public.record_protocols x
+      JOIN public.cultural_protocols c
+        ON c.organization_id = x.organization_id AND c.id = x.protocol_id
+      WHERE x.organization_id = ${organizationId}::uuid
+        AND (c.access <> 'open' OR c.season_from IS NOT NULL)
+      UNION
+      SELECT m.record_id FROM public.record_nagpra_marks m
+      WHERE m.organization_id = ${organizationId}::uuid
+      UNION
+      SELECT r.id FROM public.records r JOIN guarded ON r.organization_id = ${organizationId}::uuid
+        AND (r.parent_id = guarded.id OR r.represents_id = guarded.id)
+    ),
+    b AS MATERIALIZED (
+      SELECT d.record_id, s.stamp, d.types, d.decades, d.subjects
+      FROM public.public_search_documents d
+      JOIN public.oai_datestamps s
+        ON s.organization_id = d.organization_id AND s.site_id = d.site_id
+       AND s.record_id = d.record_id AND NOT s.deleted
+      JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND r.workflow_state = 'published'
+        AND r.id NOT IN (SELECT held.id FROM held)
+        -- A scan is on its item's page, not a card of its own (S-182), as Browse lists.
+        AND NOT (r.kind = 'digital_asset' AND EXISTS (
+          SELECT 1 FROM public.records p
+          WHERE p.organization_id = r.organization_id AND p.id = r.represents_id
+            AND p.workflow_state = 'published' AND p.site_id = d.site_id))
+        -- record_public_on_site decides, but costs half a millisecond a
+        -- record: a published one on this site (or shown on it, T-122) that
+        -- nothing can hide is what it always says yes to, so it isn't asked.
+        AND CASE
+          WHEN r.id NOT IN (SELECT guarded.id FROM guarded)
+               AND (r.site_id = d.site_id
+                    OR EXISTS (SELECT 1 FROM public.record_site_showings w
+                               WHERE w.organization_id = r.organization_id AND w.record_id = r.id
+                                 AND w.site_id = d.site_id AND w.home_site_id = r.site_id))
+          THEN true
+          ELSE public.record_public_on_site(r, d.site_id)
+        END
+    ),
+    counted AS (
+      SELECT 'types' AS facet, v AS value, count(*) AS n
+      FROM b, unnest(b.types) AS v WHERE ${has(filters, "type")} GROUP BY v
+      UNION ALL
+      SELECT 'subjects', v, count(*)
+      FROM b, unnest(b.subjects) AS v WHERE ${has(filters, "subject")} GROUP BY v
+      UNION ALL
+      SELECT 'decades', v::text, count(*)
+      FROM b, unnest(b.decades) AS v WHERE ${has(filters, "decade")} GROUP BY v
+    ),
+    ranked AS (
+      SELECT facet, value, n,
+             row_number() OVER (PARTITION BY facet ORDER BY n DESC, value) AS place
+      FROM counted
+    ),
+    page AS (
+      SELECT b.record_id, row_number() OVER (ORDER BY b.stamp DESC, b.record_id DESC) AS place
+      FROM b WHERE ${limit === 0 ? sql`false` : has(filters)}
+      ORDER BY b.stamp DESC, b.record_id DESC
+      LIMIT ${limit} OFFSET ${offset}
+    )
+    SELECT 'page' AS facet, record_id::text AS value, place::text AS count, place FROM page
+    UNION ALL
+    SELECT 'total', '', least(count(*), ${MAX_SHOWN_OFFSET + 1})::text, 0
+    FROM b WHERE ${limit === 0 ? sql`false` : has(filters)}
+    UNION ALL
+    SELECT facet, value, n::text, CASE WHEN facet = 'decades' THEN value::bigint ELSE place END
+    FROM ranked
+    WHERE place <= CASE WHEN facet = 'decades' THEN ${MAX_DECADES_SHOWN}::bigint
+                        ELSE ${BROWSE_VALUES_SHOWN}::bigint END
+    ORDER BY facet, place`);
+  const of = (facet: string): readonly FacetCount[] =>
+    Object.freeze(
+      rows
+        .filter((r) => r.facet === facet)
+        .map((r) => Object.freeze({ value: r.value, count: Number(r.count) })),
+    );
+  return Object.freeze({
+    ids: Object.freeze(of("page").map((r) => r.value)),
+    total: of("total")[0]?.count ?? 0,
+    types: of("types"),
+    decades: of("decades"),
+    subjects: of("subjects"),
+  });
+}
