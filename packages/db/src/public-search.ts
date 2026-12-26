@@ -12,8 +12,9 @@
  * - **Read** on the staff connection by the public search page: record IDs
  *   only (`searchShownOnSite`), each read again through the public reader
  *   before it is shown, as the browse page does; and the facet counts
- *   (`facetsOfSearch`), which are values that were public at the last pass,
- *   as the Subjects page's counts are (D-106).
+ *   (`facetsOfSearch`), which are values that were public at the last pass.
+ *   Given `gone` (S-1270: `notPublicNow` of browse-filters.ts), every read
+ *   here leaves out the records that stopped being public since.
  *
  * Words are PostgreSQL's `simple` configuration (lower-cased, no stemming
  * and no stop words): the same in every language a site's records are in.
@@ -188,6 +189,15 @@ export interface SearchFacets {
   readonly places?: readonly FacetCount[];
   readonly collections?: readonly FacetCount[];
   readonly images?: number;
+}
+
+/** The site's records in the index that aren't public now (S-1270): `notPublicNow` of browse-filters.ts. */
+export interface NotPublicNow {
+  readonly ids: readonly string[];
+  /** Sort titles of those with records under them: collections no longer to be named. */
+  readonly collections: readonly string[];
+  /** Another whenever these, or the index itself, changed: part of a kept answer's key. */
+  readonly stamp: string;
 }
 
 function bad(): never {
@@ -613,6 +623,18 @@ const PART_COLUMNS: Readonly<Record<SearchPart, Sql>> = Object.freeze({
   identifier: sql`d.identifier_words`,
 });
 
+/** The index's rows `d` but the records that aren't public now (S-1270). */
+function stillShown(gone: NotPublicNow | undefined): Sql {
+  if (gone === undefined || gone.ids.length === 0) return sql``;
+  return sql`AND NOT EXISTS (SELECT 1 FROM unnest(${[...gone.ids]}::uuid[]) AS g(id) WHERE g.id = d.record_id)`;
+}
+
+/** Whether `value` names a collection that isn't public now (S-1270). */
+function isGoneCollection(value: string, gone: NotPublicNow | undefined): boolean {
+  if (gone === undefined || gone.collections.length === 0) return false;
+  return gone.collections.includes(sortKey(value) ?? "");
+}
+
 /**
  * The hits' condition: the site, the words (when any were typed; in one
  * part only when `part` is given, S-203) and each facet chosen. `described`
@@ -625,6 +647,7 @@ function hitsWhere(
   filters: PublicSearchFilters,
   part?: SearchPart,
   described: readonly string[] = [],
+  gone?: NotPublicNow,
 ): Sql {
   const { type, subject, decade, place, collection, image, from, to, ranges } = filters;
   const words = tsQueryOf(query);
@@ -644,10 +667,12 @@ function hitsWhere(
     ${decade === undefined ? sql`` : sql`AND d.decades @> ARRAY[${decade}::integer]`}
     ${place === undefined ? sql`` : sql`AND d.places @> ARRAY[${place}::text]`}
     ${collection === undefined ? sql`` : sql`AND d.collections @> ARRAY[${collection}::text]`}
+    ${collection !== undefined && isGoneCollection(collection, gone) ? sql`AND false` : sql``}
     ${image === true ? sql`AND d.has_image` : sql``}
     ${from === undefined ? sql`` : sql`AND d.year_to >= ${from}::integer`}
     ${to === undefined ? sql`` : sql`AND d.year_from <= ${to}::integer`}
-    ${rangeSql}`;
+    ${rangeSql}
+    ${stillShown(gone)}`;
 }
 
 function checkDescribed(described: unknown): readonly string[] {
@@ -731,6 +756,7 @@ export async function searchShownOnSite(
     readonly part?: SearchPart;
     /** Records found by a community record's words (`recordsDescribedWith`, T-174). */
     readonly described?: readonly string[];
+    readonly gone?: NotPublicNow;
     /** The order (S-203); relevance by default. */
     readonly sort?: SearchSort;
     /** S-214: by a sortable field's keys instead (records without one last). */
@@ -778,7 +804,7 @@ export async function searchShownOnSite(
     const rows = await tx.rows<{ id: string }>(sql`
       SELECT d.record_id::text AS id
       FROM public.public_search_documents d
-      WHERE ${hitsWhere(organizationId, siteId, query, filters, options.part, checkDescribed(options.described))}
+      WHERE ${hitsWhere(organizationId, siteId, query, filters, options.part, checkDescribed(options.described), options.gone)}
       ORDER BY ${order}
       LIMIT ${limit} OFFSET ${offset}`);
     return rows.map((row) => row.id);
@@ -802,6 +828,7 @@ export async function facetsOfSearch(
     readonly part?: SearchPart;
     /** As `searchShownOnSite`'s (T-174). */
     readonly described?: readonly string[];
+    readonly gone?: NotPublicNow;
     readonly timeLimitMs?: number;
   } = {},
 ): Promise<SearchFacets> {
@@ -817,8 +844,10 @@ export async function facetsOfSearch(
       filters,
       options.part,
       checkDescribed(options.described),
+      options.gone,
     ),
     limitMs,
+    options.gone,
   );
 }
 
@@ -839,6 +868,7 @@ export async function countSearch(
     readonly part?: SearchPart;
     /** As `searchShownOnSite`'s (T-174). */
     readonly described?: readonly string[];
+    readonly gone?: NotPublicNow;
     readonly timeLimitMs?: number;
   } = {},
 ): Promise<number> {
@@ -852,7 +882,7 @@ export async function countSearch(
     const rows = await tx.rows<{ n: string }>(sql`
       SELECT count(*)::text AS n FROM (
         SELECT 1 FROM public.public_search_documents d
-        WHERE ${hitsWhere(organizationId, siteId, query, filters, options.part, checkDescribed(options.described))}
+        WHERE ${hitsWhere(organizationId, siteId, query, filters, options.part, checkDescribed(options.described), options.gone)}
         LIMIT ${MAX_FACET_HITS + 1}) t`);
     return Number(rows[0]?.n ?? "0");
   });
@@ -872,7 +902,7 @@ export async function wordsOfSite(
   db: Database,
   organizationId: string,
   siteId: string,
-  options: { readonly timeLimitMs?: number } = {},
+  options: { readonly gone?: NotPublicNow; readonly timeLimitMs?: number } = {},
 ): Promise<readonly FacetCount[]> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
   const limitMs = options.timeLimitMs ?? 10_000;
@@ -886,8 +916,8 @@ export async function wordsOfSite(
     const rows = await tx.rows<{ value: string; count: string }>(sql`
       SELECT s.word AS value, s.ndoc::text AS count
       FROM pg_catalog.ts_stat(pg_catalog.format(
-        'SELECT document FROM public.public_search_documents WHERE organization_id = %L::uuid AND site_id = %L::uuid LIMIT %s',
-        ${organizationId}::text, ${siteId}::text, ${MAX_FACET_HITS}::integer)) AS s
+        'SELECT document FROM public.public_search_documents WHERE organization_id = %L::uuid AND site_id = %L::uuid AND record_id <> ALL (%L::uuid[]) LIMIT %s',
+        ${organizationId}::text, ${siteId}::text, ${[...(options.gone?.ids ?? [])]}::uuid[]::text, ${MAX_FACET_HITS}::integer)) AS s
       WHERE s.word ~ '^[[:alpha:]]{3,30}$'
       ORDER BY s.ndoc DESC, s.word
       LIMIT ${MAX_SITE_WORDS}`);
@@ -907,12 +937,17 @@ export async function facetsOfSite(
   db: Database,
   organizationId: string,
   siteId: string,
-  options: { readonly timeLimitMs?: number } = {},
+  options: { readonly gone?: NotPublicNow; readonly timeLimitMs?: number } = {},
 ): Promise<SearchFacets> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
   const limitMs = options.timeLimitMs ?? 10_000;
   if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
-  return facetCounts(db, hitsWhere(organizationId, siteId, "", {}), limitMs);
+  return facetCounts(
+    db,
+    hitsWhere(organizationId, siteId, "", {}, undefined, [], options.gone),
+    limitMs,
+    options.gone,
+  );
 }
 
 /** The most decades `decadesOfSite` gives. */
@@ -928,7 +963,7 @@ export async function decadesOfSite(
   db: Database,
   organizationId: string,
   siteId: string,
-  options: { readonly timeLimitMs?: number } = {},
+  options: { readonly gone?: NotPublicNow; readonly timeLimitMs?: number } = {},
 ): Promise<readonly FacetCount[]> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
   const limitMs = options.timeLimitMs ?? 10_000;
@@ -940,7 +975,7 @@ export async function decadesOfSite(
     const rows = await tx.rows<{ value: string; count: string }>(sql`
       WITH hits AS (
         SELECT d.decades FROM public.public_search_documents d
-        WHERE ${hitsWhere(organizationId, siteId, "", {})}
+        WHERE ${hitsWhere(organizationId, siteId, "", {}, undefined, [], options.gone)}
         LIMIT ${MAX_FACET_HITS}
       )
       SELECT v::text AS value, count(*)::text AS count
@@ -972,7 +1007,11 @@ export async function facetChoices(
   siteId: string,
   facet: ChoiceFacet,
   typed: string,
-  options: { readonly limit?: number; readonly timeLimitMs?: number } = {},
+  options: {
+    readonly limit?: number;
+    readonly gone?: NotPublicNow;
+    readonly timeLimitMs?: number;
+  } = {},
 ): Promise<readonly FacetCount[]> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
   if (!["types", "subjects", "decades", "places", "collections"].includes(facet)) bad();
@@ -999,7 +1038,7 @@ export async function facetChoices(
     const rows = await tx.rows<{ value: string; count: string }>(sql`
       WITH hits AS (
         SELECT ${column} AS vs FROM public.public_search_documents d
-        WHERE ${hitsWhere(organizationId, siteId, "", {})}
+        WHERE ${hitsWhere(organizationId, siteId, "", {}, undefined, [], options.gone)}
         LIMIT ${MAX_FACET_HITS}
       ),
       counted AS (
@@ -1021,7 +1060,12 @@ export async function facetChoices(
   });
 }
 
-async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<SearchFacets> {
+async function facetCounts(
+  db: Database,
+  where: Sql,
+  limitMs: number,
+  gone: NotPublicNow | undefined,
+): Promise<SearchFacets> {
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
@@ -1054,6 +1098,9 @@ async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<S
       SELECT facet, value, n::text AS count FROM ranked
       -- Decades all (to MAX_DECADES_SHOWN): the Research view's date bars (S-203).
       WHERE place <= CASE WHEN facet = 'decades' THEN ${MAX_DECADES_SHOWN}::bigint
+                          -- A few more, for those left out below.
+                          WHEN facet = 'collections'
+                            THEN ${FACET_VALUES_SHOWN + Math.min(gone?.collections.length ?? 0, 100)}::bigint
                           ELSE ${FACET_VALUES_SHOWN}::bigint END
       ORDER BY facet, place`);
     const of = (facet: string): FacetCount[] =>
@@ -1065,7 +1112,11 @@ async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<S
       subjects: Object.freeze(of("subjects")),
       decades: Object.freeze(of("decades")),
       places: Object.freeze(of("places")),
-      collections: Object.freeze(of("collections")),
+      collections: Object.freeze(
+        of("collections")
+          .filter((c) => !isGoneCollection(c.value, gone))
+          .slice(0, FACET_VALUES_SHOWN),
+      ),
       images: of("images")[0]?.count ?? 0,
     });
   });
