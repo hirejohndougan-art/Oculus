@@ -72,7 +72,9 @@ export function PartPicker(props: {
   const has = (p: FreshPart) => labelOf(p).toLowerCase().includes(words.toLowerCase());
   const offered: readonly FreshPart[] = [
     ...fresh.filter(has),
-    ...list.parts.filter((p) => !fresh.some((f) => f.id === p.id)),
+    // The last answer stays while the next is on its way: what no longer matches isn't offered,
+    // so a quick Enter never chooses it.
+    ...list.parts.filter((p) => has(p) && !fresh.some((f) => f.id === p.id)),
   ].filter((p) => !without.includes(p.id));
   const shown =
     chosen !== undefined
@@ -130,7 +132,7 @@ export function PartPicker(props: {
           className={records.listbox}
           renderEmptyState={() => (
             <p className={styles.pickerNote}>
-              {list.loaded ? t("part_picker.none") : t("common.loading")}
+              {list.loaded && settled === words ? t("part_picker.none") : t("common.loading")}
             </p>
           )}
         >

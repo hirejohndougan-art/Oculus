@@ -88,6 +88,7 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   const target = link.getByRole("combobox", { name: /The page/ });
   await target.click();
   await target.pressSequentially("renamed");
+  await expect(page.getByRole("option", { name: /^Invented page 110, renamed/ })).toBeVisible();
   await expect(page.getByRole("option")).toHaveCount(1);
   await expect(target).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("listbox")).toHaveAccessibleName(/The page/);
