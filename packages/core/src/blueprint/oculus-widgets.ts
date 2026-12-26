@@ -24,6 +24,9 @@ export const BLOCK_LIMITS = Object.freeze({
   recent: 12,
 });
 
+/** How many exhibit cards one element shows, and how long each stays (S-1320). */
+export const EXHIBIT_CARDS = Object.freeze({ most: 12, usual: 7, shortest: 4, longest: 30 });
+
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 const headingOf = (s: Settings) => (text(s.heading) ? { heading: text(s.heading) } : {});
 
@@ -129,6 +132,44 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     description:
       "Leave empty for the usual words. The list shows on an exhibit's main page only, and follows the order of its pages.",
   }),
+  // An exhibit's card, or several that fade from one to the next (S-1320). What
+  // a card shows is the exhibit's own (its Card tab), read when the page is drawn.
+  "exhibit-card": content(
+    "Exhibit card",
+    {
+      name: "which",
+      type: "select",
+      label: "Show",
+      default: "all",
+      options: { all: "Every exhibit on view, new ones too", chosen: "Only the ones I choose" },
+      description:
+        "Several fade from one to the next, with a Pause button. Each exhibit's photos, words and style are set on its own Card tab, under Design \u203a Exhibits.",
+    },
+    {
+      name: "exhibits",
+      type: "repeater",
+      label: "Exhibits",
+      description: `Up to ${String(EXHIBIT_CARDS.most)}. Choose one to show only that one. One shows once it's published.`,
+      condition: { which: "chosen" },
+      fields: [
+        {
+          name: "exhibit",
+          type: "url",
+          label: "Exhibit",
+          description: "Type its name and choose its main page from the list.",
+        },
+      ],
+    },
+    {
+      name: "seconds",
+      type: "number",
+      label: "Seconds each one stays",
+      default: EXHIBIT_CARDS.usual,
+      min: EXHIBIT_CARDS.shortest,
+      max: EXHIBIT_CARDS.longest,
+      step: 1,
+    },
+  ),
   // Who made an exhibit, paid for it or lent to it (T-207o), drawn by draw-credits.ts.
   credits: content(
     "Credits",
@@ -372,6 +413,9 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
   own("site-logo", "Logo and Site Name", "home", ["brand", "header"], false),
   own("site-link", "Link Back to the Main Site", "home", ["back", "header", "exhibit"], false),
   own("exhibit-pages", "Pages of the Exhibit", "list", ["exhibit", "contents", "pages", "list"]),
+  own("exhibit-card", "Exhibit Card", "carousel", [
+    ...["exhibit", "card", "featured", "fade", "slideshow", "carousel"],
+  ]),
   own("credits", "Credits", "users", [
     ...["credits", "curator", "sponsor", "lender", "donor", "thanks"],
     ...["acknowledgements", "logos", "exhibit"],

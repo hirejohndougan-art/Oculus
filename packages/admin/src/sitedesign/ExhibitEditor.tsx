@@ -1,7 +1,7 @@
 /**
  * Design › Exhibits › one exhibit (T-207d; John, 2026-12-25): everything
  * that is its own, on tabs of its own. Overview (its words, its days, and
- * its place in the site's main menu), Pages, Header, Menus, Colours and fonts, and Publish,
+ * its place in the site's main menu), Pages, Header, Menus, Colours and fonts, Card, and Publish,
  * each showing only this exhibit's. The footer is the main site's, so
  * Header says where that is edited.
  *
@@ -21,6 +21,7 @@ import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { Problems } from "../settings/Settings";
 import { ExhibitBar, useExhibit } from "./ExhibitBar";
+import { ExhibitCardTab } from "./ExhibitCard";
 import { ExhibitCodes } from "./ExhibitCodes";
 import { ExhibitEditors } from "./ExhibitEditors";
 import { ExhibitHeaderTab, ExhibitMenusTab } from "./ExhibitHeader";
@@ -49,7 +50,7 @@ import { designDraftKey, useSiteDesignDraft } from "./SiteDesign";
 import styles from "./SiteDesign.module.css";
 import { MAX_PAGE_TITLE, type SiteMenus, type SiteMenusView } from "./types";
 
-const TABS = ["overview", "pages", "header", "menus", "look", "publish"] as const;
+const TABS = ["overview", "pages", "header", "menus", "look", "card", "publish"] as const;
 type Tab = (typeof TABS)[number];
 
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
@@ -187,6 +188,8 @@ function Workspace(props: {
         </>
       ) : tab === "look" ? (
         <ExhibitLookTab key={loaded} work={work} />
+      ) : tab === "card" ? (
+        <ExhibitCardTab key={loaded} work={work} />
       ) : (
         <>
           <PublishTab

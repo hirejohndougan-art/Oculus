@@ -97,7 +97,7 @@
  * for a placement, so one shown as a popup can't be removed either.
  *
  * Exhibits (T-088i1, D-175): `exhibits` (left out, none), any number, each
- * `{ id, title, coverPageId, pageIds, summary?, opensOn?, closesOn?, touchMinutes? }`: a
+ * `{ id, title, coverPageId, pageIds, summary?, opensOn?, closesOn?, touchMinutes?, card? }`: a
  * story told across the site's own pages. The cover is one of the site's
  * pages (its blocks are the exhibit's cover: a featured record, a postcard,
  * text); `pageIds` are one or more of the site's pages in the order they
@@ -127,6 +127,7 @@ import { elementBlocks } from "./blueprint/blocks.js";
 import { checkBlueprintPage } from "./blueprint/check.js";
 import { HEADER_WIDGETS } from "./blueprint/oculus-widgets.js";
 import type { BlueprintPage } from "./blueprint/types.js";
+import { checkExhibitCard, type ExhibitCard } from "./exhibit-card.js";
 import { pageElements } from "./blueprint/walk.js";
 import type { RandomKind } from "./site-page-parts.js";
 import {
@@ -493,6 +494,8 @@ export interface Exhibit {
   readonly closesOn?: string;
   /** How long its touch screen waits before it goes back to the start (T-207q); left out, 2. */
   readonly touchMinutes?: number;
+  /** The card people click to open it (S-1320, exhibit-card.ts); left out, one made from its words. */
+  readonly card?: ExhibitCard;
   /** Its own header and menus (T-207c, site-exhibit-parts.ts); left out, the site's. */
   readonly header?: ExhibitHeader;
   readonly menu?: readonly SiteMenuItem[];
@@ -571,6 +574,7 @@ function checkExhibitWords(
       ),
     );
   }
+  const card = checkExhibitCard(value.card, [...path, "card"], issues);
   const parts = checkExhibitParts(value, path, issues);
   if (issues.length > before || !isRecordId(id) || title === undefined) return undefined;
   return Object.freeze({
@@ -580,6 +584,7 @@ function checkExhibitWords(
     ...(opensOn === undefined ? {} : { opensOn }),
     ...(closesOn === undefined ? {} : { closesOn }),
     ...(touchMinutes === undefined ? {} : { touchMinutes }),
+    ...(card === undefined ? {} : { card }),
     ...parts,
   });
 }
@@ -600,6 +605,7 @@ function checkExhibitShape(
     [
       ...["id", "title", "coverPageId", "pageIds", "summary", "opensOn", "closesOn"],
       "touchMinutes",
+      "card",
       ...EXHIBIT_PART_KEYS,
     ],
     path,
@@ -666,7 +672,7 @@ export function validateExhibitWords(input: unknown): Validated<ExhibitWords> {
       return { ok: false, issues: [issue([], "not_an_object", "An exhibit is { id, title }.")] };
     }
     const issues: Issue[] = [];
-    const words = ["id", "title", "summary", "opensOn", "closesOn", "touchMinutes"];
+    const words = ["id", "title", "summary", "opensOn", "closesOn", "touchMinutes", "card"];
     onlyKeys(data, [...words, ...EXHIBIT_PART_KEYS], [], issues);
     const exhibit = checkExhibitWords(data, [], issues);
     if (exhibit === undefined || issues.length > 0) return { ok: false, issues };

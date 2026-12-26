@@ -27,6 +27,25 @@ export interface ExhibitLook {
   readonly fonts?: Readonly<Partial<Record<FontUse, string>>>;
 }
 
+/** One picture of an exhibit's card (core's exhibit-card.ts): a record's, or one of the site's own. */
+export interface CardPhoto {
+  readonly recordId?: string;
+  readonly mediaId?: string;
+  readonly description?: string;
+  readonly focus?: "top" | "middle" | "bottom";
+}
+
+/** An exhibit's card (S-1320): each part left out for what Oculus shows anyway. */
+export interface ExhibitCard {
+  readonly photos?: readonly CardPhoto[];
+  readonly name?: string;
+  readonly text?: string;
+  readonly button?: string;
+  readonly style?: "top" | "side" | "label";
+  readonly tone?: "dark" | "light";
+  readonly colors?: "site";
+}
+
 /** An exhibit as core keeps it (D-175, D-1052). */
 export interface Exhibit {
   readonly id: string;
@@ -38,6 +57,8 @@ export interface Exhibit {
   readonly closesOn?: string;
   /** Minutes its touch screen waits before it goes back to the start (T-207q); left out, 2. */
   readonly touchMinutes?: number;
+  /** The card people click to open it (S-1320); left out, one made from its words. */
+  readonly card?: ExhibitCard;
   /** Its own header and menus; left out, it is shown with the site's. */
   readonly header?: ExhibitHeader;
   readonly menu?: readonly SiteMenuItem[];

@@ -1,0 +1,111 @@
+/* An exhibit's card builder (S-1320): the form, with the card as visitors see it beside it. */
+.both {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+/* In view while the form beside it is filled in. */
+.both > section {
+  position: sticky;
+  top: 84px;
+}
+.photos {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.photo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.thumb {
+  display: grid;
+  flex: 0 0 132px;
+  place-items: center;
+  height: 88px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--placeholder-fill);
+  color: var(--placeholder-text);
+  font-size: var(--size-small);
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.about {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 10px;
+  min-width: 0;
+}
+.frame {
+  max-width: 500px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--ground, var(--frame-dark));
+  color: var(--words, var(--surface));
+}
+.card[data-style="side"] {
+  flex-direction: row;
+  min-height: 300px;
+}
+.card[data-style="label"] {
+  padding: 16px;
+  border: 1px solid var(--border);
+}
+.picture {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: var(--placeholder-fill);
+  color: var(--placeholder-text);
+  text-align: center;
+}
+.card[data-style="side"] .picture {
+  flex: 1 1 0;
+  aspect-ratio: auto;
+}
+.picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 22px 20px;
+}
+.card[data-style="side"] .words {
+  flex: 1 1 0;
+  justify-content: center;
+}
+.card[data-style="label"] .words {
+  padding: 14px 4px 4px;
+}
+.words strong {
+  color: var(--name, inherit);
+  font-size: 25px;
+  line-height: 1.15;
+}
+.go {
+  color: var(--go, inherit);
+  font-weight: 600;
+}

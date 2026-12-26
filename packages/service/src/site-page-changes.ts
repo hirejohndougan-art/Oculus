@@ -40,6 +40,7 @@ import {
 } from "@oculus/core/site-accessibility";
 import {
   exhibitLinks,
+  cardPictures,
   exhibitPictures,
   formsInGlobals,
   idsNamed,
@@ -211,6 +212,19 @@ async function exhibitsOutside(
 ): Promise<readonly Issue[]> {
   const issues: Issue[] = [];
   for (const [e, exhibit] of exhibits.entries()) {
+    const card = cardPictures(exhibit.card);
+    if ((await recordsNotInOrganization(tx, org, card.recordIds)).length > 0)
+      issues.push(
+        issue(["exhibits", e, "card", "photos"], "unknown_record", "There is no such record here."),
+      );
+    if ((await mediaNotOnSite(tx, org, site, card.mediaIds)).length > 0)
+      issues.push(
+        issue(
+          ["exhibits", e, "card", "photos"],
+          "unknown_media",
+          "This site has no such image. Add it under Media first.",
+        ),
+      );
     if (exhibit.header === undefined) continue;
     const links = exhibitLinks(exhibit);
     const { mediaIds, recordIds } = exhibitPictures(exhibit);

@@ -20,6 +20,7 @@ import {
   blueprintThemeCss,
   drawBlueprint,
   elementBlocks,
+  pageElements,
   headerMenus,
   type BlueprintPage,
   type CssSite,
@@ -37,7 +38,7 @@ import { blueprintMarkup, type SafeHtml } from "./pages.js";
 import { assetVersion } from "./static-cache.js";
 import type { Look, PageImage, PageMedia } from "./public-pages.js";
 
-export { elementBlocks, headerMenus };
+export { elementBlocks, headerMenus, pageElements };
 
 /** Where the widgets' masks and divider patterns are served. */
 export const BLUEPRINT_ASSET_PATH = "/site/blueprint/";

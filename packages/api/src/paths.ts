@@ -90,7 +90,7 @@ export function touchCss(css: string, root: string): string {
 const TOUCH_BASE = /^(?:\/[a-z0-9]+(?:-[a-z0-9]+)*){1,4}$/;
 const TOUCH_ITEM = /^\/items\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?(?:[?#]|$)/;
 const TOUCH_ASSET =
-  /^\/(?:site\.css|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png|site\/(?:logo|(?:blueprint|in-person|touch)\.css|(?:zoom|tags|touch)\.js|(?:page-styles|exhibit-styles|blueprint|fonts|media|artifact-icons)\/[A-Za-z0-9._-]+|images\/[0-9a-f-]{36}\/[0-9a-f-]{36})|records\/[0-9a-f-]{36}\/files\/[0-9a-f-]{36}(?:\/play|\/tracks\/[0-9a-f-]{36}|\/iiif\/[^/]+(?:\/[^/]+){0,3})?)$/;
+  /^\/(?:site\.css|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png|site\/(?:logo|(?:blueprint|in-person|touch|exhibit-cards)\.css|(?:zoom|tags|touch|exhibit-cards)\.js|(?:page-styles|exhibit-styles|blueprint|fonts|media|artifact-icons)\/[A-Za-z0-9._-]+|images\/[0-9a-f-]{36}\/[0-9a-f-]{36})|records\/[0-9a-f-]{36}\/files\/[0-9a-f-]{36}(?:\/play|\/tracks\/[0-9a-f-]{36}|\/iiif\/[^/]+(?:\/[^/]+){0,3})?)$/;
 
 // eslint-disable-next-line no-control-regex -- control characters are what this refuses.
 const CONTROL = /[\u0000-\u001f\u007f]/;

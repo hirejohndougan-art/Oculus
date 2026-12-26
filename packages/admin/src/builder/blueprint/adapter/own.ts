@@ -39,6 +39,8 @@ function ownIn(elements: readonly PageElement[], out: WidgetElement[] = []): Wid
 /** The public page's pictures at the admin's addresses: the admin may be on another host. */
 export function adminPictures(root: Element, siteId: string): void {
   const site = encodeURIComponent(siteId);
+  // A widget's own stylesheet (S-1320) is at the public site's address; its rules came with the look.
+  for (const link of Array.from(root.querySelectorAll('link[rel="stylesheet"]'))) link.remove();
   for (const img of Array.from(root.querySelectorAll("img"))) {
     const src = img.getAttribute("src") ?? "";
     const [, record, file, query = ""] =

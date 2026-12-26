@@ -310,6 +310,8 @@ import type { recordFilesHtml } from "./public-record-files.js";
 import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
+import type { WidgetElement } from "@oculus/core/blueprint";
+import type { ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
 import { RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { multipartBoundary } from "./body.js";
@@ -2292,6 +2294,13 @@ export interface PageCollections {
     readonly data: SitePeople;
     readonly draw: typeof personnelBlockHtml;
   };
+  /** Each Exhibit Card element's cards (S-1320), by its ID, and what draws them: read only for a page with one. */
+  readonly exhibitCards?: {
+    readonly byElement: ReadonlyMap<string, ExhibitCards>;
+    readonly draw: typeof exhibitCardsHtml;
+    /** The rules of the cards, for the page builder's preview, which can't load them by address. */
+    readonly css: string;
+  };
 }
 
 /** A page's records maps, read and laid out (S-494, D-639); drawn by the module that read them. */
@@ -2991,6 +3000,20 @@ function blocksToRead(page: SitePage, found: PublicSitePage): PageBlock[] {
   ];
 }
 
+/** An Exhibit Card element that shows every exhibit on view (S-1320). */
+const EVERY_CARD: WidgetElement = {
+  id: "cards",
+  elType: "widget",
+  widgetType: "exhibit-card",
+  settings: { which: "all" },
+};
+/** What reads and draws exhibits' cards, loaded the first time a page has one (S-1320). */
+let exhibitCards: typeof import("./public-exhibit-cards.js") | undefined;
+async function loadExhibitCards(): Promise<typeof import("./public-exhibit-cards.js")> {
+  exhibitCards ??= await import("./public-exhibit-cards.js");
+  return exhibitCards;
+}
+
 /** What draws a lesson's page and the Lessons list, loaded the first time a site has one (T-209d). */
 let lessons: typeof import("./public-lessons.js") | undefined;
 export async function loadLessons(): Promise<typeof import("./public-lessons.js")> {
@@ -3296,6 +3319,13 @@ export function sitePage(
             listsPages ||= list !== "";
             return html`${list}`;
           }
+          if (element.widgetType === "exhibit-card") {
+            const cards = collections.exhibitCards;
+            const these = cards?.byElement.get(element.id);
+            return cards === undefined || these === undefined
+              ? html``
+              : cards.draw(these, look.language);
+          }
           const blocks = own.get(element.id);
           return blocks === undefined ? undefined : html`${blocks.map((one) => one())}`;
         },
@@ -3415,8 +3445,10 @@ export function sitePage(
       ...([...blocks, popup].some((b) => b.toString().includes('class="item-recording"'))
         ? { recordings: true }
         : {}),
-      // A search box's advanced panel (S-196) loads /site/search.js.
-      ...(blocks.some((b) => /class="advanced-search"|data-random-more/.test(b.toString()))
+      // A search box's advanced panel (S-196) loads /site/search.js; exhibits' cards that fade, their own (S-1320).
+      ...(blocks.some((b) =>
+        /class="advanced-search"|data-random-more|class="xcards-bar"/.test(b.toString()),
+      )
         ? { script: true }
         : {}),
     },
@@ -8153,7 +8185,107 @@ export function publicPages(options: PublicPageOptions): {
     };
   };
 
+  /** A page's collection blocks' data, and its exhibit cards' (S-1320). */
   const pageCollections = async (
+    ...asked: Parameters<typeof blockCollections>
+  ): Promise<PageCollections> => {
+    const [site, page, found, look] = asked;
+    const collections = await blockCollections(...asked);
+    const exhibitCards = await pageExhibitCards(site, page, found, look);
+    return exhibitCards === undefined ? collections : { ...collections, exhibitCards };
+  };
+
+  /**
+   * The cards of a page's Exhibit Card elements (S-1320): published exhibits
+   * only, each read as its own page reads it. One that can't be read is left
+   * out, never the page.
+   */
+  const pageExhibitCards = async (
+    site: PublicSite,
+    page: SitePage,
+    found: PublicSitePage,
+    look: Look,
+  ): Promise<PageCollections["exhibitCards"]> => {
+    if (page.blueprint === undefined) return undefined;
+    const elements: WidgetElement[] = [];
+    for (const e of blueprintEngine().pageElements(page.blueprint.elements))
+      if (e.elType === "widget" && e.widgetType === "exhibit-card") elements.push(e);
+    return elements.length === 0
+      ? undefined
+      : exhibitCardsOf(site, elements, found.pageAddresses, look);
+  };
+
+  const exhibitCardsOf = async (
+    site: PublicSite,
+    elements: readonly WidgetElement[],
+    pageAddresses: Readonly<Record<string, string>>,
+    look: Look,
+  ): Promise<NonNullable<PageCollections["exhibitCards"]>> => {
+    const cards = await loadExhibitCards();
+    const byElement = await cards.readExhibitCards(elements, {
+      addressOf: (id) => pageAddresses[id],
+      onView: async () => {
+        if (!slots.take()) return [];
+        try {
+          const { readPublicExhibits } = await import("@oculus/db/on-demand");
+          const { organizationId: org, siteId } = site;
+          const asked = { now: new Date(now()), past: false };
+          return (await readPublicExhibits(options.db, org, siteId, asked, timeLimit)).exhibits.map(
+            (e) => e.address,
+          );
+        } finally {
+          slots.give();
+        }
+      },
+      exhibitAt: async (address) => {
+        const at = await readPage(site, address);
+        if (at === undefined || at === "unavailable" || at.exhibit === undefined) return undefined;
+        const id = passedPart("exhibit", at.exhibit.exhibit)?.id;
+        const own =
+          at.exhibit.own ?? (id === undefined ? undefined : await readExhibitOf(site, id));
+        if (own === undefined || own === "unavailable") return undefined;
+        const exhibit = passedPart("exhibit", own.exhibit);
+        const main = at.exhibit.at === 0 ? passedPart("page", at.page) : undefined;
+        if (exhibit === undefined || !isPageAddress(own.cover.address)) return undefined;
+        return {
+          exhibit,
+          address: own.cover.address,
+          publicRecords: new Set(own.publicRecords),
+          ...(main === undefined
+            ? {}
+            : { first: { blocks: pageBlocksWithGlobals(main, at), records: recordsOf(at) } }),
+        };
+      },
+      pictures: async (blocks, records) => {
+        const images = await imagesOf(site, blocks, records);
+        const media = await mediaOf(site, blocks);
+        return {
+          images: images === "unavailable" ? new Map() : images,
+          media: media === "unavailable" ? new Map() : media,
+        };
+      },
+      src: (records, image) => pictureSrc(records, image.recordId, image.fileId),
+      look,
+      lookOf: (own) => {
+        const its = withExhibitLook(look, own);
+        return its === look ? undefined : its;
+      },
+      failed: (error) => {
+        log({
+          event: "service_error",
+          operation: "pageExhibitCards",
+          name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+        });
+      },
+    });
+    return {
+      byElement,
+      draw: cards.exhibitCardsHtml,
+      css: cards.allCardsCss(look, byElement),
+    };
+  };
+
+  const blockCollections = async (
     site: PublicSite,
     page: SitePage,
     found: PublicSitePage,
@@ -10784,7 +10916,11 @@ export function publicPages(options: PublicPageOptions): {
       new Set(),
       site.origin,
     );
-    return { html: reply.body, css: siteCss(look), look: lookPart, baseSize, origin };
+    // Asked with no elements as the page builder opens, for the styles alone:
+    // with those of the exhibits' cards on view (S-1320), which it can't load by address.
+    const cards =
+      input.elements.length > 0 ? "" : (await exhibitCardsOf(site, [EVERY_CARD], {}, look)).css;
+    return { html: reply.body, css: siteCss(look) + cards, look: lookPart, baseSize, origin };
   };
 
   /** An item from another site and its picture there, the first it shows, for the page builder. */
@@ -11250,7 +11386,7 @@ export function publicPages(options: PublicPageOptions): {
         path: `${EXHIBIT_STYLES_PATH}/:file`,
         handler: async (request, reply) => {
           const site = siteOf(request);
-          const named = /^([0-9a-f-]{36})(-blueprint)?\.css$/.exec(request.params.file ?? "");
+          const named = /^([0-9a-f-]{36})(-blueprint|-card)?\.css$/.exec(request.params.file ?? "");
           if (named === null) throw new Refusal(404, "not_found");
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
@@ -11260,6 +11396,15 @@ export function publicPages(options: PublicPageOptions): {
           const own =
             secret === undefined ? await readExhibitOf(site, named[1] ?? "") : cover?.exhibit?.own;
           if (own === "unavailable") throw new Refusal(503, "unavailable");
+          if (named[2] === "-card") {
+            // Its card's own colours and fonts (S-1320), wherever on the site the card is shown.
+            const its = own === undefined ? undefined : passedPart("exhibit", own.exhibit);
+            const base = siteLook(stored, logoServed(stored), now());
+            const drawn = withExhibitLook(base, its?.look);
+            if (its === undefined || drawn === base) throw new Refusal(404, "not_found");
+            reply.type("text/css; charset=utf-8");
+            return (await loadExhibitCards()).cardCss(its.id, drawn);
+          }
           const look = own === undefined ? undefined : await lookOfExhibit(site, stored, own);
           if (look?.exhibit === undefined || look.exhibit.id !== named[1]) {
             throw new Refusal(404, "not_found");
@@ -12625,6 +12770,27 @@ export function publicPages(options: PublicPageOptions): {
         handler: (request) => {
           siteOf(request);
           return RANDOM_ASSET;
+        },
+      },
+      // Exhibits' cards (S-1320): their look with the site's colours, and what
+      // fades several, both linked only by a page that shows them.
+      {
+        method: "GET",
+        path: "/site/exhibit-cards.css",
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          reply.type("text/css; charset=utf-8");
+          return (await loadExhibitCards()).cardsCss(siteLook(stored, logoServed(stored), now()));
+        },
+      },
+      {
+        method: "GET",
+        path: "/site/exhibit-cards.js",
+        handler: async (request) => {
+          siteOf(request);
+          return (await loadExhibitCards()).CARDS_ASSET;
         },
       },
       // Visitor analytics (T-203, D-970): the script a counted page loads, its
