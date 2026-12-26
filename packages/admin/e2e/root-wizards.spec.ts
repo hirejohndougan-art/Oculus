@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { accessible, collectErrors, seed, signInRoot } from "./helpers";
+import { accessible, collectErrors, openItems, seed, signInRoot } from "./helpers";
 import { measure } from "./measure";
 
 const SHOTS = join("test-results", "wizards");
@@ -18,7 +18,7 @@ test("a wizard is started, left, picked up and finished from its own screen", as
   const { siteName } = seed();
   const errors = collectErrors(page);
   await signInRoot(page);
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   const home = page.url();
   const good = async (screen: string) => {
     await accessible(page, screen);

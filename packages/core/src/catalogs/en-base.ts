@@ -803,8 +803,6 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "frame.nav.design": "Design",
   "frame.nav.submissions": "Public submissions",
   "frame.nav.review": "Waiting for review",
-  "frame.nav.find": "Find a page",
-  "frame.nav.find_results": "Pages found",
   "frame.nav.found":
     "{count, plural, =0 {No page matches} one {# page found} other {# pages found}}",
   "frame.nav.area.items": "Items",

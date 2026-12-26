@@ -85,8 +85,8 @@ describe("Backups", () => {
   it("is a System settings tab with the schedule and the latest backups", async () => {
     server(VIEW);
     renderAt("/settings/backups");
-    const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("tab", { name: "Backups" }).getAttribute("href")).toBe(
+    const tabs = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(tabs).getByRole("link", { name: "Backups" }).getAttribute("href")).toBe(
       "/settings/backups",
     );
     expect(await screen.findByRole("heading", { level: 2, name: "Schedule" })).toBeTruthy();

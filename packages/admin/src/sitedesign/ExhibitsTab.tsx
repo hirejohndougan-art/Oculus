@@ -432,9 +432,9 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
           {exhibit.pageIds.length === 0 ? (
             <p className={records.meta}>{t("admin.sitedesign.exhibits_tab.no_pages_yet")}</p>
           ) : null}
-          <ol className={styles.menuList}>
+          <div className={styles.menuList}>
             {exhibit.pageIds.slice(0, room).map((pageId, n) => (
-              <li
+              <div
                 key={pageId}
                 className={styles.menuRow}
                 role="group"
@@ -480,9 +480,9 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
                     {t("admin.sitedesign.exhibits_tab.take_out")}
                   </Button>
                 </div>
-              </li>
+              </div>
             ))}
-          </ol>
+          </div>
           <ShowMore
             list={{
               parts: exhibit.pageIds.slice(0, room),

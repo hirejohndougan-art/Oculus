@@ -82,8 +82,8 @@ describe("System settings › Health", () => {
   it("is a tab showing the last check, what stops Oculus first, with each fix", async () => {
     const sent = server([200, { checks: saved(PROBES) }]);
     renderAt("/settings/health");
-    const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("tab", { name: "Health" }).getAttribute("href")).toBe(
+    const tabs = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(tabs).getByRole("link", { name: "Health" }).getAttribute("href")).toBe(
       "/settings/health",
     );
     expect(await screen.findByRole("heading", { level: 2, name: "Health" })).toBeTruthy();

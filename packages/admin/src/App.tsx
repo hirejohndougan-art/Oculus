@@ -35,6 +35,7 @@ import { Home } from "./frame/Home";
 import { NotFound } from "./frame/NotFound";
 import {
   SiteHome,
+  SiteHomeScreen,
   SiteNewRecord,
   SiteBatchUpload,
   SiteAuthorities,
@@ -399,6 +400,7 @@ export const ROUTES: RouteObject[] = [
           // Anything else (S-198): says so, and to system managers which site it looks like.
           { path: "*", element: <NotFound /> },
           { path: "sites/:siteId", element: <SiteHome /> },
+          { path: "sites/:siteId/home", element: <SiteHomeScreen /> },
           { path: "sites/:siteId/review", element: <SiteReview /> },
           { path: "sites/:siteId/setup", element: <SiteSetupForSiteLazy /> },
           { path: "sites/:siteId/records/new", element: <SiteNewRecord /> },

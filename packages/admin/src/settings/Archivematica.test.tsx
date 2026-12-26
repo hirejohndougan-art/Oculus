@@ -106,8 +106,8 @@ describe("Settings › Archivematica", () => {
   it("is a System settings tab with the settings, never a key, and the bags sent", async () => {
     server([200, VIEW]);
     renderAt("/settings/archivematica");
-    const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("tab", { name: "Archivematica" }).getAttribute("href")).toBe(
+    const tabs = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(tabs).getByRole("link", { name: "Archivematica" }).getAttribute("href")).toBe(
       "/settings/archivematica",
     );
     expect(await screen.findByText(/40 files linked of 40 sent/)).toBeTruthy();

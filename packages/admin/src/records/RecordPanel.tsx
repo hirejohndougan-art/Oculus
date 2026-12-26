@@ -6,6 +6,7 @@
  * stays when it is shut. A link to its heading opens it.
  */
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "../components/ui";
 import { t } from "../i18n";
 import styles from "./Records.module.css";
@@ -66,7 +67,10 @@ export function RecordPanel(props: {
           title={props.title}
           open={open}
           onClose={() => {
-            setOpen(false);
+            // On a phone the button can take the focus only once the panel is gone.
+            flushSync(() => {
+              setOpen(false);
+            });
             opener.current?.querySelector("button")?.focus();
           }}
         >

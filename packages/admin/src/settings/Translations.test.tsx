@@ -57,7 +57,7 @@ const input = () => screen.findByLabelText<HTMLInputElement>(/^Translations file
 describe("the languages page", () => {
   it("gives a language's file, with what is done so far", async () => {
     const sent = open();
-    expect(await screen.findByRole("tab", { name: "Languages" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Languages" })).toBeTruthy();
     expect(await screen.findByText(/^Spanish: [\d,]+ of [\d,]+ texts so far\.$/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Download the Spanish file" }));
     await vi.waitFor(() => {

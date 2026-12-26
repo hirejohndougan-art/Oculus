@@ -1189,6 +1189,16 @@
 .sidePanelPlace[hidden] {
   display: none;
 }
+/* Where it covers the whole page, only the page's title is left behind it. */
+@media (max-width: 720px) {
+  main:has(.sidePanelPlace:not([hidden])) > * {
+    visibility: hidden;
+  }
+  main:has(.sidePanelPlace:not([hidden])) h1,
+  .sidePanelPlace:not([hidden]) {
+    visibility: visible;
+  }
+}
 .sidePanelBack {
   position: absolute;
   inset: 0;
