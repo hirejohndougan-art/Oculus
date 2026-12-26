@@ -7,7 +7,11 @@
  *   part that isn't locked;
  * - `{ block }`: something the site added: a heading, text, or a list of links
  *   (words only on the password and restricted pages, and no link to a record
- *   on the page-not-found page: none of the three names a record).
+ *   on the page-not-found page: none of the three names a record);
+ * - `{ block, beside? }` for a picture of the site's own media (S-1120,
+ *   D-1148): on a line of its own, or on the `left` or `right` of what comes
+ *   next. Never on the password and restricted pages, whose visitors the
+ *   site's files are closed to.
  *
  * It is kept with the header and footer (`SiteHeaderFooter.pageParts`),
  * which every page already reads, so it is drafted and published with them
@@ -33,7 +37,14 @@ import { STANDARD_PAGES } from "./site-page-parts.js";
 import { checkPlainText, onlyKeys } from "./site-menus.js";
 import type { PageBlock } from "./site-pages.js";
 
-export type AddedBlock = Extract<PageBlock, { readonly type: "heading" | "text" | "links" }>;
+export type AddedBlock = Extract<
+  PageBlock,
+  { readonly type: "heading" | "text" | "links" | "media" }
+>;
+
+/** The sides of the next element a picture may be on. */
+export const PICTURE_SIDES = Object.freeze(["left", "right"] as const);
+export type PictureSide = (typeof PICTURE_SIDES)[number];
 
 export interface PartEntry {
   readonly part: string;
@@ -42,6 +53,8 @@ export interface PartEntry {
 }
 export interface AddedEntry {
   readonly block: AddedBlock;
+  /** Only with a picture: left out, it has a line of its own. */
+  readonly beside?: PictureSide;
 }
 export type PageEntry = PartEntry | AddedEntry;
 export type PageParts = Readonly<Partial<Record<ArrangedPageKey, readonly PageEntry[]>>>;
@@ -65,6 +78,9 @@ function withEveryPart(key: ArrangedPageKey, entries: readonly PageEntry[]): rea
   return Object.freeze(out);
 }
 
+const isSide = (value: unknown): value is PictureSide =>
+  (PICTURE_SIDES as readonly unknown[]).includes(value);
+
 function checkEntry(
   value: unknown,
   key: ArrangedPageKey,
@@ -77,18 +93,28 @@ function checkEntry(
     return undefined;
   }
   if (value.block !== undefined) {
-    onlyKeys(value, ["block"], path, issues);
     const type = isPlainObject(value.block) ? value.block.type : undefined;
     const closed = CLOSED_PAGE_KEYS.has(key);
-    if (type !== "heading" && type !== "text" && (type !== "links" || closed)) {
+    onlyKeys(value, type === "media" ? ["block", "beside"] : ["block"], path, issues);
+    if (
+      type !== "heading" &&
+      type !== "text" &&
+      ((type !== "links" && type !== "media") || closed)
+    ) {
       issues.push(
         issue(
           [...path, "block", "type"],
           "not_here",
           closed
             ? `The page "${pageName(key)}" is seen by people the site is closed to, so only headings and text can be added to it.`
-            : "Headings, text and lists of links can be added to this page.",
+            : "Headings, text, pictures and lists of links can be added to this page.",
         ),
+      );
+      return undefined;
+    }
+    if (type === "media" && isPlainObject(value.block) && (value.block.mediaId ?? "") === "") {
+      issues.push(
+        issue([...path, "block", "mediaId"], "invalid_media", "Choose one of the site's pictures."),
       );
       return undefined;
     }
@@ -107,7 +133,19 @@ function checkEntry(
       );
       return undefined;
     }
-    return block === undefined ? undefined : Object.freeze({ block: block as AddedBlock });
+    const beside = value.beside;
+    if (type === "media" && beside !== undefined && !isSide(beside)) {
+      issues.push(
+        issue([...path, "beside"], "not_a_choice", '"beside" is left, right or left out.'),
+      );
+      return undefined;
+    }
+    return block === undefined
+      ? undefined
+      : Object.freeze({
+          block: block as AddedBlock,
+          ...(type === "media" && isSide(beside) ? { beside } : {}),
+        });
   }
   onlyKeys(value, ["part", "words", "off"], path, issues);
   const part = partsOf(key).find((p) => p.key === value.part);
@@ -222,6 +260,19 @@ export function checkPageParts(
     out[key] = withEveryPart(key, entries);
   }
   return Object.keys(out).length === 0 ? undefined : Object.freeze(out);
+}
+
+/** The site's own images the arranged pages show (S-1120), each with where it is. */
+export function partPictures(value: {
+  readonly pageParts?: PageParts;
+}): readonly { readonly path: readonly (string | number)[]; readonly mediaId: string }[] {
+  return Object.entries(value.pageParts ?? {}).flatMap(([key, entries]) =>
+    entries.flatMap((entry, i) =>
+      "block" in entry && entry.block.type === "media"
+        ? [{ path: ["pageParts", key, i, "block", "mediaId"], mediaId: entry.block.mediaId }]
+        : [],
+    ),
+  );
 }
 
 /**

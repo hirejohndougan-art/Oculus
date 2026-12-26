@@ -6,7 +6,7 @@
  * The caller hands over every part already drawn, from the public output
  * alone, so nothing here can add a value to a page: it only puts parts in
  * order, leaves out those the site left out, and adds the site's own
- * headings, text and links. A part with nothing public draws nothing, and is
+ * headings, text, links and pictures. A part with nothing public draws nothing, and is
  * never named. One the site's list doesn't have (a part an update added) is
  * drawn at the end, so nothing goes missing without someone choosing it.
  */
@@ -16,17 +16,48 @@ import { html, type SafeHtml } from "./pages.js";
 /** One entry of an arranged page, its links already filtered as a menu's are. */
 export type DrawnEntry =
   | { readonly part: string; readonly words?: string; readonly off?: true }
-  | { readonly block: DrawnBlock };
+  | { readonly block: DrawnBlock }
+  | DrawnPicture;
+
+/**
+ * A picture of the site's own media that may be shown now (S-1120): the
+ * caller leaves out one that was removed, or that the scanner refused.
+ */
+export interface DrawnPicture {
+  readonly picture: {
+    readonly mediaId: string;
+    readonly version: number;
+    readonly width: number;
+    readonly height: number;
+    readonly description: string;
+    readonly caption?: string;
+  };
+  /** The side of what comes next it is on; left out, it has a line of its own. */
+  readonly beside?: "left" | "right";
+}
 
 export type Drawn = SafeHtml | string;
 /** Every part of a page as drawn, by key; "" or nothing in it when there is nothing public to show. */
 export type Pieces = Readonly<Record<string, Drawn>>;
 type DrawBlock = (block: DrawnBlock) => Drawn;
 
+const pictureHtml = ({ picture: p }: DrawnPicture): SafeHtml =>
+  html`<figure class="page-image">
+    <img
+      src="/site/media/${p.mediaId}?v=${p.version}"
+      alt="${p.description}"
+      width="${p.width}"
+      height="${p.height}"
+      loading="lazy"
+    />${p.caption === undefined ? "" : html`<figcaption>${p.caption}</figcaption>`}
+  </figure>`;
+
 interface Placed {
   /** The part's key; undefined for something the site added. */
   readonly part?: string;
   readonly body: Drawn;
+  /** A picture to put beside what comes next. */
+  readonly beside?: "left" | "right";
 }
 
 const nothing = (drawn: Drawn): boolean => String(drawn).trim() === "";
@@ -37,6 +68,10 @@ function placed(entries: readonly DrawnEntry[], pieces: Pieces, draw: DrawBlock)
   const all: Placed[] = [
     ...entries.flatMap((e): Placed[] => {
       if ("block" in e) return [{ body: draw(e.block) }];
+      if ("picture" in e) {
+        const { beside } = e;
+        return [{ body: pictureHtml(e), ...(beside === undefined ? {} : { beside }) }];
+      }
       const body = Object.hasOwn(pieces, e.part) ? pieces[e.part] : undefined;
       return e.off === true || body === undefined ? [] : [{ part: e.part, body }];
     }),
@@ -44,8 +79,45 @@ function placed(entries: readonly DrawnEntry[], pieces: Pieces, draw: DrawBlock)
       .filter(([part]) => !listed.has(part))
       .map(([part, body]): Placed => ({ part, body })),
   ];
-  return all.filter((p) => !nothing(p.body));
+  return besideNext(all.filter((p) => !nothing(p.body)));
 }
+
+/**
+ * Each picture on a side of what comes next, drawn together with it and in
+ * its place, so the page's groups stay as they are. With another such picture
+ * next, or nothing, it has a line of its own. On a phone the picture is above.
+ */
+function besideNext(list: readonly Placed[]): Placed[] {
+  const out: Placed[] = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const item = list[i];
+    const next = list[i + 1];
+    if (item === undefined) continue;
+    if (item.beside === undefined || next === undefined || next.beside !== undefined) {
+      out.push(item);
+      continue;
+    }
+    out.push({
+      ...next,
+      body: html`<div class="page-beside on-${item.beside}">
+        ${item.body}
+        <div>${next.body}</div>
+      </div>`,
+    });
+    i += 1;
+  }
+  return out;
+}
+
+/** What a page with a picture added needs of the stylesheet; only a site with one has it. */
+export const PART_PICTURE_CSS =
+  ".page-beside{display:flex;flex-wrap:wrap;gap:1.25rem;align-items:flex-start;margin:1.25rem 0}" +
+  ".page-beside.on-right{flex-direction:row-reverse;justify-content:flex-end}" +
+  ".page-beside>.page-image{flex:0 1 18rem;margin:0;min-width:0;max-width:100%}" +
+  ".page-beside>div{flex:1 1 20rem;min-width:0}" +
+  ".page-beside>div>:first-child{margin-top:0}" +
+  ".page-beside>.page-image img{display:block}" +
+  "@media (max-width:40em){.page-beside{display:block}.page-beside>.page-image{margin:0 0 1rem}}";
 
 /**
  * Splits a page into runs: parts of the same group next to each other are

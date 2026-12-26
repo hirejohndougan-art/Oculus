@@ -230,6 +230,7 @@ import {
   unlockSiteForVisitor,
   visitorUnlocked,
   readPublicSiteMedia,
+  readPublicSiteMediaList,
   listPublicPages,
   readPublicExhibit,
   readPublicPageAddresses,
@@ -791,6 +792,8 @@ interface HeaderPictures {
 }
 /** By the header and footer as read, so a look kept for the next visitors keeps them too. */
 const headerPicturesRead = new WeakMap<SiteHeaderFooter, HeaderPictures>();
+/** The same, for the pictures on the pages the site arranged (S-1120). */
+const partPicturesRead = new WeakMap<SiteHeaderFooter, ReadonlyMap<string, PageMedia>>();
 
 /** A site's look made ready to draw: its header and footer let in, and what draws them loaded. */
 export async function readyLook(stored: PublicSiteLook): Promise<void> {
@@ -841,16 +844,32 @@ function itemTabsOf(stored: PublicSiteLook): ItemTabLabels | undefined {
 
 /** The pages the site arranged (T-205f), each added link kept only where it may be shown. */
 function pagePartsOf(stored: PublicSiteLook): Look["pageParts"] {
-  const parts = checkedHeaderFooter(stored)?.pageParts;
-  if (parts === undefined) return undefined;
+  const checked = checkedHeaderFooter(stored);
+  const parts = checked?.pageParts;
+  if (checked === undefined || parts === undefined) return undefined;
+  const pictures = partPicturesRead.get(checked);
   const records = new Set(stored.publicRecords ?? []);
   return Object.freeze(
     Object.fromEntries(
       Object.entries(parts).map(([key, entries]) => [
         key,
-        entries.map((e): DrawnEntry =>
-          "part" in e ? e : { block: drawnBlock(e.block, records, stored.pageAddresses ?? {}) },
-        ),
+        entries.flatMap((e): DrawnEntry[] => {
+          if ("part" in e) return [e];
+          if (e.block.type !== "media") {
+            return [{ block: drawnBlock(e.block, records, stored.pageAddresses ?? {}) }];
+          }
+          // A picture (S-1120): only one that may be served now; otherwise nothing, never named.
+          const { mediaId, description, caption } = e.block;
+          const shown = pictures?.get(mediaId);
+          return shown === undefined
+            ? []
+            : [
+                {
+                  picture: { ...shown, description, ...(caption === undefined ? {} : { caption }) },
+                  ...(e.beside === undefined ? {} : { beside: e.beside }),
+                },
+              ];
+        }),
       ]),
     ),
   );
@@ -1473,6 +1492,11 @@ export function siteCss(look: Look): string {
     `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(f.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    // Pictures added to an arranged page (S-1120): nothing for a site without one.
+    ...(pagePartsEngine !== undefined &&
+    Object.values(look.pageParts ?? {}).some((list) => list.some((e) => "picture" in e))
+      ? [pagePartsEngine.PART_PICTURE_CSS]
+      : []),
     // The default home page (D-222, T-113): search hero, type tiles, picture cards.
     `.home-hero{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(2)} ${unit(1.5)};margin:0 0 ${unit(2)}}`,
     `.home-hero{text-align:center}.home-hero .home-lead{margin-left:auto;margin-right:auto}.home-search label{text-align:left}.home-hero h1{margin:0 0 ${unit(0.5)};font-size:clamp(1.8rem,4vw,2.6rem)}.home-lead{font-size:1.15rem;max-width:44rem;margin:0 0 ${unit(1.25)}}`,
@@ -9159,7 +9183,9 @@ export function publicPages(options: PublicPageOptions): {
    */
   const readHeaderPictures = async (site: PublicSite, look: PublicSiteLook): Promise<void> => {
     const checked = checkedHeaderFooter(look);
-    if (checked === undefined || headerPicturesRead.has(checked)) return;
+    if (checked === undefined) return;
+    await readPartPictures(site, checked);
+    if (headerPicturesRead.has(checked)) return;
     const { blueprint, picture, homePicture } = checked.header;
     const blocks =
       blueprint === undefined
@@ -9178,6 +9204,51 @@ export function publicPages(options: PublicPageOptions): {
     const images = await imagesOf(site, blocks, new Set(look.publicRecords ?? []));
     if (media === "unavailable" || images === "unavailable") return;
     if (media.size + images.size > 0) headerPicturesRead.set(checked, { images, media });
+  };
+
+  /** When pictures of an arranged page last couldn't be read: no page drawn then is saved. */
+  let picturesMissedAt: number | undefined;
+
+  /**
+   * The site's own images on the pages it arranged (S-1120), read together
+   * once for each look: a site that added none reads nothing. One that was
+   * removed, or may not be served now, isn't among them, so it isn't drawn.
+   */
+  const readPartPictures = async (site: PublicSite, checked: SiteHeaderFooter): Promise<void> => {
+    if (options.files === undefined || partPicturesRead.has(checked)) return;
+    const wanted = Object.values(checked.pageParts ?? {}).flatMap((entries) =>
+      entries.flatMap((e) => ("block" in e && e.block.type === "media" ? [e.block.mediaId] : [])),
+    );
+    if (wanted.length === 0) return;
+    if (!slots.take()) {
+      picturesMissedAt = now();
+      return;
+    }
+    try {
+      const found = await readPublicSiteMediaList(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        wanted,
+        timeLimit,
+      );
+      const shown = new Map<string, PageMedia>();
+      for (const [mediaId, image] of found) {
+        if (!imageServed(image)) continue;
+        const { version, width, height } = image;
+        shown.set(mediaId, Object.freeze({ mediaId, version, width, height }));
+      }
+      partPicturesRead.set(checked, shown);
+    } catch (error) {
+      picturesMissedAt = now();
+      log({
+        event: "service_error",
+        operation: "partPictures",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+    } finally {
+      slots.give();
+    }
   };
 
   /**
@@ -12961,6 +13032,7 @@ export function publicPages(options: PublicPageOptions): {
       if (kind === undefined || site === undefined) return undefined;
       const failed = options.faultedAt?.();
       if (failed !== undefined && now() - failed < 60_000) return undefined;
+      if (picturesMissedAt !== undefined && now() - picturesMissedAt < 60_000) return undefined;
       // Only a site open to everyone, asked now, as a card's copy (S-258).
       if (options.accessDb !== undefined) {
         const access = await readPublicAccess(options.accessDb, site.organizationId, site.siteId);

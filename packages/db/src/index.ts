@@ -1133,6 +1133,7 @@ export {
   readPublicPageAddresses,
   readPublicSitePage,
   readPublicSiteMedia,
+  readPublicSiteMediaList,
   type PublicPlacePoint,
   type PageInExhibit,
   type PublicExhibit,

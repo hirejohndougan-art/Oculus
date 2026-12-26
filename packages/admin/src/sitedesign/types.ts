@@ -650,7 +650,7 @@ export interface SiteHeaderFooter {
 /** One entry of an arranged page: a part of its own, or something the site added. */
 export type PageEntry =
   | { readonly part: string; readonly words?: string; readonly off?: true }
-  | { readonly block: PageBlock };
+  | { readonly block: PageBlock; readonly beside?: "left" | "right" };
 
 export const MAX_HEADER_FOOTER_BLOCKS = 10;
 

@@ -2,8 +2,9 @@
  * Design › Pages › one of the pages Oculus draws itself (T-205f): its parts
  * in the order visitors see them. Each can be dragged by its handle or moved
  * with the arrows; one with a lock always stays, any other can be taken off
- * and put back; some have wording of their own; and headings, text and links
- * can be added between them. Beside it, a sketch of the page.
+ * and put back; some have wording of their own; and headings, text, links and
+ * pictures can be added between them, or a picture beside one of them
+ * (S-1120, PartPicture.tsx). Beside it, a sketch of the page.
  *
  * Kept with the site's header and footer, so it is saved as part of their
  * draft and shows once the design is published. The parts, and which are
@@ -38,6 +39,7 @@ import {
   siteHeaderFooterKey,
   type BlockRow,
 } from "./PagesTab";
+import { PartPictureFields, PartPictureSketch, type Side } from "./PartPicture";
 import { designDraftKey, useSiteDesignDraft } from "./SiteDesign";
 import type {
   HeaderFooterDraftView,
@@ -50,9 +52,9 @@ import type {
 /** One row being edited: a part of the page, or something added to it. */
 type Row =
   | { readonly key: number; readonly part: PagePart; readonly words: string }
-  | { readonly key: number; readonly block: BlockRow };
+  | { readonly key: number; readonly block: BlockRow; readonly beside?: Side };
 
-const ADDED = ["heading", "text", "links"] as const;
+const ADDED = ["heading", "text", "links", "media"] as const;
 
 const partName = (key: string) => t(`page_parts.name.${key}`);
 const nameOf = (row: Row): string =>
@@ -71,8 +73,14 @@ function startOf(page: ArrangedPageKey, stored: readonly PageEntry[] | undefined
   const off: PagePart[] = [];
   const usual = parts.map((p): PageEntry => ({ part: p.key }));
   for (const entry of stored ?? usual) {
-    if ("block" in entry) rows.push({ key: newKey(), block: blockRowOf(entry.block) });
-    else {
+    if ("block" in entry) {
+      const { block, beside } = entry;
+      rows.push({
+        key: newKey(),
+        block: blockRowOf(block),
+        ...(beside === undefined ? {} : { beside }),
+      });
+    } else {
       const part = parts.find((p) => p.key === entry.part);
       if (part === undefined) continue;
       if (entry.off === true) off.push(part);
@@ -86,7 +94,10 @@ function startOf(page: ArrangedPageKey, stored: readonly PageEntry[] | undefined
 function entriesOf(rows: readonly Row[], off: readonly PagePart[]): PageEntry[] {
   return [
     ...rows.map((row): PageEntry => {
-      if ("block" in row) return { block: blockOf(row.block) };
+      if ("block" in row) {
+        const { beside } = row;
+        return { block: blockOf(row.block), ...(beside === undefined ? {} : { beside }) };
+      }
       const words = row.words.trim();
       return { part: row.part.key, ...(words === "" ? {} : { words }) };
     }),
@@ -157,8 +168,11 @@ function Editor(props: {
   const [open, setOpen] = useState<number>();
   const [said, setSaid] = useState("");
   const [saved, setSaved] = useState(false);
-  // Words only on a page seen by people the site is closed to: a link would lead nowhere.
-  const addable = CLOSED_PAGE_KEYS.has(page) ? ADDED.filter((type) => type !== "links") : ADDED;
+  // Words only on a page seen by people the site is closed to: a link would lead nowhere,
+  // and a picture wouldn't be sent.
+  const addable = CLOSED_PAGE_KEYS.has(page)
+    ? ADDED.filter((type) => type === "heading" || type === "text")
+    : ADDED;
   const added = rows.filter((r) => "block" in r).length;
 
   const save = useMutation({
@@ -315,7 +329,17 @@ function Editor(props: {
                   </div>
                   {isOpen ? (
                     <div className={styles.open}>
-                      {"block" in row ? (
+                      {"block" in row && row.block.type === "media" ? (
+                        <PartPictureFields
+                          siteId={siteId}
+                          block={row.block}
+                          beside={row.beside}
+                          onChange={(block, beside) => {
+                            const { key } = row;
+                            edit({ key, block, ...(beside === undefined ? {} : { beside }) });
+                          }}
+                        />
+                      ) : "block" in row ? (
                         <BlockFields
                           block={row.block}
                           siteId={siteId}
@@ -372,7 +396,7 @@ function Editor(props: {
             ))}
           </div>
         </section>
-        <Sketch rows={rows} open={open} />
+        <Sketch siteId={siteId} rows={rows} open={open} />
       </div>
       <p className={styles.said} role="status">
         {said}
@@ -425,7 +449,11 @@ function PartFields(props: {
 }
 
 /** The page in outline: each part as a box in its place, with its wording. */
-function Sketch(props: { readonly rows: readonly Row[]; readonly open: number | undefined }) {
+function Sketch(props: {
+  readonly siteId: string;
+  readonly rows: readonly Row[];
+  readonly open: number | undefined;
+}) {
   return (
     <section className={styles.sketch} aria-labelledby="sketch-title">
       <h2 id="sketch-title" className={records.sectionTitle}>
@@ -438,7 +466,7 @@ function Sketch(props: { readonly rows: readonly Row[]; readonly open: number | 
             key={row.key}
             className={row.key === props.open ? `${styles.box} ${styles.chosen}` : styles.box}
           >
-            <SketchOf row={row} />
+            <SketchOf siteId={props.siteId} row={row} />
           </div>
         ))}
       </div>
@@ -446,7 +474,7 @@ function Sketch(props: { readonly rows: readonly Row[]; readonly open: number | 
   );
 }
 
-function SketchOf({ row }: { readonly row: Row }): ReactNode {
+function SketchOf({ siteId, row }: { readonly siteId: string; readonly row: Row }): ReactNode {
   if ("part" in row) {
     const words = row.words.trim();
     return (
@@ -458,6 +486,9 @@ function SketchOf({ row }: { readonly row: Row }): ReactNode {
     );
   }
   const { block } = row;
+  if (block.type === "media") {
+    return <PartPictureSketch siteId={siteId} block={block} beside={row.beside} />;
+  }
   if (block.type === "links") {
     return <span className={styles.links}>{block.links.map((i) => i.label).join(" · ")}</span>;
   }
