@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 1:25 PM CT · Chat C5: S-1100 built and held
+
+- When the background job puts a draft in the page builder's format, the tag of an exhibit's review (sent or sent back) moves with it, as T-207m's dates do, but only if nobody changed the exhibit since. A person's change just before, during or just after the job is still marked; each is tested.
+- 128 tests passed in the files it touches; no migration, no follow-ups.
+
 ## 2026-12-26 1:21 PM CT · Chat C1: S-1061 built and held
 
 - Main's copy of the test already had a fixed clock (from the merge 2f493349c), but nothing proved it. On `autopilot/S-1061` the test now turns the machine's minute twice while it runs: the third thumbnail stays 503, and is made only when the test's own minute turns. With the machine's clock put back, it fails every time.
