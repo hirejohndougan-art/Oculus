@@ -6985,6 +6985,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `/lessons` is a standard page that can be hidden. It reads the published pages alone, through a partial index (migration 1111); one of a site's own at that address still wins, as at `/newspapers`.
 - `?print=1` draws a lesson with nothing around it. *Rejected:* a PDF, which would leave out what the page builder draws.
 
+## D-1148: A picture on an arranged page is a media block of the site's own, with an optional side (S-1120; 2026-12-26, chat C8; extends D-1100)
+
+`{ block: { type: "media", mediaId, description, caption? }, beside?: "left" | "right" }` among a page's parts: on a line of its own, or beside what comes next (above it on a phone). Not on the password and restricted pages. Whether it may be served is read afresh with each look, so one removed or found infected is not drawn. A stored picture that has since been removed never stops the header or another page from being saved; a new one that isn't the site's is refused.
+
 ## D-1120: On a page the site made itself, what is certain is kept without a lock, and a manager marks the rest (S-1030; 2026-12-25, run G14a; builds on D-1010)
 - **Certain:** a Contact page that shows the contact form, and a Collections page that shows the collection cards, must go on showing one, in whichever editor's format it is. `standardPageIssues` compares the two pages, so nothing is stored, no page is migrated, and a page without one is held to nothing (standard-locks.ts).
 - **Marked:** the page editor asks which element is the About text, Mission, Visit details, Contact details or Introduction. A mark is an ordinary lock (`SitePage.locks`).
