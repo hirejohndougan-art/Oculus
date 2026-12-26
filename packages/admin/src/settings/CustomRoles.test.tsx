@@ -62,8 +62,8 @@ describe("custom roles in Settings", () => {
   it("lists the organization's roles with their permissions and holders", async () => {
     server({ "GET /api/custom-roles": [200, { roles: [VOLUNTEER, EMPTY] }] });
     renderAt("/settings/roles");
-    const nav = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(nav).getByRole("tab", { name: "Custom roles" })).toBeTruthy();
+    const nav = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(nav).getByRole("link", { name: "Custom roles" })).toBeTruthy();
     expect(await screen.findByRole("link", { name: "Invented volunteer" })).toBeTruthy();
     expect(screen.getAllByText("See records, Add records").length).toBe(2);
     expect(screen.getByText("Nobody")).toBeTruthy();

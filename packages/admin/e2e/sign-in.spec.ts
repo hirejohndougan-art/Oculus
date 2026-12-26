@@ -2,7 +2,7 @@
 // in a real browser against the built admin served by Fastify, with
 // Siteimprove Alfa's accessibility rules checked on each screen (D-073).
 import { expect, test } from "@playwright/test";
-import { accessible, collectErrors, seed, signInAndSetUp } from "./helpers";
+import { accessible, collectErrors, openItems, seed, signInAndSetUp } from "./helpers";
 
 test("sign in, set up two-step sign-in, open the only site and sign out", async ({ page }) => {
   const { email, password, siteName } = seed();
@@ -10,10 +10,12 @@ test("sign in, set up two-step sign-in, open the only site and sign out", async 
   const errors = collectErrors(page);
   await signInAndSetUp(page, email, password, true);
 
-  // One site: straight to it (D-019).
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  // One site: straight to it (D-019), at its home (T-204f).
+  await expect(page.getByRole("heading", { level: 1, name: "What needs you today" })).toBeVisible();
+  await accessible(page, "Home");
+  await openItems(page, siteName);
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}$/);
-  await accessible(page, "Site home");
+  await accessible(page, "Item records");
 
   // Keyboard: the account menu opens and signs out.
   await page.getByRole("button", { name: /^Account:/ }).focus();

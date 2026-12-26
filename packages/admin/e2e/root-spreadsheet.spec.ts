@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, seed, signInRoot } from "./helpers";
+import { accessible, collectErrors, openItems, seed, signInRoot } from "./helpers";
 
 const SHOTS = join("test-results", "spreadsheet");
 
@@ -29,7 +29,7 @@ test("a spreadsheet makes drafts, updates one by its ID number, and is undone", 
   mkdirSync(SHOTS, { recursive: true });
   const errors = collectErrors(page);
   await signInRoot(page);
-  await expect(page.getByRole("heading", { level: 1, name: seed().siteName })).toBeVisible();
+  await openItems(page, seed().siteName);
   const site = /\/sites\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
   await page.goto(`/sites/${site}/import-spreadsheet`);
   await sheet(

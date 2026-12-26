@@ -7,7 +7,15 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { accessible, ask, collectErrors, gradientPng, seed, signInRoot } from "./helpers";
+import {
+  accessible,
+  ask,
+  collectErrors,
+  gradientPng,
+  openItems,
+  seed,
+  signInRoot,
+} from "./helpers";
 
 const field = (key: string, label: string, kind: string, extra: object = {}) => ({
   key,
@@ -23,7 +31,7 @@ const field = (key: string, label: string, kind: string, extra: object = {}) => 
 test("a published item's facts, folds, citations and larger picture", async ({ page, browser }) => {
   await signInRoot(page);
   const { siteName, recordTitle } = seed();
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   await page.getByRole("link", { name: recordTitle }).first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}\/records\//);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";

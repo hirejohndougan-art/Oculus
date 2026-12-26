@@ -56,9 +56,9 @@ describe("finding aid settings", () => {
     const user = userEvent.setup();
     renderAt("/settings/finding-aids");
     expect(await screen.findByRole("heading", { name: "Finding aids (EAD)" })).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "System settings" });
-    expect(within(nav).getByRole("tab", { name: "Finding aids" })).toBeTruthy();
-    expect(screen.getByText("For Invented Archive only.")).toBeTruthy();
+    const nav = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(nav).getByRole("link", { name: "Finding aids" })).toBeTruthy();
+    expect(await screen.findByText("For Invented Archive only.")).toBeTruthy();
     // Never changed: no date, every box empty, each with its rule in words.
     expect(screen.queryByText(/Last changed on/)).toBeNull();
     expect(box("Agency code").value).toBe("");

@@ -87,7 +87,7 @@ describe("moving to an authenticator app", () => {
     await userEvent.click(screen.getByText(/I have saved these codes/));
     await userEvent.click(screen.getByRole("button", { name: "Continue to Oculus" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
     expect(screen.queryByText(CODES[0] ?? "")).toBeNull();
     expect(sent.find((s) => s.path === "/api/two-step/move")?.body).toEqual({});

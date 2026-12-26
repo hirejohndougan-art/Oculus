@@ -9,7 +9,7 @@
 // Named to run after people.spec.ts, which sets up the system manager's
 // two-step sign-in and keeps its recovery codes (signInRoot uses one).
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, openArea, seed, signInRoot } from "./helpers";
+import { accessible, collectErrors, openArea, openItems, seed, signInRoot } from "./helpers";
 
 async function press(page: Page, name: string, role: "button" | "link" = "button") {
   const control = page.getByRole(role, { name, exact: true });
@@ -29,7 +29,7 @@ test("a system manager logs an accession, marks its deed signed and saves the do
   const { siteName, donorName } = seed();
   const errors = collectErrors(page);
   await signInRoot(page);
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
 
   // The list, empty.
   await openArea(page, "Gifts and donors");

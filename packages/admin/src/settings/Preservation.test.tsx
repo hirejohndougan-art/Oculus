@@ -160,8 +160,8 @@ describe("Settings › File formats", () => {
   it("is a System settings tab with counts by format and the files at risk", async () => {
     server([200, REPORT]);
     renderAt("/settings/preservation");
-    const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("tab", { name: "File formats" }).getAttribute("href")).toBe(
+    const tabs = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(tabs).getByRole("link", { name: "File formats" }).getAttribute("href")).toBe(
       "/settings/preservation",
     );
     const table = await screen.findByRole("table", { name: "Stored files by format" });

@@ -13,6 +13,7 @@ import {
   accessible,
   collectErrors,
   openArea,
+  openItems,
   seed,
   setApprovalStep,
   signInAndSetUp,
@@ -55,7 +56,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   await signInAndSetUp(page, editorEmail, password);
 
   // Item records: the site's records.
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   await expect(page.getByRole("link", { name: recordTitle })).toBeVisible();
   await accessible(page, "Item records");
 

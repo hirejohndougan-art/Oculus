@@ -110,13 +110,13 @@ function server(direction: "both" | "pull" = "both") {
 }
 
 describe("the Sync conflicts settings", () => {
-  it("is a tab of System settings", async () => {
+  it("is in the list of settings", async () => {
     fakeServer({
       "GET /api/me": [200, admin],
       "GET /api/system/sync-links": [200, { links: [], hostsAllowed: [] }],
     });
     renderAt("/settings/sync-conflicts");
-    const tab = await screen.findByRole("tab", { name: "Sync conflicts" });
+    const tab = await screen.findByRole("link", { name: "Sync conflicts" });
     expect(tab.getAttribute("href")).toBe("/settings/sync-conflicts");
     expect(await screen.findByText(/has no sync links/)).toBeTruthy();
   });

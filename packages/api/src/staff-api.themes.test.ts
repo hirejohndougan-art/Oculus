@@ -748,6 +748,15 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
     expect(await names("state=changed&limit=1")).toEqual([25, "01"]);
     expect(await names(`exhibit=${exhibit.id}`)).toEqual([3, "09", "04", "02"]);
     expect((await names("kind=page&exhibit=none"))[0]).toBe(20);
+    // Every word, in any order and without its accent; and what is typed is no pattern.
+    for (const [words, total] of [
+      ["", 23],
+      ["17%20D%C3%A9pot-7", 1],
+      ["%25", 0],
+      ["nowhere", 0],
+    ] as const) {
+      expect((await names(`kind=page&words=${words}`))[0]).toBe(total);
+    }
     expect(await names("kind=page&added=1&limit=1")).toEqual([23, "01"]);
     expect(await names(`ids=${id(3)},${id(99)}`)).toEqual([1, "03"]);
     expect(await names("addresses=/depot-1,/nowhere")).toEqual([1, "23"]);

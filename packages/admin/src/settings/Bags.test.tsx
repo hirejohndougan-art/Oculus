@@ -60,8 +60,8 @@ describe("Settings › Bags", () => {
   it("is a System settings tab listing bags with their parts to download", async () => {
     server([200, VIEW]);
     renderAt("/settings/bags");
-    const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("tab", { name: "Bags" }).getAttribute("href")).toBe(
+    const tabs = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(tabs).getByRole("link", { name: "Bags" }).getAttribute("href")).toBe(
       "/settings/bags",
     );
     expect(await screen.findByText(/12 records, 40 files in all/)).toBeTruthy();

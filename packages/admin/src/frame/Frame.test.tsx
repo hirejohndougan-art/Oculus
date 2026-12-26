@@ -49,9 +49,9 @@ describe("the frame", () => {
     fakeServer({ "GET /api/me": [200, me([A1])] });
     const { router } = renderAt("/");
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
     ).toBeTruthy();
-    expect(router.state.location.pathname).toBe(`/sites/${SITE_1}`);
+    expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/home`);
     const nav = screen.getByRole("navigation", { name: "Oculus" });
     expect(within(nav).getByText("Oculus")).toBeTruthy();
     expect(within(nav).getByText("Invented Archive")).toBeTruthy();
@@ -64,7 +64,7 @@ describe("the frame", () => {
   it("opens and closes the sidebar as a drawer from the Menu button (narrow screens)", async () => {
     fakeServer({ "GET /api/me": [200, me([A1])] });
     renderAt("/");
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "What needs you today" });
     const menu = screen.getByRole("button", { name: "Menu" });
     const nav = screen.getByRole("navigation", { name: "Oculus" });
     expect(menu.getAttribute("aria-controls")).toBe(nav.id);
@@ -266,6 +266,11 @@ describe("the frame", () => {
     const sent = fakeServer({
       "GET /api/me": [200, me([A1])],
       "GET /api/notifications/count": () => [200, { unread: 0, urgent }],
+      // Home shows the list too, which brings the count with it (T-204f).
+      "GET /api/notifications": () => [
+        200,
+        { unread: 0, urgent, notifications: urgent, muted: [], missing: [] },
+      ],
       "POST /api/notifications/changes": () => {
         urgent = [];
         return [200, { undo: [] }];
@@ -293,7 +298,7 @@ describe("the frame", () => {
       "GET /api/notifications/count": [200, { unread: 0, urgent: [] }],
     });
     renderAt("/");
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "What needs you today" });
     expect(screen.queryByText(/wrong two-step codes/)).toBeNull();
   });
 
@@ -309,7 +314,7 @@ describe("the frame", () => {
     ).toEqual(["Invented archive siteInvented Archive", "Invented second siteInvented Archive"]);
     await userEvent.click(within(list).getByRole("button", { name: /Invented second site/ }));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe(`/sites/${SITE_2}`);
+      expect(router.state.location.pathname).toBe(`/sites/${SITE_2}/home`);
     });
   });
 
@@ -338,7 +343,7 @@ describe("the frame", () => {
     ).toEqual(["Invented archive site", "Invented library site"]);
     await userEvent.click(within(listbox).getByRole("option", { name: "Invented library site" }));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe(`/sites/${SITE_3}`);
+      expect(router.state.location.pathname).toBe(`/sites/${SITE_3}/home`);
     });
     const post = sent.find((s) => s.path === "/api/organization");
     expect(post?.body).toEqual({ organizationId: ORG_B });
@@ -397,7 +402,7 @@ describe("the frame", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
     expect(await screen.findByText(/You are still signed in/)).toBeTruthy();
     expect(screen.queryByText("You are signed out.")).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: "Invented archive site" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "What needs you today" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(screen.getByText("You are signed out.")).toBeTruthy();
@@ -472,8 +477,8 @@ describe("the chosen site stays chosen (S-928)", () => {
     // A new tab has only what the browser kept.
     window.sessionStorage.clear();
     const { router } = renderAt("/");
-    await screen.findByRole("heading", { level: 1, name: "Invented second site" });
-    expect(router.state.location.pathname).toBe(`/sites/${SITE_2}`);
+    await screen.findByRole("heading", { level: 1, name: "What needs you today" });
+    expect(router.state.location.pathname).toBe(`/sites/${SITE_2}/home`);
   });
 
   it("until another is chosen", async () => {
@@ -483,7 +488,7 @@ describe("the chosen site stays chosen (S-928)", () => {
     await act(() => router.navigate("/language"));
     await userEvent.click(await selected("Invented second site"));
     await userEvent.click(await screen.findByRole("option", { name: "Invented archive site" }));
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "What needs you today" });
     await act(() => router.navigate("/language"));
     expect(await selected("Invented archive site")).toBeTruthy();
   });
@@ -527,7 +532,7 @@ describe("Settings in the sidebar (T-204a)", () => {
   it("goes straight to System settings for a system manager", async () => {
     fakeServer({ "GET /api/me": [200, { ...me([A1]), systemAdmin: true }] });
     const { router } = renderAt("/");
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "What needs you today" });
     const nav = screen.getByRole("navigation", { name: "Oculus" });
     await userEvent.click(within(nav).getByRole("link", { name: "Settings" }));
     await waitFor(() => {
@@ -538,7 +543,7 @@ describe("Settings in the sidebar (T-204a)", () => {
   it("isn't there for someone with no settings to change", async () => {
     fakeServer({ "GET /api/me": [200, me([A1])] });
     renderAt("/");
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "What needs you today" });
     expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
   });
 });
@@ -566,7 +571,7 @@ describe('offering "Check my setup" (T-189b)', () => {
       ],
     });
     renderAt("/");
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "What needs you today" });
     expect(screen.queryByText(/system setup isn.t finished/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Notifications, 1 unread" }));
     const link = await screen.findByRole("link", { name: /Your system setup isn't finished yet/ });
@@ -578,7 +583,7 @@ describe('offering "Check my setup" (T-189b)', () => {
       "GET /api/me": [200, { ...me([A1]), systemAdmin: true, setupUnfinished: false }],
     });
     renderAt("/");
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "What needs you today" });
     expect(screen.queryByText(/system setup isn.t finished/)).toBeNull();
   });
 });

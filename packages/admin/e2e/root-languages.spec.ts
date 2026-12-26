@@ -4,13 +4,13 @@
 // Siteimprove Alfa's rules on each. Every value is invented.
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { accessible, ask, collectErrors, seed, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, openItems, seed, signInRoot } from "./helpers";
 
 test("a title in Spanish, and Oculus's words as a file", async ({ page }) => {
   const errors = collectErrors(page);
   await signInRoot(page);
   const { siteName, recordTitle } = seed();
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await openItems(page, siteName);
   await page.getByRole("link", { name: recordTitle }).first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}\/records\//);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";

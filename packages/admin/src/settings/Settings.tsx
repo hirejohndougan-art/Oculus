@@ -35,7 +35,7 @@ import type { FrameContext } from "../frame/Frame";
 import { t } from "../i18n";
 import { ME_KEY } from "../frame/useMe";
 import { ViewPublicSite } from "../frame/ViewPublicSite";
-import { SettingsTabs } from "./SettingsTabs";
+import { SettingsPageFrame } from "./SettingsPageFrame";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import type { Me, SiteChoice } from "../types";
@@ -113,9 +113,9 @@ export function SettingsLayout() {
         <h1 className={records.pageTitle}>{t("admin.settings.settings.system_settings")}</h1>
         <p className={records.lead}>{t("admin.settings.settings.settings_for_the_whole_of")}</p>
       </div>
-      <SettingsTabs>
+      <SettingsPageFrame>
         <Outlet context={context} />
-      </SettingsTabs>
+      </SettingsPageFrame>
     </>
   );
 }
