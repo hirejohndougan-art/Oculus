@@ -28,11 +28,14 @@ export {
   blueprintThemeCss,
   type BlueprintTheme,
 } from "./site-css.js";
+export { headerMenus, hasMainMenu, isMainMenu, withMainMenu } from "./main-menu.js";
 export { drawBlueprint, iconSvg, type DrawnPicture, type DrawSite } from "./draw.js";
 export {
   ALL_WIDGETS,
+  HEADER_ELEMENTS,
   HEADER_FOOTER_ELEMENTS,
   HEADER_WIDGETS,
+  MENU_WIDGET,
   ownBlock,
   settingBlock,
 } from "./oculus-widgets.js";

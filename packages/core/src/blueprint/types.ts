@@ -47,6 +47,8 @@ export interface Setting {
   readonly placeholder?: string;
   readonly default?: unknown;
   readonly options?: Readonly<Record<string, unknown>>;
+  /** What a value may look like besides its options: the site's own choices (its secondary menus). */
+  readonly also?: string;
   /** Selector to declaration; `{{WRAPPER}}`, `{{CURRENT_ITEM}}` and the value's tokens are filled in. */
   readonly selectors?: Readonly<Record<string, string>>;
   readonly selectors_dictionary?: Readonly<Record<string, string>>;

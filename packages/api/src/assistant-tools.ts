@@ -1619,13 +1619,13 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "save_site_menus_draft",
         "saveSiteMenusDraft",
         "menus",
-        "Saves a site's menus as its draft (read_site_menus for the shape). A link { type: 'standard', page } goes to a standard page by its key (browse, search, subjects, people, places, collections, about, contact, reading, privacy, terms, accessibility, news, events, books, newspapers, dictionary, deed) and leaves the menu while that page is hidden or not published.",
+        "Saves a site's menus as its draft (read_site_menus for the shape). A link { type: 'standard', page } goes to a standard page by its key (browse, search, subjects, people, places, collections, about, contact, reading, privacy, terms, accessibility, news, events, books, newspapers, dictionary, lessons, deed) and leaves the menu while that page is hidden or not published. more: [{ id, name, items }] holds the secondary menus, by the main menu's rules (id: 'm' and 7 to 15 small letters or digits, the same as long as the menu lives); a nav-menu element whose menu is that ID shows it in the header or on a page. Send back every menu you were given: one left out is removed.",
       ],
       [
         "save_site_header_footer_draft",
         "saveSiteHeaderFooterDraft",
         "document",
-        "Saves a site's header and footer as its draft. `pageParts` arranges the pages Oculus draws itself (home, item, collection, entity, not_found, password, restricted): each a list of the page's own parts, { part, words, off }, and of headings, text and links added, { block }. List every part of the page: `off: true` leaves one out, and a part that always stays can only move. Left out, the pages stay as they are arranged; null puts them back as they were.",
+        "Saves a site's header and footer as its draft. The main menu always stays in the header (a built header's nav-menu widget): it can be moved and restyled, and a header sent without it gets it back beside the logo. header.picture is the band at the top: { kind: 'icons' (the falling icons, also when it is left out) | 'image' (mediaId, with description or decorative: true) | 'color' (color: accent, highlight, surface, border, headerBackground or footerBackground) | 'none', height and phoneHeight in pixels (40 to 480), width: 'screen' | 'page', place: 'above' | 'behind' | 'below' }. `pageParts` arranges the pages Oculus draws itself (home, browse, search, subjects, people, places, news, events, books, newspapers, dictionary, lessons, deed, item, collection, entity, not_found, password, restricted): each a list of the page's own parts, { part, words, off }, and of headings, text and links added, { block }. List every part of the page: `off: true` leaves one out, and a part that always stays can only move. Left out, the pages stay as they are arranged; null puts them back as they were.",
       ],
       [
         "save_site_field_display_draft",
@@ -1705,7 +1705,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "save_site_page_draft",
     description:
-      "Saves one page, global block or exhibit of a site in its draft, whole (read_site_page first, change what you mean to), or takes one off with remove; the site's other pages stay as they are. hide and show list standard pages to hide from visitors or show again: news, events, books, newspapers, dictionary, deed. Standard pages (About, Contact, Collections, How to read our records and the legal pages) and the elements in a page's `locks` can be changed but not removed. A page with `draft: true` is left out when the design is published. Nothing changes on the public site until publish_site_design.",
+      "Saves one page, global block or exhibit of a site in its draft, whole (read_site_page first, change what you mean to), or takes one off with remove; the site's other pages stay as they are. hide and show list standard pages to hide from visitors or show again: news, events, books, newspapers, dictionary, lessons, deed. Standard pages (About, Contact, Collections, How to read our records and the legal pages) and the elements in a page's `locks` can be changed but not removed. A page with `draft: true` is left out when the design is published. A page with `lesson` ({ grades: { from, to } from 0 for kindergarten to 12, subject, time, goals, activities: [{ title, text }], records: record IDs }) is a lesson for teachers, on the site's Lessons page. Nothing changes on the public site until publish_site_design.",
     input_schema: schema(
       {
         siteId: SITE_ID,

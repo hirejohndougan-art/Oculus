@@ -1,6 +1,6 @@
 /**
  * Draws the pages Oculus makes itself in the order a site arranged them
- * (T-205f, T-205g, D-1100). Loaded only for a site that arranged one
+ * (T-205e, T-205f, T-205g, D-1100). Loaded only for a site that arranged one
  * (`readyLook`); every other page is drawn as it always was.
  *
  * The caller hands over every part already drawn, from the public output
@@ -140,6 +140,70 @@ export function arrangedRecord(
     }
     return bodies(items);
   })}`;
+}
+
+/** A list's page (T-205e): one part after another. */
+export function arrangedList(
+  entries: readonly DrawnEntry[],
+  pieces: Pieces,
+  draw: DrawBlock,
+): SafeHtml {
+  return bodies(placed(entries, pieces, draw));
+}
+
+const RESULT_PARTS: ReadonlySet<string> = new Set(["sort", "results", "page_numbers"]);
+
+/**
+ * The search page (T-205e). In the Research view the filters are a column
+ * beside the results: they stay one while the site has them next to the
+ * sort, the results or the page numbers, on the side it put them.
+ */
+export function arrangedSearch(
+  entries: readonly DrawnEntry[],
+  pieces: Pieces,
+  draw: DrawBlock,
+): SafeHtml {
+  if (pieces.sidebar === undefined) return arrangedList(entries, pieces, draw);
+  const { sidebar, ...rest } = pieces;
+  const list = placed(entries, { ...rest, filters: rest.filters ?? "" }, draw);
+  const at = entries.findIndex((e) => "part" in e && e.part === "filters");
+  /** Where the filters are among what is drawn: after everything listed before them. */
+  const before = new Set(entries.slice(0, at).flatMap((e) => ("part" in e ? [e.part] : [])));
+  const chips = list.filter((i) => i.part === "filters");
+  const others = list.filter((i) => i.part !== "filters");
+  let split = 0;
+  others.forEach((item, i) => {
+    if (item.part !== undefined && before.has(item.part)) split = i + 1;
+  });
+  const [head, tail] = [others.slice(0, split), others.slice(split)];
+  const isResult = (i: Placed | undefined) => i?.part !== undefined && RESULT_PARTS.has(i.part);
+  /** How many of these, from the start, go beside the filters. */
+  const run = (items: readonly Placed[]) => {
+    const end = items.findIndex((i) => !isResult(i) && i.part !== undefined);
+    const beside = items.slice(0, end < 0 ? items.length : end);
+    // Something added after the last of them stands on its own.
+    while (beside.length > 0 && !isResult(beside.at(-1))) beside.pop();
+    return beside.length;
+  };
+  const after = isResult(tail[0]) ? run(tail) : 0;
+  if (after > 0) {
+    return html`${bodies(head)} ${bodies(chips)}
+      <div class="research">
+        ${sidebar}
+        <div class="research-results">${bodies(tail.slice(0, after))}</div>
+      </div>
+      ${bodies(tail.slice(after))}`;
+  }
+  const ahead = isResult(head.at(-1)) ? run([...head].reverse()) : 0;
+  if (ahead > 0) {
+    return html`${bodies(head.slice(0, head.length - ahead))} ${bodies(chips)}
+      <div class="research research-after">
+        <div class="research-results">${bodies(head.slice(head.length - ahead))}</div>
+        ${sidebar}
+      </div>
+      ${bodies(tail)}`;
+  }
+  return html`${bodies(head)} ${bodies(chips)} ${sidebar} ${bodies(tail)}`;
 }
 
 const HERO_PARTS: ReadonlySet<string> = new Set(["title", "lead", "search", "advanced", "tries"]);

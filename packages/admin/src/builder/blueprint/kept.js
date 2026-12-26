@@ -6,6 +6,10 @@
  * old copy. The server refuses the same (standard-pages.ts). The editor
  * shows each with a lock and offers no Delete on it, nor on what holds it
  * (T-205d).
+ *
+ * A header keeps its main menu rather than one element (T-206a): the entry
+ * has `mainMenu: true` and no ID, and holds while visitors see a main menu
+ * anywhere in it. With two of them, either may go.
  */
 
 const DEVICES = ["_hide_desktop", "_hide_tablet", "_hide_mobile"];
@@ -32,6 +36,49 @@ function shown(elements) {
   return ids;
 }
 
+/** Whether an element draws the main menu, as `isMainMenu` in core has it. */
+function isMainMenu(el) {
+  const s = el.settings || {};
+  if ("nav-menu" === el.widgetType) {
+    return "main" === (s.menu || "main");
+  }
+  return (
+    "oculus-block" === el.widgetType &&
+    !!s.block &&
+    "menu" === s.block.type &&
+    "main" === s.block.menu
+  );
+}
+
+/** The main menus among these elements that are in `ids`. */
+function mainMenus(elements, ids) {
+  return (elements || []).flatMap((el) =>
+    "widget" === el.elType
+      ? ids.has(el.id) && isMainMenu(el)
+        ? [el.id]
+        : []
+      : mainMenus(el.elements, ids),
+  );
+}
+
+/**
+ * The kept elements as they are now, each with its ID: the header's only
+ * main menu among them, and nothing for it while there are two.
+ *
+ * @param {ReadonlyArray<object>|undefined} kept
+ * @param {ReadonlyArray<object>}           elements
+ * @return {Array<{id: string, why: string}>}
+ */
+export function keptNow(kept, elements) {
+  return (kept || []).flatMap((k) => {
+    if (!k.mainMenu) {
+      return [k];
+    }
+    const menus = mainMenus(elements, shown(elements));
+    return 1 === menus.length ? [{ id: menus[0], why: k.why }] : [];
+  });
+}
+
 /**
  * The first of `kept` that a change from `before` to `after` takes away, if
  * any: gone, emptied or hidden. One already hidden before holds up nothing.
@@ -47,7 +94,11 @@ export function lostKept(kept, after, before) {
   }
   const has = shown(after);
   const had = before ? shown(before) : undefined;
-  return kept.find((k) => !has.has(k.id) && (!had || had.has(k.id)));
+  return kept.find((k) =>
+    k.mainMenu
+      ? !mainMenus(after, has).length && (!had || mainMenus(before, had).length > 0)
+      : !has.has(k.id) && (!had || had.has(k.id)),
+  );
 }
 
 /**

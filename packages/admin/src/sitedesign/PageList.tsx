@@ -2,7 +2,7 @@
  * Design › Pages' list (T-205d; John, 2026-12-25): every page the site has,
  * the standard ones first. Those Oculus draws itself (Browse, Search,
  * records) are listed too, so it is plain what a site consists of. A
- * standard page has no Remove; six can be hidden, which the pages' draft
+ * standard page has no Remove; some can be hidden, which the pages' draft
  * keeps and publishing makes so. One of the site's own standard pages it
  * doesn't have yet is offered as the draft it would start as.
  *

@@ -1207,10 +1207,12 @@ export {
   MAX_MENU_ITEMS,
   MAX_MENU_LINKS,
   MAX_MENU_SUBITEMS,
+  everyMenu,
   menuItemLinks,
   MAX_MENU_LABEL,
   MAX_MENU_SEARCH,
   MAX_MENU_URL,
+  MAX_SECONDARY_MENUS,
   MENU_NAMES,
   isMenuUrl,
   menuPageIds,
@@ -1237,6 +1239,7 @@ export {
   type SiteMenuEntry,
   type SiteMenuItem,
   type SiteMenuLink,
+  type SecondaryMenu,
   type SiteMenus,
 } from "./site-menus.js";
 export {
@@ -1319,11 +1322,13 @@ export type {
   HeaderFooterBlock,
   HeaderFooterPart,
   HeaderFooterWidget,
+  HeaderPicture,
   HeaderWidgetBlock,
   ItemTabLabels,
   SiteHeaderFooter,
   SiteNotice,
 } from "./site-header-footer.js";
+export type { Lesson, LessonActivity } from "./lessons.js";
 export type { AddedBlock, PageEntry, PageParts, PartEntry } from "./page-parts.js";
 export type { ArrangedPageKey, PagePart } from "./page-part-list.js";
 // The accessibility check of a whole design, and the legal starters' placeholders it looks for,

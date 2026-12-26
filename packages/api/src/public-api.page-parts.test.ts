@@ -196,6 +196,53 @@ describe("a link added to an arranged page", () => {
   });
 });
 
+describe("arranged list pages on their public host (T-205e)", () => {
+  it("change when published, name nothing that isn't public, and stay hidden when they are", async () => {
+    const before = (await get("/browse")).body;
+    const added = links(
+      { label: "The open one", link: { type: "record", recordId: published } },
+      { label: "The hidden one", link: { type: "record", recordId: secret } },
+    );
+    await save({
+      browse: [...usual("browse").reverse(), added],
+      search: usual("search").reverse(),
+      news: [added, ...usual("news")],
+    });
+    expect((await get("/browse")).body).toBe(before);
+    await publish();
+    const browse = await get("/browse");
+    expect(browse.statusCode).toBe(200);
+    // Its usual parts are as they were, turned round; the added link after them.
+    expect(browse.body.indexOf("An invented")).toBeLessThan(browse.body.indexOf("<h1>"));
+    expect(browse.body.indexOf("The open one")).toBeGreaterThan(browse.body.indexOf("<h1>"));
+    const search = await get("/search?q=invented");
+    expect(search.body.indexOf('class="site-search"')).toBeGreaterThan(
+      search.body.indexOf('id="results-heading"'),
+    );
+    for (const page of [browse, search, await get("/news")]) {
+      expect(page.statusCode).toBe(200);
+      expect(page.body).not.toContain("The hidden one");
+      expect(page.body).not.toContain(secret);
+    }
+    // News hidden: page not found, though it was arranged.
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveSitePagesDraft(
+        as,
+        w.a1,
+        { pages: [], hidden: ["news"] },
+        { expectedVersion: ok(await w.service.readSiteDesignDraft(as, w.a1)).pages?.version ?? 0 },
+      ),
+    );
+    await publish();
+    const news = await get("/news");
+    expect([news.statusCode, news.body.includes("The open one")]).toEqual([404, false]);
+    await save(null);
+    await publish();
+    expect((await get("/browse")).body).toBe(before);
+  });
+});
+
 describe("arranged system pages on their public host (T-205g)", () => {
   it("say the same for every missing address", async () => {
     await save({

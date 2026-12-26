@@ -7,6 +7,7 @@
  */
 export * from "./site-pages.js";
 export * from "./site-header-footer.js";
+export * from "./site-exhibits.js";
 export { leftOutParts } from "./page-parts.js";
 export * from "./builder-layout.js";
 export * from "./builder-styles.js";

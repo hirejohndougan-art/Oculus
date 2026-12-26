@@ -322,7 +322,19 @@ export interface SiteMenuItem {
   readonly children?: readonly MenuItem[];
 }
 
-export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>>;
+/** A menu besides the main one and the footer's (T-206c); its ID stays whatever it is called. */
+export interface SecondaryMenu {
+  readonly id: string;
+  readonly name: string;
+  readonly items: readonly SiteMenuItem[];
+}
+
+export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>> & {
+  readonly more?: readonly SecondaryMenu[];
+};
+/** Core's MAX_SECONDARY_MENUS and MAX_MENU_NAME. */
+export const MAX_SECONDARY_MENUS = 20;
+export const MAX_MENU_NAME = 60;
 export const MAX_MENU_ITEMS = 30;
 export const MAX_MENU_SUBITEMS = 12;
 export const MAX_MENU_LABEL = 60;
@@ -485,6 +497,17 @@ export interface SitePage {
   readonly locks?: readonly { readonly id: string; readonly name: string }[];
   /** Not ready (T-205b): publishing leaves it out. */
   readonly draft?: true;
+  /** What makes it a lesson for a class (T-209d, core's lessons.ts). */
+  readonly lesson?: Lesson;
+}
+
+export interface Lesson {
+  readonly grades: { readonly from: number; readonly to: number };
+  readonly subject: string;
+  readonly time?: string;
+  readonly goals: readonly string[];
+  readonly activities: readonly { readonly title: string; readonly text?: string }[];
+  readonly records: readonly string[];
 }
 
 export const MAX_POPUP_TITLE = 80;
@@ -578,6 +601,21 @@ export interface BuiltPart {
   readonly blocks: readonly PageBlock[];
   readonly layout?: PageLayout;
   readonly blueprint?: BlueprintPage;
+  /** The header's picture (T-206b); left out: the falling icons, as they have always been. */
+  readonly picture?: HeaderPicture;
+}
+
+/** The header's picture: core's HeaderPicture, checked there. */
+export interface HeaderPicture {
+  readonly kind: "icons" | "image" | "color" | "none";
+  readonly mediaId?: string;
+  readonly description?: string;
+  readonly decorative?: true;
+  readonly color?: string;
+  readonly height?: number;
+  readonly phoneHeight?: number;
+  readonly width?: "screen" | "page";
+  readonly place?: "above" | "behind" | "below";
 }
 
 /** A site's header and footer (T-084f, D-161): headings, text and links, and the notice. */

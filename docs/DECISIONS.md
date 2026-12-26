@@ -6881,3 +6881,44 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - What must see many pages (a publish, a new theme, the move to the builder's format, the marks) reads them in batches of at most 100 and 1 MB as stored (`partBatches`). Past 500 warnings, the rest are confirmed as one, by a hash of exactly which they are.
 - Measured by `scripts/many-pages.mjs` under a shared host's 1,978 MB for one process, with 10,000 pages of 20 KB and 1,000 exhibits: a visit 32 ms, a save 138 ms, all 10,000 published at once 69 seconds, at most 1,043 MB reserved.
 - Disk space is the limit left: Health warns at 3 GiB above the point where uploads stop, and, with `OCULUS_DISK_LIMIT_GIB` set, at a tenth of the hosting plan's space, since a shared host shows the whole server's.
+
+
+## D-1040: A header saved without the main menu gets it back, not a refusal (T-206a; 2026-12-25, group G6)
+- `headerWithMainMenu` runs in the service on every save and publish, so the admin, the API and the Claude connector are all held to it; a header the site already has is left alone until someone changes it.
+- The lock is on "the only main menu visitors can see", not on one element's ID, so a header with two may lose one, and an older copy put back is never refused.
+- *Rejected:* refusing the save (an old draft, or a connector that leaves the menu out, would be stuck).
+
+## D-1041: The header's picture is one setting of the header, `header.picture`, not a page-builder element (T-206b; 2026-12-25, group G6)
+- It is drawn outside the header's rows (above, behind or below them, as wide as the screen), so it works for a header never opened in the page builder too. Left out, a site keeps its falling icons and its stylesheet stays exactly as it was. No database change.
+- Behind the header, the header's own parts keep the header's own ground, so contrast is the same whatever the picture is. A plain band takes only the theme's colors.
+- A picture can also be one of the header's elements (the page builder's Image); backgrounds stay refused.
+
+## D-1042: Secondary menus are kept in the site's menus document, and placed by ID with the Menu element (T-206c; 2026-12-25, group G6)
+- `menus.more: [{ id, name, items }]`, at most 20 (they are all read with every public page); the ID never changes, so a header or page follows a new name. No database change: the public look already finds every page and record its menus name.
+- An element whose menu was removed draws nothing and holds up no save; the header's list calls it "A menu that was removed".
+- On a phone a header's secondary menus are drawn once more inside the main menu's fold and hidden where they stand, so they need no script and nothing the browser may lack. When phones don't show the main menu, they stay where they are.
+- A menu may now be on a page; the logo still may not.
+
+## D-1100: The pages Oculus draws are arranged by a list of their parts, kept with the header and footer (T-205f; 2026-12-25, group G12)
+- `SiteHeaderFooter.pageParts` is `{ item: [{ part, words?, off? } | { block }, …], … }`; the parts and their locks are core's `PAGE_PARTS`. Every page already reads that document, so there is no migration, and a page nobody arranged is drawn by the same code as before.
+- Reading puts back a part a stored list lacks, and drawing puts one the list lacks at the end, so an update that adds a part never breaks a site. Saving refuses a list that leaves one out. A header saved without `pageParts` keeps them; null clears them.
+- Rights, cultural labels and what the community says are locked on every record page (D-164).
+- *Rejected:* turning record pages into page builder pages, which would load the builder's engine on every record.
+
+## D-1043: The list pages and Search are arranged by T-205f's page parts, and `/subjects` is a page for a browser (T-205e; 2026-12-25, group G6; extends D-1100)
+- Browse, Search, Subjects, People, Places and the six pages that can be hidden have entries in `PAGE_PARTS`; nothing new is stored, and a page nobody arranged is drawn in the same order, with the same markup.
+- Search's title is locked as well as what the plan lists: a page's one main heading is how a screen reader finds its place. In the Research view the filters stay a column beside the results while they are next to them.
+- `/subjects` answered every request with data, so a menu link to it showed code. A browser now gets a page (100 subjects at a time); anything asking for JSON gets what it did.
+- Browse has no filters today, so none is locked there (S-1060).
+
+## D-1050: An exhibit's pages are addressed under its main page, put there by the service (T-207a; 2026-12-25, group G7; amends D-175)
+- What belongs to an exhibit is what `site_exhibit_pages` says: a page in one is the exhibit's, every other page the site's. No second mark is stored.
+- A save puts each page of an exhibit under its main page's address (`placeExhibitPages`), keeping the last part of its own, and says which moved. Publishing sends the old address on to the new one by a redirect, in one step however often it moved. A standard page (Home, Contact, Privacy …) can't be in an exhibit.
+- Migration 1060 does the same for the live exhibits with nothing in the draft; the rest are put there when next saved.
+- A redirect to a page visitors can't see answers as if there were none, so it never tells an unpublished exhibit's address.
+- *Rejected:* refusing a page saved elsewhere (the person would work out the address by hand, and the connector would be stuck).
+
+## D-1102: A lesson is a page with a `lesson` part, not a kind of record or a page of its own sort (T-209d; 2026-12-25, group G12)
+- `SitePage.lesson` is `{ grades: { from, to }, subject, time?, goals, activities: [{ title, text? }], records }`, checked by core's lessons.ts. So a lesson is drafted, published, addressed, listed, versioned and put in an exhibit as any page is, and a page that isn't one is unchanged.
+- `/lessons` is a standard page that can be hidden. It reads the published pages alone, through a partial index (migration 1111); one of a site's own at that address still wins, as at `/newspapers`.
+- `?print=1` draws a lesson with nothing around it. *Rejected:* a PDF, which would leave out what the page builder draws.

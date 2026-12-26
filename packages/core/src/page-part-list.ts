@@ -1,6 +1,7 @@
 /**
  * The parts of the pages Oculus draws itself that a site may arrange
- * (T-205f, T-205g): the record pages, Home and the system pages. For each
+ * (T-205e, T-205f, T-205g): the lists, Search, the record pages, Home and
+ * the system pages. For each
  * page, its parts in the order they are drawn when nobody has changed it.
  * `locked`: the page always keeps it. `words`: its wording can be changed, up
  * to that many characters; `site`: that wording must hold `{site}`, so the
@@ -81,7 +82,54 @@ const RECORD_WORDS: ReadonlySet<string> = new Set([
 ]);
 const ALWAYS: ReadonlySet<string> = new Set(["title", "labels", "community", "rights"]);
 
+/** A list's page: its title, some words, the list and its page numbers, and what only this one has. */
+const list = (...own: readonly { readonly after: string; readonly part: PagePart }[]) => {
+  const parts = [
+    lock("title", HEADING),
+    free("lead", SENTENCES),
+    lock("list"),
+    lock("page_numbers"),
+  ];
+  for (const { after, part } of own) {
+    parts.splice(parts.findIndex((p) => p.key === after) + 1, 0, part);
+  }
+  return Object.freeze(parts);
+};
+
 export const PAGE_PARTS = Object.freeze({
+  browse: list(),
+  // Its title stays too: a page's one main heading is how a screen reader finds its place.
+  search: Object.freeze([
+    lock("title", HEADING),
+    lock("search", HEADING),
+    free("lead", SENTENCES),
+    lock("heading"),
+    lock("advanced"),
+    lock("filters"),
+    lock("sort"),
+    lock("results"),
+    lock("page_numbers"),
+    free("explore"),
+    free("browse_all", HEADING),
+  ]),
+  subjects: list(),
+  people: list(),
+  places: list(),
+  news: list(),
+  events: list(),
+  books: list({ after: "lead", part: free("search", HEADING) }),
+  newspapers: list(),
+  dictionary: list(
+    { after: "lead", part: free("letters") },
+    { after: "page_numbers", part: free("word_lists", HEADING) },
+  ),
+  lessons: list({ after: "lead", part: lock("filters") }),
+  deed: Object.freeze([
+    lock("title", HEADING),
+    free("lead", SENTENCES),
+    lock("list"),
+    free("contact", HEADING),
+  ]),
   home: Object.freeze([
     lock("title"),
     free("lead", SENTENCES),

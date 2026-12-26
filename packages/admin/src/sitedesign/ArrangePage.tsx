@@ -20,6 +20,7 @@ import {
   type ArrangedPageKey,
   type PagePart,
 } from "@oculus/core/page-part-list";
+import { STANDARD_PAGES } from "@oculus/core/standard-page-list";
 import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
@@ -56,6 +57,12 @@ const ADDED = ["heading", "text", "links"] as const;
 const partName = (key: string) => t(`page_parts.name.${key}`);
 const nameOf = (row: Row): string =>
   "part" in row ? partName(row.part.key) : t(`page_parts.add.${row.block.type}`);
+
+/** Its address, or for a page with none of its own, when it is shown. */
+function whereOf(key: ArrangedPageKey): string {
+  const address = STANDARD_PAGES.find((p) => p.key === key)?.address ?? "";
+  return address === "" ? t(`page_list.where.${key}`) : address;
+}
 
 /** The rows to start from, and the parts left off: as stored, else as the page usually is. */
 function startOf(page: ArrangedPageKey, stored: readonly PageEntry[] | undefined) {
@@ -125,7 +132,7 @@ export function ArrangePage() {
       {back}
       <div>
         <h1 className={records.pageTitle}>{standardName(pageKey)}</h1>
-        <p className={records.lead}>{pageKey === "home" ? "/" : t(`page_list.where.${pageKey}`)}</p>
+        <p className={records.lead}>{whereOf(pageKey)}</p>
       </div>
       <Editor
         key={`${siteId} ${pageKey}`}

@@ -2337,7 +2337,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           slots: publicSlots,
           slowReads,
         })),
-    ...(publicSubjects === undefined ? [] : publicSubjectsRoutes({ subjects: publicSubjects })),
+    ...(publicSubjects === undefined
+      ? []
+      : publicSubjectsRoutes({
+          subjects: publicSubjects,
+          ...(pages === undefined ? {} : { page: pages.subjectsPage }),
+        })),
     ...(pages === undefined ? [] : pages.routes),
     ...(options.extraRoutes ?? []),
   ];

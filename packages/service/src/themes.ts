@@ -47,6 +47,7 @@ import {
   RIGHTS_FIELD_KEY,
   validateSiteFieldDisplay,
   validateSiteMenus,
+  everyMenu,
   menuItemLinks,
   grantPermissions,
   validateTheme,
@@ -83,6 +84,7 @@ import {
   readSiteHeaderFooter as readStoredHeaderFooter,
   readSiteLogo,
   readSiteTheme,
+  mediaNotOnSite,
   recordsNotInOrganization,
   writeSiteMenus,
   writeSiteHeaderFooter,
@@ -426,6 +428,8 @@ export type SiteDesignView = Omit<SiteDesignDraft, "pages"> & {
 export interface SavedSitePages {
   /** The version of each part saved, by ID: pass it when changing it again. */
   readonly versions: Readonly<Record<string, number>>;
+  /** Pages of an exhibit put under its main page (T-207a): their addresses now, by ID. */
+  readonly moved?: Readonly<Record<string, string>>;
   /** The pages' draft, as `readSiteDesignDraft` has it. */
   readonly draft: {
     readonly version: number;
@@ -885,13 +889,13 @@ export function themeOperations(run: Runner): ThemeOperations {
     const missing = new Set(await recordsNotInOrganization(tx, org, menuRecordIds(result.value)));
     if (missing.size > 0) {
       const issues: Issue[] = [];
-      for (const name of ["main", "footer"] as const) {
+      for (const menu of everyMenu(result.value)) {
         // Sub-items too (T-131v): each where it is.
-        for (const { path, item } of menuItemLinks(result.value[name])) {
+        for (const { path, item } of menuItemLinks(menu.items)) {
           if (item.link.type === "record" && missing.has(item.link.recordId)) {
             issues.push(
               issue(
-                ["menus", name, ...path, "link", "recordId"],
+                ["menus", ...menu.path, ...path, "link", "recordId"],
                 "unknown_record",
                 "There is no such record here.",
               ),
@@ -926,12 +930,12 @@ export function themeOperations(run: Runner): ThemeOperations {
   /** `unknown_page` for every menu link to a page not in `pageIds`. */
   function menuLinksToMissing(menus: SiteMenus, pageIds: ReadonlySet<string>): Issue[] {
     const issues: Issue[] = [];
-    for (const name of ["main", "footer"] as const) {
-      for (const { path, item } of menuItemLinks(menus[name])) {
+    for (const menu of everyMenu(menus)) {
+      for (const { path, item } of menuItemLinks(menu.items)) {
         if (item.link.type === "page" && !pageIds.has(item.link.pageId)) {
           issues.push(
             issue(
-              ["menus", name, ...path, "link", "pageId"],
+              ["menus", ...menu.path, ...path, "link", "pageId"],
               "unknown_page",
               "This site has no such page (or it is being taken off in the draft).",
             ),
@@ -949,10 +953,14 @@ export function themeOperations(run: Runner): ThemeOperations {
   async function checkHeaderFooter(
     tx: Queryable,
     org: OrganizationId,
+    site: SiteId,
     document: unknown,
   ): Promise<{ ok: true; headerFooter: SiteHeaderFooter } | Refusal> {
-    const { headerFooterLinks, validateSiteHeaderFooter } = await siteChecks();
-    const result = validateSiteHeaderFooter(document);
+    const { headerFooterLinks, headerPictures, headerWithMainMenu, validateSiteHeaderFooter } =
+      await siteChecks();
+    const read = validateSiteHeaderFooter(document);
+    // The main menu never leaves the header (T-206a): one sent without it gets it back.
+    const result = read.ok ? headerWithMainMenu(read.value) : read;
     if (!result.ok) {
       return {
         ok: false,
@@ -973,6 +981,22 @@ export function themeOperations(run: Runner): ThemeOperations {
           ]
         : [],
     );
+    // Its pictures (T-206b): the site's own images, and the organization's records'.
+    const { mediaIds, recordIds } = headerPictures(result.value);
+    if ((await mediaNotOnSite(tx, org, site, mediaIds)).length > 0) {
+      issues.push(
+        issue(
+          ["headerFooter", "header"],
+          "unknown_media",
+          "This site has no such image. Add it under Media first.",
+        ),
+      );
+    }
+    if ((await recordsNotInOrganization(tx, org, recordIds)).length > 0) {
+      issues.push(
+        issue(["headerFooter", "header"], "unknown_record", "There is no such record here."),
+      );
+    }
     if (issues.length > 0) return { ok: false, issues };
     return { ok: true, headerFooter: result.value };
   }
@@ -1548,7 +1572,12 @@ export function themeOperations(run: Runner): ThemeOperations {
             continue;
           }
           if (draft.part === "header_footer") {
-            const result = await checkHeaderFooter(tx, who.organizationId, draft.document);
+            const result = await checkHeaderFooter(
+              tx,
+              who.organizationId,
+              site.siteId,
+              draft.document,
+            );
             if (!result.ok) return result;
             // A built header or footer is held to Advanced design as pages are (T-131t review).
             const { readAdvancedDesign } = await import("@oculus/db/on-demand");
@@ -1895,7 +1924,11 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (!saved.ok) return saved;
         return {
           ok: true,
-          value: Object.freeze({ versions: saved.versions, draft: Object.freeze(saved.draft) }),
+          value: Object.freeze({
+            versions: saved.versions,
+            ...(saved.moved === undefined ? {} : { moved: saved.moved }),
+            draft: Object.freeze(saved.draft),
+          }),
         };
       });
     },
@@ -1937,7 +1970,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         const live = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
         const sent = await withPageParts(tx, who.organizationId, site.siteId, document, live);
         if (!sent.ok) return sent;
-        const result = await checkHeaderFooter(tx, who.organizationId, sent.document);
+        const result = await checkHeaderFooter(tx, who.organizationId, site.siteId, sent.document);
         if (!result.ok) return result;
         const pageIds = await pagesThere(
           tx,

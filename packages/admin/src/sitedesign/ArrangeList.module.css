@@ -1,0 +1,58 @@
+/* A list of elements put in order (T-206a, T-205e). */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid #d7dce2;
+  border-radius: 6px;
+  background: var(--surface);
+}
+.row[data-dragging] {
+  opacity: 0.6;
+}
+.row[data-drop="before"] {
+  box-shadow: 0 -6px 0 -2px var(--link);
+}
+.row[data-drop="after"] {
+  box-shadow: 0 6px 0 -2px var(--link);
+}
+.grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: grab;
+  touch-action: none;
+}
+.grip circle {
+  fill: currentcolor;
+}
+.grip:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.name {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

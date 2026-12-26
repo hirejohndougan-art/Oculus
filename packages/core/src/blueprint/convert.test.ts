@@ -157,7 +157,8 @@ describe("moving a page to Blueprint's format (T-199d)", () => {
       if (header.has(widget)) {
         const read = validateSiteHeaderFooter({ header: { blocks: [], blueprint } });
         expect([widget, read.ok]).toEqual([widget, true]);
-        if (widget !== "sitesearch") expect(validateBlueprint(blueprint).ok).toBe(false);
+        // A search box may be on a page, and since T-206c a menu too.
+        if (widget === "logo") expect(validateBlueprint(blueprint).ok).toBe(false);
         continue;
       }
       if (widget === "icons") {
@@ -373,7 +374,7 @@ describe("pages that hold Blueprint's format (T-199d)", () => {
     expect(wrong({ ...widget("spacer", {}), layout: { sections: [] } })).toEqual([
       "blocks_with_layout pages.0.blueprint",
     ]);
-    expect(wrong(widget("nav-menu", {}))).toEqual([`not_here ${at}.widgetType`]);
+    expect(wrong(widget("site-logo", {}))).toEqual([`not_here ${at}.widgetType`]);
     expect(wrong(widget("oculus-block", { block: { type: "global", globalId: GLOBAL } }))).toEqual([
       `unknown_global ${at}.settings.block.globalId`,
     ]);

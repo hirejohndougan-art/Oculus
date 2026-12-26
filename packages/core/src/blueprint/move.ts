@@ -65,7 +65,12 @@ export function blueprintHeaderFooter(
     if (blueprint === undefined) kept.push(part);
     else {
       switched.push(part);
-      out[part] = Object.freeze({ blocks: Object.freeze([]), blueprint });
+      const { picture } = value[part];
+      out[part] = Object.freeze({
+        blocks: Object.freeze([]),
+        blueprint,
+        ...(picture === undefined ? {} : { picture }),
+      });
     }
   }
   return { headerFooter: Object.freeze(out), switched, kept };

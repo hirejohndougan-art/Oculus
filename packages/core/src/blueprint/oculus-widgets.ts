@@ -119,6 +119,8 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     label: "Which menu",
     default: "main",
     options: { main: "Main menu", footer: "Footer menu" },
+    // Or a secondary menu, by its ID (T-206c): site-menus.ts's SECONDARY_MENU_ID (a test compares them).
+    also: "^m[a-z0-9]{7,15}$",
   }),
   "places-map": content("Map of places", HEADING_OR_NONE, {
     name: "places",
@@ -328,8 +330,10 @@ export function settingBlock(name: string): SettingBlock | undefined {
   return Object.hasOwn(SETTING_BLOCKS, name) ? SETTING_BLOCKS[name] : undefined;
 }
 
-/** The widgets that go only in a header or footer. */
-export const HEADER_WIDGETS: ReadonlySet<string> = new Set(["site-logo", "nav-menu"]);
+/** The widget that goes only in a header or footer; a menu may be on a page too (T-206c). */
+export const HEADER_WIDGETS: ReadonlySet<string> = new Set(["site-logo"]);
+/** Those listed in the editor though a page isn't their usual place. */
+export const MENU_WIDGET = "nav-menu";
 
 /** The record a setting's link names, if it names one. */
 const recordOf = (value: unknown): string | undefined => {
@@ -510,3 +514,6 @@ export const HEADER_FOOTER_ELEMENTS: ReadonlySet<string> = new Set([
   "divider",
   "oculus-block",
 ]);
+
+/** What a header holds besides (T-206b): pictures. */
+export const HEADER_ELEMENTS: ReadonlySet<string> = new Set([...HEADER_FOOTER_ELEMENTS, "image"]);

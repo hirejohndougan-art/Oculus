@@ -39,6 +39,8 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.richtext.link_words": "Un enlace necesita palabras para leer.",
   "builder.richtext.unclosed": "Falta cerrar un * o **.",
   "builder.richtext.empty": "Escriba algo que mostrar.",
+  "builder.hf.menu_kept":
+    "El menú principal siempre está en el encabezado. Puede moverlo y cambiar su aspecto, pero no quitarlo ni ocultarlo.",
   "builder.hf.title_header": "El encabezado del sitio",
   "builder.hf.title_footer": "El pie de página del sitio",
   "builder.bp.page": "Página",

@@ -379,7 +379,7 @@ export function pageSecurityHeaders(
 const MAX_FRAME_ANCESTORS = 20;
 
 const made = new WeakSet<object>();
-const PAGE_STATUSES: ReadonlySet<number> = new Set([200, 401, 403, 404, 422, 429]);
+const PAGE_STATUSES: ReadonlySet<number> = new Set([200, 401, 403, 404, 422, 429, 503]);
 
 /** Whether `value` is a reply `pageReply` made (a copy or a look-alike isn't). */
 export function isPageReply(value: unknown): value is PageReply {
@@ -388,11 +388,11 @@ export function isPageReply(value: unknown): value is PageReply {
 
 /**
  * A whole page (`<!doctype html>` first), with its status: 200, 401, 403, 404,
- * 422 or 429. `imageOrigin` (an https origin, lower case, no path) lets it load
+ * 422, 429 or 503 (not ready yet). `imageOrigin` (an https origin, lower case, no path) lets it load
  * images from there too (a map's tiles).
  */
 export function pageReply(
-  status: 200 | 401 | 403 | 404 | 422 | 429,
+  status: 200 | 401 | 403 | 404 | 422 | 429 | 503,
   page: SafeHtml,
   options: {
     readonly editPageId?: string;
@@ -409,7 +409,7 @@ export function pageReply(
   } = {},
 ): PageReply {
   if (!PAGE_STATUSES.has(status))
-    throw new TypeError("A page is a 200, 401, 403, 404, 422 or 429.");
+    throw new TypeError("A page is a 200, 401, 403, 404, 422, 429 or 503.");
   if (!SafeHtml.is(page)) throw new TypeError("A page is html`` markup.");
   const body = page.toString();
   if (!body.startsWith("<!doctype html>"))

@@ -5,7 +5,7 @@
 // fonts saved as only the changed ones, a malformed colour caught before
 // sending, the server's contrast refusal and warnings shown as text; the
 // logo's description changed and the logo taken off. Every name is invented.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -17,6 +17,9 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
+import { SECONDARY_MENU_ID } from "../../../core/src/site-menus";
+import { HEADER_PICTURE_COLORS, HEADER_PICTURE_HEIGHTS } from "@oculus/core/site-checks";
+import { BAND_COLORS, HEIGHTS } from "./HeaderPictureCard";
 import { pagesStore, type WholePages } from "./pages.fixtures";
 
 afterEach(() => {
@@ -1351,6 +1354,98 @@ describe("standard pages in the menus (T-205c)", () => {
   });
 });
 
+describe("secondary menus (T-206c)", () => {
+  const menusServer = () =>
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...NO_PAGES,
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/menus`]: [
+        200,
+        {
+          menus: {
+            main: [],
+            footer: [],
+            more: [
+              {
+                id: "mresearch1",
+                name: "Research links",
+                items: [
+                  { label: "Guides", link: { type: "home" } },
+                  { label: "Maps", link: { type: "search", query: "maps" } },
+                ],
+              },
+            ],
+          },
+          version: 1,
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => [
+        200,
+        {
+          menus: { menus: put.body, version: 1, basedOn: 1, changedAt: "2026-12-25T10:00:00.000Z" },
+        },
+      ],
+    });
+
+  it("are added, named, given drop-downs and removed", async () => {
+    const sent = menusServer();
+    renderAt(`${DESIGN}/menus`);
+    const guides = await screen.findByRole("group", { name: "Research links: Guides" });
+    expect(guides).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^Put Maps into the drop-down/ }));
+    const name = screen.getByRole("textbox", { name: /Menu name/ });
+    await userEvent.clear(name);
+    await userEvent.type(name, "Research");
+    // Two more: each its own name, and one taken out again.
+    const add = screen.getByRole("button", { name: "Add a secondary menu" });
+    await userEvent.click(add);
+    await userEvent.click(add);
+    await userEvent.click(screen.getByRole("button", { name: "Remove this menu: Second menu 2" }));
+    expect(await screen.findByText(/Second menu 2 was removed/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    await screen.findByText("Menus saved in the draft. Publish to show them.");
+    const body = sent.find((x) => x.method === "PUT")?.body as { more: { id: string }[] };
+    expect(body).toEqual({
+      main: [],
+      footer: [],
+      more: [
+        {
+          id: "mresearch1",
+          name: "Research",
+          items: [
+            {
+              label: "Guides",
+              link: { type: "home" },
+              children: [{ label: "Maps", link: { type: "search", query: "maps" } }],
+            },
+          ],
+        },
+        { id: body.more[1]?.id, name: "Second menu", items: [] },
+      ],
+    });
+    expect(body.more[1]?.id).toMatch(SECONDARY_MENU_ID);
+  });
+
+  it("are offered to the header by name, once each", async () => {
+    menusServer();
+    renderAt(`${DESIGN}/headers-footers`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Move, add or take out what is in the header" }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Menu: Research links" }));
+    const list = screen.getByRole("list", { name: "Header elements" });
+    expect(within(list).getByRole("button", { name: "Remove Menu: Research links" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Menu: Research links" })).toBeNull();
+    // The main one is still the locked one.
+    expect(within(list).queryByRole("button", { name: "Remove Main menu" })).toBeNull();
+  });
+});
+
 describe("drop-down menus (T-131v)", () => {
   const LIVE = {
     menus: {
@@ -2140,6 +2235,139 @@ describe("headers and footers (T-084f1)", () => {
   });
 });
 
+describe("a header's elements (T-206a)", () => {
+  it("are moved, added and taken out by buttons, with the menu locked", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, headerFooter: null } }],
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: (put) => [
+        200,
+        {
+          headerFooter: {
+            headerFooter: put.body,
+            version: 1,
+            basedOn: 0,
+            changedAt: "2026-12-25T10:00:00.000Z",
+          },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Move, add or take out what is in the header" }),
+    );
+    const list = await screen.findByRole("list", { name: "Header elements" });
+    const names = () =>
+      within(list)
+        .getAllByRole("listitem")
+        .map((r) => r.querySelector("strong")?.textContent);
+    expect(names()).toEqual(["Logo and site name", "Main menu"]);
+    expect(within(list).queryByRole("button", { name: "Remove Main menu" })).toBeNull();
+    await userEvent.click(
+      within(list).getByRole("button", { name: "Locked: why Main menu always stays" }),
+    );
+    expect(
+      await screen.findByText(
+        "The menu is always in the header. You can move it, but not remove it.",
+      ),
+    ).toBeTruthy();
+    await userEvent.click(within(list).getByRole("button", { name: "Move up: Main menu" }));
+    expect(names()).toEqual(["Main menu", "Logo and site name"]);
+    // The same from the keyboard, on the dots.
+    within(list).getByRole("button", { name: "Drag Main menu" }).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(names()).toEqual(["Logo and site name", "Main menu"]);
+    await userEvent.keyboard("{ArrowUp}");
+    expect(names()).toEqual(["Main menu", "Logo and site name"]);
+    await userEvent.click(screen.getByRole("button", { name: "Search box" }));
+    await userEvent.click(within(list).getByRole("button", { name: "Remove Logo and site name" }));
+    expect(names()).toEqual(["Main menu", "Search Form"]);
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    await screen.findByText("Header and footer saved in the draft. Publish to show them.");
+    const body = JSON.stringify(sent.find((x) => x.method === "PUT")?.body);
+    expect(body).toContain('"nav-menu"');
+    expect(body).toContain('"search-form"');
+    expect(body).not.toContain('"site-logo"');
+  });
+});
+
+describe("the header's picture (T-206b)", () => {
+  it("offers what core allows", () => {
+    expect([...BAND_COLORS]).toEqual([...HEADER_PICTURE_COLORS]);
+    expect(HEIGHTS).toEqual(HEADER_PICTURE_HEIGHTS);
+  });
+
+  it("is chosen, described, sized and placed, and saved with the header", async () => {
+    const MEDIA_ID = "0b6e4a8e-6f1d-4c3a-9b2e-1d5f7a9c3e21";
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/media`]: [
+        200,
+        {
+          media: [
+            {
+              ...{ id: MEDIA_ID, size: 10, mediaType: "image/png", width: 1200, height: 300 },
+              ...{ description: "The invented depot", version: 1, scan: "clean" },
+              setAt: "2026-12-25T10:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, headerFooter: null } }],
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: (put) => [
+        200,
+        {
+          headerFooter: {
+            headerFooter: put.body,
+            version: 1,
+            basedOn: 0,
+            changedAt: "2026-12-25T10:00:00.000Z",
+          },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    const pick = async (field: RegExp, option: string) => {
+      await userEvent.click(await screen.findByRole("button", { name: field }));
+      await userEvent.click(await screen.findByRole("option", { name: option }));
+    };
+    await pick(/What it is/, "A picture");
+    await userEvent.click(await screen.findByRole("radio", { name: "The invented depot" }));
+    const said = screen.getByRole<HTMLInputElement>("textbox", { name: /What the picture shows/ });
+    expect(said.value).toBe("The invented depot");
+    fireEvent.change(screen.getByRole("slider", { name: /Height on a phone/ }), {
+      target: { value: "80" },
+    });
+    // Behind the menu, it is made high enough to be seen around it.
+    await pick(/Where it goes/, "Behind the menu");
+    expect(screen.getByRole("slider", { name: "Height on a computer: 200 pixels" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    await screen.findByText("Header and footer saved in the draft. Publish to show them.");
+    const body = sent.find((x) => x.method === "PUT")?.body as {
+      header: { picture: unknown; blocks: unknown };
+    };
+    expect(body.header).toEqual({
+      blocks: [],
+      picture: {
+        kind: "image",
+        mediaId: MEDIA_ID,
+        description: "The invented depot",
+        height: 200,
+        phoneHeight: 80,
+        place: "behind",
+      },
+    });
+  });
+});
+
 describe("the dated notice (T-088b)", () => {
   function noticeServer(notice: unknown, put: (s: Sent) => Reply) {
     return server({
@@ -2679,7 +2907,7 @@ describe("every page in the Pages tab (T-205d)", () => {
     }
     expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(1);
     expect(within(await row("Picnic")).getByRole("button", { name: "Remove" })).toBeTruthy();
-    // Only the six that may be hidden have the switch.
+    // Only those that may be hidden have the switch.
     expect(
       screen
         .getAllByRole("button", { name: /^(Hide|Show) / })
@@ -2690,6 +2918,7 @@ describe("every page in the Pages tab (T-205d)", () => {
       "Show Books",
       "Hide Newspapers",
       "Hide Dictionary",
+      "Hide Lessons",
       "Hide Deed of gift",
     ]);
   });

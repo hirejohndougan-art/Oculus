@@ -354,6 +354,140 @@ describe("standard pages in the menus on the public host (T-205c)", () => {
   });
 });
 
+describe("secondary menus on the public host (T-206c, D-1042)", () => {
+  const PRIVACY = "5d3c5d2e-4c6e-4f80-9bac-1d2e3f4a5b6c";
+  const nav = (id: string, menu: string) => ({
+    id,
+    elType: "widget",
+    widgetType: "nav-menu",
+    settings: { menu },
+  });
+  const row = (...elements: object[]) => ({
+    v: 1,
+    elements: [{ id: "row", elType: "container", settings: {}, elements }],
+  });
+  const page = (menu: string) => ({
+    id: ABOUT,
+    title: "About",
+    address: "/about",
+    blocks: [],
+    blueprint: row(nav("onpage", menu)),
+  });
+  const more = [
+    {
+      id: "mresearch1",
+      name: "Research <links>",
+      items: [
+        { label: "Subjects", link: { type: "standard", page: "subjects" } },
+        { label: "Our privacy", link: { type: "standard", page: "privacy" } },
+        {
+          label: "Lamps",
+          children: [
+            { label: "The lantern", link: { type: "record", recordId: "" } },
+            { label: "Events", link: { type: "standard", page: "events" } },
+          ],
+        },
+      ],
+    },
+    { id: "munplaced1", name: "Never placed", items: [{ label: "Lost", link: { type: "home" } }] },
+  ];
+  const withLantern = (recordId: string) =>
+    JSON.parse(JSON.stringify(more).replace('"recordId":""', `"recordId":"${recordId}"`)) as object;
+
+  it("show in the header, folded into the phone's Menu button, and on a page; hidden things leave them", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const privacy = { id: PRIVACY, title: "Secret wording", address: "/privacy", blocks: [] };
+    const hf = ok(await w.service.readSiteDesignDraft(as, w.a1)).headerFooter?.version ?? 0;
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as,
+        w.a1,
+        {
+          header: {
+            blocks: [],
+            blueprint: row(
+              nav("one", "main"),
+              nav("two", "mresearch1"),
+              nav("three", "mgonemenu1"),
+            ),
+          },
+          footer: { blocks: [] },
+        },
+        { expectedVersion: hf },
+      ),
+    );
+    await publishDesign(
+      { pages: [page("mresearch1"), { ...privacy, draft: true }], hidden: ["events"] },
+      { main: [], footer: [], more: withLantern(hidden) },
+    );
+    const all = async () => {
+      const { body } = await get("/about", BROWSER);
+      const at = body.indexOf("<main");
+      return { header: body.slice(0, at), main: body.slice(at) };
+    };
+    const first = await all();
+    for (const [where, times] of [
+      [first.header, 2],
+      [first.main, 1],
+    ] as const) {
+      // In the header twice: where it is put, and inside the phone's button.
+      expect(where.split('aria-label="Research &lt;links&gt;"')).toHaveLength(times + 1);
+      expect(where).toContain('<li><a href="/subjects">Subjects</a></li>');
+      // A draft page, a record that isn't public, a hidden page and the heading left empty: never named.
+      expect(where).not.toMatch(/Our privacy|\/privacy|The lantern|>Events<|Lamps|Secret/);
+      expect(where).not.toContain(hidden);
+      // Nor a menu nobody placed, or one that is gone.
+      expect(where).not.toMatch(/Never placed|>Lost<|mgonemenu1|munplaced1/);
+    }
+    expect(first.header.match(/id="menu-toggle"/g)).toHaveLength(1);
+    expect(first.header).toMatch(/<div class="nav-fold">[\s\S]*Research &lt;links&gt;<\/p>/);
+    expect(first.header).toMatch(/<div class="nav-folded">/);
+
+    // Once they are public, they come back by themselves.
+    await publishDesign(
+      { pages: [page("mresearch1"), privacy] },
+      { main: [], footer: [], more: withLantern(shown) },
+    );
+    const second = await all();
+    for (const where of [second.header, second.main]) {
+      expect(where).toContain('<li><a href="/privacy">Our privacy</a></li>');
+      expect(where).toContain("<summary>Lamps</summary>");
+      expect(where).toContain(`<li><a href="/records/${shown}">The lantern</a></li>`);
+      expect(where).toContain('<li><a href="/events">Events</a></li>');
+    }
+
+    // The menu removed: its elements show nothing, and the pages still open.
+    await publishDesign(undefined, { main: [], footer: [] });
+    const third = await all();
+    expect(third.header + third.main).not.toMatch(/Research|nav-fold|Subjects</);
+    expect(third.header).toContain('aria-label="Main"');
+    await publishDesign({ pages: [{ ...page("main"), blueprint: row() }] }, undefined);
+    const last = ok(await w.service.readSiteDesignDraft(as, w.a1)).headerFooter?.version ?? 0;
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as,
+        w.a1,
+        { header: { blocks: [] }, footer: { blocks: [] } },
+        { expectedVersion: last },
+      ),
+    );
+    ok(await w.service.publishSiteDesign(as, w.a1, { only: ["header_footer"] }));
+  });
+
+  it("are refused when they link to another organization's record", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const refused = await w.service.saveSiteMenusDraft(
+      as,
+      w.a1,
+      { main: [], footer: [], more: withLantern("0b6e4a8e-6f1d-4c3a-9b2e-1d5f7a9c3e21") },
+      { expectedVersion: ok(await w.service.readSiteDesignDraft(as, w.a1)).menus?.version ?? 0 },
+    );
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.code, i.path.join(".")])).toEqual([
+      ["unknown_record", "menus.more.0.items.2.children.0.link.recordId"],
+    ]);
+  });
+});
+
 describe("legal pages on the public host (T-088d, D-170)", () => {
   const PRIVACY = "7b3c5d2e-4c6e-4f80-9bac-1d2e3f4a5b6c";
   const ACCESS = "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d";
@@ -696,6 +830,50 @@ describe("the site's own media on the public host (T-088e2, D-171)", () => {
     await expect(reader.rows(sql`SELECT * FROM public.site_media`)).rejects.toThrow(
       /permission denied/,
     );
+    // The header's picture and a picture among its elements (T-206b): this site's images only.
+    const headed = (mediaId: string) => ({
+      header: {
+        blocks: [],
+        picture: { kind: "image", mediaId, description: "The invented quay" },
+        blueprint: {
+          v: 1,
+          elements: [
+            {
+              id: "row",
+              elType: "container",
+              settings: {},
+              elements: [
+                {
+                  id: "pic",
+                  elType: "widget",
+                  widgetType: "image",
+                  settings: { image: { mediaId, alt: "Our invented seal" } },
+                },
+              ],
+            },
+          ],
+        },
+      },
+      footer: { blocks: [] },
+    });
+    const hfDraft = ok(await w.service.readSiteDesignDraft(as, w.a1)).headerFooter?.version ?? 0;
+    const theirs = await w.service.saveSiteHeaderFooterDraft(as, w.a1, headed(other.id), {
+      expectedVersion: hfDraft,
+    });
+    expect(theirs.ok ? [] : theirs.issues.map((i) => i.code)).toEqual(["unknown_media"]);
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(as, w.a1, headed(banner.id), {
+        expectedVersion: hfDraft,
+      }),
+    );
+    const live = ok(await w.service.publishSiteDesign(as, w.a1, { only: ["header_footer"] }));
+    expect(live.published).toEqual(["header_footer"]);
+    const topped = (await get("/about", BROWSER)).body;
+    const top = topped.slice(0, topped.indexOf("<main"));
+    const address = `src="/site/media/${banner.id}?v=${String(banner.version)}"`;
+    expect(top.split(address)).toHaveLength(3);
+    expect(top).toContain('alt="The invented quay"');
+    expect(top).toContain('alt="Our invented seal"');
     // Removed: the page leaves it out, and it is no longer sent.
     const removed = await app.inject({
       method: "DELETE",

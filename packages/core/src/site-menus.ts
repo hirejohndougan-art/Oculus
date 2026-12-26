@@ -22,6 +22,12 @@
  *   password in it (never `javascript:`, `data:` or the like), at most
  *   2,000 characters.
  *
+ * **Secondary menus** (T-206c, D-1042): `more`, each `{ id, name, items }`,
+ * by the main menu's rules (drop-downs, standard pages left out while they
+ * are hidden). An ID stays the menu's whatever it is called, so a header or
+ * a page that shows it (a `nav-menu` element) follows a new name; names are
+ * all different, since a screen reader tells the menus apart by them.
+ *
  * Labels are plain text: 1 to 60 characters after NFC, no control or
  * format characters, never markup (drawn as text). At most 30 links a
  * menu. Nothing else is accepted: unknown keys are refused.
@@ -82,7 +88,39 @@ export interface SiteMenuItem {
   readonly children?: readonly SiteMenuEntry[];
 }
 
-export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>>;
+/** A menu besides the main one and the footer's (T-206c). */
+export interface SecondaryMenu {
+  readonly id: string;
+  readonly name: string;
+  readonly items: readonly SiteMenuItem[];
+}
+
+export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>> & {
+  /** Left out when the site has none. */
+  readonly more?: readonly SecondaryMenu[];
+};
+
+/** A secondary menu's ID: never the word for one of the two every site has. */
+export const SECONDARY_MENU_ID = /^m[a-z0-9]{7,15}$/;
+/** They are all read with every public page, so a site has at most this many. */
+export const MAX_SECONDARY_MENUS = 20;
+export const MAX_MENU_NAME = 60;
+
+/** Every menu of a site, with where it is and, for a secondary one, its name. */
+export function everyMenu(menus: SiteMenus): readonly {
+  readonly path: readonly (string | number)[];
+  readonly name?: string;
+  readonly items: readonly SiteMenuItem[];
+}[] {
+  return [
+    ...MENU_NAMES.map((name) => ({ path: [name], items: menus[name] })),
+    ...(menus.more ?? []).map((menu, m) => ({
+      path: ["more", m, "items"],
+      name: menu.name,
+      items: menu.items,
+    })),
+  ];
+}
 
 /** Every link in a menu's items, sub-items included, each with where it is (`[i]`, `[i, "children", j]`). */
 export function menuItemLinks(
@@ -106,11 +144,11 @@ export const EMPTY_MENUS: SiteMenus = Object.freeze({
 });
 
 const LIMITS = {
-  maxDepth: 7,
-  maxValues: 2 * MAX_MENU_LINKS * 8 + 10,
+  maxDepth: 9,
+  maxValues: (2 + MAX_SECONDARY_MENUS) * (MAX_MENU_LINKS * 8 + 10),
   maxStringLength: MAX_MENU_URL,
   maxKeyLength: 20,
-  maxTotalChars: 2 * MAX_MENU_LINKS * (MAX_MENU_URL + 200),
+  maxTotalChars: 400_000,
 };
 
 /** Control and format characters (bidi overrides, zero-width joiners and the like). */
@@ -271,11 +309,10 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
     if (!isPlainObject(data)) {
       return {
         ok: false,
-        issues: [issue([], "not_an_object", "A site's menus are { main, footer }.")],
+        issues: [issue([], "not_an_object", "A site's menus are { main, footer, more }.")],
       };
     }
-    onlyKeys(data, MENU_NAMES, [], issues);
-    const out: Record<MenuName, SiteMenuItem[]> = { main: [], footer: [] };
+    onlyKeys(data, [...MENU_NAMES, "more"], [], issues);
     /** One link `{ label, link }`, checked. */
     const linkItem = (item: unknown, path: (string | number)[]): SiteMenuEntry | undefined => {
       if (!isPlainObject(item)) {
@@ -293,22 +330,27 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
       const link = checkSiteMenuLink(item.link, [...path, "link"], issues);
       return label === undefined || link === undefined ? undefined : Object.freeze({ label, link });
     };
-    for (const name of MENU_NAMES) {
-      const list = data[name];
-      if (list === undefined) continue;
+    /** One menu's items, checked; `dropDowns`: whether they may hold sub-items. */
+    const menu = (
+      list: unknown,
+      at: readonly (string | number)[],
+      dropDowns: boolean,
+    ): readonly SiteMenuItem[] => {
+      const out: SiteMenuItem[] = [];
+      if (list === undefined) return Object.freeze(out);
       if (!Array.isArray(list)) {
-        issues.push(issue([name], "not_a_list", `"${name}" is a list of links.`));
-        continue;
+        issues.push(issue([...at], "not_a_list", `"${String(at[0])}" is a list of links.`));
+        return out;
       }
       if (list.length > MAX_MENU_ITEMS) {
         issues.push(
-          issue([name], "too_many", `A menu holds at most ${String(MAX_MENU_ITEMS)} links.`),
+          issue([...at], "too_many", `A menu holds at most ${String(MAX_MENU_ITEMS)} links.`),
         );
-        continue;
+        return out;
       }
       let links = 0;
       list.forEach((item: unknown, index) => {
-        const path = [name, index];
+        const path = [...at, index];
         if (!isPlainObject(item)) {
           issues.push(issue(path, "not_an_object", "A menu link is { label, link }."));
           return;
@@ -316,14 +358,14 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
         if (item.children === undefined) {
           const checked = linkItem(item, path);
           links += 1;
-          if (checked !== undefined) out[name].push(checked);
+          if (checked !== undefined) out.push(checked);
           return;
         }
-        // A drop-down (T-131v): the main menu only, one level, a heading or a link with its links.
+        // A drop-down (T-131v): never the footer's, one level, a heading or a link with its links.
         onlyKeys(item, ["label", "link", "children"], path, issues);
-        if (name !== "main") {
+        if (!dropDowns) {
           issues.push(
-            issue([...path, "children"], "no_sub_items", "Only the main menu has drop-downs."),
+            issue([...path, "children"], "no_sub_items", "The footer's menu has no drop-downs."),
           );
           return;
         }
@@ -373,7 +415,7 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
         ) {
           return;
         }
-        out[name].push(
+        out.push(
           Object.freeze({
             label,
             ...(link === undefined ? {} : { link }),
@@ -383,14 +425,78 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
       });
       if (links > MAX_MENU_LINKS) {
         issues.push(
-          issue([name], "too_many", `A menu holds at most ${String(MAX_MENU_LINKS)} links in all.`),
+          issue(
+            [...at],
+            "too_many",
+            `A menu holds at most ${String(MAX_MENU_LINKS)} links in all.`,
+          ),
         );
       }
+      return Object.freeze(out);
+    };
+    const main = menu(data.main, ["main"], true);
+    const footer = menu(data.footer, ["footer"], false);
+    const more: SecondaryMenu[] = [];
+    const others = data.more ?? [];
+    if (!Array.isArray(others) || others.length > MAX_SECONDARY_MENUS) {
+      issues.push(
+        issue(
+          ["more"],
+          "too_many_menus",
+          `The secondary menus are a list of at most ${String(MAX_SECONDARY_MENUS)}.`,
+        ),
+      );
+    } else {
+      const ids = new Set<string>();
+      const names = new Set<string>();
+      others.forEach((other: unknown, m) => {
+        const path = ["more", m];
+        if (!isPlainObject(other)) {
+          issues.push(issue(path, "not_an_object", "A secondary menu is { id, name, items }."));
+          return;
+        }
+        onlyKeys(other, ["id", "name", "items"], path, issues);
+        const { id } = other;
+        if (typeof id !== "string" || !SECONDARY_MENU_ID.test(id) || ids.has(id)) {
+          issues.push(
+            issue(
+              [...path, "id"],
+              "invalid_menu_id",
+              'Each secondary menu has an ID of its own: "m" and 7 to 15 small letters and digits.',
+            ),
+          );
+        } else ids.add(id);
+        const name = checkPlainText(
+          other.name,
+          MAX_MENU_NAME,
+          [...path, "name"],
+          issues,
+          "A menu's name",
+        );
+        const same = name?.toLocaleLowerCase("en");
+        if (same !== undefined && names.has(same)) {
+          issues.push(
+            issue(
+              [...path, "name"],
+              "menu_name_taken",
+              "Two menus have this name. Give each its own, so people can tell them apart.",
+            ),
+          );
+        }
+        if (same !== undefined) names.add(same);
+        const items = menu(other.items, [...path, "items"], true);
+        if (typeof id === "string" && name !== undefined)
+          more.push(Object.freeze({ id, name, items }));
+      });
     }
     if (issues.length > 0) return { ok: false, issues };
     return {
       ok: true,
-      value: Object.freeze({ main: Object.freeze(out.main), footer: Object.freeze(out.footer) }),
+      value: Object.freeze({
+        main,
+        footer,
+        ...(more.length === 0 ? {} : { more: Object.freeze(more) }),
+      }),
     };
   } catch {
     return {
@@ -403,8 +509,8 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
 /** The record IDs the menus link to (for the service to check they are the organization's). */
 export function menuRecordIds(menus: SiteMenus): readonly string[] {
   const ids = new Set<string>();
-  for (const name of MENU_NAMES) {
-    for (const { item } of menuItemLinks(menus[name])) {
+  for (const { items } of everyMenu(menus)) {
+    for (const { item } of menuItemLinks(items)) {
       if (item.link.type === "record") ids.add(item.link.recordId);
     }
   }
@@ -414,8 +520,8 @@ export function menuRecordIds(menus: SiteMenus): readonly string[] {
 /** The page IDs the menus link to (for the service to check the pages exist). */
 export function menuPageIds(menus: SiteMenus): readonly string[] {
   const ids = new Set<string>();
-  for (const name of MENU_NAMES) {
-    for (const { item } of menuItemLinks(menus[name])) {
+  for (const { items } of everyMenu(menus)) {
+    for (const { item } of menuItemLinks(items)) {
       if (item.link.type === "page") ids.add(item.link.pageId);
     }
   }

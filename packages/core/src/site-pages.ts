@@ -135,6 +135,7 @@ import {
   standardPage,
   type HideablePageKey,
 } from "./site-page-parts.js";
+import { checkLesson, type Lesson } from "./lessons.js";
 import { isRecordId } from "./record-id.js";
 import { checkRichText, richTextLinks, type RichBlock } from "./rich-text.js";
 import {
@@ -339,6 +340,8 @@ export interface SitePage {
   readonly locks?: readonly PageLock[];
   /** Not ready (T-205b): publishing leaves it out, and it stays in the design's draft. */
   readonly draft?: true;
+  /** What makes the page a lesson for a class (T-209d, lessons.ts); left out on any other. */
+  readonly lesson?: Lesson;
 }
 
 /** A locked element: where it is, by its ID, and what to call it. */
@@ -423,9 +426,7 @@ function checkBlueprint(
         ? checkPlacement(block, at, found)
         : checkBlock(block, at, found),
     refuse: (widget) =>
-      HEADER_WIDGETS.has(widget)
-        ? "The logo and the menus go in the site's header or footer."
-        : undefined,
+      HEADER_WIDGETS.has(widget) ? "The logo goes in the site's header or footer." : undefined,
   });
   if (checked.ok) return checked.value;
   issues.push(...checked.issues.map((i) => ({ ...i, path: [...path, ...i.path] })));
@@ -1381,7 +1382,18 @@ function checkPage(
   }
   onlyKeys(
     value,
-    ["id", "title", "address", "blocks", "popup", "layout", "blueprint", "locks", "draft"],
+    [
+      "id",
+      "title",
+      "address",
+      "blocks",
+      "popup",
+      "layout",
+      "blueprint",
+      "locks",
+      "draft",
+      "lesson",
+    ],
     path,
     issues,
   );
@@ -1463,6 +1475,9 @@ function checkPage(
     issues.push(issue([...path, "draft"], "invalid_draft", '"draft" is true, or left out.'));
     return undefined;
   }
+  const lesson =
+    value.lesson === undefined ? undefined : checkLesson(value.lesson, [...path, "lesson"], issues);
+  if (value.lesson !== undefined && lesson === undefined) return undefined;
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
   if (!built && blocks.length !== list.length) return undefined;
   if (value.popup !== undefined && popup === undefined) return undefined;
@@ -1476,6 +1491,7 @@ function checkPage(
     ...(blueprint === undefined ? {} : { blueprint }),
     ...(locks === undefined || locks.length === 0 ? {} : { locks }),
     ...(value.draft === true ? { draft: true as const } : {}),
+    ...(lesson === undefined ? {} : { lesson }),
   });
 }
 
@@ -1834,7 +1850,10 @@ function recordIdsIn(blocks: readonly SitePageBlock[], ids: Set<string>): void {
  */
 export function pageRecordIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
-  for (const page of pages.pages) recordIdsIn(pageBlocks(page), ids);
+  for (const page of pages.pages) {
+    recordIdsIn(pageBlocks(page), ids);
+    for (const id of page.lesson?.records ?? []) ids.add(id);
+  }
   for (const global of pages.globals ?? []) recordIdsIn(global.blocks, ids);
   return [...ids];
 }

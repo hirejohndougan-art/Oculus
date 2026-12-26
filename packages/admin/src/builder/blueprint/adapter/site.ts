@@ -336,7 +336,15 @@ export class EditedSite {
         `/api/sites/${encodeURIComponent(this.siteId)}/design/header-footer`,
         {
           method: "PUT",
-          body: { ...value, [id]: { blocks: [], blueprint: next.page } },
+          // The header's picture (T-206b) is set in Design, and kept here.
+          body: {
+            ...value,
+            [id]: {
+              blocks: [],
+              blueprint: next.page,
+              ...(value[id].picture === undefined ? {} : { picture: value[id].picture }),
+            },
+          },
           ...(version === null ? { ifNoneMatch: true } : { ifMatch: version }),
         },
       );

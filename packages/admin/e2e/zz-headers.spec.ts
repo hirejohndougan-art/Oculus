@@ -1,0 +1,267 @@
+// A site's header (T-206) in a real browser against a throwaway database:
+// its elements put in order with the buttons and by dragging from the
+// keyboard, the main menu locked there and in the page builder, at desktop
+// and phone width, and the public site as visitors then see it. Every value
+// is invented.
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { accessible, collectErrors, signInRoot } from "./helpers";
+
+test.describe.configure({ timeout: 120_000, mode: "serial" });
+
+const SHOTS = join("test-results", "headers");
+const SAVED = "Header and footer saved in the draft. Publish to show them.";
+
+/** Publishes the design, whatever the accessibility check asks about. */
+async function publish(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Publish changes" }).click();
+  const anyway = page.getByRole("button", { name: "Publish anyway" });
+  const done = page.getByText("Published. The public site shows", { exact: false });
+  await expect(anyway.or(done)).toBeVisible();
+  if (await anyway.isVisible()) await anyway.click();
+  await expect(done).toBeVisible();
+}
+
+/** One signed-in page for the whole file: each sign-in uses up one of the first admin's codes. */
+let page: Page;
+let design = "";
+let publicSite = "";
+
+test.beforeAll(async ({ browser }) => {
+  mkdirSync(SHOTS, { recursive: true });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  page = await context.newPage();
+  await signInRoot(page);
+  await page.locator('a[href^="/sites/"]').first().click();
+  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
+  design = `/sites/${new URL(page.url()).pathname.split("/")[2] ?? ""}/design`;
+  publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
+});
+test.afterAll(async () => {
+  await page.context().close();
+});
+
+async function saveHeader(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Save header and footer" }).click();
+  await expect(page.getByText(SAVED)).toBeVisible();
+}
+
+/** No sideways scrolling at this width. */
+const fits = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+test("a header's elements are arranged, and the menu always stays (T-206a)", async () => {
+  const errors = collectErrors(page);
+  await page.goto(`${design}/headers-footers`);
+  const arrange = page.getByRole("button", { name: /^Move, add or take out/ });
+  const list = page.getByRole("list", { name: "Header elements" });
+  await expect(arrange.or(list)).toBeVisible();
+  if (await arrange.isVisible()) await arrange.click();
+  const names = () =>
+    list
+      .getByRole("listitem")
+      .evaluateAll((all) => all.map((r) => r.querySelector("strong")?.textContent));
+  await expect(list.getByRole("button", { name: "Remove Main menu" })).toHaveCount(0);
+  await list.getByRole("button", { name: /^Locked: why Main menu/ }).click();
+  await expect(page.getByText("The menu is always in the header.", { exact: false })).toBeVisible();
+
+  await accessible(page, "Design, header elements");
+
+  // Up by its button until it is first, down by keyboard on its dots, and up again by dragging.
+  const up = list.getByRole("button", { name: "Move up: Main menu" });
+  while (await up.isEnabled()) await up.click();
+  expect((await names())[0]).toBe("Main menu");
+  await list.getByRole("button", { name: "Drag Main menu" }).focus();
+  await page.keyboard.press("ArrowDown");
+  expect((await names())[1]).toBe("Main menu");
+  await expect(list.getByRole("button", { name: "Drag Main menu" })).toBeFocused();
+  const dots = await list.getByRole("button", { name: "Drag Main menu" }).boundingBox();
+  const first = await list.getByRole("listitem").first().boundingBox();
+  if (dots === null || first === null) throw new Error("the list isn't drawn");
+  await page.mouse.move(dots.x + dots.width / 2, dots.y + dots.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dots.x + 10, first.y + 4, { steps: 6 });
+  await page.mouse.up();
+  expect((await names())[0]).toBe("Main menu");
+
+  await page.getByRole("button", { name: "Text", exact: true }).click();
+  await page.getByRole("textbox", { name: "Words: Text" }).last().fill("Open Saturdays, invented");
+  await page.screenshot({ path: join(SHOTS, "elements.png"), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await fits(page)).toBe(true);
+  await page.screenshot({ path: join(SHOTS, "elements-phone.png"), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await saveHeader(page);
+  await publish(page);
+
+  // The page builder has the same header, with a lock on its menu.
+  await page.goto(`${design}/headers-footers/header/builder`);
+  const canvas = page.frameLocator("iframe.bpb-frame");
+  const editor = page.locator("#bpb-editor");
+  await expect(canvas.getByText("Open Saturdays, invented")).toBeVisible();
+  await canvas.getByRole("link", { name: "Browse" }).first().click();
+  const why = /The main menu is always in the header/;
+  await expect(editor.getByRole("note").filter({ hasText: why })).toBeVisible();
+  await page.keyboard.press("Delete");
+  await expect(canvas.getByRole("link", { name: "Browse" })).toHaveCount(1);
+  await page.screenshot({ path: join(SHOTS, "builder.png") });
+
+  // As visitors see it: the menu before the site's name.
+  const visitor = await page.context().newPage();
+  await visitor.goto(`${publicSite}/`);
+  const header = visitor.getByRole("banner");
+  await expect(header.getByText("Open Saturdays, invented")).toBeVisible();
+  const before = await header.evaluate((h) => {
+    const nav = h.querySelector("nav.site-nav");
+    const brand = h.querySelector(".site-brand");
+    return nav !== null && brand !== null
+      ? (nav.compareDocumentPosition(brand) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      : false;
+  });
+  expect(before).toBe(true);
+  await visitor.setViewportSize({ width: 375, height: 800 });
+  expect(await fits(visitor)).toBe(true);
+  await visitor.screenshot({ path: join(SHOTS, "public-phone.png") });
+  await visitor.close();
+  expect(errors).toEqual([]);
+});
+
+test("the header's picture is chosen, sized and placed (T-206b)", async () => {
+  const errors = collectErrors(page);
+  const pick = async (field: RegExp, option: string) => {
+    await page.getByRole("button", { name: field }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  const visitor = await page.context().newPage();
+  const band = visitor.locator(".home-banner");
+  await visitor.goto(`${publicSite}/`);
+  // Until someone chooses, the falling icons as they have always been.
+  await expect(band.locator("svg").first()).toBeAttached();
+  expect((await band.boundingBox())?.height).toBe(160);
+
+  // A picture of the site's, added under Media and described there.
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGNkYPjPwMDAxAADjAwAAAz9AQUu0qjPAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  await page.goto(`${design}/media`);
+  await page
+    .getByLabel("Image", { exact: true })
+    .setInputFiles({ name: "quay.png", mimeType: "image/png", buffer: png });
+  await page.getByRole("textbox", { name: /What the image shows/ }).fill("The invented quay");
+  await page.getByRole("button", { name: "Add image" }).click();
+  await expect(page.getByRole("img", { name: "The invented quay" })).toBeVisible();
+
+  await page.goto(`${design}/headers-footers`);
+  await pick(/What it is/, "A picture");
+  await page.getByRole("radio", { name: "The invented quay" }).check();
+  await pick(/Where it goes/, "Behind the menu");
+  await page.getByRole("slider", { name: /Height on a phone/ }).focus();
+  await page.keyboard.press("ArrowRight");
+  await accessible(page, "Design, header picture");
+  await page.screenshot({ path: join(SHOTS, "picture.png"), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await fits(page)).toBe(true);
+  await page.screenshot({ path: join(SHOTS, "picture-phone.png"), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await saveHeader(page);
+  await publish(page);
+  await visitor.reload();
+  await expect(visitor.getByRole("img", { name: "The invented quay" })).toBeVisible();
+  const top = (await band.boundingBox())?.y ?? -1;
+  expect((await visitor.getByRole("banner").boundingBox())?.y).toBe(top);
+  expect((await band.boundingBox())?.height).toBe(200);
+  await accessible(visitor, "A public page with its picture behind the menu");
+  await visitor.screenshot({ path: join(SHOTS, "public-behind.png") });
+  await visitor.setViewportSize({ width: 375, height: 800 });
+  expect((await band.boundingBox())?.height).toBe(100);
+  expect(await fits(visitor)).toBe(true);
+  await visitor.getByText("Menu", { exact: true }).click();
+  await expect(visitor.getByRole("link", { name: "Browse" }).first()).toBeVisible();
+  await visitor.screenshot({ path: join(SHOTS, "public-behind-phone.png") });
+
+  // A color, below the menu; then nothing at all.
+  await pick(/What it is/, "A plain color");
+  await pick(/Where it goes/, "Below the menu");
+  await saveHeader(page);
+  await publish(page);
+  await visitor.setViewportSize({ width: 1280, height: 900 });
+  await visitor.reload();
+  const header = await visitor.getByRole("banner").boundingBox();
+  expect((await band.boundingBox())?.y).toBeGreaterThanOrEqual(
+    (header?.y ?? 0) + (header?.height ?? 0) - 1,
+  );
+  await visitor.screenshot({ path: join(SHOTS, "public-color.png") });
+  await pick(/What it is/, "Nothing");
+  await saveHeader(page);
+  await publish(page);
+  await visitor.reload();
+  await expect(visitor.getByRole("banner")).toBeVisible();
+  await expect(band).toHaveCount(0);
+  await visitor.close();
+  expect(errors).toEqual([]);
+});
+
+test("a secondary menu is made, put in the header and on a page, and folds on a phone (T-206c)", async () => {
+  const errors = collectErrors(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${design}/menus`);
+  await page.getByRole("button", { name: "Add a secondary menu" }).click();
+  await page.getByRole("textbox", { name: /Menu name/ }).fill("Research links");
+  for (const label of ["Invented maps", "Invented guides"]) {
+    await page.getByRole("button", { name: "Add a link to Research links" }).click();
+    const link = page.getByRole("group", { name: /^Research links: link \d+$/ });
+    await link.getByRole("textbox", { name: /Label/ }).fill(label);
+  }
+  await page.getByRole("button", { name: /^Put Invented guides into the drop-down/ }).click();
+  await accessible(page, "Design, menus");
+  await page.screenshot({ path: join(SHOTS, "menus.png"), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await fits(page)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Save menus" }).click();
+  await expect(page.getByText("Menus saved in the draft. Publish to show them.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Put it in the header" }).click();
+  await page.getByRole("button", { name: "Menu: Research links" }).click();
+  await expect(page.getByRole("button", { name: "Remove Menu: Research links" })).toBeVisible();
+  await saveHeader(page);
+  await publish(page);
+
+  const visitor = await page.context().newPage();
+  await visitor.setViewportSize({ width: 1280, height: 900 });
+  await visitor.goto(`${publicSite}/`);
+  const banner = visitor.getByRole("banner");
+  const second = banner.getByRole("navigation", { name: "Research links" });
+  await expect(second).toHaveCount(1);
+  await second.getByText("Invented maps").first().click();
+  await expect(second.getByRole("link", { name: "Invented guides" })).toBeVisible();
+  await accessible(visitor, "A public page with a secondary menu");
+  await visitor.screenshot({ path: join(SHOTS, "public-second-menu.png") });
+
+  // On a phone it isn't there until the Menu button opens it, under its own name.
+  await visitor.setViewportSize({ width: 375, height: 800 });
+  await visitor.reload();
+  await expect(second).toHaveCount(0);
+  await visitor.getByRole("checkbox").focus();
+  await visitor.keyboard.press("Space");
+  await expect(second).toHaveCount(1);
+  await expect(visitor.getByText("Research links", { exact: true })).toBeVisible();
+  await expect(banner.getByRole("navigation", { name: "Main" })).toBeVisible();
+  expect(await fits(visitor)).toBe(true);
+  await accessible(visitor, "A public page with its menus open on a phone");
+  await visitor.screenshot({ path: join(SHOTS, "public-second-menu-phone.png") });
+  await visitor.close();
+
+  // In the page builder a page may have it, by its name.
+  await page.goto(`${design}/pages`);
+  await page.getByRole("link", { name: "Open in the page builder" }).first().click();
+  const editor = page.locator("#bpb-editor");
+  const canvas = page.frameLocator("iframe.bpb-frame");
+  await editor.getByRole("button", { name: "Menu", exact: true }).click();
+  await editor.getByLabel("Which menu").first().selectOption({ label: "Research links" });
+  await expect(canvas.getByRole("navigation", { name: "Research links" })).toBeVisible();
+  await page.screenshot({ path: join(SHOTS, "builder-second-menu.png") });
+  expect(errors).toEqual([]);
+});

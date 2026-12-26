@@ -7,8 +7,8 @@
  *
  * `{ header: { blocks }, footer: { blocks } }`, each at most 10 blocks of the
  * pages' `heading`, `text` and `links` kinds (site-pages.ts: plain text, links
- * as the menus'). No images: the site's logo is the header's picture
- * (T-079c). Nothing else is accepted: unknown keys and block types are
+ * as the menus'). The header's picture is a setting of its own
+ * (`header.picture`, T-206b). Nothing else is accepted: unknown keys and block types are
  * refused.
  *
  * **The notice** (T-088b, D-168): at most one dated notice, `notice: { text,
@@ -29,13 +29,15 @@ import {
   noticeInstant,
 } from "./site-page-parts.js";
 import { checkPlainText, onlyKeys } from "./site-menus.js";
+import { isRecordId } from "./record-id.js";
 import { checkBlock, PAGE_BLOCK_TYPES, type PageBlock } from "./site-pages.js";
 import { checkLayout, layoutWidgets, widgetPaths, type PageLayout } from "./builder-layout.js";
 import { builderBlockLinks, type BuilderBlock } from "./builder-blocks.js";
 import { richTextLinks } from "./rich-text.js";
 import { elementBlocks } from "./blueprint/blocks.js";
 import { checkBlueprintPage } from "./blueprint/check.js";
-import { HEADER_FOOTER_ELEMENTS } from "./blueprint/oculus-widgets.js";
+import { HEADER_ELEMENTS, HEADER_FOOTER_ELEMENTS } from "./blueprint/oculus-widgets.js";
+import { layoutWithMainMenu, withMainMenu } from "./blueprint/main-menu.js";
 import type { BlueprintPage } from "./blueprint/types.js";
 import { checkPageParts, type PageParts } from "./page-parts.js";
 
@@ -90,6 +92,139 @@ export const HEADER_FOOTER_WIDGET_TYPES: ReadonlySet<string> = new Set([
 /** At most this many sections in a header or footer's layout. */
 export const MAX_HEADER_FOOTER_SECTIONS = 4;
 export const MAX_SITE_SEARCH_LABEL = 60;
+
+/**
+ * The header's picture (T-206b, D-1041): a band above, behind or below the
+ * rest of the header, on every page. `header.picture`; left out, it is what
+ * every site had before: today's falling icons above the header, 160 pixels
+ * high and 96 on a phone.
+ */
+export const HEADER_PICTURE_KINDS = Object.freeze(["icons", "image", "color", "none"] as const);
+export const HEADER_PICTURE_PLACES = Object.freeze(["above", "behind", "below"] as const);
+/** As wide as the screen, or as the page's content. */
+export const HEADER_PICTURE_WIDTHS = Object.freeze(["screen", "page"] as const);
+/** The theme's colors a plain band can have: those the theme uses for areas, so it follows the theme. */
+export const HEADER_PICTURE_COLORS = Object.freeze([
+  "accent",
+  "highlight",
+  "surface",
+  "border",
+  "headerBackground",
+  "footerBackground",
+] as const);
+/** How high it can be, in pixels, and how high it is on a computer and a phone when nobody says. */
+export const HEADER_PICTURE_HEIGHTS = Object.freeze({ min: 40, max: 480, usual: 160, phone: 96 });
+export const MAX_HEADER_PICTURE_DESCRIPTION = 250;
+
+export interface HeaderPicture {
+  readonly kind: (typeof HEADER_PICTURE_KINDS)[number];
+  /** One of the site's own images, for the kind `image`. */
+  readonly mediaId?: string;
+  /** What the image shows; left out when it is only decoration (`decorative`). */
+  readonly description?: string;
+  readonly decorative?: true;
+  /** For the kind `color`. */
+  readonly color?: (typeof HEADER_PICTURE_COLORS)[number];
+  readonly height?: number;
+  readonly phoneHeight?: number;
+  /** Left out: `screen`. */
+  readonly width?: (typeof HEADER_PICTURE_WIDTHS)[number];
+  /** Left out: `above`. */
+  readonly place?: (typeof HEADER_PICTURE_PLACES)[number];
+}
+
+function checkHeaderPicture(value: unknown, issues: Issue[]): HeaderPicture | undefined {
+  if (value === undefined || value === null) return undefined;
+  const path = ["header", "picture"];
+  if (!isPlainObject(value)) {
+    issues.push(issue(path, "not_an_object", "A header's picture is { kind, … }."));
+    return undefined;
+  }
+  const before = issues.length;
+  const kind = HEADER_PICTURE_KINDS.find((k) => k === value.kind);
+  if (kind === undefined) {
+    issues.push(
+      issue(
+        [...path, "kind"],
+        "invalid_kind",
+        `A header's picture is one of: ${HEADER_PICTURE_KINDS.join(", ")}.`,
+      ),
+    );
+    return undefined;
+  }
+  const own =
+    kind === "image" ? ["mediaId", "description", "decorative"] : kind === "color" ? ["color"] : [];
+  const shape = kind === "none" ? [] : ["height", "phoneHeight", "width", "place"];
+  onlyKeys(value, ["kind", ...own, ...shape], path, issues);
+  /** A setting that is one of a few words, or left out. */
+  const oneOf = <T extends string>(key: string, words: readonly T[]): T | undefined => {
+    if (value[key] === undefined) return undefined;
+    const found = words.find((w) => w === value[key]);
+    if (found === undefined)
+      issues.push(issue([...path, key], "invalid_value", `Choose one of: ${words.join(", ")}.`));
+    return found;
+  };
+  const size = (key: string): number | undefined => {
+    const n = value[key];
+    if (n === undefined) return undefined;
+    const { min, max } = HEADER_PICTURE_HEIGHTS;
+    if (typeof n === "number" && Number.isInteger(n) && n >= min && n <= max) return n;
+    issues.push(
+      issue(
+        [...path, key],
+        "invalid_height",
+        `A height is a whole number of pixels from ${String(min)} to ${String(max)}.`,
+      ),
+    );
+    return undefined;
+  };
+  const height = size("height");
+  const phoneHeight = size("phoneHeight");
+  const width = oneOf("width", HEADER_PICTURE_WIDTHS);
+  const place = oneOf("place", HEADER_PICTURE_PLACES);
+  const color = oneOf("color", HEADER_PICTURE_COLORS);
+  if (kind === "color" && value.color === undefined)
+    issues.push(issue([...path, "color"], "missing", "Choose the band's color."));
+  let description: string | undefined;
+  if (kind === "image") {
+    if (!isRecordId(value.mediaId))
+      issues.push(issue([...path, "mediaId"], "invalid_media", "Choose one of the site's images."));
+    if (value.decorative !== undefined && value.decorative !== true)
+      issues.push(
+        issue([...path, "decorative"], "invalid_value", "Decorative is true, or left out."),
+      );
+    if (value.decorative === true) {
+      if (value.description !== undefined)
+        issues.push(
+          issue(
+            [...path, "description"],
+            "described_decoration",
+            "A picture that is only decoration has no description.",
+          ),
+        );
+    } else {
+      description = checkPlainText(
+        value.description ?? "",
+        MAX_HEADER_PICTURE_DESCRIPTION,
+        [...path, "description"],
+        issues,
+        "The picture's description, for people who can't see it,",
+      );
+    }
+  }
+  if (issues.length > before) return undefined;
+  return Object.freeze({
+    kind,
+    ...(kind === "image" ? { mediaId: value.mediaId as string } : {}),
+    ...(description === undefined ? {} : { description }),
+    ...(value.decorative === true ? { decorative: true as const } : {}),
+    ...(color === undefined ? {} : { color }),
+    ...(height === undefined ? {} : { height }),
+    ...(phoneHeight === undefined ? {} : { phoneHeight }),
+    ...(width === undefined ? {} : { width }),
+    ...(place === undefined ? {} : { place }),
+  });
+}
 
 /** The header's own widgets (T-131p). */
 export type HeaderWidgetBlock =
@@ -179,9 +314,10 @@ export function checkHeaderFooterBlueprint(
   const checked = checkBlueprintPage(value, {
     checkBlock: checkHeaderFooterWidget,
     refuse: (widget) =>
-      HEADER_FOOTER_ELEMENTS.has(widget)
+      // Pictures may be in headers (T-206b), not in the footer.
+      (part === "header" ? HEADER_ELEMENTS : HEADER_FOOTER_ELEMENTS).has(widget)
         ? undefined
-        : "A header or footer holds the logo, a menu, a search box, headings, text, buttons, lists, social icons, a copyright line, spacers and dividers; pictures, forms and collection widgets go on pages.",
+        : "A header or footer holds the logo, a menu, a search box, headings, text, buttons, lists, social icons, a copyright line, spacers and dividers, and a header pictures too; forms and collection widgets go on pages.",
   });
   if (!checked.ok) found.push(...checked.issues);
   else {
@@ -195,7 +331,12 @@ export function checkHeaderFooterBlueprint(
       );
     }
     for (const b of elementBlocks(checked.value.elements)) {
-      if (b.block.type === "image" || b.block.type === "media") {
+      // A picture of its own is an element's "image"; anything else is a background.
+      const picture = b.block.type === "image" || b.block.type === "media";
+      if (
+        picture &&
+        !(part === "header" && b.path.at(-1) === "image" && b.path.at(-2) === "settings")
+      ) {
         found.push(
           issue(["elements", ...b.path], "not_here", `A ${part} can't have a background picture.`),
         );
@@ -214,6 +355,8 @@ export type SiteHeaderFooter = Readonly<
       readonly layout?: PageLayout;
       /** Built with Blueprint's editor (T-199d, D-634), in place of `layout`. */
       readonly blueprint?: BlueprintPage;
+      /** The header's picture (T-206b); the footer never has one. */
+      readonly picture?: HeaderPicture;
     }
   >
 > & {
@@ -324,6 +467,7 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
     const out: Record<HeaderFooterPart, HeaderFooterBlock[]> = { header: [], footer: [] };
     const layouts: Partial<Record<HeaderFooterPart, PageLayout>> = {};
     const blueprints: Partial<Record<HeaderFooterPart, BlueprintPage>> = {};
+    let picture: HeaderPicture | undefined;
     for (const part of HEADER_FOOTER_PARTS) {
       const value = data[part];
       if (value === undefined) continue;
@@ -331,7 +475,13 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
         issues.push(issue([part], "not_an_object", `The ${part} is { blocks }.`));
         continue;
       }
-      onlyKeys(value, ["blocks", "layout", "blueprint"], [part], issues);
+      onlyKeys(
+        value,
+        ["blocks", "layout", "blueprint", ...(part === "header" ? ["picture"] : [])],
+        [part],
+        issues,
+      );
+      if (part === "header") picture = checkHeaderPicture(value.picture, issues);
       const list = value.blocks ?? [];
       if (value.blueprint !== undefined) {
         if ((Array.isArray(list) && list.length > 0) || value.layout !== undefined) {
@@ -431,6 +581,7 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
           blocks: Object.freeze(out.header),
           ...(layouts.header === undefined ? {} : { layout: layouts.header }),
           ...(blueprints.header === undefined ? {} : { blueprint: blueprints.header }),
+          ...(picture === undefined ? {} : { picture }),
         }),
         footer: Object.freeze({
           blocks: Object.freeze(out.footer),
@@ -448,6 +599,58 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
       issues: [issue([], "unreadable", "This header and footer could not be read as plain data.")],
     };
   }
+}
+
+/**
+ * A header and footer with the main menu in the header, whatever was sent
+ * (T-206a): the standard header draws it by itself, and a built one without
+ * it gets it back where the standard one has it. The problem, when a header
+ * has no room for it.
+ */
+export function headerWithMainMenu(value: SiteHeaderFooter): Validated<SiteHeaderFooter> {
+  const { header } = value;
+  const blueprint = header.blueprint === undefined ? undefined : withMainMenu(header.blueprint);
+  const layout = header.layout === undefined ? undefined : layoutWithMainMenu(header.layout);
+  if (blueprint === header.blueprint && layout === header.layout) return { ok: true, value };
+  const again = validateSiteHeaderFooter({
+    ...value,
+    header: {
+      blocks: [],
+      ...(blueprint === undefined ? {} : { blueprint }),
+      ...(layout === undefined ? {} : { layout }),
+      ...(header.picture === undefined ? {} : { picture: header.picture }),
+    },
+  });
+  return again.ok
+    ? again
+    : {
+        ok: false,
+        issues: [
+          issue(
+            ["header"],
+            "main_menu_needed",
+            "The main menu is always in the header, and there is no room left for it. Take something else out, or put the menu back.",
+          ),
+        ],
+      };
+}
+
+/** The site images and the records whose pictures a header shows (T-206b), for the service and the public pages. */
+export function headerPictures(value: SiteHeaderFooter): {
+  readonly mediaIds: readonly string[];
+  readonly recordIds: readonly string[];
+} {
+  const { picture, blueprint } = value.header;
+  const blocks = elementBlocks(blueprint?.elements ?? []).map((b) => b.block);
+  return {
+    mediaIds: [
+      ...new Set([
+        ...(picture?.mediaId === undefined ? [] : [picture.mediaId]),
+        ...blocks.flatMap((b) => (b.type === "media" ? [b.mediaId] : [])),
+      ]),
+    ],
+    recordIds: [...new Set(blocks.flatMap((b) => (b.type === "image" ? [b.recordId] : [])))],
+  };
 }
 
 /** Every link in the header and footer, with where it is (for the service's checks). */

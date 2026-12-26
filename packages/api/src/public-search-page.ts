@@ -54,6 +54,7 @@ import {
 import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
 import { dateWords, pt, typeWords } from "./public-words.js";
 import { inPersonHtml } from "./public-item-parts.js";
+import type { Arranged } from "./public-pages.js";
 
 /** The two views of a search's hits. */
 export type SearchView = "browse" | "research";
@@ -643,6 +644,8 @@ export interface SearchDrawing {
   readonly cards: (cards: readonly ResultEntry[]) => SafeHtml;
   readonly pageNumbers: (page: number, pages: number, href: (n: number) => string) => SafeHtml;
   readonly scriptSrc: string;
+  /** How the site arranged this page (T-205e); undefined when it is drawn as usual. */
+  readonly arranged?: Arranged | undefined;
 }
 
 /** A count as a visitor reads it: "5,000 or more" past the counting limit. */
@@ -1301,7 +1304,7 @@ export function searchResultsPage(
   results: SearchResults | undefined,
   options: { readonly tooLong?: boolean; readonly siteFacets?: SearchFacets } = {},
 ): PageReply {
-  const { language } = draw;
+  const { language, arranged } = draw;
   const say = sayIn(language);
   // New words keep the narrowing by values and the sort, not the old words' fine-tuning.
   const keep = withState(state, {
@@ -1313,7 +1316,7 @@ export function searchResultsPage(
     conditions: [],
   });
   const form = html`<form class="site-search" action="/search" method="get" role="search">
-    <label for="q">${say("public.search.label")}</label>
+    <label for="q">${arranged?.words("search") ?? say("public.search.label")}</label>
     <input
       id="q"
       name="q"
@@ -1325,35 +1328,47 @@ export function searchResultsPage(
     <button type="submit">${say("public.search.submit")}</button>
   </form>`;
   let body: SafeHtml | string;
+  /** The same, part by part, for a page the site arranged (T-205e). */
+  const pieces: Record<string, SafeHtml | string> = {
+    title: html`<h1>${arranged?.words("title") ?? say("public.search.submit")}</h1>`,
+    search: form,
+  };
   if (options.tooLong === true) {
     body = html`<p role="status">
       ${say("public.search.too_long", { max: MAX_PUBLIC_SEARCH_QUERY })}
     </p>`;
+    pieces.results = body;
   } else if (results === undefined) {
     const facets = options.siteFacets;
     const types = facets?.types ?? [];
     const decades = [...(facets?.decades ?? [])].sort((a, b) => Number(a.value) - Number(b.value));
-    body = html`<p class="search-intro muted">${say("public.search.intro")}</p>
-      ${
-        types.length + decades.length === 0
-          ? ""
-          : html`<section class="keep-exploring" aria-labelledby="explore">
-              <h2 id="explore">${say("public.search.start_exploring")}</h2>
-              ${
-                types.length === 0
-                  ? ""
-                  : html`<h3>${say("public.search.by_type")}</h3>
-                      ${facetLinks(state, "type", types, "explore-links", language)}`
-              }
-              ${
-                decades.length === 0
-                  ? ""
-                  : html`<h3>${say("public.search.by_decade")}</h3>
-                      ${facetLinks(state, "decade", decades, "explore-links", language)}`
-              }
-            </section>`
-      }
-      <p><a href="/browse">${say("public.search.browse_every")}</a></p>`;
+    const intro = html`<p class="search-intro muted">
+      ${arranged?.words("lead") ?? say("public.search.intro")}
+    </p>`;
+    const explore = html`${
+      types.length + decades.length === 0
+        ? ""
+        : html`<section class="keep-exploring" aria-labelledby="explore">
+            <h2 id="explore">${say("public.search.start_exploring")}</h2>
+            ${
+              types.length === 0
+                ? ""
+                : html`<h3>${say("public.search.by_type")}</h3>
+                    ${facetLinks(state, "type", types, "explore-links", language)}`
+            }
+            ${
+              decades.length === 0
+                ? ""
+                : html`<h3>${say("public.search.by_decade")}</h3>
+                    ${facetLinks(state, "decade", decades, "explore-links", language)}`
+            }
+          </section>`
+    }`;
+    const all = html`<p>
+      <a href="/browse">${arranged?.words("browse_all") ?? say("public.search.browse_every")}</a>
+    </p>`;
+    body = html`${intro} ${explore} ${all}`;
+    Object.assign(pieces, { lead: intro, explore, browse_all: all });
   } else {
     const { entries, total, more } = results;
     const words = state.q.trim();
@@ -1388,43 +1403,52 @@ export function searchResultsPage(
         : view === "research"
           ? researchTable(entries, language)
           : html`<nav aria-label="${say("public.search.results")}">${draw.cards(entries)}</nav>`;
-    const top = html`<div class="results-head">
+    const head = html`<div class="results-head">
         <h2 id="results-heading">
           ${heading}${state.page > 1 ? say("public.search.page_suffix", { page: state.page }) : ""}
         </h2>
         ${viewSwitch(state, view, say)}
       </div>
-      ${changeLine(results, say)} ${chipsHtml(results, view, language)}
-      ${nothing ? "" : fineTuning(state, say)}`;
+      ${changeLine(results, say)}`;
+    const chips = chipsHtml(results, view, language);
+    const tuning = nothing ? "" : fineTuning(state, say);
+    const numbers = nothing ? "" : draw.pageNumbers(state.page, pages, pageHref);
+    const top = html`${head} ${chips} ${tuning}`;
+    Object.assign(pieces, {
+      heading: head,
+      filters: chips,
+      advanced: tuning,
+      results: list,
+      page_numbers: numbers,
+    });
     if (view === "research") {
+      const sidebar = researchSidebar(results, language);
+      const tools = nothing
+        ? ""
+        : html`<div class="research-tools">
+            ${sortControl(state, results.sortFields ?? [], say)}
+            <a
+              class="csv-link"
+              href="${stateHref(withState(state, { page: state.page, view: "research" }), "csv")}"
+              >${say("public.search.csv")}</a
+            >
+          </div>`;
       body = html`${top}
         <div class="research">
-          ${researchSidebar(results, language)}
-          <div class="research-results">
-            ${
-              nothing
-                ? ""
-                : html`<div class="research-tools">
-                    ${sortControl(state, results.sortFields ?? [], say)}
-                    <a
-                      class="csv-link"
-                      href="${stateHref(withState(state, { page: state.page, view: "research" }), "csv")}"
-                      >${say("public.search.csv")}</a
-                    >
-                  </div>`
-            }
-            ${list} ${nothing ? "" : draw.pageNumbers(state.page, pages, pageHref)}
-          </div>
+          ${sidebar}
+          <div class="research-results">${tools} ${list} ${numbers}</div>
         </div>`;
+      Object.assign(pieces, { sidebar, sort: tools });
     } else {
       // S-214: the Browse view offers the sort only when the site has a sortable field
       // (its fixed sorts stay the Research view's, as S-203 drew it).
       const sortFields = results.sortFields ?? [];
       const browseSort =
         nothing || sortFields.length === 0 ? "" : sortControl(state, sortFields, say);
-      body = html`${top} ${nothing ? "" : quickChips(results, language)} ${browseSort} ${list}
-      ${nothing ? "" : draw.pageNumbers(state.page, pages, pageHref)}
-      ${nothing ? "" : keepExploring(results, language)}`;
+      const quick = nothing ? "" : quickChips(results, language);
+      const explore = nothing ? "" : keepExploring(results, language);
+      body = html`${top} ${quick} ${browseSort} ${list} ${numbers} ${explore}`;
+      Object.assign(pieces, { filters: html`${chips} ${quick}`, sort: browseSort, explore });
     }
   }
   const words = state.q.trim();
@@ -1438,8 +1462,12 @@ export function searchResultsPage(
     200,
     draw.layout({
       title,
-      main: html`<h1>${say("public.search.submit")}</h1>
-        ${form} ${body}
+      main: html`${
+          arranged === undefined
+            ? html`<h1>${say("public.search.submit")}</h1>
+                ${form} ${body}`
+            : arranged.draw("arrangedSearch", pieces)
+        }
         <script src="${draw.scriptSrc}"></script>`,
     }),
     { script: true },

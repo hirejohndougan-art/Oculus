@@ -4,7 +4,7 @@
  * keys, Home/End, type-ahead and keyboard-reachable submenus. Escape closes
  * the menu (or the open submenu) and keeps the element selected.
  */
-import { keptIn } from "./kept";
+import { keptIn, keptNow } from "./kept";
 import { wp } from "./wp";
 import { menuKeyAction, typeAhead } from "./menu-keys";
 
@@ -340,7 +340,7 @@ export function elementMenuItems(d) {
   // What the page always keeps, or holds something it does (T-205d): no Delete, and no hiding.
   const kept = (x) => {
     const r = find(state.elements, x);
-    return r ? keptIn(config.post.kept, r.el) : undefined;
+    return r ? keptIn(keptNow(config.post.kept, state.elements), r.el) : undefined;
   };
   if (state.multi.length > 1 && state.multi.includes(ctx.id)) {
     const n = state.multi.length;
