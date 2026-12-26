@@ -4,6 +4,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 9:53 AM CT · Group G10: T-207l, T-207m, T-207o and T-207p built and held
+
+- Private preview links, publishing on a set date, a credits element, and starter layouts for a new exhibit. Merging `autopilot/T-207p` merges all four. Migrations 1115 and 1116, D-1080 and D-1081, follow-up S-1100.
+- Found while testing: a date was refused as "changed" when only an update had put the draft in the page builder's format. Fixed on T-207p, with a test that fails without it.
+- Gate on T-207p with main merged in: 14,266 tests passed, 0 failed; 49 of 50 browser tests passed; the touch screen's (T-207q) failed on its own timing, was fixed and passed three times running; types, build, budgets, audit, licenses and baseline; lint a package at a time (memory).
+- A preview link on a site with a password, or closed to visitors, still asks for that first.
+
 ## 2026-12-26 6:45 AM CT · Merged: T-207e to k, n, q and r, and T-209a to d
 
 - John: "Merge everything safe to merge." Joined on `autopilot/merge-1226b`; full gate passed, 14,221 tests and 46 browser tests, 0 failed (lint run a package at a time). Migrations 1070 to 1111.
