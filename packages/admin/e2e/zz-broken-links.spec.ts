@@ -42,11 +42,11 @@ test("a broken link is listed, a check asked for, and it goes when mended", asyn
     await expect(done).toBeVisible();
   };
   const fresh = { "if-none-match": "*" };
-  const home = { label: "Home", link: { type: "home" } };
+  const homeLink = { label: "Home", link: { type: "home" } };
 
   await page.goto(tab);
   await expect(page.getByRole("heading", { name: "Broken links" })).toBeVisible();
-  await publish([home, { label: "Old railroad page", link: { type: "url", url: GONE } }]);
+  await publish([homeLink, { label: "Old railroad page", link: { type: "url", url: GONE } }]);
   const db = openDatabase(seed().databaseUrl, { max: 1 });
   try {
     const hash = createHash("sha256").update(`url ${GONE}`).digest("hex");
@@ -94,7 +94,7 @@ test("a broken link is listed, a check asked for, and it goes when mended", asyn
   await expect(page).toHaveURL(/\/design\/menus$/);
 
   // Taken out and published: the list lets go of it at once.
-  await publish([home]);
+  await publish([homeLink]);
   await page.goto(tab);
   await expect(
     page.getByText("No broken links found.").or(page.getByText(/checked yet/)),
