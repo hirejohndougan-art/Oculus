@@ -16,6 +16,9 @@
  *   links to the rest of the site stay. Global blocks are the site's, and
  *   the copy shows the same ones.
  *
+ * Someone given one exhibit to edit (T-207f) copies the pages in it, and
+ * nothing else (S-1090): `only` says which exhibits are theirs.
+ *
  * Saved by `savePageChanges`, with every check a save by hand has. Every
  * function runs inside the caller's transaction, after the caller has
  * checked who asks.
@@ -41,6 +44,7 @@ import {
   exhibitsOfPages,
   lockSitePages,
   partBatches,
+  readPartStates,
   readSiteParts,
 } from "@oculus/db/on-demand";
 import type { ServiceRefusal } from "./service.js";
@@ -131,7 +135,17 @@ function withLink(
     : { menu: [...menu, { label: cut(title, MAX_MENU_LABEL), link: { type: "page", pageId } }] };
 }
 
-/** Copies one page, as the draft has it. */
+/**
+ * Where the copy of a page starts from: one in an exhibit under its main
+ * page, where it will be, so its number tells of no page outside the exhibit.
+ */
+function copiedFrom(address: string, cover: string | undefined): string {
+  if (cover === undefined || cover === HOME_PAGE_ADDRESS || address.startsWith(`${cover}/`))
+    return address;
+  return `${cover}${address === HOME_PAGE_ADDRESS ? "/home" : address.slice(address.lastIndexOf("/"))}`;
+}
+
+/** Copies one page, as the draft has it; with `only`, one in those exhibits. */
 export async function copyPage(
   tx: Queryable,
   org: OrganizationId,
@@ -139,13 +153,22 @@ export async function copyPage(
   pageId: string,
   title: string | undefined,
   by: UserId,
+  only?: ReadonlySet<string>,
 ): Promise<SiteCopy | ServiceRefusal> {
   await lockSitePages(tx, org, site);
   const [part] = await readSiteParts(tx, org, site, [pageId]);
-  if (part?.kind !== "page" || part.document === null) {
+  const holds = (await exhibitsOfPages(tx, org, site, [pageId])).get(pageId);
+  // One in no exhibit of theirs is as one there isn't.
+  const theirs = only === undefined || (holds !== undefined && only.has(holds.id));
+  if (part?.kind !== "page" || part.document === null || !theirs) {
     return refusal(["pageId"], "unknown_page", "This site has no such page.");
   }
   const original = part.document as SitePage;
+  const [held] = holds === undefined ? [] : await readSiteParts(tx, org, site, [holds.id]);
+  const [main] =
+    held?.document == null
+      ? []
+      : await readPartStates(tx, org, site, [(held.document as Exhibit).coverPageId]);
   const id: string = randomUUID();
   // Its locks are what a standard page or an exhibit's main page may not lose: a copy is neither.
   const rest: Record<string, unknown> = { ...renamed(original, new Map([[pageId, id]])) };
@@ -154,12 +177,15 @@ export async function copyPage(
     ...rest,
     id,
     title: titled(title, original.title),
-    address: await copyAddress(tx, org, site, original.address),
+    address: await copyAddress(
+      tx,
+      org,
+      site,
+      copiedFrom(original.address, main?.address ?? undefined),
+    ),
     draft: true as const,
   };
   const versions = new Map([[id, 0]]);
-  const holds = (await exhibitsOfPages(tx, org, site, [pageId])).get(pageId);
-  const [held] = holds === undefined ? [] : await readSiteParts(tx, org, site, [holds.id]);
   const exhibits: Exhibit[] = [];
   if (held?.document != null) {
     const exhibit = held.document as Exhibit;
@@ -177,6 +203,7 @@ export async function copyPage(
     site,
     changesOf({ pages: [copy], exhibits }, versions),
     by,
+    only,
   );
   if (!saved.ok) return saved;
   return {

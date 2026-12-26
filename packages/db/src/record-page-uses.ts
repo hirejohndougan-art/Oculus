@@ -87,7 +87,7 @@ export interface GoneExhibitItem {
 export const MAX_GONE_ITEMS = 500;
 
 /**
- * What the published exhibits of these sites (`exhibitId`: only that one)
+ * What the published exhibits of these sites (`exhibitIds`: only those)
  * name and visitors can't see any more: a record that was published once
  * and isn't public on the site now, or was deleted. One the design's draft
  * no longer names is left out: someone has dealt with it, and only has to
@@ -97,7 +97,7 @@ export async function goneExhibitItems(
   db: Queryable,
   organizationId: OrganizationId,
   siteIds: readonly string[] | "all",
-  exhibitId?: string,
+  exhibitIds?: readonly string[],
 ): Promise<readonly GoneExhibitItem[]> {
   if (siteIds !== "all" && siteIds.length === 0) return [];
   return db.rows<GoneExhibitItem & Record<string, unknown>>(sql`
@@ -115,7 +115,7 @@ export async function goneExhibitItems(
       WHERE e.organization_id = ${organizationId}::uuid AND e.kind = 'exhibit'
         AND e.live IS NOT NULL AND p.live IS NOT NULL
         AND (${siteIds === "all"} OR e.site_id = ANY (${siteIds === "all" ? [] : [...siteIds]}::uuid[]))
-        AND (${exhibitId ?? null}::uuid IS NULL OR e.id = ${exhibitId ?? null}::uuid)
+        AND (${exhibitIds === undefined} OR e.id = ANY (${[...(exhibitIds ?? [])]}::uuid[]))
     ), named AS (
       SELECT p.site_id, p.exhibit_id, p.exhibit_name, p.id, p.kind, p.name,
              min(p.place) AS place, i.id AS record_id

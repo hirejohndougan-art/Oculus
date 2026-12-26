@@ -90,6 +90,11 @@ function serve(tab: string, may: "manager" | "editor", more: Record<string, unkn
     "GET /api/people": [200, { people: [VOLUNTEER], truncated: false, rights: {} }],
     [`POST ${AT}/editors`]: [200, { editors: [VOLUNTEER] }],
     [`DELETE ${AT}/editors/${VOLUNTEER.userId}`]: [200, { editors: [] }],
+    [`GET ${AT}/gone-items`]: [200, { items: more.gone ?? [] }],
+    [`POST /api/sites/${SITE_1}/pages/${id(2)}/copy`]: [
+      201,
+      { copy: { id: id(3), title: "Copy of Depot", address: "/rails/depot-copy", pages: 1 } },
+    ],
   });
   const place = tab === "" ? "" : `/${RAILS.id}/${tab}`;
   const { router } = renderAt(`/sites/${SITE_1}/design/exhibits${place}`);
@@ -147,10 +152,38 @@ describe("someone who may edit only an exhibit", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
-  it("isn't offered copies, earlier headers or pictures of the site's Media, which would be refused", async () => {
+  it("may copy its pages, and is told of its items that went (S-1090)", async () => {
+    const { posts, router } = serve("pages", "editor", {
+      gone: [
+        {
+          recordId: id(80),
+          title: null,
+          deleted: false,
+          at: "2026-12-26T06:00:00.000Z",
+          place: { kind: "page", id: id(2), name: "Depot" },
+        },
+      ],
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Copy Depot" }));
+    await screen.findByText(/Copied as a draft: "Copy of Depot"/);
+    expect(posts(`/api/sites/${SITE_1}/pages/${id(2)}/copy`)[0]?.body).toEqual({
+      title: "Copy of Depot",
+    });
+    await router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/overview`);
+    await screen.findByText("Visitors no longer see 1 item of this exhibit:");
+    expect(screen.getByRole("link", { name: "Depot" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/design/pages/${id(2)}/builder`,
+    );
+    // The exhibit itself is a site manager's to copy.
+    await router.navigate(`/sites/${SITE_1}/design/exhibits`);
+    await screen.findByRole("heading", { level: 1, name: "Your exhibits" });
+    await screen.findByText("Rails");
+    expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
+  });
+
+  it("isn't offered earlier headers or pictures of the site's Media, which would be refused", async () => {
     const { sent, router } = serve("pages", "editor");
     await screen.findByRole("heading", { level: 2, name: "Pages" });
-    expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
     await router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/header`);
     await screen.findByText(
       "A site manager chooses the picture at the top of the exhibit's pages.",
@@ -166,9 +199,7 @@ describe("someone who may edit only an exhibit", () => {
     await router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/overview`);
     await screen.findByRole("heading", { name: "Touch screen in the museum" });
     expect(screen.getByRole("heading", { name: "Signs and display cases" })).toBeTruthy();
-    expect(sent.filter((s) => /header-versions|gone-items|other-sites|copy/.test(s.path))).toEqual(
-      [],
-    );
+    expect(sent.filter((s) => /header-versions|other-sites|copy/.test(s.path))).toEqual([]);
   });
 
   it("sends it for review with a note, in place of publishing it", async () => {

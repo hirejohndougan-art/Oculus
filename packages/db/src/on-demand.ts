@@ -1488,6 +1488,7 @@ export {
   moveReviewTag,
   readExhibitReview,
   removeExhibitEditor,
+  shownElsewhere,
   shownOnSite,
   reviewTags,
   writeExhibitReview,

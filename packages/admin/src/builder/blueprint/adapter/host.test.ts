@@ -576,4 +576,30 @@ describe("items from the organization's other sites (T-207j)", () => {
     expect(away.url({ recordId: "lamp" })).toBe("/api/sites/s/other-sites/lamp/picture");
     expect(away.url({ recordId: "dark" })).toBe("");
   });
+
+  it("are offered to someone who may edit only the exhibit, who opens no record (S-1090)", async () => {
+    const store = pagesStore("s", { pages: [blank("a", "A")] });
+    const sent = fakeServer({
+      ...store.routes,
+      ...answers,
+      "GET /api/sites/s/shown-records?*": [200, { records: [] }] as Reply,
+      "HEAD /api/sites/s/shown-records/lamp/picture": [404, {}] as Reply,
+      "HEAD /api/sites/s/shown-records/dark/picture": [404, {}] as Reply,
+      "HEAD /api/sites/s/shown-records/ours/picture": [200, {}] as Reply,
+    });
+    const pictures = new Pictures("s", true, true);
+    const host = blueprintHost({
+      site: await EditedSite.open("s", "a", undefined, true),
+      pictures,
+      media: () => Promise.resolve([]),
+    });
+    expect(await host.fetch({ path: "/wp/v2/search?search=lamp" })).toMatchObject([
+      { title: "A lamp (Invented library)", url: "record:lamp" },
+    ]);
+    await pictures.know([{ recordId: "lamp" }, { recordId: "dark" }, { recordId: "ours" }]);
+    expect(pictures.url({ recordId: "lamp" })).toBe("/api/sites/s/other-sites/lamp/picture");
+    expect(pictures.url({ recordId: "dark" })).toBe("");
+    expect(pictures.url({ recordId: "ours" })).toBe("/api/sites/s/shown-records/ours/picture");
+    expect(sent.some((r) => r.path.startsWith("/api/records"))).toBe(false);
+  });
 });

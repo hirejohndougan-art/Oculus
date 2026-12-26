@@ -47,16 +47,16 @@ export class Pictures {
     if (this.shownOnly) {
       const picture = `/api/sites/${encodeURIComponent(this.siteId)}/shown-records/${encodeURIComponent(id)}/picture`;
       const found = await fetch(picture, { method: "HEAD" }).catch(() => undefined);
-      this.records.set(id, found?.ok === true ? picture : "");
-      return;
-    }
-    try {
-      const path = `/api/records/${encodeURIComponent(id)}/files`;
-      const { files } = await api<{ files: readonly RecordFile[] }>(path, { site: this.siteId });
-      const image = files.find((f) => f.mediaType?.startsWith("image/") === true);
-      if (image) url = `${path}/${encodeURIComponent(image.id)}/thumbnail?size=medium`;
-    } catch {
-      // A record that was deleted or can't be read shows as no picture.
+      if (found?.ok === true) url = picture;
+    } else {
+      try {
+        const path = `/api/records/${encodeURIComponent(id)}/files`;
+        const { files } = await api<{ files: readonly RecordFile[] }>(path, { site: this.siteId });
+        const image = files.find((f) => f.mediaType?.startsWith("image/") === true);
+        if (image) url = `${path}/${encodeURIComponent(image.id)}/thumbnail?size=medium`;
+      } catch {
+        // A record that was deleted or can't be read shows as no picture.
+      }
     }
     if (url === "" && this.fromOtherSites) {
       const path = `/api/sites/${encodeURIComponent(this.siteId)}/other-sites/${encodeURIComponent(id)}`;

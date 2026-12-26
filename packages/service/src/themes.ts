@@ -1448,7 +1448,11 @@ export function themeOperations(run: Runner): ThemeOperations {
     });
   }
 
-  /** Makes a copy of a page or an exhibit (T-207n), with the title asked for, if any. */
+  /**
+   * Makes a copy of a page or an exhibit (T-207n), with the title asked for,
+   * if any. Someone given one exhibit to edit copies its pages, never the
+   * exhibit itself (S-1090).
+   */
   function copied(
     operation: string,
     context: unknown,
@@ -1458,10 +1462,15 @@ export function themeOperations(run: Runner): ThemeOperations {
     how: "copyPage" | "copyExhibit",
   ): Promise<ServiceResult<SiteCopyView>> {
     return run(operation, context, async (tx, who): Promise<ServiceResult<SiteCopyView>> => {
-      const may = await accessOf(tx, who);
-      if (!may.ok) return may;
-      const site = await managedSite(tx, who.organizationId, may.access, siteId);
+      const site = await designer(tx, who, siteId);
       if (!site.ok) return site;
+      if (site.only !== undefined && how === "copyExhibit") {
+        return refusal(
+          ["exhibitId"],
+          "not_permitted",
+          "Only a site manager can copy a whole exhibit. You can copy its pages.",
+        );
+      }
       const title = options === undefined ? undefined : own(options, "title");
       if (
         (options !== undefined && !hasOnly(options, ["title"])) ||
@@ -1470,15 +1479,18 @@ export function themeOperations(run: Runner): ThemeOperations {
         return refusal(["title"], "invalid_option", "A copy's title is text, or left out.");
       }
       const copies = await import("./site-copies.js");
-      const done = await copies[how](
+      const what = [
         tx,
         who.organizationId,
         site.siteId,
         // One that isn't an ID names nothing here.
         isRecordId(id) ? id : "00000000-0000-4000-8000-000000000000",
         title,
-        may.userId,
-      );
+        site.userId,
+      ] as const;
+      const done = await (how === "copyPage"
+        ? copies.copyPage(...what, site.only)
+        : copies.copyExhibit(...what));
       if (!done.ok) return done;
       const { id: made, title: named, address, exhibitId, pages } = done;
       return {

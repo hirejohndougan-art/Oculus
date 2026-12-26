@@ -7,16 +7,18 @@
  *   site of the organization, asked before one is unpublished or deleted.
  *   For whoever may publish, withdraw or delete the record; one they may do
  *   neither with is left out, as if it were unused. What visitors see is
- *   named to them all; what is still a draft only to those who edit that
- *   site's design (`editsExhibits`), and is counted for the others.
+ *   named to them all; what is still a draft only to those who edit it
+ *   there (`editsExhibits`), and is counted for the others.
  * - `exhibitGoneItems`: what a published exhibit still names and visitors no
- *   longer see, for those who edit it: the page it is on, and the item's
- *   title where the person may view it and nothing hides it.
+ *   longer see, for those who edit it, someone given only that exhibit
+ *   (T-207f, S-1090) among them: the page it is on, and the item's title
+ *   where the person may view it and nothing hides it.
  *
  * It never refuses the unpublishing: the public page leaves the item out by
  * itself, without naming it, whatever anyone answered.
  */
 import {
+  exhibitsOnSite,
   isRecordId,
   isSiteId,
   issue,
@@ -32,7 +34,7 @@ import {
   plainRecordTitles,
   type RecordPageUse,
 } from "@oculus/db/on-demand";
-import { RecordAccess, readAccess } from "./access.js";
+import { RecordAccess, readAccess, readExhibitAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ServiceContext, ServiceRefusal, ServiceResult } from "./service.js";
 
@@ -85,9 +87,16 @@ export interface RecordPageUseOperations {
 const refusal = (path: readonly (string | number)[], code: string, message: string) =>
   ({ ok: false, issues: [issue(path, code, message)] }) satisfies ServiceRefusal;
 
-/** Who edits a site's exhibits, and so is told what leaves them. */
-export function editsExhibits(access: Access, siteId: SiteId): boolean {
-  return permits(access, "site.settings", { on: "site", siteId });
+/**
+ * Who edits an exhibit, and so is told what leaves it: those who manage its
+ * site, and those given that one exhibit (S-1090). Without `exhibitId`, who
+ * edits them all.
+ */
+export function editsExhibits(access: Access, siteId: SiteId, exhibitId?: string): boolean {
+  return (
+    permits(access, "site.settings", { on: "site", siteId }) ||
+    (exhibitId !== undefined && exhibitsOnSite(access, siteId).has(exhibitId))
+  );
 }
 
 function named(use: RecordPageUse, edits: boolean): PageUse | undefined {
@@ -131,7 +140,8 @@ export function recordPageUseOperations(run: Runner): RecordPageUseOperations {
         const uses: PageUse[] = [];
         const unnamed = new Map<string, number>();
         for (const use of await pageUsesOfRecords(tx, who.organizationId, [...may])) {
-          const said = named(use, editsExhibits(access.value, use.siteId as SiteId));
+          const edits = editsExhibits(access.value, use.siteId as SiteId, use.nextExhibit?.id);
+          const said = named(use, edits);
           if (said !== undefined) uses.push(said);
           else unnamed.set(use.recordId, (unnamed.get(use.recordId) ?? 0) + 1);
         }
@@ -148,19 +158,20 @@ export function recordPageUseOperations(run: Runner): RecordPageUseOperations {
     exhibitGoneItems(context, siteId, exhibitId) {
       return run("exhibitGoneItems", context, async (tx, who) => {
         const org = who.organizationId;
-        const access = await readAccess(tx, org, who.actor);
+        const access = await readExhibitAccess(tx, org, who.actor);
         if (!access.ok) return access;
         if (
           !isSiteId(siteId) ||
           !(await siteOfOrganization(tx, org, siteId)) ||
-          !editsExhibits(access.value, siteId)
+          (!editsExhibits(access.value, siteId) && exhibitsOnSite(access.value, siteId).size === 0)
         ) {
           return refusal(["siteId"], "unknown_site", "There is no such site.");
         }
-        if (!isRecordId(exhibitId)) {
+        // One that isn't theirs is as one there isn't.
+        if (!isRecordId(exhibitId) || !editsExhibits(access.value, siteId, exhibitId)) {
           return refusal(["exhibitId"], "unknown_exhibit", "This site has no such exhibit.");
         }
-        const gone = await goneExhibitItems(tx, org, [siteId], exhibitId);
+        const gone = await goneExhibitItems(tx, org, [siteId], [exhibitId]);
         const checker = new RecordAccess(tx, org, access.value, "read");
         const ids = [...new Set(gone.map((g) => g.recordId as RecordId))];
         const viewable = await checker.allowedAmongUnlocked(ids, []);

@@ -37,7 +37,7 @@ let sitePage = "";
 let livePage = "";
 let shownRecord = "";
 let draftRecord = "";
-/** Public on the organization's other site only. */
+/** On the organization's other site, and public nowhere. */
 let awayRecord = "";
 
 const as = (user: UserId) => ({ organizationId: w.a, actor: actorOf(user) });
@@ -136,7 +136,6 @@ beforeAll(async () => {
   await publishAs(w, w.a, shownRecord);
   draftRecord = (await makeObject(w, w.a, w.a1, "Hush lantern")).id;
   awayRecord = (await makeObject(w, w.a, w.a2, "Hush lantern elsewhere")).id;
-  await publishAs(w, w.a, awayRecord);
 }, 120_000);
 
 afterAll(async () => {
@@ -533,7 +532,7 @@ describe("what is beyond it", () => {
         "not_public_here",
       ],
       [
-        "an item of another of the organization's sites (T-207j)",
+        "an item of another of the organization's sites that isn't public there (T-207j, S-1090)",
         shows({ type: "featured", recordId: awayRecord, description: "x" }),
         "not_public_here",
       ],
@@ -634,16 +633,16 @@ describe("what is beyond it", () => {
     expect(await everything()).toBe(before);
   });
 
+  // What they may do of these with their own exhibit is in exhibit-editors-items.test.ts (S-1090).
   it("isn't reached by copying, earlier headers, other sites' items or the links' list (T-207i to n, T-209b, T-209c)", async () => {
     const before = await everything();
     const s = `/api/sites/${w.a1}`;
     const tag = { "if-match": `"${(await own(mine.id)).tag}"` };
     for (const [method, path, body, headers] of [
-      // Their own exhibit's pages too: a copy is a new page or exhibit, which a site manager makes.
-      ["POST", `${s}/pages/${mine.first}/copy`, {}],
-      ["POST", `${s}/pages/${mine.main}/copy`, {}],
+      // Their own exhibit too: a copy of it is a new exhibit, which a site manager makes.
       ["POST", `${s}/pages/${sitePage}/copy`, {}],
       ["POST", `${s}/pages/${theirs.first}/copy`, {}],
+      ["POST", `${s}/pages/${theirs.main}/copy`, {}],
       ["POST", `${s}/exhibits/${mine.id}/copy`, {}],
       ["POST", `${s}/exhibits/${theirs.id}/copy`, {}],
       ["GET", `${s}/header-versions`],
@@ -653,7 +652,7 @@ describe("what is beyond it", () => {
       ["POST", `${s}/header-versions/1/restore`, { exhibitId: mine.id }, tag],
       ["POST", `${s}/header-versions/1/restore`, { exhibitId: theirs.id }, tag],
       ["GET", `${s}/exhibits/${theirs.id}/gone-items`],
-      ["GET", `${s}/other-sites?q=lantern`],
+      ["GET", `/api/sites/${w.a2}/other-sites?q=lantern`],
       ["GET", `${s}/other-sites/${awayRecord}`],
       ["GET", `${s}/other-sites/${awayRecord}/picture`],
       ["GET", `${s}/broken-links`],
