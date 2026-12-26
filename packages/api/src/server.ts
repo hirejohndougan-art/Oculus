@@ -167,7 +167,16 @@ import {
   type ScriptAsset,
 } from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
-import { RouteTable, SHARED_REPORT_PREFIX, loggedPath, pathOf, pathProblem } from "./paths.js";
+import {
+  RouteTable,
+  SHARED_REPORT_PREFIX,
+  loggedPath,
+  pathOf,
+  pathProblem,
+  touchCss,
+  touchRootOf,
+  underTouch,
+} from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
 import { untilAborted } from "./abortable.js";
 import type { UsageRequest } from "./usage-counter.js";
@@ -972,6 +981,12 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       // the security headers are set here. The reply type here is generic.
       sendDirect(reply, 400, "bad_request");
     },
+    // What an exhibit's touch screen loads is asked for under its own address (T-207q).
+    rewriteUrl: (request) => {
+      const url = request.url ?? "";
+      const reads = request.method === "GET" || request.method === "HEAD";
+      return (reads ? underTouch(url) : undefined) ?? url;
+    },
     clientErrorHandler: clientError,
   });
 
@@ -1056,6 +1071,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     );
     const asked: VisitorLanguageRequest = {
       url,
+      ...(request.originalUrl === url ? {} : { touch: request.originalUrl }),
       ...(langs.length === 1 && langs[0] !== undefined ? { lang: langs[0] } : {}),
       ...(chosen === undefined ? {} : { cookie: chosen }),
       ...(typeof accept === "string" ? { acceptLanguage: accept } : {}),
@@ -1223,6 +1239,19 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     // any route): the connection closes after the reply, so the rest never
     // becomes the next request and the client can't hold it open (B2).
     if (!request.raw.complete) void reply.header("connection", "close");
+    // A touch screen's stylesheets name their pictures and fonts under its address too (T-207q).
+    const type = reply.getHeader("content-type");
+    if (
+      request.originalUrl !== request.raw.url &&
+      typeof payload === "string" &&
+      typeof type === "string" &&
+      type.startsWith("text/css") &&
+      underTouch(request.originalUrl) !== undefined
+    ) {
+      const css = touchCss(payload, touchRootOf(request.originalUrl));
+      void reply.header("content-length", Buffer.byteLength(css));
+      return css;
+    }
     return payload;
   });
 

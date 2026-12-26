@@ -98,6 +98,21 @@ export function isBuilderPage(page: SitePage): boolean {
 
 export const MAX_EXHIBIT_SUMMARY = 1000;
 
+/**
+ * What a header has besides its elements (T-206b, T-209a): its picture, the
+ * home page's own one, and whether its menu stays in view. Copied with the
+ * header wherever that is made again, so none is lost on the way.
+ */
+export function headerSettings(header: HeaderSettings): HeaderSettings {
+  const { picture, homePicture, sticky } = header;
+  return {
+    ...(picture === undefined ? {} : { picture }),
+    ...(homePicture === undefined ? {} : { homePicture }),
+    ...(sticky === undefined ? {} : { sticky }),
+  };
+}
+type HeaderSettings = Pick<SiteHeaderFooter["header"], "picture" | "homePicture" | "sticky">;
+
 /** A site with no pages yet. */
 export const EMPTY_PAGES: SitePages = Object.freeze({ pages: Object.freeze([]) });
 

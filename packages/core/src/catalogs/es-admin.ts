@@ -8212,6 +8212,62 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "my_exhibits.title": "Sus exhibiciones",
   "my_exhibits.lead":
     "Las exhibiciones de {site} que puede editar. Un administrador del sitio las publica.",
+  "header.home.own_site": "La página de inicio tiene su propio encabezado",
+  "header.home.own_exhibit": "La página principal tiene su propio encabezado",
+  "header.home.help":
+    "Por ejemplo, una imagen alta allí y ninguna en las demás páginas. El menú y las otras partes del encabezado son iguales en todas las páginas.",
+  "header.home.elsewhere": "Imagen del encabezado, en las demás páginas",
+  "header.home.picture_site": "Imagen del encabezado, en la página de inicio",
+  "header.home.picture_exhibit": "Imagen del encabezado, en la página principal",
+  "header.stays.title": "Mientras los visitantes se desplazan",
+  "header.stays.menu": "El menú queda a la vista",
+  "header.stays.help":
+    "La parte del encabezado con el menú queda en la parte superior de la pantalla. En un teléfono es el botón Menú.",
+  "header.versions.title": "Versiones anteriores de este encabezado y sus menús",
+  "header.versions.help":
+    "Se conserva cada versión que vieron los visitantes. La que recupere será un borrador: nada cambia para los visitantes hasta que la publique.",
+  "header.versions.none":
+    "Todavía ninguna. La primera se guarda cuando se publica este encabezado o sus menús.",
+  "header.versions.by": "{when}, {name}",
+  "header.versions.live": "En el sitio ahora",
+  "header.versions.bring_back": "Recuperar como borrador",
+  "header.versions.sure": "Esto reemplaza el encabezado y los menús en los que está trabajando.",
+  "header.versions.replace": "Reemplazarlos",
+  "header.versions.keep": "Conservar los míos",
+  "header.versions.done":
+    "La versión del {when} está ahora en el borrador. Revísela y luego publíquela.",
+  "header.versions.left_out":
+    "{count, plural, one {Se omitió # enlace, elemento o imagen: el sitio ya no tiene lo que mostraba.} other {Se omitieron # enlaces, elementos o imágenes: el sitio ya no tiene lo que mostraban.}}",
+  "header.versions.open": "Versiones anteriores de estos menús y su encabezado",
+  "exhibit.touch.title": "Pantalla táctil en el museo",
+  "exhibit.touch.what":
+    "Las mismas páginas publicadas con botones grandes, sin enlaces que salgan de la exposición, y de vuelta al inicio cuando nadie la usa.",
+  "exhibit.touch.after_publishing":
+    "Su dirección aparece aquí cuando esta exposición está publicada y el sitio tiene una dirección pública.",
+  "exhibit.touch.address": "Abra esta dirección en la tableta:",
+  "exhibit.touch.lock":
+    "Bloquee la tableta en esa dirección con sus propios ajustes: Acceso guiado en un iPad, Fijar pantalla o una aplicación de quiosco en Android. Oculus no puede bloquear el dispositivo.",
+  "exhibit.touch.wait": "Volver al inicio después de",
+  "exhibit.touch.minutes": "{count, plural, one {# minuto} other {# minutos}}",
+  "exhibit.touch.wait_help":
+    "Cuando nadie la ha tocado durante ese tiempo, pregunta «¿Sigue ahí?» y espera 30 segundos más.",
+  "exhibit.touch.save": "Guardar pantalla táctil",
+  "exhibit.codes.title": "Letreros y vitrinas",
+  "exhibit.codes.what":
+    "Un código QR para la exposición y para cada una de sus páginas, para imprimir junto a los objetos. Abre la página normal en el teléfono del visitante.",
+  "exhibit.codes.no_address":
+    "Este sitio aún no tiene una dirección pública, así que un código no tendría adónde llevar.",
+  "exhibit.codes.for": "Código QR para",
+  "exhibit.codes.exhibit": "Toda la exposición: {title}",
+  "exhibit.codes.words": "Texto debajo del código",
+  "exhibit.codes.words_help": "Se imprime en el letrero, no se guarda.",
+  "exhibit.codes.words_usual": "Apunte aquí la cámara de su teléfono para leer más.",
+  "exhibit.codes.label": "Código QR para {title}",
+  "exhibit.codes.waits":
+    "Un código impreso sigue funcionando si cambia la dirección de la página. No abre nada hasta que la exposición esté publicada. Estadísticas cuenta sus escaneos.",
+  "exhibit.codes.print": "Imprimirlo",
+  "exhibit.codes.print_all": "Imprimir los {count, number}",
+  "exhibit.codes.save": "Guardar como imagen",
   "exhibit.publish_help":
     "Solo se publica esta exhibición. El sitio principal y las demás exhibiciones quedan como están.",
   "exhibit.pages_changed": "Sus páginas con cambios por publicar",

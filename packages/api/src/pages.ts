@@ -455,6 +455,21 @@ export function pageReply(
 }
 
 /**
+ * A page made here, its markup drawn again (T-207q: an exhibit's touch
+ * screen): `redraw` is given the page's own body and answers the new one,
+ * from it and `html` markup alone. The new page loads this server's own
+ * scripts and nothing of any other host's: no tiles, videos or frames, and
+ * it has no edit bar.
+ */
+export function redrawnPage(page: PageReply, redraw: (body: string) => string): PageReply {
+  if (!isPageReply(page)) throw new TypeError("Not a page reply.");
+  return pageReply(200, make(redraw(page.body)), {
+    script: true,
+    ...(page.recordings === true ? { recordings: true } : {}),
+  });
+}
+
+/**
  * A permanent redirect to `location`, a path on the same site (T-088a,
  * D-167): checked again here with core's `redirectTarget` (one `/` first,
  * never `//` or `/\`, printable ASCII only), so nothing else can become a

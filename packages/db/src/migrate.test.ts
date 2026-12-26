@@ -313,6 +313,7 @@ const ALL_TABLES = [
   "site_footer_credit_events",
   "site_footer_credits",
   "site_header_footers",
+  "site_header_versions",
   "site_insights",
   "site_language_events",
   "site_languages",

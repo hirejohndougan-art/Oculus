@@ -19,12 +19,13 @@ import {
   type ListedPart,
   type PartView,
 } from "../../../sitedesign/pageLists";
-import type {
-  HeaderFooterDraftView,
-  SiteDesignDraft,
-  SiteHeaderFooter,
-  SiteHeaderFooterView,
-  SitePage,
+import {
+  headerSettingsOf,
+  type HeaderFooterDraftView,
+  type SiteDesignDraft,
+  type SiteHeaderFooter,
+  type SiteHeaderFooterView,
+  type SitePage,
 } from "../../../sitedesign/types";
 import type { Exhibit } from "../../../sitedesign/exhibits";
 import { sendExhibit } from "../../../sitedesign/reviewCalls";
@@ -424,12 +425,11 @@ export class EditedSite {
   private async put(id: Target, next: Copy, back?: readonly PageLock[]): Promise<void> {
     if (this.exhibit !== undefined && id === "header") {
       const { id: exhibitId, document, version } = this.exhibit;
-      // Its picture (T-206b) is set in Design, and kept here.
-      const picture = document.header?.picture;
+      // Its picture (T-206b) and the like are set in Design, and kept here.
       const header = {
         blocks: [],
         blueprint: next.page,
-        ...(picture === undefined ? {} : { picture }),
+        ...headerSettingsOf(document.header),
       };
       const changed: Exhibit = { ...document, header };
       await savePages(this.siteId, {
@@ -445,13 +445,13 @@ export class EditedSite {
         `/api/sites/${encodeURIComponent(this.siteId)}/design/header-footer`,
         {
           method: "PUT",
-          // The header's picture (T-206b) is set in Design, and kept here.
+          // The header's picture (T-206b) and the like are set in Design, and kept here.
           body: {
             ...value,
             [id]: {
               blocks: [],
               blueprint: next.page,
-              ...(value[id].picture === undefined ? {} : { picture: value[id].picture }),
+              ...headerSettingsOf(value[id]),
             },
           },
           ...(version === null ? { ifNoneMatch: true } : { ifMatch: version }),

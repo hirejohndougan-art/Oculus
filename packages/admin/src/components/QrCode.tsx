@@ -8,15 +8,26 @@
  */
 import { encode } from "uqr";
 
-export function QrCode(props: { readonly value: string; readonly label: string }) {
-  const qr = encode(props.value, { ecc: "M", border: 4 });
-  const size = qr.size;
+function drawn(value: string): { readonly size: number; readonly path: string } {
+  const qr = encode(value, { ecc: "M", border: 4 });
   let path = "";
   qr.data.forEach((row, y) => {
     row.forEach((dark, x) => {
       if (dark) path += `M${String(x)} ${String(y)}h1v1h-1z`;
     });
   });
+  return { size: qr.size, path };
+}
+
+/** The code as a picture file for a sign maker (T-207r): sharp at any size. Only numbers go into it. */
+export function qrPicture(value: string): string {
+  const { size, path } = drawn(value);
+  const n = String(size);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" width="50mm" height="50mm" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#ffffff"/><path d="${path}" fill="#000000"/></svg>`;
+}
+
+export function QrCode(props: { readonly value: string; readonly label: string }) {
+  const { size, path } = drawn(props.value);
   return (
     <svg
       role="img"

@@ -1319,6 +1319,7 @@ export {
   MAX_HEADER_FOOTER_BLOCKS,
   MAX_NOTICE_TEXT,
   MAX_ITEM_TAB_LABEL,
+  headerSettings,
   noticeInstant,
   noticeRunning,
 } from "./site-page-parts.js";

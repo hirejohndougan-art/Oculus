@@ -205,6 +205,189 @@ test("the header's picture is chosen, sized and placed (T-206b)", async () => {
   expect(errors).toEqual([]);
 });
 
+test("the home page has its own picture, and the menu stays in view (T-209a)", async () => {
+  const errors = collectErrors(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${design}/headers-footers`);
+  await page.getByText("The home page has its own header").click();
+  const home = page.getByRole("group", { name: "Header picture, on the home page" });
+  await home.getByRole("button", { name: /What it is/ }).click();
+  await page.getByRole("option", { name: "A plain color", exact: true }).click();
+  await home.getByRole("button", { name: /Where it goes/ }).click();
+  await page.getByRole("option", { name: "Behind the menu", exact: true }).click();
+  await page.getByText("The menu stays in view", { exact: true }).click();
+  await accessible(page, "Design, the home page's own header");
+  await page.screenshot({ path: join(SHOTS, "home-header.png"), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await fits(page)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await saveHeader(page);
+  await publish(page);
+
+  const visitor = await page.context().newPage();
+  const band = visitor.locator(".home-banner");
+  const menu = visitor.getByRole("banner").getByRole("navigation", { name: "Main" });
+  for (const [name, width, height] of [
+    ["desktop", 1280, 700],
+    ["phone", 375, 700],
+  ] as const) {
+    await visitor.setViewportSize({ width, height });
+    await visitor.goto(`${publicSite}/`);
+    await expect(band).toHaveCount(1);
+    // The picture shows around the header's parts, not only where the header isn't.
+    const seen = await visitor.evaluate(() => {
+      const box = document.querySelector(".home-banner")?.getBoundingClientRect();
+      const toggle = document.querySelector(".menu-toggle");
+      const rows = [...document.querySelectorAll(".header-stays .bpb > *")];
+      const others = rows.filter((r) => !r.contains(toggle));
+      const clear = "rgba(0, 0, 0, 0)";
+      return (
+        box !== undefined && others.every((r) => getComputedStyle(r).backgroundColor === clear)
+      );
+    });
+    expect([name, seen]).toEqual([name, true]);
+    await accessible(visitor, `The home page with its own header (${name})`);
+    await visitor.screenshot({ path: join(SHOTS, `home-own-${name}.png`) });
+    // Every other page has the slim one. A long page, whatever this site holds.
+    await visitor.goto(`${publicSite}/browse`);
+    await expect(band).toHaveCount(0);
+    await visitor.evaluate(() => {
+      const list = document.createElement("ul");
+      for (let n = 0; n < 60; n += 1) {
+        const line = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = `#invented-${String(n)}`;
+        link.textContent = `Invented line ${String(n)}`;
+        line.append(link);
+        list.append(line);
+      }
+      document.querySelector("main")?.append(list);
+      window.scrollTo(0, 900);
+    });
+    const button = visitor.getByText("Menu", { exact: true });
+    await expect(name === "phone" ? button : menu).toBeInViewport();
+    const bar = await visitor.evaluate(() => {
+      const at = document.querySelector(".menu-toggle");
+      let row = at?.parentElement ?? null;
+      while (row !== null && getComputedStyle(row).position !== "sticky") row = row.parentElement;
+      return row?.getBoundingClientRect().toJSON() as { top: number; height: number } | undefined;
+    });
+    expect([name, bar?.top]).toEqual([name, 0]);
+    // It takes little room.
+    expect(bar?.height ?? 999).toBeLessThan(name === "phone" ? 130 : 160);
+    expect(await fits(visitor)).toBe(true);
+    await visitor.screenshot({ path: join(SHOTS, `stays-${name}.png`) });
+
+    // Neither Tab nor Shift+Tab brings the focus under it, a menu left open included.
+    const hidden: string[] = [];
+    const walk = async (key: string, times: number) => {
+      for (let n = 0; n < times; n += 1) {
+        await visitor.keyboard.press(key);
+        const under = await visitor.evaluate(() => {
+          const at = document.activeElement;
+          if (at?.closest("main") == null) return null;
+          const box = at.getBoundingClientRect();
+          const top = document.elementFromPoint(box.left + 2, box.top + 2);
+          return top?.closest("header") == null ? null : at.textContent;
+        });
+        if (under !== null) hidden.push(`${key} ${under}`);
+      }
+    };
+    await visitor.getByRole("link", { name: "Invented line 40" }).focus();
+    await walk("Shift+Tab", 25);
+    if (name === "phone") {
+      await visitor.getByRole("checkbox").first().focus();
+      await visitor.keyboard.press("Space");
+      await expect(menu).toBeVisible();
+      await visitor.screenshot({ path: join(SHOTS, "stays-open-phone.png") });
+      await visitor.getByRole("link", { name: "Invented line 20" }).focus();
+      await walk("Tab", 5);
+      await expect(menu).toBeHidden();
+    }
+    expect([name, hidden]).toEqual([name, []]);
+    // Lying on its side, a phone has no room for it.
+    if (name === "phone") {
+      await visitor.setViewportSize({ width: 740, height: 360 });
+      await visitor.evaluate(() => {
+        window.scrollTo(0, 900);
+      });
+      await expect(button).not.toBeInViewport();
+    }
+  }
+  await visitor.close();
+
+  await page.getByText("The home page has its own header").click();
+  await page.getByText("The menu stays in view", { exact: true }).click();
+  await saveHeader(page);
+  await publish(page);
+  expect(errors).toEqual([]);
+});
+
+test("an earlier version of the header comes back as a draft (T-209b)", async () => {
+  const errors = collectErrors(page);
+  const visitor = await page.context().newPage();
+  await visitor.goto(`${publicSite}/`);
+  const band = visitor.locator(".home-banner");
+  await expect(band).toHaveCount(0);
+  /** The public site keeps how it looks for a moment, so it is asked again. */
+  const seen = (count: number) =>
+    expect(async () => {
+      await visitor.reload();
+      await expect(band).toHaveCount(count, { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+  const section = page.getByRole("region", {
+    name: "Earlier versions of this header and its menus",
+  });
+  const rows = section.getByRole("listitem");
+  const heading = section.getByRole("heading");
+  const bringBack = async () => {
+    // From the keyboard, as well as with the mouse.
+    const button = rows.nth(1).getByRole("button", { name: "Bring back as a draft" });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(section.getByRole("button", { name: "Replace them" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(section.getByText(/is in the draft now/)).toBeVisible();
+    await expect(heading).toBeFocused();
+  };
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${design}/menus`);
+  await page
+    .getByRole("link", { name: "Earlier versions of these menus and their header" })
+    .click();
+  await expect(rows.first().getByText("On the site now")).toBeVisible();
+  const before = await rows.count();
+  expect(before).toBeGreaterThan(3);
+  // The one before had the home page's own header.
+  const own = page.getByRole("checkbox", { name: /The home page has its own header/ });
+  await expect(own).not.toBeChecked();
+  await bringBack();
+  await expect(own).toBeChecked();
+  await accessible(page, "Design, earlier versions of the header");
+  await section.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(SHOTS, "versions.png"), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await rows.nth(2).getByRole("button", { name: "Bring back as a draft" }).click();
+  expect(await fits(page)).toBe(true);
+  await accessible(page, "Design, earlier versions of the header (phone)");
+  await page.screenshot({ path: join(SHOTS, "versions-phone.png"), fullPage: true });
+  await section.getByRole("button", { name: "Keep mine" }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Visitors see it once it is published, which is a version of its own.
+  await seen(0);
+  await publish(page);
+  await seen(1);
+  // Said here too, without loading the screen again.
+  await expect(rows).toHaveCount(before + 1);
+  await bringBack();
+  await publish(page);
+  await seen(0);
+  await visitor.close();
+  expect(errors).toEqual([]);
+});
+
 test("a secondary menu is made, put in the header and on a page, and folds on a phone (T-206c)", async () => {
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 1280, height: 900 });

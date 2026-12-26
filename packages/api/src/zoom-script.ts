@@ -44,13 +44,13 @@
  */
 export const ZOOM_SCRIPT = `"use strict";
 (function () {
-  var MAX_SCALE = 2, MAX_TILES = 96, SERVICE = /^(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}\\/iiif$/;
+  var MAX_SCALE = 2, MAX_TILES = 96, SERVICE = /^(?:(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*){1,5}\\/touch|\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}\\/iiif$/;
   // Once a tile fails, no viewer on the page asks for more (S-181): on a host
   // where each request is a process of its own and images are made in
   // process (no tiles), a page of scans would otherwise send a hundred
   // requests the host refuses, taking the pictures down with them.
   var tilesOff = false;
-  var FILE = /^(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}$/;
+  var FILE = /^(?:(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*){1,5}\\/touch|\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}$/;
   function whole(value) {
     return /^[1-9][0-9]{0,5}$/.test(value || "") ? Number(value) : 0;
   }

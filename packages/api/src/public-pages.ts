@@ -93,6 +93,7 @@ import {
   isSitePageAddress,
   HOME_PAGE_ADDRESS,
   noticeRunning,
+  headerSettings,
   legalPagesAmong,
   READING_PAGE_ADDRESS,
   redirectFromPath,
@@ -323,6 +324,7 @@ import {
   html,
   isPageReply,
   pageBodyWith,
+  redrawnPage,
   pageReply,
   scriptAsset,
   wantsPage,
@@ -542,6 +544,10 @@ export interface Look {
     readonly footer: readonly DrawnBlock[];
     /** The header's picture (T-206b); left out: the falling icons, as before. */
     readonly picture?: HeaderPicture;
+    /** The home page's own, in its place there (T-209a). */
+    readonly homePicture?: HeaderPicture;
+    /** The menu stays in view as visitors scroll (T-209a). */
+    readonly sticky?: true;
     /** The pictures the header shows that may be served now. */
     readonly pictures?: HeaderPictures;
     /**
@@ -579,6 +585,8 @@ export interface Look {
    * and header above are the exhibit's, its name stands where the site's
    * does, and its stylesheets are its own; the footer stays the site's.
    */
+  /** This is the home page, or the main page of an exhibit with its own header (T-209a). */
+  readonly onHome?: true;
   readonly exhibit?: {
     readonly id: string;
     readonly title: string;
@@ -853,13 +861,13 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
   const addresses = stored.pageAddresses ?? {};
   const header = checked.header.layout;
   const footer = checked.footer.layout;
-  const { blueprint: headerElements, picture } = checked.header;
+  const { blueprint: headerElements } = checked.header;
   const pictures = headerPicturesRead.get(checked);
   const { blueprint: footerElements } = checked.footer;
   return Object.freeze({
     header: Object.freeze(checked.header.blocks.map((b) => drawnBlock(b, records, addresses))),
     footer: Object.freeze(checked.footer.blocks.map((b) => drawnBlock(b, records, addresses))),
-    ...(picture === undefined ? {} : { picture }),
+    ...headerSettings(checked.header),
     ...(pictures === undefined ? {} : { pictures }),
     ...(header === undefined &&
     footer === undefined &&
@@ -1006,7 +1014,7 @@ function menusOf(stored: PublicSiteLook): Look["menus"] {
 function exhibitLook(stored: PublicSiteLook, own: PublicExhibit): PublicSiteLook | undefined {
   const exhibit = passedPart("exhibit", own.exhibit);
   if (exhibit?.header === undefined) return undefined;
-  const { blocks, blueprint, picture } = exhibit.header;
+  const { blocks, blueprint } = exhibit.header;
   const site = checkedHeaderFooter(stored);
   // Both halves passed the full check, so what they make together has.
   const headerFooter: SiteHeaderFooter = {
@@ -1014,7 +1022,7 @@ function exhibitLook(stored: PublicSiteLook, own: PublicExhibit): PublicSiteLook
     header: {
       blocks,
       ...(blueprint === undefined ? {} : { blueprint }),
-      ...(picture === undefined ? {} : { picture }),
+      ...headerSettings(exhibit.header),
     },
   };
   passedParts.set(headerFooter, { kind: "header_footer", value: headerFooter });
@@ -1667,6 +1675,7 @@ export function siteCss(look: Look): string {
     homeBannerCss(),
     headerBandCss(look),
     secondaryMenuCss(look),
+    stayingMenuCss(look),
     // An exhibit's link back to the main site, on a line of its own above its name (T-207c).
     ...(look.exhibit === undefined
       ? []
@@ -2074,7 +2083,34 @@ export function layout(
   const band = page.banner === false ? "" : headerBandHtml(look);
   const bandPlace = headerBandPlace(look);
   const behind = band !== "" && bandPlace === "behind" ? " picture-behind" : "";
-  const bodyClass = `header-${look.header.style}${behind}`;
+  const home = onOwnHome(look) ? " on-home" : "";
+  const bodyClass = `header-${look.header.style}${behind}${home}`;
+  // The menu stays in view (T-209a): the part of the header that has it is all that stays.
+  const stays = look.headerFooter?.sticky === true;
+  const usualHeader = (): SafeHtml => {
+    const back = siteLinkHtml(look);
+    const blocks = blocksHtml(look.headerFooter?.header);
+    // The phone menu (John, 2026-12-10, S-437): a "Menu" button that opens the main menu.
+    // A checkbox and its label, so it works with no script on every page.
+    const bar = html`${brandHtml(look, logo)}<input
+        type="checkbox"
+        id="menu-toggle"
+        class="menu-toggle"
+      /><label for="menu-toggle" class="menu-button"
+        >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
+      >${nav(pt(look.language, "public.nav.main"), mainMenuOf(look))}`;
+    if (!stays) {
+      return html`<header class="site-header" role="banner">${back}${bar} ${blocks}</header>`;
+    }
+    const line = (part: SafeHtml | string) =>
+      part === "" ? "" : html`<div class="site-header">${part}</div>`;
+    return html`<header class="header-stays" role="banner">
+      ${line(back)}
+      <div class="site-header stay-bar">${bar}</div>
+      ${line(blocks)}
+    </header>`;
+  };
+  const stayClass = stays ? " header-stays" : "";
   return html`<!doctype html>
     <html
       lang="${page.lang ?? look.language ?? "en"}"
@@ -2109,26 +2145,15 @@ export function layout(
         }
         ${bandPlace === "below" ? "" : band}
         <div class="site-shell">
+          ${stays && behind !== "" ? html`<div class="header-room"></div>` : ""}
           ${
             built?.blueprint?.header !== undefined
-              ? html`<header class="site-header site-header-bp" role="banner">
+              ? html`<header class="site-header site-header-bp${stayClass}" role="banner">
                   ${drawBlueprintPart(built.blueprint.header, "header")}
                 </header>`
               : built?.header === undefined
-                ? html`<header class="site-header" role="banner">
-                    ${siteLinkHtml(look)}${brandHtml(look, logo)}${
-                      // The phone menu (John, 2026-12-10, S-437): a "Menu" button
-                      // that opens the main menu. A checkbox and its label, so it
-                      // works with no script on every page.
-                      ""
-                    }<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
-                      for="menu-toggle"
-                      class="menu-button"
-                      >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-                    >${nav(pt(look.language, "public.nav.main"), mainMenuOf(look))}
-                    ${blocksHtml(look.headerFooter?.header)}
-                  </header>`
-                : html`<header class="site-header site-header-built" role="banner">
+                ? usualHeader()
+                : html`<header class="site-header site-header-built${stayClass}" role="banner">
                     ${builderLayoutHtml(built.header, (w) => drawBuilt(w, "header"))}
                   </header>`
           }
@@ -8982,7 +9007,7 @@ export function publicPages(options: PublicPageOptions): {
   const readHeaderPictures = async (site: PublicSite, look: PublicSiteLook): Promise<void> => {
     const checked = checkedHeaderFooter(look);
     if (checked === undefined || headerPicturesRead.has(checked)) return;
-    const { blueprint, picture } = checked.header;
+    const { blueprint, picture, homePicture } = checked.header;
     const blocks =
       blueprint === undefined
         ? []
@@ -8990,9 +9015,11 @@ export function publicPages(options: PublicPageOptions): {
             .elementBlocks(blueprint.elements)
             .map((b) => b.block);
     const media = await mediaOf(site, [
-      ...(picture?.mediaId === undefined
-        ? []
-        : [{ type: "media" as const, mediaId: picture.mediaId, description: "" }]),
+      ...[picture, homePicture].flatMap((p) =>
+        p?.mediaId === undefined
+          ? []
+          : [{ type: "media" as const, mediaId: p.mediaId, description: "" }],
+      ),
       ...blocks,
     ]);
     const images = await imagesOf(site, blocks, new Set(look.publicRecords ?? []));
@@ -12403,6 +12430,24 @@ export function publicPages(options: PublicPageOptions): {
           return TAGS_ASSET;
         },
       },
+      // An exhibit's touch screen's script and look (T-207q), loaded only by its pages.
+      {
+        method: "GET",
+        path: "/site/touch.js",
+        handler: async (request) => {
+          siteOf(request);
+          return scriptAsset((await import("./touch-script.js")).TOUCH_SCRIPT);
+        },
+      },
+      {
+        method: "GET",
+        path: "/site/touch.css",
+        handler: async (request, reply) => {
+          siteOf(request);
+          reply.type("text/css; charset=utf-8");
+          return (await import("./public-touch.js")).TOUCH_CSS;
+        },
+      },
       // The site's subjects, types or decades holding what was typed, for
       // the advanced search (S-196): public values only, a few at a time.
       {
@@ -12501,7 +12546,15 @@ export function publicPages(options: PublicPageOptions): {
         const stored = await read(site);
         if (stored === undefined) return undefined;
         const view = await inTheirLanguage(site, shown);
-        const look = siteLook(stored, logoServed(stored), now());
+        // Opened on an exhibit's touch screen (T-207q): drawn with the exhibit's own header.
+        const asked = visitorRequest()?.touch;
+        const usual = siteLook(stored, logoServed(stored), now());
+        const touch = asked === undefined ? undefined : await touchedExhibit(site, usual, asked);
+        if (touch === "unavailable") return undefined;
+        if (asked !== undefined && touch?.place.item !== view.recordId) return notFoundPage(usual);
+        const own = touch?.own;
+        const look =
+          own === undefined ? usual : ((await lookOfExhibit(site, stored, own)) ?? usual);
         // A shared item's parts stay with its home site.
         const contents =
           view.sharedFrom === undefined
@@ -12559,7 +12612,7 @@ export function publicPages(options: PublicPageOptions): {
             transcribe = false;
           }
         }
-        return itemPage(
+        const drawn = itemPage(
           look,
           view,
           contents,
@@ -12585,6 +12638,18 @@ export function publicPages(options: PublicPageOptions): {
             ...(view.sharedFrom === undefined ? { seenIn: await seenIn(site, view.recordId) } : {}),
           },
           now(),
+        );
+        if (touch === undefined) return drawn;
+        const { from } = touch.place;
+        const known = touch.parts.some(
+          (p) => touch.touchName(touch.place.cover, p.address) === from,
+        );
+        return redrawnPage(drawn, (body) =>
+          touch.touchBody(body, {
+            ...touch.view,
+            regular: `${site.origin}/records/${view.recordId}`,
+            ...(known && from !== undefined ? { from } : {}),
+          }),
         );
       },
       async notFound(site) {
@@ -12697,7 +12762,7 @@ export function publicPages(options: PublicPageOptions): {
     const stored = await read(site);
     // The site's name can't be read: the plain JSON 404 rather than a half page.
     if (stored === undefined) return undefined;
-    let look = siteLook(stored, logoServed(stored), now());
+    const look = siteLook(stored, logoServed(stored), now());
     // The site's news and events (T-088j2, D-176)?
     const news = newsAddressOf(request.url);
     if (news !== undefined) {
@@ -12718,46 +12783,20 @@ export function publicPages(options: PublicPageOptions): {
       if (found !== undefined) {
         const page = passedPart("page", found.page);
         // A stored page core refuses is never drawn as it is.
-        if (page?.address === address) {
-          const own = found.exhibit?.own;
-          // An exhibit's page has the exhibit's own header and menus (T-207c).
-          if (own !== undefined) look = (await lookOfExhibit(site, stored, own)) ?? look;
-          const images = await pageImages(site, page, found);
-          if (images === "unavailable") return undefined;
-          const media = await pageMedia(site, page, found);
-          if (media === "unavailable") return undefined;
-          const collections = await pageCollections(
-            site,
-            page,
-            found,
-            look,
-            // Its records maps' filters and page (S-494): from the address asked for.
-            Object.fromEntries(
-              new URLSearchParams(/\?([^#]*)/.exec(request.url ?? "")?.[1] ?? "").entries(),
-            ),
-          );
-          const form =
-            forms !== undefined && formOfPage(page) !== undefined
-              ? { token: seal.seal(site.siteId, page.id, formClock()) }
-              : undefined;
-          return sitePage(
-            look,
-            page,
-            found,
-            images,
-            media,
-            collections,
-            form,
-            200,
-            closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
-            site.origin,
-          );
-        }
+        if (page?.address === address) return ownPage(site, stored, look, page, found, request);
       }
+    }
+    // An exhibit's touch screen (T-207q), where the site has no page of its own.
+    if (request.url?.includes("/touch") === true) {
+      const drawn = await touchScreen(site, stored, look, request);
+      if (drawn === "unavailable") return undefined;
+      if (drawn !== undefined) return drawn;
     }
     // The home page with no live page at `/` (D-222): the site's own
     // welcome in its theme, never a page-not-found.
-    if (address === HOME_PAGE_ADDRESS) return defaultHomePage(look, await homeContent(site, look));
+    if (address === HOME_PAGE_ADDRESS) {
+      return defaultHomePage({ ...look, onHome: true }, await homeContent(site, look));
+    }
     // An old link the site redirects (T-088a, D-167): after its own pages.
     const moved = await redirectFor(site, request.url);
     if (moved === "unavailable") return undefined;
@@ -12815,6 +12854,104 @@ export function publicPages(options: PublicPageOptions): {
     } finally {
       slots.give();
     }
+  }
+
+  /** One of the site's own pages, drawn with its exhibit's header if it has one; `undefined`: can't be read now. */
+  async function ownPage(
+    site: PublicSite,
+    stored: PublicSiteLook,
+    siteLook: Look,
+    page: SitePage,
+    found: PublicSitePage,
+    request: { readonly url?: string; readonly cookie?: string },
+  ): Promise<PageReply | undefined> {
+    const own = found.exhibit?.own;
+    // An exhibit's page has the exhibit's own header and menus (T-207c).
+    const look =
+      own === undefined ? siteLook : ((await lookOfExhibit(site, stored, own)) ?? siteLook);
+    const images = await pageImages(site, page, found);
+    if (images === "unavailable") return undefined;
+    const media = await pageMedia(site, page, found);
+    if (media === "unavailable") return undefined;
+    const collections = await pageCollections(
+      site,
+      page,
+      found,
+      look,
+      // Its records maps' filters and page (S-494): from the address asked for.
+      Object.fromEntries(
+        new URLSearchParams(/\?([^#]*)/.exec(request.url ?? "")?.[1] ?? "").entries(),
+      ),
+    );
+    const form =
+      forms !== undefined && formOfPage(page) !== undefined
+        ? { token: seal.seal(site.siteId, page.id, formClock()) }
+        : undefined;
+    // The home page, and an exhibit's main page, may have a header picture of their own (T-209a).
+    const isHome = own === undefined ? page.address === HOME_PAGE_ADDRESS : found.exhibit?.at === 0;
+    return sitePage(
+      isHome ? { ...look, onHome: true } : look,
+      page,
+      found,
+      images,
+      media,
+      collections,
+      form,
+      200,
+      closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
+      site.origin,
+    );
+  }
+
+  /**
+   * The exhibit a touch address is under (T-207q), and what of it is asked
+   * for. Undefined when visitors can see no such exhibit: only its own main
+   * page has a touch screen, and only while it is published.
+   */
+  async function touchedExhibit(site: PublicSite, look: Look, url: string | undefined) {
+    const touch = await import("./public-touch.js");
+    const place = touch.touchPlace(url);
+    if (place === undefined) return undefined;
+    const cover = await readPage(site, place.cover);
+    if (cover === "unavailable") return "unavailable";
+    const exhibit = passedPart("exhibit", cover?.exhibit?.exhibit);
+    if (cover?.exhibit?.at !== 0 || exhibit === undefined) return undefined;
+    const parts = cover.exhibit.parts.filter((p) => isPageAddress(p.address));
+    const view = {
+      cover: place.cover,
+      parts,
+      title: exhibit.title,
+      origin: site.origin,
+      ownHeader: exhibit.header !== undefined,
+      idleMinutes: exhibit.touchMinutes ?? touch.TOUCH_IDLE_MINUTES,
+      ...(look.language === undefined ? {} : { language: look.language }),
+    };
+    return { ...touch, place, cover, parts, view, own: cover.exhibit.own };
+  }
+
+  /** An exhibit's page on its touch screen (T-207q): drawn as for every visitor, then as public-touch.ts lets it be. */
+  async function touchScreen(
+    site: PublicSite,
+    stored: PublicSiteLook,
+    look: Look,
+    request: { readonly url?: string; readonly cookie?: string },
+  ): Promise<PageReply | undefined | "unavailable"> {
+    const touch = await touchedExhibit(site, look, request.url);
+    if (touch === undefined || touch === "unavailable") return touch;
+    const { cover, parts, place, touchBody, touchName, view } = touch;
+    if (place.item !== undefined) return undefined;
+    const name = place.page ?? "";
+    const address = parts.find((p) => touchName(place.cover, p.address) === name)?.address;
+    if (address === undefined) return undefined;
+    const found = address === place.cover ? cover : await readPage(site, address);
+    if (found === "unavailable") return "unavailable";
+    const page = passedPart("page", found?.page);
+    if (found === undefined || page?.address !== address) return undefined;
+    const drawn = await ownPage(site, stored, look, page, found, request);
+    if (drawn === undefined) return "unavailable";
+    return redrawnPage(drawn, (body) =>
+      touchBody(body, { ...view, regular: `${site.origin}${address}`, page: name }),
+    );
   }
 
   /** The site's newspaper titles, deed forms (T-205c) or published exhibits (T-207e); `undefined`: no such page of them. */
@@ -12954,14 +13091,27 @@ function seeded(seed: number): () => number {
   };
 }
 
+/** Whether this is a home page with a header picture of its own (T-209a). */
+function onOwnHome(look: Look): boolean {
+  return look.onHome === true && look.headerFooter?.homePicture !== undefined;
+}
+
+/** The picture of this page's header, as the site chose it. */
+function headerPictureOf(look: Look): HeaderPicture | undefined {
+  return onOwnHome(look) ? look.headerFooter?.homePicture : look.headerFooter?.picture;
+}
+
 /** Where a header's picture is (T-206b); beside a sidebar header there is only above. */
-function headerBandPlace(look: Look): "above" | "behind" | "below" {
-  return look.header.style === "sidebar" ? "above" : (look.headerFooter?.picture?.place ?? "above");
+function headerBandPlace(
+  look: Look,
+  picture = headerPictureOf(look),
+): "above" | "behind" | "below" {
+  return look.header.style === "sidebar" ? "above" : (picture?.place ?? "above");
 }
 
 /** The header's picture (T-206b): the falling icons unless the site chose another, or none. */
 function headerBandHtml(look: Look): SafeHtml | "" {
-  const picture = look.headerFooter?.picture;
+  const picture = headerPictureOf(look);
   switch (picture?.kind ?? "icons") {
     case "none":
       return "";
@@ -12990,32 +13140,138 @@ function headerBandHtml(look: Look): SafeHtml | "" {
 /**
  * The size, color and place of a header's picture the site chose (T-206b):
  * nothing for a site that chose nothing, so its stylesheet is as it was.
- * Behind the header, the header's parts keep the header's own ground, so
- * their words are as easy to read as without a picture.
+ * One stylesheet serves every page, so where the home page has a picture of
+ * its own (T-209a) each picture's rules are for its own pages.
  */
 function headerBandCss(look: Look): string {
-  const picture = look.headerFooter?.picture;
+  const { picture, homePicture } = look.headerFooter ?? {};
+  if (homePicture === undefined) return bandRules(look, picture, "");
+  return (
+    bandRules(look, picture, "body:not(.on-home)") + bandRules(look, homePicture, "body.on-home")
+  );
+}
+
+/**
+ * One picture's rules, on the pages `body` chooses. Behind the header, the
+ * header's parts keep the header's own ground, so their words are as easy
+ * to read as without a picture.
+ */
+function bandRules(look: Look, picture: HeaderPicture | undefined, body: string): string {
   if (picture === undefined || picture.kind === "none") return "";
+  const at = body === "" ? "" : `${body} `;
+  const behind = `${body}.picture-behind`;
   const { usual, phone } = HEADER_BAND_HEIGHTS;
   const high = `${String(picture.height ?? usual)}px`;
   const low = `${String(picture.phoneHeight ?? phone)}px`;
   const c = look.colors;
-  const ground = color(look.header.style === "plain" ? c.page : c.headerBackground);
+  const ground = headerGround(look);
   const page =
     picture.width === "page" ? ";max-width:62rem;margin-left:auto;margin-right:auto" : "";
   const fill = picture.color === undefined ? "" : `;background:${color(c[picture.color])}`;
+  // With a menu that stays in view (T-209a) the page begins under the picture whatever the
+  // header's height; else the header is as high as the picture.
+  const stays = look.headerFooter?.sticky === true;
+  const holds = (height: string) =>
+    stays
+      ? `${behind} .header-room{height:${height}}`
+      : `${behind} .site-header{min-height:${height}}`;
   const onPhones = (rules: string) => `@media (max-width:47.99rem){${rules}}`;
   return [
-    `.home-banner{height:${high}${page}${fill}}`,
-    onPhones(`.home-banner{height:${low}}`),
+    `${at}.home-banner{height:${high}${page}${fill}}`,
+    onPhones(`${at}.home-banner{height:${low}}`),
     ".home-banner-image img{display:block;width:100%;height:100%;object-fit:cover}",
-    ...(headerBandPlace(look) === "behind"
+    ...(headerBandPlace(look, picture) === "behind"
       ? [
-          ".picture-behind .home-banner{position:absolute;left:0;right:0}.picture-behind .site-shell{position:relative}",
-          `.picture-behind .site-header{background:none;min-height:${high};box-sizing:border-box;position:relative}`,
+          `${behind} .home-banner{position:absolute;left:0;right:0}.picture-behind .site-shell{position:relative}`,
+          stays
+            ? `${behind} .site-header:not(.stay-bar){background:none;position:relative}${holds(high)}`
+            : `${behind} .site-header{background:none;min-height:${high};box-sizing:border-box;position:relative}`,
           // One built in the page builder: each of its elements has the ground, and the picture shows between them.
           `.picture-behind .site-header>:not(.menu-toggle,.bpb),.picture-behind .site-header-bp .bpb-widget{background:${ground};padding:0.5rem 0.75rem;box-sizing:border-box;border-radius:${px(look.shape.corner, 0, 12)}}`,
-          onPhones(`.picture-behind .site-header{min-height:${low}}`),
+          onPhones(holds(low)),
+        ]
+      : []),
+  ].join("");
+}
+
+/** The color a header is on: its own, or the page's where the theme gives it none. */
+const headerGround = (look: Look): string =>
+  color(look.header.style === "plain" ? look.colors.page : look.colors.headerBackground);
+
+/**
+ * The menu kept in view as visitors scroll (T-209a), for a header that asks
+ * for it; nothing else's stylesheet changes. No script: the header itself is
+ * laid out as if it weren't there (`display: contents`), so the row that has
+ * the menu can stay at the top of the whole page, and the rest of the header
+ * scrolls away as before.
+ *
+ * - It never covers what has the keyboard's focus: whatever is scrolled to
+ *   stops below it (`scroll-padding`), and a menu left open closes as the
+ *   focus moves on into the page.
+ * - On a phone it is the name and the Menu button alone, and an open menu
+ *   scrolls by itself. On a very low window (a phone on its side, or a page
+ *   enlarged four times) nothing stays, so there is room to read.
+ * - Beside a sidebar header there is nothing to cover: the column stays.
+ */
+function stayingMenuCss(look: Look): string {
+  if (look.headerFooter?.sticky !== true) return "";
+  const ground = headerGround(look);
+  const line = `${RULES.get(look.header.rule) ?? "none"} ${color(look.colors.border)}`;
+  const rows = ".header-stays>.bpb>*,.header-stays>.builder-page>*";
+  const wide = "@media screen and (min-width:48rem)";
+  const phone = "@media screen and (max-width:47.99rem)";
+  // Each by itself: a browser that doesn't know `:has` leaves out only its own rule.
+  const usual = ".header-stays>.site-header.stay-bar";
+  const row = ".header-stays>.bpb>:has(.menu-toggle)";
+  const bars = [usual, row, ".header-stays>.builder-page>:has(.menu-toggle)"];
+  const bar = (rules: string, after = "") => bars.map((b) => `${b}${after}{${rules}}`).join("");
+  // Room under the bar for what is scrolled to: more than a bar takes, and on a phone all it may take.
+  const room = "10rem";
+  const phoneRoom = "40vh";
+  const isSide = look.header.style === "sidebar";
+  const gone = ".site-shell:has(:is(main,.site-footer) :focus-visible) .header-stays";
+  return [
+    "header.header-stays,.header-stays>.bpb,.header-stays>.builder-page{display:contents}",
+    // A row has the header's ground unless it has a color of its own; with a picture behind the
+    // header only the menu's row does, and the picture shows around the rest.
+    `:where(body:not(.picture-behind) :is(${rows}),${row}){background-color:${ground}}`,
+    ".header-stays>.site-header:not(.stay-bar){border-bottom:0;padding-top:0.5rem;padding-bottom:0.5rem}",
+    `${usual}{background-color:${ground}}`,
+    bar(`border-bottom:${line};box-sizing:border-box`),
+    ".header-room{float:left;width:0}.picture-behind main{clear:left}",
+    `.picture-behind ${usual}{min-height:0;background:${ground}}.picture-behind ${usual}>:not(.menu-toggle,.menu-button){background:none;padding:0}`,
+    ".picture-behind .header-stays>.site-header:not(.stay-bar){min-height:0}",
+    `@media screen and (min-height:30rem){${isSide ? "@media (max-width:47.99rem)" : "@media all"}{html{scroll-padding-top:${room}}${bar("position:sticky;top:0;z-index:15")}}}`,
+    // The drop-downs of a bar that stays can't be scrolled to: they scroll themselves.
+    `${wide}{.header-stays .sub-menu{max-height:calc(100vh - 8rem);overflow-y:auto}}`,
+    // Left open when the focus moved into the page: out of its way.
+    `${gone} details[open]>.sub-menu{display:none}`,
+    [
+      `${phone}{html{scroll-padding-top:${phoneRoom}}`,
+      bar(`max-height:${phoneRoom};overflow-y:auto`),
+      `${usual}{padding-top:0.4rem;padding-bottom:0.4rem;flex-wrap:nowrap;gap:0.75rem}`,
+      ".header-stays :is(.site-brand,.bpb-column){min-width:0}.header-stays .site-brand{overflow-wrap:anywhere}",
+      ".header-stays .site-brand a{font-size:1.15rem;line-height:1.25}.header-stays .menu-button{flex:none;white-space:nowrap}",
+      ".header-stays .site-logo{max-height:2.25rem}",
+      // One built in the page builder: its columns side by side, two on one line, the menu's last.
+      `${row}>.bpb-container{align-items:center;flex-wrap:wrap}${row}:not(:has(>.bpb-container>.bpb-column:nth-child(3),.menu-toggle:checked))>.bpb-container{flex-wrap:nowrap}`,
+      `${row}>.bpb-container>.bpb-column{width:auto;flex:0 1 auto}${row}>.bpb-container>.bpb-column:has(.menu-toggle){margin-left:auto;flex:none}`,
+      `${row}>.bpb-container>.bpb-column>.bpb-column__wrap{padding-top:0.3rem;padding-bottom:0.3rem}`,
+      // Open, the menu has the whole screen, and lines of its own.
+      bar("max-height:100vh;max-height:100dvh", ":has(.menu-toggle:checked)"),
+      `${usual}:has(.menu-toggle:checked){flex-wrap:wrap}`,
+      `${row}:has(.menu-toggle:checked)>.bpb-container{flex-wrap:wrap}${row}>.bpb-container>.bpb-column:has(.menu-toggle:checked){width:100%;flex-basis:100%}`,
+      `${gone} .menu-toggle:checked~:is(.site-nav,.nav-fold){display:none}`,
+      "}",
+    ].join(""),
+    ...(isSide
+      ? [
+          [
+            `${wide}{.header-sidebar header.header-stays{display:block;grid-area:header;background:${ground};border-right:${line}}`,
+            ".header-sidebar .header-stays>.site-header{border:0}",
+            bar("position:sticky;top:0;z-index:1;max-height:100vh;overflow-y:auto;border-bottom:0"),
+            ".header-sidebar .header-stays .sub-menu{position:static;max-height:none;background:none;border:0}}",
+          ].join(""),
         ]
       : []),
   ].join("");

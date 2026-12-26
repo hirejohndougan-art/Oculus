@@ -104,7 +104,9 @@ import { NOT_PERMITTED_MESSAGE, readAccess, readExhibitAccess } from "./access.j
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 import type { SiteCopy } from "./site-copies.js";
+import type { HeaderVersionEntry } from "@oculus/db/on-demand";
 import type { SiteExhibitView } from "./site-exhibits.js";
+import type { Missing, Named } from "./site-header-versions.js";
 import type { ListedParts, SitePagesSummary, SitePartView } from "./site-page-lists.js";
 
 /** The full checks of pages, headers and footers, loaded only when one is read or saved (S-551). */
@@ -125,6 +127,20 @@ const exhibitLooks = () => import("./exhibit-looks.js");
 function forEditor(exhibit: SiteExhibitView): SiteExhibitView {
   const { waits, ...rest } = exhibit;
   return waits === undefined ? exhibit : Object.freeze(rest);
+}
+
+/** A header's versions, newest first (T-209b). */
+export interface HeaderVersions {
+  readonly versions: readonly (HeaderVersionEntry & {
+    /** What visitors see now. */
+    readonly live: boolean;
+  })[];
+  readonly total: number;
+}
+
+export interface HeaderVersionRestored {
+  /** How many links, elements and pictures of it the site no longer has. */
+  readonly leftOut: number;
 }
 
 /** An installed theme, as checked by core. */
@@ -343,6 +359,26 @@ export interface ThemeOperations {
     exhibitId: unknown,
     options?: unknown,
   ): Promise<ServiceResult<SiteCopyView>>;
+  /**
+   * The versions of the site's header and menus that visitors saw, newest
+   * first, `HEADER_VERSIONS_AT_ONCE` at a time (`before`: those older than
+   * it); with `exhibitId`, that exhibit's own (T-209b, D-1093).
+   */
+  listSiteHeaderVersions(
+    context: unknown,
+    siteId: unknown,
+    options?: { readonly exhibitId?: unknown; readonly before?: unknown },
+  ): Promise<ServiceResult<HeaderVersions>>;
+  /**
+   * Puts one of them in the draft, in place of the header and menus there;
+   * the footer stays. What it names that the site no longer has is left out.
+   */
+  restoreSiteHeaderVersion(
+    context: unknown,
+    siteId: unknown,
+    version: unknown,
+    options?: { readonly exhibitId?: unknown; readonly expectedDraft?: unknown },
+  ): Promise<ServiceResult<HeaderVersionRestored>>;
   /**
    * One exhibit whole, with what publishing it would do (T-207b, D-1051):
    * each exhibit is drafted and published by itself.
@@ -1391,6 +1427,139 @@ export function themeOperations(run: Runner): ThemeOperations {
     });
   }
 
+  /** A site a change is being made to, in its transaction. */
+  interface SiteWork {
+    readonly tx: Queryable;
+    readonly org: OrganizationId;
+    readonly site: SiteId;
+    readonly by: UserId;
+  }
+
+  /** The site's menus (untrusted) checked and put in its draft, from the draft's version `expected`. */
+  async function draftMenus(
+    { tx, org, site, by }: SiteWork,
+    menus: unknown,
+    expected: number,
+  ): Promise<ServiceResult<MenusDraftView>> {
+    const result = await checkMenus(tx, org, menus);
+    if (!result.ok) return result;
+    // Pages the menus link to: the pages' draft if there is one, else the live pages.
+    const pageIds = await pagesThere(tx, org, site, menuPageIds(result.menus), true);
+    const missingPages = menuLinksToMissing(result.menus, pageIds);
+    if (missingPages.length > 0) return { ok: false, issues: missingPages };
+    const live = await readStoredMenus(tx, org, site);
+    const written = await writeDesignDraft(
+      tx,
+      org,
+      site,
+      "menus",
+      { document: result.menus, basedOn: live.version },
+      expected,
+      by,
+    );
+    if (!written.ok) {
+      return {
+        ok: false,
+        issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+      };
+    }
+    return {
+      ok: true,
+      value: Object.freeze({
+        menus: result.menus,
+        version: written.value.version,
+        basedOn: written.value.basedOn,
+        changedAt: new Date().toISOString(),
+      }),
+    };
+  }
+
+  /** The same for its header and footer. */
+  async function draftHeaderFooter(
+    { tx, org, site, by }: SiteWork,
+    document: unknown,
+    expected: number,
+  ): Promise<ServiceResult<HeaderFooterDraftView>> {
+    const live = await readStoredHeaderFooter(tx, org, site);
+    const sent = await withPageParts(tx, org, site, document, live);
+    if (!sent.ok) return sent;
+    const result = await checkHeaderFooter(tx, org, site, sent.document);
+    if (!result.ok) return result;
+    const linked = await headerFooterPageIds(result.headerFooter);
+    const pageIds = await pagesThere(tx, org, site, linked, true);
+    const missingPages = await headerFooterLinksToMissing(result.headerFooter, pageIds);
+    if (missingPages.length > 0) return { ok: false, issues: missingPages };
+    const written = await writeDesignDraft(
+      tx,
+      org,
+      site,
+      "header_footer",
+      { document: result.headerFooter, basedOn: live.version },
+      expected,
+      by,
+    );
+    if (!written.ok) {
+      return {
+        ok: false,
+        issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+      };
+    }
+    return {
+      ok: true,
+      value: Object.freeze({
+        headerFooter: result.headerFooter,
+        version: written.value.version,
+        basedOn: written.value.basedOn,
+        changedAt: new Date().toISOString(),
+      }),
+    };
+  }
+
+  /** Of what a version of a header names (T-209b), what the site no longer has. */
+  async function missingOf({ tx, org, site }: SiteWork, named: Named): Promise<Missing> {
+    const there = await pagesThere(tx, org, site, named.pages, true);
+    return {
+      pages: new Set(named.pages.filter((id) => !there.has(id))),
+      records: new Set(await recordsNotInOrganization(tx, org, [...new Set(named.records)])),
+      media: new Set(await mediaNotOnSite(tx, org, site, [...new Set(named.media)])),
+    };
+  }
+
+  /** Whose header versions are asked for: the site's own, or one exhibit's. */
+  async function versionsOf<T>(
+    operation: string,
+    context: unknown,
+    siteId: unknown,
+    options: unknown,
+    work: (where: SiteWork, exhibit: SiteExhibitView | undefined) => Promise<ServiceResult<T>>,
+    changes = false,
+  ): Promise<ServiceResult<T>> {
+    const exhibitId = own(options, "exhibitId");
+    if (exhibitId !== undefined) {
+      const seen = { expectedDraft: own(options, "expectedDraft") };
+      return withExhibit(
+        operation,
+        context,
+        siteId,
+        exhibitId,
+        seen,
+        { changes },
+        (exhibit, where) => work(where, exhibit),
+      );
+    }
+    return run(operation, context, async (tx, who): Promise<ServiceResult<T>> => {
+      const may = await accessOf(tx, who);
+      if (!may.ok) return may;
+      const site = await managedSite(tx, who.organizationId, may.access, siteId);
+      if (!site.ok) return site;
+      const where = { tx, org: who.organizationId, site: site.siteId, by: may.userId };
+      return work(where, undefined);
+    });
+  }
+
+  const UNKNOWN_VERSION = (): Refusal =>
+    refusal(["version"], "unknown_version", "There is no such version of this header.");
+
   /** Logs what was done to an exhibit, and gives it as it is now. */
   async function logged(
     action: "published" | "unpublished" | "discarded",
@@ -2018,6 +2187,11 @@ export function themeOperations(run: Runner): ThemeOperations {
           action: "published",
           parts,
         });
+        // What visitors now see of the header and its menus is kept for good (T-209b).
+        if (parts.some((part) => part === "menus" || part === "header_footer")) {
+          const { keepHeaderVersion } = await import("@oculus/db/on-demand");
+          await keepHeaderVersion(tx, who.organizationId, site.siteId, site.siteId, may.userId);
+        }
         return { ok: true, value: Object.freeze({ published: parts }) };
       });
     },
@@ -2053,43 +2227,11 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (!site.ok) return site;
         const expected = counter(own(options, "expectedVersion"));
         if (expected === undefined) return BAD_NUMBER("expectedVersion");
-        const result = await checkMenus(tx, who.organizationId, menus);
-        if (!result.ok) return result;
-        // Pages the menus link to: the pages' draft if there is one, else the live pages.
-        const pageIds = await pagesThere(
-          tx,
-          who.organizationId,
-          site.siteId,
-          menuPageIds(result.menus),
-          true,
-        );
-        const missingPages = menuLinksToMissing(result.menus, pageIds);
-        if (missingPages.length > 0) return { ok: false, issues: missingPages };
-        const live = await readStoredMenus(tx, who.organizationId, site.siteId);
-        const written = await writeDesignDraft(
-          tx,
-          who.organizationId,
-          site.siteId,
-          "menus",
-          { document: result.menus, basedOn: live.version },
+        return draftMenus(
+          { tx, org: who.organizationId, site: site.siteId, by: may.userId },
+          menus,
           expected,
-          may.userId,
         );
-        if (!written.ok) {
-          return {
-            ok: false,
-            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
-          };
-        }
-        return {
-          ok: true,
-          value: Object.freeze({
-            menus: result.menus,
-            version: written.value.version,
-            basedOn: written.value.basedOn,
-            changedAt: new Date().toISOString(),
-          }),
-        };
       });
     },
 
@@ -2329,6 +2471,8 @@ export function themeOperations(run: Runner): ThemeOperations {
             exhibit.exhibit.look,
           );
           if (!checked.ok) return checked;
+          const { keepHeaderVersion } = await import("@oculus/db/on-demand");
+          await keepHeaderVersion(tx, org, site, exhibit.id, by);
           return logged("published", exhibit.id, { tx, org, site, by });
         },
       );
@@ -2400,45 +2544,117 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (!site.ok) return site;
         const expected = counter(own(options, "expectedVersion"));
         if (expected === undefined) return BAD_NUMBER("expectedVersion");
-        const live = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
-        const sent = await withPageParts(tx, who.organizationId, site.siteId, document, live);
-        if (!sent.ok) return sent;
-        const result = await checkHeaderFooter(tx, who.organizationId, site.siteId, sent.document);
-        if (!result.ok) return result;
-        const pageIds = await pagesThere(
-          tx,
-          who.organizationId,
-          site.siteId,
-          await headerFooterPageIds(result.headerFooter),
-          true,
-        );
-        const missingPages = await headerFooterLinksToMissing(result.headerFooter, pageIds);
-        if (missingPages.length > 0) return { ok: false, issues: missingPages };
-        const written = await writeDesignDraft(
-          tx,
-          who.organizationId,
-          site.siteId,
-          "header_footer",
-          { document: result.headerFooter, basedOn: live.version },
+        return draftHeaderFooter(
+          { tx, org: who.organizationId, site: site.siteId, by: may.userId },
+          document,
           expected,
-          may.userId,
         );
-        if (!written.ok) {
-          return {
-            ok: false,
-            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
-          };
-        }
-        return {
-          ok: true,
-          value: Object.freeze({
-            headerFooter: result.headerFooter,
-            version: written.value.version,
-            basedOn: written.value.basedOn,
-            changedAt: new Date().toISOString(),
-          }),
-        };
       });
+    },
+
+    listSiteHeaderVersions(context, siteId, options) {
+      return versionsOf(
+        "listSiteHeaderVersions",
+        context,
+        siteId,
+        options,
+        async ({ tx, org, site }, exhibit) => {
+          const before = own(options, "before");
+          const from = before === undefined ? undefined : counter(before);
+          if (before !== undefined && (from === undefined || from < 1)) return BAD_NUMBER("before");
+          const { listHeaderVersions } = await import("@oculus/db/on-demand");
+          const found = await listHeaderVersions(tx, org, site, exhibit?.id ?? site, from);
+          // The newest is what visitors see, unless the exhibit was taken down.
+          const live = exhibit === undefined || exhibit.live;
+          return {
+            ok: true,
+            value: Object.freeze({
+              versions: Object.freeze(
+                found.versions.map((v, n) =>
+                  Object.freeze({ ...v, live: live && from === undefined && n === 0 }),
+                ),
+              ),
+              total: found.total,
+            }),
+          };
+        },
+      );
+    },
+
+    restoreSiteHeaderVersion(context, siteId, version, options) {
+      return versionsOf(
+        "restoreSiteHeaderVersion",
+        context,
+        siteId,
+        options,
+        async (where, exhibit): Promise<ServiceResult<HeaderVersionRestored>> => {
+          const { tx, org, site, by } = where;
+          const n = counter(version);
+          if (n === undefined || n < 1) return UNKNOWN_VERSION();
+          const { readHeaderVersion } = await import("@oculus/db/on-demand");
+          const stored = await readHeaderVersion(tx, org, site, exhibit?.id ?? site, n);
+          if (stored === undefined) return UNKNOWN_VERSION();
+          const versions = await import("./site-header-versions.js");
+          const unreadable = (): Refusal =>
+            refusal(
+              ["version"],
+              "unreadable_version",
+              "This version doesn't pass today's checks, so it can't be brought back.",
+            );
+
+          if (exhibit !== undefined) {
+            const read = versions.exhibitVersion(stored);
+            if (!read.ok) return unreadable();
+            const missing = await missingOf(where, versions.namedInExhibit(read.value));
+            const { parts, left } = versions.exhibitVersionWithout(read.value, missing);
+            const rest = versions.omit(exhibit.exhibit, "header", "menu", "more");
+            const saved = await (
+              await pageChanges()
+            ).savePageChanges(
+              tx,
+              org,
+              site,
+              {
+                pages: [],
+                globals: [],
+                exhibits: [{ ...rest, ...parts }],
+                remove: [],
+                hide: [],
+                show: [],
+                versions: new Map([[exhibit.id, exhibit.version]]),
+              },
+              by,
+            );
+            if (!saved.ok) return saved;
+            return { ok: true, value: Object.freeze({ leftOut: left }) };
+          }
+
+          const drafts = await readDesignDrafts(tx, org, site, { lock: true });
+          // The draft the person saw (S-413, D-423): changed since, theirs isn't written over.
+          if (!draftTagMatches(own(options, "expectedDraft"), drafts)) return DRAFT_CHANGED();
+          const read = versions.siteVersion(stored);
+          if (!read.ok) return unreadable();
+          const missing = await missingOf(where, versions.namedInSite(read.value));
+          const { version: kept, left } = versions.siteVersionWithout(read.value, missing);
+          const hf = drafts.find((d) => d.part === "header_footer");
+          const menus = drafts.find((d) => d.part === "menus");
+          const live = await readStoredHeaderFooter(tx, org, site);
+          // The footer, the notice and the rest of that document stay as the draft has them.
+          const now = (hf?.document ??
+            (live.version > 0 ? live.document : null) ??
+            EMPTY_HEADER_FOOTER) as SiteHeaderFooter;
+          const header = await draftHeaderFooter(
+            where,
+            { ...now, header: kept.header },
+            hf?.version ?? 0,
+          );
+          if (!header.ok) return header;
+          const list = await draftMenus(where, kept.menus, menus?.version ?? 0);
+          if (!list.ok) return list;
+          return { ok: true, value: Object.freeze({ leftOut: left }) };
+        },
+        true,
+      );
     },
 
     readSiteFieldDisplay(context, siteId) {

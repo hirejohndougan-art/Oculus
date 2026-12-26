@@ -26,6 +26,8 @@ type Unit = "day" | "month" | "year";
 interface Top {
   readonly recordId: string;
   readonly title: string | null;
+  /** For the code of a page or exhibit (T-207r): where it is; "" while it isn't published. */
+  readonly address?: string;
   readonly count: number;
 }
 
@@ -262,6 +264,12 @@ function TopItems(props: {
           <li key={r.recordId}>
             {r.title === null ? (
               t("statistics.deleted_item")
+            ) : r.address !== undefined ? (
+              r.address === "" ? (
+                r.title
+              ) : (
+                t("statistics.page", { title: r.title, address: r.address })
+              )
             ) : (
               <TextLink href={recordPath(props.siteId, r.recordId) ?? "#"}>{r.title}</TextLink>
             )}{" "}

@@ -1,6 +1,6 @@
 /**
  * An exhibit's own header and menus (T-207d, D-1052), on its workspace: the
- * same screens as the site's (HeaderElements, HeaderPictureCard and
+ * same screens as the site's (HeaderElements, HeaderSettings and
  * MenusForm), kept with the exhibit. One made before exhibits had these is
  * shown with the site's until it is given its own here. The footer is the
  * main site's.
@@ -15,13 +15,14 @@ import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { Saving, type ExhibitWork } from "./exhibitWork";
 import HeaderElements from "./HeaderElements";
-import HeaderPictureCard from "./HeaderPictureCard";
+import HeaderSettings from "./HeaderSettings";
 import { without } from "./exhibits";
 import { reasonsAt } from "./links";
 import { MenusForm } from "./MenusTab";
 import { usePagesSummary, type PagesSummary } from "./pageLists";
 import { SaveProblems } from "./SaveProblems";
 import styles from "./SiteDesign.module.css";
+import { headerSettingsOf } from "./types";
 
 const placeOf = (work: ExhibitWork) => `/sites/${work.siteId}/design/exhibits/${work.exhibit.id}`;
 
@@ -90,15 +91,17 @@ function HeaderForm(props: {
   const { work, header } = props;
   const { siteId, exhibit, save, reload } = work;
   const [page, setPage] = useState<BlueprintPage>();
-  const [picture, setPicture] = useState(header.picture);
+  const [look, setLook] = useState(() => headerSettingsOf(header));
   const [saved, setSaved] = useState(false);
   const sending = useMutation({
     mutationFn: () =>
       save({
         ...exhibit,
         header: {
-          ...(page === undefined ? without(header, "picture") : { blocks: [], blueprint: page }),
-          ...(picture === undefined ? {} : { picture }),
+          ...(page === undefined
+            ? without(header, "picture", "homePicture", "sticky")
+            : { blocks: [], blueprint: page }),
+          ...look,
         },
       }),
     onSuccess: () => {
@@ -123,23 +126,16 @@ function HeaderForm(props: {
       <p>
         <TextLink href={`${placeOf(work)}/header/builder`}>{t("builder.hf.open_header")}</TextLink>
       </p>
-      <fieldset className={styles.menu}>
-        <legend className={records.sectionTitle}>
-          {t("admin.sitedesign.header_picture.title")}
-        </legend>
-        {work.exhibitOnly ? (
-          <p>{t("exhibit.header.picture_only")}</p>
-        ) : (
-          <HeaderPictureCard
-            siteId={siteId}
-            picture={picture}
-            onChange={(next) => {
-              setSaved(false);
-              setPicture(next);
-            }}
-          />
-        )}
-      </fieldset>
+      <HeaderSettings
+        siteId={siteId}
+        value={look}
+        of="exhibit"
+        pictures={!work.exhibitOnly}
+        onChange={(next) => {
+          setSaved(false);
+          setLook(next);
+        }}
+      />
       <fieldset className={styles.menu}>
         <legend className={records.sectionTitle}>{t("admin.sitedesign.header.elements")}</legend>
         <HeaderElements

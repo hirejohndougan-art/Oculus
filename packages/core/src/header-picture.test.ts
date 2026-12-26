@@ -114,3 +114,45 @@ describe("a header's picture (T-206b)", () => {
     expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual(["not_here"]);
   });
 });
+
+describe("the home page's own picture and a menu that stays (T-209a)", () => {
+  const NO_MENU = {
+    v: 1,
+    elements: [
+      {
+        id: "box",
+        elType: "container",
+        settings: {},
+        elements: [{ id: "logo", elType: "widget", widgetType: "site-logo", settings: {} }],
+      },
+    ],
+  };
+  it("are checked as the picture is, kept through a menu put back and the move, and named", () => {
+    const other = newRecordId();
+    const more = { homePicture: { kind: "image", mediaId: other, decorative: true }, sticky: true };
+    const result = read({ kind: "image", mediaId: MEDIA, decorative: true }, more);
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    expect(result.value.header).toMatchObject(more);
+    expect(headerPictures(result.value).mediaIds).toEqual([MEDIA, other]);
+    // A header built without its menu gets it back, and loses none of these.
+    const built = read({ kind: "icons" }, { ...more, blueprint: NO_MENU });
+    const back = built.ok ? headerWithMainMenu(built.value) : built;
+    if (!back.ok) throw new Error(JSON.stringify(back.issues));
+    expect(back.value.header).toMatchObject(more);
+    // Off is the same as never chosen.
+    const off = validateSiteHeaderFooter({ header: { blocks: [], sticky: false } });
+    expect(off.ok && Object.keys(off.value.header)).toEqual(["blocks"]);
+  });
+
+  it("are refused when they aren't one, saying where, and never in the footer", () => {
+    const said = (more: object, footer: object = { blocks: [] }) => {
+      const result = validateSiteHeaderFooter({ header: { blocks: [], ...more }, footer });
+      return result.ok ? [] : result.issues.map((i) => [i.path.join("."), i.code]);
+    };
+    expect(said({ homePicture: { kind: "video" } })).toEqual([
+      ["header.homePicture.kind", "invalid_kind"],
+    ]);
+    expect(said({ sticky: "yes" })).toEqual([["header.sticky", "invalid_value"]]);
+    expect(said({}, { blocks: [], sticky: true })).toEqual([["footer.sticky", "unknown_key"]]);
+  });
+});

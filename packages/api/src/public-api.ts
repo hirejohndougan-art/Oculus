@@ -101,6 +101,7 @@ import type { PublicCommunityRecord } from "@oculus/core/community-records";
 import type { UsageCounter } from "./usage-counter.js";
 import {
   isRecordId,
+  isSitePageAddress,
   MAX_EAD_EXPORT_BYTES,
   writeEad,
   type MarcFileFormat,
@@ -123,6 +124,8 @@ import {
   readPublicFindingAid,
   PUBLIC_READ_TIME_LIMIT_MS,
   TimeLimitError,
+  readPublicExhibit,
+  readPublicPageAddresses,
   readPublicRecord,
   listScanCandidates,
   readPublicHiddenAsset,
@@ -2741,6 +2744,31 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     (request: OculusRequest): Promise<unknown> =>
       asVisitor(request.cookies[OCULUS_COOKIES.visitorSession], () => handler(request));
 
+  /** Where the page or exhibit a printed code names is for visitors now (T-207r); undefined for any other. */
+  const pageOfCode = async (site: PublicSite, id: string): Promise<string | undefined> => {
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const limit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
+      const pages = await readPublicPageAddresses(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        [id],
+        limit,
+      );
+      const address =
+        pages[id] ??
+        // An exhibit's own code follows its main page, whichever that is.
+        (await readPublicExhibit(options.db, site.organizationId, site.siteId, id, limit))?.cover
+          .address;
+      return address !== undefined && isSitePageAddress(address) ? address : undefined;
+    } catch (error) {
+      throw fault("pageOfCode", error);
+    } finally {
+      slots.give();
+    }
+  };
+
   const pageOr404 =
     (handler: (request: OculusRequest, reply: OculusReply) => Promise<unknown>) =>
     async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
@@ -2772,16 +2800,19 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       // (D-133), so the redirect says nothing of whether a record exists.
       method: "GET",
       path: "/r/:id",
-      handler: pageOr404((request, reply) => {
+      // An exhibit's or a page's code (T-207r) goes to where it is now; one that
+      // isn't published goes where an unknown one does.
+      handler: pageOr404(async (request, reply) => {
         const site = siteFor(request);
         const id = request.params.id ?? "";
         if (!isRecordId(id)) throw NOT_FOUND();
+        const location = (await pageOfCode(site, id)) ?? `/records/${id}`;
         // Counted as a label scan for the site's statistics (T-166): how many, never who.
         counted(request, site, "scan", id);
         // 302, not 301: the address a record's page lives at may change; this one doesn't.
         reply.status(302);
-        reply.header("location", `/records/${id}`);
-        return Promise.resolve({ location: `/records/${id}` });
+        reply.header("location", location);
+        return { location };
       }),
     },
     {
@@ -3225,7 +3256,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               if (shown !== undefined) {
                 // A page shown to a visitor: counted (T-151), never who. One
                 // its protocols keep from everyone else isn't (T-172c).
-                if (!membersOnly) counted(request, site, "view", id);
+                if (!membersOnly && shown.status === 200) counted(request, site, "view", id);
                 return shown;
               }
             }

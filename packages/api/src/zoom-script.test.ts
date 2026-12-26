@@ -281,6 +281,17 @@ describe("the deep-zoom viewer (T-058d, S-429)", () => {
     expect(srcs.length).toBeGreaterThan(0);
     for (const src of srcs) expect(src.startsWith(`${service}/`)).toBe(true);
   });
+  it("works on an exhibit's touch screen, under its address (T-207q)", () => {
+    const service = `/archives/exhibits/trains/touch${SERVICE}`;
+    load(pageOf({ ...serviceOf(WIDTH, HEIGHT), service }));
+    open();
+    expect(document.querySelector(".zoom-view")).not.toBeNull();
+    const srcs = [...document.querySelectorAll<HTMLImageElement>("img.zoom-tile")].map(
+      (img) => img.getAttribute("src") ?? "",
+    );
+    expect(srcs.length).toBeGreaterThan(0);
+    for (const src of srcs) expect(src.startsWith(`${service}/`)).toBe(true);
+  });
 
   it("hides a tile the server can't make, never showing it broken (S-181)", () => {
     load(pageOf(serviceOf(WIDTH, HEIGHT)));

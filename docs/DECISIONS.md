@@ -6950,3 +6950,26 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Records, featured items, postcards, film strips, galleries, pictures and links can be from another site; lists of a collection's contents, maps, files and institutions can't (their parts live there), and the page then only links to it. An exhibit's own header and menus show none.
 - Each such page ends with "From our other sites", so every item says where it is from whichever element shows it. This host serves the picture after the same checks; the other site's own pages are never copied.
 - *Rejected:* showing the record on this site (`record_site_showings`), which would put it in this site's search and lists; and pictures from the other site's address, which its own security headers refuse.
+
+## D-1090: An exhibit's touch screen is the ordinary page gone through at `<exhibit>/touch`, and everything it loads is under that address (T-207q; 2026-12-26, group G11)
+- The ordinary page is drawn first, then `public-touch.ts` keeps what is on its list: links within the exhibit and to items, this host's own pictures, styles, scripts and recordings. Anything new is left out until it is let in there, so a touch screen never shows or leads to more than the page does. Nothing is stored but `touchMinutes`, in the exhibit's words.
+- `/touch/<file>` and `/touch/items/<id>` are answered by the usual routes (`underTouch` in `paths.ts`, a fixed list, GET only), so a tablet that allows only addresses starting there works. Files there say nothing new: each answers as at its usual address.
+- `touch` is refused as a page's address in an exhibit. A site's own page already there keeps its address, and wins.
+- It goes back to the start only once the start answers, so a tablet that lost its connection never shows the browser's own error page. Videos and maps are left out: they load from other hosts.
+
+## D-1091: A sign's QR code holds `/r/<id>` with the page's or the exhibit's own ID (T-207r; 2026-12-26, group G11; extends D-498)
+- `/r/<id>` looks for a live page or exhibit of the site first, then sends the visitor on as for a record. So a printed code follows a page to any new address, and one that isn't published goes where an unknown ID does and says nothing.
+- The whole exhibit's code has the exhibit's ID, not its main page's, so it still opens the exhibit when another page becomes the main one.
+- Scans are counted with the labels' (`usage_counts`, kind `scan`); no database change.
+
+## D-1092: The home page's header is the header with another picture, and the menu stays in view without a script (T-209a; 2026-12-26, group G11; extends D-1041)
+- `header.homePicture` stands in for `header.picture` on the home page, or on an exhibit's main page in the exhibit's header; the elements are the same on every page, so the menu is locked in both by what already locks it. Left out, nothing changes, the stylesheet included.
+- `header.sticky` keeps the row of the header that holds the main menu at the top of the screen: the header is laid out as if it weren't there (`display: contents`), so only that row stays. New sites start with it; existing ones as they were.
+- What is scrolled to stops clear of the row (`scroll-padding`), which on a phone is never higher than that. A menu left open closes when the focus moves into the page. On a window lower than 30rem nothing stays.
+- *Rejected:* a second set of header elements for the home page (two menus to keep alike); a script (public pages work without one).
+
+## D-1093: Every published version of a header and its menus is kept for good, and comes back only as a draft (T-209b; 2026-12-26, group G11; migration 1100)
+- `site_header_versions` holds the header and all its menus as one document, for the site or one exhibit (`owner_id`), written in the transaction that publishes it and only when it differs from the newest. Drafts aren't versions. There is no limit and no way to change or delete one; what was live when 1100 ran is version 1.
+- Bringing one back replaces the draft's header and menus together, since a header can name its menus; the footer, the notice and everything else stay as drafted. It passes the same checks as any draft, against the draft the person saw.
+- Links, elements and pictures whose page, record or image is gone are left out and counted, never replaced, so an old version never fails for that.
+- *Rejected:* a version for each saved draft (hundreds that nobody saw); versions of header and menus apart (a header with another day's menus).

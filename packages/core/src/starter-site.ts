@@ -187,7 +187,8 @@ export function starterSite(newId: () => string): StarterSite {
   };
 
   const headerFooter: SiteHeaderFooter = {
-    header: { blocks: [] },
+    // The menu stays in view as visitors scroll (T-209a; John, 2026-12-25), on every new site.
+    header: { blocks: [], sticky: true },
     footer: {
       blocks: [
         {

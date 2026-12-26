@@ -71,8 +71,12 @@ export default function HeaderPictureCard(props: {
   /** Undefined while the site has never chosen: the falling icons. */
   readonly picture: HeaderPicture | undefined;
   readonly onChange: (picture: HeaderPicture) => void;
+  /** Whether it is the picture of every page: one for some pages doesn't say so. */
+  readonly everywhere?: boolean;
 }) {
   const { siteId, onChange } = props;
+  // A header can have two of these (T-209a): each its own set of choices.
+  const group = useId();
   const picture: HeaderPicture = props.picture ?? { kind: "icons" };
   const { kind } = picture;
   const media = useQuery({
@@ -101,7 +105,9 @@ export default function HeaderPictureCard(props: {
   };
   return (
     <>
-      <p className={records.meta}>{t("admin.sitedesign.header_picture.help")}</p>
+      {props.everywhere === false ? null : (
+        <p className={records.meta}>{t("admin.sitedesign.header_picture.help")}</p>
+      )}
       <div className={settings.row}>
         <Choice
           label={t("admin.sitedesign.header_picture.kind")}
@@ -140,7 +146,7 @@ export default function HeaderPictureCard(props: {
             <label key={m.id} className={styles.image}>
               <input
                 type="radio"
-                name="header-picture"
+                name={group}
                 checked={picture.mediaId === m.id}
                 onChange={() => {
                   chooseImage(m.id);

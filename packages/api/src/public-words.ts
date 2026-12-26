@@ -193,6 +193,8 @@ export function pageDirection(language: string | undefined): "ltr" | "rtl" {
 export interface VisitorLanguageRequest {
   /** The address asked for, path and query, as the request gave it. */
   readonly url: string;
+  /** Under an exhibit's touch screen (T-207q), the address as it was asked for; `url` is what answers it. */
+  readonly touch?: string;
   /** `lang` from the address's query, when it has exactly one. */
   readonly lang?: string;
   /** The language cookie's value, read through cookies.ts. */

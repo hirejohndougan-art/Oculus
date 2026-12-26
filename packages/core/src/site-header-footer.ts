@@ -8,7 +8,8 @@
  * `{ header: { blocks }, footer: { blocks } }`, each at most 10 blocks of the
  * pages' `heading`, `text` and `links` kinds (site-pages.ts: plain text, links
  * as the menus'). The header's picture is a setting of its own
- * (`header.picture`, T-206b). Nothing else is accepted: unknown keys and block types are
+ * (`header.picture`, T-206b), and so are the home page's own picture and
+ * whether the menu stays in view (T-209a). Nothing else is accepted: unknown keys and block types are
  * refused.
  *
  * **The notice** (T-088b, D-168): at most one dated notice, `notice: { text,
@@ -26,6 +27,7 @@ import {
   MAX_HEADER_FOOTER_BLOCKS,
   MAX_ITEM_TAB_LABEL,
   MAX_NOTICE_TEXT,
+  headerSettings,
   noticeInstant,
 } from "./site-page-parts.js";
 import { checkPlainText, onlyKeys } from "./site-menus.js";
@@ -51,6 +53,7 @@ export {
   MAX_HEADER_FOOTER_BLOCKS,
   MAX_ITEM_TAB_LABEL,
   MAX_NOTICE_TEXT,
+  headerSettings,
   noticeInstant,
   noticeRunning,
 } from "./site-page-parts.js";
@@ -137,9 +140,13 @@ export interface HeaderPicture {
   readonly place?: (typeof HEADER_PICTURE_PLACES)[number];
 }
 
-function checkHeaderPicture(value: unknown, issues: Issue[]): HeaderPicture | undefined {
+function checkHeaderPicture(
+  value: unknown,
+  issues: Issue[],
+  key: "picture" | "homePicture",
+): HeaderPicture | undefined {
   if (value === undefined || value === null) return undefined;
-  const path = ["header", "picture"];
+  const path = ["header", key];
   if (!isPlainObject(value)) {
     issues.push(issue(path, "not_an_object", "A header's picture is { kind, … }."));
     return undefined;
@@ -370,6 +377,14 @@ export type SiteHeaderFooter = Readonly<
       readonly blueprint?: BlueprintPage;
       /** The header's picture (T-206b); the footer never has one. */
       readonly picture?: HeaderPicture;
+      /**
+       * The picture on the home page, or an exhibit's main page, in place of
+       * `picture` (T-209a, D-1092): a tall one there, say, and a slim header
+       * elsewhere. Left out, that page has the header every page has.
+       */
+      readonly homePicture?: HeaderPicture;
+      /** The menu stays at the top of the screen as visitors scroll (T-209a); left out, it scrolls away. */
+      readonly sticky?: true;
     }
   >
 > & {
@@ -487,6 +502,8 @@ export function validateSiteHeaderFooter(
     const layouts: Partial<Record<HeaderFooterPart, PageLayout>> = {};
     const blueprints: Partial<Record<HeaderFooterPart, BlueprintPage>> = {};
     let picture: HeaderPicture | undefined;
+    let homePicture: HeaderPicture | undefined;
+    let sticky = false;
     for (const part of HEADER_FOOTER_PARTS) {
       const value = data[part];
       if (value === undefined) continue;
@@ -500,12 +517,21 @@ export function validateSiteHeaderFooter(
           "blocks",
           ...(exhibit ? [] : ["layout"]),
           "blueprint",
-          ...(part === "header" ? ["picture"] : []),
+          ...(part === "header" ? ["picture", "homePicture", "sticky"] : []),
         ],
         [part],
         issues,
       );
-      if (part === "header") picture = checkHeaderPicture(value.picture, issues);
+      if (part === "header") {
+        picture = checkHeaderPicture(value.picture, issues, "picture");
+        homePicture = checkHeaderPicture(value.homePicture, issues, "homePicture");
+        sticky = value.sticky === true;
+        if (value.sticky !== undefined && typeof value.sticky !== "boolean") {
+          issues.push(
+            issue([part, "sticky"], "invalid_value", "A menu that stays in view is true or false."),
+          );
+        }
+      }
       const list = value.blocks ?? [];
       if (value.blueprint !== undefined) {
         if ((Array.isArray(list) && list.length > 0) || value.layout !== undefined) {
@@ -607,6 +633,8 @@ export function validateSiteHeaderFooter(
           ...(layouts.header === undefined ? {} : { layout: layouts.header }),
           ...(blueprints.header === undefined ? {} : { blueprint: blueprints.header }),
           ...(picture === undefined ? {} : { picture }),
+          ...(homePicture === undefined ? {} : { homePicture }),
+          ...(sticky ? { sticky: true as const } : {}),
         }),
         footer: Object.freeze({
           blocks: Object.freeze(out.footer),
@@ -643,7 +671,7 @@ export function headerWithMainMenu(value: SiteHeaderFooter): Validated<SiteHeade
       blocks: [],
       ...(blueprint === undefined ? {} : { blueprint }),
       ...(layout === undefined ? {} : { layout }),
-      ...(header.picture === undefined ? {} : { picture: header.picture }),
+      ...headerSettings(header),
     },
   });
   return again.ok
@@ -665,12 +693,12 @@ export function headerPictures(value: SiteHeaderFooter): {
   readonly mediaIds: readonly string[];
   readonly recordIds: readonly string[];
 } {
-  const { picture, blueprint } = value.header;
+  const { picture, homePicture, blueprint } = value.header;
   const blocks = elementBlocks(blueprint?.elements ?? []).map((b) => b.block);
   return {
     mediaIds: [
       ...new Set([
-        ...(picture?.mediaId === undefined ? [] : [picture.mediaId]),
+        ...[picture, homePicture].flatMap((p) => (p?.mediaId === undefined ? [] : [p.mediaId])),
         ...blocks.flatMap((b) => (b.type === "media" ? [b.mediaId] : [])),
       ]),
     ],

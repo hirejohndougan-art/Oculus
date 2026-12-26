@@ -20,13 +20,16 @@ import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { Problems } from "../settings/Settings";
-import { ExhibitBar } from "./ExhibitBar";
+import { ExhibitBar, useExhibit } from "./ExhibitBar";
+import { ExhibitCodes } from "./ExhibitCodes";
 import { ExhibitEditors } from "./ExhibitEditors";
 import { ExhibitHeaderTab, ExhibitMenusTab } from "./ExhibitHeader";
 import { ExhibitGone } from "./ExhibitGone";
 import { ExhibitLookTab } from "./ExhibitLook";
 import { ExhibitPages } from "./ExhibitPages";
 import { ReviewWaiting, SendForReview, useExhibitOnly } from "./ExhibitReview";
+import { ExhibitTouch } from "./ExhibitTouch";
+import { EarlierVersionsLink, HeaderVersions } from "./HeaderVersions";
 import { reasonsAt } from "./links";
 import { saveSiteMenus, siteMenusKey } from "./MenusTab";
 import {
@@ -165,13 +168,22 @@ function Workspace(props: {
               <ExhibitEditors siteId={siteId} exhibitId={id} />
             </>
           )}
+          <ExhibitTouch key={`touch-${String(loaded)}`} work={work} />
+          <ExhibitCodes work={work} />
         </>
       ) : tab === "pages" ? (
         <ExhibitPages loaded={loaded} work={work} />
       ) : tab === "header" ? (
-        <ExhibitHeaderTab key={loaded} work={work} />
+        <>
+          <ExhibitHeaderTab key={loaded} work={work} />
+          {/* Bringing one back is a site manager's (T-207f, T-209b). */}
+          {work.exhibitOnly ? null : <ExhibitVersions work={work} />}
+        </>
       ) : tab === "menus" ? (
-        <ExhibitMenusTab key={loaded} work={work} />
+        <>
+          <ExhibitMenusTab key={loaded} work={work} />
+          {work.exhibitOnly ? null : <EarlierVersionsLink href={`${home}/${id}/header`} />}
+        </>
       ) : tab === "look" ? (
         <ExhibitLookTab key={loaded} work={work} />
       ) : (
@@ -184,6 +196,16 @@ function Workspace(props: {
         />
       )}
     </>
+  );
+}
+
+/** The versions of its own header and menus that were published (T-209b). */
+function ExhibitVersions(props: { readonly work: ExhibitWork }) {
+  const { siteId, exhibit, reload } = props.work;
+  const now = useExhibit(siteId, exhibit.id).data;
+  if (now === undefined) return null;
+  return (
+    <HeaderVersions siteId={siteId} exhibitId={exhibit.id} draftTag={now.tag} reload={reload} />
   );
 }
 

@@ -6555,7 +6555,12 @@ export function usageCsv(report: {
   readonly topPages: readonly { address: string; title: string | null; count: number }[];
   readonly topItems: readonly { recordId: string; title: string | null; count: number }[];
   readonly topDownloads: readonly { recordId: string; title: string | null; count: number }[];
-  readonly topScans: readonly { recordId: string; title: string | null; count: number }[];
+  readonly topScans: readonly {
+    recordId: string;
+    title: string | null;
+    address?: string;
+    count: number;
+  }[];
   readonly topSearches: readonly { words: string; count: number }[];
   readonly emptySearches: readonly { words: string; count: number }[];
   readonly referrers: readonly { host: string; count: number }[];
@@ -6586,8 +6591,8 @@ export function usageCsv(report: {
   row("Most downloaded items", "Record ID", "Downloads");
   for (const t of report.topDownloads) row(t.title, t.recordId, t.count);
   lines.push("");
-  row("Most scanned labels", "Record ID", "Scans");
-  for (const t of report.topScans) row(t.title, t.recordId, t.count);
+  row("Most scanned labels", "Record ID or address", "Scans");
+  for (const t of report.topScans) row(t.title, t.address ?? t.recordId, t.count);
   lines.push("");
   row("Searches", "Times");
   for (const t of report.topSearches) row(t.words, t.count);

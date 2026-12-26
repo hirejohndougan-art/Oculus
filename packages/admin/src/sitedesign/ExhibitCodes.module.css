@@ -1,0 +1,52 @@
+/* An exhibit's QR codes (T-207r): the one chosen on the screen, and the
+   sheet of signs that is on paper alone. */
+.shown {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 12px 0;
+}
+.shown p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.shown svg {
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.sheet {
+  display: none;
+}
+@media print {
+  /* Only the signs: the whole screen goes while there is a sheet. */
+  body:has(> .sheet) > :not(.sheet) {
+    display: none;
+  }
+  .sheet {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10mm;
+    color: #000000;
+    background: #ffffff;
+  }
+  .sign {
+    break-inside: avoid;
+    padding: 6mm;
+    border: 1px dashed #777777;
+    text-align: center;
+  }
+  .sign h2 {
+    margin: 0 0 4mm;
+    font: 700 16pt var(--font-heading);
+    overflow-wrap: anywhere;
+  }
+  .sign p {
+    margin: 4mm 0 0;
+    font: 11pt var(--font-body);
+  }
+  .sign svg {
+    width: 50mm;
+    height: 50mm;
+  }
+}

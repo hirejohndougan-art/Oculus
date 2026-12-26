@@ -35,7 +35,7 @@ export interface ExhibitToPlace {
 export interface ExhibitPlaceProblem {
   readonly exhibitId: string;
   readonly pageId: string;
-  readonly code: "standard_page" | "exhibit_too_deep";
+  readonly code: "standard_page" | "exhibit_too_deep" | "touch_address";
   readonly message: string;
 }
 
@@ -45,6 +45,11 @@ export function isUnderPage(address: string, parent: string): boolean {
     ? address !== HOME_PAGE_ADDRESS
     : address.startsWith(`${parent}/`);
 }
+
+/** What an exhibit's touch screen is at, under its main page (T-207q): no page of an exhibit's can be. */
+export const TOUCH_SEGMENT = "touch";
+const isTouch = (address: string, cover: string): boolean =>
+  address === `${cover}/${TOUCH_SEGMENT}` || address.startsWith(`${cover}/${TOUCH_SEGMENT}/`);
 
 const isStandard = (address: string): boolean =>
   address === HOME_PAGE_ADDRESS || keptPageAt(address) !== undefined;
@@ -101,13 +106,27 @@ export function placeExhibitPages(
         }
         continue;
       }
-      if (isUnderPage(now, cover)) continue;
+      const touch = () => {
+        say(
+          id,
+          "touch_address",
+          `${cover}/${TOUCH_SEGMENT} is where the touch screen of "${exhibit.title}" is, so no page can be there. Give this page another address.`,
+        );
+      };
+      if (isUnderPage(now, cover)) {
+        if (isTouch(now, cover)) touch();
+        continue;
+      }
       const was = exhibit.coverWas;
       const rest =
         was !== undefined && was !== HOME_PAGE_ADDRESS && isUnderPage(now, was)
           ? now.slice(was.length + 1)
           : now.slice(now.lastIndexOf("/") + 1);
       const wanted = `${cover}/${rest}`;
+      if (isTouch(wanted, cover)) {
+        touch();
+        continue;
+      }
       if (!addressOk(wanted)) {
         say(
           id,

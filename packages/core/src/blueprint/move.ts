@@ -6,6 +6,7 @@ import {
   type HeaderFooterPart,
   type SiteHeaderFooter,
 } from "../site-header-footer.js";
+import { headerSettings } from "../site-page-parts.js";
 import { tooManyPictures, validateBlueprint, type SitePages } from "../site-pages.js";
 import { convertLayout, type ConvertTheme } from "./convert.js";
 
@@ -65,11 +66,10 @@ export function blueprintHeaderFooter(
     if (blueprint === undefined) kept.push(part);
     else {
       switched.push(part);
-      const { picture } = value[part];
       out[part] = Object.freeze({
         blocks: Object.freeze([]),
         blueprint,
-        ...(picture === undefined ? {} : { picture }),
+        ...headerSettings(value[part]),
       });
     }
   }

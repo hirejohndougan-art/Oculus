@@ -2266,6 +2266,68 @@ describe("the header's picture (T-206b)", () => {
   });
 });
 
+describe("the home page's own header, and a menu that stays in view (T-209a)", () => {
+  const BUILT = { v: 1, elements: [] };
+  const LOOK = { kind: "color", color: "accent", height: 80 };
+  const open = (header: object) => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header, footer: { blocks: [] } }, version: 1 },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, headerFooter: null } }],
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: (put) => [
+        200,
+        {
+          headerFooter: {
+            headerFooter: put.body,
+            version: 1,
+            basedOn: 1,
+            changedAt: "2026-12-26T10:00:00.000Z",
+          },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    const saved = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+      await screen.findByText("Header and footer saved in the draft. Publish to show them.");
+      return (sent.filter((x) => x.method === "PUT").at(-1)?.body as { header: unknown }).header;
+    };
+    return { saved };
+  };
+
+  it("starts as the picture there is, is changed by itself, and goes again", async () => {
+    const { saved } = open({ blocks: [], picture: LOOK });
+    const own = await screen.findByRole("checkbox", {
+      name: "The home page has its own header",
+    });
+    expect(screen.getAllByRole("button", { name: /What it is/ })).toHaveLength(1);
+    await userEvent.click(own);
+    expect(await saved()).toEqual({ blocks: [], picture: LOOK, homePicture: LOOK });
+    const home = screen.getByRole("group", { name: "Header picture, on the home page" });
+    fireEvent.change(within(home).getByRole("slider", { name: /Height on a computer/ }), {
+      target: { value: "400" },
+    });
+    await userEvent.click(screen.getByRole("checkbox", { name: "The menu stays in view" }));
+    expect(await saved()).toEqual({
+      blocks: [],
+      picture: LOOK,
+      homePicture: { ...LOOK, height: 400 },
+      sticky: true,
+    });
+    await userEvent.click(own);
+    expect(await saved()).toEqual({ blocks: [], picture: LOOK, sticky: true });
+  });
+
+  it("is kept with a header made in the page builder, and can be taken off it", async () => {
+    const { saved } = open({ blocks: [], blueprint: BUILT, homePicture: LOOK, sticky: true });
+    await userEvent.click(await screen.findByRole("checkbox", { name: "The menu stays in view" }));
+    expect(await saved()).toEqual({ blocks: [], blueprint: BUILT, homePicture: LOOK });
+  });
+});
+
 describe("the dated notice (T-088b)", () => {
   function noticeServer(notice: unknown, put: (s: Sent) => Reply) {
     return server({

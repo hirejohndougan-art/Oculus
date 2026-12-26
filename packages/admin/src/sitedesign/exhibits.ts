@@ -36,6 +36,8 @@ export interface Exhibit {
   readonly summary?: string;
   readonly opensOn?: string;
   readonly closesOn?: string;
+  /** Minutes its touch screen waits before it goes back to the start (T-207q); left out, 2. */
+  readonly touchMinutes?: number;
   /** Its own header and menus; left out, it is shown with the site's. */
   readonly header?: ExhibitHeader;
   readonly menu?: readonly SiteMenuItem[];

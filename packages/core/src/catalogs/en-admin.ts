@@ -8057,6 +8057,61 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.pages.deleted": "{name} will be deleted when you save.",
   "my_exhibits.title": "Your exhibits",
   "my_exhibits.lead": "The exhibits of {site} you can edit. A site manager publishes them.",
+  "header.home.own_site": "The home page has its own header",
+  "header.home.own_exhibit": "The main page has its own header",
+  "header.home.help":
+    "For example, a tall picture there and none on the other pages. The menu and the header's other parts are the same on every page.",
+  "header.home.elsewhere": "Header picture, on the other pages",
+  "header.home.picture_site": "Header picture, on the home page",
+  "header.home.picture_exhibit": "Header picture, on the main page",
+  "header.stays.title": "While visitors scroll",
+  "header.stays.menu": "The menu stays in view",
+  "header.stays.help":
+    "The part of the header with the menu stays at the top of the screen. On a phone that is the Menu button.",
+  "header.versions.title": "Earlier versions of this header and its menus",
+  "header.versions.help":
+    "Every version visitors have seen is kept. One you bring back is a draft: nothing changes for visitors until you publish it.",
+  "header.versions.none":
+    "None yet. The first is kept when this header or its menus are published.",
+  "header.versions.by": "{when}, {name}",
+  "header.versions.live": "On the site now",
+  "header.versions.bring_back": "Bring back as a draft",
+  "header.versions.sure": "This replaces the header and menus you are working on.",
+  "header.versions.replace": "Replace them",
+  "header.versions.keep": "Keep mine",
+  "header.versions.done": "The version of {when} is in the draft now. Look at it, then publish it.",
+  "header.versions.left_out":
+    "{count, plural, one {# link, element or picture was left out: the site no longer has what it showed.} other {# links, elements or pictures were left out: the site no longer has what they showed.}}",
+  "header.versions.open": "Earlier versions of these menus and their header",
+  "exhibit.touch.title": "Touch screen in the museum",
+  "exhibit.touch.what":
+    "The same published pages with large buttons, no links that leave the exhibit, and back to the start when nobody is using it.",
+  "exhibit.touch.after_publishing":
+    "Its address shows here once this exhibit is published and the site has a public address.",
+  "exhibit.touch.address": "Open this address on the tablet:",
+  "exhibit.touch.lock":
+    "Lock the tablet to that address with its own settings: Guided Access on an iPad, Screen pinning or a kiosk app on Android. Oculus can't lock the device.",
+  "exhibit.touch.wait": "Go back to the start after",
+  "exhibit.touch.minutes": "{count, plural, one {# minute} other {# minutes}}",
+  "exhibit.touch.wait_help":
+    "When nobody has touched it for this long, it asks “Are you still there?” and waits 30 seconds more.",
+  "exhibit.touch.save": "Save touch screen",
+  "exhibit.codes.title": "Signs and display cases",
+  "exhibit.codes.what":
+    "A QR code for the exhibit and for each of its pages, to print beside the objects. It opens the regular page on a visitor's phone.",
+  "exhibit.codes.no_address":
+    "This site has no public address yet, so there is nowhere for a code to lead.",
+  "exhibit.codes.for": "QR code for",
+  "exhibit.codes.exhibit": "The whole exhibit: {title}",
+  "exhibit.codes.words": "Words under the code",
+  "exhibit.codes.words_help": "Printed on the sign, not kept.",
+  "exhibit.codes.words_usual": "Point your phone's camera here to read more.",
+  "exhibit.codes.label": "QR code for {title}",
+  "exhibit.codes.waits":
+    "A printed code keeps working if the page's address changes. It opens nothing until the exhibit is published. Statistics counts its scans.",
+  "exhibit.codes.print": "Print it",
+  "exhibit.codes.print_all": "Print all {count, number}",
+  "exhibit.codes.save": "Save as a picture",
   "exhibit.publish_help":
     "Only this exhibit goes public. The main site and other exhibits stay as they are.",
   "exhibit.pages_changed": "Its pages with changes to publish",

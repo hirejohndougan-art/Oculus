@@ -44,6 +44,7 @@ function serve(
   path = `/${RAILS.id}/overview`,
   live: WholePages = { pages: PAGES, exhibits: [RAILS] },
   more: Parameters<typeof fakeServer>[0] = {},
+  publicOrigin: string | null = null,
 ) {
   const store = pagesStore(SITE_1, live);
   let menus: { menus: SiteMenus; version: number } | undefined;
@@ -56,6 +57,7 @@ function serve(
           organizationId: ORG_A,
           siteName: "Invented archive site",
           organizationName: "Invented Archive",
+          publicOrigin,
         },
       ]),
     ],
@@ -73,6 +75,31 @@ function serve(
         },
       },
     ],
+    // An earlier version of its header (T-209b): in its draft, as the server puts it there.
+    [`GET /api/sites/${SITE_1}/header-versions?exhibit=${RAILS.id}`]: [
+      200,
+      {
+        versions: [2, 1].map((version) => ({
+          version,
+          publishedByName: "Ada Example",
+          publishedAt: "2026-12-01T10:00:00.000Z",
+          live: version === 2,
+        })),
+        total: 2,
+      },
+    ],
+    [`POST /api/sites/${SITE_1}/header-versions/1/restore`]: (request): Reply => {
+      const save = store.routes[`PUT /api/sites/${SITE_1}/design/pages`];
+      if (typeof save === "function")
+        save({
+          ...request,
+          body: {
+            exhibits: [{ ...RAILS, header: { blocks: [], back: "To the museum" } }],
+            versions: { [RAILS.id]: 1 },
+          },
+        });
+      return [200, { leftOut: 0 }];
+    },
     [`PUT /api/sites/${SITE_1}/design/menus`]: (request): Reply => {
       menus = { menus: request.body as SiteMenus, version: (menus?.version ?? 0) + 1 };
       return [200, { menus }];
@@ -89,6 +116,62 @@ function serve(
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
 const type = (name: RegExp, words: string) =>
   userEvent.type(screen.getByRole("textbox", { name }), words);
+
+describe("signs and display cases (T-207r)", () => {
+  it("shows a code for the exhibit and each page by its lasting address, and prints one or all", async () => {
+    const print = vi.fn();
+    vi.stubGlobal("print", print);
+    window.print = print;
+    serve(undefined, undefined, {}, "https://archives.example.org");
+    const sign = await screen.findByRole("img", { name: "QR code for Saving the depot" });
+    expect(sign.querySelector("path")?.getAttribute("d")).toMatch(/^M/);
+    expect(screen.getByText(`https://archives.example.org/r/${RAILS.id}`)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /QR code for/ }));
+    const names = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    // Its main page has the exhibit's own code.
+    expect(names).toEqual(["The whole exhibit: Saving the depot", "Arrival", "Moving day"]);
+    await userEvent.click(screen.getByRole("option", { name: "Moving day" }));
+    expect(screen.getByText(`https://archives.example.org/r/${id(3)}`)).toBeTruthy();
+
+    const words = screen.getByRole("textbox", { name: "Words under the code" });
+    await userEvent.clear(words);
+    await userEvent.type(words, "Scan me");
+    await press("Print it");
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("Scan me")).toHaveLength(1);
+    window.dispatchEvent(new Event("afterprint"));
+    await waitFor(() => {
+      expect(screen.queryByText("Scan me")).toBeNull();
+    });
+    await press("Print all 3");
+    expect(print).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByText("Scan me")).toHaveLength(3);
+  });
+
+  it("says so when the site has no public address", async () => {
+    serve();
+    expect(await screen.findByText(/^This site has no public address yet, so/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Print it" })).toBeNull();
+  });
+});
+
+describe("the touch screen in the museum (T-207q)", () => {
+  it("says it waits for publishing, and keeps how long it waits before going back", async () => {
+    const { kept, put } = serve();
+    expect(await screen.findByText(/shows here once this exhibit is published/)).toBeTruthy();
+    const list = screen.getByRole("button", { name: /Go back to the start after/ });
+    expect(list.textContent).toContain("2 minutes");
+    await userEvent.click(list);
+    await userEvent.click(await screen.findByRole("option", { name: "5 minutes" }));
+    await press("Save touch screen");
+    await waitFor(() => {
+      expect(kept().touchMinutes).toBe(5);
+    });
+    // Everything else of the exhibit stays as it was.
+    expect(without(kept(), "touchMinutes")).toEqual(RAILS);
+    expect(put()).toHaveLength(1);
+  });
+});
 
 describe("the Exhibits list (T-088i2, T-207d)", () => {
   it("opens each in its own workspace, with tabs of its own", async () => {
@@ -404,6 +487,19 @@ describe("an exhibit's Header and Menus (T-207d)", () => {
       ...RAILS,
       menu: [to(1, "Start here"), ...RAILS.menu.slice(1)],
     });
+  });
+
+  it("brings back an earlier version of its header into its own draft (T-209b)", async () => {
+    const { sent, kept } = serve(`/${RAILS.id}/header`);
+    await userEvent.click(await screen.findByRole("button", { name: "Bring back as a draft" }));
+    await press("Replace them");
+    await screen.findByText(/is in the draft now/);
+    const post = sent.find((s) => s.method === "POST");
+    expect(post?.body).toEqual({ exhibitId: RAILS.id });
+    expect(post?.headers["if-match"]).toBe('"d-exhibit.0"');
+    expect(kept().header).toEqual({ blocks: [], back: "To the museum" });
+    // The screen is drawn from it.
+    expect(screen.getByDisplayValue("To the museum")).toBeTruthy();
   });
 
   it("gives one shown with the site's header its own, when asked", async () => {

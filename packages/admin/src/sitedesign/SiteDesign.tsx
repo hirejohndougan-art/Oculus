@@ -85,6 +85,7 @@ import { ExhibitsTab } from "./ExhibitsTab";
 import { OfExhibit } from "./OfExhibit";
 import { PagesTab } from "./PagesTab";
 import { sitePagesKey, usePagesSummary } from "./pageLists";
+import { EarlierVersionsLink, headerVersionsKey, HeaderVersions } from "./HeaderVersions";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
 import { OpenSiteButton } from "./OpenSite";
 import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
@@ -300,6 +301,7 @@ export function SiteDesign() {
           <>
             <OfExhibit siteId={siteId} tab="menus" />
             <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={pages.data} />
+            <EarlierVersionsLink href={`/sites/${siteId}/design/headers-footers`} />
           </>
         )
       ) : known.path === "search" ? (
@@ -332,7 +334,7 @@ export function SiteDesign() {
       ) : (
         <>
           <OfExhibit siteId={siteId} tab="header" />
-          <HeadersFootersTab siteId={siteId} draft={drafts.data.draft.headerFooter ?? null} />
+          <HeaderAndVersions key={siteId} siteId={siteId} draft={drafts.data.draft} />
         </>
       )}
     </>
@@ -341,6 +343,37 @@ export function SiteDesign() {
 
 export function designDraftKey(siteId: string) {
   return ["site", siteId, "design"] as const;
+}
+
+/** The site's header and footer, and the versions of its header and menus that were published (T-209b). */
+function HeaderAndVersions(props: { readonly siteId: string; readonly draft: SiteDesignDraft }) {
+  const { siteId, draft } = props;
+  const queries = useQueryClient();
+  /** Counts the versions brought back: what was typed over the old draft goes. */
+  const [loaded, setLoaded] = useState(0);
+  /** The draft just read, until this screen is drawn from it: the form starts from it, never the old one. */
+  const [read, setRead] = useState<string>();
+  if (read !== undefined && read === draftTagOf(draft)) {
+    setRead(undefined);
+    setLoaded(loaded + 1);
+  }
+  return (
+    <>
+      <HeadersFootersTab key={loaded} siteId={siteId} draft={draft.headerFooter ?? null} />
+      <HeaderVersions
+        siteId={siteId}
+        draftTag={draftTagOf(draft)}
+        reload={async () => {
+          await queries.refetchQueries(
+            { queryKey: designDraftKey(siteId) },
+            { throwOnError: true },
+          );
+          const now = queries.getQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId));
+          if (now !== undefined) setRead(draftTagOf(now.draft));
+        }}
+      />
+    </>
+  );
 }
 
 /** The site's design drafts (T-084b): `theme` null without one. */
@@ -432,6 +465,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     await queries.invalidateQueries({ queryKey: sitePagesKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteFieldDisplayKey(props.siteId) });
+    await queries.invalidateQueries({ queryKey: headerVersionsKey(props.siteId) });
   };
   const parts = [
     ...(props.draft.theme === null ? [] : ["theme"]),

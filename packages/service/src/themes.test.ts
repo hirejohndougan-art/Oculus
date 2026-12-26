@@ -2025,6 +2025,12 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     const hf = ok(await service.readSiteHeaderFooter(who, w.site)).headerFooter;
     expect(JSON.stringify(hf.header)).toContain("site-logo");
     expect(hf.footer).toEqual({ blocks: heading("Visit") });
+    // Live at once, so the header's next kept version, by whoever last changed it (T-209b).
+    const versions = ok(await service.listSiteHeaderVersions(who, w.site)).versions;
+    expect(versions.map((v) => [v.version, v.live])).toEqual([
+      [2, true],
+      [1, false],
+    ]);
     const templates = ok(await service.listBuilderTemplates(who, w.site));
     expect(templates).toMatchObject([{ name: "A line", kind: "section", blueprint: { v: 1 } }]);
     expect(templates[0]).not.toHaveProperty("layout");

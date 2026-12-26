@@ -179,18 +179,28 @@ describe("an exhibit's header and menus", () => {
           widget("d", "nav-menu", { menu: "footer" }),
         ),
         picture: { kind: "none" },
+        homePicture: { kind: "icons", height: 300 },
+        sticky: true,
       },
     });
     if (!site.ok) throw new Error("not a header");
     const start = startingExhibitHeader(site.value);
     expect(types(start.blueprint)).toEqual(["site-link", "site-logo", "nav-menu", "nav-menu"]);
-    expect(start.picture).toEqual({ kind: "none" });
+    // With its picture, the home page's own and its menu that stays (T-209a).
+    expect(start).toMatchObject({
+      picture: { kind: "none" },
+      homePicture: { kind: "icons", height: 300 },
+      sticky: true,
+    });
     const menu = startingExhibitMenu([
       { id: id(1), title: "Rails" },
       { id: id(2), title: "x".repeat(100) },
     ]);
     expect(menu.map((m) => m.label.length)).toEqual([5, 60]);
-    expect(check({ header: start, menu }).ok).toBe(true);
+    expect(check({ header: start, menu })).toMatchObject({
+      ok: true,
+      value: { exhibits: [{ header: { homePicture: { height: 300 }, sticky: true } }] },
+    });
     // A site's plain header is an exhibit's plain header.
     expect(startingExhibitHeader({ header: { blocks: [] }, footer: { blocks: [] } })).toEqual({
       blocks: [],
@@ -207,10 +217,11 @@ describe("an exhibit's header and menus", () => {
           widget("c", "site-link"),
         ),
         picture: { kind: "image", mediaId: id(6), decorative: true },
+        homePicture: { kind: "image", mediaId: id(7), decorative: true },
       },
       menu: [{ label: "Item", link: { type: "record", recordId: id(4) } }, toPage(1)],
     } as unknown as Exhibit;
-    expect(exhibitPictures(own)).toEqual({ mediaIds: [id(6), id(5)], recordIds: [] });
+    expect(exhibitPictures(own)).toEqual({ mediaIds: [id(6), id(7), id(5)], recordIds: [] });
     expect(exhibitLinks(own).map((l) => l.link.type)).toEqual(["record", "page"]);
   });
 });
