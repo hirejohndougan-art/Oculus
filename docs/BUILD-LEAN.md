@@ -7,7 +7,7 @@
 - **If the branch you need isn't there yet,** do your other tasks first, then look every 10 minutes for up to 3 hours. If that group has pushed nothing for 90 minutes, finish the missing task on its own branch, then yours.
 - **Numbers:** use only your row's ranges, and check main, HELD.md and every autopilot branch before taking one.
 - **Starts now:** G5, G6, G12, and G14's three small fixes (as run G14a, migrations 1130 to 1134, decisions D-1120 to D-1124, follow-ups S-1140 to S-1144). G7 Dec 25, 6:20 PM; G8 11:20 PM; G9 11:50 PM; G11 Dec 26, 12:20 AM; G10 4:20 AM; G13 Dec 26, 6:20 PM; G14 Dec 27, 12:20 AM. These replace the times in the table.
-- **G14** finishes what is left of G5 to G12, joins every held branch of G5 to G12 and G14a in a local throwaway branch (never pushed), runs the full gate on it, fixes the branch at fault, and reports the batch ready. It merges nothing.
+- **G14** finishes what is left of G5 to G12, builds S-1120 (pictures beside the parts of an arranged page; John, 2026-12-25 8:56 PM CT: "Add it to G14") on `autopilot/S-1120` from the branch that holds T-205e, f and g, with G14's numbers, and holds it like the rest; then joins every held branch of G5 to G12 and G14a in a local throwaway branch (never pushed), runs the full gate on it, fixes the branch at fault, and reports the batch ready. It merges nothing.
 - **G4's T-204f, g and h (Home, one search, Settings) are merged** (John, 2026-12-25 5:34 PM CT: "Merge"). The hold stays on everything else. Merge main into your branch before your full gate: signing in now leads to Home (`/sites/:id/home`), Find a page is gone, and Settings is a list, not tabs.
 
 **For the tasks in this table only, John had lifted the merge hold.** Each chat builds its group, then merges it to main when it has the merge turn. This replaces "HOLD THE MERGE", "one scheduled builder at a time" and the words BUILD LATER for these tasks. Everything else stays held (S-139 and S-140 above all). **Exception: G13 builds and holds; it is not merged** until John says so, because a mistake there could show a private page.
@@ -27,7 +27,7 @@
 | G11 | Touch screens, QR codes, Home header, menu versions | T-207q, T-207r, T-209a, T-209b | G7 merged | 1100 to 1109 | D-1090 to D-1099 | S-1110 to S-1119 | Dec 26, 8:50 AM |
 | G12 | Record and system pages rearranged, broken links, lessons | T-205f, T-205g, T-209c, T-209d | G2, G7 merged | 1110 to 1119 | D-1100 to D-1109 | S-1120 to S-1129 | Dec 26, 1:20 PM |
 | G13 | Saved copies of public pages: the home page's pictures, and a second look at S-1004 | S-996, S-1004 | G1, G12 merged | 1120 to 1129 | D-1110 to D-1119 | S-1130 to S-1139 | Dec 26, 6:20 PM |
-| G14 | Catch-up: whatever is unfinished or unmerged above, and three small fixes | S-1010, S-1030, S-1031 | main | 1130 to 1139 | D-1120 to D-1129 | S-1140 to S-1149 | Dec 27, 12:20 AM |
+| G14 | Catch-up: whatever is unfinished or unmerged above, and three small fixes | S-1010, S-1030, S-1031 (done by G14a), S-1120 | main | 1130 to 1139 | D-1120 to D-1129 | S-1140 to S-1149 | Dec 27, 12:20 AM |
 
 **Building**
 
