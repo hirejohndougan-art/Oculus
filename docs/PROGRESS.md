@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 6:45 AM CT · Merged: T-207e to k, n, q and r, and T-209a to d
+
+- John: "Merge everything safe to merge." Joined on `autopilot/merge-1226b`; full gate passed, 14,221 tests and 46 browser tests, 0 failed (lint run a package at a time). Migrations 1070 to 1111.
+- Where groups meet, with tests (`exhibits-together.test.ts`, `exhibit-editors.test.ts`): someone given one exhibit isn't offered copies, other sites' items, earlier headers or pictures of the site's Media (S-1090 opens some of them); the touch screen leaves out Download, "Seen in", others of the collection and Print this lesson; a lesson in an exhibit may show another site's item; and an item another site shows isn't listed as a broken link in a published exhibit.
+- Start-up is at its limit (332 of 332 modules), and so is the admin's first stylesheet (10 of 10 KB): new code there must load on demand.
+
 ## 2026-12-26 5:00 AM CT · Group G11: T-207q, T-207r, T-209a and T-209b built and held
 
 - The touch screen, QR codes for exhibits, the home page's own header with a menu that stays, and earlier versions of headers and menus. Migration 1100, D-1090 to D-1093. Follow-up S-1110.

@@ -549,4 +549,7 @@ export async function publish(page: Page): Promise<void> {
   if (status === 409) status = await press("Publish anyway");
   expect(status).toBe(200);
   await expect(page.getByText("Published. The public site shows", { exact: false })).toBeVisible();
+  // The public pages keep a site's look for up to two seconds (PUBLIC_LOOK_CACHE_MS,
+  // S-113): a visitor sooner than that may still get the one before.
+  await page.waitForTimeout(2_100);
 }
