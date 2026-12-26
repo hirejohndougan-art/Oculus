@@ -7,20 +7,10 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, gradientPng, seed, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, gradientPng, publish, seed, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 150_000 });
 const shots = join("test-results", "page-parts");
-
-/** Publishes the design, whatever the accessibility check asks about. */
-async function publish(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Publish changes" }).click();
-  const anyway = page.getByRole("button", { name: "Publish anyway" });
-  const done = page.getByText("Published. The public site shows", { exact: false });
-  await expect(anyway.or(done)).toBeVisible();
-  if (await anyway.isVisible()) await anyway.click();
-  await expect(done).toBeVisible();
-}
 
 /** Nothing wider than the screen. */
 async function fits(page: Page): Promise<void> {

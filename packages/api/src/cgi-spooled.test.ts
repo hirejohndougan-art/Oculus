@@ -99,6 +99,7 @@ const READ_EVERY = 8 * 1024 * 1024;
 /** The largest growth in memory held outside the JS heap while a stream was read. */
 let peakArrayBuffers = 0;
 let startArrayBuffers = 0;
+let readings = 0;
 
 function* pieces(n: number, fail: boolean): Generator<Buffer> {
   const PIECE = 64 * 1024;
@@ -106,6 +107,7 @@ function* pieces(n: number, fail: boolean): Generator<Buffer> {
     if (fail && at >= n / 2) throw new Error("the store failed");
     if (at > 0 && at % READ_EVERY === 0) {
       collectGarbage();
+      readings += 1;
       const used = process.memoryUsage().arrayBuffers - startArrayBuffers;
       if (used > peakArrayBuffers) peakArrayBuffers = used;
     }
@@ -280,6 +282,7 @@ describe("a stored file's answer (S-224)", () => {
     collectGarbage();
     startArrayBuffers = process.memoryUsage().arrayBuffers;
     peakArrayBuffers = 0;
+    readings = 0;
     const answer = await get(`n=${String(size)}`, dir);
     expect(answer.status).toBe(200);
     expect(answer.body).toBe("");
@@ -301,7 +304,7 @@ describe("a stored file's answer (S-224)", () => {
     rmSync(file);
     // Before S-224 the whole file was collected first (over 200 MB measured
     // for 96 MiB); now a few pieces.
-    expect(peakArrayBuffers).toBeGreaterThan(0);
+    expect(readings).toBe(16);
     expect(peakArrayBuffers).toBeLessThan(64 * 1024 * 1024);
   });
 
