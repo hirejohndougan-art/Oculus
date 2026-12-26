@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 5:00 AM CT · Group G11: T-207q, T-207r, T-209a and T-209b built and held
+
+- The touch screen, QR codes for exhibits, the home page's own header with a menu that stays, and earlier versions of headers and menus. Migration 1100, D-1090 to D-1093. Follow-up S-1110.
+- For the merge run: `autopilot/T-209b` has two commits after 0fc587d89, the last one `merge-1226b` holds. Take both sides' checkbox fix once.
+- Gate on T-209b: 14,081 tests passed, 2 failed and were fixed (the affected tests were run again, not all of them); 41 browser tests passed.
+
 ## 2026-12-26 4:18 AM CT · Merged: S-1010, S-1030 and S-1020
 
 - John: "Begin merging what's ready." Joined on `autopilot/merge-1226`; full gate passed, 14,059 tests and 38 browser tests, 0 failed (lint run a package at a time; the browser and memory tests changed after it were run again). No migration.
