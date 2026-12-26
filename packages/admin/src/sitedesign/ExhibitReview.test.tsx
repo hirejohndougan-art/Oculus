@@ -147,6 +147,30 @@ describe("someone who may edit only an exhibit", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
+  it("isn't offered copies, earlier headers or pictures of the site's Media, which would be refused", async () => {
+    const { sent, router } = serve("pages", "editor");
+    await screen.findByRole("heading", { level: 2, name: "Pages" });
+    expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
+    await router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/header`);
+    await screen.findByText(
+      "A site manager chooses the picture at the top of the exhibit's pages.",
+    );
+    // One picture's place, not two, and the part that is theirs to choose.
+    expect(screen.queryByRole("checkbox", { name: /has its own header/ })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "The menu stays in view" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /Earlier versions/ })).toBeNull();
+    await router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/menus`);
+    await screen.findByRole("heading", { level: 2, name: "Menus" });
+    expect(screen.queryByRole("link", { name: /Earlier versions/ })).toBeNull();
+    // Its touch screen and signs are of what is published, so they are theirs too.
+    await router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/overview`);
+    await screen.findByRole("heading", { name: "Touch screen in the museum" });
+    expect(screen.getByRole("heading", { name: "Signs and display cases" })).toBeTruthy();
+    expect(sent.filter((s) => /header-versions|gone-items|other-sites|copy/.test(s.path))).toEqual(
+      [],
+    );
+  });
+
   it("sends it for review with a note, in place of publishing it", async () => {
     const { posts } = serve("publish", "editor");
     await userEvent.type(

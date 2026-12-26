@@ -168,7 +168,8 @@ function Pages(props: {
                 {" "}
                 {link(id)}
                 {pill(id)}
-                {fresh.some((p) => p.id === id) ? null : (
+                {/* Copying is a site manager's (T-207f, T-207n). */}
+                {exhibitOnly || fresh.some((p) => p.id === id) ? null : (
                   <> {copies.button({ id, name: nameOf(id) }, unsaved)}</>
                 )}
                 {why("pageIds", n).map((reason) => (
