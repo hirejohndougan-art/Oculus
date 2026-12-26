@@ -148,7 +148,7 @@ function Workspace(props: {
           <InSiteMenu work={work} />
         </>
       ) : tab === "pages" ? (
-        <ExhibitPages key={loaded} work={work} />
+        <ExhibitPages loaded={loaded} work={work} />
       ) : tab === "header" ? (
         <ExhibitHeaderTab key={loaded} work={work} />
       ) : tab === "menus" ? (

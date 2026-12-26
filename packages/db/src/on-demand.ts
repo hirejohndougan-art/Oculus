@@ -482,6 +482,7 @@ export {
   type PartListing,
   type PartSort,
   type PartStateFilter,
+  addressesTaken,
   discardParts,
   draftedParts,
   exhibitParts,

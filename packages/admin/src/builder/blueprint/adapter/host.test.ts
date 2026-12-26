@@ -468,6 +468,10 @@ describe("an exhibit's own header (T-207d)", () => {
 describe("items from the organization's other sites (T-207j)", () => {
   const LAMP = { recordId: "lamp", title: "A lamp", siteId: "other", siteName: "Invented library" };
   const answers = {
+    "GET /api/sites/s/header-footer": [
+      200,
+      { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+    ] as Reply,
     "GET /api/records": [200, { records: [] }] as Reply,
     "GET /api/sites/s/other-sites": [200, { items: [LAMP] }] as Reply,
     "GET /api/records/lamp/files": [404, { error: "not_found" }] as Reply,

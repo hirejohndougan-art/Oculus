@@ -14,6 +14,7 @@ import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { EMPTY_BUILT } from "../builder/pages";
 import { ArrangeList } from "./ArrangeList";
+import { useCopies } from "./copies";
 import { Saving, type ExhibitWork } from "./exhibitWork";
 import { slugOf, withExhibitPage, withoutExhibitPages, type Exhibit } from "./exhibits";
 import { reasonsAt } from "./links";
@@ -25,7 +26,21 @@ import { MAX_PAGE_TITLE, type SitePage } from "./types";
 
 const stateOf = (p: ListedPart) => (p.waiting ? "draft" : p.live ? "live" : "unpublished");
 
-export function ExhibitPages(props: { readonly work: ExhibitWork }) {
+export function ExhibitPages(props: {
+  readonly work: ExhibitWork;
+  /** Counts the times the exhibit was read again: what was typed over the old one goes. */
+  readonly loaded: number;
+}) {
+  // Kept while the list below starts again with the copy in it, so what it says stays.
+  const copies = useCopies(props.work.siteId, "pages", props.work.reload);
+  return <Pages key={props.loaded} work={props.work} copies={copies} />;
+}
+
+function Pages(props: {
+  readonly work: ExhibitWork;
+  readonly copies: ReturnType<typeof useCopies>;
+}) {
+  const { copies } = props;
   const { siteId, save, reload } = props.work;
   const [exhibit, setExhibit] = useState(props.work.exhibit);
   /** Made here and not saved yet. */
@@ -70,6 +85,10 @@ export function ExhibitPages(props: { readonly work: ExhibitWork }) {
       setSaved(true);
     },
   });
+  /** A copy is made of what is saved, and what is typed here would be lost with the reading of it. */
+  const placed = (e: Exhibit) => [e.coverPageId, ...e.pageIds].join(" ");
+  const unsaved =
+    placed(exhibit) !== placed(props.work.exhibit) || fresh.length > 0 || out.size > 0;
   const why = (key: "coverPageId" | "pageIds", ...rest: number[]) =>
     reasonsAt(sending.error, ["pages", "exhibits", 0, key, ...rest]);
 
@@ -149,6 +168,9 @@ export function ExhibitPages(props: { readonly work: ExhibitWork }) {
                 {" "}
                 {link(id)}
                 {pill(id)}
+                {fresh.some((p) => p.id === id) ? null : (
+                  <> {copies.button({ id, name: nameOf(id) }, unsaved)}</>
+                )}
                 {why("pageIds", n).map((reason) => (
                   <Note key={reason} tone="amber">
                     {reason}
@@ -205,6 +227,7 @@ export function ExhibitPages(props: { readonly work: ExhibitWork }) {
           </CheckboxField>
         </div>
       ))}
+      {copies.said}
       <div className={settings.row}>
         <TextInput
           label={t("exhibit.pages.new_title")}

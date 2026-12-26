@@ -14445,6 +14445,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "records.page_uses.told":
     "Esas páginas lo omiten por sí solas, y se avisa a quienes editan las exposiciones.",
   "records.page_uses.short": "Se usa aquí:",
+  "site_copy.copy": "Copiar",
+  "site_copy.name": "Copiar {name}",
+  "site_copy.title": "Copia de {name}",
+  "site_copy.done": "Copiada como borrador: «{name}», en {address}.",
+  "site_copy.open": "Abrir {name} en el editor de páginas",
   "exhibit.gone.lead":
     "Los visitantes ya no ven {count, plural, one {# pieza} other {# piezas}} de esta exposición:",
   "exhibit.gone.item": "{title}, no es público desde el {day}, en",

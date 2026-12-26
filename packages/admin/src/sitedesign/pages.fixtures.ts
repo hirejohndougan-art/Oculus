@@ -279,12 +279,39 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
           },
         ];
       },
+      // A copy (T-207n), as plainly as a list needs it: the server's own tests say what is in one.
+      [`POST ${base}/pages/*`]: (sent: Sent): Reply => {
+        const id = sent.path.split("/").at(-2) ?? "";
+        const was = next.get(id);
+        const refusal = refusals.shift();
+        if (refusal !== undefined) return refusal;
+        if (was === undefined) return [404, { error: "not_found" }];
+        const { title } = sent.body as { readonly title: string };
+        const copy = { ...was, id: `${id}-copy`, title, address: `${text(was.address)}-copy` };
+        next.set(copy.id, { ...copy, draft: true });
+        kinds.set(copy.id, "page");
+        versions.set(copy.id, 1);
+        for (const [one, part] of next) {
+          const pageIds = part.pageIds as readonly string[] | undefined;
+          if (membersOf(part).includes(id) && pageIds !== undefined)
+            next.set(one, { ...part, pageIds: [...pageIds, copy.id] });
+        }
+        return [201, { copy: { id: copy.id, title, address: copy.address, pages: 1 } }];
+      },
       [`GET ${base}/exhibits/*`]: (sent: Sent): Reply =>
         oneExhibit(decodeURIComponent(sent.path.split("/").at(-1) ?? "")),
       [`POST ${base}/exhibits/*`]: (sent: Sent): Reply => {
         const [id = "", what] = sent.path.split("/").slice(-2);
         const refusal = refusals.shift();
         if (refusal !== undefined) return refusal;
+        if (what === "copy") {
+          const { title } = sent.body as { readonly title: string };
+          const copy = { ...next.get(id), id: id.replace(/.$/, "f"), title };
+          next.set(copy.id, copy);
+          kinds.set(copy.id, "exhibit");
+          versions.set(copy.id, 1);
+          return [201, { copy: { id: copy.id, title, address: "/copied", pages: 1 } }];
+        }
         const gone = !next.has(id);
         for (const one of [id, ...membersOf(next.get(id) ?? shown.get(id) ?? { id })]) {
           const now = next.get(one);

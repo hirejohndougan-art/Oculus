@@ -1165,6 +1165,35 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    // A page or a whole exhibit copied, as a draft (T-207n).
+    {
+      method: "POST",
+      path: "/api/sites/:id/pages/:pageId/copy",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["title"], reply);
+        if (extra) return extra;
+        const { id = "", pageId = "" } = request.params;
+        const result = await service.copySitePage(context, id, pageId, body);
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return { copy: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/exhibits/:exhibitId/copy",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["title"], reply);
+        if (extra) return extra;
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.copySiteExhibit(context, id, exhibitId, body);
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return { copy: result.value };
+      }),
+    },
     // One exhibit by itself (T-207b, D-1051): its draft, publish and take down are its own.
     {
       method: "GET",

@@ -180,6 +180,26 @@ const OWNER = sql`
          WHERE x.organization_id = p.organization_id AND x.site_id = p.site_id AND x.live
            AND x.page_id = p.id) END) END`;
 
+/** Of these addresses, those a page of the site has, live or as it would be (T-207n). */
+export async function addressesTaken(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  addresses: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (addresses.length === 0) return new Set();
+  const wanted = [...addresses];
+  const rows = await db.rows<{ address: string }>(sql`
+    SELECT next_address AS address FROM public.site_page_parts
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND next_address = ANY (${wanted}::text[])
+    UNION
+    SELECT live_address FROM public.site_page_parts
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND live_address = ANY (${wanted}::text[])`);
+  return new Set(rows.map((r) => r.address));
+}
+
 /** Every part the draft changes, in the site's order; `scope`: only the site's own, or one exhibit's. */
 export async function draftedParts(
   db: Queryable,

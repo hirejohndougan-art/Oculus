@@ -12653,6 +12653,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "records.page_uses.told":
     "Those pages leave it out by themselves, and the people who edit the exhibits are told.",
   "records.page_uses.short": "Used here:",
+  "site_copy.copy": "Copy",
+  "site_copy.name": "Copy {name}",
+  "site_copy.title": "Copy of {name}",
+  "site_copy.done": 'Copied as a draft: "{name}", at {address}.',
+  "site_copy.open": "Open {name} in the page builder",
   "exhibit.gone.lead":
     "Visitors no longer see {count, plural, one {# item} other {# items}} of this exhibit:",
   "exhibit.gone.item": "{title}, not public since {day}, on",

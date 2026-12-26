@@ -440,8 +440,8 @@ describe("items visitors no longer see (T-207i)", () => {
       ],
     });
     const said = await screen.findByText("Visitors no longer see 2 items of this exhibit:");
-    const note = said.closest("div, section, aside");
-    if (!(note instanceof HTMLElement)) throw new Error("no note");
+    const note = said.parentElement;
+    if (note === null) throw new Error("no note");
     expect(
       within(note)
         .getAllByRole("listitem")
@@ -452,6 +452,44 @@ describe("items visitors no longer see (T-207i)", () => {
     ]);
     expect(within(note).getByRole("link", { name: "Arrival" }).getAttribute("href")).toBe(
       `/sites/${SITE_1}/design/pages/${id(2)}/builder`,
+    );
+  });
+});
+
+describe("copying (T-207n)", () => {
+  it("copies an exhibit from the list, and opens the copy", async () => {
+    const { sent, router } = serve("");
+    await screen.findByRole("table", { name: "The site's exhibits" });
+    await press("Copy Saving the depot");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Copy of Saving the depot" }),
+    ).toBeTruthy();
+    expect(router.state.location.pathname).toMatch(/\/exhibits\/[^/]+f\/overview$/);
+    expect(sent.find((s) => s.path.endsWith("/copy"))).toMatchObject({
+      method: "POST",
+      path: `/api/sites/${SITE_1}/exhibits/${RAILS.id}/copy`,
+      body: { title: "Copy of Saving the depot" },
+    });
+  });
+
+  it("copies one of its pages, never while something here isn't saved", async () => {
+    const { sent } = serve(`/${RAILS.id}/pages`);
+    const others = await screen.findByRole("list", { name: "Other pages, in order" });
+    await within(others).findByText("Arrival");
+    await press("Copy Arrival");
+    const said = await screen.findByText(/Copied as a draft: "Copy of Arrival"/);
+    expect(within(said).getByRole("link").getAttribute("href")).toBe(
+      `/sites/${SITE_1}/design/pages/${id(2)}-copy/builder`,
+    );
+    const now = await screen.findByRole("list", { name: "Other pages, in order" });
+    await waitFor(() => {
+      expect(within(now).getByText("Copy of Arrival")).toBeTruthy();
+    });
+    expect(sent.filter((s) => s.path.endsWith("/copy"))).toHaveLength(1);
+    await type(/new page/i, "Yards");
+    await press("Add a new page");
+    expect(screen.getByRole("button", { name: "Copy Arrival" }).hasAttribute("disabled")).toBe(
+      true,
     );
   });
 });
