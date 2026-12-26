@@ -150,6 +150,47 @@ describe("saving some of a site's pages (T-208a)", () => {
     expect((await drafted())?.pages).toHaveLength(2);
   });
 
+  it("takes back a manager's mark until the page is published with it (S-1030)", async () => {
+    const words = (id: string) => ({
+      id,
+      elType: "widget",
+      widgetType: "text-editor",
+      settings: { editor: [{ type: "paragraph", runs: [{ text: "Invented words." }] }] },
+    });
+    const box = { id: "box0001", elType: "container", settings: {} };
+    const about = {
+      ...page("/about", []),
+      blueprint: { v: 1, elements: [{ ...box, elements: [words("texta01"), words("textb01")] }] },
+    };
+    const marked = { ...about, locks: [{ id: "texta01", name: "About text" }] };
+    let version = 0;
+    const put = async (next: object) => {
+      const saved = await save({ pages: [next], versions: { [about.id]: version } });
+      if (saved.ok) version = saved.value.versions[about.id] ?? version;
+      return codes(saved);
+    };
+    expect(await put(about)).toEqual([]);
+    ok(await publish());
+    // One page at a time, as the page editor saves.
+    expect(await put(marked)).toEqual([]);
+    expect(await put(about)).toEqual([]);
+    expect(await put(marked)).toEqual([]);
+    // All of them at once, as the older route does.
+    const whole = async (pages: object[]) => {
+      const expectedVersion = ok(await service.readSiteDesignDraft(as, site)).pages?.version ?? 0;
+      return codes(await service.saveSitePagesDraft(as, site, { pages }, { expectedVersion }));
+    };
+    expect(await whole([about])).toEqual([]);
+    expect(await whole([marked])).toEqual([]);
+    ok(await publish());
+    // Visitors have it now: it stays, whichever way it is saved.
+    expect(await whole([about])).toEqual(["locked_element"]);
+    const [now] = (await live()).pages;
+    expect(now?.locks).toEqual(marked.locks);
+    version = ok(await service.readSitePage(as, site, about.id)).version;
+    expect(await put(about)).toEqual(["locked_element"]);
+  });
+
   it("asks which version each was read at", async () => {
     const a = page("/a");
     for (const changes of [

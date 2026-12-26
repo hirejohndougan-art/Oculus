@@ -68,6 +68,32 @@ describe("a stored arrangement", () => {
     expect(partsRead(once)).toEqual(once);
   });
 
+  it("from before the item page's Download, rights beside the picture and others of its collection shows them (S-1020)", () => {
+    const later = ["download", "rights_beside", "more_from"];
+    // As a site saved it then: turned round, the facts first of all.
+    const old = usual("item").filter((p) => !later.includes(p.part) && p.part !== "facts");
+    const read = keysOf(partsRead({ item: [{ part: "facts" }, ...old.reverse()] })?.item);
+    expect(read.slice(0, 2)).toEqual(["facts", "rights_beside"]);
+    expect(read.indexOf("download")).toBe(read.indexOf("description") + 1);
+    expect(read.indexOf("more_from")).toBe(read.indexOf("reading") + 1);
+    expect(new Set(read)).toEqual(new Set(usual("item").map((p) => p.part)));
+    // The rights only move, on every kind of record; the other two can be left off.
+    for (const key of ["item", "collection", "entity"]) {
+      expect(codes({ [key]: [{ part: "rights_beside", off: true }] })).toEqual([
+        `locked_element pageParts/${key}/0`,
+      ]);
+    }
+    expect(
+      codes({
+        item: [
+          { part: "download", off: true },
+          { part: "more_from", off: true },
+        ],
+      }),
+    ).toEqual([]);
+    expect(codes({ item: [{ part: "more_from", words: "Next to it" }] })).toEqual([]);
+  });
+
   it("refuses taking off a locked part, an unknown part or page, and a part twice", () => {
     expect(codes({ item: [{ part: "rights", off: true }] })).toEqual([
       "locked_element pageParts/item/0",

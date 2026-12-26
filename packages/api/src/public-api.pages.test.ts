@@ -568,6 +568,32 @@ describe("a public record's page", () => {
     expect(r.body).toContain(`href="/iiif/${ids.asset ?? ""}/manifest"`);
   });
 
+  it("offers no Download of a file the public may not have, while it may not (S-1020)", async () => {
+    const [file] = await w.db.rows<{ sha256: string }>(
+      sql`SELECT sha256 FROM public.stored_files WHERE id = ${ids.file ?? ""}::uuid`,
+    );
+    const sha = file?.sha256 ?? "";
+    const infected = { state: "infected", signature: "Oculus.Invented.Marker" } as const;
+    await w.db.transaction(async (tx) => {
+      await queueScan(tx, w.a, sha);
+      await recordScanResult(tx, w.a, sha, infected, "system:virus-scan", 0);
+    });
+    const flagged = await get(`/records/${ids.asset ?? ""}`, BROWSER);
+    expect(flagged.statusCode).toBe(200);
+    expect(flagged.body).not.toContain("item-download");
+    expect(flagged.body).not.toContain(ids.file ?? "none");
+    // Let out of quarantine by hand, it is public again once a scan finds it clean.
+    const by = "user:0f6b8a52-3c1e-4d7a-9b2f-5e8c1a7d3b90";
+    await w.db.transaction((tx) =>
+      releaseQuarantine(tx, w.a, sha, infected.signature, by, "Checked by hand."),
+    );
+    expect((await get(`/records/${ids.asset ?? ""}`, BROWSER)).body).not.toContain("item-download");
+    await w.db.transaction((tx) =>
+      recordScanResult(tx, w.a, sha, { state: "clean" }, "system:virus-scan", 1),
+    );
+    expect((await get(`/records/${ids.asset ?? ""}`, BROWSER)).body).toContain("item-download");
+  });
+
   it("shows an image from its IIIF service and loads the deep-zoom script (T-058d)", async () => {
     const r = await get(`/records/${ids.asset ?? ""}`, BROWSER);
     expect(r.statusCode).toBe(200);
