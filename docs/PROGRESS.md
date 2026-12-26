@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 4:06 AM CT · Group G9: T-207i, T-207j, T-207k and T-207n built and held
+
+- Items in exhibits, and copying. Merging `autopilot/T-207n` merges all four. Migrations 1080 and 1081 (each adds one read for the public sites; nothing stored changes), D-1070, follow-up S-1090.
+- A record not public on its own site, or whose site is closed to visitors, is never shown or named in another site's exhibit; tests try to leak one through pages, pictures, the page builder and "Seen in".
+- Gate on T-207n: 14,062 tests and 39 browser tests passed; two browser tests that failed in the gate's run (signing in people, the click map) passed unchanged when all were run again. `fixity-queue.test.ts` failed once in an earlier run by finishing in one pass on a quick machine, and passed after. Types, build, budgets, audit and licenses; lint a package at a time (memory).
+
 ## 2026-12-26 3:20 AM CT · Group G8: T-207e to T-207h built and held
 
 - The Exhibits page, editing one exhibit and nothing else, past exhibits, and an exhibit's own colours and fonts. Migrations 1070 and 1071, D-1060 to D-1063. Merging `autopilot/T-207h` (3001e330c) merges all four; G10 starts from it.

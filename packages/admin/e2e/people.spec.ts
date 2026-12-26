@@ -76,6 +76,22 @@ async function typeInto(target: Locator, text: string): Promise<void> {
   await target.page().keyboard.type(text);
 }
 
+/**
+ * Opens a page under People and access. Its group is pressed only while it is
+ * shut: it may be open already, and shuts again as another page opens.
+ */
+async function openPeoplePage(list: Locator, name: string): Promise<void> {
+  const group = list.getByRole("button", { name: "People and access" });
+  const link = list.getByRole("link", { name, exact: true });
+  await expect(async () => {
+    if ((await group.getAttribute("aria-expanded")) !== "true") await press(group);
+    await expect(link).toBeVisible({ timeout: 1_000 });
+    await link.focus({ timeout: 1_000 });
+    await expect(link).toBeFocused({ timeout: 1_000 });
+  }).toPass();
+  await list.page().keyboard.press("Enter");
+}
+
 test("a system manager invites, grants a role, resets two-step sign-in and reads the audit trail", async ({
   page,
 }) => {
@@ -121,8 +137,7 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
 
   // People, one of the tabs of Settings (T-204a).
   const settings = await openArea(page, "Settings");
-  await press(settings.getByRole("button", { name: "People and access" }));
-  await press(settings.getByRole("link", { name: "People", exact: true }));
+  await openPeoplePage(settings, "People");
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
   await accessible(page, "People");
 
@@ -176,8 +191,7 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
 
   // The audit trail shows what was done.
   const administration = await openArea(page, "Settings");
-  await press(administration.getByRole("button", { name: "People and access" }));
-  await press(administration.getByRole("link", { name: "Audit trail", exact: true }));
+  await openPeoplePage(administration, "Audit trail");
   await expect(page.getByRole("heading", { level: 1, name: "Audit trail" })).toBeVisible();
   await expect(
     page.getByText(new RegExp(`Gave a role to ${helperName}: Reviewer on`)),

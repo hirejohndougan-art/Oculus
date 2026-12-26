@@ -982,7 +982,7 @@ describe("OCR on more than one server (S-415)", () => {
       await tx.execute(sql`SET LOCAL enable_seqscan = off`);
       return tx.rows<{ "QUERY PLAN": string }>(sql`EXPLAIN SELECT 1 FROM public.file_text_wanted w
         WHERE (w.problem IS NULL OR w.problem IN ('failed', 'timeout'))
-        ORDER BY w.requested_at, w.organization_id, w.file_id LIMIT 4`);
+        ORDER BY w.backlog, w.requested_at, w.organization_id, w.file_id LIMIT 4`);
     });
     expect(plan.map((r) => r["QUERY PLAN"]).join("\n")).toContain("file_text_wanted_readable");
   });

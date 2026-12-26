@@ -5,20 +5,11 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, openSeedSite, signInRoot } from "./helpers";
+import { accessible, collectErrors, openSeedSite, publish, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 150_000 });
 const SHOTS = join("test-results", "lists");
 
-/** Publishes the design, whatever the accessibility check asks about. */
-async function publish(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Publish changes" }).click();
-  const anyway = page.getByRole("button", { name: "Publish anyway" });
-  const done = page.getByText("Published. The public site shows", { exact: false });
-  await expect(anyway.or(done)).toBeVisible();
-  if (await anyway.isVisible()) await anyway.click();
-  await expect(done).toBeVisible();
-}
 const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 

@@ -7,20 +7,10 @@
 // follows whether the page is there. Every value is invented.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, signInRoot } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { accessible, collectErrors, publish, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
-
-/** Publishes the design, whatever the accessibility check asks about. */
-async function publish(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Publish changes" }).click();
-  const anyway = page.getByRole("button", { name: "Publish anyway" });
-  const done = page.getByText("Published. The public site shows", { exact: false });
-  await expect(anyway.or(done)).toBeVisible();
-  if (await anyway.isVisible()) await anyway.click();
-  await expect(done).toBeVisible();
-}
 
 test("standard pages are listed, hidden, started and kept", async ({ page }) => {
   const errors = collectErrors(page);

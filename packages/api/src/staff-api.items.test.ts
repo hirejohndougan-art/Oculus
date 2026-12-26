@@ -326,6 +326,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         view: boolean;
         roles: string[];
         donors: boolean;
+        exhibits: boolean;
       }
     > = {
       // `design`: may change the site's look (`site.settings`, T-084a2b2);
