@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 5:07 PM CT · John's progress chat: S-1310 built and held
+
+- `/subjects` asks, at each visit, what is public now: a withdrawn, deleted, held back or restricted record leaves the list and its counts at once. When that can't be read, the page says it isn't ready.
+- S-1320 filed: a test on main fails between 5 and 6 PM Central. A full gate that runs then fails on it alone.
+
 ## 2026-12-26 5:05 PM CT · Review run 1: exhibits, visitor statistics and Browse's filters
 
 - Read for bugs, security and shared-host cost: T-203, T-207f, T-207j, T-207l, T-207m, S-1060 and S-1090 (server code; not the admin screens). Nothing wrong found in private previews, one-exhibit editors, shared items or publish dates.
