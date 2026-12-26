@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 2:20 PM CT · Chat C9: saved pages checked again, S-996 built, both held
+
+- S-1004's second check, through index.php, a real Oculus and a real database. Withdrawing, deleting, closing, passwords, protocols, exhibits, set dates, previews, forms, search, sign-in and visit counts all held. What didn't, now fixed with tests: a culturally restricted item could show for up to six hours after its season ended (its card about an hour); changes brought in by a sync from another install cleared nothing; a site with two languages gave each visitor the last one's language; an item opened on an exhibit's touch screen was saved; a copy left by a stopped script, or made across an update, could be shown.
+- S-996: the home page's own pictures are kept beside the card pictures and go with them. No migration, no database update. Follow-up S-1290: a few more fixed files the web server could send itself.
+
 ## 2026-12-26 2:00 PM CT · Chat C7: S-1060 built and held
 
 - Browse can be narrowed by type, decade and subject: three folds of links with counts, what is chosen shown as chips to take off, no script. The filters are a locked part of the page, so they can be moved but not removed.
