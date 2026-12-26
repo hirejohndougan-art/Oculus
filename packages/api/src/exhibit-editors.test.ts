@@ -37,6 +37,8 @@ let sitePage = "";
 let livePage = "";
 let shownRecord = "";
 let draftRecord = "";
+/** Public on the organization's other site only. */
+let awayRecord = "";
 
 const as = (user: UserId) => ({ organizationId: w.a, actor: actorOf(user) });
 const uuid = () => randomUUID() as string;
@@ -133,6 +135,8 @@ beforeAll(async () => {
   shownRecord = (await makeObject(w, w.a, w.a1, "A public lantern")).id;
   await publishAs(w, w.a, shownRecord);
   draftRecord = (await makeObject(w, w.a, w.a1, "Hush lantern")).id;
+  awayRecord = (await makeObject(w, w.a, w.a2, "Hush lantern elsewhere")).id;
+  await publishAs(w, w.a, awayRecord);
 }, 120_000);
 
 afterAll(async () => {
@@ -493,6 +497,47 @@ describe("what is beyond it", () => {
         "not_public_here",
       ],
       [
+        "a picture of the site's Media in the header of its main page alone (T-209a)",
+        {
+          exhibits: [
+            {
+              ...now.exhibit,
+              header: {
+                blocks: [],
+                homePicture: { kind: "image", mediaId: uuid(), decorative: true },
+              },
+            },
+          ],
+          versions: v,
+        },
+        "not_public_here",
+      ],
+      [
+        "a lesson's record that isn't public (T-209d)",
+        {
+          pages: [
+            made({
+              blocks: [],
+              lesson: {
+                grades: { from: 3, to: 5 },
+                subject: "History",
+                goals: [],
+                activities: [],
+                records: [draftRecord],
+              },
+            }),
+          ],
+          exhibits: joined(page),
+          versions: { ...v, [page]: 0 },
+        },
+        "not_public_here",
+      ],
+      [
+        "an item of another of the organization's sites (T-207j)",
+        shows({ type: "featured", recordId: awayRecord, description: "x" }),
+        "not_public_here",
+      ],
+      [
         "a record's ID given to a page to get it past",
         {
           pages: [
@@ -587,6 +632,58 @@ describe("what is beyond it", () => {
       expect([path, /hush/i.exec(answer.body)?.[0]]).toEqual([path, undefined]);
     }
     expect(await everything()).toBe(before);
+  });
+
+  it("isn't reached by copying, earlier headers, other sites' items or the links' list (T-207i to n, T-209b, T-209c)", async () => {
+    const before = await everything();
+    const s = `/api/sites/${w.a1}`;
+    const tag = { "if-match": `"${(await own(mine.id)).tag}"` };
+    for (const [method, path, body, headers] of [
+      // Their own exhibit's pages too: a copy is a new page or exhibit, which a site manager makes.
+      ["POST", `${s}/pages/${mine.first}/copy`, {}],
+      ["POST", `${s}/pages/${mine.main}/copy`, {}],
+      ["POST", `${s}/pages/${sitePage}/copy`, {}],
+      ["POST", `${s}/pages/${theirs.first}/copy`, {}],
+      ["POST", `${s}/exhibits/${mine.id}/copy`, {}],
+      ["POST", `${s}/exhibits/${theirs.id}/copy`, {}],
+      ["GET", `${s}/header-versions`],
+      ["GET", `${s}/header-versions?exhibit=${mine.id}`],
+      ["GET", `${s}/header-versions?exhibit=${theirs.id}`],
+      ["POST", `${s}/header-versions/1/restore`, {}, tag],
+      ["POST", `${s}/header-versions/1/restore`, { exhibitId: mine.id }, tag],
+      ["POST", `${s}/header-versions/1/restore`, { exhibitId: theirs.id }, tag],
+      ["GET", `${s}/exhibits/${theirs.id}/gone-items`],
+      ["GET", `${s}/other-sites?q=lantern`],
+      ["GET", `${s}/other-sites/${awayRecord}`],
+      ["GET", `${s}/other-sites/${awayRecord}/picture`],
+      ["GET", `${s}/broken-links`],
+      ["POST", `${s}/broken-links/check`, {}],
+      ["GET", `/api/records/${draftRecord}/page-uses`],
+      ["GET", `/api/records/${shownRecord}/page-uses`],
+    ] as readonly [Call, string, object?, Record<string, string>?][]) {
+      const answer = await call(session, method, path, body, headers);
+      const what = `${method} ${path} ${JSON.stringify(body ?? {})}`;
+      expect([what, [401, 403, 404].includes(answer.statusCode), answer.statusCode]).toEqual([
+        what,
+        true,
+        answer.statusCode,
+      ]);
+      expect([what, /hush|harbour/i.exec(answer.body)?.[0]]).toEqual([what, undefined]);
+    }
+    expect(await everything()).toBe(before);
+    // They may still choose how long its touch screen waits, and that its menu stays in view.
+    const now = await own(mine.id);
+    const { header = { blocks: [] } } = now.exhibit;
+    ok(
+      await save(editor, {
+        exhibits: [{ ...now.exhibit, touchMinutes: 5, header: { ...header, sticky: true } }],
+        versions: { [mine.id]: now.version },
+      }),
+    );
+    expect((await own(mine.id)).exhibit).toMatchObject({
+      touchMinutes: 5,
+      header: { sticky: true },
+    });
   });
 
   it("isn't drawn for them either: a preview shows only what visitors see", async () => {
