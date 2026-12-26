@@ -17,7 +17,13 @@ test("a broken link is listed, a check asked for, and it goes when mended", asyn
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInRoot(page);
-  await page.locator('a[href^="/sites/"]').first().click();
+  // Another test may have made a second site: then it asks which one first.
+  const { siteName } = seed();
+  const home = page.getByRole("heading", { level: 1, name: siteName });
+  const choose = page.getByRole("main").getByRole("button", { name: siteName });
+  await expect(home.or(choose).first()).toBeVisible();
+  if (!(await home.isVisible())) await choose.click();
+  await expect(home).toBeVisible();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
   const shots = join("test-results", "broken-links");
