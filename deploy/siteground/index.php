@@ -903,8 +903,10 @@ function oculusMostSavedPages() {
 
 /** The addresses a page is saved under: Oculus's pageCopyKind, after the site's name. */
 function oculusIsPageUri($uri) {
-    return strlen($uri) <= 700
-        && preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/(?:[a-z0-9-]{1,80}(?:/[a-z0-9-]{1,80}){0,7})?(?:\\?page=[1-9][0-9]{0,3})?$#D', $uri) === 1;
+    if (strlen($uri) > 700) return false;
+    // Browse with one filter (S-1060).
+    if (preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/browse\\?(?:type|decade|subject)=(?:[A-Za-z0-9_.!~*\'()-]|%[0-9A-F]{2})+(?:&page=(?:[2-9]|[1-9][0-9]{1,3}))?$#D', $uri)) return true;
+    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/(?:[a-z0-9-]{1,80}(?:/[a-z0-9-]{1,80}){0,7})?(?:\\?page=[1-9][0-9]{0,3})?$#D', $uri) === 1;
 }
 
 /**

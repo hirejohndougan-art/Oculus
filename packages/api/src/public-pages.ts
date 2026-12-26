@@ -224,6 +224,7 @@ import {
   shownWordLetters,
   listShownWordLists,
   MAX_BOOK_SEARCH,
+  hasFilters,
   MAX_SHOWN_OFFSET,
   readPublicAccess,
   unlockSiteForVisitor,
@@ -390,11 +391,13 @@ import {
   type RateBucket,
   type SharedCounts,
 } from "./rate-limit.js";
+import type { BrowseFound } from "@oculus/db/browse-filters";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 import type { DeedCopyMailInput, VisitorCodeMailInput } from "./mail-messages.js";
 import {
   assetVersion,
+  BROWSE_FILTERS,
   isPlainVisitor,
   isSharedStaticPath,
   PAGE_COPY_SECONDS,
@@ -3670,8 +3673,8 @@ export function listPage(
     /** The words under the title, quieter than the rest unless they are `plain`. */
     readonly lead?: string | undefined;
     readonly plain?: true;
-    /** 503: what it lists isn't ready yet. */
-    readonly status?: 200 | 503;
+    /** 503: what it lists isn't ready yet; 404: nothing has what was asked for. */
+    readonly status?: 200 | 404 | 503;
     /** Its other parts, in their usual order. */
     readonly parts: Pieces;
   },
@@ -5990,23 +5993,35 @@ export function browsePage(
   page: number,
   pages: number,
   listing: Listing = BROWSE_LISTING,
+  /** Browse's filters (S-1060): as drawn, the chosen ones in words, and their pages' addresses. */
+  narrowed: {
+    readonly filters?: SafeHtml | "";
+    readonly words?: string;
+    readonly href?: (n: number) => string;
+  } = {},
 ): PageReply {
   const say = (key: string) => pt(look.language, key);
+  const { words = "" } = narrowed;
+  const none = words === "" ? listing.none : "public.search.nothing_limits";
   const list =
     cards.length === 0
-      ? html`<p class="muted">${say(page === 1 ? listing.none : "public.naming.none_more")}</p>`
+      ? html`<p class="muted">${say(page === 1 ? none : "public.naming.none_more")}</p>`
       : homeCards(cards, look.search, look.language);
   return listPage(look, listing.key, {
     title: say(listing.heading),
     tab: say(listing.title),
-    suffix: page === 1 ? "" : pt(look.language, "public.search.page_suffix", { page }),
+    suffix: `${words}${page === 1 ? "" : pt(look.language, "public.search.page_suffix", { page })}`,
     lead: say(listing.lead),
+    // Not a page there is, so it is never kept or counted (S-1060).
+    ...(words !== "" && cards.length === 0 && page === 1 ? { status: 404 } : {}),
     parts: {
+      ...(narrowed.filters === undefined ? {} : { filters: narrowed.filters }),
       list: html`<nav aria-label="${say("public.listing.records")}">${list}</nav>`,
       page_numbers: pageNumbers(
         page,
-        pages,
-        (n) => (n === 1 ? listing.path : `${listing.path}?page=${String(n)}`),
+        // Nor how many there would be, where none can be shown.
+        words !== "" && cards.length === 0 ? 1 : pages,
+        narrowed.href ?? ((n) => (n === 1 ? listing.path : `${listing.path}?page=${String(n)}`)),
         look.language,
       ),
     },
@@ -7375,12 +7390,21 @@ export function publicPages(options: PublicPageOptions): {
   };
 
   /** A public record as this visitor reads it. */
-  const readShown = async (site: PublicSite, id: RecordId): ReturnType<typeof readPublicRecord> => {
+  const readShown = async (
+    site: PublicSite,
+    id: RecordId,
+    /** What its public output must have, asked before it is put in the visitor's language (S-1060). */
+    having?: (dublinCore: Readonly<Record<string, readonly string[]>>) => boolean,
+  ): ReturnType<typeof readPublicRecord> => {
     const read = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
       baseUrl: `${site.origin}/records/`,
       ...timeLimit,
     });
-    return read.ok ? { ok: true, value: await inTheirLanguage(site, read.value) } : read;
+    if (!read.ok) return read;
+    if (having?.(read.value.dublinCore as Readonly<Record<string, readonly string[]>>) === false) {
+      return { ok: false, issues: [] };
+    }
+    return { ok: true, value: await inTheirLanguage(site, read.value) };
   };
 
   const readLook = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
@@ -7970,9 +7994,13 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
-  const entryOf = async (site: PublicSite, id: string): Promise<BrowseEntry | undefined> => {
+  const entryOf = async (
+    site: PublicSite,
+    id: string,
+    having?: Parameters<typeof readShown>[2],
+  ): Promise<BrowseEntry | undefined> => {
     if (!isRecordId(id)) return undefined;
-    const result = await readShown(site, id);
+    const result = await readShown(site, id, having);
     if (!result.ok) return undefined;
     const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
     const type = dc.type?.[0];
@@ -11229,18 +11257,49 @@ export function publicPages(options: PublicPageOptions): {
           }
           const page = parseBrowsePage(typeof rawPage === "string" ? rawPage : undefined);
           if (page === "bad") throw new Refusal(404, "not_found");
+          // Browse's filters (S-1060), loaded with the first Browse page.
+          const narrowing =
+            listing.key === "browse" ? await import("./public-browse-filters.js") : undefined;
+          const chosen = narrowing?.askedFilters(request.query) ?? {};
+          if (chosen === "bad") throw new Refusal(404, "not_found");
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           if (!slots.take()) throw new Refusal(503, "busy");
           const cards: HomeCard[] = [];
           let pages: number;
+          let choices: BrowseFound | undefined;
           try {
             // People and places filter Browse's stamps by kind, so on a large
             // site with few of them a count or a far page could walk every
             // stamp (S-396): those two reads run under a time limit, and a
             // read that overruns answers "busy" like any other slow page.
             const limited = listing.kinds !== undefined;
+            const narrowed = hasFilters(chosen);
+            if (narrowing !== undefined) {
+              const { browseFiltered } = await import("@oculus/db/browse-filters");
+              try {
+                choices = await browseFiltered(listDb, site.organizationId, site.siteId, chosen, {
+                  offset: (page - 1) * BROWSE_PAGE_SIZE,
+                  limit: narrowed ? BROWSE_PAGE_SIZE : 0,
+                  timeLimitMs: options.timeLimitMs ?? 5_000,
+                });
+              } catch (error) {
+                if (narrowed) throw error;
+                // Browse without its filters rather than no page; and no copy of it is kept.
+                failed("browseFilters", error);
+              }
+            }
+            const filtered = narrowed ? choices : undefined;
             const reads = async (db: Queryable) => {
+              if (filtered !== undefined) {
+                return {
+                  lastPage: Math.min(
+                    MAX_BROWSE_PAGE,
+                    Math.max(1, Math.ceil(filtered.total / BROWSE_PAGE_SIZE)),
+                  ),
+                  found: filtered.ids.map((id) => ({ id })),
+                };
+              }
               const total = await countShownOnSite(db, site.organizationId, site.siteId, {
                 skipScans: true,
                 ...(listing.kinds === undefined ? {} : { kinds: listing.kinds }),
@@ -11275,7 +11334,13 @@ export function publicPages(options: PublicPageOptions): {
             const shown = read1.found;
             if (page <= pages) {
               for (const candidate of shown) {
-                const entry = await entryOf(site, candidate.id);
+                const entry = await entryOf(
+                  site,
+                  candidate.id,
+                  filtered === undefined
+                    ? undefined
+                    : (dc) => narrowing?.stillHas(chosen, dc) === true,
+                );
                 if (entry !== undefined) cards.push(await cardOf(site, entry, false));
               }
               // The page's placeholders in one read (S-416).
@@ -11287,13 +11352,18 @@ export function publicPages(options: PublicPageOptions): {
             slots.give();
           }
           if (page > pages) throw new Refusal(404, "not_found");
-          return browsePage(
-            siteLook(stored, logoServed(stored), now()),
-            cards,
-            page,
-            pages,
-            listing,
-          );
+          const look = siteLook(stored, logoServed(stored), now());
+          if (narrowing === undefined) return browsePage(look, cards, page, pages, listing);
+          return browsePage(look, cards, page, pages, listing, {
+            // Nothing on the page can be read: no value or count is told (S-203).
+            filters: narrowing.browseFilters(
+              chosen,
+              cards.length === 0 ? undefined : choices,
+              look.language,
+            ),
+            words: narrowing.filterWords(chosen, look.language),
+            href: (n) => narrowing.browseHref(chosen, n),
+          });
         },
       })),
       {
@@ -13355,7 +13425,9 @@ export function publicPages(options: PublicPageOptions): {
             handler: async (request, reply) => {
               const answer: unknown = await route.handler(request, reply);
               const page = request.query.page;
-              if (isShownPage(answer) && (page === undefined || page === "1")) {
+              // Narrowing Browse isn't a new visit either (S-1060).
+              const narrowed = BROWSE_FILTERS.some((name) => (request.query[name] ?? "") !== "");
+              if (isShownPage(answer) && !narrowed && (page === undefined || page === "1")) {
                 countPage(request, siteOf(request), route.path);
               }
               return answer;

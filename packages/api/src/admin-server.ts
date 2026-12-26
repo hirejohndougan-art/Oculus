@@ -1031,6 +1031,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // The public search page's index (T-080d2, D-153): sites are
           // public here, so their pages are served.
           searchIndex: true,
+          onListsChanged: () => {
+            const web = cardCopiesDir(env);
+            if (web !== undefined) clearCardCopies(web);
+          },
           // Records the lists stepped past that read again get new datestamps (S-105).
           recovered: slowReads,
         });

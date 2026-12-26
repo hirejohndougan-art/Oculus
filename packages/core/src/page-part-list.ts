@@ -110,7 +110,7 @@ const list = (...own: readonly { readonly after: string; readonly part: PagePart
 };
 
 export const PAGE_PARTS = Object.freeze({
-  browse: list(),
+  browse: list({ after: "lead", part: lock("filters") }),
   // Its title stays too: a page's one main heading is how a screen reader finds its place.
   search: Object.freeze([
     lock("title", HEADING),

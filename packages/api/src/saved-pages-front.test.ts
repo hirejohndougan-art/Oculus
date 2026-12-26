@@ -199,6 +199,40 @@ describe.skipIf(!hasPhp())("index.php's saved pages (S-1004)", () => {
     expect(pages()[0]).toMatch(/^\.ht[0-9a-f]{64}\.json$/);
   });
 
+  it("keeps a page of its own for each filter Browse is narrowed by (S-1060)", async () => {
+    const filtered = [
+      "/archives/browse?type=http%3A%2F%2Fpurl.org%2Fdc%2Fdcmitype%2FStillImage",
+      "/archives/browse?decade=1950",
+      "/archives/browse?decade=1950&page=2",
+      "/archives/browse?subject=Se%C3%B1ales%20%26%20(boats)'s",
+    ];
+    for (const uri of ["/archives/browse", ...filtered]) {
+      answerWith(`first ${uri}`, savable());
+      await ask(uri);
+    }
+    answerWith("asked", savable());
+    for (const uri of ["/archives/browse", ...filtered]) {
+      expect((await ask(uri)).body, uri).toBe(`first ${uri}`);
+    }
+    expect(pages()).toHaveLength(5);
+    // A mix, another spelling, or anything else in the address: always asked, never kept.
+    for (const uri of [
+      "/archives/browse?type=a&decade=1950",
+      "/archives/browse?decade=1950&page=1",
+      "/archives/browse?decade=1950&x=1",
+      "/archives/browse?subject=",
+      "/archives/browse?subject=a%c3%b1",
+      "/archives/people?subject=a",
+      `/archives/browse?subject=${"a".repeat(700)}`,
+    ]) {
+      expect((await ask(uri)).body, uri).toBe("asked");
+    }
+    expect(pages()).toHaveLength(5);
+    // And a change takes them all.
+    await ask("/api/records/1/withdraw", {}, "POST");
+    expect(pages()).toEqual([]);
+  });
+
   it("asks Oculus for anyone with one of its cookies, and never saves their page", async () => {
     answerWith("everyone's", savable());
     await ask("/archives/about");

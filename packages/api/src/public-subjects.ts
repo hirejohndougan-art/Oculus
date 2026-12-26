@@ -101,6 +101,12 @@ export interface PublicSubjectsOptions {
    */
   readonly searchIndex?: boolean;
   /**
+   * Told when a pass changed what the public lists are drawn from (S-1060):
+   * a copy of Browse saved since the change itself still has the values and
+   * counts from before it, so the saved pages go then too.
+   */
+  readonly onListsChanged?: () => void;
+  /**
    * Records the OAI-PMH lists stepped past as too slow that have read again
    * since (S-105; the server's `SlowReads`): with `oaiStamps`, each pass
    * gives them a new datestamp, so a harvester asking with `from` meets them.
@@ -418,6 +424,7 @@ export class PublicSubjects {
         if (result.issues[0]?.code !== "stopped") state.refusedAt = marker;
         return;
       }
+      let moved = 0;
       if (this.options.oaiStamps === true) {
         // From the same snapshot the counts came from: a record whose
         // oai_dc changed gets a new datestamp, one no longer shown is marked.
@@ -425,7 +432,7 @@ export class PublicSubjects {
         // S-105: records the lists stepped past that read again get the time now.
         const restamp = this.options.recovered?.take(state.site) ?? [];
         try {
-          await writeOaiStamps(
+          moved += await writeOaiStamps(
             this.options.db,
             organizationId,
             siteId,
@@ -460,7 +467,7 @@ export class PublicSubjects {
         // the search page only ever uses as a list of IDs to read again
         // through the public reader.
         try {
-          await writePublicSearchDocuments(
+          moved += await writePublicSearchDocuments(
             this.options.db,
             organizationId,
             siteId,
@@ -474,6 +481,7 @@ export class PublicSubjects {
           });
         }
       }
+      if (moved > 0) this.options.onListsChanged?.();
       const counts = result.value.counts;
       // The same public result keeps its asOf: a recount after staff work
       // that changed nothing public shows nothing (review of S-038).
