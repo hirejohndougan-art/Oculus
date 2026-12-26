@@ -4,6 +4,34 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 1:45 PM CT · Chat C4: S-1110 built and held
+
+- A label's QR code is printed for a site at `https://host/name` as for one with its own host. Labels, exhibit signs and the admin's links now share one file for these addresses, `packages/core/src/public-address.ts`. The code fits every label size, even with the longest site name.
+- The inventory's camera refused such a code too, so labels would have printed that Oculus couldn't scan. It reads them now.
+- As before, an unpublished item's label carries a code, and scanning it answers the same "not found" as an ID nobody has (tested through `/archives/`). No migration, no follow-ups.
+
+## 2026-12-26 1:40 PM CT · Chat C2: S-1151 built and held
+
+- S-081's test of three downloads at once now holds the first as it opens its file until the other two are answered. The cap itself is unchanged.
+- With the third request made late, the old test failed as reported and the new one passes. With the cap broken on purpose (counted only after the reads), the new test fails, as it should.
+- 300 runs in a row passed, 100 of them with the processor busy. No migration, no decision, no follow-ups.
+
+## 2026-12-26 1:32 PM CT · Chat C3: S-1150 built and held
+
+- A backup or restore uses the server's own version of `pg_dump` and `pg_restore` wherever it is installed. With only 17 or newer on a server before 17, a restore is refused before anything is touched and names what to install; a backup is still made, with a warning that it can't go back into that server. The host and server checks say so too.
+- Real `pg_restore` 18 into PostgreSQL 16 failed as reported, and is now refused first. The only version 18 tools to hand were a third-party build whose own dumps don't restore anywhere, so a backup made by the official 17 or newer wasn't tried into 17 or newer.
+- S-887's test stand-in now gives the server's version, not 99, so it still runs and fails as that test needs. No migration, no follow-ups.
+
+## 2026-12-26 1:25 PM CT · Chat C5: S-1100 built and held
+
+- When the background job puts a draft in the page builder's format, the tag of an exhibit's review (sent or sent back) moves with it, as T-207m's dates do, but only if nobody changed the exhibit since. A person's change just before, during or just after the job is still marked; each is tested.
+- 128 tests passed in the files it touches; no migration, no follow-ups.
+
+## 2026-12-26 1:21 PM CT · Chat C1: S-1061 built and held
+
+- Main's copy of the test already had a fixed clock (from the merge 2f493349c), but nothing proved it. On `autopilot/S-1061` the test now turns the machine's minute twice while it runs: the third thumbnail stays 503, and is made only when the test's own minute turns. With the machine's clock put back, it fails every time.
+- Its file's 56 tests passed; no migration, no follow-ups.
+
 ## 2026-12-26 10:26 AM CT · Merged: T-207l, m, o and p, and S-1004
 
 - John: "Merge and merge any branches not merged into main." Joined on `autopilot/merge-1226c`; full gate passed on GitHub on PostgreSQL 15 and 19, 14,299 tests and 50 browser tests, 0 failed. After it, one browser test's wait (G10's 1786b20b8). Migrations 1115 and 1116.
