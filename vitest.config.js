@@ -10,6 +10,10 @@ export default defineConfig({
       // Before "@oculus/core": MARC is its own entry point (T-135b, S-188b).
       "@oculus/core/marc": fileURLToPath(new URL("./packages/core/src/marc.ts", import.meta.url)),
       "@oculus/core/packs": fileURLToPath(new URL("./packages/core/src/packs.ts", import.meta.url)),
+      // Read by the admin, which can't load the whole of core (S-1110).
+      "@oculus/core/public-address": fileURLToPath(
+        new URL("./packages/core/src/public-address.ts", import.meta.url),
+      ),
       // The researcher register is its own entry point too (T-198a, D-273).
       "@oculus/core/researchers": fileURLToPath(
         new URL("./packages/core/src/researchers.ts", import.meta.url),

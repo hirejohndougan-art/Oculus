@@ -18,6 +18,7 @@
  */
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { idOfCodeAddress } from "@oculus/core/public-address";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -48,13 +49,6 @@ const OUTCOME_WORDS = {
   elsewhere: "inventory.outcome_elsewhere",
   missing: "inventory.outcome_missing",
 } as const;
-
-/** The record a label's QR code names (`https://…/r/<id>`, D-498), or undefined for any other text. */
-export function recordOfAddress(text: string): string | undefined {
-  return /^https?:\/\/[^\s/?#]+\/r\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/?$/.exec(
-    text,
-  )?.[1];
-}
 
 /** Whose an item is when it isn't ours (S-633): "" when it is. */
 function ownerWords(e: InventoryEntry): string {
@@ -140,7 +134,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
   /** A code or words, scanned or typed: a place to stand in, or an item found here. */
   async function lookUp(text: string): Promise<InventoryView | undefined> {
     // A label's QR code names its record outright.
-    const named = recordOfAddress(text);
+    const named = idOfCodeAddress(text);
     if (named !== undefined) {
       if (standing === "") {
         setProblem(t("inventory.place_first"));

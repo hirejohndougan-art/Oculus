@@ -688,6 +688,48 @@ describe("a real site through /archives/ (D-230)", () => {
     }
   }, 60_000);
 
+  it("prints labels whose QR code opens the item under the name, and nothing until it is published (S-1110)", async () => {
+    const { id } = await makeObject(w, w.a, w.a1, "An invented labeled lantern");
+    const { token } = await fullSession(w.db, w.root, w.a);
+    const sheet = async (qr: boolean) => {
+      const reply = await app.inject({
+        method: "POST",
+        url: "/api/storage/labels",
+        headers: {
+          host: "oculus.example.org",
+          "x-forwarded-proto": "https",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        },
+        remoteAddress: "127.0.0.1",
+        payload: { labels: { stock: "avery-5160", start: 1, recordIds: [id], qr } },
+      });
+      expect(reply.statusCode, reply.body.slice(0, 200)).toBe(200);
+      return reply.rawPayload.length;
+    };
+    // Hundreds of squares more: the code is drawn (its address is tested in the service).
+    expect(await sheet(true)).toBeGreaterThan((await sheet(false)) + 500);
+
+    // Scanned before the item is published: the same as an ID nobody has.
+    const nobody = newSiteId();
+    const pageOf = async (record: string) => {
+      const scan = await get(`/archives/r/${record}`);
+      expect([scan.status, scan.headers.location]).toEqual([302, `/archives/records/${record}`]);
+      const page = await get(`/archives/records/${record}`);
+      return { status: page.status, body: page.body.replaceAll(record, "ID") };
+    };
+    const hidden = await pageOf(id);
+    expect(hidden.status).toBe(404);
+    expect(hidden).toEqual(await pageOf(nobody));
+    expect(hidden.body).not.toContain("labeled lantern");
+
+    await publishAs(w, w.a, id);
+    const shown = await pageOf(id);
+    expect(shown.status).toBe(200);
+    expect(shown.body).toContain("An invented labeled lantern");
+  });
+
   it("serves the site's home page under the name, every root-relative link kept under it", async () => {
     expect(await get("/archives")).toMatchObject({
       status: 308,

@@ -9,8 +9,8 @@
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { idOfCodeAddress } from "@oculus/core/public-address";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
-import { recordOfAddress } from "./InventoryScreen";
 import { inventoryCsv, inventoryFileName } from "./report";
 
 afterEach(() => {
@@ -326,7 +326,9 @@ describe("an inventory on a phone (S-624)", () => {
   });
 
   it("reads only a label's own address as a record", () => {
-    expect(recordOfAddress(`https://site.example.org/r/${R1}`)).toBe(R1);
+    expect(idOfCodeAddress(`https://site.example.org/r/${R1}`)).toBe(R1);
+    // A site at a path on the admin's host (S-1110).
+    expect(idOfCodeAddress(`https://oculus.example.org/archives/r/${R1}`)).toBe(R1);
     for (const other of [
       R1,
       `https://site.example.org/x/${R1}`,
@@ -334,7 +336,7 @@ describe("an inventory on a phone (S-624)", () => {
       `javascript:alert(1)//r/${R1}`,
       "1975.12.3",
     ]) {
-      expect(recordOfAddress(other)).toBeUndefined();
+      expect(idOfCodeAddress(other)).toBeUndefined();
     }
   });
 });

@@ -13,6 +13,7 @@
       "@oculus/core/nomenclature": ["../core/src/nomenclature.ts"],
       "@oculus/core/marc": ["../core/src/marc.ts"],
       "@oculus/core/packs": ["../core/src/packs.ts"],
+      "@oculus/core/public-address": ["../core/src/public-address.ts"],
       "@oculus/core/researchers": ["../core/src/researchers.ts"],
       "@oculus/core/loan-agreements": ["../core/src/loan-agreements.ts"],
       "@oculus/core/deaccessions": ["../core/src/deaccessions.ts"],
