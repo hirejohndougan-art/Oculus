@@ -7981,6 +7981,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.tab.pages": "Pages",
   "exhibit.tab.header": "Header",
   "exhibit.tab.menus": "Menus",
+  "exhibit.tab.look": "Colours and fonts",
+  "exhibit.look.lead":
+    "This exhibit has the main site's colours and fonts until you change one here. The footer keeps the site's.",
+  "exhibit.look.help":
+    "Leave a colour empty to use the site's. Colours are written as # and six digits or letters a to f, for example #1d4f73. Saving checks that text stays readable on its background.",
+  "exhibit.look.unreadable":
+    "The main site's colours changed, and this exhibit's words can't be read well on them any more. Its pages have the site's colours and fonts until you change the colours here and publish.",
+  "exhibit.look.site_color": "Site: {color}",
+  "exhibit.look.site_font": "The site's ({font})",
+  "exhibit.look.site_font_unknown": "The site's",
+  "exhibit.look.clear": "Use the site's again",
+  "exhibit.look.sites":
+    "This exhibit is shown with the main site's header, menus, colours and fonts. Once it has its own header and menu, it can have its own colours and fonts too.",
+  "exhibit.look.sites_only":
+    "This exhibit is shown with the main site's header, menus, colours and fonts. A site manager can give it its own.",
   "exhibit.tab.review": "Send for review",
   "exhibit.editor.lead_only":
     "Everything here is only this exhibit's. Visitors see your changes once a site manager publishes them.",

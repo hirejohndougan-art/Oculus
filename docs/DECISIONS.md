@@ -6933,3 +6933,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 
 ## D-1062: An exhibit is past from the day after its last day in the organization's time zone, worked out as the page is read (T-207g; 2026-12-26, group G8; amends D-175)
 - Nothing is stored and no job runs: `public_site_exhibits` compares the last day with today there. The exhibit, its addresses and its links stay as they were; only its place on the Exhibits page changes ("Past exhibits", the latest to close first, always on the page). A saved copy of the page (D-983) is an hour old at most, so it can move up to an hour late.
+
+## D-1063: An exhibit's own colours and fonts are kept as what it changes of the site's (T-207h; 2026-12-26, group G8; follows D-1052, D-132)
+- `look` { colors, fonts } is kept with the exhibit's header and menus, by the theme's own names, never the footer's two; no migration. What it leaves out follows the site. It needs a header of its own, since one without is drawn with the site's stylesheets.
+- The contrast check is the theme's, of the site's live colours with the exhibit's over them, when they are saved and when they are published, and only when they change. If a later theme of the site makes them unreadable, the pages are drawn with the site's look and the exhibit's screen says so.
+- The footer is written from the site's look on every page, one built in the page builder too. An exhibit's editor may change these (D-1061) and is shown the site's live look only, never its draft.

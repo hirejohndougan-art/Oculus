@@ -26,7 +26,11 @@ import styles from "./SiteDesign.module.css";
 const placeOf = (work: ExhibitWork) => `/sites/${work.siteId}/design/exhibits/${work.exhibit.id}`;
 
 /** An exhibit shown with the site's header and menus, and the way to give it its own. */
-function GiveItsOwn(props: { readonly work: ExhibitWork; readonly title: string }) {
+export function GiveItsOwn(props: {
+  readonly work: ExhibitWork;
+  readonly title: string;
+  readonly help?: string;
+}) {
   const { exhibit, exhibitOnly, save, reload } = props.work;
   const sending = useMutation({ mutationFn: () => save({ ...exhibit, header: "site" }) });
   return (
@@ -34,7 +38,7 @@ function GiveItsOwn(props: { readonly work: ExhibitWork; readonly title: string 
       <h2 id="exhibit-own" className={records.sectionTitle}>
         {props.title}
       </h2>
-      <p>{t(exhibitOnly ? "exhibit.header.sites_only" : "exhibit.header.sites")}</p>
+      <p>{props.help ?? t(exhibitOnly ? "exhibit.header.sites_only" : "exhibit.header.sites")}</p>
       <SaveProblems error={sending.error} onReload={reload} />
       {exhibitOnly ? null : (
         <div className={settings.row}>

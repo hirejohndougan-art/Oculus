@@ -4,13 +4,27 @@
  * changes the exhibit's workspace makes to it. Pure, so it is tested
  * without a browser; the server checks everything.
  */
-import type { MenuItem, SecondaryMenu, SiteMenuItem, SiteMenus, BuiltPart } from "./types";
+import type {
+  BuiltPart,
+  ColorRole,
+  FontUse,
+  MenuItem,
+  SecondaryMenu,
+  SiteMenuItem,
+  SiteMenus,
+} from "./types";
 export { slugOf } from "@oculus/core/blueprint";
 import { MAX_MENU_ITEMS, MAX_MENU_LABEL, MAX_MENU_SUBITEMS } from "./types";
 
 /** An exhibit's own header: as a site's, and what its link back says when it isn't built. */
 export interface ExhibitHeader extends BuiltPart {
   readonly back?: string;
+}
+
+/** Its own colours and fonts, over the site's (T-207h). */
+export interface ExhibitLook {
+  readonly colors?: Readonly<Partial<Record<ColorRole, string>>>;
+  readonly fonts?: Readonly<Partial<Record<FontUse, string>>>;
 }
 
 /** An exhibit as core keeps it (D-175, D-1052). */
@@ -26,6 +40,7 @@ export interface Exhibit {
   readonly header?: ExhibitHeader;
   readonly menu?: readonly SiteMenuItem[];
   readonly more?: readonly SecondaryMenu[];
+  readonly look?: ExhibitLook;
 }
 
 /** Core's limit (site-pages.ts). */

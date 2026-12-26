@@ -101,7 +101,7 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
       within(tabs)
         .getAllByRole("link")
         .map((a) => a.textContent),
-    ).toEqual(["Overview", "Pages", "Header", "Menus", "Publish"]);
+    ).toEqual(["Overview", "Pages", "Header", "Menus", "Colours and fonts", "Publish"]);
   });
 
   it("makes one: a main page at its own address, a first page, and a menu to both", async () => {

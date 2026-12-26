@@ -15,6 +15,7 @@ import type { Exhibit } from "./exhibits";
 import type { ExhibitReview } from "./reviewCalls";
 import { PublishBar } from "./PublishBar";
 import { sitePagesKey } from "./pageLists";
+import type { SiteThemeView } from "./types";
 
 /** An exhibit as `GET /api/sites/:id/exhibits/:exhibitId` has it. */
 export interface ExhibitView {
@@ -31,6 +32,10 @@ export interface ExhibitView {
   /** Its review, when it waits for a site manager or was sent back (T-207f). */
   readonly review?: ExhibitReview;
   readonly tag: string;
+  /** The site's colours and fonts as visitors see them, which its own look changes (T-207h). */
+  readonly siteLook?: Pick<SiteThemeView["effective"], "colors" | "fonts">;
+  /** Its colours can't be read over the site's now, so its pages have the site's look. */
+  readonly lookUnreadable?: boolean;
 }
 
 const at = (siteId: string, exhibitId: string) =>

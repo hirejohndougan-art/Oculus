@@ -8134,6 +8134,21 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.tab.pages": "Páginas",
   "exhibit.tab.header": "Encabezado",
   "exhibit.tab.menus": "Menús",
+  "exhibit.tab.look": "Colores y tipos de letra",
+  "exhibit.look.lead":
+    "Esta exhibición tiene los colores y tipos de letra del sitio principal hasta que cambie alguno aquí. El pie de página conserva los del sitio.",
+  "exhibit.look.help":
+    "Deje un color vacío para usar el del sitio. Los colores se escriben con # y seis cifras o letras de la a a la f, por ejemplo #1d4f73. Al guardar se comprueba que el texto se lea bien sobre su fondo.",
+  "exhibit.look.unreadable":
+    "Los colores del sitio principal cambiaron y las palabras de esta exhibición ya no se leen bien sobre ellos. Sus páginas tienen los colores y tipos de letra del sitio hasta que cambie los colores aquí y publique.",
+  "exhibit.look.site_color": "Sitio: {color}",
+  "exhibit.look.site_font": "El del sitio ({font})",
+  "exhibit.look.site_font_unknown": "El del sitio",
+  "exhibit.look.clear": "Volver a usar los del sitio",
+  "exhibit.look.sites":
+    "Esta exhibición se muestra con el encabezado, los menús, los colores y los tipos de letra del sitio principal. Cuando tenga su propio encabezado y menú, podrá tener también sus propios colores y tipos de letra.",
+  "exhibit.look.sites_only":
+    "Esta exhibición se muestra con el encabezado, los menús, los colores y los tipos de letra del sitio principal. Un administrador del sitio puede darle los suyos.",
   "exhibit.tab.review": "Enviar a revisión",
   "exhibit.editor.lead_only":
     "Todo lo que hay aquí es solo de esta exhibición. Los visitantes ven sus cambios cuando un administrador del sitio los publica.",

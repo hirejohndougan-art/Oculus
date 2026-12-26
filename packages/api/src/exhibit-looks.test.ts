@@ -36,9 +36,9 @@ const sheets = async (address: string): Promise<string> => {
 const now = async () => ok(await w.service.readSiteExhibit(as(), w.a1, id));
 const save = async (look: ExhibitLook | undefined, more: Partial<Exhibit> = {}) => {
   const { exhibit, version } = await now();
-  const { look: _was, ...rest } = exhibit;
   return w.service.saveSitePageChanges(as(), w.a1, {
-    exhibits: [{ ...rest, ...more, ...(look === undefined ? {} : { look }) }],
+    // Undefined, it is left out as the page is sent.
+    exhibits: [JSON.parse(JSON.stringify({ ...exhibit, ...more, look })) as object],
     versions: { [id]: version },
   });
 };
@@ -150,7 +150,7 @@ describe("an exhibit's own colours and fonts (T-207h)", () => {
     ok(await save({ colors: { page: "#ffffff" } }));
     ok(await publish());
     // The site goes dark: white behind the exhibit's words can't be read now.
-    await theme({ ...LOOK.colors, headerBackground: site.colors.headerBackground } as object, 0);
+    await theme({ ...LOOK.colors, headerBackground: site.colors.headerBackground }, 0);
     const css = await sheets("/exhibits/night-ferries");
     expect(css).toContain("body{margin:0;background:#101820;");
     expect((await now()).lookUnreadable).toBe(true);
@@ -229,10 +229,9 @@ describe("an exhibit's own colours and fonts (T-207h)", () => {
         },
       ],
     };
-    const { layout: _none, ...document } = first.document as { layout?: unknown };
     ok(
       await w.service.saveSitePageChanges(as(), w.a1, {
-        pages: [{ ...document, blocks: [], blueprint }],
+        pages: [{ ...(first.document as object), blocks: [], blueprint }],
         versions: { [first.id]: first.version },
       }),
     );
