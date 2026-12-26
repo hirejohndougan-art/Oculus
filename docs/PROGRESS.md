@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-25 8:50 PM CT · John's chat: S-1020 built and held; live records changed with his yes
+
+- S-1020: Download, rights and "More from this collection" on public item pages. 766 tests passed; no full gate yet.
+- Live site: S-192 done; new subjects on 24 records (S-426); 9 bid, contract and deed records withdrawn.
+- The live site's background job still runs hourly. S-994 is live, so its cron line can go back to `2-59/5 * * * *` (John, in SiteGround).
+
 ## 2026-12-25 8:20 PM CT · Group G12: T-205f, T-205g and T-209c built and held
 
 - Record pages, Home and the system pages are arranged by a list of their parts, kept with the header and footer (T-205e uses the same). Broken links are checked weekly in the background, through the guarded fetch. Migration 1110.
