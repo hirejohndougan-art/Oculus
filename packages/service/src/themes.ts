@@ -1243,6 +1243,41 @@ export function themeOperations(run: Runner): ThemeOperations {
     };
   }
 
+  /**
+   * `unknown_media` for every picture being added to an arranged page
+   * (S-1120) that isn't one of the site's own images. One that was there
+   * already and has since been removed from Media shows nowhere, so it never
+   * keeps the header or another page from being saved.
+   */
+  async function newPicturesNotHere(
+    tx: Queryable,
+    org: OrganizationId,
+    siteId: SiteId,
+    value: SiteHeaderFooter,
+    live: { readonly document: unknown },
+  ): Promise<Issue[]> {
+    const { partPictures } = await siteChecks();
+    const pictures = partPictures(value);
+    if (pictures.length === 0) return [];
+    const ids = [...new Set(pictures.map((p) => p.mediaId))];
+    const missing = new Set(await mediaNotOnSite(tx, org, siteId, ids));
+    if (missing.size === 0) return [];
+    const drafts = await readDesignDrafts(tx, org, siteId);
+    // What was stored passed core's check when it was, so it reads as one.
+    for (const { document } of [live, ...drafts.filter((d) => d.part === "header_footer")]) {
+      for (const p of partPictures((document ?? {}) as SiteHeaderFooter)) missing.delete(p.mediaId);
+    }
+    return pictures
+      .filter((p) => missing.has(p.mediaId))
+      .map((p) =>
+        issue(
+          ["headerFooter", ...p.path],
+          "unknown_media",
+          "This site has no such picture. Add it under Media first.",
+        ),
+      );
+  }
+
   /** `unknown_page` for every header or footer link to a page not in `pageIds`. */
   async function headerFooterLinksToMissing(
     value: SiteHeaderFooter,
@@ -1552,6 +1587,8 @@ export function themeOperations(run: Runner): ThemeOperations {
     if (!sent.ok) return sent;
     const result = await checkHeaderFooter(tx, org, site, sent.document);
     if (!result.ok) return result;
+    const lost = await newPicturesNotHere(tx, org, site, result.headerFooter, live);
+    if (lost.length > 0) return { ok: false, issues: lost };
     const linked = await headerFooterPageIds(result.headerFooter);
     const pageIds = await pagesThere(tx, org, site, linked, true);
     const missingPages = await headerFooterLinksToMissing(result.headerFooter, pageIds);

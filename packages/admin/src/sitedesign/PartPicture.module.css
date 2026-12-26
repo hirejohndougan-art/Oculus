@@ -1,0 +1,23 @@
+/* A picture added to an arranged page (S-1120). */
+.choices {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.sketch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.sketch[data-side="right"] {
+  flex-direction: row-reverse;
+}
+.sketch img,
+.empty {
+  display: block;
+  width: 120px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--border);
+}

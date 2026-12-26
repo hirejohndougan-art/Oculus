@@ -644,6 +644,45 @@ export async function readPublicSiteMedia(
 }
 
 /**
+ * Several images of the site's media at once (S-1120): those of `mediaIds`
+ * the site has, by ID, as `readPublicSiteMedia` gives each.
+ */
+export async function readPublicSiteMediaList(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  mediaIds: readonly string[],
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<ReadonlyMap<string, PublicSiteMedia>> {
+  const out = new Map<string, PublicSiteMedia>();
+  const ids = [...new Set(mediaIds)].filter((id) => isRecordId(id));
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || ids.length === 0) return out;
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ id: string; found: unknown }>(sql`
+      SELECT a.id::text AS id,
+             public.public_site_media(${organizationId}::uuid, ${siteId}::uuid, a.id) AS found
+      FROM unnest(${ids}::uuid[]) AS a(id)`);
+    for (const row of rows) {
+      const image = logoOf(row.found ?? null);
+      if (image !== null) out.set(row.id, image);
+    }
+    return out;
+  });
+}
+
+/**
  * The install's map tile provider as the System settings hold it (T-086b1,
  * migration 0238): `{ set: false }` when they don't name one (the default
  * applies), else the stored value, unchecked (the caller checks it with
