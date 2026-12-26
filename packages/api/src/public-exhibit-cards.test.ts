@@ -24,7 +24,10 @@ const flat = (body: string) => body.replace(/\s+/g, " ").replace(/\s+>/g, ">");
 const words = (said: string) => ({ type: "text", paragraphs: [said] });
 
 /** A page holding one Exhibit Card element. */
-const cardPage = (address: string, settings: object): SavedPage => ({
+const cardPage = (
+  address: string,
+  settings: object,
+): SavedPage & { readonly blueprint: object } => ({
   ...h.page(address, `Front page ${address.slice(1)}`, []),
   blueprint: {
     v: 1,
