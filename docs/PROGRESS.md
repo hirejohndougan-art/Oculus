@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 1:21 PM CT · Chat C1: S-1061 built and held
+
+- Main's copy of the test already had a fixed clock (from the merge 2f493349c), but nothing proved it. On `autopilot/S-1061` the test now turns the machine's minute twice while it runs: the third thumbnail stays 503, and is made only when the test's own minute turns. With the machine's clock put back, it fails every time.
+- Its file's 56 tests passed; no migration, no follow-ups.
+
 ## 2026-12-26 10:26 AM CT · Merged: T-207l, m, o and p, and S-1004
 
 - John: "Merge and merge any branches not merged into main." Joined on `autopilot/merge-1226c`; full gate passed on GitHub on PostgreSQL 15 and 19, 14,299 tests and 50 browser tests, 0 failed. After it, one browser test's wait (G10's 1786b20b8). Migrations 1115 and 1116.
