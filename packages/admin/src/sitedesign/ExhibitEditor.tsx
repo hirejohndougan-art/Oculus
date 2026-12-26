@@ -27,6 +27,7 @@ import { ExhibitHeaderTab, ExhibitMenusTab } from "./ExhibitHeader";
 import { ExhibitGone } from "./ExhibitGone";
 import { ExhibitLookTab } from "./ExhibitLook";
 import { ExhibitPages } from "./ExhibitPages";
+import { ExhibitPreview } from "./ExhibitPreview";
 import { ReviewWaiting, SendForReview, useExhibitOnly } from "./ExhibitReview";
 import { ExhibitTouch } from "./ExhibitTouch";
 import { EarlierVersionsLink, HeaderVersions } from "./HeaderVersions";
@@ -187,13 +188,16 @@ function Workspace(props: {
       ) : tab === "look" ? (
         <ExhibitLookTab key={loaded} work={work} />
       ) : (
-        <PublishTab
-          work={work}
-          onGone={() => {
-            void refresh();
-            void go(home);
-          }}
-        />
+        <>
+          <PublishTab
+            work={work}
+            onGone={() => {
+              void refresh();
+              void go(home);
+            }}
+          />
+          {work.exhibitOnly ? null : <ExhibitPreview siteId={siteId} exhibitId={id} />}
+        </>
       )}
     </>
   );

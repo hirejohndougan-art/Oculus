@@ -171,10 +171,13 @@ import {
   RouteTable,
   SHARED_REPORT_PREFIX,
   loggedPath,
+  previewCss,
+  previewSecret,
   pathOf,
   pathProblem,
   touchCss,
   touchRootOf,
+  underPreview,
   underTouch,
 } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
@@ -981,11 +984,12 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       // the security headers are set here. The reply type here is generic.
       sendDirect(reply, 400, "bad_request");
     },
-    // What an exhibit's touch screen loads is asked for under its own address (T-207q).
+    // What an exhibit's touch screen loads is asked for under its own address (T-207q),
+    // and what a preview's pages load under its link (T-207l).
     rewriteUrl: (request) => {
       const url = request.url ?? "";
       const reads = request.method === "GET" || request.method === "HEAD";
-      return (reads ? underTouch(url) : undefined) ?? url;
+      return (reads ? (underTouch(url) ?? underPreview(url)) : undefined) ?? url;
     },
     clientErrorHandler: clientError,
   });
@@ -1209,9 +1213,15 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     if (pathOf(request.raw.url ?? "").startsWith(SHARED_REPORT_PREFIX)) {
       void reply.header("x-robots-tag", "noindex, nofollow, noarchive");
     }
+    // Nor is an unpublished exhibit's preview, and nobody keeps a copy (T-207l).
+    const preview = previewSecret(request.originalUrl);
+    if (preview !== undefined && !onAdminOrigin(request)) {
+      void reply.header("x-robots-tag", "noindex, nofollow, noarchive");
+    }
     // S-188d: a public image or logo a visitor's browser may keep a while (its 200 only).
     const keep = fileCacheControls.get(request);
-    if (keep !== undefined && reply.statusCode === 200) void reply.header("cache-control", keep);
+    if (keep !== undefined && preview === undefined && reply.statusCode === 200)
+      void reply.header("cache-control", keep);
     // A public read any page may fetch (T-058f, D-131): its successful
     // replies only, never an error or another route's.
     if (
@@ -1249,6 +1259,11 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       underTouch(request.originalUrl) !== undefined
     ) {
       const css = touchCss(payload, touchRootOf(request.originalUrl));
+      void reply.header("content-length", Buffer.byteLength(css));
+      return css;
+    }
+    if (preview !== undefined && typeof payload === "string" && String(type).startsWith("text/css")) {
+      const css = previewCss(payload, preview);
       void reply.header("content-length", Buffer.byteLength(css));
       return css;
     }

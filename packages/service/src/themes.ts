@@ -104,7 +104,8 @@ import { NOT_PERMITTED_MESSAGE, readAccess, readExhibitAccess } from "./access.j
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 import type { SiteCopy } from "./site-copies.js";
-import type { HeaderVersionEntry } from "@oculus/db/on-demand";
+import type { ExhibitPreview, HeaderVersionEntry } from "@oculus/db/on-demand";
+import type { MadePreview } from "./exhibit-previews.js";
 import type { SiteExhibitView } from "./site-exhibits.js";
 import type { Missing, Named } from "./site-header-versions.js";
 import type { ListedParts, SitePagesSummary, SitePartView } from "./site-page-lists.js";
@@ -120,6 +121,7 @@ const pageLists = () => import("./site-page-lists.js");
 const siteExhibits = () => import("./site-exhibits.js");
 /** Loaded only for its reviews (T-207f). */
 const exhibitReviews = () => import("./exhibit-reviews.js");
+const exhibitPreviews = () => import("./exhibit-previews.js");
 /** Loaded only for its own colours and fonts, and a publish's checks (T-207h). */
 const exhibitLooks = () => import("./exhibit-looks.js");
 
@@ -436,6 +438,29 @@ export interface ThemeOperations {
     exhibitId: unknown,
     options?: { readonly expectedDraft?: unknown },
   ): Promise<ServiceResult<SiteExhibitView | null>>;
+  /** An exhibit's open preview link (T-207l, D-1080), or null: site managers only, as the two below. */
+  readSiteExhibitPreview(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+  ): Promise<ServiceResult<ExhibitPreview | null>>;
+  /**
+   * Makes a link that shows the exhibit's draft without signing in, for
+   * `days` (1 to 30), and turns the one before off. The secret comes back
+   * this once; only its hash is kept.
+   */
+  makeSiteExhibitPreview(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    days: unknown,
+  ): Promise<ServiceResult<MadePreview>>;
+  /** Turns its link off, whoever has it; `null` whether or not one was open. */
+  endSiteExhibitPreview(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+  ): Promise<ServiceResult<null>>;
   /** Throws one exhibit's draft away; one never published is gone (`null`), with its pages. */
   discardSiteExhibitDraft(
     context: unknown,
@@ -2491,6 +2516,42 @@ export function themeOperations(run: Runner): ThemeOperations {
           const done = await (await siteExhibits()).takeDownExhibit(tx, org, site, exhibit, by);
           return done.ok ? logged("unpublished", exhibit.id, where) : done;
         },
+      );
+    },
+
+    readSiteExhibitPreview(context, siteId, exhibitId) {
+      return withExhibit(
+        "readSiteExhibitPreview",
+        context,
+        siteId,
+        exhibitId,
+        {},
+        { changes: false },
+        async ({ id }, where) => (await exhibitPreviews()).readPreview(where, id),
+      );
+    },
+
+    makeSiteExhibitPreview(context, siteId, exhibitId, days) {
+      return withExhibit(
+        "makeSiteExhibitPreview",
+        context,
+        siteId,
+        exhibitId,
+        {},
+        { changes: true },
+        async (exhibit, where) => (await exhibitPreviews()).makePreview(where, exhibit, days),
+      );
+    },
+
+    endSiteExhibitPreview(context, siteId, exhibitId) {
+      return withExhibit(
+        "endSiteExhibitPreview",
+        context,
+        siteId,
+        exhibitId,
+        {},
+        { changes: true },
+        async ({ id }, where) => (await exhibitPreviews()).endPreview(where, id),
       );
     },
 

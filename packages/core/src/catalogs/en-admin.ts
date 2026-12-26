@@ -8083,6 +8083,23 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "header.versions.left_out":
     "{count, plural, one {# link, element or picture was left out: the site no longer has what it showed.} other {# links, elements or pictures were left out: the site no longer has what they showed.}}",
   "header.versions.open": "Earlier versions of these menus and their header",
+  "exhibit.preview.title": "Private preview link",
+  "exhibit.preview.what":
+    "Lets the board or a colleague see this exhibit before it is public, without signing in. Anyone with the link sees it as its draft is now. Items that aren't public, and pages still marked as drafts, stay out.",
+  "exhibit.preview.no_address":
+    "This site has no public address yet, so there is nowhere for the link to lead.",
+  "exhibit.preview.none": "There is no link now.",
+  "exhibit.preview.open": "A link made by {name} on {made} works until {ends}.",
+  "exhibit.preview.made":
+    "The link is ready. Copy it now: Oculus doesn't keep it, so it can't be shown again.",
+  "exhibit.preview.copied": "Copied.",
+  "exhibit.preview.lost": "If you no longer have the link, make a new one. The old one stops working.",
+  "exhibit.preview.days": "A new link works for",
+  "exhibit.preview.for_days": "{count, plural, one {# day} other {# days}}",
+  "exhibit.preview.copy": "Copy the link",
+  "exhibit.preview.make": "Make the link",
+  "exhibit.preview.make_another": "Make a new link",
+  "exhibit.preview.turn_off": "Turn it off",
   "exhibit.touch.title": "Touch screen in the museum",
   "exhibit.touch.what":
     "The same published pages with large buttons, no links that leave the exhibit, and back to the start when nobody is using it.",

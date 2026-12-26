@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1111_lesson_pages.sql";
+export const CATALOG_DETAIL_MIGRATION = "1115_exhibit_previews.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -89,6 +89,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_staff_only_reviews: "26a87065f51947c4",
     emergency_plans: "39dbb9d755acfa94",
     entry_terms: "779e28665aed27c3",
+    exhibit_previews: "bcbebb95d5aeb7bc",
     exhibition_records: "18192a9c555d1d41",
     exhibition_versions: "90c743e2212bfccb",
     exhibitions: "3b53a0a38baf60a4",
@@ -481,6 +482,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_staff_only_reviews: "d16174c4cd63cc14",
     emergency_plans: "04c0ac2df6221571",
     entry_terms: "5046ecea663e4609",
+    exhibit_previews: "04aa2e3de1c30c93",
     exhibition_records: "d556c1fe7b6c091d",
     exhibition_versions: "9b37de929346b115",
     exhibitions: "0b210bef70ac877d",
@@ -865,6 +867,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_staff_only_reviews: "2eb5571a587fb99e",
     emergency_plans: "b9b807f279b545e2",
     entry_terms: "32713c8d66bebae0",
+    exhibit_previews: "e37c83c57b233b9b",
     exhibition_records: "7edd6aa64e053798",
     exhibition_versions: "01a841dc7ac0632a",
     exhibitions: "79e273a4ec221cfc",
@@ -1246,6 +1249,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_staff_only_reviews: "5be2b09d5942eae8",
     emergency_plans: "bd625aec860c1229",
     entry_terms: "e2647d985b178189",
+    exhibit_previews: "a879728341c83c89",
     exhibition_records: "69e68f2d5ecf5712",
     exhibition_versions: "bb9f6842ae446851",
     exhibitions: "af8550e2d14a5460",
@@ -1612,6 +1616,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_imports_check_new: "5365b588d86aa5bd",
     ead_imports_fixed: "341d1adba964cb88",
     ead_staff_only_reviews_fixed: "27f8384b88a95b02",
+    exhibit_previews_guard: "015d9fea2ffab2a3",
     exhibitions_after: "8ed9a69192612819",
     exhibitions_guard: "20678fa2ed63057e",
     exits_after: "20715712a2ce780d",
@@ -1715,6 +1720,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_agent_functions: "b4c7b45114346896",
     public_community_records: "dd6d702049f89cf2",
     public_dublin_core_mapping: "6534d625577f34f3",
+    public_exhibit_preview: "3e80c3a667ce1704",
+    public_exhibit_preview_records: "f2bc2d0e348e78e9",
     public_hidden_asset_for: "8007419bfec2ac8d",
     public_hidden_assets_for: "cb99ae5c9eddc749",
     public_map_tiles: "7bb7474cc9e65456",
@@ -2042,6 +2049,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_staff_only_reviews: "14bd953116b066bb",
     emergency_plans: "a577daa6663f145a",
     entry_terms: "52be69acafb79273",
+    exhibit_previews: "0de5a0245448d6ad",
     exhibitions: "296d3ae1d27d4056",
     exits: "a494763c93e9ecff",
     file_fixity: "fdba82d6be4de1c8",

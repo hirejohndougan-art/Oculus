@@ -1387,6 +1387,42 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return { exhibit: result.value };
       }),
     },
+    // Its preview link (T-207l, D-1080): the secret is given once, as the link is made.
+    {
+      method: "GET",
+      path: "/api/sites/:id/exhibits/:exhibitId/preview",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.readSiteExhibitPreview(context, id, exhibitId);
+        if (!result.ok) return refused(result, reply, log);
+        return { preview: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/exhibits/:exhibitId/preview",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["days"], reply);
+        if (extra) return extra;
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.makeSiteExhibitPreview(context, id, exhibitId, body.days);
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return { preview: result.value.preview, path: `/preview/${result.value.secret}` };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/exhibits/:exhibitId/preview",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.endSiteExhibitPreview(context, id, exhibitId);
+        if (!result.ok) return refused(result, reply, log);
+        return { preview: result.value };
+      }),
+    },
     {
       method: "DELETE",
       path: "/api/sites/:id/exhibits/:exhibitId/draft",

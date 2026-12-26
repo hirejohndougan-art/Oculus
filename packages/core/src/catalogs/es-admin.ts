@@ -8239,6 +8239,24 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "header.versions.left_out":
     "{count, plural, one {Se omitió # enlace, elemento o imagen: el sitio ya no tiene lo que mostraba.} other {Se omitieron # enlaces, elementos o imágenes: el sitio ya no tiene lo que mostraban.}}",
   "header.versions.open": "Versiones anteriores de estos menús y su encabezado",
+  "exhibit.preview.title": "Enlace privado de vista previa",
+  "exhibit.preview.what":
+    "Permite que la junta o un colega vea esta exhibición antes de que sea pública, sin iniciar sesión. Quien tenga el enlace la ve como está ahora su borrador. Los artículos que no son públicos y las páginas marcadas todavía como borradores no aparecen.",
+  "exhibit.preview.no_address":
+    "Este sitio todavía no tiene una dirección pública, así que el enlace no tendría adónde llevar.",
+  "exhibit.preview.none": "Ahora no hay ningún enlace.",
+  "exhibit.preview.open": "Un enlace creado por {name} el {made} funciona hasta el {ends}.",
+  "exhibit.preview.made":
+    "El enlace está listo. Cópielo ahora: Oculus no lo guarda, así que no se puede volver a mostrar.",
+  "exhibit.preview.copied": "Copiado.",
+  "exhibit.preview.lost":
+    "Si ya no tiene el enlace, cree uno nuevo. El anterior deja de funcionar.",
+  "exhibit.preview.days": "Un enlace nuevo funciona durante",
+  "exhibit.preview.for_days": "{count, plural, one {# día} other {# días}}",
+  "exhibit.preview.copy": "Copiar el enlace",
+  "exhibit.preview.make": "Crear el enlace",
+  "exhibit.preview.make_another": "Crear un enlace nuevo",
+  "exhibit.preview.turn_off": "Desactivarlo",
   "exhibit.touch.title": "Pantalla táctil en el museo",
   "exhibit.touch.what":
     "Las mismas páginas publicadas con botones grandes, sin enlaces que salgan de la exposición, y de vuelta al inicio cuando nadie la usa.",

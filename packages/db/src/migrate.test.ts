@@ -104,6 +104,7 @@ const ALL_TABLES = [
   "ead_staff_only_reviews",
   "emergency_plans",
   "entry_terms",
+  "exhibit_previews",
   "exhibition_records",
   "exhibition_versions",
   "exhibitions",

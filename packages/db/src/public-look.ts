@@ -434,27 +434,32 @@ export async function readPublicSitePage(
       SELECT public.public_site_page(${organizationId}::uuid, ${siteId}::uuid, ${address}) AS found`);
     const found = rows[0]?.found;
     if (found === null || found === undefined) return undefined;
-    const globals: Record<string, unknown> = {};
-    const stored = found.globals;
-    if (typeof stored === "object" && stored !== null && !Array.isArray(stored)) {
-      for (const [id, global] of Object.entries(stored as Record<string, unknown>)) {
-        globals[id] = global;
-      }
+    return sitePageOf(found);
+  });
+}
+
+/** What `public_site_page`, or an open preview link (T-207l), answers for one page. */
+export function sitePageOf(found: Readonly<Record<string, unknown>>): PublicSitePage {
+  const globals: Record<string, unknown> = {};
+  const stored = found.globals;
+  if (typeof stored === "object" && stored !== null && !Array.isArray(stored)) {
+    for (const [id, global] of Object.entries(stored as Record<string, unknown>)) {
+      globals[id] = global;
     }
-    return Object.freeze({
-      page: found.page,
-      globals: Object.freeze(globals),
-      passed: pageMarksOf(found.checks),
-      pageAddresses: addressesOf(found.pageAddresses),
-      pages: pageNamesOf(found.pages),
-      publicRecords: idsOf(found.publicRecords),
-      ...exhibitEntry(found.exhibit),
-    });
+  }
+  return Object.freeze({
+    page: found.page,
+    globals: Object.freeze(globals),
+    passed: pageMarksOf(found.checks),
+    pageAddresses: addressesOf(found.pageAddresses),
+    pages: pageNamesOf(found.pages),
+    publicRecords: idsOf(found.publicRecords),
+    ...exhibitEntry(found.exhibit),
   });
 }
 
 /** Runs one read as the public reader does: one snapshot, read only, under the time limit. */
-async function publicRead<T>(
+export async function publicRead<T>(
   db: Database,
   options: { readonly timeLimitMs?: number },
   read: (tx: Queryable) => Promise<T>,

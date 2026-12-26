@@ -470,6 +470,33 @@ export function redrawnPage(page: PageReply, redraw: (body: string) => string): 
 }
 
 /**
+ * A page made here, as an exhibit's preview link shows it (T-207l): its own
+ * body gone through by `redraw`, `head` in its head and `note` first in what
+ * is read. It may load what the page could, and it has no edit bar.
+ */
+export function previewReply(
+  page: PageReply,
+  how: {
+    readonly redraw: (body: string) => string;
+    readonly head: SafeHtml;
+    readonly note: SafeHtml;
+  },
+): PageReply {
+  if (!isPageReply(page) || page.status !== 200) throw new TypeError("Not a page to preview.");
+  const body = how
+    .redraw(page.body)
+    .replace(EDITOR_BAR_MARKER, "")
+    .replace("</head>", () => `${how.head.toString()}</head>`)
+    .replace(/<body[^>]*>/, (open) => `${open}${how.note.toString()}`);
+  return pageReply(200, make(body), {
+    ...(page.imageOrigin === undefined ? {} : { imageOrigin: page.imageOrigin }),
+    ...(page.script === true ? { script: true } : {}),
+    ...(page.videos === true ? { videos: true } : {}),
+    ...(page.recordings === true ? { recordings: true } : {}),
+  });
+}
+
+/**
  * A permanent redirect to `location`, a path on the same site (T-088a,
  * D-167): checked again here with core's `redirectTarget` (one `/` first,
  * never `//` or `/\`, printable ASCII only), so nothing else can become a
