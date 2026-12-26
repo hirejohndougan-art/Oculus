@@ -6918,3 +6918,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The public pages draw an exhibit's page from the site's look with those parts in place of the site's; the footer, theme and notices stay the site's. Its stylesheets are at `/site/exhibit-styles/<exhibit>.css`, only while it is published. Migration 1062 adds the read (`public_site_exhibit`).
 - The site's own secondary menus aren't shown on an exhibit's pages, nor an exhibit's on the site's.
 - *Rejected:* rows of their own for exhibits' headers and menus (a third thing to draft and publish together with the exhibit's pages).
+
+## D-1060: The Exhibits page is a standard list at `/exhibits`, and a new exhibit's main page holds the list of its pages as a locked element (T-207e; 2026-12-26, group G8; extends D-1010, D-1050)
+- `/exhibits` lists what `public_site_exhibits` (migration 1070) returns: live exhibits with a live main page, title, summary and days only. A site's own page or redirect at `/exhibits` still wins, as at `/newspapers`. Hiding it hides the list, not the exhibits under that address, which each have a Publish of their own.
+- The list of an exhibit's pages is an element (`exhibit-pages`) a page may hold; a main page without one still has the list under everything, so exhibits from before look the same.
+- The admin and the service (`startSiteExhibit`, the connector's `start_site_exhibit`) start one from the same code, core's starting-exhibit.ts.
+- *Rejected:* locking the title as an element: a page always draws its own title.

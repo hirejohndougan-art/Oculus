@@ -235,6 +235,26 @@ function pageListOf(query: Readonly<Record<string, unknown>>): Record<string, un
 export function themeApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn, editor } = shared;
 
+  /** The exhibit whose main page this is, with its pages as drafted (T-207e); undefined for any other page. */
+  async function exhibitLed(context: unknown, siteId: string, pageId: string) {
+    const page = await service.listSitePages(context, siteId, { kind: "page", ids: [pageId] });
+    const exhibit = page.ok ? page.value.parts[0]?.exhibit : undefined;
+    if (exhibit?.at !== 0) return undefined;
+    const { id, name } = exhibit;
+    const all = await service.listSitePages(context, siteId, {
+      kind: "page",
+      exhibit: id,
+      limit: 100,
+    });
+    if (!all.ok) return undefined;
+    const pages = all.value.parts.map((p) => ({
+      id: p.id,
+      title: p.name,
+      address: p.address ?? "",
+    }));
+    return { id, title: name, pages };
+  }
+
   return [
     {
       method: "GET",
@@ -569,18 +589,19 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/builder-preview",
       handler: signedIn("read", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["part", "elements", "globals", "exhibit"], reply);
+        const extra = onlyKeys(body, ["part", "elements", "globals", "exhibit", "page"], reply);
         if (extra) return extra;
         const siteId = request.params.id ?? "";
         // Those who may change the site's design, as for its drafts.
         const drafts = await service.readSiteDesign(context, siteId);
         if (!drafts.ok) return refused(drafts, reply, log);
-        const { part, elements, globals = [], exhibit } = body;
+        const { part, elements, globals = [], exhibit, page } = body;
         if (
           (part !== "page" && part !== "header" && part !== "footer") ||
           !Array.isArray(elements) ||
           !Array.isArray(globals) ||
-          (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header"))
+          (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header")) ||
+          (page !== undefined && (typeof page !== "string" || part !== "page"))
         ) {
           throw new Refusal(400, "bad_body");
         }
@@ -600,10 +621,12 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
                 limit: 100,
               });
         if (pages?.ok === false) return refused(pages, reply, log);
+        const mainPageOf = page === undefined ? undefined : await exhibitLed(context, siteId, page);
         const drawn = await editor?.preview?.(siteId, {
           part,
           elements,
           globals,
+          ...(mainPageOf === undefined ? {} : { mainPageOf }),
           ...(drafts.value.theme == null ? {} : { look: drafts.value.theme.settings.effective }),
           ...(drafts.value.menus == null ? {} : { menus: drafts.value.menus.menus }),
           ...(own === undefined

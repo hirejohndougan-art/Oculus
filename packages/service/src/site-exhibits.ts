@@ -7,7 +7,7 @@
  * Every function runs inside the caller's transaction, after the caller has
  * checked who asks.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   HOME_PAGE_ADDRESS,
   KEPT_PAGE_ADDRESSES,
@@ -17,6 +17,7 @@ import {
   type SiteId,
   type UserId,
 } from "@oculus/core";
+import { slugOf, startingFirstPage, startingMainPage, startingMenu } from "@oculus/core/blueprint";
 import type { Queryable } from "@oculus/db";
 import {
   discardParts,
@@ -25,12 +26,13 @@ import {
   exhibitsOfPages,
   lockSitePages,
   nextInTheWay,
+  partsInTheWay,
   publishParts,
   readSiteParts,
   touchPagesDraft,
 } from "@oculus/db/on-demand";
 import type { ServiceRefusal } from "./service.js";
-import { planExhibit } from "./site-page-changes.js";
+import { planExhibit, savePageChanges } from "./site-page-changes.js";
 
 export { lockSitePages };
 
@@ -95,6 +97,60 @@ export async function readExhibit(
     // As the design's own tags look (`designDraftTag`), so one rule reads both.
     tag: `d-exhibit.${String(parseInt(print.slice(0, 12), 16))}`,
   });
+}
+
+/** Starts an exhibit in the draft (T-207e): everything a new one has, in one save. */
+export async function startExhibit(
+  tx: Queryable,
+  org: OrganizationId,
+  site: SiteId,
+  title: unknown,
+  by: UserId,
+): Promise<{ readonly ok: true; readonly value: SiteExhibitView } | ServiceRefusal> {
+  const words = typeof title === "string" ? title.trim() : "";
+  if (words === "") {
+    return { ok: false, issues: [issue(["title"], "required", "Give the exhibit a title.")] };
+  }
+  await lockSitePages(tx, org, site);
+  const wanted = `/exhibits/${slugOf(words) || "exhibit"}`;
+  const tries = Array.from({ length: 50 }, (_, n) =>
+    n === 0 ? wanted : `${wanted}-${String(n + 1)}`,
+  );
+  const { addresses } = await partsInTheWay(tx, org, site, tries, [], []);
+  // With all of them taken, the save says so.
+  const address = tries.find((one) => !addresses.has(one)) ?? wanted;
+  const [id, mainId, firstId] = [randomUUID(), randomUUID(), randomUUID()];
+  const saved = await savePageChanges(
+    tx,
+    org,
+    site,
+    {
+      pages: [
+        startingMainPage({ id: mainId, title: words, address }),
+        startingFirstPage({ id: firstId, address: `${address}/first-page` }),
+      ],
+      globals: [],
+      // Its header is started by the save, as any new exhibit's is (T-207c).
+      exhibits: [
+        {
+          id,
+          title: words,
+          coverPageId: mainId,
+          pageIds: [firstId],
+          menu: startingMenu(mainId, firstId),
+        },
+      ],
+      remove: [],
+      hide: [],
+      show: [],
+      versions: new Map([id, mainId, firstId].map((one) => [one, 0])),
+    },
+    by,
+  );
+  if (!saved.ok) return saved;
+  const value = await readExhibit(tx, org, site, id);
+  if (value === undefined) throw new Error("A new exhibit wasn't saved.");
+  return { ok: true, value };
 }
 
 const refusal = (code: string, message: string): ServiceRefusal => ({

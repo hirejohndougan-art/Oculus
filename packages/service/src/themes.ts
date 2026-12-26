@@ -322,6 +322,17 @@ export interface ThemeOperations {
     exhibitId: unknown,
   ): Promise<ServiceResult<SiteExhibitView>>;
   /**
+   * Starts an exhibit of this name in the draft (T-207e, D-1060), as the
+   * Exhibits screen does: its main page, with its introduction and the list
+   * of its pages locked, a first page under it, a header like the site's and
+   * a menu that leads to both.
+   */
+  startSiteExhibit(
+    context: unknown,
+    siteId: unknown,
+    title: unknown,
+  ): Promise<ServiceResult<SiteExhibitView>>;
+  /**
    * Makes one exhibit and its pages live as drafted, and nothing else of the
    * site's: neither its own changes nor another exhibit's. `confirm` and
    * `expectedDraft` (the exhibit's `tag`) as `publishSiteDesign` has them.
@@ -2054,6 +2065,17 @@ export function themeOperations(run: Runner): ThemeOperations {
       return withExhibit("readSiteExhibit", context, siteId, exhibitId, {}, false, (exhibit) =>
         Promise.resolve({ ok: true, value: exhibit }),
       );
+    },
+
+    startSiteExhibit(context, siteId, title) {
+      return run("startSiteExhibit", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const { startExhibit } = await siteExhibits();
+        return startExhibit(tx, who.organizationId, site.siteId, title, may.userId);
+      });
     },
 
     publishSiteExhibit(context, siteId, exhibitId, options) {

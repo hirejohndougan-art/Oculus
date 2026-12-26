@@ -5,8 +5,13 @@
  * a page's in one request; until then, and for a site with no public
  * address, the canvas says what goes there.
  */
-import { widgetNameOf, type PageElement, type WidgetElement } from "@oculus/core/blueprint";
-import { ALL_WIDGETS } from "@oculus/core/blueprint";
+import {
+  ALL_WIDGETS,
+  EXHIBIT_PAGES_WIDGET,
+  widgetNameOf,
+  type PageElement,
+  type WidgetElement,
+} from "@oculus/core/blueprint";
 import { api } from "../../../api";
 import type { SiteThemeView } from "../../../sitedesign/types";
 import type { EditedSite, Target } from "./site";
@@ -62,11 +67,13 @@ export class OwnWidgets {
     return JSON.stringify([part, element.widgetType, element.settings]);
   }
 
-  private async ask(part: string, elements: readonly object[]): Promise<Preview> {
+  private async ask(part: string, elements: readonly object[], page?: string): Promise<Preview> {
     return api<Preview>(`/api/sites/${encodeURIComponent(this.site.siteId)}/builder-preview`, {
       body: {
         part,
         elements,
+        // An exhibit's main page can list the exhibit's pages (T-207e).
+        ...(page === undefined ? {} : { page }),
         ...(part === "header" && this.site.exhibitId !== undefined
           ? { exhibit: this.site.exhibitId }
           : {}),
@@ -94,14 +101,18 @@ export class OwnWidgets {
     // Its own short IDs: the same widget may be on the page twice.
     const asked = [...wanted].map(([key, element], i) => ({ key, id: `own${String(i)}`, element }));
     try {
-      const { html } = await this.ask(part, [
-        {
-          id: "own",
-          elType: "container",
-          settings: {},
-          elements: asked.map((one) => ({ ...one.element, id: one.id })),
-        },
-      ]);
+      const { html } = await this.ask(
+        part,
+        [
+          {
+            id: "own",
+            elType: "container",
+            settings: {},
+            elements: asked.map((one) => ({ ...one.element, id: one.id })),
+          },
+        ],
+        asked.some((one) => one.element.widgetType === EXHIBIT_PAGES_WIDGET) ? id : undefined,
+      );
       const page = html === null ? undefined : new DOMParser().parseFromString(html, "text/html");
       for (const one of asked) {
         const inner = page?.querySelector(`.bpb-el-${one.id} > .bpb-widget__inner`);

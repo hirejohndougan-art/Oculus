@@ -246,6 +246,7 @@ import {
   type ShownRecord,
   type PublicFile,
   type PublicSiteMedia,
+  type PageInExhibit,
   type PublicExhibit,
   type PublicSitePage,
   readPublicMapTiles,
@@ -3130,6 +3131,11 @@ export function sitePage(
         richText: (content) => richTextParts(content, records, found.pageAddresses),
         own: (element, s) => {
           if (element.widgetType === "nav-menu") return html`${siteMenuHtml(look, s.menu)}`;
+          if (element.widgetType === "exhibit-pages") {
+            const list = exhibitPagesHtml(found, look.language, s.heading);
+            listsPages ||= list !== "";
+            return html`${list}`;
+          }
           const blocks = own.get(element.id);
           return blocks === undefined ? undefined : html`${blocks.map((one) => one())}`;
         },
@@ -3141,6 +3147,8 @@ export function sitePage(
       })}
     </div>`;
   };
+  /** Whether the page itself lists its exhibit's pages (T-207e), so they aren't listed again under it. */
+  let listsPages = false;
   // Each block drawn gets the next number (search boxes' IDs), in reading order.
   let drawn = 0;
   const drawNext = (block: PageBlock) => draw(block, drawn++);
@@ -3187,7 +3195,7 @@ export function sitePage(
     // The popup's too (S-177): a map there draws now that its data is read.
     (blocks.some((b) => b.toString().includes('class="map"')) ||
       popup.toString().includes('class="map"'));
-  const exhibit = exhibitHtml(found, look.language);
+  const exhibit = exhibitHtml(found, look.language, listsPages);
   return pageReply(
     status,
     layout(look, {
@@ -3236,6 +3244,50 @@ function dayWords(day: string, language?: string): string {
   });
 }
 
+/** The days an exhibit is on view, in words; undefined for one with none set. */
+export function exhibitDays(
+  { opensOn, closesOn }: { readonly opensOn?: string; readonly closesOn?: string },
+  language?: string,
+): string | undefined {
+  if (opensOn !== undefined && closesOn !== undefined) {
+    return pt(language, "public.exhibit.on_view", {
+      from: dayWords(opensOn, language),
+      to: dayWords(closesOn, language),
+    });
+  }
+  if (opensOn !== undefined) {
+    return pt(language, "public.exhibit.on_view_from", { from: dayWords(opensOn, language) });
+  }
+  return closesOn === undefined
+    ? undefined
+    : pt(language, "public.exhibit.on_view_until", { to: dayWords(closesOn, language) });
+}
+
+/**
+ * The list of an exhibit's pages, on its cover: under everything else, or
+ * where the page has the element for it (T-207e), with its own heading.
+ * Nothing on any other page.
+ */
+function exhibitPagesHtml(
+  found: PublicSitePage,
+  language?: string,
+  heading?: unknown,
+): SafeHtml | string {
+  if (found.exhibit?.at !== 0) return "";
+  const exhibit = passedPart("exhibit", found.exhibit.exhibit);
+  // Only addresses core would accept become links (never `javascript:` and the like).
+  const [, ...pages] = found.exhibit.parts.filter((p) => isPageAddress(p.address));
+  if (exhibit === undefined || pages.length === 0) return "";
+  const said = typeof heading === "string" ? heading.trim() : "";
+  const label = pt(language, "public.exhibit.label", { title: exhibit.title });
+  return html`<nav class="exhibit-menu" aria-label="${label}">
+    <h2>${said === "" ? pt(language, "public.exhibit.contents") : said}</h2>
+    <ol>
+      ${pages.map((p) => html`<li><a href="${p.address}">${p.title}</a></li>`)}
+    </ol>
+  </nav>`;
+}
+
 /**
  * A page's exhibit (T-088i1, D-175): on its cover, the summary, the days it
  * is on view and the exhibit's own menu; on one of its pages, where it
@@ -3244,7 +3296,9 @@ function dayWords(day: string, language?: string): string {
  */
 function exhibitHtml(
   found: PublicSitePage,
-  language?: string,
+  language: string | undefined,
+  /** Its cover lists its pages with an element of its own (T-207e). */
+  listed: boolean,
 ): { top: SafeHtml | string; bottom: SafeHtml | string } {
   const none = { top: "", bottom: "" };
   if (found.exhibit === undefined) return none;
@@ -3256,33 +3310,11 @@ function exhibitHtml(
   if (cover === undefined) return none;
   const label = pt(language, "public.exhibit.label", { title: exhibit.title });
   if (at === 0) {
-    const days =
-      exhibit.opensOn !== undefined && exhibit.closesOn !== undefined
-        ? pt(language, "public.exhibit.on_view", {
-            from: dayWords(exhibit.opensOn, language),
-            to: dayWords(exhibit.closesOn, language),
-          })
-        : exhibit.opensOn !== undefined
-          ? pt(language, "public.exhibit.on_view_from", {
-              from: dayWords(exhibit.opensOn, language),
-            })
-          : exhibit.closesOn !== undefined
-            ? pt(language, "public.exhibit.on_view_until", {
-                to: dayWords(exhibit.closesOn, language),
-              })
-            : undefined;
+    const days = exhibitDays(exhibit, language);
     return {
       top: html`${exhibit.summary === undefined ? "" : html`<p class="exhibit-summary">${exhibit.summary}</p>`}
       ${days === undefined ? "" : html`<p class="muted">${days}</p>`}`,
-      bottom:
-        pages.length === 0
-          ? ""
-          : html`<nav class="exhibit-menu" aria-label="${label}">
-              <h2>${pt(language, "public.exhibit.contents")}</h2>
-              <ol>
-                ${pages.map((p) => html`<li><a href="${p.address}">${p.title}</a></li>`)}
-              </ol>
-            </nav>`,
+      bottom: listed ? "" : exhibitPagesHtml(found, language),
     };
   }
   // The cover, then the page before this one (when that isn't the cover), and the one after.
@@ -6858,6 +6890,12 @@ export interface PreviewInput {
     /** Its own pages' addresses as drafted, by ID. */
     readonly pages: Readonly<Record<string, string>>;
   };
+  /** The exhibit whose main page this is (T-207e), and its pages in order as drafted, that one first. */
+  readonly mainPageOf?: {
+    readonly id: string;
+    readonly title: string;
+    readonly pages: PageInExhibit["parts"];
+  };
 }
 export type BuilderPreview = (
   siteId: string,
@@ -9987,11 +10025,18 @@ export function publicPages(options: PublicPageOptions): {
     }
     const pageAddresses = await pagesNamed(site, idsNamed([page, globals]));
     if (pageAddresses === "unavailable") return undefined;
+    let exhibit: PageInExhibit | undefined;
+    if (input.mainPageOf !== undefined) {
+      const { id, title, pages } = input.mainPageOf;
+      exhibit = { exhibit: { id, title }, at: 0, of: pages.length - 1, parts: pages };
+      await letIn("exhibit", exhibit.exhibit, undefined);
+    }
     const found: PublicSitePage = {
       page: draft,
       globals,
       pageAddresses,
       publicRecords,
+      ...(exhibit === undefined ? {} : { exhibit }),
     };
     const images = await pageImages(site, page, found);
     const media = await pageMedia(site, page, found);
@@ -12302,9 +12347,10 @@ export function publicPages(options: PublicPageOptions): {
       if (drawn === "unavailable") return undefined;
       if (drawn !== undefined) return drawn;
     }
-    // Two standard lists (T-205c), after the site's own pages and redirects for the same reason.
-    const list = /^\/(newspapers|deed-of-gift)\/?(?:[?#]|$)/.exec(request.url ?? "")?.[1];
-    if (list !== undefined && !hides(stored, list === "newspapers" ? "newspapers" : "deed")) {
+    // Three standard lists (T-205c, T-207e), after the site's own pages and redirects for the same reason.
+    const list = /^\/(newspapers|deed-of-gift|exhibits)\/?(?:[?#]|$)/.exec(request.url ?? "")?.[1];
+    const key = list === "exhibits" || list === "newspapers" ? list : "deed";
+    if (list !== undefined && !hides(stored, key)) {
       const drawn = await standardList(site, stored, look, list, request.url ?? "");
       if (drawn === "unavailable") return undefined;
       if (drawn !== undefined) return drawn;
@@ -12312,7 +12358,39 @@ export function publicPages(options: PublicPageOptions): {
     return notFoundPage(look);
   }
 
-  /** The site's newspaper titles, or the deed forms it offers (T-205c); `undefined`: no such page of them. */
+  /** The site's published exhibits (T-207e); `undefined`: no such page of them. */
+  async function exhibitList(
+    site: PublicSite,
+    look: Look,
+    url: string,
+  ): Promise<PageReply | undefined | "unavailable"> {
+    const { exhibitsPage, exhibitsPageAsked } = await import("./public-exhibits.js");
+    const page = exhibitsPageAsked(url);
+    if (page === undefined) return undefined;
+    if (!slots.take()) return "unavailable";
+    try {
+      const { readPublicExhibits } = await import("@oculus/db/on-demand");
+      const found = await readPublicExhibits(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        { now: new Date(now()), page },
+        timeLimit,
+      );
+      return exhibitsPage(look, found, page);
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicExhibits",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  }
+
+  /** The site's newspaper titles, deed forms (T-205c) or published exhibits (T-207e); `undefined`: no such page of them. */
   async function standardList(
     site: PublicSite,
     stored: PublicSiteLook,
@@ -12320,6 +12398,7 @@ export function publicPages(options: PublicPageOptions): {
     list: string,
     url: string,
   ): Promise<PageReply | undefined | "unavailable"> {
+    if (list === "exhibits") return exhibitList(site, look, url);
     const { deedFormsPage, newspapersPage } = await import("./public-standard-lists.js");
     if (list === "deed-of-gift") {
       const found = await options.deedForms?.deedFormsForSite(

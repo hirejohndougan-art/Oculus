@@ -259,6 +259,8 @@ export const STANDARD_PAGES = Object.freeze([
   page("privacy", "own", "Privacy", "/privacy"),
   page("terms", "own", "Terms of use", "/terms-of-use"),
   page("accessibility", "own", "Accessibility", "/accessibility"),
+  // The published exhibits (T-207e).
+  page("exhibits", "built_in", "Exhibits", "/exhibits"),
   page("news", "built_in", "News", "/news"),
   page("events", "built_in", "Events", "/events"),
   page("books", "built_in", "Books", "/books"),
@@ -277,6 +279,7 @@ export type StandardPageKey = StandardPage["key"];
 
 /** The standard pages a site may hide; the others are always on. */
 export const HIDEABLE_PAGE_KEYS = Object.freeze([
+  "exhibits",
   "news",
   "events",
   "books",

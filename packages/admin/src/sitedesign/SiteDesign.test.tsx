@@ -2811,6 +2811,7 @@ describe("every page in the Pages tab (T-205d)", () => {
         .getAllByRole("button", { name: /^(Hide|Show) / })
         .map((b) => b.getAttribute("aria-label")),
     ).toEqual([
+      "Hide Exhibits",
       "Hide News",
       "Hide Events",
       "Show Books",

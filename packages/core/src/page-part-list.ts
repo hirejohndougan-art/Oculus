@@ -115,6 +115,7 @@ export const PAGE_PARTS = Object.freeze({
   subjects: list(),
   people: list(),
   places: list(),
+  exhibits: list(),
   news: list(),
   events: list(),
   books: list({ after: "lead", part: free("search", HEADING) }),

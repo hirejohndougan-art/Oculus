@@ -596,6 +596,9 @@ export const ES: MessageCatalog = Object.freeze({
   "public.popup.cookie":
     "Al cerrar este cuadro se guarda una pequeña cookie en su navegador para que no vuelva a aparecer. La cookie solo guarda qué cuadros cerró y no se usa para nada más.",
   "public.exhibit.back": "Volver a {site}",
+  "public.exhibits.title": "Exhibiciones",
+  "public.exhibits.lead": "Historias contadas con la colección. Elija una para empezar.",
+  "public.exhibits.none": "Todavía no se ha publicado aquí ninguna exhibición.",
   "public.exhibit.contents": "En esta exposición",
   "public.exhibit.part_of": "Parte de la exposición",
   "public.exhibit.page_of": ", página {page, number} de {pages, number}",

@@ -1128,6 +1128,7 @@ export {
   readPublicSitePage,
   readPublicSiteMedia,
   type PublicPlacePoint,
+  type PageInExhibit,
   type PublicExhibit,
   type PublicSitePage,
   type PublicSiteMedia,

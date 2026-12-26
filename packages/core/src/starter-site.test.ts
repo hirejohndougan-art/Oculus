@@ -66,6 +66,7 @@ describe("starterSite (S-195)", () => {
         "Explore",
         [
           "Collections",
+          "Exhibits",
           "Subjects",
           "People",
           "Places",

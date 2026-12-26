@@ -146,6 +146,7 @@ export function starterSite(newId: () => string): StarterSite {
         label: "Explore",
         children: [
           standard("Collections", "collections"),
+          standard("Exhibits", "exhibits"),
           standard("Subjects", "subjects"),
           standard("People", "people"),
           standard("Places", "places"),

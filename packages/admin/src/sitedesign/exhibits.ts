@@ -5,6 +5,7 @@
  * without a browser; the server checks everything.
  */
 import type { MenuItem, SecondaryMenu, SiteMenuItem, SiteMenus, BuiltPart } from "./types";
+export { slugOf } from "@oculus/core/blueprint";
 import { MAX_MENU_ITEMS, MAX_MENU_LABEL, MAX_MENU_SUBITEMS } from "./types";
 
 /** An exhibit's own header: as a site's, and what its link back says when it isn't built. */
@@ -142,15 +143,4 @@ export function withExhibitLink(
   if (main.length >= MAX_MENU_ITEMS) return undefined;
   const added = where === "top" ? item : { label: explore, children: [item] };
   return { ...menus, main: [...main, added] };
-}
-
-/** The end of an address made from words: small letters, digits and dashes; "" when none are left. */
-export function slugOf(words: string): string {
-  return words
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f'’]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .slice(0, 60)
-    .replace(/^-+|-+$/g, "");
 }
