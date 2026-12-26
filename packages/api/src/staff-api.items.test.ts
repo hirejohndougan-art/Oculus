@@ -331,7 +331,8 @@ describe("GET /api/record-types and /api/working-site", () => {
       // `design`: may change the site's look (`site.settings`, T-084a2b2);
       // `view`: sees the whole site, for the Authorities link (S-242);
       // `edit`: holds records.edit somewhere on the site, for Move (S-315);
-      // `donors`: may change donors and deeds, for their wizards (S-931c).
+      // `donors`: may change donors and deeds, for their wizards (S-931c);
+      // `exhibits`: may edit an exhibit of it and nothing else (T-207f).
       root: {
         createKinds: all,
         edit: true,
@@ -340,6 +341,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         view: true,
         roles: [],
         donors: true,
+        exhibits: false,
       },
       manager: {
         createKinds: all,
@@ -349,6 +351,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         view: true,
         roles: ["site_manager"],
         donors: true,
+        exhibits: false,
       },
       reviewer: {
         createKinds: all,
@@ -358,6 +361,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         view: true,
         roles: ["reviewer"],
         donors: false,
+        exhibits: false,
       },
       cataloger: {
         createKinds: all,
@@ -367,6 +371,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         view: true,
         roles: ["cataloger"],
         donors: false,
+        exhibits: false,
       },
       scanner: {
         createKinds: ["digital_asset"],
@@ -376,6 +381,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         view: true,
         roles: ["scanner"],
         donors: false,
+        exhibits: false,
       },
       reader: {
         createKinds: [],
@@ -385,6 +391,7 @@ describe("GET /api/record-types and /api/working-site", () => {
         view: true,
         roles: ["read_only"],
         donors: false,
+        exhibits: false,
       },
     };
     for (const [who, abilities] of Object.entries(expected)) {
