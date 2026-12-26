@@ -1,3 +1,4 @@
+// Last of all: it replaces the main menu, which the others look for.
 // Runs after the others: it publishes the whole design, drafts of theirs included.
 // Design › Broken links (T-209c) in a real browser against a throwaway
 // database: a menu's link that failed twice is listed with the way to mend it,
