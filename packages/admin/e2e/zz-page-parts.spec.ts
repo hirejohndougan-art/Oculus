@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, gradientPng, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, gradientPng, openSeedSite, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 150_000 });
 const shots = join("test-results", "page-parts");
@@ -40,8 +40,7 @@ const order = (page: Page) =>
 async function siteOf(page: Page): Promise<{ siteId: string; origin: string }> {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInRoot(page);
-  await page.locator('a[href^="/sites/"]').first().click();
-  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
+  await openSeedSite(page);
   const url = new URL(page.url());
   mkdirSync(shots, { recursive: true });
   return {
