@@ -218,6 +218,51 @@ export async function listDeletedRecords(
   );
 }
 
+/** Whether the purge (S-052) deleted the copy of `removed_files` row `f` and nothing keeps it. */
+const COPY_PURGED = sql`EXISTS (
+        SELECT 1 FROM (
+          SELECT p.kind FROM public.file_purge_steps p
+          WHERE p.organization_id = f.organization_id AND p.sha256 = f.sha256
+          ORDER BY p.occurred_at DESC, p.id DESC LIMIT 1) newest
+        WHERE newest.kind = 'deleted'
+          AND NOT public.stored_content_kept(f.organization_id, f.sha256))`;
+
+/**
+ * Whether `removed_files` row `f` can never be taken back (S-1010), by
+ * `returnableFiles`' rules: its copy is purged; its record holds the content
+ * again, or let go of it again later (then that one is offered); or it was
+ * taken off over the install's days ago and its record's latest deletion
+ * doesn't offer it: none within the days after, or one that is final. A file
+ * a deletion took waits for that deletion instead while it can be undone.
+ */
+const NEVER_BACK = sql`NOT EXISTS (
+          SELECT 1 FROM public.deletion_files t
+          WHERE t.organization_id = f.organization_id AND t.file_id = f.file_id
+            AND NOT EXISTS (SELECT 1 FROM public.record_versions w
+                            WHERE w.organization_id = t.organization_id
+                              AND w.record_id = t.record_id AND w.version > t.deletion_version))
+        AND (${COPY_PURGED}
+          OR EXISTS (SELECT 1 FROM public.stored_files s
+                     WHERE s.organization_id = f.organization_id AND s.record_id = f.record_id
+                       AND s.sha256 = f.sha256)
+          OR EXISTS (SELECT 1 FROM public.removed_files g
+                     WHERE g.organization_id = f.organization_id AND g.record_id = f.record_id
+                       AND g.sha256 = f.sha256 AND g.removed_at > f.removed_at)
+          OR (f.removed_at < now() - make_interval(days => public.deleted_record_days())
+              AND NOT EXISTS (
+                SELECT 1 FROM (
+                  SELECT v.version, v.recorded_at FROM public.record_versions v
+                  WHERE v.organization_id = f.organization_id AND v.record_id = f.record_id
+                    AND v.action = 'delete'
+                  ORDER BY v.version DESC LIMIT 1) d
+                WHERE f.removed_at < d.recorded_at + interval '1 millisecond'
+                  AND f.removed_at >=
+                      d.recorded_at - make_interval(days => public.deleted_record_days())
+                  AND NOT EXISTS (SELECT 1 FROM public.final_deletions x
+                                  WHERE x.organization_id = f.organization_id
+                                    AND x.record_id = f.record_id
+                                    AND x.deletion_version = d.version))))`;
+
 /**
  * Marks every deletion past the days as final (S-584, D-589, 0616): the
  * hourly cleanup's step, so raising `deletedRecordDays` later never brings
@@ -262,6 +307,20 @@ export async function markFinalDeletions(
         JOIN public.final_deletions f
           ON f.organization_id = d.organization_id AND f.record_id = d.record_id
          AND f.deletion_version = d.deletion_version
+        LIMIT ${limit})`,
+    batches,
+  );
+  // Or of one taken off by itself (S-1010) that can't be taken back any more.
+  await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.deletion_file_parts p
+      WHERE (p.organization_id, p.file_id, p.kind, p.part) IN (
+        SELECT q.organization_id, q.file_id, q.kind, q.part
+        FROM public.deletion_file_parts q
+        JOIN public.removed_files f
+          ON f.organization_id = q.organization_id AND f.file_id = q.file_id
+        WHERE ${NEVER_BACK}
         LIMIT ${limit})`,
     batches,
   );
@@ -726,13 +785,7 @@ export async function returnableFiles(
       AND NOT EXISTS (SELECT 1 FROM public.stored_files s
                       WHERE s.organization_id = f.organization_id AND s.record_id = f.record_id
                         AND s.sha256 = f.sha256)
-      AND NOT EXISTS (
-        SELECT 1 FROM (
-          SELECT p.kind FROM public.file_purge_steps p
-          WHERE p.organization_id = f.organization_id AND p.sha256 = f.sha256
-          ORDER BY p.occurred_at DESC, p.id DESC LIMIT 1) newest
-        WHERE newest.kind = 'deleted'
-          AND NOT public.stored_content_kept(f.organization_id, f.sha256))
+      AND NOT ${COPY_PURGED}
     ORDER BY f.sha256, f.removed_at DESC
     LIMIT ${MAX_RETURNABLE_FILES}`);
   return Object.freeze(

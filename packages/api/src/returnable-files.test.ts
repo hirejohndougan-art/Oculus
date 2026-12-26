@@ -5,6 +5,8 @@
 // attaches them again from the copies still on disk (one in the trash put
 // back first); a copy gone is reported, a file removed long before isn't
 // offered, a reader may neither list nor take; and over HTTP with If-Match.
+// What volunteers typed up and how far its pages were comes back with a file
+// taken off by itself (S-1010), and goes once it can't be taken back.
 // Every person, record and file is invented.
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, renameSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +15,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
 import { sql } from "@oculus/db";
+import { eraseVolunteerEmail, markFinalDeletions } from "@oculus/db/on-demand";
 import { createService, openFileStore, type FileStore, type RecordService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { actorOf, grant } from "../../service/src/people.fixtures.js";
@@ -245,5 +248,144 @@ describe("files removed before a record's deletion, back with it (S-582)", () =>
     const res = await post({ "if-match": '"v3"', [CSRF_HEADER]: csrfTokenFor(managerToken) ?? "" });
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json<{ returned: unknown[] }>().returned).toHaveLength(1);
+  });
+});
+
+describe("what volunteers typed up on a file taken off by itself (S-1010)", () => {
+  /** A page sent on the file, and where the page stands. */
+  async function sent(
+    asset: string,
+    file: string,
+    page: number,
+    state: "pending" | "approved" | "rejected",
+    email = "volunteer@example.org",
+  ): Promise<void> {
+    const [row] = await w.db.rows<{ id: string }>(sql`
+      INSERT INTO public.transcriptions (organization_id, id, site_id, record_id, file_id, page,
+                                         text, volunteer_name, volunteer_email, credit)
+      VALUES (${w.a}::uuid, gen_random_uuid(), ${w.a1}::uuid, ${asset}::uuid, ${file}::uuid,
+              ${page}, 'Invented words', 'Invented Volunteer', ${email}, true)
+      RETURNING id::text AS id`);
+    if (state !== "pending") {
+      await w.db.execute(sql`
+        UPDATE public.transcriptions SET state = ${state}, reviewed_by = ${w.root}::uuid,
+          reviewed_at = clock_timestamp(), review_note = 'Invented note'
+        WHERE id = ${row?.id ?? ""}::uuid`);
+    }
+    await w.db.execute(sql`
+      INSERT INTO public.transcription_pages (organization_id, file_id, page, record_id, state)
+      VALUES (${w.a}::uuid, ${file}::uuid, ${page}, ${asset}::uuid,
+              ${state === "approved" ? "done" : "needs_review"})`);
+    await w.db.execute(sql`
+      INSERT INTO public.file_texts (organization_id, file_id, page, text, source, languages,
+                                     public, saved_by)
+      VALUES (${w.a}::uuid, ${file}::uuid, ${page}, 'Invented words', 'person', 'eng', true,
+              ${`user:${w.root}`})`);
+  }
+  /** Everything typed up on the asset's files but which file row it is on. */
+  const typed = async (asset: string) => {
+    const [row] = await w.db.rows<{ all: unknown }>(sql`SELECT jsonb_build_object(
+      'sent', (SELECT jsonb_agg(to_jsonb(t) - 'file_id' ORDER BY t.id) FROM public.transcriptions t
+               WHERE t.record_id = ${asset}::uuid),
+      'pages', (SELECT jsonb_agg(to_jsonb(p) - 'file_id' ORDER BY p.page)
+                FROM public.transcription_pages p WHERE p.record_id = ${asset}::uuid),
+      'texts', (SELECT jsonb_agg(jsonb_build_object('page', x.page, 'text', x.text) ORDER BY x.page)
+                FROM public.file_texts x JOIN public.stored_files f
+                  ON f.organization_id = x.organization_id AND f.id = x.file_id
+                WHERE f.record_id = ${asset}::uuid)) AS all`);
+    return row?.all as { sent: unknown[] | null; pages: unknown[] | null; texts: unknown[] | null };
+  };
+  const nothing = { sent: null, pages: null, texts: null };
+  const kept = async (file: string) => {
+    const [row] = await w.db.rows<{ n: number }>(sql`
+      SELECT count(*)::integer AS n FROM public.deletion_file_parts WHERE file_id = ${file}::uuid`);
+    return row?.n ?? 0;
+  };
+  const takeBack = async (asset: string, fileIds: string[]) => {
+    const done = await service.returnRemovedFiles(ctx(), asset as never, {
+      fileIds,
+      expectedVersion: 3,
+    });
+    if (!done.ok) throw new Error(JSON.stringify(done.issues));
+    return done.value;
+  };
+
+  it("comes back with it as it was: every page, its review and its progress", async () => {
+    const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented typed letter"));
+    const id = await attach(asset, bytes(), "invented letter.tif");
+    const other = await attach(asset, bytes(), "invented envelope.tif");
+    await sent(asset, id, 1, "approved");
+    await sent(asset, id, 2, "rejected");
+    await sent(asset, id, 3, "pending");
+    const before = await typed(asset);
+    expect(before.sent).toHaveLength(3);
+    await remove(asset, id);
+    await remove(asset, other);
+    expect(await typed(asset)).toEqual(nothing);
+    await deleteAndRestore(asset);
+    // The clean-up leaves what can still be taken back.
+    await markFinalDeletions(w.db);
+    expect((await takeBack(asset, [other])).returned).toHaveLength(1);
+    expect(await typed(asset)).toEqual(nothing);
+    const [back] = (await takeBack(asset, [id])).returned;
+    expect(await typed(asset)).toEqual(before);
+    const on = await w.db.rows<{ file: string }>(sql`
+      SELECT DISTINCT file_id::text AS file FROM public.transcriptions
+      WHERE record_id = ${asset}::uuid`);
+    expect(on).toEqual([{ file: back?.file.id }]);
+    expect(await kept(id)).toBe(0);
+  });
+
+  it("comes back without the address of a volunteer who asked for it to be erased", async () => {
+    const email = "forget@example.org";
+    const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented forgotten letter"));
+    const id = await attach(asset, bytes(), "invented letter.tif");
+    await sent(asset, id, 1, "approved", email);
+    await remove(asset, id);
+    expect(await w.db.transaction((q) => eraseVolunteerEmail(q, w.a, w.a1, email))).toBe(1);
+    await deleteAndRestore(asset);
+    await takeBack(asset, [id]);
+    expect((await typed(asset)).sent).toMatchObject([
+      { volunteer_email: null, volunteer_name: "Invented Volunteer", state: "approved" },
+    ]);
+  });
+
+  it("goes once the file can't be taken back, and not before", async () => {
+    const make = async (title: string, body = bytes()) => {
+      const asset = await makeAs(w, w.a, w.a1, assetDraft(title));
+      const id = await attach(asset, body, "invented page.tif");
+      await sent(asset, id, 1, "approved");
+      await remove(asset, id);
+      expect(await kept(id)).toBeGreaterThan(0);
+      return { asset, id, body };
+    };
+    const recent = await make("Invented recent removal");
+    const old = await make("Invented old removal");
+    const waiting = await make("Invented removal with its deletion");
+    const purged = await make("Invented purged removal");
+    const again = await make("Invented removal attached again");
+    // Removed 20 days before a deletion that was undone: still offered.
+    const offered = await make("Invented offered removal");
+    await ageRemoval(old.id, 31);
+    await ageRemoval(offered.id, 20);
+    await deleteAndRestore(offered.asset);
+    const gone = await service.deleteRecord(ctx(), waiting.asset as never, { expectedVersion: 1 });
+    expect(gone.ok).toBe(true);
+    await attach(again.asset, again.body, "invented page again.tif");
+    for (const kind of ["trashed", "deleted"]) {
+      await w.db.execute(sql`
+        INSERT INTO public.file_purge_steps (organization_id, id, kind, sha256, byte_size,
+                                             removal_id, copy_mtime_ns, epoch, actor)
+        VALUES (${w.a}::uuid, gen_random_uuid(), ${kind}, ${sha(purged.body)},
+                ${purged.body.length}, ${purged.id}::uuid, 0, gen_random_uuid(),
+                ${`user:${w.root}`})`);
+    }
+    await markFinalDeletions(w.db);
+    expect(await kept(recent.id)).toBeGreaterThan(0);
+    expect(await kept(waiting.id)).toBeGreaterThan(0);
+    expect(await kept(offered.id)).toBeGreaterThan(0);
+    expect(await kept(old.id)).toBe(0);
+    expect(await kept(purged.id)).toBe(0);
+    expect(await kept(again.id)).toBe(0);
   });
 });

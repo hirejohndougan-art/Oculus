@@ -39,7 +39,7 @@ import {
   MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY,
   PUBLIC_TRANSCRIPTION_ACTOR,
 } from "./transcriptions.js";
-import { deleteOldRejectedTranscriptions } from "@oculus/db/on-demand";
+import { deleteOldRejectedTranscriptions, keepFileParts } from "@oculus/db/on-demand";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
 interface Setup {
@@ -730,7 +730,14 @@ describe("one sender's limits, and the purge (S-507, D-562)", () => {
         await q.execute(sql`INSERT INTO pg_temp.r1_nudge VALUES (${waiting.id}::uuid)`);
       }),
     ).rejects.toMatchObject({ constraint: "transcriptions_kept" });
-    expect(await deleteOldRejectedTranscriptions(s.writer)).toBeGreaterThanOrEqual(1);
+    // Those kept with a removed file go too (S-1010).
+    await keepFileParts(s.writer, w.org, [w.file]);
+    expect(await deleteOldRejectedTranscriptions(s.writer)).toBeGreaterThanOrEqual(2);
+    const kept = await s.owner.rows<{ id: string }>(sql`
+      SELECT content ->> 'id' AS id FROM public.deletion_file_parts
+      WHERE organization_id = ${w.org}::uuid AND kind = 'transcription'
+      ORDER BY content -> 'page'`);
+    expect(kept.map((r) => r.id)).toEqual([recent.id, waiting.id]);
     const left = await s.owner.rows<{ id: string }>(sql`
       SELECT id::text AS id FROM public.transcriptions WHERE organization_id = ${w.org}::uuid
       ORDER BY page`);
