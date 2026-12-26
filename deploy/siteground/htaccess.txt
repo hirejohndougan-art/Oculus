@@ -24,7 +24,7 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 RewriteCond %{QUERY_STRING} ^v=([0-9a-f]{16})$
 RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/v/%1/$2 -f
 RewriteCond %{QUERY_STRING} ^v=([0-9a-f]{16})$
-RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/(site\.css|site/zoom\.js|site/search\.js|site/random\.js)$ oculus-cache/$1/v/%1/$2 [L]
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/(site\.css|site/zoom\.js|site/search\.js|site/random\.js|site/tags\.js|site/insights\.js|site/in-person\.css)$ oculus-cache/$1/v/%1/$2 [L]
 RewriteCond %{QUERY_STRING} ^$
 RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/$2 -f
 RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/(site/fonts/[A-Za-z0-9][A-Za-z0-9._-]*\.woff2|site/(?:artifact-icons|blueprint)/[a-z0-9][a-z0-9-]*\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$ oculus-cache/$1/$2 [L]
@@ -51,6 +51,14 @@ RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/site/media/([0-9a-f]{8}-[0-9a-f]{4}-4[0-
 RewriteCond %{QUERY_STRING} ^v=([1-9][0-9]{0,8})$
 RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/media/$2-%1.webp -f
 RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/site/media/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$ oculus-cache/$1/card/media/$2-%1.webp [L]
+
+# The page builder's stylesheet of a site (S-1290), linked at its content's
+# version: kept beside the cards by the same rules, as it holds the site's
+# own header and footer, so a site that is locked has no copy.
+RewriteCond %{QUERY_STRING} ^v=([0-9a-f]{16})$
+RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/style/%1.css -f
+RewriteCond %{QUERY_STRING} ^v=([0-9a-f]{16})$
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/site/blueprint\.css$ oculus-cache/$1/card/style/%1.css [L]
 
 # A path site's sitemaps (S-440b; the XML one, S-440d): kept by index.php with the cards, in
 # oculus-cache/<site name>/card/, once Oculus has answered it for a site open

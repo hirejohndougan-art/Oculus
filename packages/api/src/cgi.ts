@@ -65,6 +65,7 @@ import {
   PATH_SITE_HEADER,
   STATIC_MARK_HEADER,
   CARD_COPY_HEADER,
+  isAtItsVersion,
   PAGE_COPY_HEADER,
   PAGE_KEEP_HEADER,
   cardCopiesDir,
@@ -523,6 +524,17 @@ async function answerRouted(
           body: taken.kind === "bytes" ? taken.body : taken.head,
         })
       : undefined;
+  // A file at its own version is kept by the browser for good, whether or not
+  // the web server may keep a copy of it (S-1290: not a locked site's look).
+  const versioned =
+    mark === "versioned" ||
+    mark === "style" ||
+    (route.kind === "site" &&
+      method === "GET" &&
+      status === 200 &&
+      taken.kind === "bytes" &&
+      !Object.keys(replyHeaders).some((name) => name.toLowerCase() === "set-cookie") &&
+      isAtItsVersion(route.url, taken.body));
   // Only the marks decide the web server's copy, whatever the server said.
   const outHeaders: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(replyHeaders)) {
@@ -537,7 +549,7 @@ async function answerRouted(
       if (mark === "page" && request.pageCopies === true) outHeaders[PAGE_KEEP_HEADER] = value;
       continue;
     }
-    if (mark === "versioned" && lower === "cache-control") continue;
+    if (versioned && lower === "cache-control") continue;
     outHeaders[name] = value;
   }
   if (mark !== undefined && (mark !== "page" || request.pageCopies === true)) {
@@ -549,7 +561,7 @@ async function answerRouted(
   if (request.pathSiteMarks === true) {
     outHeaders[PATH_SITE_HEADER] = route.kind === "site" ? pathSiteMark(route.site) : "none";
   }
-  if (mark === "versioned") outHeaders["cache-control"] = VERSIONED_CACHE_CONTROL;
+  if (versioned) outHeaders["cache-control"] = VERSIONED_CACHE_CONTROL;
   const whole = taken.kind === "bytes" ? taken.body : Buffer.alloc(0);
   const answer =
     paths === undefined

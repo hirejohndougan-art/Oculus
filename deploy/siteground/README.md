@@ -227,6 +227,14 @@ to everyone and, with the virus scan on, only once found clean. They go with
 the cards at any change, so one removed, replaced or found infected is never
 served from a copy; cron deletes any older than six hours.
 
+The page builder's stylesheet (S-1290) is kept by those rules as well, in
+`oculus-cache/<site name>/card/style/`, because it holds the site's own header
+and footer: locking the site takes it away with the rest. Its address carries
+its content's version (`site/blueprint.css?v=…`). The other scripts and styles
+a page may load (`tags.js`, `insights.js`, `in-person.css`) are the same for
+every site and are kept with `site.css`. A site's own icon is linked at its
+version, so it is kept with the site's pictures.
+
 This works for every site with a public address, whether its name is in
 `OCULUS_PATH_SITES` or was given in Oculus (Settings › Sites): Oculus tells
 `index.php` which site each answer is for (S-233, D-310). Each site's folder

@@ -80,6 +80,13 @@ if (req.url === "/${SITE}/site.css?v=${VERSION}" || req.url === "/other/site.css
 } else if (req.url === "/${SITE}/items/1") {
   ans = { status: 200, headers: { "content-type": "text/html", "x-oculus-static": "fixed" }, body: b64("<p>page</p>") };
 }
+// S-1290: the files only some pages load, and the page builder's stylesheet.
+if (new RegExp("^/${SITE}/site/(?:tags[.]js|insights[.]js|in-person[.]css)[?]v=${VERSION}$").test(req.url)) {
+  ans = { status: 200, headers: { "content-type": req.url.includes(".js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8", "x-oculus-static": "versioned" }, body: b64(${JSON.stringify(CSS)}) };
+}
+if (req.url.startsWith("/${SITE}/site/blueprint.css?v=")) {
+  ans = { status: 200, headers: { "content-type": "text/css; charset=utf-8", "x-oculus-static": req.url.endsWith("=${VERSION}") ? "style" : "versioned" }, body: b64(${JSON.stringify(CSS)}) };
+}
 // S-258: public cards. R/F is marked, R/G isn't, R/H is slow (a change races it).
 const card = req.url.match(new RegExp("^/${SITE}/site/images/${R}/([0-9a-f-]{36})[?]size=card$"));
 if (card !== null) {
@@ -220,6 +227,53 @@ describe.skipIf(PHP_MODULE === undefined)(
       expect(second.headers.get("referrer-policy")).toBe("no-referrer");
       expect(second.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
       expect(second.headers.get("content-security-policy")).toContain("default-src 'none'");
+    });
+
+    it("keeps the files only some pages load, at their version (S-1290)", async () => {
+      for (const [name, type] of [
+        ["site/tags.js", "text/javascript; charset=utf-8"],
+        ["site/insights.js", "text/javascript; charset=utf-8"],
+        ["site/in-person.css", "text/css; charset=utf-8"],
+      ] as const) {
+        const at = `/${SITE}/${name}`;
+        expect((await get(`${at}?v=${VERSION}`)).body).toBe(CSS);
+        const before = reached().length;
+        const again = await get(`${at}?v=${VERSION}`);
+        expect([name, reached().length]).toEqual([name, before]);
+        expect(again.body).toBe(CSS);
+        expect(again.headers.get("content-type")).toBe(type);
+        expect(again.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+        expect(again.headers.get("x-content-type-options")).toBe("nosniff");
+        // Another version is another address, and goes to Oculus.
+        await get(`${at}?v=fedcba9876543210`);
+        await get(at);
+        expect(reached().length).toBe(before + 2);
+      }
+    });
+
+    it("keeps the page builder's stylesheet with the cards, gone at any change (S-1290)", async () => {
+      const at = `/${SITE}/site/blueprint.css?v=${VERSION}`;
+      const kept = join(web, "oculus-cache", SITE, "card", "style", `${VERSION}.css`);
+      expect((await get(at)).body).toBe(CSS);
+      expect(existsSync(kept)).toBe(true);
+      const before = reached().length;
+      const again = await get(at);
+      expect(reached().length).toBe(before);
+      expect(again.body).toBe(CSS);
+      expect(again.headers.get("content-type")).toBe("text/css; charset=utf-8");
+      expect(again.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+      expect(again.headers.get("content-security-policy")).toContain("sandbox");
+      // Never among the files every site shares, which no change takes away.
+      await get(`/${SITE}/site/blueprint.css?v=fedcba9876543210`);
+      expect(existsSync(join(web, "oculus-cache", SITE, "v", "fedcba9876543210"))).toBe(false);
+      expect(
+        existsSync(join(web, "oculus-cache", SITE, "v", VERSION, "site", "blueprint.css")),
+      ).toBe(false);
+      // Locking the site is a change like any other.
+      await get("/api/sites/x/public-access", { method: "PUT", body: "{}" });
+      expect(existsSync(kept)).toBe(false);
+      await get(at);
+      expect(reached().length).toBe(before + 3);
     });
 
     it("never keeps an answer Oculus didn't mark, or another version", async () => {

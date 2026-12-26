@@ -43,6 +43,19 @@ describe("staticMarkOf", () => {
     expect(ok(`/other.css?v=${V}`)).toBeUndefined();
   });
 
+  it("marks the page builder's stylesheet only where its site may have copies (S-1290)", () => {
+    const at = `/site/blueprint.css?v=${V}`;
+    const headers = { "x-oculus-card-copy": "1" };
+    expect(ok(at, { headers })).toBe("style");
+    expect(ok(at)).toBeUndefined();
+    expect(ok("/site/blueprint.css?v=0000000000000000", { headers })).toBeUndefined();
+    expect(ok("/site/blueprint.css", { headers })).toBeUndefined();
+    expect(ok(at, { headers: { ...headers, "set-cookie": "a=b" } })).toBeUndefined();
+    for (const name of ["tags.js", "insights.js", "in-person.css"]) {
+      expect(ok(`/site/${name}?v=${V}`)).toBe("versioned");
+    }
+  });
+
   it("marks fixed files asked for without a query", () => {
     for (const path of [
       "/site/fonts/Inter-Regular.woff2",

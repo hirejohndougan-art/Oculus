@@ -14,7 +14,9 @@
  *   marks an answer the web server may keep a copy of with the header
  *   `x-oculus-static` (`staticMarkOf`): `versioned` when the asked version
  *   is the content's own (that address can never mean other bytes, so it is
- *   kept for a year), `fixed` for a font, an artifact icon or the Oculus
+ *   kept for a year), `style` when that is the site's own page builder
+ *   stylesheet (S-1290: kept with the cards, only on a site open to
+ *   everyone), `fixed` for a font, an artifact icon or the Oculus
  *   icon (cleared at each update by update.sh). Only a GET's 200 with no
  *   cookie is marked; anything else (a locked site's refusal, an old
  *   version asked for) is not.
@@ -60,6 +62,13 @@ export const VERSIONED_STATIC_PATHS: ReadonlySet<string> = new Set([
   "/site/insights.js",
 ]);
 
+/**
+ * The page builder's stylesheet (S-1290): it holds the site's own header and
+ * footer, so unlike the rest a copy is kept with the cards, where locking the
+ * site (as any change) takes it away, and only on a site open to everyone.
+ */
+const SITE_STYLE_PATH = "/site/blueprint.css";
+
 /** Fixed files, the same for every site and every visitor (fonts, artifact icons, the page builder's shapes, the Oculus icon). */
 const FIXED_STATIC_PATH =
   /^\/(?:site\/fonts\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site\/(?:artifact-icons|blueprint)\/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$/;
@@ -76,13 +85,14 @@ export function isSharedStaticPath(path: string): boolean {
   return VERSIONED_STATIC_PATHS.has(path) || FIXED_STATIC_PATH.test(path);
 }
 
-export type StaticMark = "versioned" | "fixed" | "card" | "media" | "sitemap" | "page";
+export type StaticMark = "versioned" | "style" | "fixed" | "card" | "media" | "sitemap" | "page";
 
 /**
  * Set by the card picture route (S-258) on a card it may let the web server
  * keep: the cached 480-pixel JPEG of a file the site shows, on a site open
- * to everyone; and on one of the site's own pictures at its version (S-996).
- * Never sent on; the front turns it into the `card` or `media` mark.
+ * to everyone; on one of the site's own pictures at its version (S-996);
+ * and on the page builder's stylesheet of such a site (S-1290).
+ * Never sent on; the front turns it into the `card`, `media` or `style` mark.
  */
 export const CARD_COPY_HEADER = "x-oculus-card-copy";
 
@@ -214,6 +224,13 @@ export const MAX_CARD_COPY_BYTES = 4 * 1024 * 1024;
 /** The cache header for a versioned copy: its address never means other bytes. */
 export const VERSIONED_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
+/** Whether `url` asks for a versioned file at the version `body` is: that address never means other bytes. */
+export function isAtItsVersion(url: string, body: Uint8Array): boolean {
+  const q = url.indexOf("?");
+  if (q < 0 || !VERSIONED_STATIC_PATHS.has(url.slice(0, q))) return false;
+  return VERSION_QUERY.exec(url.slice(q + 1))?.[1] === assetVersion(body);
+}
+
 /**
  * Whether an answer to `url` (a site's own address, after its name was
  * taken off) may be kept by the web server, and how.
@@ -234,8 +251,13 @@ export function staticMarkOf(input: {
   const query = q < 0 ? "" : input.url.slice(q + 1);
   if (path.includes("#") || query.includes("#")) return undefined;
   if (VERSIONED_STATIC_PATHS.has(path)) {
-    const asked = VERSION_QUERY.exec(query)?.[1];
-    return asked !== undefined && asked === assetVersion(input.body) ? "versioned" : undefined;
+    if (!isAtItsVersion(input.url, input.body)) return undefined;
+    if (path !== SITE_STYLE_PATH) return "versioned";
+    return Object.entries(input.headers).some(
+      ([name, value]) => name.toLowerCase() === CARD_COPY_HEADER && value === "1",
+    )
+      ? "style"
+      : undefined;
   }
   if (query === "" && FIXED_STATIC_PATH.test(path)) return "fixed";
   if (
@@ -520,7 +542,7 @@ export function removeOldCardCopies(
           if (
             info.isFile() &&
             now - info.mtimeMs >
-              (record === "page" || record === "media"
+              (record === "page" || record === "media" || record === "style"
                 ? Math.max(maxAgeMs, RECORD_COPY_SECONDS * 1000)
                 : maxAgeMs)
           ) {

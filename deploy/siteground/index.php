@@ -162,6 +162,7 @@ if ($method !== 'GET' && $method !== 'HEAD' && !oculusIsStray((string) ($_SERVER
 // change came while it was drawn.
 $oculusCardGen = ($method === 'GET' && ($oculusSavable || oculusIsCardUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
         || oculusIsMediaUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
+        || oculusIsStyleUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
         || oculusIsSitemapUri((string) ($_SERVER['REQUEST_URI'] ?? ''))))
     ? oculusCardGeneration()
     : null;
@@ -624,6 +625,10 @@ AddType "application/xml; charset=utf-8" .xml
 <If "%{REQUEST_URI} =~ m#^/oculus-cache/[a-z0-9-]+/card/media/#">
     Header always set Cache-Control "private, max-age=86400"
 </If>
+# The page builder's stylesheet (S-1290), at its version, as Oculus says.
+<If "%{REQUEST_URI} =~ m#^/oculus-cache/[a-z0-9-]+/card/style/#">
+    Header always set Cache-Control "public, max-age=31536000, immutable"
+</If>
 <FilesMatch "^(\.ht.*|\.cards-gen|\.pages-off|.*\.(php|html?|tmp))$">
     Require all denied
 </FilesMatch>
@@ -688,6 +693,11 @@ function oculusUuid4() {
 /** Whether an address is a public card's: /<site>/site/images/<record>/<file>?size=card (S-258). */
 function oculusIsCardUri($uri) {
     return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/images/' . oculusUuid4() . '/' . oculusUuid4() . '\?size=card$#', $uri) === 1;
+}
+
+/** Whether an address is a site's page builder stylesheet at a version: /<site>/site/blueprint.css?v=<16 hex> (S-1290). */
+function oculusIsStyleUri($uri) {
+    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/blueprint\.css\?v=[0-9a-f]{16}$#D', $uri) === 1;
 }
 
 /** Whether an address is one of a site's own pictures at its version: /<site>/site/media/<id>?v=<n> (S-996). */
@@ -797,7 +807,7 @@ function oculusRemoveTree($dir) {
  */
 function oculusKeepCopy($mark, $body, $env, $pathSite) {
     if (($env['OCULUS_STATIC_CACHE'] ?? 'on') === 'off') return;
-    if (in_array($mark, ['card', 'media', 'sitemap'], true) && !oculusReachesCopies($env)) return;
+    if (in_array($mark, ['card', 'media', 'style', 'sitemap'], true) && !oculusReachesCopies($env)) return;
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') return;
     if ($body === '' || strlen($body) > oculusMostKept($mark)) return;
     $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
@@ -811,7 +821,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     // kept in Oculus (D-289) are path sites too (S-233).
     if ($pathSite === null || $pathSite['name'] === null || $pathSite['name'] !== $name) return;
     if ($mark === 'versioned') {
-        if (!in_array($rest, ['site.css', 'site/blueprint.css', 'site/zoom.js', 'site/search.js', 'site/random.js', 'site/in-person.css', 'site/insights.js'], true)) return;
+        if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js', 'site/random.js', 'site/tags.js', 'site/in-person.css', 'site/insights.js'], true)) return;
         if (!preg_match('/^v=([0-9a-f]{16})$/', $query, $v)) return;
         // Oculus checked the version against the bytes it made; the copy
         // is of what visitors get, so it is never checked here again.
@@ -831,6 +841,12 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
         if ($ending === null) return;
         if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
         $relative = $name . '/card/media/' . substr($rest, strlen('site/media/')) . '-' . substr($query, 2) . '.' . $ending;
+    } elseif ($mark === 'style') {
+        // The page builder's stylesheet (S-1290), at its version: the site's
+        // own header and footer are in it, so it is kept with the cards.
+        if (!oculusIsStyleUri($uri)) return;
+        if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
+        $relative = $name . '/card/style/' . substr($query, 2) . '.css';
     } elseif ($mark === 'sitemap') {
         // A path site's sitemap (S-440b): in the cards' folder, so any
         // change takes it away with them; only under this request's generation.
@@ -858,7 +874,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     if (!oculusOwnsCopies($siteDir, $pathSite['owner'])) @unlink($target);
     // A card whose copies were all taken away while it was written (a
     // change, S-258) isn't left either: what it shows may be withdrawn.
-    if (in_array($mark, ['card', 'media', 'sitemap'], true) && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
+    if (in_array($mark, ['card', 'media', 'style', 'sitemap'], true) && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
 }
 
 /**
