@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 2:43 PM CT · Chat C10: S-1300 built and held
+
+- Under each page of an exhibit, Previous is an outlined button and Next a filled one, in the exhibit's own colours or the site's, each naming its page; on the last page, "Back to the main page: …" stands where Next was. One under the other and full width on a phone. The same on the touch screen and the preview link, never leading out of the exhibit.
+- An exhibit of one page has only the way back, since Previous would lead to the same place. An update already clears every saved page and gives the stylesheet a new address; a test now says so for saved pages.
+- After the merge, an exhibit whose pages have buttons of their own (the live Depot exhibit) still shows both until its own are taken out.
+
 ## 2026-12-26 2:19 PM CT · Chat C8: S-1120 built and held
 
 - Design › Pages › Arrange offers a picture beside heading, text and links: chosen from the site's own media by looking at it, with words for people who can't see it, a caption, and a side (left or right of the next element, or a line of its own). On a phone it is always above. Not on the password and restricted pages.
