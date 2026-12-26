@@ -127,3 +127,5 @@ LOCKED: JOHN'S HOLD · still on, except S-1010, S-1030 and S-1020, which John's 
 LOCKED: JOHN'S HOLD · still on, except for John's two merge runs: S-1010, S-1030 and S-1020 (autopilot/merge-1226), then T-207e to k, n, q, r and T-209a to d (autopilot/merge-1226b; "Merge everything safe to merge", 2026-12-26 2:27 AM CT). Nobody else merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine.
 MERGED WITH JOHN'S LEAVE: S-1010, S-1030 and S-1020 · autopilot/merge-1226 · 2026-12-26 04:18 CT
 LOCKED: JOHN'S HOLD · still on, except for John's second merge run: T-207e to k, n, q, r and T-209a to d (autopilot/merge-1226b; "Merge everything safe to merge", 2026-12-26 2:27 AM CT). Nobody else merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine.
+MERGED WITH JOHN'S LEAVE: T-207e to k, n, q, r and T-209a to d · autopilot/merge-1226b · 2026-12-26 06:45 CT
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-26 06:45 CT
