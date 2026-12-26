@@ -1524,3 +1524,4 @@ export {
   type PublishDate,
   type PublishDateNews,
 } from "./publish-dates.js";
+export { readPublicDay, type PublicDay } from "./public-day.js";

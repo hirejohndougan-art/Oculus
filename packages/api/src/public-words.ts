@@ -200,6 +200,8 @@ export interface VisitorLanguageRequest {
   /** The language cookie's value, read through cookies.ts. */
   readonly cookie?: string;
   readonly acceptLanguage?: string;
+  /** When it came, by the process's steady clock (`performance.now()`). */
+  readonly at?: number;
   /**
    * The language the page was shown in, when its site offers more than one
    * (S-448): set as the look is made, sent back as `Content-Language`.

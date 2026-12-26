@@ -7012,3 +7012,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - When it comes the background job calls the same publish operations with the draft's tag, the accepted warnings and the setter as actor: every check, their permission included, is made again. No other way to publish was added.
 - A draft changed since is not published. An exhibit's editor could otherwise put unreviewed words live by editing after a site manager set the date. Only its format changing (the page builder move, S-999) moves the date with it.
 - The date ends in the publish's own transaction, so two runs publish once. A refusal is kept with its reason and shown in the bell; it isn't tried again.
+
+## D-1149: A saved page is shown only under the change it was made after, and none outlives the organization's day (S-1004's second check; 2026-12-26, chat C9; amends D-983, D-390)
+- Each copy names the generation it was drawn under and `index.php` compares it as it answers, so one left behind (a stopped script, a folder that couldn't be moved) is never shown.
+- **The clock changes pages too:** a cultural protocol's season ends at midnight with no request, so a page's time ends there at the latest, and while an organization has a season its cards aren't kept by the web server, which can't ask.
+- A site with several languages keeps a copy for each `Accept-Language`; an exhibit's touch screen is never kept, items included; a page that may be saved is never drawn from a look read before it was asked for.
+- **S-996:** a site's own pictures are kept in the cards' folder, at the version their links carry, so everything that clears the cards clears them. *Rejected:* a folder of their own cleared only by their own changes: closing the site, an exhibit or a name must clear them too, and one missed case would serve a picture nobody may see.

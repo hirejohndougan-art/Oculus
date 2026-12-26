@@ -87,6 +87,12 @@ if (card !== null) {
   ans = { status: 200, headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=300" }, body: b64("JPEG " + card[1]) };
   if (card[1] !== "${G}") ans.headers["x-oculus-static"] = "card";
 }
+// S-996: the site's own pictures, one of each kind, at version 3.
+const media = req.url.match(new RegExp("^/${SITE}/site/media/([0-9a-f-]{36})[?]v=3$"));
+if (media !== null) {
+  const bytes = { "${R}": [0xff, 0xd8, 0xff, 1], "${F}": [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 2], "${G}": [..."RIFF0000WEBP3"].map((c) => c.charCodeAt(0)), "${H}": [..."<svg/>"].map((c) => c.charCodeAt(0)) }[media[1]];
+  ans = { status: 200, headers: { "content-type": "image/x", "cache-control": "private, max-age=86400", "x-oculus-static": "media" }, body: Buffer.from(bytes).toString("base64") };
+}
 // S-440b: a path site's sitemap, kept with the cards.
 if (req.url === "/${SITE}/sitemap.txt") {
   ans = { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "x-oculus-static": "sitemap" }, body: b64("https://example.invalid/${SITE}/\\n") };
@@ -296,6 +302,38 @@ describe.skipIf(PHP_MODULE === undefined)(
       await get("/api/records/x/withdraw", { method: "POST", body: "{}" });
       expect((await slow).body).toBe(`JPEG ${H}`);
       expect(existsSync(join(web, "oculus-cache", SITE, "card", R, `${H}.jpg`))).toBe(false);
+    });
+
+    it("keeps the site's own pictures at their version, each as its own kind (S-996)", async () => {
+      const at = (id: string, v = "3") => `/${SITE}/site/media/${id}?v=${v}`;
+      const kinds = [
+        [R, "jpg", "image/jpeg"],
+        [F, "png", "image/png"],
+        [G, "webp", "image/webp"],
+      ] as const;
+      for (const [id, ending, type] of kinds) {
+        const first = await get(at(id));
+        expect(
+          existsSync(join(web, "oculus-cache", SITE, "card", "media", `${id}-3.${ending}`)),
+        ).toBe(true);
+        const before = reached().length;
+        const again = await get(at(id));
+        expect(reached().length).toBe(before);
+        expect([again.status, again.body]).toEqual([200, first.body]);
+        expect(again.headers.get("content-type")).toBe(type);
+        expect(again.headers.get("cache-control")).toBe("private, max-age=86400");
+        expect(again.headers.get("x-content-type-options")).toBe("nosniff");
+        expect(again.headers.get("content-security-policy")).toContain("sandbox");
+        // Another version, or more in the address, still goes to Oculus.
+        await get(at(id, "4"));
+        await get(`${at(id)}&x=1`);
+        expect(reached().length).toBe(before + 2);
+      }
+      // Never a file that is no picture, whatever Oculus said of it.
+      await get(at(H));
+      expect(readdirSync(join(web, "oculus-cache", SITE, "card", "media"))).toHaveLength(3);
+      await get("/api/sites/x/media/y", { method: "DELETE" });
+      expect(existsSync(join(web, "oculus-cache", SITE, "card"))).toBe(false);
     });
 
     it("keeps a path site's sitemap with the cards, five minutes private, gone at any change (S-440b)", async () => {

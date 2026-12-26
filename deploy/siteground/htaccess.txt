@@ -38,6 +38,20 @@ RewriteCond %{QUERY_STRING} ^size=card$
 RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/$2/$3.jpg -f
 RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/site/images/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$ oculus-cache/$1/card/$2/$3.jpg [L]
 
+# A site's own pictures (S-996), such as its home page's: linked at their
+# version (?v=<n>), kept by index.php beside the cards and taken away with
+# them, once Oculus has answered one for a site open to everyone. The ending
+# is the picture's own kind.
+RewriteCond %{QUERY_STRING} ^v=([1-9][0-9]{0,8})$
+RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/media/$2-%1.jpg -f
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/site/media/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$ oculus-cache/$1/card/media/$2-%1.jpg [L]
+RewriteCond %{QUERY_STRING} ^v=([1-9][0-9]{0,8})$
+RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/media/$2-%1.png -f
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/site/media/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$ oculus-cache/$1/card/media/$2-%1.png [L]
+RewriteCond %{QUERY_STRING} ^v=([1-9][0-9]{0,8})$
+RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/media/$2-%1.webp -f
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/site/media/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$ oculus-cache/$1/card/media/$2-%1.webp [L]
+
 # A path site's sitemaps (S-440b; the XML one, S-440d): kept by index.php with the cards, in
 # oculus-cache/<site name>/card/, once Oculus has answered it for a site open
 # to everyone; any change made through Oculus takes it away with the cards,

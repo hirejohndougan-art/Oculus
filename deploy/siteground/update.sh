@@ -750,6 +750,9 @@ fi
 # asked. The stylesheet's and scripts' copies are named by their content and
 # stay; any not written for 30 days are cleared (made again if still asked for).
 if [ -n "$WEB" ] && [ -d "$WEB/oculus-cache" ]; then
+  # A page being drawn by the old version now is dropped, never kept (S-1004).
+  rm -f "$WEB/oculus-cache/.cards-gen"
+  printf '%s' "$(date +%s)-$$" > "$WEB/oculus-cache/.cards-gen" 2>/dev/null || :
   for site in "$WEB"/oculus-cache/*/; do
     [ -d "$site" ] || continue
     # Public cards (S-258) too: a new version may show other files.

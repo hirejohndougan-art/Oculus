@@ -76,12 +76,13 @@ export function isSharedStaticPath(path: string): boolean {
   return VERSIONED_STATIC_PATHS.has(path) || FIXED_STATIC_PATH.test(path);
 }
 
-export type StaticMark = "versioned" | "fixed" | "card" | "sitemap" | "page";
+export type StaticMark = "versioned" | "fixed" | "card" | "media" | "sitemap" | "page";
 
 /**
  * Set by the card picture route (S-258) on a card it may let the web server
  * keep: the cached 480-pixel JPEG of a file the site shows, on a site open
- * to everyone. Never sent on; the front turns it into the `card` mark.
+ * to everyone; and on one of the site's own pictures at its version (S-996).
+ * Never sent on; the front turns it into the `card` or `media` mark.
  */
 export const CARD_COPY_HEADER = "x-oculus-card-copy";
 
@@ -106,6 +107,8 @@ export interface PageCopyNote {
   };
   /** The agents that are not visitors (usage-counter.ts), as a pattern PHP reads too. */
   readonly bots?: string;
+  /** The site offers its visitors more than one language: a copy for each way of asking for one. */
+  readonly languages?: true;
 }
 
 /** Lists and the site's own pages: an hour, as the cards' backstop (S-258). */
@@ -119,6 +122,14 @@ export const MAX_PAGE_COPY_BYTES = 2 * 1024 * 1024;
 const UUID4 = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 /** A card's address (a site's own path): `/site/images/<record>/<file>?size=card`. */
 const CARD_PATH = new RegExp(`^/site/images/${UUID4}/${UUID4}$`);
+
+/**
+ * One of a site's own pictures (S-996), as its pages link it:
+ * `/site/media/<id>?v=<version>`. Kept with the cards, so any change takes it
+ * away, its removal or replacement among them, and so does an infected scan.
+ */
+const MEDIA_PATH = new RegExp(`^/site/media/${UUID4}$`);
+const MEDIA_QUERY = /^v=[1-9][0-9]{0,8}$/;
 
 /** The lists whose pages may be saved, by their number; every other address only without a query. */
 const LIST_COPY = /^\/(?:browse|people|places|books|dictionary)(?:\?page=[1-9][0-9]{0,3})?$/;
@@ -237,6 +248,15 @@ export function staticMarkOf(input: {
   ) {
     return "card";
   }
+  if (
+    MEDIA_QUERY.test(query) &&
+    MEDIA_PATH.test(path) &&
+    Object.entries(input.headers).some(
+      ([name, value]) => name.toLowerCase() === CARD_COPY_HEADER && value === "1",
+    )
+  ) {
+    return "media";
+  }
   // A public site's sitemap (S-440b; its XML one too, S-440d, and each part
   // of a big one, S-440c): kept with the
   // cards, so any change takes it away with them, and the cron run's
@@ -301,10 +321,10 @@ export function clearCardCopies(webDir: string): number {
   const root = join(webDir, "oculus-cache");
   try {
     if (!lstatSync(root).isDirectory()) return 0;
-    writeFileSync(join(root, ".cards-gen"), randomBytes(8).toString("hex"));
   } catch {
     return 0;
   }
+  newGeneration(root);
   let names: string[];
   try {
     names = readdirSync(root);
@@ -331,6 +351,28 @@ export function clearCardCopies(webDir: string): number {
   return cleared;
 }
 
+/**
+ * A new generation, whole or not at all: index.php shows a saved page only
+ * under the one it was made in. Where it can't be written (a full disk), the
+ * old one goes instead, and the copies are taken away all the same.
+ */
+function newGeneration(root: string): void {
+  const gen = join(root, ".cards-gen");
+  const made = `${gen}.${randomBytes(8).toString("hex")}.tmp`;
+  try {
+    writeFileSync(made, randomBytes(8).toString("hex"), { flag: "wx" });
+    renameSync(made, gen);
+  } catch {
+    for (const path of [made, gen]) {
+      try {
+        unlinkSync(path);
+      } catch {
+        // Not there, or nothing more to do.
+      }
+    }
+  }
+}
+
 /** `clearCardCopies` where Oculus reaches the web folder (S-258): for commands run on the server. */
 export function clearCardCopiesFromEnv(env: Readonly<Record<string, string | undefined>>): void {
   const web = cardCopiesDir(env);
@@ -346,7 +388,8 @@ export function clearCardCopiesFromEnv(env: Readonly<Record<string, string | und
  */
 export function isStrayRequest(url: string): boolean {
   if (/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?site\/insights\/(?:hit|choice)$/.test(url)) return true;
-  return /^\/(?!api\/)[^?#]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?#]|$)/i.test(url);
+  // Never one spelled with a %, which a route may read as another address.
+  return /^\/(?!api\/)[^?#%;]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?#]|$)/i.test(url);
 }
 
 /** The mark that turns saved pages off (System settings › Health, S-1004). */
@@ -477,7 +520,9 @@ export function removeOldCardCopies(
           if (
             info.isFile() &&
             now - info.mtimeMs >
-              (record === "page" ? Math.max(maxAgeMs, RECORD_COPY_SECONDS * 1000) : maxAgeMs)
+              (record === "page" || record === "media"
+                ? Math.max(maxAgeMs, RECORD_COPY_SECONDS * 1000)
+                : maxAgeMs)
           ) {
             unlinkSync(path);
             removed++;

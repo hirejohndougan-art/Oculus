@@ -65,6 +65,7 @@ import {
   type SyncReview,
 } from "@oculus/db/on-demand";
 import type { FileStore, RecordService, SyncFileEntry } from "@oculus/service";
+import { clearCardCopiesFromEnv } from "./static-cache.js";
 import { applySyncCopyHere } from "./sync-apply.js";
 import {
   SyncTransportError,
@@ -177,6 +178,8 @@ export async function runDueSync(
     };
     outcome = "failed";
   }
+  // No request made these changes, so the saved public pages go here (S-1004).
+  clearCardCopiesFromEnv(deps.env);
   await finishSyncRun(deps.db, link.organizationId, link.id, outcome, { ...report });
   return { linkId: link.id, report };
 }

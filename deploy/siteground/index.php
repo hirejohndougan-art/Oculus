@@ -118,6 +118,7 @@ unset($headers['x-forwarded-for'], $headers['x-forwarded-proto'], $headers['x-fo
 // without starting Oculus. Anyone with one of Oculus's cookies (a sign-in,
 // an unlock, the edit bar, a chosen language) always gets Oculus itself.
 $oculusSavable = oculusMaySavePage($headers, $env);
+$oculusCode = oculusCodeVersion($app);
 if ($oculusSavable && oculusSendSavedPage($env, $home, $app)) exit;
 
 // The body (S-199, D-282): up to 256 KiB goes inline, base64 in the
@@ -160,6 +161,7 @@ if ($method !== 'GET' && $method !== 'HEAD' && !oculusIsStray((string) ($_SERVER
 // one that is there, so without it the very first copy couldn't tell that a
 // change came while it was drawn.
 $oculusCardGen = ($method === 'GET' && ($oculusSavable || oculusIsCardUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
+        || oculusIsMediaUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
         || oculusIsSitemapUri((string) ($_SERVER['REQUEST_URI'] ?? ''))))
     ? oculusCardGeneration()
     : null;
@@ -176,7 +178,7 @@ $request = json_encode([
     'phpLimits' => (object) $phpLimits,
     // Who this front is, for the always-running app (S-186b): it answers
     // only for the same Oculus version and the same files folder.
-    'frontVersion' => oculusCodeVersion($app),
+    'frontVersion' => $oculusCode,
     'filesId' => oculusFilesId($env['OCULUS_FILES_DIR'] ?? ''),
     // This front takes x-oculus-path-site off and keeps copies by it
     // (S-233): an older one would send it on to the browser.
@@ -555,7 +557,7 @@ function oculusSend($answer, $env) {
             @unlink($file);
         });
         $size = filesize($file);
-        if ($mark !== null && !$setsCookie && (int) $answer['status'] === 200 && $size <= 4 * 1024 * 1024) {
+        if ($mark !== null && !$setsCookie && (int) $answer['status'] === 200 && $size <= oculusMostKept($mark)) {
             if ($mark === 'page') oculusSavePage((string) file_get_contents($file), $headers, $keep, $env, $pathSite);
             else oculusKeepCopy($mark, (string) file_get_contents($file), $env, $pathSite);
         }
@@ -599,9 +601,10 @@ AddType image/svg+xml .svg
 AddType image/x-icon .ico
 AddType image/png .png
 AddType image/jpeg .jpg
+AddType image/webp .webp
 AddType "text/plain; charset=utf-8" .txt
 AddType "application/xml; charset=utf-8" .xml
-<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg|txt|xml)$">
+<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg|webp|txt|xml)$">
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "no-referrer"
     Header always set Cross-Origin-Resource-Policy "same-origin"
@@ -616,6 +619,10 @@ AddType "application/xml; charset=utf-8" .xml
 # by the visitor's own browser five minutes, never by a shared cache.
 <If "%{REQUEST_URI} =~ m#^/oculus-cache/[a-z0-9-]+/card/#">
     Header always set Cache-Control "private, max-age=300"
+</If>
+# A site's own pictures (S-996), at their version: a day, as Oculus says.
+<If "%{REQUEST_URI} =~ m#^/oculus-cache/[a-z0-9-]+/card/media/#">
+    Header always set Cache-Control "private, max-age=86400"
 </If>
 <FilesMatch "^(\.ht.*|\.cards-gen|\.pages-off|.*\.(php|html?|tmp))$">
     Require all denied
@@ -683,6 +690,24 @@ function oculusIsCardUri($uri) {
     return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/images/' . oculusUuid4() . '/' . oculusUuid4() . '\?size=card$#', $uri) === 1;
 }
 
+/** Whether an address is one of a site's own pictures at its version: /<site>/site/media/<id>?v=<n> (S-996). */
+function oculusIsMediaUri($uri) {
+    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/media/' . oculusUuid4() . '\?v=[1-9][0-9]{0,8}$#D', $uri) === 1;
+}
+
+/** The most bytes of a copy: a site's own picture may be 5 MiB, anything else 4. */
+function oculusMostKept($mark) {
+    return ($mark === 'media' ? 5 : 4) * 1024 * 1024;
+}
+
+/** The ending the web server knows a picture's type by, from its first bytes; null for any other file. */
+function oculusPictureEnding($body) {
+    if (strncmp($body, "\xff\xd8\xff", 3) === 0) return 'jpg';
+    if (strncmp($body, "\x89PNG\r\n\x1a\n", 8) === 0) return 'png';
+    if (strncmp($body, 'RIFF', 4) === 0 && substr($body, 8, 4) === 'WEBP') return 'webp';
+    return null;
+}
+
 /** Whether an address is a path site's sitemap: /<site>/sitemap.txt (S-440b) or .xml (S-440d; a big site's part, S-440c), kept with the cards. */
 function oculusIsSitemapUri($uri) {
     return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/sitemap\.(?:txt|xml(?:\?part=[1-9][0-9]{0,3})?)$#', $uri) === 1;
@@ -714,6 +739,10 @@ function oculusClearCards($removeOld) {
     $tmp = $gen . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
     if (@file_put_contents($tmp, bin2hex(random_bytes(8))) !== false) {
         if (!@rename($tmp, $gen)) @unlink($tmp);
+    } else {
+        // No room to write one: the old one goes instead, so nothing made under it is shown.
+        @unlink($tmp);
+        @unlink($gen);
     }
     foreach (glob($root . '/*/card', GLOB_NOSORT | GLOB_ONLYDIR) ?: [] as $dir) {
         if (is_link($dir) || is_link(dirname($dir))) continue;
@@ -768,8 +797,9 @@ function oculusRemoveTree($dir) {
  */
 function oculusKeepCopy($mark, $body, $env, $pathSite) {
     if (($env['OCULUS_STATIC_CACHE'] ?? 'on') === 'off') return;
+    if (in_array($mark, ['card', 'media', 'sitemap'], true) && !oculusReachesCopies($env)) return;
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') return;
-    if ($body === '' || strlen($body) > 4 * 1024 * 1024) return;
+    if ($body === '' || strlen($body) > oculusMostKept($mark)) return;
     $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
     $q = strpos($uri, '?');
     $path = $q === false ? $uri : substr($uri, 0, $q);
@@ -793,6 +823,14 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
         if (!preg_match('#^site/images/(' . oculusUuid4() . ')/(' . oculusUuid4() . ')$#', $rest, $c)) return;
         if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
         $relative = $name . '/card/' . $c[1] . '/' . $c[2] . '.jpg';
+    } elseif ($mark === 'media') {
+        // One of the site's own pictures (S-996), at its version: with the
+        // cards, so whatever takes them away takes it too.
+        if (!oculusIsMediaUri($uri)) return;
+        $ending = oculusPictureEnding($body);
+        if ($ending === null) return;
+        if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
+        $relative = $name . '/card/media/' . substr($rest, strlen('site/media/')) . '-' . substr($query, 2) . '.' . $ending;
     } elseif ($mark === 'sitemap') {
         // A path site's sitemap (S-440b): in the cards' folder, so any
         // change takes it away with them; only under this request's generation.
@@ -820,7 +858,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     if (!oculusOwnsCopies($siteDir, $pathSite['owner'])) @unlink($target);
     // A card whose copies were all taken away while it was written (a
     // change, S-258) isn't left either: what it shows may be withdrawn.
-    if (($mark === 'card' || $mark === 'sitemap') && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
+    if (in_array($mark, ['card', 'media', 'sitemap'], true) && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
 }
 
 /**
@@ -893,7 +931,7 @@ function oculusWriteCopy($target, $body) {
  */
 function oculusIsStray($uri) {
     if (preg_match('#^/(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?site/insights/(?:hit|choice)$#D', $uri)) return true;
-    return preg_match('#^/(?!api/)[^?\\#]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?\\#]|$)#i', $uri) === 1;
+    return preg_match('#^/(?!api/)[^?\\#%;]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?\\#]|$)#i', $uri) === 1;
 }
 
 /** The most pages saved for one site. */
@@ -921,6 +959,7 @@ function oculusMaySavePage($headers, $env) {
     }
     // Turned off in System settings (Oculus's setSavedPages).
     if (file_exists(__DIR__ . '/oculus-cache/.pages-off')) return false;
+    if (!oculusReachesCopies($env)) return false;
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') return false;
     if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off') return false;
     if (isset($headers['authorization']) || isset($headers['range'])) return false;
@@ -954,17 +993,47 @@ function oculusPlainVisitor($cookies, $name) {
     return $choice;
 }
 
-/** The file an address's page is saved in, for this visitor's answer to the analytics notice. */
-function oculusSavedPageFile($uri) {
+/**
+ * Whether the folder Oculus takes copies away from (OCULUS_WEB_DIR) is this
+ * one: its background jobs could never clear one kept anywhere else.
+ */
+function oculusReachesCopies($env) {
+    $told = trim((string) ($env['OCULUS_WEB_DIR'] ?? ''));
+    return $told === '' || realpath($told) === realpath(__DIR__);
+}
+
+/**
+ * The languages this visitor's browser asks for, for a site that offers more
+ * than one (T-139a4b): its pages have a copy for each way of asking. Null for
+ * a header out of the ordinary, whose page isn't saved.
+ */
+function oculusAskedLanguages() {
+    $asked = strtolower(str_replace([' ', "\t"], '', (string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '')));
+    return preg_match('/^[a-z0-9,;=.*-]{0,120}$/D', $asked) ? 'languages:' . $asked : null;
+}
+
+/**
+ * The file an address's page is saved in, for this visitor's answer to the
+ * analytics notice and, where the site has more than one language, for what
+ * their browser asks for ($languages; '' for a site with one).
+ */
+function oculusSavedPageFile($uri, $languages) {
     $name = explode('/', $uri)[1];
     $choice = (string) oculusPlainVisitor((string) ($_SERVER['HTTP_COOKIE'] ?? ''), $name);
-    return __DIR__ . '/oculus-cache/' . $name . '/card/page/.ht' . hash('sha256', $uri . "\n" . $choice) . '.json';
+    return __DIR__ . '/oculus-cache/' . $name . '/card/page/.ht' . hash('sha256', $uri . "\n" . $choice . ($languages === '' ? '' : "\n" . $languages)) . '.json';
 }
 
 /** Sends this address's saved page; false when there is none to send. */
 function oculusSendSavedPage($env, $home, $app) {
+    foreach (['', oculusAskedLanguages()] as $languages) {
+        if ($languages !== null && oculusSendSavedIn($languages, $home, $app)) return true;
+    }
+    return false;
+}
+
+function oculusSendSavedIn($languages, $home, $app) {
     $uri = (string) $_SERVER['REQUEST_URI'];
-    $file = oculusSavedPageFile($uri);
+    $file = oculusSavedPageFile($uri, $languages);
     // No link anywhere on the way: only files this script made.
     for ($at = $file, $up = 0; $up < 5; $at = dirname($at), $up++) {
         if (is_link($at)) return false;
@@ -978,6 +1047,8 @@ function oculusSendSavedPage($env, $home, $app) {
     $code = oculusCodeVersion($app);
     if ($code === null || ($saved['code'] ?? null) !== $code) return false;
     if (!is_array($saved['headers'] ?? null) || !is_string($saved['body'] ?? null)) return false;
+    // Made before the last change, and left behind: never shown.
+    if (($saved['gen'] ?? null) !== oculusCardGeneration()) return false;
     http_response_code(200);
     foreach ($saved['headers'] as $name => $values) {
         foreach ((array) $values as $one) header($name . ': ' . $one, false);
@@ -1005,7 +1076,10 @@ function oculusSavePage($body, $headers, $keep, $env, $pathSite) {
     $seconds = is_array($note) ? ($note['seconds'] ?? null) : null;
     if (!is_int($seconds) || $seconds < 1 || $seconds > 6 * 3600) return;
     $code = oculusCodeVersion($GLOBALS['app']);
-    if ($code === null) return;
+    // An update that came meanwhile: drawn by the old version.
+    if ($code === null || $code !== $GLOBALS['oculusCode']) return;
+    $languages = empty($note['languages']) ? '' : oculusAskedLanguages();
+    if ($languages === null) return;
     if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
     $kept = [];
     foreach ($headers as $header => $value) {
@@ -1019,6 +1093,7 @@ function oculusSavePage($body, $headers, $keep, $env, $pathSite) {
         'v' => 1,
         'url' => $uri,
         'code' => $code,
+        'gen' => $GLOBALS['oculusCardGen'],
         // From when the request began, so a slow answer is no fresher than it is.
         'until' => (int) ($_SERVER['REQUEST_TIME'] ?? time()) + $seconds,
         'headers' => $kept,
@@ -1027,7 +1102,7 @@ function oculusSavePage($body, $headers, $keep, $env, $pathSite) {
         'body' => $body,
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     if ($saved === false) return;
-    $file = oculusSavedPageFile($uri);
+    $file = oculusSavedPageFile($uri, $languages);
     $siteDir = oculusCopyFolder($name, $pathSite);
     if ($siteDir === null || is_link(dirname($file)) || is_link(dirname($file, 2))) return;
     if (!is_file($file) && is_dir(dirname($file)) && count(scandir(dirname($file)) ?: []) > oculusMostSavedPages()) return;

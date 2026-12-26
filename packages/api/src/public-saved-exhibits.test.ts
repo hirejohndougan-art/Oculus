@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeExhibitHosts, type ExhibitHosts } from "./exhibit-hosts.fixtures.js";
-import { actorOf, ok } from "./staff-api.fixtures.js";
+import { actorOf, atLocalHour, ok } from "./staff-api.fixtures.js";
 import { PAGE_COPY_HEADER } from "./static-cache.js";
 
 let h: ExhibitHosts;
@@ -26,6 +26,7 @@ async function savable(url: string, status = 200): Promise<boolean> {
 beforeAll(async () => {
   web = mkdtempSync(join(tmpdir(), "oculus-s1004-exhibits-"));
   h = await makeExhibitHosts(web);
+  await atLocalHour(h.w.db, h.w.a, 9);
   open = await h.exhibit(h.w.a1, "Open railroads", [
     h.page("/exhibits/open", "Open railroads", [{ type: "random", count: 2 }]),
     h.page("/exhibits/open/depot", "The depot"),
