@@ -1320,6 +1320,13 @@ describe("standard pages in the menus (T-205c)", () => {
     expect(
       await within(books).findByText("This page is hidden, so the menu doesn't show it."),
     ).toBeTruthy();
+    // Each link is an item of its list, its fields a group inside it (S-1031).
+    const under = screen.getByRole("list", { name: "The drop-down of Explore" });
+    expect(within(under).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(under).getByRole("listitem").contains(books)).toBe(true);
+    // The footer menu has no links, so no empty list is shown for it.
+    const footer = screen.getByRole("group", { name: "Footer menu" });
+    expect(within(footer).queryByRole("list")).toBeNull();
     // A new link, to a page the site hasn't published.
     await userEvent.click(screen.getByRole("button", { name: "Add a link to the main menu" }));
     const added = screen.getByRole("group", { name: "Main menu: link 2" });
@@ -1338,7 +1345,7 @@ describe("standard pages in the menus (T-205c)", () => {
     expect(within(contact).queryByText(/doesn't show it/)).toBeNull();
     // Out of the drop-down to the top, as any link.
     await userEvent.click(
-      within(books).getByRole("button", { name: "Take Our books out of the drop-down" }),
+      within(books).getByRole("button", { name: "Out of the drop-down: Our books" }),
     );
     await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
     await screen.findByText("Menus saved in the draft. Publish to show them.");
@@ -1475,9 +1482,7 @@ describe("drop-down menus (T-131v)", () => {
     });
     renderAt(`${DESIGN}/menus`);
     expect(await screen.findByRole("list", { name: "The drop-down of About" })).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Put Maps into the drop-down of the item above" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Into the drop-down above: Maps" }));
     expect(screen.getByRole("list", { name: "The drop-down of Home" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
     expect(await screen.findByText("Menus saved in the draft. Publish to show them.")).toBeTruthy();
