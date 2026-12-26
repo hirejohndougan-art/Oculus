@@ -1784,17 +1784,40 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
   // stream was counted only once the reply opened it, after the service's
   // reads, so requests arriving together all passed the check.
   it("keeps a burst from one session to its cap, and frees the count however a request ends (S-081)", async () => {
-    const to = await serveAlso({}, { perSession: 1 });
+    // The burst's first download is held as it opens its file until the other
+    // two are answered, however fast the machine (S-1151). One that gets past
+    // the cap to the file counts as well, so a broken cap fails, not hangs.
+    let settled = 0;
+    let opened = 0;
+    let letGo: () => void = () => undefined;
+    const everyoneSettled = new Promise<void>((resolve) => (letGo = resolve));
+    const settle = () => {
+      settled += 1;
+      if (settled >= 3) letGo();
+    };
+    const heldStore: FileStore = {
+      ...store,
+      openContent: async (...args) => {
+        opened += 1;
+        settle();
+        await everyoneSettled;
+        return store.openContent(...args);
+      },
+    };
+    const to = await serveAlso({ files: heldStore }, { perSession: 1 });
     const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented scan asked for three times"));
     const body = Buffer.concat([makeJpeg(8, 8), Buffer.alloc(8 * 1024 * 1024, 5)]);
     const id = await add(asset, body, "burst.jpg");
     const url = fileUrl(asset, id, "content");
-    const burst = await Promise.all([
-      send(url, { as: "cataloger", to }),
-      send(url, { as: "cataloger", to }),
-      send(url, { as: "cataloger", to }),
-    ]);
+    const ask = async () => {
+      const reply = await send(url, { as: "cataloger", to });
+      settle();
+      return reply;
+    };
+    const burst = await Promise.all([ask(), ask(), ask()]);
     expect(burst.map((r) => r.status).sort()).toEqual([200, 429, 429]);
+    // The refused two never reached the file.
+    expect(opened).toBe(1);
     expect(burst.find((r) => r.status === 200)?.body.equals(body)).toBe(true);
     // Freed after a download sent whole, a refusal (no such file), a HEAD
     // (nothing opened) and an inline view.
