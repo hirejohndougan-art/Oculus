@@ -160,6 +160,7 @@ import {
   type WidgetNode,
   MAX_PAGE_PICTURES,
   type PublicCulturalLabel,
+  type ExhibitLook,
   type ExhibitWords,
   type GlobalBlock,
   type HeaderPicture,
@@ -483,6 +484,8 @@ export interface Look {
   readonly siteName: string;
   readonly colors: Readonly<Record<ThemeColorRole, string>>;
   readonly fonts: Theme["fonts"];
+  /** On an exhibit's pages with colours or fonts of their own (T-207h): the site's, which its footer keeps. */
+  readonly siteLook?: { readonly colors: Look["colors"]; readonly fonts: Theme["fonts"] };
   readonly text: Theme["text"];
   readonly shape: Theme["shape"];
   readonly header: Theme["header"];
@@ -1014,13 +1017,27 @@ function exhibitLook(stored: PublicSiteLook, own: PublicExhibit): PublicSiteLook
   };
 }
 
+/**
+ * A look with an exhibit's own colours and fonts over it (T-207h, D-1063),
+ * the site's kept beside them for the footer. The site's own when they can't
+ * be read over them, as after a change of the site's theme: never drawn
+ * below the contrast minimum, whatever was stored.
+ */
+function withExhibitLook(look: Look, own: ExhibitLook | undefined): Look {
+  if (own === undefined) return look;
+  const { colors, fonts } = look;
+  const its = { ...colors, ...own.colors };
+  if (contrastReport(its, look.header.style).problems.length > 0) return look;
+  return { ...look, colors: its, fonts: { ...fonts, ...own.fonts }, siteLook: { colors, fonts } };
+}
+
 /** The look of an exhibit's pages, from the site's look made with `exhibitLook` (T-207c). */
 function asExhibit(look: Look, own: PublicExhibit): Look {
   const exhibit = passedPart("exhibit", own.exhibit);
   const { title, address } = own.cover;
   if (exhibit === undefined || !isPageAddress(address)) return look;
   return Object.freeze({
-    ...look,
+    ...withExhibitLook(look, exhibit.look),
     // One with nothing in its menu that may be shown still leads to its main page.
     ...(look.menus === undefined || look.menus.main.length > 0
       ? {}
@@ -1350,6 +1367,8 @@ const SPACER_REM: Readonly<Record<string, number>> = Object.freeze({
 
 export function siteCss(look: Look): string {
   const c = look.colors;
+  // The footer is the site's, on an exhibit's pages too (T-207h).
+  const f = look.siteLook?.colors ?? c;
   const space = SPACING.get(look.shape.spacing) ?? 1;
   const unit = (n: number) => `${(n * space).toFixed(3)}rem`;
   const rule = (name: string) => RULES.get(name) ?? "none";
@@ -1370,7 +1389,15 @@ export function siteCss(look: Look): string {
       ? ""
       : ':not(:where([class^="bpb-"],.bpb-heading a,.bpb-text a))';
   return [
-    ...fontFaces([look.fonts.heading, look.fonts.body, look.fonts.mono]),
+    ...fontFaces([
+      ...new Set(
+        [look.fonts, look.siteLook?.fonts ?? look.fonts].flatMap((f) => [
+          f.heading,
+          f.body,
+          f.mono,
+        ]),
+      ),
+    ]),
     ":root{color-scheme:light}",
     `html{font-size:${px(look.text.baseSize, 16, 22)}}`,
     `body{margin:0;background:${color(c.page)};color:${color(c.text)};font-family:${font(look.fonts.body)};line-height:1.6}`,
@@ -1393,8 +1420,8 @@ export function siteCss(look: Look): string {
     `main{max-width:62rem;margin:0 auto;padding:${unit(2)} ${unit(1.25)}}`,
     `.panel{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1.25)}}`,
     `.muted{color:${color(c.muted)}}`,
-    `.site-footer{background:${color(c.footerBackground)};color:${color(c.footerText)};border-top:${rule(look.footer.rule)} ${color(c.border)};padding:${unit(1.25)};font-size:0.9rem}`,
-    `.site-footer a${drawnHere("footer")}{color:${color(c.footerText)}}`,
+    `.site-footer{background:${color(f.footerBackground)};color:${color(f.footerText)};border-top:${rule(look.footer.rule)} ${color(f.border)};padding:${unit(1.25)};font-size:0.9rem}`,
+    `.site-footer a${drawnHere("footer")}{color:${color(f.footerText)}}`,
     ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
     `.site-blocks p{margin:${unit(0.25)} 0}`,
     // News and events lists (T-088j2).
@@ -1405,7 +1432,7 @@ export function siteCss(look: Look): string {
     ".site-notice p{margin:0;max-width:62rem}",
     `.site-header .site-blocks a{font-family:inherit;font-size:1rem;font-weight:400;text-decoration:underline}`,
     `.site-header .site-blocks h2,.site-header .site-blocks h3{color:${color(c.headerTitle)};font-size:1.1rem;margin:${unit(0.25)} 0}`,
-    `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(c.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
+    `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(f.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
     // The default home page (D-222, T-113): search hero, type tiles, picture cards.
@@ -1650,7 +1677,7 @@ export function siteCss(look: Look): string {
           `@media (min-width:48rem){body.header-sidebar .site-shell{display:grid;min-height:100vh;grid-template-columns:16rem minmax(0,1fr);grid-template-rows:1fr auto;grid-template-areas:"header main" "header footer"}.header-sidebar .site-header{grid-area:header;flex-direction:column;align-items:flex-start;align-self:stretch;border-bottom:0;border-right:${rule(look.header.rule)} ${color(c.border)}}.header-sidebar main{grid-area:main;width:100%;box-sizing:border-box}.header-sidebar .site-footer{grid-area:footer}}`,
         ]
       : []),
-    `.site-footer a:focus-visible{outline-color:${color(c.footerText)}}`,
+    `.site-footer a:focus-visible{outline-color:${color(f.footerText)}}`,
     // The main menu and the footer centred, for every site (John, 2026-12-07;
     // the default layout, not one site's setting). Bar and plain headers keep
     // the name on the left and centre the menu across the page from 48rem up
@@ -1690,9 +1717,20 @@ export function siteCss(look: Look): string {
     // A header or footer built in the page builder (T-131p, D-514): laid out by its own rules.
     `.site-header-built{display:block}.site-header-built .builder-page{width:100%}.site-footer-built .builder-page{width:100%}`,
     `.site-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center}.site-search input{font:inherit;padding:${unit(0.4)};border:1px solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)}}.site-search button{font:inherit;padding:${unit(0.4)} ${unit(0.9)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)}}`,
-    ...[look.headerFooter?.built?.header, look.headerFooter?.built?.footer].flatMap((built) =>
-      built === undefined ? [] : [layoutEngine().layoutCss(built, styleThemeOf(look))],
-    ),
+    ...(["header", "footer"] as const).flatMap((part) => {
+      const built = look.headerFooter?.built?.[part];
+      if (built === undefined) return [];
+      const with_ = part === "footer" ? { ...look, ...look.siteLook } : look;
+      return [layoutEngine().layoutCss(built, styleThemeOf(with_))];
+    }),
+    // What the footer would take from the page around it, in the site's own look (T-207h).
+    ...(look.siteLook === undefined
+      ? []
+      : [
+          `.site-footer{font-family:${font(look.siteLook.fonts.body)}}.site-footer :is(h1,h2,h3){font-family:${font(look.siteLook.fonts.heading)}}`,
+          `.site-footer .muted{color:${color(f.muted)}}.site-footer .site-nav summary:focus-visible{outline-color:${color(f.accent)}}`,
+          `.site-footer .site-search input{border-color:${color(f.inputBorder)};background:${color(f.inputBackground)};color:${color(f.text)}}.site-footer .site-search button{background:${color(f.accent)};color:${color(f.onAccent)}}`,
+        ]),
   ].join("\n");
 }
 
@@ -6898,6 +6936,8 @@ export interface PreviewInput {
     readonly title: string;
     readonly pages: PageInExhibit["parts"];
   };
+  /** The colours and fonts of the exhibit this page is in, as drafted (T-207h). */
+  readonly exhibitLook?: ExhibitLook;
 }
 export type BuilderPreview = (
   siteId: string,
@@ -10099,11 +10139,15 @@ export function publicPages(options: PublicPageOptions): {
             menus: input.menus,
             pageAddresses: { ...stored.pageAddresses, ...named },
           });
-    const look = {
-      ...siteLook(stored, logoServed(stored), now()),
-      ...input.look,
-      ...(menus === undefined ? {} : { menus }),
-    };
+    // A page of an exhibit has the exhibit's own colours and fonts (T-207h).
+    const look = withExhibitLook(
+      {
+        ...siteLook(stored, logoServed(stored), now()),
+        ...input.look,
+        ...(menus === undefined ? {} : { menus }),
+      },
+      input.exhibitLook,
+    );
     const { baseSize } = look.text;
     const { origin } = site;
     const lookPart = { colors: look.colors, fonts: look.fonts };
@@ -10112,12 +10156,13 @@ export function publicPages(options: PublicPageOptions): {
       const { exhibit, address } = input.exhibit;
       const { picture } = exhibit.header ?? {};
       // Its own words, as its row holds them: its pages are rows of their own (T-208b).
-      const { id, title, menu, more } = exhibit;
+      const { id, title, menu, more, look: itsLook } = exhibit;
       const drafted = {
         id,
         title,
         ...(menu === undefined ? {} : { menu }),
         ...(more === undefined ? {} : { more }),
+        ...(itsLook === undefined ? {} : { look: itsLook }),
         header: { blocks: [], blueprint, ...(picture === undefined ? {} : { picture }) },
       };
       const addresses = await pagesNamed(site, idsNamed(drafted));
@@ -10134,7 +10179,14 @@ export function publicPages(options: PublicPageOptions): {
       if (made === undefined) return "refused";
       const its = asExhibit({ ...siteLook(made, logoServed(made), now()), ...input.look }, own);
       const page = layout(its, { title: "", main: html``, banner: false });
-      return { html: page.toString(), css: siteCss(its), look: lookPart, baseSize, origin };
+      const { colors, fonts } = its;
+      return {
+        html: page.toString(),
+        css: siteCss(its),
+        look: { colors, fonts },
+        baseSize,
+        origin,
+      };
     }
     if (input.part !== "page") {
       const empty = { blocks: [] };
@@ -10630,7 +10682,9 @@ export function publicPages(options: PublicPageOptions): {
           const layoutOf = checked?.id === pageId ? checked.layout : undefined;
           if (layoutOf === undefined) throw new Refusal(404, "not_found");
           reply.type("text/css; charset=utf-8");
-          return pageStyles(layoutOf, siteLook(stored, logoServed(stored), now())).css;
+          const own = found?.exhibit?.own;
+          const its = own === undefined ? undefined : await lookOfExhibit(site, stored, own);
+          return pageStyles(layoutOf, its ?? siteLook(stored, logoServed(stored), now())).css;
         },
       },
       {

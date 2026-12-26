@@ -249,19 +249,22 @@ export interface BlueprintTheme {
   readonly fonts: Readonly<Record<"heading" | "body" | "mono", string>>;
   /** The widest a boxed section's content is, as CSS. */
   readonly contentWidth: string;
+  /** The footer's, where they differ: the site's, on an exhibit's pages (T-207h). */
+  readonly footer?: Pick<BlueprintTheme, "colors" | "fonts">;
 }
 
 export function blueprintThemeCss(theme: BlueprintTheme): string {
-  const vars = [
-    ...Object.entries(theme.colors).map(([role, color]) => `--bpb-c-${role}:${color}`),
-    ...Object.entries(theme.fonts).flatMap(([font, stack]) => [
+  const varsOf = ({ colors, fonts }: Pick<BlueprintTheme, "colors" | "fonts">) => [
+    ...Object.entries(colors).map(([role, color]) => `--bpb-c-${role}:${color}`),
+    ...Object.entries(fonts).flatMap(([font, stack]) => [
       `--bpb-f-${font}-family:${stack}`,
       `--bpb-f-${font}-weight:${font === "heading" ? "700" : "400"}`,
     ]),
-    `--bpb-content-width:${theme.contentWidth}`,
   ];
+  const vars = [...varsOf(theme), `--bpb-content-width:${theme.contentWidth}`];
   return (
     `.bpb{${vars.join(";")}}` +
+    (theme.footer === undefined ? "" : `.site-footer .bpb{${varsOf(theme.footer).join(";")}}`) +
     ".bpb :is(h2,h3,h4,h5,h6){color:var(--bpb-c-heading);font-family:var(--bpb-f-heading-family)}" +
     ".bpb a:not([class]){color:var(--bpb-c-link)}"
   );

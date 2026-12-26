@@ -80,6 +80,8 @@ export interface DesignForAccessibility {
     readonly colors: Readonly<Record<ThemeColorRole, string>>;
     readonly baseSize: number;
   };
+  /** By page ID, the colours of those in an exhibit with its own (T-207h). */
+  readonly pageColors?: ReadonlyMap<string, Readonly<Record<ThemeColorRole, string>>>;
   /** Whether the site has Advanced design on (T-131f): builder findings are then warnings. */
   readonly advancedDesign?: boolean;
   /**
@@ -594,6 +596,11 @@ export function checkDesignAccessibility(
   }
   const titles = new Map<string, string>();
   design.pages.pages.forEach((page, i) => {
+    const own = design.pageColors?.get(page.id);
+    const theme =
+      design.theme === undefined || own === undefined
+        ? design.theme
+        : { ...design.theme, colors: own };
     const where = `Page "${page.title}"`;
     const title = plain(page.title);
     const before = titles.get(title);
@@ -615,7 +622,7 @@ export function checkDesignAccessibility(
         `pages/${page.id}/blueprint`,
         where,
         true,
-        design,
+        theme === undefined ? design : { ...design, theme },
       );
     } else if (page.layout === undefined) {
       checkBlocks(out, page.blocks, ["pages", i, "blocks"], `pages/${page.id}/blocks`, where, true);
@@ -636,11 +643,11 @@ export function checkDesignAccessibility(
         true,
         places,
       );
-      if (design.theme !== undefined) {
+      if (theme !== undefined) {
         for (const f of checkLayoutAccessibility({
           layout,
-          colors: design.theme.colors,
-          baseSize: design.theme.baseSize,
+          colors: theme.colors,
+          baseSize: theme.baseSize,
           advancedDesign: design.advancedDesign === true,
           path: ["pages", i, "layout"],
           key: `pages/${page.id}/layout`,

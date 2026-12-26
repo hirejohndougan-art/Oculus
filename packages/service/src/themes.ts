@@ -28,8 +28,6 @@
 import { createHash } from "node:crypto";
 import type { AccessibilityFinding } from "@oculus/core/site-accessibility";
 import {
-  DEFAULT_STARTER_THEME_KEY,
-  starterTheme,
   contrastReport,
   applicableFieldDisplay,
   effectiveTheme,
@@ -58,6 +56,7 @@ import {
   type ContrastFinding,
   type PageLayout,
   type EffectiveTheme,
+  type ExhibitLook,
   type Issue,
   type OrganizationId,
   type SiteFieldDisplay,
@@ -118,6 +117,8 @@ const pageLists = () => import("./site-page-lists.js");
 const siteExhibits = () => import("./site-exhibits.js");
 /** Loaded only for its reviews (T-207f). */
 const exhibitReviews = () => import("./exhibit-reviews.js");
+/** Loaded only for its own colours and fonts, and a publish's checks (T-207h). */
+const exhibitLooks = () => import("./exhibit-looks.js");
 
 /** An exhibit as someone who may edit only it sees it: not what of the site it waits for. */
 function forEditor(exhibit: SiteExhibitView): SiteExhibitView {
@@ -778,12 +779,15 @@ async function checkLiveAccessibility(
   hf: Validated<SiteHeaderFooter> | undefined,
   pages: { readonly published: readonly string[]; readonly every: boolean },
   confirmed: ReadonlySet<string>,
+  /** The colours of the exhibit published, whose header and menus these are (T-207h). */
+  look?: ExhibitLook,
 ): Promise<ServiceResult<null>> {
   if (menus?.ok === false) return UNREADABLE_MENUS();
   if (hf?.ok === false) return UNREADABLE_HEADER_FOOTER();
   const logo = await readSiteLogo(tx, organizationId, siteId);
   // Loaded on demand: only a publish needs it (S-188's budget).
   const { checkLiveDesign } = await pageChanges();
+  const { drawnWith, liveTheme } = await exhibitLooks();
   const checked = await checkLiveDesign(
     tx,
     organizationId,
@@ -793,7 +797,7 @@ async function checkLiveAccessibility(
       headerFooter: hf?.value ?? EMPTY_HEADER_FOOTER,
       ...(logo === undefined ? {} : { logoDescription: logo.description }),
       // What builder pages draw with (T-131e): the live theme, as the public pages read it.
-      theme: await liveDrawingTheme(tx, organizationId, siteId),
+      theme: drawnWith(await liveTheme(tx, organizationId, siteId), look),
       // With Advanced design on, builder findings are warnings (T-131f, D-247).
       advancedDesign:
         (
@@ -823,31 +827,6 @@ async function checkLiveAccessibility(
     ok: false,
     issues: findings.map((f) => issue(["confirm", f.code, f.key], "needs_confirmation", f.message)),
   };
-}
-
-/**
- * The colours and body text size the site's public pages draw with now
- * (T-131e): its theme with its adjustments, or the default starter when it
- * has none or its theme can't be read, as the public pages do (T-081c).
- */
-async function liveDrawingTheme(
-  tx: Queryable,
-  organizationId: OrganizationId,
-  siteId: SiteId,
-): Promise<{ colors: EffectiveTheme["colors"]; baseSize: number }> {
-  const stored = await readSiteTheme(tx, organizationId, siteId);
-  const row = stored === undefined ? undefined : await readTheme(tx, stored.themeKey);
-  const read = row === undefined ? undefined : validateTheme(row.theme);
-  if (stored !== undefined && read?.ok === true) {
-    const adjustments = validateThemeAdjustments(stored.adjustments);
-    return {
-      colors: effectiveTheme(read.value, adjustments.ok ? adjustments.value : {}).colors,
-      baseSize: read.value.text.baseSize,
-    };
-  }
-  const fallback = starterTheme(DEFAULT_STARTER_THEME_KEY);
-  if (fallback === undefined) throw new Error("The default starter theme is missing.");
-  return { colors: fallback.colors, baseSize: fallback.text.baseSize };
 }
 
 /** Anyone who may choose a theme for some site: `site.settings` on any site, or a system manager. */
@@ -2152,8 +2131,20 @@ export function themeOperations(run: Runner): ThemeOperations {
         exhibitId,
         {},
         { changes: false, editors: true },
-        (exhibit, { editor }) =>
-          Promise.resolve({ ok: true, value: editor ? forEditor(exhibit) : exhibit }),
+        async (exhibit, { editor, tx, org, site }) => {
+          const { liveTheme, lookProblems } = await exhibitLooks();
+          const theme = await liveTheme(tx, org, site);
+          return {
+            ok: true,
+            value: Object.freeze({
+              ...(editor ? forEditor(exhibit) : exhibit),
+              siteLook: Object.freeze({ colors: theme.colors, fonts: theme.fonts }),
+              ...(lookProblems(theme, exhibit.exhibit.look).length === 0
+                ? {}
+                : { lookUnreadable: true as const }),
+            }),
+          };
+        },
       );
     },
 
@@ -2260,6 +2251,7 @@ export function themeOperations(run: Runner): ThemeOperations {
             own.hf,
             { published: done.published, every: false },
             confirmed.value,
+            exhibit.exhibit.look,
           );
           if (!checked.ok) return checked;
           return logged("published", exhibit.id, { tx, org, site, by });

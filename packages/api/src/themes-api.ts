@@ -146,6 +146,7 @@
  */
 import {
   issue,
+  type Exhibit,
   isSiteId,
   STARTER_THEMES,
   starterTheme,
@@ -249,11 +250,23 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
     return siteId;
   }
 
-  /** The exhibit whose main page this is, with its pages as drafted (T-207e); undefined for any other page. */
-  async function exhibitLed(context: unknown, siteId: string, pageId: string) {
+  /** The exhibit a page is in, with its own colours and fonts as drafted (T-207h). */
+  async function exhibitOf(context: unknown, siteId: string, pageId: string) {
     const page = await service.listSitePages(context, siteId, { kind: "page", ids: [pageId] });
     const exhibit = page.ok ? page.value.parts[0]?.exhibit : undefined;
-    if (exhibit?.at !== 0) return undefined;
+    if (exhibit === undefined) return undefined;
+    const read = await service.readSitePage(context, siteId, exhibit.id);
+    const look = read.ok ? (read.value.document as Exhibit).look : undefined;
+    return { ...exhibit, ...(look === undefined ? {} : { look }) };
+  }
+
+  /** The exhibit whose main page this is, with its pages as drafted (T-207e); undefined for any other page. */
+  async function exhibitLed(
+    context: unknown,
+    siteId: string,
+    exhibit: { readonly id: string; readonly name: string; readonly at: number },
+  ) {
+    if (exhibit.at !== 0) return undefined;
     const { id, name } = exhibit;
     const all = await service.listSitePages(context, siteId, {
       kind: "page",
@@ -644,12 +657,15 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         }
         const { theme = null, menus = null } = design.ok ? design.value : {};
         const listed = page !== undefined && JSON.stringify(elements).includes('"exhibit-pages"');
-        const mainPageOf = listed ? await exhibitLed(context, siteId, page) : undefined;
+        const holds = page === undefined ? undefined : await exhibitOf(context, siteId, page);
+        const mainPageOf =
+          listed && holds !== undefined ? await exhibitLed(context, siteId, holds) : undefined;
         const drawn = await editor?.preview?.(siteId, {
           part,
           elements,
           globals,
           ...(mainPageOf === undefined ? {} : { mainPageOf }),
+          ...(holds?.look === undefined ? {} : { exhibitLook: holds.look }),
           ...(theme == null ? {} : { look: theme.settings.effective }),
           ...(menus == null ? {} : { menus: menus.menus }),
           ...(own === undefined

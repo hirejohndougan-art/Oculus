@@ -12,6 +12,7 @@ import {
   HOME_PAGE_ADDRESS,
   KEPT_PAGE_ADDRESSES,
   issue,
+  type EffectiveTheme,
   type Exhibit,
   type OrganizationId,
   type SiteId,
@@ -69,6 +70,10 @@ export interface SiteExhibitView {
     readonly note?: string;
     readonly changedSince: boolean;
   };
+  /** The site's colours and fonts as visitors see them, which its own `look` changes (T-207h); when read by itself. */
+  readonly siteLook?: Pick<EffectiveTheme, "colors" | "fonts">;
+  /** Its colours can't be read over the site's, since the site's changed: its pages have the site's look. */
+  readonly lookUnreadable?: true;
   /** What publishing, unpublishing or throwing the draft away names, so none acts on what nobody saw. */
   readonly tag: string;
 }

@@ -194,15 +194,23 @@ export function blueprintPageCss(elements: readonly PageElement[], shown: Shown)
 
 /** The widgets' stylesheet for a site: its theme's colours and fonts, and its header's and footer's rules. */
 function siteSheet(look: Look): string {
-  const { heading, body, mono } = look.fonts;
+  const stacks = ({ heading, body, mono }: Look["fonts"]) => ({
+    heading: fontStack(heading),
+    body: fontStack(body),
+    mono: fontStack(mono),
+  });
   const built = look.headerFooter?.built;
   const parts = [built?.blueprint?.header, built?.blueprint?.footer];
   return [
     blueprintBaseCss({ asset }),
     blueprintThemeCss({
       colors: look.colors,
-      fonts: { heading: fontStack(heading), body: fontStack(body), mono: fontStack(mono) },
+      fonts: stacks(look.fonts),
       contentWidth: CONTENT_WIDTH,
+      // The footer on an exhibit's pages with colours or fonts of their own (T-207h).
+      ...(look.siteLook === undefined
+        ? {}
+        : { footer: { colors: look.siteLook.colors, fonts: stacks(look.siteLook.fonts) } }),
     }),
     blueprintFrameCss(CONTENT_WIDTH),
     // A header or footer has pictures only in its logo: no background pictures here.

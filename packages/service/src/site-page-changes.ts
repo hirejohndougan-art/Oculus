@@ -95,6 +95,7 @@ import {
 } from "@oculus/db/on-demand";
 import { hasOnly, own } from "./admin.js";
 import { beyondExhibits } from "./exhibit-editors.js";
+import { lookIssues, pageColors, sameLook, type DrawnTheme } from "./exhibit-looks.js";
 import type { ServiceRefusal } from "./service.js";
 
 const refused = (issues: readonly Issue[]): ServiceRefusal => ({
@@ -660,6 +661,8 @@ export async function savePageChanges(
   const placed = await placeSaved(tx, org, site, again.value, removed);
   if (!placed.ok) return placed;
   const { pages, moves, also } = placed;
+  const looks = await lookIssues(tx, org, site, pages.exhibits ?? [], false);
+  if (looks.length > 0) return refused(looks);
 
   const problems: Issue[] = [];
   lists.forEach(([list, kind, values]) => {
@@ -1203,8 +1206,15 @@ export async function publishExhibit(
         ),
     };
   }
+  const [was] = await readSiteParts(tx, org, site, [exhibitId], true);
   await goLive(tx, org, site, plan, by, false);
-  return { ok: true, nothing: false, published: plan.going };
+  const [now] = await readSiteParts(tx, org, site, [exhibitId], true);
+  // New colours are under every page of it, so all of them are checked again (T-207h).
+  const all =
+    now?.document == null || sameLook(was?.document, now.document)
+      ? []
+      : [(now.document as Exhibit).coverPageId, ...(now.document as Exhibit).pageIds];
+  return { ok: true, nothing: false, published: [...new Set([...plan.going, ...all])] };
 }
 
 /** Makes a checked plan live. */
@@ -1380,6 +1390,8 @@ async function checkPlan(
     if (!result.ok) return refused(result.issues);
     const missing = await outsideTheSite(tx, org, site, result.value);
     if (missing.length > 0) return refused(missing);
+    const looks = await lookIssues(tx, org, site, result.value.exhibits ?? [], true);
+    if (looks.length > 0) return refused(looks);
     const header = result.value.exhibits?.[0]?.header;
     if (outside !== undefined && header !== undefined) {
       const found = await outside(header);
@@ -1411,7 +1423,8 @@ export async function checkLiveDesign(
   tx: Queryable,
   org: OrganizationId,
   site: SiteId,
-  design: Omit<DesignForAccessibility, "pages" | "takenTitles"> & {
+  design: Omit<DesignForAccessibility, "pages" | "takenTitles" | "pageColors"> & {
+    readonly theme: DrawnTheme;
     readonly menus: SiteMenus;
     readonly headerFooter: SiteHeaderFooter;
   },
@@ -1443,6 +1456,13 @@ export async function checkLiveDesign(
       ...checkDesignAccessibility({
         ...none,
         pages: pages.value,
+        pageColors: await pageColors(
+          tx,
+          org,
+          site,
+          pages.value.pages.map((p) => p.id),
+          design.theme,
+        ),
         takenTitles: await pagesWithTakenTitle(tx, org, site, some, checked),
       }),
     );
