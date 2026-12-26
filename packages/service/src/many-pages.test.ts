@@ -118,7 +118,7 @@ describe("a site of 10,000 pages and 1,000 exhibits (T-208d)", () => {
     );
     expect(inIt.total).toBe(1000);
     expect(inIt.parts).toHaveLength(50);
-    expect(inIt.parts.at(-1)).toMatchObject({ address: "/p/2", exhibit: { at: 999 } });
+    expect(inIt.parts.at(-1)).toMatchObject({ address: "/p/1/2", exhibit: { at: 999 } });
   });
 
   it("finds a page among them, and keeps its address its own", async () => {

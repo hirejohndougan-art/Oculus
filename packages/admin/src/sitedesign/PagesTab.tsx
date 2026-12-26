@@ -1029,7 +1029,7 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
         ]) as Readonly<Record<string, number>>,
       },
       {
-        onSuccess: ({ versions }) => {
+        onSuccess: ({ versions, moved = {} }) => {
           const now = <T extends { readonly id: string }>(old: OpenedList<T>): OpenedList<T> =>
             new Map(
               [...old].map(([id, p]) => {
@@ -1037,7 +1037,17 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
                 return [id, version === undefined ? p : { row: p.row, was: p.row, version }];
               }),
             );
-          setPages(now);
+          setPages((old) =>
+            now(
+              new Map(
+                // An exhibit's page is under its main page, whatever was typed (T-207a).
+                [...old].map(([id, p]) => {
+                  const address = moved[id];
+                  return [id, address === undefined ? p : { ...p, row: { ...p.row, address } }];
+                }),
+              ),
+            ),
+          );
           setGlobals(now);
           setGone(new Map());
           setHides({});

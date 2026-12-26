@@ -6897,3 +6897,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Search's title is locked as well as what the plan lists: a page's one main heading is how a screen reader finds its place. In the Research view the filters stay a column beside the results while they are next to them.
 - `/subjects` answered every request with data, so a menu link to it showed code. A browser now gets a page (100 subjects at a time); anything asking for JSON gets what it did.
 - Browse has no filters today, so none is locked there (S-1060).
+
+## D-1050: An exhibit's pages are addressed under its main page, put there by the service (T-207a; 2026-12-25, group G7; amends D-175)
+- What belongs to an exhibit is what `site_exhibit_pages` says: a page in one is the exhibit's, every other page the site's. No second mark is stored.
+- A save puts each page of an exhibit under its main page's address (`placeExhibitPages`), keeping the last part of its own, and says which moved. Publishing sends the old address on to the new one by a redirect, in one step however often it moved. A standard page (Home, Contact, Privacy …) can't be in an exhibit.
+- Migration 1060 does the same for the live exhibits with nothing in the draft; the rest are put there when next saved.
+- A redirect to a page visitors can't see answers as if there were none, so it never tells an unpublished exhibit's address.
+- *Rejected:* refusing a page saved elsewhere (the person would work out the address by hand, and the connector would be stuck).

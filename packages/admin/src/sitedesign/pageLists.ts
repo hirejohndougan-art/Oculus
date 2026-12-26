@@ -218,6 +218,8 @@ export interface PageChanges {
 
 export interface SavedPages {
   readonly versions: Readonly<Record<string, number>>;
+  /** An exhibit's pages put under its main page: their addresses now, by ID (T-207a). */
+  readonly moved?: Readonly<Record<string, string>>;
   readonly draft: {
     readonly version: number;
     readonly basedOn: number;

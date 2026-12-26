@@ -428,6 +428,8 @@ export type SiteDesignView = Omit<SiteDesignDraft, "pages"> & {
 export interface SavedSitePages {
   /** The version of each part saved, by ID: pass it when changing it again. */
   readonly versions: Readonly<Record<string, number>>;
+  /** Pages of an exhibit put under its main page (T-207a): their addresses now, by ID. */
+  readonly moved?: Readonly<Record<string, string>>;
   /** The pages' draft, as `readSiteDesignDraft` has it. */
   readonly draft: {
     readonly version: number;
@@ -1922,7 +1924,11 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (!saved.ok) return saved;
         return {
           ok: true,
-          value: Object.freeze({ versions: saved.versions, draft: Object.freeze(saved.draft) }),
+          value: Object.freeze({
+            versions: saved.versions,
+            ...(saved.moved === undefined ? {} : { moved: saved.moved }),
+            draft: Object.freeze(saved.draft),
+          }),
         };
       });
     },

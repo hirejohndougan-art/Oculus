@@ -15,6 +15,7 @@
 import {
   canonicalJson,
   issue,
+  type Exhibit,
   type Issue,
   type OrganizationId,
   type SiteHeaderFooter,
@@ -41,8 +42,10 @@ import {
   pageLinkIds,
   pageMediaIds,
   pageRecordIds,
+  placeExhibitPages,
   placedGlobalIds,
   validateSitePages,
+  type ExhibitToPlace,
 } from "@oculus/core/site-checks";
 import { standardPageIssues } from "@oculus/core/standard-pages";
 import {
@@ -224,6 +227,149 @@ function everything(document: unknown) {
 }
 
 // ---------------------------------------------------------------------------
+// An exhibit's pages are under its main page (T-207a, D-1050).
+
+/** The pages of each exhibit in a stored or checked set, its main page too. */
+const membersOf = (pages: SitePages): ReadonlySet<string> =>
+  new Set((pages.exhibits ?? []).flatMap((e) => [e.coverPageId, ...e.pageIds]));
+
+/** `pages` with those at new addresses there. */
+const movedTo = (pages: SitePages, moves: ReadonlyMap<string, string>): SitePages =>
+  moves.size === 0
+    ? pages
+    : {
+        ...pages,
+        pages: pages.pages.map((page) => {
+          const address = moves.get(page.id);
+          return address === undefined ? page : { ...page, address };
+        }),
+      };
+
+/** A whole set with each exhibit's pages under its main page; `before`: what the site had. */
+function placeWhole(
+  pages: SitePages,
+  before: readonly SitePages[],
+): { readonly pages: SitePages; readonly issues: readonly Issue[] } {
+  if (pages.exhibits === undefined) return { pages, issues: [] };
+  const were = new Map(before.flatMap((b) => b.pages.map((p) => [p.id, p.address] as const)));
+  const { moves, problems } = placeExhibitPages(
+    pages.exhibits.map((e) => {
+      const coverWas = were.get(e.coverPageId);
+      return { ...e, ...(coverWas === undefined ? {} : { coverWas }) };
+    }),
+    new Map(pages.pages.map((p) => [p.id, p.address])),
+    new Set(),
+    new Set(before.flatMap((b) => [...membersOf(b)])),
+  );
+  return {
+    pages: movedTo(pages, moves),
+    issues: problems.map((problem) =>
+      issue(
+        ["exhibits", (pages.exhibits ?? []).findIndex((e) => e.id === problem.exhibitId)],
+        problem.code,
+        problem.message,
+      ),
+    ),
+  };
+}
+
+/** The pages and exhibits a save changes, with the exhibits' pages put under their main pages. */
+interface PlacedPages {
+  readonly ok: true;
+  readonly pages: SitePages;
+  /** Every page that moved, by ID; those not in the save are whole in `also`. */
+  readonly moves: ReadonlyMap<string, string>;
+  readonly also: readonly SitePage[];
+}
+
+/**
+ * Puts the exhibits' pages a save has to do with under their main pages:
+ * all the pages of an exhibit saved, or whose main page is saved; else only
+ * those saved. `saved`: the save as core checked it; `gone`: what it takes off.
+ */
+async function placeSaved(
+  tx: Queryable,
+  org: OrganizationId,
+  site: SiteId,
+  saved: SitePages,
+  gone: ReadonlySet<string>,
+): Promise<PlacedPages | ServiceRefusal> {
+  const inSave = new Map(saved.pages.map((p) => [p.id, p]));
+  const exhibits: ExhibitToPlace[] = [...(saved.exhibits ?? [])];
+  const theirs = new Set(exhibits.map((e) => e.id));
+  const taken = membersOf(saved);
+  // The exhibits of the pages saved, those saved with them or taken off apart.
+  const holding = await exhibitsOfPages(tx, org, site, [...inSave.keys()]);
+  const others = new Set(
+    [...holding].flatMap(([id, e]) =>
+      theirs.has(e.id) || gone.has(e.id) || taken.has(id) ? [] : [e.id],
+    ),
+  );
+  for (const { document } of await readSiteParts(tx, org, site, [...others])) {
+    const e = document as Exhibit;
+    exhibits.push({
+      ...e,
+      pageIds: inSave.has(e.coverPageId) ? e.pageIds : e.pageIds.filter((id) => inSave.has(id)),
+    });
+  }
+  if (exhibits.length === 0) return { ok: true, pages: saved, moves: new Map(), also: [] };
+
+  const ids = [...new Set(exhibits.flatMap((e) => [e.coverPageId, ...e.pageIds]))];
+  const stored = new Map((await readPartStates(tx, org, site, ids)).map((p) => [p.id, p]));
+  const addresses = new Map<string, string>();
+  for (const id of ids) {
+    const address = inSave.get(id)?.address ?? stored.get(id)?.address;
+    if (address != null) addresses.set(id, address);
+  }
+  const placing = exhibits.map((e) => {
+    const coverWas = stored.get(e.coverPageId)?.address;
+    return { ...e, ...(coverWas == null ? {} : { coverWas }) };
+  });
+  const settled = new Set([
+    ...(await exhibitsOfPages(tx, org, site, ids)).keys(),
+    ...(await exhibitsOfPages(tx, org, site, ids, true)).keys(),
+  ]);
+  // Addresses other pages have are found as they are asked for, never all of the site's read.
+  const inTheWay = new Set(saved.pages.filter((p) => !addresses.has(p.id)).map((p) => p.address));
+  const free = new Set([...addresses.keys(), ...inSave.keys(), ...gone]);
+  let placed = placeExhibitPages(placing, addresses, inTheWay, settled);
+  for (;;) {
+    const found = await partsInTheWay(tx, org, site, [...placed.moves.values()], [], [...free]);
+    if (found.addresses.size === 0) break;
+    for (const address of found.addresses) inTheWay.add(address);
+    placed = placeExhibitPages(placing, addresses, inTheWay, settled);
+  }
+  if (placed.problems.length > 0) {
+    return refused(
+      placed.problems.map((p) => {
+        const e = (saved.exhibits ?? []).findIndex((x) => x.id === p.exhibitId);
+        const n = saved.pages.findIndex((x) => x.id === p.pageId);
+        const list = saved.exhibits?.[e]?.pageIds.indexOf(p.pageId) ?? -1;
+        return issue(
+          e < 0
+            ? n < 0
+              ? ["pages"]
+              : ["pages", n, "address"]
+            : ["exhibits", e, ...(list < 0 ? ["coverPageId"] : ["pageIds", list])],
+          p.code,
+          p.message,
+        );
+      }),
+    );
+  }
+  const also: SitePage[] = [];
+  const moving = [...placed.moves.keys()].filter((id) => !inSave.has(id));
+  for (const batch of await partBatches(tx, org, site, moving)) {
+    for (const { id, document } of await readSiteParts(tx, org, site, batch)) {
+      const address = placed.moves.get(id);
+      if (document !== null && address !== undefined)
+        also.push({ ...(document as SitePage), address });
+    }
+  }
+  return { ok: true, pages: movedTo(saved, placed.moves), moves: placed.moves, also };
+}
+
+// ---------------------------------------------------------------------------
 // The whole set of a site's pages, saved as one draft.
 
 /** All of a site's pages (untrusted) checked, as the site's whole set. */
@@ -239,15 +385,24 @@ export async function checkWholePages(
   if (outside.length > 0) return refused(outside);
   // The standard pages and locked elements of what is live, and of the draft, stay (T-205a, D-1010).
   const lost: Issue[] = [];
+  const before: SitePages[] = [];
   const live = await readSitePages(tx, org, site);
   if (live.version > 0) {
-    const before = validateSitePages(live.pages);
-    if (before.ok) lost.push(...standardPageIssues(before.value, result.value, { live: true }));
+    const read = validateSitePages(live.pages);
+    if (read.ok) {
+      lost.push(...standardPageIssues(read.value, result.value, { live: true }));
+      before.push(read.value);
+    }
   }
   const draft = validateSitePages(await readNextSitePages(tx, org, site));
-  if (draft.ok) lost.push(...standardPageIssues(draft.value, result.value));
+  if (draft.ok) {
+    lost.push(...standardPageIssues(draft.value, result.value));
+    before.push(draft.value);
+  }
   if (lost.length > 0) return refused(once(lost));
-  return { ok: true, pages: result.value };
+  const placed = placeWhole(result.value, before);
+  if (placed.issues.length > 0) return refused(placed.issues);
+  return { ok: true, pages: placed.pages };
 }
 
 /** Puts a checked whole set in the draft: what it leaves out is taken off. Under `lockSitePages`. */
@@ -342,6 +497,8 @@ export interface SavedPageChanges {
   readonly ok: true;
   /** The version of each part saved, by ID. */
   readonly versions: Readonly<Record<string, number>>;
+  /** Pages of an exhibit put under its main page (T-207a): their addresses now, by ID. */
+  readonly moved?: Readonly<Record<string, string>>;
   /** The pages' draft: its version (a publish names it), and the live version it started from. */
   readonly draft: {
     readonly version: number;
@@ -417,7 +574,9 @@ export async function savePageChanges(
     globalIds: others(known.globalIds),
   });
   if (!result.ok) return refused(result.issues);
-  const pages = result.value;
+  const placed = await placeSaved(tx, org, site, result.value, removed);
+  if (!placed.ok) return placed;
+  const { pages, moves, also } = placed;
 
   const problems: Issue[] = [];
   lists.forEach(([list, kind, values]) => {
@@ -440,7 +599,8 @@ export async function savePageChanges(
     site,
     pages.pages.map((p) => p.address),
     (pages.globals ?? []).map((g) => g.name),
-    touched,
+    // Those the exhibits' pages leave are free again.
+    [...touched, ...also.map((p) => p.id)],
   );
   pages.pages.forEach((page, i) => {
     if (!inTheWay.addresses.has(page.address)) return;
@@ -498,7 +658,14 @@ export async function savePageChanges(
   }
   if (lost.length > 0) return refused(once(lost));
 
-  const versions = await saveParts(tx, org, site, partsOf(pages), changes.remove, by);
+  const versions = await saveParts(
+    tx,
+    org,
+    site,
+    [...partsOf(pages), ...partsOf({ pages: also })],
+    changes.remove,
+    by,
+  );
   const draft = await touchPagesDraft(
     tx,
     org,
@@ -506,7 +673,12 @@ export async function savePageChanges(
     by,
     changes.hide.length + changes.show.length === 0 ? undefined : pagesDraftDocument(pages),
   );
-  return { ok: true, versions: Object.freeze(Object.fromEntries(versions)), draft };
+  return {
+    ok: true,
+    versions: Object.freeze(Object.fromEntries(versions)),
+    ...(moves.size === 0 ? {} : { moved: Object.freeze(Object.fromEntries(moves)) }),
+    draft,
+  };
 }
 
 /**

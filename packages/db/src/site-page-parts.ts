@@ -502,6 +502,14 @@ export async function publishParts(
   const partly = what.partly.map((e) => e.id);
   const live = [...what.publish, ...partly];
   const gone = [...what.remove, ...what.withdraw];
+  // Where an exhibit's page is now, and will be: read before anything moves (T-207a).
+  const moved = await tx.rows<{ was: string; now: string }>(sql`
+    SELECT p.live_address AS was, p.next_address AS now FROM public.site_page_parts p
+    WHERE p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
+      AND p.id = ANY (${[...what.publish]}::uuid[]) AND p.live_address <> p.next_address
+      AND EXISTS (SELECT 1 FROM public.site_exhibit_pages x
+                  WHERE x.organization_id = p.organization_id AND x.site_id = p.site_id
+                    AND x.page_id = p.id)`);
   // Members first: none may name a page that goes.
   await tx.execute(sql`
     DELETE FROM public.site_exhibit_pages
@@ -538,6 +546,46 @@ export async function publishParts(
     UPDATE public.site_page_parts SET live_position = next_position
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
       AND live IS NOT NULL AND live_position <> next_position`);
+  await sendOldAddressesOn(tx, organizationId, siteId, moved, by);
+}
+
+/**
+ * Links to where an exhibit's page was go on to where it is (T-207a,
+ * D-1050), in one step each: a redirect that went there goes to the new
+ * address, and none starts at an address a page has.
+ */
+async function sendOldAddressesOn(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  moved: readonly { readonly was: string; readonly now: string }[],
+  by: UserId,
+): Promise<void> {
+  // The home page's own address never goes anywhere.
+  const all = moved.filter((m) => m.was !== "/");
+  if (all.length === 0) return;
+  const was = all.map((m) => m.was);
+  const now = all.map((m) => m.now);
+  await tx.execute(sql`
+    DELETE FROM public.site_redirects
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND from_path = ANY (${now}::text[])`);
+  await tx.execute(sql`
+    UPDATE public.site_redirects r
+    SET to_path = m.now, changed_by = ${by}::uuid, changed_at = clock_timestamp()
+    FROM unnest(${was}::text[], ${now}::text[]) AS m(was, now)
+    WHERE r.organization_id = ${organizationId}::uuid AND r.site_id = ${siteId}::uuid
+      AND r.to_path = m.was`);
+  await tx.execute(sql`
+    INSERT INTO public.site_redirects (organization_id, site_id, from_path, to_path, changed_by)
+    SELECT ${organizationId}::uuid, ${siteId}::uuid, m.was, m.now, ${by}::uuid
+    FROM unnest(${was}::text[], ${now}::text[]) AS m(was, now)
+    WHERE NOT EXISTS (SELECT 1 FROM public.site_page_parts p
+                      WHERE p.organization_id = ${organizationId}::uuid
+                        AND p.site_id = ${siteId}::uuid AND p.live_address = m.was)
+    ON CONFLICT (organization_id, site_id, from_path) DO UPDATE
+      SET to_path = EXCLUDED.to_path, changed_by = EXCLUDED.changed_by,
+          changed_at = clock_timestamp()`);
 }
 
 /** The pages kept the way the builders before today's kept them, live or in the design's draft (S-999). */
