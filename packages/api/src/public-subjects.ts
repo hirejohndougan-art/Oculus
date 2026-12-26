@@ -7,7 +7,9 @@
  * server's staff role, as D-095 requires, but a separate small pool, so
  * staff saves never wait behind it), and keeps the last good result for
  * each public site. `GET /subjects` on a public host answers from that
- * result alone and never touches the database.
+ * result, never counting: it only asks, at each request, what is public now
+ * (`now`, S-1310, on the server's own pool), so a record withdrawn or held
+ * back since the pass is out of the list and its counts at once.
  *
  * Refreshing: every `checkEveryMs` (default a minute) the cache reads, once
  * per organization, a marker of what public output depends on
@@ -52,6 +54,7 @@ import {
   type PublicTermCount,
   type StoredPublicSubjects,
 } from "@oculus/db";
+import type { SubjectsNow } from "@oculus/db/browse-filters";
 import { Refusal } from "./errors.js";
 import { wantsPage, type PageReply } from "./pages.js";
 import { clientKey, originOf } from "./public-api.js";
@@ -651,11 +654,17 @@ function whole(value: number, min: number, max: number, name: string): number {
   return value;
 }
 
-/** `GET /subjects` on a public host: the cached counts only (no database). */
+/** `GET /subjects` on a public host: the cached counts, less what isn't public any more (S-1310). */
 export function publicSubjectsRoutes(options: {
   readonly subjects: PublicSubjects;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
+  /**
+   * What the site's search index says of its subjects now (S-1310), read at
+   * each request; undefined when it can't be read now, and then no counts
+   * are shown. Left out only where the site keeps no search index.
+   */
+  readonly now?: (origin: string) => Promise<SubjectsNow | undefined>;
   /** The Subjects page for a visitor's browser (T-205e); anything else gets the counts as JSON. */
   readonly page?: (
     request: { readonly protocol: string; readonly host: string; readonly page: unknown },
@@ -678,7 +687,15 @@ export function publicSubjectsRoutes(options: {
         if (!limiter.take(clientKey(request.ip), "public")) {
           throw new Refusal(429, "rate_limited");
         }
-        const result = await options.subjects.servedFor(origin);
+        let result = await options.subjects.servedFor(origin);
+        if (result !== null && result !== undefined && options.now !== undefined) {
+          const now = await options.now(origin);
+          if (now === undefined) result = null;
+          else {
+            const { countsNow } = await import("@oculus/db/browse-filters");
+            result = { ...countsNow(result, now), asOf: result.asOf };
+          }
+        }
         if (result === undefined) throw new Refusal(404, "not_found");
         if (options.page !== undefined && wantsPage(request.headers.accept)) {
           const drawn = await options.page(
