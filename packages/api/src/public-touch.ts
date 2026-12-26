@@ -499,7 +499,7 @@ export const TOUCH_CSS = [
   "body.touch{touch-action:pan-x pan-y pinch-zoom;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}",
   ".touch :is(button,summary,.menu-button,.site-nav a,.site-brand a,.exhibit-menu a,.exhibit-pager a,.pic-btn){min-height:48px;min-width:48px;box-sizing:border-box}",
   ".touch :is(.site-nav a,.site-brand a,.exhibit-menu a,.exhibit-pager a,main p>a,main li>a,main dd>a){display:inline-flex;align-items:center;min-height:48px}",
-  ".touch :is(.exhibit-menu,.exhibit-pager) a{padding:0 1rem;border:2px solid currentColor;border-radius:8px;text-decoration:none}",
+  ".touch .exhibit-menu a{padding:0 1rem;border:2px solid currentColor;border-radius:8px;text-decoration:none}",
   ".touch .exhibit-menu ol{list-style:none;padding:0;display:grid;gap:.75rem}.touch .exhibit-menu a{display:flex}",
   ".touch summary{padding-block:.6rem}",
   ".touch-bar{position:sticky;bottom:0;z-index:30;display:flex;flex-wrap:wrap;justify-content:center;gap:.75rem;padding:.6rem 1rem;background:#1d2127;color:#fff}",

@@ -1571,7 +1571,11 @@ export function siteCss(look: Look): string {
     // An exhibit's items from the organization's other sites (T-207j).
     `.from-site{display:block;font-size:0.9rem}.from-sites{margin:${unit(1.5)} 0}`,
     `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
-    `.exhibit-pager{display:flex;flex-wrap:wrap;justify-content:space-between;gap:${unit(1)}}`,
+    // Its pages' Previous and Next, as buttons (S-1300): the last is always the
+    // way on, so it is the filled one. Each colour pair is one a theme is checked for.
+    `.exhibit-pager{display:flex;justify-content:space-between;gap:${unit(1)}}.exhibit-pager a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;max-width:calc(50% - ${unit(0.5)});padding:${unit(0.5)} ${unit(1.25)};border:2px solid ${color(c.link)};border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.link)};font-weight:700;text-align:center;text-decoration:none;overflow-wrap:anywhere}`,
+    `.exhibit-pager a:last-child{margin-inline-start:auto;background:${color(c.accent)};color:${color(c.onAccent)};border-color:${color(c.accent)}}.exhibit-pager a:hover{text-decoration:underline}`,
+    "@media (max-width:47.99rem){.exhibit-pager{flex-direction:column}.exhibit-pager a:nth-child(n){max-width:none;margin:0}}",
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
@@ -2390,10 +2394,26 @@ function collectionViewLink(language: string | undefined, id: string, title: str
   return html`<a href="/records/${id}" aria-label="${named}">${view}</a>`;
 }
 
-/** An exhibit page's "Previous: …" link, on one line (T-139a3). */
-function previousLink(language: string | undefined, address: string, title: string): SafeHtml {
-  const words = pt(language, "public.exhibit.previous", { title });
-  return html`<a href="${address}" rel="prev">${words}</a>`;
+/**
+ * The buttons under an exhibit's page (S-1300), each on one line (T-139a3):
+ * Previous, then Next, or on the last page the way back to the main page.
+ * The stylesheet fills the last one. An exhibit of one page has only the
+ * way back, which Previous would lead to as well.
+ */
+function exhibitPagerHtml(
+  language: string | undefined,
+  label: string,
+  cover: { readonly address: string; readonly title: string },
+  before: { readonly address: string; readonly title: string } | undefined,
+  after: { readonly address: string; readonly title: string } | undefined,
+): SafeHtml {
+  const words = (key: "previous" | "next" | "main", title: string) =>
+    pt(language, `public.exhibit.${key}`, { title });
+  const previous = after === undefined && before === cover ? undefined : before;
+  return html`<nav class="exhibit-pager" aria-label="${label}">
+    ${previous === undefined ? "" : html`<a href="${previous.address}" rel="prev">${words("previous", previous.title)}</a>`}
+    ${after === undefined ? html`<a href="${cover.address}">${words("main", cover.title)}</a>` : html`<a href="${after.address}" rel="next">${words("next", after.title)}</a>`}
+  </nav>`;
 }
 
 /**
@@ -3480,7 +3500,7 @@ function exhibitPagesHtml(
 /**
  * A page's exhibit (T-088i1, D-175): on its cover, the summary, the days it
  * is on view and the exhibit's own menu; on one of its pages, where it
- * belongs and links to the page before and after. Nothing when the page is
+ * belongs and buttons to the page before and after. Nothing when the page is
  * in no exhibit or core refuses the stored one.
  */
 function exhibitHtml(
@@ -3515,10 +3535,7 @@ function exhibitHtml(
   const link = html`<a href="${cover.address}">${exhibit.title}</a>`;
   return {
     top: html`<p class="exhibit-of">${partOf} ${link}${pageOf}</p>`,
-    bottom: html`<nav class="exhibit-pager" aria-label="${label}">
-      ${before === undefined ? "" : previousLink(language, before.address, before.title)}
-      ${after === undefined ? "" : html`<a href="${after.address}" rel="next">${pt(language, "public.exhibit.next", { title: after.title })}</a>`}
-    </nav>`,
+    bottom: exhibitPagerHtml(language, label, cover, before, after),
   };
 }
 

@@ -616,6 +616,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.exhibit.page_of": ", página {page, number} de {pages, number}",
   "public.exhibit.previous": "Anterior: {title}",
   "public.exhibit.next": "Siguiente: {title}",
+  "public.exhibit.main": "Volver a la página principal: {title}",
   "public.preview.label": "Acerca de esta vista previa",
   "public.preview.note":
     "Una vista previa privada: esta exposición no está publicada tal como la ve aquí. El enlace funciona hasta el {day}. No lo comparta, por favor. Desde aquí no se pueden enviar formularios.",
