@@ -263,7 +263,6 @@ export function startingFirstPage(
   said: StartingWords = STARTING_WORDS,
   layout: ExhibitLayout = "plain",
 ): SitePage {
-  const draw = <K extends keyof LayoutWords>(which: K) => LAYOUTS[which](said.layouts[which]);
   return {
     ...page,
     title: firstPageTitle(said, layout),
@@ -271,7 +270,8 @@ export function startingFirstPage(
     blueprint:
       layout === "plain"
         ? built(words("exfirst", said.firstText))
-        : { v: 1, elements: draw(layout) },
+        : // The words go with the layout of the same name.
+          { v: 1, elements: LAYOUTS[layout](said.layouts[layout] as never) },
   };
 }
 
