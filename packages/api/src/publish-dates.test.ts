@@ -362,6 +362,46 @@ describe("publishing on a set date (T-207m)", () => {
     expect(id).toBeTruthy();
   });
 
+  it("is still kept once the page builder's move rewrites the draft it was set for", async () => {
+    const { moveSitesToBlueprint } = await import("@oculus/service/blueprint-move");
+    const move = async () => {
+      const problems: unknown[] = [];
+      await moveSitesToBlueprint(h.w.db, (e) => problems.push(e));
+      expect(problems).toEqual([]);
+    };
+    // Pages in the form before the page builder's, as an older one or a connector leaves them.
+    const id = await exhibit("Millstones");
+    await come(id);
+    const before = await tagOf(id);
+    await move();
+    expect(await tagOf(id)).not.toBe(before);
+    const waiting = (await read(id)).date;
+    expect(waiting).toMatchObject({ state: "waiting", changedSince: false });
+    expect(await pass()).toBe(1);
+    expect((await h.get("a1", "/exhibits/millstones/one")).body).toContain("First words.");
+    // The site's own design too.
+    const page = h.page("/paddle-steamers", "Paddle steamers", text("Twice a day."));
+    ok(
+      await h.w.service.saveSitePageChanges(as(h.w.root), h.w.a1, {
+        pages: [page],
+        versions: { [page.id]: 0 },
+      }),
+    );
+    await come(h.w.a1);
+    await move();
+    expect((await read(h.w.a1)).date).toMatchObject({ state: "waiting", changedSince: false });
+    expect(await pass()).toBe(1);
+    expect((await h.get("a1", "/paddle-steamers")).body).toContain("Twice a day.");
+    // One a person changed since stays refused: the move excuses nothing.
+    const other = await exhibit("Cowbells");
+    await come(other);
+    await change(other, "Changed by hand.");
+    await move();
+    expect((await read(other)).date?.changedSince).toBe(true);
+    expect(await pass()).toBe(0);
+    expect(await seen("/exhibits/cowbells")).toBe(false);
+  });
+
   it("is kept by a server's own background job", async () => {
     const id = await exhibit("Beacons");
     await come(id);

@@ -172,6 +172,35 @@ export async function missPublishDate(db: Queryable, id: string, reason: string)
     WHERE id = ${id}::uuid AND state = 'waiting'`);
 }
 
+/** The dates still to come on a site, with whose they are and the draft each was set for. */
+export async function waitingPublishDates(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly { readonly id: string; readonly owner: string; readonly tag: string }[]> {
+  return db.rows(sql`
+    SELECT id::text AS id, owner_id::text AS owner, tag FROM public.site_publish_dates
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND state = 'waiting' ORDER BY id`);
+}
+
+/**
+ * Sets a waiting date again just as it was, for the same draft in another
+ * form that shows the same (the page builder's move): a row never changes,
+ * so another takes its place.
+ */
+export async function carryPublishDate(tx: Queryable, id: string, tag: string): Promise<void> {
+  await tx.execute(sql`
+    UPDATE public.site_publish_dates SET state = 'cancelled', ended_at = clock_timestamp()
+    WHERE id = ${id}::uuid AND state = 'waiting'`);
+  await tx.execute(sql`
+    INSERT INTO public.site_publish_dates
+      (organization_id, site_id, id, owner_id, publish_at, tag, confirmed, set_by, set_at)
+    SELECT organization_id, site_id, ${randomUUID()}::uuid, owner_id, publish_at, ${tag},
+           confirmed, set_by, set_at
+    FROM public.site_publish_dates WHERE id = ${id}::uuid AND state = 'cancelled'`);
+}
+
 /** What the bell says of a site's dates. */
 export interface PublishDateNews {
   readonly id: string;

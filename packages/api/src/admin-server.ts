@@ -1410,6 +1410,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const pass = (): void => {
             running ??= (async () => {
               const { publishWhatIsDue } = await import("./publish-dates.js");
+              // After a start's move of older pages, which carries their dates with it.
+              await siteCheckPass;
               await publishWhatIsDue({ db: options.db, service, env, log });
             })()
               .catch((error: unknown) => {

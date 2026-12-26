@@ -55,7 +55,9 @@ import {
 } from "@oculus/db";
 import {
   keepHeaderVersion,
+  carryPublishDate,
   deleteBuilderTemplate,
+  exhibitParts,
   sitesNotInBlueprint,
   insertBuilderTemplate,
   insertPageRevisions,
@@ -70,10 +72,13 @@ import {
   readPartStates,
   readSiteParts,
   rewritePages,
+  waitingPublishDates,
 } from "@oculus/db/on-demand";
 import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import { exhibitTag } from "./site-exhibits.js";
+import { designDraftTag } from "./themes.js";
 
 export interface BlueprintMove {
   /** How many live pages, drafted pages and templates moved. */
@@ -184,6 +189,15 @@ async function move(
   const drafts = await readDesignDrafts(tx, organizationId, siteId, { lock: true });
   const livePages = await readPagesHeader(tx, organizationId, siteId, { lock: true });
   const liveHf = await readSiteHeaderFooter(tx, organizationId, siteId, { lock: true });
+  // The dates set for a draft as it is now (T-207m): the move is no change to what they publish.
+  const tagOf = async (owner: string): Promise<string> =>
+    owner === siteId
+      ? designDraftTag(await readDesignDrafts(tx, organizationId, siteId))
+      : exhibitTag(await exhibitParts(tx, organizationId, siteId, owner));
+  const dates: { readonly id: string; readonly owner: string; readonly tag: string }[] = [];
+  for (const date of await waitingPublishDates(tx, organizationId, siteId)) {
+    if ((await tagOf(date.owner)) === date.tag) dates.push(date);
+  }
   const published: ("pages" | "header_footer")[] = [];
   let pages = 0;
   let draftPages = 0;
@@ -336,6 +350,11 @@ async function move(
       savedBy: t.savedBy,
     });
     templates += 1;
+  }
+
+  for (const { id, owner, tag } of dates) {
+    const now = await tagOf(owner);
+    if (now !== tag) await carryPublishDate(tx, id, now);
   }
 
   if (published.length > 0 && typeof by === "string") {

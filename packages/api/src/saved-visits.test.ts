@@ -95,6 +95,7 @@ describe("the addresses whose pages may be saved (S-1004)", () => {
   it("is one spelling each of a page, a list and a record", () => {
     expect(pageCopyKind("/", false)).toEqual({ kind: "page" });
     expect(pageCopyKind("/about/our-board", false)).toEqual({ kind: "page" });
+    expect(pageCopyKind("/exhibits/touching-history", false)).toEqual({ kind: "page" });
     expect(pageCopyKind("/browse?page=12", true)).toEqual({ kind: "list" });
     expect(pageCopyKind(`/records/${RECORD}`, true)).toEqual({ kind: "record", recordId: RECORD });
     for (const [url, routed] of [
@@ -109,6 +110,12 @@ describe("the addresses whose pages may be saved (S-1004)", () => {
       ["//about", false],
       [`/records/${RECORD}/files/${RECORD}`, true],
       [`/records/${RECORD}`, false],
+      // A preview link, whatever its secret looks like, and a touch screen.
+      ["/preview", false],
+      [`/preview/${"a1".repeat(21)}b`, false],
+      [`/preview/${"a1".repeat(21)}b/depot`, false],
+      ["/exhibits/railroads/touch", false],
+      ["/exhibits/railroads/touch/depot", false],
     ] as const) {
       expect(pageCopyKind(url, routed), url).toBeUndefined();
     }
