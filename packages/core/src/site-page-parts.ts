@@ -281,6 +281,7 @@ export const STANDARD_PAGES = Object.freeze([
   page("books", "built_in", "Books", "/books"),
   page("newspapers", "built_in", "Newspapers", "/newspapers"),
   page("dictionary", "built_in", "Dictionary", "/dictionary"),
+  page("lessons", "built_in", "Lessons", "/lessons"),
   page("deed", "built_in", "Deed of gift", "/deed-of-gift"),
   page("item", "record", "Item"),
   page("collection", "record", "Collection or finding aid"),
@@ -300,6 +301,7 @@ export const HIDEABLE_PAGE_KEYS = Object.freeze([
   "books",
   "newspapers",
   "dictionary",
+  "lessons",
   "deed",
 ] as const);
 export type HideablePageKey = (typeof HIDEABLE_PAGE_KEYS)[number];

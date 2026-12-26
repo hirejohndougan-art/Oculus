@@ -138,6 +138,7 @@ export const PAGE_PARTS = Object.freeze({
     { after: "lead", part: free("letters") },
     { after: "page_numbers", part: free("word_lists", HEADING) },
   ),
+  lessons: list({ after: "lead", part: lock("filters") }),
   deed: Object.freeze([
     lock("title", HEADING),
     free("lead", SENTENCES),

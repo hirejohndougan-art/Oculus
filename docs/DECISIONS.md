@@ -6939,12 +6939,6 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The contrast check is the theme's, of the site's live colours with the exhibit's over them, when they are saved and when they are published, and only when they change. If a later theme of the site makes them unreadable, the pages are drawn with the site's look and the exhibit's screen says so.
 - The footer is written from the site's look on every page, one built in the page builder too. An exhibit's editor may change these (D-1061) and is shown the site's live look only, never its draft.
 
-## D-1120: On a page the site made itself, what is certain is kept without a lock, and a manager marks the rest (S-1030; 2026-12-25, run G14a; builds on D-1010)
-- **Certain:** a Contact page that shows the contact form, and a Collections page that shows the collection cards, must go on showing one, in whichever editor's format it is. `standardPageIssues` compares the two pages, so nothing is stored, no page is migrated, and a page without one is held to nothing (standard-locks.ts).
-- **Marked:** the page editor asks which element is the About text, Mission, Visit details, Contact details or Introduction. A mark is an ordinary lock (`SitePage.locks`).
-- **A mark can be taken back until the page is published with it** (`published`, the draft compared with what visitors see). A page nobody has seen keeps the locks Oculus started it with.
-- *Rejected:* guessing the parts by headings or order, and writing locks into stored pages by migration.
-
 ## D-1070: An exhibit shows an item of another of the organization's sites by asking that site's own rules at each visit (T-207j; 2026-12-26, group G9; amends D-161, D-1051)
 - Nothing new is stored: a page names a record by its ID wherever it lives, and what `record_public_on_site` says of its home site decides, with that site open to visitors and its public output read as someone not signed in. Migration 1080 (`public_site_borrowed_records`) answers only for what a live exhibit of this site names.
 - Records, featured items, postcards, film strips, galleries, pictures and links can be from another site; lists of a collection's contents, maps, files and institutions can't (their parts live there), and the page then only links to it. An exhibit's own header and menus show none.
@@ -6973,3 +6967,20 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Bringing one back replaces the draft's header and menus together, since a header can name its menus; the footer, the notice and everything else stay as drafted. It passes the same checks as any draft, against the draft the person saw.
 - Links, elements and pictures whose page, record or image is gone are left out and counted, never replaced, so an old version never fails for that.
 - *Rejected:* a version for each saved draft (hundreds that nobody saw); versions of header and menus apart (a header with another day's menus).
+
+## D-1101: Broken links are found by reading what is published, and an address counts only on its second failure (T-209c; 2026-12-25, group G12)
+- `site_links` holds what the last weekly reading found, by place; `site_link_checks` what each address answered, once a site; `site_link_sweeps` how far the reading got (migration 1110). The background job reads up to 500 pages and asks up to 10 addresses a run, one a second.
+- `publicAnswer` (public-fetch.ts) is the guarded fetch for this: http and https on their ordinary ports, public addresses only, checked on the connection made and again at each redirect. A private address reads as "did not answer", like a name that doesn't exist, so the list tells nothing of the server's network.
+- 404, 410, 5xx and no answer count; 401, 403, 429 and the like mean the site is there. When three or more sites are asked and none answers, nothing counts.
+- *Rejected:* rendering each page and reading its HTML, which would load the page builder for every page and count views.
+
+## D-1102: A lesson is a page with a `lesson` part, not a kind of record or a page of its own sort (T-209d; 2026-12-25, group G12)
+- `SitePage.lesson` is `{ grades: { from, to }, subject, time?, goals, activities: [{ title, text? }], records }`, checked by core's lessons.ts. So a lesson is drafted, published, addressed, listed, versioned and put in an exhibit as any page is, and a page that isn't one is unchanged.
+- `/lessons` is a standard page that can be hidden. It reads the published pages alone, through a partial index (migration 1111); one of a site's own at that address still wins, as at `/newspapers`.
+- `?print=1` draws a lesson with nothing around it. *Rejected:* a PDF, which would leave out what the page builder draws.
+
+## D-1120: On a page the site made itself, what is certain is kept without a lock, and a manager marks the rest (S-1030; 2026-12-25, run G14a; builds on D-1010)
+- **Certain:** a Contact page that shows the contact form, and a Collections page that shows the collection cards, must go on showing one, in whichever editor's format it is. `standardPageIssues` compares the two pages, so nothing is stored, no page is migrated, and a page without one is held to nothing (standard-locks.ts).
+- **Marked:** the page editor asks which element is the About text, Mission, Visit details, Contact details or Introduction. A mark is an ordinary lock (`SitePage.locks`).
+- **A mark can be taken back until the page is published with it** (`published`, the draft compared with what visitors see). A page nobody has seen keeps the locks Oculus started it with.
+- *Rejected:* guessing the parts by headings or order, and writing locks into stored pages by migration.

@@ -10,7 +10,7 @@
  * it by hand: `npm run site-checks:version` writes it, and
  * scripts/site-check-version.test.mjs fails when it doesn't match the code.
  */
-export const SITE_CHECK_VERSION = "734589f628451fdd";
+export const SITE_CHECK_VERSION = "93b789bb4af39cb5";
 
 /** What is marked, and which check it passed. */
 export type SitePartKind = "page" | "global" | "exhibit" | "header_footer";

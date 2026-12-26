@@ -258,6 +258,10 @@ export default defineConfig({
       "@oculus/core/spreadsheet-import": fileURLToPath(
         new URL("./packages/core/src/spreadsheet-import.ts", import.meta.url),
       ),
+      "@oculus/db/lessons": fileURLToPath(new URL("packages/db/src/lessons.ts", import.meta.url)),
+      "@oculus/db/link-checks": fileURLToPath(
+        new URL("packages/db/src/link-checks.ts", import.meta.url),
+      ),
       "@oculus/db/insights": fileURLToPath(new URL("packages/db/src/insights.ts", import.meta.url)),
       "@oculus/db/researchers": fileURLToPath(
         new URL("./packages/db/src/researchers.ts", import.meta.url),

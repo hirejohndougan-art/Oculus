@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1100_site_header_versions.sql";
+export const CATALOG_DETAIL_MIGRATION = "1111_lesson_pages.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -312,6 +312,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_insights: "9a2700952144d470",
     site_language_events: "be96a7d93b1fa66e",
     site_languages: "10e72a6a2d2a8f6a",
+    site_link_checks: "815c8dfe7d538f04",
+    site_link_sweeps: "45f96f15a3b54c4a",
+    site_links: "49a8a8a76fb32235",
     site_logo_descriptions: "463bb8f13a48cb4d",
     site_logo_events: "77c4fa0ce12d72c5",
     site_logos: "41071f0091adb397",
@@ -693,6 +696,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_insights: "802a0a631b083b4c",
     site_language_events: "565b6144d3eea163",
     site_languages: "0b78b98cdeb95077",
+    site_link_checks: "727c519bb69e50c7",
+    site_link_sweeps: "1cac984337944592",
+    site_links: "9562dba1b97571d7",
     site_logo_descriptions: "5169bffcb3547f00",
     site_logo_events: "84ae99ac357f0b7f",
     site_logos: "a0d970fe026e68db",
@@ -1073,6 +1079,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_insights: "8ebb3b4dbf636272",
     site_language_events: "d7a47532ea15630a",
     site_languages: "bb77cf57559adfa8",
+    site_link_checks: "940b769939c26a3c",
+    site_link_sweeps: "ccd03328d41ac8c3",
+    site_links: "c3e6ca3489dc6805",
     site_logo_descriptions: "cd1d272f71287d04",
     site_logo_events: "2c1de26713a55842",
     site_logos: "38209047bd13f16a",
@@ -1451,6 +1460,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_insights: "e98f5d781eefc592",
     site_language_events: "96e08580e1ad319f",
     site_languages: "f77de1bfa401947d",
+    site_link_checks: "b10232ea53331a0c",
+    site_link_sweeps: "976a082cdcefd1d7",
+    site_links: "de971f84941cba47",
     site_logo_descriptions: "3c339ccf3f77d06a",
     site_logo_events: "43c272b3547ef41b",
     site_logos: "70f91dda2175b9a4",
@@ -1460,7 +1472,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_news_posts: "66636c73126b19b4",
     site_ocr_languages: "23382f08fa416627",
     site_packs: "69ab7f46abfc5b58",
-    site_page_parts: "2fecbdb8f8da0c27",
+    site_page_parts: "5afbe44b020b3f93",
     site_page_revision_events: "ed20910d14ff889d",
     site_page_revisions: "c631af17685c3441",
     site_pages: "069ad00a947881f9",

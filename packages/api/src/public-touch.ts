@@ -225,6 +225,7 @@ const GONE_PARTS = new Set([
   "item-reading-link",
   "transcribe-link",
   "item-seen",
+  "lesson-print",
   "item-more-from",
   "book-link",
   "print-finding-aid",

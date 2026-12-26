@@ -60,6 +60,7 @@ import styles from "./SiteDesign.module.css";
 import { LEGAL_FEATURES, bracketsIn, newLegalPage, type LegalFeature } from "./legal-starters";
 import { PageList, ShowMore, type ListedPage } from "./PageList";
 import { SaveProblems } from "./SaveProblems";
+import { LessonFields, lessonOf, lessonRowOf, type LessonRow } from "./LessonFields";
 import { PartPicker, type FreshPart } from "./PartPicker";
 import {
   changedSince,
@@ -144,6 +145,8 @@ interface PageRow {
   readonly locks?: SitePage["locks"];
   /** Not ready (T-205b): publishing leaves it out. */
   readonly draft?: true;
+  /** What makes it a lesson for a class (T-209d); left out on any other page. */
+  readonly lesson?: LessonRow;
 }
 
 export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
@@ -657,6 +660,7 @@ function pageRowOf(page: SitePage): PageRow {
     ...(page.blueprint === undefined ? {} : { blueprint: page.blueprint }),
     ...(page.locks === undefined ? {} : { locks: page.locks }),
     ...(page.draft === true ? { draft: true as const } : {}),
+    ...(page.lesson === undefined ? {} : { lesson: lessonRowOf(page.lesson) }),
   };
 }
 
@@ -686,6 +690,7 @@ function pageOf(row: PageRow): SitePage {
     ...(row.blueprint === undefined ? {} : { blueprint: row.blueprint }),
     ...(row.locks === undefined ? {} : { locks: row.locks }),
     ...(row.draft === true ? { draft: true as const } : {}),
+    ...(row.lesson === undefined ? {} : { lesson: lessonOf(row.lesson) }),
     ...(row.popupGlobalId === ""
       ? {}
       : { popup: { globalId: row.popupGlobalId, title: row.popupTitle } }),
@@ -1411,6 +1416,21 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
           {["blocks", "layout", "blueprint"].some((key) => at(key).length > 0) ? (
             <Note tone="amber">{t("builder.pages.fix_in_builder")}</Note>
           ) : null}
+          {isStandard(page.id) ? null : (
+            <LessonFields
+              siteId={siteId}
+              row={page.lesson}
+              errors={(...key) => at("lesson", ...key)}
+              onChange={(lesson) => {
+                changePage(page.id, (p) => {
+                  const next: { -readonly [K in keyof PageRow]: PageRow[K] } = { ...p };
+                  if (lesson === undefined) delete next.lesson;
+                  else next.lesson = lesson;
+                  return next;
+                });
+              }}
+            />
+          )}
           {listedGlobals.length === 0 && page.popupGlobalId === "" ? null : (
             <PopupFields
               siteId={siteId}

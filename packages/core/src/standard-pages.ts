@@ -8,7 +8,7 @@
  *   another address;
  * - pages Oculus draws itself (Browse, Search, records and the rest), which
  *   no one can remove because they are never among the site's own pages.
- *   Seven of them can be hidden (`SitePages.hidden`, drafted and published
+ *   Some of them can be hidden (`SitePages.hidden`, drafted and published
  *   with the pages): a hidden page, and everything under its address,
  *   answers as page not found and is named nowhere. Any other name in the
  *   list is refused, so no one can hide a page that is always on.

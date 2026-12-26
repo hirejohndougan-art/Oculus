@@ -7,6 +7,7 @@
  * looked up, so it is checked here. It takes a method, headers, a text body
  * and a signal, and answers a `Response`.
  */
+import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
@@ -67,4 +68,52 @@ export const publicFetch: typeof fetch = (input, init = {}) =>
     );
     req.on("error", reject);
     req.end(body ?? undefined);
+  });
+
+/** What an address answered: its status, and where it sends on to when it does. */
+export interface PublicAnswer {
+  readonly status: number;
+  readonly location?: string;
+}
+
+/**
+ * Asks a public address whether it is there (T-209c), for the broken link
+ * check: the same guard as `publicFetch`, on the very connection made, but
+ * plain http too, since a page may link to one. Only the ordinary ports are
+ * asked, no body is read, and nothing is sent of the page that links to it. A
+ * redirect is given back, not followed, so whoever follows it asks here again
+ * and the guard holds at every step.
+ */
+export const publicAnswer = (address: string, signal: AbortSignal): Promise<PublicAnswer> =>
+  new Promise((resolve, reject) => {
+    const url = new URL(address);
+    const literal = url.hostname.replace(/^\[|\]$/g, "");
+    if (
+      (url.protocol !== "https:" && url.protocol !== "http:") ||
+      url.port !== "" ||
+      url.username !== "" ||
+      url.password !== "" ||
+      (isIP(literal) !== 0 && !publicAddress(literal))
+    ) {
+      reject(new TypeError("not a public address"));
+      return;
+    }
+    const send = url.protocol === "https:" ? httpsRequest : httpRequest;
+    const req = send(
+      url,
+      {
+        method: "GET",
+        headers: { accept: "text/html,*/*;q=0.8", "user-agent": "Oculus link check" },
+        lookup: publicLookup,
+        agent: false,
+        signal,
+      },
+      (res) => {
+        const { location } = res.headers;
+        resolve({ status: res.statusCode ?? 0, ...(location === undefined ? {} : { location }) });
+        res.destroy();
+      },
+    );
+    req.on("error", reject);
+    req.end();
   });

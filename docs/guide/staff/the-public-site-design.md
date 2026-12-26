@@ -20,7 +20,7 @@ Most of Design works on a **draft**. You change things, save, and visitors still
 
 While a draft exists a bar says "Not published yet: …" and lists the parts. Press **Publish changes** to publish them all, or **Discard changes** (it asks "Throw these changes away?"). If an accessibility check finds problems when you publish, Oculus lists them and offers **Go back and fix them** or **Publish anyway**: a warning, not a block. If the live site changed since your draft began, publishing is refused rather than overwrite it: reload and redo. If two people edit at once you see "Someone else changed this while you had it open…" with **Load their version**. Who published what, and when, is recorded.
 
-The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings, Page templates, Headers and Footers, Redirects, Search and sharing and Media.
+The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings, Page templates, Headers and Footers, Redirects, Search and sharing, Media, News, Events and Broken links.
 
 ## Menus
 
@@ -34,13 +34,14 @@ The site's own pages, such as About us or Visit: as many as you want. The list s
 
 **Standard pages.** Every site has the same standard pages, listed first. They can be changed but not removed, and in the page builder the elements a page needs show a lock: move them and change their words, but they can't be deleted or hidden.
 
-- **Those Oculus draws** (Browse, Search, Subjects, People, Places, record pages and the like) are listed so you can see them. Seven can be hidden: Exhibits, News, Events, Books, Newspapers, Dictionary and Deed of gift. Hiding Exhibits hides only the list; each published exhibit stays at its own address. Choose **Hide**, then **Save pages** and publish. A hidden page answers "Page not found". A link you gave one donor to a deed form still works.
+- **Those Oculus draws** (Browse, Search, Subjects, People, Places, record pages and the like) are listed so you can see them. Eight can be hidden: Exhibits, News, Events, Books, Newspapers, Dictionary, Lessons and Deed of gift. Hiding Exhibits hides only the list; each published exhibit stays at its own address. Choose **Hide**, then **Save pages** and publish. A hidden page answers "Page not found". A link you gave one donor to a deed form still works.
 - **Arrange** beside one of them opens its elements: drag the dots or use the arrows, change the wording of those that have some, add a heading, text or links, and take off any without a lock. **Put it back as it was** undoes all of it. Nothing shows until you publish.
 - **Your own** (Collections, About, Contact, How to read our records and the three legal pages): one the site doesn't have yet shows as **Draft** with **Start**, which makes it with starter wording.
 - **A draft** is left out when you publish and stays here until you untick **This page is still a draft**, or choose **Publish** in the page builder.
 
 A site made before the page builder is moved to it by itself, in the background, looking the same. **Move the whole site to the page builder**, above the list while any page is still to move, does it at once, with the header, footer and saved templates; what each page was is kept under its revisions.
 
+- **Lessons**: tick **This page is a lesson for a class** on any page you added, and give the grades, the subject, the time needed, the goals, the activities in order and up to 12 records. What you build in the page builder shows between the goals and the activities. Once published it is on the site's Lessons page (/lessons), where visitors choose a grade and a subject, and it has a printable version. A record shows only while it is public. A lesson can be one of an exhibit's pages.
 - **Global blocks** are a named set of blocks you edit here once and place on any page with the builder's **Global block** widget. One still in use can't be removed.
 - **Popup**: choose a global block and a **Popup title**. It appears at the foot of the page with a Close button. For now **it appears every time the page is opened**, so keep it short. A setting that lets it stay closed, with a small cookie and a notice to visitors, is coming.
 - **Legal pages**: Privacy notice, Terms of use and Accessibility statement have fixed addresses (/privacy, /terms-of-use, /accessibility). **Add the privacy notice** (and the others) makes the page, as a builder page; **…from the starter wording** fills it with that wording as builder widgets, to finish in the builder; once it is published, every page's footer links it. **Oculus supplies no legal wording yet: write your own, and have your attorney review it.** Don't publish wording nobody has checked.
@@ -103,6 +104,10 @@ When someone follows an old link, such as one from your old archive, and no page
 ## Search and sharing
 
 Live at once. **Search engines**: let them list the site, or ask them not to. **Asking is not hiding**: anyone with the address can still open the site (change public access to hide it). **Description**: one plain line (up to 300 characters) shown when the site is listed or shared.
+
+## Broken links
+
+Once a week Oculus tries every link on the published pages, menus, header and footer, a few at a time in the background, and lists those that don't work: the link, where it is, what is wrong, and a way to fix it. A web address is listed only after it fails twice, a day or more apart. A link to a record or page visitors can't open is listed too; they aren't shown it. A site that answers but turns programs away counts as working. **Check again** asks for a check at the next background run.
 
 ## Media
 

@@ -24,6 +24,14 @@
       "types": "./dist/authority-merges.d.ts",
       "import": "./dist/authority-merges.js"
     },
+    "./lessons": {
+      "types": "./dist/lessons.d.ts",
+      "import": "./dist/lessons.js"
+    },
+    "./link-checks": {
+      "types": "./dist/link-checks.d.ts",
+      "import": "./dist/link-checks.js"
+    },
     "./insights": {
       "types": "./dist/insights.d.ts",
       "import": "./dist/insights.js"

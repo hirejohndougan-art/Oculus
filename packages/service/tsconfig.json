@@ -83,6 +83,7 @@
       "@oculus/db": ["../db/src/index.ts"],
       "@oculus/db/on-demand": ["../db/src/on-demand.ts"],
       "@oculus/db/authority-merges": ["../db/src/authority-merges.ts"],
+      "@oculus/db/link-checks": ["../db/src/link-checks.ts"],
       "@oculus/db/insights": ["../db/src/insights.ts"],
       "@oculus/db/researchers": ["../db/src/researchers.ts"],
       "@oculus/db/saved-reports": ["../db/src/saved-reports.ts"],

@@ -40,7 +40,6 @@ function server(draft: object | null, save?: (s: Sent) => Reply): Sent[] {
     "GET /api/working-site": [200, { createKinds: ["object"], review: false, design: true }],
     [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, headerFooter: draft } }],
     [`GET /api/sites/${SITE_1}/header-footer`]: [200, { headerFooter: HEADER, version: 1 }],
-    [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 0 }],
     [SAVE]:
       save ??
       ((s) => [

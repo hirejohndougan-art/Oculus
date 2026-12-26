@@ -178,6 +178,24 @@ describe("an arranged item page on its public host (T-205f)", () => {
   });
 });
 
+describe("a link added to an arranged page", () => {
+  it("goes to a page of the site's own by where it is", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const visit = "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+    ok(
+      await w.service.saveSitePageChanges(as, w.a1, {
+        pages: [{ id: visit, title: "Visit", address: "/visit", blocks: [] }],
+        versions: { [visit]: 0 },
+      }),
+    );
+    await save({
+      item: [links({ label: "Come by", link: { type: "page", pageId: visit } }), ...usual("item")],
+    });
+    await publish();
+    expect((await get(`/records/${published}`)).body).toContain('<a href="/visit">Come by</a>');
+  });
+});
+
 describe("arranged list pages on their public host (T-205e)", () => {
   it("change when published, name nothing that isn't public, and stay hidden when they are", async () => {
     const before = (await get("/browse")).body;

@@ -153,6 +153,7 @@ export function starterSite(newId: () => string): StarterSite {
           standard("Books", "books"),
           standard("Newspapers", "newspapers"),
           standard("Dictionary", "dictionary"),
+          standard("Lessons", "lessons"),
           { label: "Research", link: to("research") },
           { label: "Timeline", link: to("timeline") },
         ],

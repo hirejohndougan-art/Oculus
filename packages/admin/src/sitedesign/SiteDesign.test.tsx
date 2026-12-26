@@ -206,6 +206,7 @@ describe("who sees Design", () => {
       "Media",
       "News",
       "Events",
+      "Broken links",
     ]);
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
@@ -2867,7 +2868,7 @@ describe("every page in the Pages tab (T-205d)", () => {
     }
     expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(1);
     expect(within(await row("Picnic")).getByRole("button", { name: "Remove" })).toBeTruthy();
-    // Only the six that may be hidden have the switch.
+    // Only those that may be hidden have the switch.
     expect(
       screen
         .getAllByRole("button", { name: /^(Hide|Show) / })
@@ -2879,6 +2880,7 @@ describe("every page in the Pages tab (T-205d)", () => {
       "Show Books",
       "Hide Newspapers",
       "Hide Dictionary",
+      "Hide Lessons",
       "Hide Deed of gift",
     ]);
   });

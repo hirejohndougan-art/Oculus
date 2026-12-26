@@ -798,6 +798,7 @@ export async function readyPage(found: PublicSitePage): Promise<void> {
   const page = passedPart("page", found.page);
   if (page?.blueprint !== undefined) await loadBlueprintEngine();
   if (page?.layout !== undefined) await loadLayoutEngine();
+  if (page?.lesson !== undefined) await loadLessons();
 }
 
 /** An exhibit with its own header made ready to draw (T-207c). */
@@ -1948,6 +1949,8 @@ export function layout(
     readonly stylesheet?: string;
     /** A page of Blueprint's editor (T-199e): its sections reach the window's edges. */
     readonly blueprint?: true;
+    /** The page's content alone, for paper (T-209d): its header and footer aren't shown. */
+    readonly alone?: true;
   },
 ): SafeHtml {
   const search = look.search ?? DEFAULT_SITE_SEARCH;
@@ -2133,7 +2136,7 @@ export function layout(
         ${page.stylesheet === undefined ? "" : html`<link rel="stylesheet" href="${page.stylesheet}" />`}
         ${iconLinks(search.favicon)}
       </head>
-      <body class="${bodyClass}">
+      <body class="${page.alone === true ? `${bodyClass} alone` : bodyClass}">
         <a class="skip" href="#main">${page.skip ?? pt(look.language, "public.skip")}</a>
         <!--oculus-editor-bar-->
         ${
@@ -2935,6 +2938,29 @@ function blocksOfPage(page: SitePage): readonly SitePageBlock[] {
   return page.layout === undefined ? page.blocks : layoutEngine().layoutBlocks(page.layout);
 }
 
+/**
+ * What a page needs read to be drawn (T-209d): its blocks, and a lesson's
+ * records, which are drawn beside them and never as blocks.
+ */
+function blocksToRead(page: SitePage, found: PublicSitePage): PageBlock[] {
+  return [
+    ...pageBlocksWithGlobals(page, found),
+    ...popupBlocks(page, found),
+    ...(page.lesson?.records ?? []).map((recordId): PageBlock => ({
+      type: "featured",
+      recordId,
+      description: "",
+    })),
+  ];
+}
+
+/** What draws a lesson's page and the Lessons list, loaded the first time a site has one (T-209d). */
+let lessons: typeof import("./public-lessons.js") | undefined;
+export async function loadLessons(): Promise<typeof import("./public-lessons.js")> {
+  lessons ??= await import("./public-lessons.js");
+  return lessons;
+}
+
 /** The page's form block (at most one, T-088h1), if it has one. */
 function formOfPage(page: SitePage): Extract<PageBlock, { readonly type: "form" }> | undefined {
   for (const block of blocksOfPage(page)) if (block.type === "form") return block;
@@ -2953,6 +2979,8 @@ export function sitePage(
   closed: ReadonlySet<string> = new Set(),
   /** The site's address, such as https://archive.example.org, for links that share the page. */
   origin?: string,
+  /** A lesson's printable version (T-209d): its content alone. */
+  print = false,
 ): PageReply {
   const records = recordsOf(found);
   const draw = (block: PageBlock, index: number) => {
@@ -3291,13 +3319,41 @@ export function sitePage(
     (blocks.some((b) => b.toString().includes('class="map"')) ||
       popup.toString().includes('class="map"'));
   const exhibit = exhibitHtml(found, look.language, listsPages);
+  const lesson =
+    page.lesson === undefined || lessons === undefined
+      ? undefined
+      : lessons.lessonHtml(
+          look,
+          { address: page.address, lesson: page.lesson },
+          {
+            titles: new Map(
+              page.lesson.records.flatMap((id) => {
+                const entry = isShown(records, id) ? collections.featured.get(id) : undefined;
+                return entry === undefined ? [] : [[id, entry.title] as const];
+              }),
+            ),
+            images,
+            records,
+            from: (id) => elsewhereModule?.fromSiteHtml(records, id, look.language) ?? "",
+            print,
+          },
+        );
   return pageReply(
     status,
     layout(look, {
       title: page.title,
-      main: html`<h1>${page.title}</h1>
-        ${exhibit.top} ${blocks} ${elsewhereModule?.elsewhereHtml(records, look.language) ?? ""}
-        ${exhibit.bottom}${popup}`,
+      ...(print ? { alone: true as const, banner: false } : {}),
+      main: print
+        ? html`<h1>${page.title}</h1>
+            ${lesson?.top} ${blocks} ${lesson?.bottom}
+            ${elsewhereModule?.elsewhereHtml(records, look.language) ?? ""}
+            <p class="muted">
+              ${pt(look.language, "public.lessons.from_site", { site: look.siteName, address: `${origin ?? ""}${page.address}` })}
+            </p>`
+        : html`<h1>${page.title}</h1>
+            ${exhibit.top} ${lesson?.top} ${blocks} ${lesson?.bottom}
+            ${elsewhereModule?.elsewhereHtml(records, look.language) ?? ""}
+            ${exhibit.bottom}${popup}`,
       ...(page.blueprint !== undefined
         ? {
             blueprint: true as const,
@@ -7984,7 +8040,7 @@ export function publicPages(options: PublicPageOptions): {
     // The blocks as drawn (S-177): the page's own with its global blocks'
     // in place, then its popup's, so a block inside a global block or popup
     // gets its data and a unit's index is the one `sitePage` looks up.
-    const blocks = [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)];
+    const blocks = blocksToRead(page, found);
     const wanted = [
       ...new Set(
         blocks.flatMap((b) =>
@@ -7993,7 +8049,7 @@ export function publicPages(options: PublicPageOptions): {
             : [],
         ),
       ),
-    ].slice(0, MAX_PAGE_FEATURES);
+    ].slice(0, MAX_PAGE_FEATURES + (page.lesson?.records.length ?? 0));
     const recentCount = Math.max(
       0,
       ...blocks.map((b) => (b.type === "recent" || b.type === "departures" ? b.count : 0)),
@@ -9037,11 +9093,7 @@ export function publicPages(options: PublicPageOptions): {
     page: SitePage,
     found: PublicSitePage,
   ): Promise<ReadonlyMap<string, PageImage> | "unavailable"> =>
-    imagesOf(
-      site,
-      [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)],
-      recordsOf(found),
-    );
+    imagesOf(site, blocksToRead(page, found), recordsOf(found));
 
   /** What an exhibit's pages are drawn with, its header's pictures read; undefined without its own header. */
   const lookOfExhibit = async (
@@ -12783,7 +12835,12 @@ export function publicPages(options: PublicPageOptions): {
       if (found !== undefined) {
         const page = passedPart("page", found.page);
         // A stored page core refuses is never drawn as it is.
-        if (page?.address === address) return ownPage(site, stored, look, page, found, request);
+        if (page?.address === address) {
+          // A lesson's printable version (T-209d).
+          const print =
+            page.lesson !== undefined && /[?&]print=1(?:[&#]|$)/.test(request.url ?? "");
+          return ownPage(site, stored, look, page, found, request, print);
+        }
       }
     }
     // An exhibit's touch screen (T-207q), where the site has no page of its own.
@@ -12809,9 +12866,11 @@ export function publicPages(options: PublicPageOptions): {
       if (drawn === "unavailable") return undefined;
       if (drawn !== undefined) return drawn;
     }
-    // Three standard lists (T-205c, T-207e), after the site's own pages and redirects for the same reason.
-    const list = /^\/(newspapers|deed-of-gift|exhibits)\/?(?:[?#]|$)/.exec(request.url ?? "")?.[1];
-    const key = list === "exhibits" || list === "newspapers" ? list : "deed";
+    // Four standard lists (T-205c, T-207e, T-209d), after the site's own pages and redirects for the same reason.
+    const list = /^\/(newspapers|deed-of-gift|exhibits|lessons)\/?(?:[?#]|$)/.exec(
+      request.url ?? "",
+    )?.[1];
+    const key = list === "exhibits" || list === "newspapers" || list === "lessons" ? list : "deed";
     if (list !== undefined && !hides(stored, key)) {
       const drawn = await standardList(site, stored, look, list, request.url ?? "");
       if (drawn === "unavailable") return undefined;
@@ -12864,6 +12923,8 @@ export function publicPages(options: PublicPageOptions): {
     page: SitePage,
     found: PublicSitePage,
     request: { readonly url?: string; readonly cookie?: string },
+    /** A lesson's printable version (T-209d). */
+    print = false,
   ): Promise<PageReply | undefined> {
     const own = found.exhibit?.own;
     // An exhibit's page has the exhibit's own header and menus (T-207c).
@@ -12900,6 +12961,7 @@ export function publicPages(options: PublicPageOptions): {
       200,
       closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
       site.origin,
+      print,
     );
   }
 
@@ -12976,6 +13038,7 @@ export function publicPages(options: PublicPageOptions): {
     }
     const listDb = options.listDb;
     if (listDb === undefined) return undefined;
+    if (list === "lessons") return lessonsList(site, look, listDb, url);
     const asked = new URLSearchParams(/\?([^#]*)/.exec(url)?.[1] ?? "").getAll("page");
     const page = asked.length > 1 ? "bad" : parseBrowsePage(asked[0]);
     if (page === "bad") return undefined;
@@ -13004,6 +13067,42 @@ export function publicPages(options: PublicPageOptions): {
       log({
         event: "service_error",
         operation: "publicNewspaper",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  }
+
+  /** The site's published lessons, narrowed as the address asks (T-209d). */
+  async function lessonsList(
+    site: PublicSite,
+    look: Look,
+    listDb: NonNullable<PublicPageOptions["listDb"]>,
+    url: string,
+  ): Promise<PageReply | undefined | "unavailable"> {
+    const { LESSONS_ON_A_PAGE, askedLessons, lessonsPage } = await loadLessons();
+    const asked = askedLessons(url);
+    if (asked === undefined) return undefined;
+    if (!slots.take()) return "unavailable";
+    try {
+      const { listPublishedLessons } = await import("@oculus/db/lessons");
+      const found = await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        return listPublishedLessons(tx, site.organizationId, site.siteId, {
+          ...asked,
+          offset: (asked.page - 1) * LESSONS_ON_A_PAGE,
+          limit: LESSONS_ON_A_PAGE,
+        });
+      });
+      return lessonsPage(look, found, asked);
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicLessons",
         name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
       });
       return "unavailable";

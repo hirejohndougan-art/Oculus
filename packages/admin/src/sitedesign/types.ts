@@ -497,6 +497,17 @@ export interface SitePage {
   readonly locks?: readonly { readonly id: string; readonly name: string }[];
   /** Not ready (T-205b): publishing leaves it out. */
   readonly draft?: true;
+  /** What makes it a lesson for a class (T-209d, core's lessons.ts). */
+  readonly lesson?: Lesson;
+}
+
+export interface Lesson {
+  readonly grades: { readonly from: number; readonly to: number };
+  readonly subject: string;
+  readonly time?: string;
+  readonly goals: readonly string[];
+  readonly activities: readonly { readonly title: string; readonly text?: string }[];
+  readonly records: readonly string[];
 }
 
 export const MAX_POPUP_TITLE = 80;

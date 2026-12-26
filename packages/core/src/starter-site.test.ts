@@ -73,6 +73,7 @@ describe("starterSite (S-195)", () => {
           "Books",
           "Newspapers",
           "Dictionary",
+          "Lessons",
           "Research",
           "Timeline",
         ],
