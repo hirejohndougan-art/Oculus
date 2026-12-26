@@ -747,6 +747,8 @@ export interface PartListing {
   readonly kind?: PartKind;
   /** Words in its name or address, ignoring case. */
   readonly find?: string;
+  /** Every word of these, anywhere in its name or address, ignoring case and accents. */
+  readonly words?: readonly string[];
   readonly state: PartStateFilter;
   /** Only the pages of this exhibit, in its order; `null`: only pages in none. */
   readonly exhibit?: string | null;
@@ -802,6 +804,15 @@ export async function listParts(
       like === undefined
         ? sql``
         : sql`AND (lower(p.next_name) LIKE ${like} OR p.next_address LIKE ${like})`
+    }
+    ${
+      asked.words === undefined
+        ? sql``
+        : sql`AND NOT EXISTS (
+            SELECT 1 FROM unnest(${asked.words.map((w) => `%${likeText(w)}%`)}::text[]) AS w
+            WHERE lower(regexp_replace(normalize(
+                    coalesce(p.next_name, '') || ' ' || coalesce(p.next_address, ''), NFD),
+                    '[\u0300-\u036f]', '', 'g')) NOT LIKE w)`
     }
     ${asked.added === true ? sql`AND NOT (p.next_address = ANY (${["/", ...KEPT_PAGE_ADDRESSES]}::text[]))` : sql``}
     ${asked.state === "changed" ? sql`AND (p.draft IS NOT NULL OR p.draft_removed)` : sql`AND NOT p.draft_removed`}

@@ -4,7 +4,7 @@
  * with the person and signing out; the page in between. Every screen after
  * sign-in sits inside it. A skip link jumps past the sidebar.
  */
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -28,9 +28,18 @@ import { useExhibitionLinks } from "../exhibitions/ExhibitionNav";
 import { useDeaccessionLinks } from "../deaccessions/DeaccessionNav";
 import { useStorageLinks } from "../storage/StorageNav";
 import { AddMenu } from "./AddMenu";
-import { AreaTabs, PinnedLinks, SidebarNav, type NavEntry, type NavGroup } from "./SidebarNav";
+import {
+  AreaTabs,
+  PinnedLinks,
+  SidebarNav,
+  groupOfPath,
+  type NavEntry,
+  type NavGroup,
+} from "./SidebarNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
+import { FindAnything } from "./FindAnything";
+import { SETTINGS_CATEGORIES } from "../settings/settingsPages";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { useLastSiteId } from "./workingSite";
@@ -47,6 +56,10 @@ import { rememberConnectReturn } from "../assistant/connectReturn";
 import { lazyScreen } from "../lazyScreen";
 import { applyAdminLanguage, chooseAdminLanguage, loadAdminCatalog, t } from "../i18n";
 
+const SettingsList = lazy(() =>
+  import("../settings/SettingsList").then((m) => ({ default: m.SettingsList })),
+);
+
 // Seldom shown, so fetched when they are (S-552).
 const SignInSettings = lazyScreen(() =>
   import("../settings/Settings").then((m) => m.SignInSettings),
@@ -54,6 +67,20 @@ const SignInSettings = lazyScreen(() =>
 const MoveToAuthenticator = lazyScreen(() =>
   import("../screens/MoveToAuthenticator").then((m) => m.MoveToAuthenticator),
 );
+
+/** System settings' pages, as the one search finds them (T-204g). */
+const systemPages = (): NavGroup => ({
+  id: "settings",
+  label: t("frame.settings"),
+  icon: "key",
+  links: SETTINGS_CATEGORIES.flatMap((category) =>
+    category.pages.map((page) => ({
+      to: `/settings/${page.path}`,
+      label: page.label(),
+      icon: "key",
+    })),
+  ),
+});
 
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {
@@ -71,6 +98,8 @@ export interface FrameContext {
   readonly switching: boolean;
   /** The site last worked in, while it is still one of theirs (S-928). */
   readonly lastSite?: SiteChoice | undefined;
+  /** What the Add menu offers here (T-204f: Home's "Start something"). */
+  readonly start: readonly NavEntry[];
 }
 
 export function Frame() {
@@ -257,12 +286,38 @@ export function Frame() {
     label: t("frame.nav.design"),
     icon: "brayer",
   });
+  // The person's own (T-204h): everyone has these, also in their menu.
+  const accountLinks: NavEntry[] = [
+    { to: "/my-profile", label: t("frame.my_profile"), icon: "address-book" },
+    { to: "/language", label: t("language.menu"), icon: "ledger" },
+    { to: "/claude-connections", label: t("frame.claude_connections"), icon: "key" },
+    ...link(person.twoStepMove === "offered" || (person.twoStepSetUp?.length ?? 0) > 0, {
+      to: "/two-step",
+      label: t("frame.two_step_set_up"),
+      icon: "key",
+    }),
+  ];
   // Deed templates are with the deeds; the other administration pages with Settings.
   const deedLinks = adminLinks.filter((entry) => entry.to === "/deed-templates");
   const peopleLinks = adminLinks.filter((entry) => entry.to !== "/deed-templates");
+  const siteSettingsLinks = link(open !== undefined && siteSettings.data !== undefined, {
+    to: `${site}/settings`,
+    label: t("frame.nav.site_settings"),
+    icon: "key",
+  });
   // One link per area in the sidebar, its pages as tabs across their top (T-204a,
   // D-980): the same pages, on the same answers from the server, as before.
   const navGroups: NavGroup[] = [
+    {
+      id: "home",
+      label: t("frame.nav.area.home"),
+      icon: "compass",
+      links: link(siteLinks, {
+        to: `${site}/home`,
+        label: t("frame.nav.area.home"),
+        icon: "compass",
+      }),
+    },
     {
       id: "items",
       label: t("frame.nav.area.items"),
@@ -463,12 +518,12 @@ export function Frame() {
           icon: "key",
         }),
         // The working site's own, for those who may change them (T-080f4).
-        ...link(open !== undefined && siteSettings.data !== undefined, {
-          to: `${site}/settings`,
-          label: t("frame.nav.site_settings"),
-          icon: "key",
-        }),
+        ...siteSettingsLinks,
         ...peopleLinks,
+        // Beside someone's own settings too, their account (T-204h).
+        ...(person.systemAdmin || siteSettingsLinks.length + peopleLinks.length > 0
+          ? accountLinks
+          : []),
       ],
     },
     {
@@ -574,7 +629,7 @@ export function Frame() {
 
   function chooseSite(site: SiteChoice) {
     if (site.organizationId === person.organizationId) {
-      void navigate(`/sites/${site.siteId}`);
+      void navigate(`/sites/${site.siteId}/home`);
       return;
     }
     // Another organization: a new session there first (D-019, D-069).
@@ -588,7 +643,7 @@ export function Frame() {
         forgetLists();
         queries.removeQueries({ predicate: (q) => q.queryKey[0] !== ME_KEY[0] });
         await queries.invalidateQueries({ queryKey: ME_KEY });
-        await navigate(`/sites/${site.siteId}`);
+        await navigate(`/sites/${site.siteId}/home`);
       })
       .catch((error: unknown) => {
         setStatus({ tone: "amber", text: problemText(error) });
@@ -598,7 +653,17 @@ export function Frame() {
       });
   }
 
-  const context: FrameContext = { me: person, chooseSite, switching, lastSite };
+  // A setting's page has the list of settings beside it (T-204h).
+  const inSettings =
+    groupOfPath(navGroups, location.pathname) === "settings" ||
+    accountLinks.some((entry) => entry.to === location.pathname);
+  const context: FrameContext = {
+    me: person,
+    chooseSite,
+    switching,
+    lastSite,
+    start: navGroups.find((group) => group.id === "add")?.links ?? [],
+  };
   // Signing out after a period of no use (T-062, D-098). Without the
   // session's own limit and marker there is no timer: the server's limit
   // still holds, and nothing on screen guesses at it.
@@ -773,6 +838,14 @@ export function Frame() {
             </Popover>
           </MenuTrigger>
         </header>
+        {/* After the bar, so a narrow screen can give it a line of its own. */}
+        <FindAnything
+          groups={navGroups}
+          pinned={pinnedLinks}
+          settings={person.systemAdmin ? systemPages() : undefined}
+          siteId={viewer ? working?.siteId : undefined}
+          editsPagesOf={manager ? working?.siteId : undefined}
+        />
         <main id="main" className={styles.content} tabIndex={-1}>
           {/* Only what is urgent (T-202d); the bell has everything else. */}
           <UrgentNotifications />
@@ -802,12 +875,26 @@ export function Frame() {
             // Always in this wrapper, so the screens are the same ones
             // (with what was typed) before, during and after the password page.
             <div
-              {...(kept ? { hidden: true, inert: true } : { className: styles.screens })}
+              {...(kept
+                ? { hidden: true, inert: true }
+                : { className: inSettings ? styles.settingsFrame : styles.screens })}
               data-screens={kept ? "kept" : "shown"}
             >
-              <KeptPromptPlace value={kept ? promptPlace : null}>
-                <Outlet context={context} />
-              </KeptPromptPlace>
+              {inSettings ? (
+                <Suspense fallback={<div className={styles.settingsWait} />}>
+                  <SettingsList
+                    account={accountLinks}
+                    people={peopleLinks}
+                    site={siteSettingsLinks}
+                    systemAdmin={person.systemAdmin}
+                  />
+                </Suspense>
+              ) : null}
+              <div className={inSettings ? styles.settingsBody : styles.screens}>
+                <KeptPromptPlace value={kept ? promptPlace : null}>
+                  <Outlet context={context} />
+                </KeptPromptPlace>
+              </div>
             </div>
           ) : null}
         </main>

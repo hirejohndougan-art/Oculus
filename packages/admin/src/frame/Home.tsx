@@ -31,7 +31,8 @@ export function Home() {
   }, [back, only, elsewhere, switching, chooseSite]);
 
   if (back !== undefined) return <Navigate to={back} replace />;
-  if (only !== undefined && !elsewhere) return <Navigate to={`/sites/${only.siteId}`} replace />;
+  if (only !== undefined && !elsewhere)
+    return <Navigate to={`/sites/${only.siteId}/home`} replace />;
 
   return (
     <>

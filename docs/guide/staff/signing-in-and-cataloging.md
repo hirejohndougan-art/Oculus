@@ -58,10 +58,19 @@ The **sidebar** on the left has:
 
 - **The site selector** at the top ("Choose a site"). Everything you see below it is for the site you choose. If you have a role on only one site, it is already chosen.
 - **View public site**: opens the chosen site's public pages in a new tab. If it says "This site has no public address yet", the site hasn't been put online.
-- **Find a page**: type part of a page's name and press Enter to open it.
+- **Home**, where signing in takes you.
 - One link for each area of work: **Items**, **Collections**, **Names and places**, **Gifts and donors**, **Loans and visitors**, **Storage and care**, **Public site**, **Reports** and **Settings**.
 
-Choose an area and its pages are **tabs across the top**. **Items**, for example, opens **Item records**, the site's catalog, where you will spend most of your time; **Sets** and **Waiting for review** are tabs beside it. **Settings** holds the system's settings, this site's settings, people, roles, the audit trail and deleted records.
+**Home** has four parts, each only when there is something in it:
+
+- **What needs you today**: what waits for you on this site, the same things the bell lists. Choose one to go to it, or **Not today** to put it off until tomorrow morning (the bell stays quiet about it too).
+- **Finish what you started**: forms you stopped partway, and records still in draft.
+- **Start something**: the first few things from the **Add** menu.
+- **Changed last**: the four records changed most recently, with their pictures, and a link to all item records.
+
+Choose an area and its pages are **tabs across the top**. **Items**, for example, opens **Item records**, the site's catalog, where you will spend most of your time; **Sets** and **Waiting for review** are tabs beside it. **Settings** has a list of its own beside the page instead of tabs: your account, people and access, this site, all your sites, records, files and safekeeping, and the system. Choose a group to unfold it. Type a word in **Find a setting** to go straight to one. You see only the settings you may open; on a phone, **All settings** opens the list.
+
+The **search box** at the top of every page ("Find an item, person, box or page") looks for everything at once: pages and settings by name, this site's items, its people, places and events, and boxes and shelves by name, number or barcode. People who may change the public site also get its pages, marked **Public page**, or **Public page, still a draft** when visitors can't see it yet; choosing one opens it to edit. Press Enter to open the first one, or the arrow keys to move through them. **See every record with…** at the end opens the item list on the same words, where you can filter further.
 
 **Add**, at the top of every page, starts anything new: an item, a batch of files, a person, a donation or an import.
 
@@ -196,6 +205,8 @@ A record opens on **Details**, with what it is and says about itself. Everything
 Under **Storage and care**, **Rights and access** and **Work and sharing**, each part is one line that says where it stands, such as "Never checked". **Open** shows it at the side of the page (over the whole page on a phone); **Close**, the Escape key or a press beside it shuts it, and what you typed is still there if you open it again. **Open every field**, on Details, shows every field and every part at once instead.
 
 You see only the tabs that fit the kind of record and what your role allows.
+
+On these tabs each part is **one line** that says where it stands, such as "Fair, checked March 3" or "Nothing recorded". Choose **Open** at its end to see and change it, and **Close** to fold it again; what you typed stays. A line with a warning, such as a hazard, says so while it is folded. **More**, then **Open every field**, opens everything at once. Fields that take several values, such as subjects, show each value as a small tag; the × on a tag takes that one off.
 
 ### ID numbers
 

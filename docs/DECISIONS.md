@@ -6841,6 +6841,11 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - So `/newspapers` (the titles shown) and `/deed-of-gift` (the forms offered) now exist. A site's own page or redirect at `/newspapers` still wins.
 - *Rejected:* a page link by ID, which refuses to publish while the page isn't live.
 
+## D-1020: Settings is one list in seven groups, with a search box, beside the page (T-204h; 2026-12-25, John's mockup; replaces S-562's and D-781's rows of tabs)
+- **Groups:** your account, people and access, this site, all your sites, records, files and safekeeping, system. Every page keeps its address and its rules; the list shows only what the person may open.
+- **The person's own pages** (profile, language, two-step sign-in, Claude connections) have the list too, and stay in the account menu.
+- **On a narrow screen** the list folds under "All settings".
+
 ## D-1030: Each page, global block and exhibit is a row, live and draft side by side (T-208a; 2026-12-25, group G5; replaces D-161's "one row per page" rejection)
 - `site_page_parts` (migration 1040): `live`, `draft`, `draft_removed`, `version` (every change of what it would be once published) and `live_version`. "Next" means the draft, else what is live. `site_exhibit_pages` holds each exhibit's pages in order, live and next. Addresses, names and the IDs a part names are columns the database works out from the documents, indexed.
 - An address is unique twice, among what is live and among what is next, so drafts can't clash, two pages can swap addresses in one save, and one can take the address of a page the same draft takes off.

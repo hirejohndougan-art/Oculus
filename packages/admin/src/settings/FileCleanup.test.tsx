@@ -53,14 +53,14 @@ describe("Clean up removed files", () => {
   it("is a System settings tab showing what is waiting and its size", async () => {
     server(STATUS);
     renderAt("/settings/removed-files");
-    const tabs = await screen.findByRole("navigation", { name: "System settings" });
-    expect(within(tabs).getByRole("tab", { name: "Removed files" }).getAttribute("href")).toBe(
+    const tabs = await screen.findByRole("navigation", { name: "All settings" });
+    expect(within(tabs).getByRole("link", { name: "Removed files" }).getAttribute("href")).toBe(
       "/settings/removed-files",
     );
     expect(
       await screen.findByRole("heading", { level: 2, name: "Clean up removed files" }),
     ).toBeTruthy();
-    expect(screen.getByText("2 files (3.0 MB)")).toBeTruthy();
+    expect(await screen.findByText("2 files (3.0 MB)")).toBeTruthy();
     expect(screen.getByText("1 file (2 KB)")).toBeTruthy();
     expect(screen.getByText("3 files (4.0 MB)")).toBeTruthy();
   });
