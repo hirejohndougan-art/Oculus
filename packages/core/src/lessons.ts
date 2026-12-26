@@ -139,7 +139,7 @@ export function checkLesson(value: unknown, path: Path, issues: Issue[]): Lesson
     found,
     "Records",
   ).flatMap((id, i, all) => {
-    if (isRecordId(id) && all.indexOf(id) === i) return [id as string];
+    if (isRecordId(id) && all.indexOf(id) === i) return [id];
     found.push(
       issue([...path, "records", i], "invalid_id", "Each record is given once, by its ID."),
     );

@@ -206,7 +206,7 @@ describe("lessons on a public site (T-209d)", () => {
   it("is narrowed by grade and subject, and answers odd addresses as page not found", async () => {
     const listed = async (query: string) => {
       const reply = await get(`/lessons${query}`);
-      return [/href="\/trains"/.test(reply.body), /href="\/bayou"/.test(reply.body)];
+      return [reply.body.includes('href="/trains"'), reply.body.includes('href="/bayou"')];
     };
     expect(await listed("")).toEqual([true, true]);
     expect(await listed("?grade=5")).toEqual([true, false]);
@@ -221,6 +221,19 @@ describe("lessons on a public site (T-209d)", () => {
     }
     const quoted = await get(`/lessons?subject=${encodeURIComponent('"><script>x')}`);
     expect(quoted.body).not.toContain("<script>x");
+  });
+
+  it("says nothing of its lessons while the site is closed", async () => {
+    for (const access of ["restricted", "password"] as const) {
+      await setAccess(access);
+      for (const path of ["/lessons", "/lessons?grade=4", "/trains", "/trains?print=1"]) {
+        const closed = await get(path);
+        expect([access, path, closed.statusCode]).toEqual([access, path, 403]);
+        expect(closed.body).not.toMatch(/Trains|History|lantern/);
+      }
+    }
+    await setAccess("open");
+    expect((await get("/lessons")).statusCode).toBe(200);
   });
 
   it("forgets one that is taken off, and the whole list while the site hides it", async () => {

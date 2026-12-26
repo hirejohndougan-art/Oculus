@@ -36,7 +36,12 @@ describe("a lesson", () => {
   });
 
   it("refuses grades that aren't, and what isn't plain text", () => {
-    for (const grades of [undefined, { from: 5, to: 3 }, { from: -1, to: 2 }, { from: 1, to: 13 }]) {
+    for (const grades of [
+      undefined,
+      { from: 5, to: 3 },
+      { from: -1, to: 2 },
+      { from: 1, to: 13 },
+    ]) {
       expect(codes({ ...LESSON, grades })).toEqual(["invalid_grades lesson/grades"]);
     }
     expect(codes({ ...LESSON, subject: " " })).toEqual(["empty lesson/subject"]);
