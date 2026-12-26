@@ -3225,7 +3225,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               if (shown !== undefined) {
                 // A page shown to a visitor: counted (T-151), never who. One
                 // its protocols keep from everyone else isn't (T-172c).
-                if (!membersOnly) counted(request, site, "view", id);
+                if (!membersOnly && shown.status === 200) counted(request, site, "view", id);
                 return shown;
               }
             }

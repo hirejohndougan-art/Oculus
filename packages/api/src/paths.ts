@@ -34,6 +34,35 @@ export function loggedPath(rawUrl: string): string {
   return path.startsWith(SHARED_REPORT_PREFIX) ? `${SHARED_REPORT_PREFIX}…` : path;
 }
 
+/**
+ * An exhibit's touch screen (T-207q, D-1090) is at `/touch` under its main
+ * page, and everything it loads is under that address too, for a tablet
+ * locked to it. Its pages are drawn by public-touch.ts; an item, a picture,
+ * a stylesheet, a font or a script there is answered by its usual route:
+ * this gives that route's path, or undefined for any other request. Only
+ * what a public page shows is on the list: never a form, an account or data.
+ */
+export function underTouch(rawUrl: string): string | undefined {
+  const at = rawUrl.indexOf("/touch/");
+  if (at < 1 || rawUrl.length > 2048 || !TOUCH_BASE.test(rawUrl.slice(0, at))) return undefined;
+  const rest = rawUrl.slice(at + "/touch".length);
+  const item = TOUCH_ITEM.exec(rest)?.[1];
+  if (item !== undefined) return `/records/${item}`;
+  return TOUCH_ASSET.test(pathOf(rest)) ? rest : undefined;
+}
+/** The address everything of a touch screen's is under (`/exhibits/railroads/touch`), for one `underTouch` answered. */
+export function touchRootOf(rawUrl: string): string {
+  return rawUrl.slice(0, rawUrl.indexOf("/touch/") + "/touch".length);
+}
+/** A stylesheet for a touch screen: the pictures and fonts of this host it names, under its address. */
+export function touchCss(css: string, root: string): string {
+  return css.replace(/url\((\s*)(["']?)\/(?!\/)/gi, `url($1$2${root}/`);
+}
+const TOUCH_BASE = /^(?:\/[a-z0-9]+(?:-[a-z0-9]+)*){1,4}$/;
+const TOUCH_ITEM = /^\/items\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?(?:[?#]|$)/;
+const TOUCH_ASSET =
+  /^\/(?:site\.css|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png|site\/(?:logo|(?:blueprint|in-person|touch)\.css|(?:zoom|tags|touch)\.js|(?:page-styles|exhibit-styles|blueprint|fonts|media|artifact-icons)\/[A-Za-z0-9._-]+|images\/[0-9a-f-]{36}\/[0-9a-f-]{36})|records\/[0-9a-f-]{36}\/files\/[0-9a-f-]{36}(?:\/play|\/tracks\/[0-9a-f-]{36}|\/iiif\/[^/]+(?:\/[^/]+){0,3})?)$/;
+
 // eslint-disable-next-line no-control-regex -- control characters are what this refuses.
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const ENCODED_FORBIDDEN = /%(?:2f|5c|00|2e)/i;

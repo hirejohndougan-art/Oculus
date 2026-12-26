@@ -318,6 +318,7 @@ import {
   html,
   isPageReply,
   pageBodyWith,
+  redrawnPage,
   pageReply,
   scriptAsset,
   wantsPage,
@@ -11950,6 +11951,24 @@ export function publicPages(options: PublicPageOptions): {
           return TAGS_ASSET;
         },
       },
+      // An exhibit's touch screen's script and look (T-207q), loaded only by its pages.
+      {
+        method: "GET",
+        path: "/site/touch.js",
+        handler: async (request) => {
+          siteOf(request);
+          return scriptAsset((await import("./touch-script.js")).TOUCH_SCRIPT);
+        },
+      },
+      {
+        method: "GET",
+        path: "/site/touch.css",
+        handler: async (request, reply) => {
+          siteOf(request);
+          reply.type("text/css; charset=utf-8");
+          return (await import("./public-touch.js")).TOUCH_CSS;
+        },
+      },
       // The site's subjects, types or decades holding what was typed, for
       // the advanced search (S-196): public values only, a few at a time.
       {
@@ -12048,7 +12067,15 @@ export function publicPages(options: PublicPageOptions): {
         const stored = await read(site);
         if (stored === undefined) return undefined;
         const view = await inTheirLanguage(site, shown);
-        const look = siteLook(stored, logoServed(stored), now());
+        // Opened on an exhibit's touch screen (T-207q): drawn with the exhibit's own header.
+        const asked = visitorRequest()?.touch;
+        const usual = siteLook(stored, logoServed(stored), now());
+        const touch = asked === undefined ? undefined : await touchedExhibit(site, usual, asked);
+        if (touch === "unavailable") return undefined;
+        if (asked !== undefined && touch?.place.item !== view.recordId) return notFoundPage(usual);
+        const own = touch?.own;
+        const look =
+          own === undefined ? usual : ((await lookOfExhibit(site, stored, own)) ?? usual);
         // A shared item's parts stay with its home site.
         const contents =
           view.sharedFrom === undefined
@@ -12094,7 +12121,7 @@ export function publicPages(options: PublicPageOptions): {
             transcribe = false;
           }
         }
-        return itemPage(
+        const drawn = itemPage(
           look,
           view,
           contents,
@@ -12117,6 +12144,18 @@ export function publicPages(options: PublicPageOptions): {
             ...(newspaper === undefined ? {} : { newspaper }),
           },
           now(),
+        );
+        if (touch === undefined) return drawn;
+        const { from } = touch.place;
+        const known = touch.parts.some(
+          (p) => touch.touchName(touch.place.cover, p.address) === from,
+        );
+        return redrawnPage(drawn, (body) =>
+          touch.touchBody(body, {
+            ...touch.view,
+            regular: `${site.origin}/records/${view.recordId}`,
+            ...(known && from !== undefined ? { from } : {}),
+          }),
         );
       },
       async notFound(site) {
@@ -12229,7 +12268,7 @@ export function publicPages(options: PublicPageOptions): {
     const stored = await read(site);
     // The site's name can't be read: the plain JSON 404 rather than a half page.
     if (stored === undefined) return undefined;
-    let look = siteLook(stored, logoServed(stored), now());
+    const look = siteLook(stored, logoServed(stored), now());
     // The site's news and events (T-088j2, D-176)?
     const news = newsAddressOf(request.url);
     if (news !== undefined) {
@@ -12250,42 +12289,14 @@ export function publicPages(options: PublicPageOptions): {
       if (found !== undefined) {
         const page = passedPart("page", found.page);
         // A stored page core refuses is never drawn as it is.
-        if (page?.address === address) {
-          const own = found.exhibit?.own;
-          // An exhibit's page has the exhibit's own header and menus (T-207c).
-          if (own !== undefined) look = (await lookOfExhibit(site, stored, own)) ?? look;
-          const images = await pageImages(site, page, found);
-          if (images === "unavailable") return undefined;
-          const media = await pageMedia(site, page, found);
-          if (media === "unavailable") return undefined;
-          const collections = await pageCollections(
-            site,
-            page,
-            found,
-            look,
-            // Its records maps' filters and page (S-494): from the address asked for.
-            Object.fromEntries(
-              new URLSearchParams(/\?([^#]*)/.exec(request.url ?? "")?.[1] ?? "").entries(),
-            ),
-          );
-          const form =
-            forms !== undefined && formOfPage(page) !== undefined
-              ? { token: seal.seal(site.siteId, page.id, formClock()) }
-              : undefined;
-          return sitePage(
-            look,
-            page,
-            found,
-            images,
-            media,
-            collections,
-            form,
-            200,
-            closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
-            site.origin,
-          );
-        }
+        if (page?.address === address) return ownPage(site, stored, look, page, found, request);
       }
+    }
+    // An exhibit's touch screen (T-207q), where the site has no page of its own.
+    if (request.url?.includes("/touch") === true) {
+      const drawn = await touchScreen(site, stored, look, request);
+      if (drawn === "unavailable") return undefined;
+      if (drawn !== undefined) return drawn;
     }
     // The home page with no live page at `/` (D-222): the site's own
     // welcome in its theme, never a page-not-found.
@@ -12310,6 +12321,102 @@ export function publicPages(options: PublicPageOptions): {
       if (drawn !== undefined) return drawn;
     }
     return notFoundPage(look);
+  }
+
+  /** One of the site's own pages, drawn with its exhibit's header if it has one; `undefined`: can't be read now. */
+  async function ownPage(
+    site: PublicSite,
+    stored: PublicSiteLook,
+    siteLook: Look,
+    page: SitePage,
+    found: PublicSitePage,
+    request: { readonly url?: string; readonly cookie?: string },
+  ): Promise<PageReply | undefined> {
+    const own = found.exhibit?.own;
+    // An exhibit's page has the exhibit's own header and menus (T-207c).
+    const look =
+      own === undefined ? siteLook : ((await lookOfExhibit(site, stored, own)) ?? siteLook);
+    const images = await pageImages(site, page, found);
+    if (images === "unavailable") return undefined;
+    const media = await pageMedia(site, page, found);
+    if (media === "unavailable") return undefined;
+    const collections = await pageCollections(
+      site,
+      page,
+      found,
+      look,
+      // Its records maps' filters and page (S-494): from the address asked for.
+      Object.fromEntries(
+        new URLSearchParams(/\?([^#]*)/.exec(request.url ?? "")?.[1] ?? "").entries(),
+      ),
+    );
+    const form =
+      forms !== undefined && formOfPage(page) !== undefined
+        ? { token: seal.seal(site.siteId, page.id, formClock()) }
+        : undefined;
+    return sitePage(
+      look,
+      page,
+      found,
+      images,
+      media,
+      collections,
+      form,
+      200,
+      closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
+      site.origin,
+    );
+  }
+
+  /**
+   * The exhibit a touch address is under (T-207q), and what of it is asked
+   * for. Undefined when visitors can see no such exhibit: only its own main
+   * page has a touch screen, and only while it is published.
+   */
+  async function touchedExhibit(site: PublicSite, look: Look, url: string | undefined) {
+    const touch = await import("./public-touch.js");
+    const place = touch.touchPlace(url);
+    if (place === undefined) return undefined;
+    const cover = await readPage(site, place.cover);
+    if (cover === "unavailable") return "unavailable";
+    const exhibit = passedPart("exhibit", cover?.exhibit?.exhibit);
+    if (cover?.exhibit?.at !== 0 || exhibit === undefined) return undefined;
+    const parts = cover.exhibit.parts.filter((p) => isPageAddress(p.address));
+    const view = {
+      cover: place.cover,
+      parts,
+      title: exhibit.title,
+      origin: site.origin,
+      ownHeader: exhibit.header !== undefined,
+      idleMinutes: exhibit.touchMinutes ?? touch.TOUCH_IDLE_MINUTES,
+      ...(look.language === undefined ? {} : { language: look.language }),
+    };
+    return { ...touch, place, cover, parts, view, own: cover.exhibit.own };
+  }
+
+  /** An exhibit's page on its touch screen (T-207q): drawn as for every visitor, then as public-touch.ts lets it be. */
+  async function touchScreen(
+    site: PublicSite,
+    stored: PublicSiteLook,
+    look: Look,
+    request: { readonly url?: string; readonly cookie?: string },
+  ): Promise<PageReply | undefined | "unavailable"> {
+    const touch = await touchedExhibit(site, look, request.url);
+    if (touch === undefined || touch === "unavailable") return touch;
+    const { cover, parts, place, touchBody, touchName, view } = touch;
+    if (place.item !== undefined) return undefined;
+    const name = place.page ?? "";
+    const address = parts.find((p) => touchName(place.cover, p.address) === name)?.address;
+    if (address === undefined) return undefined;
+    const found = address === place.cover ? cover : await readPage(site, address);
+    if (found === "unavailable") return "unavailable";
+    const page = passedPart("page", found?.page);
+    if (found === undefined || page?.address !== address) return undefined;
+    const drawn = await ownPage(site, stored, look, page, found, request);
+    if (drawn === undefined) return "unavailable";
+    return redrawnPage(drawn, (body) =>
+      touchBody(body, { ...view, regular: `${site.origin}${address}`, page: name }),
+    );
   }
 
   /** The site's newspaper titles, or the deed forms it offers (T-205c); `undefined`: no such page of them. */

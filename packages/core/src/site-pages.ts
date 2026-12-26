@@ -97,7 +97,7 @@
  * for a placement, so one shown as a popup can't be removed either.
  *
  * Exhibits (T-088i1, D-175): `exhibits` (left out, none), any number, each
- * `{ id, title, coverPageId, pageIds, summary?, opensOn?, closesOn? }`: a
+ * `{ id, title, coverPageId, pageIds, summary?, opensOn?, closesOn?, touchMinutes? }`: a
  * story told across the site's own pages. The cover is one of the site's
  * pages (its blocks are the exhibit's cover: a featured record, a postcard,
  * text); `pageIds` are one or more of the site's pages in the order they
@@ -487,11 +487,16 @@ export interface Exhibit {
   readonly summary?: string;
   readonly opensOn?: string;
   readonly closesOn?: string;
+  /** How long its touch screen waits before it goes back to the start (T-207q); left out, 2. */
+  readonly touchMinutes?: number;
   /** Its own header and menus (T-207c, site-exhibit-parts.ts); left out, the site's. */
   readonly header?: ExhibitHeader;
   readonly menu?: readonly SiteMenuItem[];
   readonly more?: readonly SecondaryMenu[];
 }
+
+/** The minutes an exhibit's touch screen may wait (T-207q). */
+export const TOUCH_MINUTES = Object.freeze([1, 2, 3, 5, 10] as const);
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -550,6 +555,16 @@ function checkExhibitWords(
       issue([...path, "closesOn"], "closes_before_opening", "It can't close before it opens."),
     );
   }
+  const touchMinutes = TOUCH_MINUTES.find((n) => n === value.touchMinutes);
+  if (value.touchMinutes !== undefined && touchMinutes === undefined) {
+    issues.push(
+      issue(
+        [...path, "touchMinutes"],
+        "invalid_minutes",
+        `A touch screen waits ${TOUCH_MINUTES.join(", ")} minutes.`,
+      ),
+    );
+  }
   const parts = checkExhibitParts(value, path, issues);
   if (issues.length > before || !isRecordId(id) || title === undefined) return undefined;
   return Object.freeze({
@@ -558,6 +573,7 @@ function checkExhibitWords(
     ...(summary === undefined ? {} : { summary }),
     ...(opensOn === undefined ? {} : { opensOn }),
     ...(closesOn === undefined ? {} : { closesOn }),
+    ...(touchMinutes === undefined ? {} : { touchMinutes }),
     ...parts,
   });
 }
@@ -577,6 +593,7 @@ function checkExhibitShape(
     value,
     [
       ...["id", "title", "coverPageId", "pageIds", "summary", "opensOn", "closesOn"],
+      "touchMinutes",
       ...EXHIBIT_PART_KEYS,
     ],
     path,
@@ -643,8 +660,8 @@ export function validateExhibitWords(input: unknown): Validated<ExhibitWords> {
       return { ok: false, issues: [issue([], "not_an_object", "An exhibit is { id, title }.")] };
     }
     const issues: Issue[] = [];
-    const words = ["id", "title", "summary", "opensOn", "closesOn", ...EXHIBIT_PART_KEYS];
-    onlyKeys(data, words, [], issues);
+    const words = ["id", "title", "summary", "opensOn", "closesOn", "touchMinutes"];
+    onlyKeys(data, [...words, ...EXHIBIT_PART_KEYS], [], issues);
     const exhibit = checkExhibitWords(data, [], issues);
     if (exhibit === undefined || issues.length > 0) return { ok: false, issues };
     return { ok: true, value: exhibit };

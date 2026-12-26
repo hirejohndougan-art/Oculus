@@ -23,6 +23,7 @@ import { Problems } from "../settings/Settings";
 import { ExhibitBar } from "./ExhibitBar";
 import { ExhibitHeaderTab, ExhibitMenusTab } from "./ExhibitHeader";
 import { ExhibitPages } from "./ExhibitPages";
+import { ExhibitTouch } from "./ExhibitTouch";
 import { reasonsAt } from "./links";
 import { saveSiteMenus, siteMenusKey } from "./MenusTab";
 import {
@@ -144,6 +145,7 @@ function Workspace(props: {
         <>
           <Words key={loaded} work={work} />
           <InSiteMenu work={work} />
+          <ExhibitTouch key={`touch-${String(loaded)}`} work={work} />
         </>
       ) : tab === "pages" ? (
         <ExhibitPages key={loaded} work={work} />

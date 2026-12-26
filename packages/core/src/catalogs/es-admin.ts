@@ -8156,6 +8156,19 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.menu.take_out": "Quitarlo del menú",
   "exhibit.menu.full":
     "No hay espacio ahí: quite antes un enlace del menú del sitio o elija el otro lugar.",
+  "exhibit.touch.title": "Pantalla táctil en el museo",
+  "exhibit.touch.what":
+    "Las mismas páginas publicadas con botones grandes, sin enlaces que salgan de la exposición, y de vuelta al inicio cuando nadie la usa.",
+  "exhibit.touch.after_publishing":
+    "Su dirección aparece aquí cuando esta exposición está publicada y el sitio tiene una dirección pública.",
+  "exhibit.touch.address": "Abra esta dirección en la tableta:",
+  "exhibit.touch.lock":
+    "Bloquee la tableta en esa dirección con sus propios ajustes: Acceso guiado en un iPad, Fijar pantalla o una aplicación de quiosco en Android. Oculus no puede bloquear el dispositivo.",
+  "exhibit.touch.wait": "Volver al inicio después de",
+  "exhibit.touch.minutes": "{count, plural, one {# minuto} other {# minutos}}",
+  "exhibit.touch.wait_help":
+    "Cuando nadie la ha tocado durante ese tiempo, pregunta «¿Sigue ahí?» y espera 30 segundos más.",
+  "exhibit.touch.save": "Guardar pantalla táctil",
   "exhibit.publish_help":
     "Solo se publica esta exhibición. El sitio principal y las demás exhibiciones quedan como están.",
   "exhibit.pages_changed": "Sus páginas con cambios por publicar",

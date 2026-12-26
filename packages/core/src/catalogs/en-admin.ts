@@ -8003,6 +8003,19 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.menu.take_out": "Take it out of the menu",
   "exhibit.menu.full":
     "There is no room there: take a link out of the site's menu first, or choose the other place.",
+  "exhibit.touch.title": "Touch screen in the museum",
+  "exhibit.touch.what":
+    "The same published pages with large buttons, no links that leave the exhibit, and back to the start when nobody is using it.",
+  "exhibit.touch.after_publishing":
+    "Its address shows here once this exhibit is published and the site has a public address.",
+  "exhibit.touch.address": "Open this address on the tablet:",
+  "exhibit.touch.lock":
+    "Lock the tablet to that address with its own settings: Guided Access on an iPad, Screen pinning or a kiosk app on Android. Oculus can't lock the device.",
+  "exhibit.touch.wait": "Go back to the start after",
+  "exhibit.touch.minutes": "{count, plural, one {# minute} other {# minutes}}",
+  "exhibit.touch.wait_help":
+    "When nobody has touched it for this long, it asks “Are you still there?” and waits 30 seconds more.",
+  "exhibit.touch.save": "Save touch screen",
   "exhibit.publish_help":
     "Only this exhibit goes public. The main site and other exhibits stay as they are.",
   "exhibit.pages_changed": "Its pages with changes to publish",

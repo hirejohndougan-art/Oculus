@@ -24,6 +24,19 @@ describe("an exhibit's pages are under its main page (T-207a)", () => {
     expect(problems).toEqual([]);
   });
 
+  it("keeps the touch screen's address free, for one put there and one that would be moved there (T-207q)", () => {
+    for (const a of ["/exhibits/railroads/touch", "/exhibits/railroads/touch/x", "/touch"]) {
+      const { moves, problems } = placeExhibitPages(
+        [rail()],
+        at({ main: "/exhibits/railroads", a, b: "/exhibits/railroads/touching" }),
+        none,
+        none,
+      );
+      expect([a, problems.map((p) => [p.pageId, p.code])]).toEqual([a, [["a", "touch_address"]]]);
+      expect(moves.size).toBe(0);
+    }
+  });
+
   it("moves them with the main page, whatever is under them", () => {
     const { moves } = placeExhibitPages(
       [rail({ coverWas: "/rail" })],

@@ -88,6 +88,24 @@ const press = (name: string | RegExp) => userEvent.click(screen.getByRole("butto
 const type = (name: RegExp, words: string) =>
   userEvent.type(screen.getByRole("textbox", { name }), words);
 
+describe("the touch screen in the museum (T-207q)", () => {
+  it("says it waits for publishing, and keeps how long it waits before going back", async () => {
+    const { kept, put } = serve();
+    expect(await screen.findByText(/shows here once this exhibit is published/)).toBeTruthy();
+    const list = screen.getByRole("button", { name: /Go back to the start after/ });
+    expect(list.textContent).toContain("2 minutes");
+    await userEvent.click(list);
+    await userEvent.click(await screen.findByRole("option", { name: "5 minutes" }));
+    await press("Save touch screen");
+    await waitFor(() => {
+      expect(kept().touchMinutes).toBe(5);
+    });
+    // Everything else of the exhibit stays as it was.
+    expect(without(kept(), "touchMinutes")).toEqual(RAILS);
+    expect(put()).toHaveLength(1);
+  });
+});
+
 describe("the Exhibits list (T-088i2, T-207d)", () => {
   it("opens each in its own workspace, with tabs of its own", async () => {
     const { router } = serve("");
