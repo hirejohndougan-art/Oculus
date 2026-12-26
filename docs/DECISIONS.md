@@ -6911,3 +6911,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - A save of an exhibit's own things makes no draft of the site's pages; the exhibit's `tag` (a hash of its parts' versions) is what publishing names.
 - Links from the site to an exhibit's pages may wait for it; visitors see none until it is published. Its addresses then answer exactly as one that never was.
 - *Rejected:* a row in `site_design_drafts` for each exhibit (a second record of what the parts already say).
+
+## D-1052: An exhibit's header and menus are kept in the exhibit, and drawn by the site's own header code (T-207c; 2026-12-25, group G7; amends D-175)
+- An exhibit's row gains `header` (`{ blocks, blueprint?, picture?, back? }`), `menu` and `more`, checked by the rules of a site's, so they are drafted, published and marked with it. One without `header` (from before) is shown with the site's header and menus, as it was; a new one starts with a copy of the site's header and a menu of its pages; `header: "site"` starts it again.
+- In an exhibit's header "the main menu" is the exhibit's, the name is the exhibit's title and leads to its main page, and a new element, `site-link`, leads back to the main site. The service puts the menu and the link back when a save leaves them out (as D-1040 does), so they can be moved and reworded, never lost.
+- The public pages draw an exhibit's page from the site's look with those parts in place of the site's; the footer, theme and notices stay the site's. Its stylesheets are at `/site/exhibit-styles/<exhibit>.css`, only while it is published. Migration 1062 adds the read (`public_site_exhibit`).
+- The site's own secondary menus aren't shown on an exhibit's pages, nor an exhibit's on the site's.
+- *Rejected:* rows of their own for exhibits' headers and menus (a third thing to draft and publish together with the exhibit's pages).

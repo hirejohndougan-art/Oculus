@@ -165,6 +165,22 @@ export interface PageInExhibit {
    * the one before it and the one after.
    */
   readonly parts: readonly ExhibitPart[];
+  /** The exhibit with what its own header and menus need; left out when it has none (T-207c). */
+  readonly own?: PublicExhibit;
+}
+
+/** One of a site's live exhibits (T-207c, 1062). */
+export interface PublicExhibit {
+  /** Its own words, header and menus as stored, unchecked (the caller checks them with core). */
+  readonly exhibit: unknown;
+  /** The mark of the checks it passed, if of today's; none before any. */
+  readonly passed: ReadonlySet<string>;
+  /** Its main page. */
+  readonly cover: PublicPageName;
+  /** The live pages its header and menus name, by ID. */
+  readonly pageAddresses: Readonly<Record<string, string>>;
+  /** Which records they name are public on the site. */
+  readonly publicRecords: readonly string[];
 }
 
 /** One of the site's live pages, as breadcrumbs and a sitemap name it. */
@@ -209,7 +225,28 @@ function exhibitOf(value: unknown): PublicSitePage["exhibit"] {
       parts.push(Object.freeze({ id, title, address }));
     }
   }
-  return Object.freeze({ exhibit: found.exhibit, at, of, parts: Object.freeze(parts) });
+  const own = ownOf((value as { own?: unknown }).own);
+  return Object.freeze({
+    exhibit: found.exhibit,
+    at,
+    of,
+    parts: Object.freeze(parts),
+    ...(own === undefined ? {} : { own }),
+  });
+}
+
+function ownOf(value: unknown): PublicExhibit | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const found = value as Record<string, unknown>;
+  const [cover] = pageNamesOf([found.cover]);
+  if (cover === undefined) return undefined;
+  return Object.freeze({
+    exhibit: found.exhibit,
+    passed: pageMarksOf(found.checks),
+    cover,
+    pageAddresses: addressesOf(found.pageAddresses),
+    publicRecords: idsOf(found.publicRecords),
+  });
 }
 
 function addressesOf(value: unknown): Readonly<Record<string, string>> {
@@ -454,6 +491,25 @@ export async function readPublicPageAddresses(
       SELECT public.public_site_page_addresses(${organizationId}::uuid, ${siteId}::uuid,
                                                ${wanted}::uuid[]) AS found`);
     return addressesOf(rows[0]?.found);
+  });
+}
+
+/** One of the site's live exhibits; undefined for one that isn't live, whatever it is (T-207c). */
+export async function readPublicExhibit(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  exhibitId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<PublicExhibit | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(exhibitId)) {
+    return undefined;
+  }
+  return publicRead(db, options, async (tx) => {
+    const rows = await tx.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_exhibit(${organizationId}::uuid, ${siteId}::uuid,
+                                        ${exhibitId}::uuid) AS found`);
+    return ownOf(rows[0]?.found);
   });
 }
 

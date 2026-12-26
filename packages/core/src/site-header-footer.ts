@@ -36,7 +36,11 @@ import { builderBlockLinks, type BuilderBlock } from "./builder-blocks.js";
 import { richTextLinks } from "./rich-text.js";
 import { elementBlocks } from "./blueprint/blocks.js";
 import { checkBlueprintPage } from "./blueprint/check.js";
-import { HEADER_ELEMENTS, HEADER_FOOTER_ELEMENTS } from "./blueprint/oculus-widgets.js";
+import {
+  EXHIBIT_HEADER_ELEMENTS,
+  HEADER_ELEMENTS,
+  HEADER_FOOTER_ELEMENTS,
+} from "./blueprint/oculus-widgets.js";
 import { layoutWithMainMenu, withMainMenu } from "./blueprint/main-menu.js";
 import type { BlueprintPage } from "./blueprint/types.js";
 import { checkPageParts, type PageParts } from "./page-parts.js";
@@ -309,15 +313,24 @@ export function checkHeaderFooterBlueprint(
   path: (string | number)[],
   part: HeaderFooterPart,
   issues: Issue[],
+  /** An exhibit's header, which may also hold its link back to the main site (T-207c). */
+  exhibit = false,
 ): BlueprintPage | undefined {
   const found: Issue[] = [];
   const checked = checkBlueprintPage(value, {
     checkBlock: checkHeaderFooterWidget,
     refuse: (widget) =>
       // Pictures may be in headers (T-206b), not in the footer.
-      (part === "header" ? HEADER_ELEMENTS : HEADER_FOOTER_ELEMENTS).has(widget)
+      (part === "footer"
+        ? HEADER_FOOTER_ELEMENTS
+        : exhibit
+          ? EXHIBIT_HEADER_ELEMENTS
+          : HEADER_ELEMENTS
+      ).has(widget)
         ? undefined
-        : "A header or footer holds the logo, a menu, a search box, headings, text, buttons, lists, social icons, a copyright line, spacers and dividers, and a header pictures too; forms and collection widgets go on pages.",
+        : widget === "site-link"
+          ? "Only an exhibit's header has a link back to the main site."
+          : "A header or footer holds the logo, a menu, a search box, headings, text, buttons, lists, social icons, a copyright line, spacers and dividers, and a header pictures too; forms and collection widgets go on pages.",
   });
   if (!checked.ok) found.push(...checked.issues);
   else {
@@ -447,8 +460,14 @@ const LIMITS = {
   maxTotalChars: 200_000,
 };
 
-/** Checks a site's header and footer (untrusted) and returns a frozen copy, or every problem. Never throws. */
-export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFooter> {
+/**
+ * Checks a site's header and footer (untrusted) and returns a frozen copy, or
+ * every problem. Never throws. `exhibit`: it is an exhibit's header alone.
+ */
+export function validateSiteHeaderFooter(
+  input: unknown,
+  { exhibit = false }: { readonly exhibit?: boolean } = {},
+): Validated<SiteHeaderFooter> {
   try {
     const readIssues = new IssueList(20);
     const data = readPlainData(input, [], LIMITS, readIssues);
@@ -477,7 +496,12 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
       }
       onlyKeys(
         value,
-        ["blocks", "layout", "blueprint", ...(part === "header" ? ["picture"] : [])],
+        [
+          "blocks",
+          ...(exhibit ? [] : ["layout"]),
+          "blueprint",
+          ...(part === "header" ? ["picture"] : []),
+        ],
         [part],
         issues,
       );
@@ -498,6 +522,7 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
           [part, "blueprint"],
           part,
           issues,
+          exhibit,
         );
         if (built !== undefined) blueprints[part] = built;
         continue;

@@ -1508,7 +1508,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         const { site, stored, view: drafts } = read;
         let pages: PagesDraftView | null = null;
         if (stored !== undefined) {
-          const checkedPages = (await siteChecks()).validateSitePages(
+          const checkedPages = (await pageChanges()).readWholePages(
             await readNextSitePages(tx, who.organizationId, site),
           );
           if (!checkedPages.ok) return UNREADABLE_PAGES();
@@ -1971,7 +1971,7 @@ export function themeOperations(run: Runner): ThemeOperations {
           if (stored.pages === undefined) {
             return { ok: true, value: Object.freeze({ pages: EMPTY_PAGES, version: 0 }) };
           }
-          const pages = (await siteChecks()).validateSitePages(stored.pages);
+          const pages = (await pageChanges()).readWholePages(stored.pages);
           if (!pages.ok) return UNREADABLE_PAGES();
           return {
             ok: true,
@@ -2096,12 +2096,24 @@ export function themeOperations(run: Runner): ThemeOperations {
               "The site's menus, header or footer still link to a page this takes off. Take the link out and publish the site, then publish this.",
             );
           }
+          // Its own header and menus with its pages, as the site's are with the site's (T-207c).
+          const { header, menu = [], more } = exhibit.exhibit;
+          const own =
+            header === undefined
+              ? {}
+              : {
+                  menus: {
+                    ok: true as const,
+                    value: { main: menu, footer: [], ...(more === undefined ? {} : { more }) },
+                  },
+                  hf: { ok: true as const, value: { header, footer: { blocks: [] } } },
+                };
           const checked = await checkLiveAccessibility(
             tx,
             org,
             site,
-            undefined,
-            undefined,
+            own.menus,
+            own.hf,
             { published: done.published, every: false },
             confirmed.value,
           );

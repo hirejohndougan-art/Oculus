@@ -113,7 +113,19 @@ export function withMainMenu(page: BlueprintPage): BlueprintPage {
   };
   const shown = shownElements(page.elements);
   const logo = all.find((el) => el.elType === "widget" && el.widgetType === "site-logo");
-  const beside = logo !== undefined && shown.has(logo.id) ? logo.id : undefined;
+  return withWidget(page, menu, logo !== undefined && shown.has(logo.id) ? logo.id : undefined);
+}
+
+/**
+ * A header with one more widget (its ID nothing else's): right after the
+ * element `after`, or, with none, first in its first part.
+ */
+function withWidget(
+  page: BlueprintPage,
+  widget: WidgetElement,
+  after: string | undefined,
+): BlueprintPage {
+  const taken = new Set([...pageElements(page.elements)].map((el) => el.id));
   const placed = { done: false };
   const visit = (element: PageElement): PageElement => {
     if (placed.done || element.elType === "widget" || hiddenFromAll(element)) return element;
@@ -122,10 +134,10 @@ export function withMainMenu(page: BlueprintPage): BlueprintPage {
       return { ...element, elements };
     }
     const at =
-      beside === undefined ? 0 : element.elements.findIndex((child) => child.id === beside) + 1;
-    if (beside === undefined || at > 0) {
+      after === undefined ? 0 : element.elements.findIndex((child) => child.id === after) + 1;
+    if (after === undefined || at > 0) {
       placed.done = true;
-      return { ...element, elements: element.elements.toSpliced(at, 0, menu as never) } as
+      return { ...element, elements: element.elements.toSpliced(at, 0, widget as never) } as
         BoxElement | ColumnElement;
     }
     return { ...element, elements: element.elements.map((el) => visit(el)) } as
@@ -134,12 +146,52 @@ export function withMainMenu(page: BlueprintPage): BlueprintPage {
   const elements = page.elements.map((el) => visit(el) as SectionElement | BoxElement);
   if (placed.done) return { ...page, elements };
   const box: BoxElement = {
-    id: freeId(new Set([...taken, id])),
+    id: freeId(new Set([...taken, widget.id])),
     elType: "container",
     settings: {},
-    elements: [menu],
+    elements: [widget],
   };
   return { ...page, elements: [box, ...page.elements] };
+}
+
+/** Whether an element is an exhibit's link back to the main site (T-207c). */
+export function isSiteLink(element: PageElement): boolean {
+  return element.elType === "widget" && element.widgetType === "site-link";
+}
+
+/**
+ * An exhibit's header with its link back to the main site (T-207c, D-1052;
+ * John, 2026-12-25: every exhibit header has one, "it can be moved and
+ * reworded, not removed"): itself when visitors see one, else a copy with
+ * one put back first in its first part.
+ */
+export function withSiteLink(page: BlueprintPage): BlueprintPage {
+  const shown = shownElements(page.elements);
+  const all = [...pageElements(page.elements)];
+  if (all.some((el) => shown.has(el.id) && isSiteLink(el))) return page;
+  const taken = new Set(all.map((el) => el.id));
+  const id = taken.has("sitelink") ? freeId(new Set([...taken, "mainmenu"])) : "sitelink";
+  return withWidget(
+    page,
+    { id, elType: "widget", widgetType: "site-link", settings: {} },
+    undefined,
+  );
+}
+
+/** A site's header as an exhibit starts with it: without the site's own secondary menus, which stay the site's. */
+export function withoutSecondaryMenus(page: BlueprintPage): BlueprintPage {
+  const isOther = (element: PageElement) =>
+    element.elType === "widget" &&
+    element.widgetType === "nav-menu" &&
+    !["main", "footer"].includes(menuOf(element));
+  const visit = (element: PageElement): PageElement =>
+    element.elType === "widget"
+      ? element
+      : ({
+          ...element,
+          elements: element.elements.filter((el) => !isOther(el)).map(visit),
+        } as PageElement);
+  return { ...page, elements: page.elements.map((el) => visit(el) as SectionElement | BoxElement) };
 }
 
 /** The same for a header saved as a layout of T-131's builder. */

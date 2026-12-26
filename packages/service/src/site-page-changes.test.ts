@@ -266,16 +266,16 @@ describe("saving some of a site's pages (T-208a)", () => {
     expect(ok(await save({ exhibits: [turned], versions: { [tides.id]: 1 } })).versions).toEqual({
       [tides.id]: 2,
     });
-    expect((await live()).exhibits).toEqual([tides]);
+    expect((await live()).exhibits).toMatchObject([tides]);
     ok(await publishExhibit(tides.id));
-    expect((await live()).exhibits).toEqual([turned]);
+    expect((await live()).exhibits).toMatchObject([turned]);
     // Turned back, it is as it is live again: there is nothing of it to publish.
     ok(await save({ exhibits: [tides], versions: { [tides.id]: 2 } }));
     ok(await save({ exhibits: [turned], versions: { [tides.id]: 3 } }));
     expect(codes(await publishExhibit(tides.id))).toEqual(["nothing_to_publish"]);
     // None of it was ever the site's own draft (T-207b).
     expect(ok(await service.discardSiteDesignDraft(as, site)).discarded).toEqual([]);
-    expect((await live()).exhibits).toEqual([turned]);
+    expect((await live()).exhibits).toMatchObject([turned]);
   });
 
   it("hides and shows standard pages one by one, whatever another person hides", async () => {
@@ -506,7 +506,7 @@ describe("publishing what changed (T-208a)", () => {
     );
     ok(await publishExhibit(tides.id));
     expect((await live()).pages.map((p) => p.id)).toEqual([a.id, b.id]);
-    expect((await live()).exhibits).toEqual([{ ...tides, pageIds: [b.id] }]);
+    expect((await live()).exhibits).toMatchObject([{ ...tides, pageIds: [b.id] }]);
     expect(codes(await publishExhibit(tides.id))).toEqual(["nothing_to_publish"]);
     // Its main page isn't ready: nothing of it goes live, its other pages neither.
     const early = await publishExhibit(waits.id);
@@ -515,12 +515,12 @@ describe("publishing what changed (T-208a)", () => {
     // Ready, a page goes live with its place in the exhibit.
     ok(await save({ pages: [c], versions: { [c.id]: 1 } }));
     ok(await publishExhibit(tides.id));
-    expect((await live()).exhibits).toEqual([tides]);
+    expect((await live()).exhibits).toMatchObject([tides]);
     // One of its live pages made a draft again leaves the exhibit.
     ok(await save({ pages: [{ ...b, draft: true }], versions: { [b.id]: 1 } }));
     ok(await publishExhibit(tides.id));
     expect((await live()).pages.map((p) => p.id)).toEqual([a.id, c.id]);
-    expect((await live()).exhibits).toEqual([{ ...tides, pageIds: [c.id] }]);
+    expect((await live()).exhibits).toMatchObject([{ ...tides, pageIds: [c.id] }]);
     // The last one but its main page: it would lead nowhere.
     ok(await save({ pages: [{ ...c, draft: true }], versions: { [c.id]: 2 } }));
     expect(codes(await publishExhibit(tides.id))).toEqual(["exhibit_waits"]);

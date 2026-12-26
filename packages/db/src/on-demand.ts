@@ -493,6 +493,7 @@ export {
   nextInTheWay,
   olderPages,
   orderDrafted,
+  ownDocument,
   pagesWithTakenTitle,
   partBatches,
   partsInTheWay,

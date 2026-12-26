@@ -226,6 +226,7 @@ import {
   visitorUnlocked,
   readPublicSiteMedia,
   listPublicPages,
+  readPublicExhibit,
   readPublicPageAddresses,
   readPublicSitePage,
   sitePartPassed,
@@ -244,6 +245,7 @@ import {
   type ShownRecord,
   type PublicFile,
   type PublicSiteMedia,
+  type PublicExhibit,
   type PublicSitePage,
   readPublicMapTiles,
   readPublicPlacePoints,
@@ -553,6 +555,19 @@ export interface Look {
    * drawn only when there is more than one.
    */
   readonly languages?: { readonly offered: readonly string[]; readonly back: string };
+  /**
+   * On a page of an exhibit with its own header (T-207c, D-1052): the menus
+   * and header above are the exhibit's, its name stands where the site's
+   * does, and its stylesheets are its own; the footer stays the site's.
+   */
+  readonly exhibit?: {
+    readonly id: string;
+    readonly title: string;
+    /** Where its main page is. */
+    readonly address: string;
+    /** What the link back to the main site says, in a header not built in the page builder. */
+    readonly back?: string;
+  };
 }
 
 /** The path the language switcher sends `/site/language` (T-139a4b). */
@@ -752,9 +767,17 @@ export async function readyPage(found: PublicSitePage): Promise<void> {
   await letIn("page", found.page, found.passed);
   for (const global of Object.values(found.globals)) await letIn("global", global, found.passed);
   await letIn("exhibit", found.exhibit?.exhibit, found.passed);
+  if (found.exhibit?.own !== undefined) await readyExhibit(found.exhibit.own);
   const page = passedPart("page", found.page);
   if (page?.blueprint !== undefined) await loadBlueprintEngine();
   if (page?.layout !== undefined) await loadLayoutEngine();
+}
+
+/** An exhibit with its own header made ready to draw (T-207c). */
+async function readyExhibit(own: PublicExhibit): Promise<void> {
+  await letIn("exhibit", own.exhibit, own.passed);
+  if (passedPart("exhibit", own.exhibit)?.header?.blueprint !== undefined)
+    await loadBlueprintEngine();
 }
 
 /** The header and footer that may be drawn; none when there are none or core refuses them. */
@@ -950,6 +973,62 @@ function menusOf(stored: PublicSiteLook): Look["menus"] {
             ]),
           ),
         }),
+  });
+}
+
+/**
+ * What a page of an exhibit with its own header is drawn from (T-207c): the
+ * site's stored look with the exhibit's header and menus in place of the
+ * site's own, its secondary menus included; the footer, its menu and the
+ * rest are the site's. Undefined when the exhibit has no header of its own,
+ * or core refuses it.
+ */
+function exhibitLook(stored: PublicSiteLook, own: PublicExhibit): PublicSiteLook | undefined {
+  const exhibit = passedPart("exhibit", own.exhibit);
+  if (exhibit?.header === undefined) return undefined;
+  const { blocks, blueprint, picture } = exhibit.header;
+  const site = checkedHeaderFooter(stored);
+  // Both halves passed the full check, so what they make together has.
+  const headerFooter: SiteHeaderFooter = {
+    ...(site ?? { footer: { blocks: [] } }),
+    header: {
+      blocks,
+      ...(blueprint === undefined ? {} : { blueprint }),
+      ...(picture === undefined ? {} : { picture }),
+    },
+  };
+  passedParts.set(headerFooter, { kind: "header_footer", value: headerFooter });
+  const menus = validateSiteMenus(stored.menus ?? {});
+  return {
+    ...stored,
+    headerFooter,
+    menus: {
+      main: exhibit.menu ?? [],
+      footer: menus.ok ? menus.value.footer : [],
+      ...(exhibit.more === undefined ? {} : { more: exhibit.more }),
+    },
+    pageAddresses: { ...stored.pageAddresses, ...own.pageAddresses },
+    publicRecords: [...(stored.publicRecords ?? []), ...own.publicRecords],
+  };
+}
+
+/** The look of an exhibit's pages, from the site's look made with `exhibitLook` (T-207c). */
+function asExhibit(look: Look, own: PublicExhibit): Look {
+  const exhibit = passedPart("exhibit", own.exhibit);
+  const { title, address } = own.cover;
+  if (exhibit === undefined || !isPageAddress(address)) return look;
+  return Object.freeze({
+    ...look,
+    // One with nothing in its menu that may be shown still leads to its main page.
+    ...(look.menus === undefined || look.menus.main.length > 0
+      ? {}
+      : { menus: { ...look.menus, main: [{ label: title, href: address }] } }),
+    exhibit: {
+      id: exhibit.id,
+      title: exhibit.title,
+      address,
+      ...(exhibit.header?.back === undefined ? {} : { back: exhibit.header.back }),
+    },
   });
 }
 
@@ -1542,6 +1621,12 @@ export function siteCss(look: Look): string {
     homeBannerCss(),
     headerBandCss(look),
     secondaryMenuCss(look),
+    // An exhibit's link back to the main site, on a line of its own above its name (T-207c).
+    ...(look.exhibit === undefined
+      ? []
+      : [
+          `.site-header>.site-link{flex-basis:100%;grid-column:1/-1}.site-header a.site-link{color:${color(c.headerText)};padding:${unit(0.25)} 0}`,
+        ]),
     // Files sent with the form (T-067c2c2).
     `.files input[type=file]{display:block;margin:${unit(0.5)} 0}.file-list{margin:${unit(0.5)} 0;padding-left:${unit(1.25)}}.file-list button{margin-left:${unit(0.5)};padding:${unit(0.2)} ${unit(0.6)}}.file-status{min-height:1.6em}`,
     // Focus rings where the page colours aren't behind them (S-113): `accent`
@@ -1736,6 +1821,30 @@ const MENU_ICON = html`<svg
   <path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
 </svg>`;
 
+/** Where an exhibit's own stylesheets are: `<exhibit>.css` and `<exhibit>-blueprint.css` (T-207c). */
+export const EXHIBIT_STYLES_PATH = "/site/exhibit-styles";
+
+/** Where a look's stylesheet is: the site's, or, with an exhibit's own header, the exhibit's. */
+function lookStylesheet(look: Look, sheet: "site" | "blueprint"): string {
+  if (look.exhibit === undefined) return sheet === "site" ? "/site.css" : "/site/blueprint.css";
+  return `${EXHIBIT_STYLES_PATH}/${look.exhibit.id}${sheet === "site" ? "" : "-blueprint"}.css`;
+}
+
+/** The name in a header: the site's, or the exhibit's on its own pages. */
+function brandHtml(look: Look, logo: SafeHtml | string): SafeHtml {
+  const { address = "/", title = look.siteName } = look.exhibit ?? {};
+  return html`<span class="site-brand">${logo}<a href="${address}">${title}</a></span>`;
+}
+
+/** An exhibit's link back to the main site (T-207c); nothing on the site's own pages. */
+function siteLinkHtml(look: Look, words?: unknown): SafeHtml | string {
+  if (look.exhibit === undefined) return "";
+  const said = typeof words === "string" && words.trim() !== "" ? words : look.exhibit.back;
+  return html`<a class="site-link" href="/"
+    >${said ?? pt(look.language, "public.exhibit.back", { site: look.siteName })}</a
+  >`;
+}
+
 /** A whole page on the site's layout. */
 export function layout(
   look: Look,
@@ -1818,7 +1927,7 @@ export function layout(
     const addresses = built?.addresses ?? {};
     switch (block.type) {
       case "logo":
-        return [html`<span class="site-brand">${logo}<a href="/">${look.siteName}</a></span>`];
+        return [brandHtml(look, logo)];
       case "menu": {
         // A menu with no Menu button of its own is always shown, phones included.
         const menu: string = block.menu;
@@ -1879,6 +1988,7 @@ export function layout(
         {
           richText: (content) => richTextParts(content, records, addresses),
           own: (element, s) => {
+            if (element.widgetType === "site-link") return html`${siteLinkHtml(look, s.label)}`;
             const block = (
               element.widgetType === "site-logo"
                 ? { type: "logo" }
@@ -1918,12 +2028,12 @@ export function layout(
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>${pageTitle}</title>
         ${head}
-        <link rel="stylesheet" href="/site.css?v=${siteCssVersion(look)}" />
+        <link rel="stylesheet" href="${lookStylesheet(look, "site")}?v=${siteCssVersion(look)}" />
         ${
           page.blueprint === true || built?.blueprint !== undefined
             ? html`<link
                 rel="stylesheet"
-                href="/site/blueprint.css?v=${blueprintEngine().blueprintSiteCss(look).version}"
+                href="${lookStylesheet(look, "blueprint")}?v=${blueprintEngine().blueprintSiteCss(look).version}"
               />`
             : ""
         }
@@ -1949,8 +2059,7 @@ export function layout(
                 </header>`
               : built?.header === undefined
                 ? html`<header class="site-header" role="banner">
-                    <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
-                    >${
+                    ${siteLinkHtml(look)}${brandHtml(look, logo)}${
                       // The phone menu (John, 2026-12-10, S-437): a "Menu" button
                       // that opens the main menu. A checkbox and its label, so it
                       // works with no script on every page.
@@ -8527,6 +8636,18 @@ export function publicPages(options: PublicPageOptions): {
       new Set(found.publicRecords),
     );
 
+  /** What an exhibit's pages are drawn with, its header's pictures read; undefined without its own header. */
+  const lookOfExhibit = async (
+    site: PublicSite,
+    stored: PublicSiteLook,
+    own: PublicExhibit,
+  ): Promise<Look | undefined> => {
+    const made = exhibitLook(stored, own);
+    if (made === undefined) return undefined;
+    await readHeaderPictures(site, made);
+    return asExhibit(siteLook(made, logoServed(made), now()), own);
+  };
+
   const imagesOf = async (
     site: PublicSite,
     blocks: readonly SitePageBlock[],
@@ -8819,6 +8940,34 @@ export function publicPages(options: PublicPageOptions): {
       log({
         event: "service_error",
         operation: "readPublicSitePage",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /** One of the site's published exhibits; undefined for any other; "unavailable" when it can't be read now. */
+  const readExhibitOf = async (
+    site: PublicSite,
+    exhibitId: string,
+  ): Promise<PublicExhibit | undefined | "unavailable"> => {
+    if (!slots.take()) return "unavailable";
+    try {
+      const own = await readPublicExhibit(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        exhibitId,
+        timeLimit,
+      );
+      if (own !== undefined) await readyExhibit(own);
+      return own;
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "readPublicExhibit",
         name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
       });
       return "unavailable";
@@ -9562,7 +9711,7 @@ export function publicPages(options: PublicPageOptions): {
     const site = siteOf(request);
     const stored = await read(site);
     if (stored === undefined) throw new Refusal(503, "unavailable");
-    const look = siteLook(stored, logoServed(stored));
+    let look = siteLook(stored, logoServed(stored));
     const pageId = request.params.pageId ?? "";
     const address = await addressOfPage(site, pageId);
     if (forms === undefined || address === undefined || !isSitePageAddress(address)) {
@@ -9575,6 +9724,10 @@ export function publicPages(options: PublicPageOptions): {
     const block = page === undefined ? undefined : formOfPage(page);
     if (found === undefined || page === undefined || block === undefined) {
       return notFoundPage(look);
+    }
+    // A form on an exhibit's page answers as the exhibit does (T-207c).
+    if (found.exhibit?.own !== undefined) {
+      look = (await lookOfExhibit(site, stored, found.exhibit.own)) ?? look;
     }
     const body = request.body;
     const fields: Record<string, string> =
@@ -10230,6 +10383,27 @@ export function publicPages(options: PublicPageOptions): {
           if (layoutOf === undefined) throw new Refusal(404, "not_found");
           reply.type("text/css; charset=utf-8");
           return pageStyles(layoutOf, siteLook(stored, logoServed(stored), now())).css;
+        },
+      },
+      {
+        // The stylesheets of a published exhibit with its own header (T-207c): never one nobody published.
+        method: "GET",
+        path: `${EXHIBIT_STYLES_PATH}/:file`,
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const named = /^([0-9a-f-]{36})(-blueprint)?\.css$/.exec(request.params.file ?? "");
+          if (named === null) throw new Refusal(404, "not_found");
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const own = await readExhibitOf(site, named[1] ?? "");
+          if (own === "unavailable") throw new Refusal(503, "unavailable");
+          const look = own === undefined ? undefined : await lookOfExhibit(site, stored, own);
+          if (look?.exhibit === undefined) throw new Refusal(404, "not_found");
+          if (named[2] !== undefined) await loadBlueprintEngine();
+          reply.type("text/css; charset=utf-8");
+          return named[2] === undefined
+            ? siteCss(look)
+            : blueprintEngine().blueprintSiteCss(look).css;
         },
       },
       {
@@ -12018,7 +12192,7 @@ export function publicPages(options: PublicPageOptions): {
     const stored = await read(site);
     // The site's name can't be read: the plain JSON 404 rather than a half page.
     if (stored === undefined) return undefined;
-    const look = siteLook(stored, logoServed(stored), now());
+    let look = siteLook(stored, logoServed(stored), now());
     // The site's news and events (T-088j2, D-176)?
     const news = newsAddressOf(request.url);
     if (news !== undefined) {
@@ -12040,6 +12214,9 @@ export function publicPages(options: PublicPageOptions): {
         const page = passedPart("page", found.page);
         // A stored page core refuses is never drawn as it is.
         if (page?.address === address) {
+          const own = found.exhibit?.own;
+          // An exhibit's page has the exhibit's own header and menus (T-207c).
+          if (own !== undefined) look = (await lookOfExhibit(site, stored, own)) ?? look;
           const images = await pageImages(site, page, found);
           if (images === "unavailable") return undefined;
           const media = await pageMedia(site, page, found);

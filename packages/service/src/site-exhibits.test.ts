@@ -501,3 +501,201 @@ describe("each exhibit is drafted and published by itself (T-207b)", () => {
       expect(codes(await service.readSiteExhibit(as, site, id))).toEqual(["unknown_exhibit"]);
   });
 });
+
+describe("an exhibit's own header and menus (T-207c)", () => {
+  const publishExhibit = (id: string, options?: object) =>
+    service.publishSiteExhibit(as, site, id, options);
+  const exhibitNow = async (id: string) => ok(await service.readSiteExhibit(as, site, id));
+  const toPage = (pageId: string, label = "Go") => ({ label, link: { type: "page", pageId } });
+  const widget = (id: string, widgetType: string, settings: object = {}) => ({
+    id,
+    elType: "widget",
+    widgetType,
+    settings,
+  });
+  const built = (...elements: object[]) => ({
+    blocks: [],
+    blueprint: { v: 1, elements: [{ id: "box", elType: "container", settings: {}, elements }] },
+  });
+  const typesOf = (header: unknown) =>
+    JSON.stringify(header).match(/(?<="widgetType":")[a-z-]+/g) ?? [];
+
+  async function setUp() {
+    const [main, depot] = [page("/rail"), page("/rail/depot")];
+    const rail = exhibit("Railroads", main.id, depot.id);
+    ok(
+      await save({
+        pages: [main, depot],
+        exhibits: [rail],
+        versions: news(main, depot, rail),
+      }),
+    );
+    return { main, depot, rail };
+  }
+
+  it("start as the site's header, with a menu of the exhibit's pages", async () => {
+    ok(
+      await service.saveSiteHeaderFooterDraft(
+        as,
+        site,
+        {
+          header: {
+            ...built(
+              widget("a", "site-logo"),
+              widget("b", "nav-menu"),
+              widget("c", "nav-menu", { menu: "mabcdefgh" }),
+            ),
+            picture: { kind: "none" },
+          },
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const { main, depot, rail } = await setUp();
+    const { exhibit: now } = await exhibitNow(rail.id);
+    expect(typesOf(now.header)).toEqual(["site-link", "site-logo", "nav-menu"]);
+    expect(now.header?.picture).toEqual({ kind: "none" });
+    expect(now.menu).toEqual([toPage(main.id, "At /rail"), toPage(depot.id, "At /rail/depot")]);
+    // Changing the exhibit's changes nothing of the site's, and the other way round.
+    const { version, exhibit: mine } = await exhibitNow(rail.id);
+    ok(
+      await save({
+        exhibits: [{ ...mine, header: { blocks: [], back: "To the museum" } }],
+        versions: { [rail.id]: version },
+      }),
+    );
+    const site1 = ok(await service.readSiteDesign(as, site)).headerFooter;
+    expect(typesOf(site1?.headerFooter.header)).toEqual(["site-logo", "nav-menu", "nav-menu"]);
+    expect((await exhibitNow(rail.id)).exhibit.header).toEqual({
+      blocks: [],
+      back: "To the museum",
+    });
+  });
+
+  it("never lose the menu or the link back, by whatever way they are saved", async () => {
+    const { rail } = await setUp();
+    const { version, exhibit: now } = await exhibitNow(rail.id);
+    ok(
+      await save({
+        exhibits: [{ ...now, header: built(widget("a", "heading", { title: "Trains" })) }],
+        versions: { [rail.id]: version },
+      }),
+    );
+    const { exhibit: kept } = await exhibitNow(rail.id);
+    expect(typesOf(kept.header)).toEqual(["site-link", "nav-menu", "heading"]);
+    // An exhibit from before it had its own is given them when asked for.
+    await owner.execute(sql`
+      UPDATE public.site_page_parts SET draft = draft - 'header' - 'menu', version = version + 1
+      WHERE id = ${rail.id}::uuid`);
+    const old = await exhibitNow(rail.id);
+    expect(old.exhibit.header).toBeUndefined();
+    ok(await save({ exhibits: [old.exhibit], versions: { [rail.id]: old.version } }));
+    expect((await exhibitNow(rail.id)).exhibit.header).toBeUndefined();
+    ok(
+      await save({
+        exhibits: [{ ...old.exhibit, header: "site" }],
+        versions: { [rail.id]: old.version },
+      }),
+    );
+    expect(await exhibitNow(rail.id)).toMatchObject({
+      exhibit: { header: { blocks: [] }, menu: [{}, {}] },
+    });
+  });
+
+  it("link only to what is there, and hold on to it", async () => {
+    const { main, depot, rail } = await setUp();
+    const other = page("/other");
+    ok(await save({ pages: [other], versions: news(other) }));
+    const { version, exhibit: now } = await exhibitNow(rail.id);
+    const nowhere = randomUUID();
+    const bad = await save({
+      exhibits: [
+        {
+          ...now,
+          header: { blocks: [], picture: { kind: "image", mediaId: nowhere, decorative: true } },
+          menu: [{ label: "Item", link: { type: "record", recordId: nowhere } }],
+        },
+      ],
+      versions: { [rail.id]: version },
+    });
+    expect(issuesOf(bad).map((i) => [i.path.join("."), i.code])).toEqual([
+      ["pages.exhibits.0.menu.0.link.recordId", "unknown_record"],
+      ["pages.exhibits.0.header", "unknown_media"],
+    ]);
+    ok(
+      await save({
+        exhibits: [{ ...now, menu: [toPage(main.id), toPage(other.id)] }],
+        versions: { [rail.id]: version },
+      }),
+    );
+    const used = await save({ remove: [other.id], versions: { [other.id]: 1 } });
+    expect(codes(used)).toEqual(["still_used"]);
+    expect(issuesOf(used)[0]?.message).toContain('"Railroads" still uses it');
+    // One of its own pages is said once, though its menu names it too.
+    ok(
+      await save({
+        exhibits: [{ ...now, menu: [toPage(depot.id)] }],
+        versions: { [rail.id]: 2 },
+      }),
+    );
+    expect(codes(await save({ remove: [depot.id], versions: { [depot.id]: 1 } }))).toEqual([
+      "still_used",
+    ]);
+  });
+
+  it("are published with the exhibit, and checked as the site's are", async () => {
+    const { main, rail } = await setUp();
+    const { version, exhibit: now } = await exhibitNow(rail.id);
+    ok(
+      await save({
+        exhibits: [
+          {
+            ...now,
+            header: built(widget("a", "heading", { title: "Trains", title_color: "#ff0000" })),
+            menu: [toPage(main.id, "Click here")],
+          },
+        ],
+        versions: { [rail.id]: version },
+      }),
+    );
+    expect(codes(await publishExhibit(rail.id))).toEqual(["advanced_design_off"]);
+    ok(
+      await save({
+        exhibits: [{ ...now, menu: [toPage(main.id, "Click here")] }],
+        versions: { [rail.id]: version + 1 },
+      }),
+    );
+    const asked = await publishExhibit(rail.id);
+    expect(codes(asked)).toEqual(["needs_confirmation"]);
+    expect(issuesOf(asked)[0]?.message).toContain("Click here");
+    const confirm = issuesOf(asked).map((i) => ({ code: i.path[1], key: i.path[2] }));
+    ok(await publishExhibit(rail.id, { confirm }));
+    const live = ok(await service.readSitePages(as, site)).pages;
+    expect(live.exhibits?.[0]?.menu).toEqual([toPage(main.id, "Click here")]);
+  });
+
+  it("are read whole though they, or a page of the site, link to what isn't published", async () => {
+    const { main, depot, rail } = await setUp();
+    const own = page("/own", {
+      blocks: [{ type: "links", items: [toPage(main.id, "The trains")] }],
+    });
+    ok(await save({ pages: [own], versions: news(own) }));
+    ok(await service.publishSiteDesign(as, site));
+    expect(ok(await service.readSitePages(as, site)).pages.pages.map((p) => p.id)).toEqual([
+      own.id,
+    ]);
+    // Its menu names a page still marked as a draft.
+    const extra = page("/rail/later", { draft: true });
+    const { version, exhibit: now } = await exhibitNow(rail.id);
+    ok(
+      await save({
+        pages: [extra],
+        exhibits: [{ ...now, pageIds: [depot.id, extra.id], menu: [toPage(extra.id, "Later on")] }],
+        versions: { ...news(extra), [rail.id]: version },
+      }),
+    );
+    ok(await publishExhibit(rail.id));
+    const { exhibits } = ok(await service.readSitePages(as, site)).pages;
+    expect(exhibits?.[0]).toMatchObject({ pageIds: [depot.id], menu: [{ label: "Later on" }] });
+  });
+});

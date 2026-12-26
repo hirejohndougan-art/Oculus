@@ -1288,6 +1288,7 @@ export type {
   Exhibit,
   ExhibitWords,
 } from "./site-pages.js";
+export type { ExhibitHeader, ExhibitParts } from "./site-exhibit-parts.js";
 export {
   STARTER_THEMES,
   DEFAULT_STARTER_THEME_KEY,

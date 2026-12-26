@@ -113,6 +113,13 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     description: "Leave empty for the usual words. The box has the advanced search under it.",
   }),
   "site-logo": content("Logo and site name"),
+  // An exhibit's header always has it (T-207c): it can be moved and reworded, not removed.
+  "site-link": content("Link back to the main site", {
+    name: "label",
+    type: "text",
+    label: "Its words",
+    description: "Leave empty for \u201cBack to\u201d and the site's name.",
+  }),
   "nav-menu": content("Menu", {
     name: "menu",
     type: "select",
@@ -318,6 +325,7 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
   own("file-download", "File Download", "download", ["pdf", "document", "files", "folder"]),
   own("visiting-details", "Visiting Details", "clock", ["hours", "address", "contact"]),
   own("site-logo", "Logo and Site Name", "home", ["brand", "header"], false),
+  own("site-link", "Link Back to the Main Site", "home", ["back", "header", "exhibit"], false),
   own("nav-menu", "Menu", "menu", ["navigation", "links", "header"], false),
   own("oculus-block", "Oculus Block", "box", [], false),
 ]);
@@ -330,8 +338,8 @@ export function settingBlock(name: string): SettingBlock | undefined {
   return Object.hasOwn(SETTING_BLOCKS, name) ? SETTING_BLOCKS[name] : undefined;
 }
 
-/** The widget that goes only in a header or footer; a menu may be on a page too (T-206c). */
-export const HEADER_WIDGETS: ReadonlySet<string> = new Set(["site-logo"]);
+/** The widgets that go only in a header or footer; a menu may be on a page too (T-206c). */
+export const HEADER_WIDGETS: ReadonlySet<string> = new Set(["site-logo", "site-link"]);
 /** Those listed in the editor though a page isn't their usual place. */
 export const MENU_WIDGET = "nav-menu";
 
@@ -517,3 +525,8 @@ export const HEADER_FOOTER_ELEMENTS: ReadonlySet<string> = new Set([
 
 /** What a header holds besides (T-206b): pictures. */
 export const HEADER_ELEMENTS: ReadonlySet<string> = new Set([...HEADER_FOOTER_ELEMENTS, "image"]);
+/** What an exhibit's header holds besides (T-207c): its link back to the main site. */
+export const EXHIBIT_HEADER_ELEMENTS: ReadonlySet<string> = new Set([
+  ...HEADER_ELEMENTS,
+  "site-link",
+]);

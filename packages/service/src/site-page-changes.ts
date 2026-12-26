@@ -28,7 +28,9 @@ import {
   EMPTY_HEADER_FOOTER,
   EMPTY_MENUS,
   EMPTY_PAGES,
+  MAX_MENU_ITEMS,
   MAX_PART_SIZE,
+  isRecordId,
 } from "@oculus/core";
 import { builtPage, changedBuilderPages } from "@oculus/core/builder-revisions";
 import {
@@ -37,13 +39,19 @@ import {
   type DesignForAccessibility,
 } from "@oculus/core/site-accessibility";
 import {
+  exhibitLinks,
+  exhibitPictures,
   formsInGlobals,
   idsNamed,
+  keptExhibitHeader,
   pageLinkIds,
   pageMediaIds,
   pageRecordIds,
   placeExhibitPages,
   placedGlobalIds,
+  startingExhibitHeader,
+  startingExhibitMenu,
+  validateSiteHeaderFooter,
   validateSitePages,
   type ExhibitToPlace,
 } from "@oculus/core/site-checks";
@@ -53,6 +61,7 @@ import {
   readNextSitePages,
   pagesDraftDocument,
   readDesignDrafts,
+  readSiteHeaderFooter,
   readSitePages,
   recordsNotInOrganization,
   type Queryable,
@@ -67,6 +76,7 @@ import {
   lockSitePages,
   markSiteParts,
   orderDrafted,
+  ownDocument,
   partBatches,
   pagesWithTakenTitle,
   partsInTheWay,
@@ -135,6 +145,8 @@ async function outsideTheSite(
   // A form in a global block is refused when saved, never when read (S-399).
   const nested = formsInGlobals(pages);
   if (nested.length > 0) return nested;
+  const inExhibits = await exhibitsOutside(tx, org, site, pages.exhibits ?? []);
+  if (inExhibits.length > 0) return inExhibits;
   const missing = new Set(await recordsNotInOrganization(tx, org, pageRecordIds(pages)));
   if (missing.size > 0) {
     const none = "There is no such record here.";
@@ -188,6 +200,42 @@ async function outsideTheSite(
   });
 }
 
+/** The same for what exhibits' own headers and menus link to and show (T-207c). */
+async function exhibitsOutside(
+  tx: Queryable,
+  org: OrganizationId,
+  site: SiteId,
+  exhibits: readonly Exhibit[],
+): Promise<readonly Issue[]> {
+  const issues: Issue[] = [];
+  for (const [e, exhibit] of exhibits.entries()) {
+    if (exhibit.header === undefined) continue;
+    const links = exhibitLinks(exhibit);
+    const { mediaIds, recordIds } = exhibitPictures(exhibit);
+    const linked = links.flatMap(({ link }) => (link.type === "record" ? [link.recordId] : []));
+    const missing = new Set(
+      await recordsNotInOrganization(tx, org, [...new Set([...linked, ...recordIds])]),
+    );
+    const none = "There is no such record here.";
+    for (const { path, link } of links) {
+      if (link.type === "record" && missing.has(link.recordId))
+        issues.push(issue(["exhibits", e, ...path, "recordId"], "unknown_record", none));
+    }
+    if (recordIds.some((id) => missing.has(id)))
+      issues.push(issue(["exhibits", e, "header"], "unknown_record", none));
+    if ((await mediaNotOnSite(tx, org, site, mediaIds)).length > 0) {
+      issues.push(
+        issue(
+          ["exhibits", e, "header"],
+          "unknown_media",
+          "This site has no such image. Add it under Media first.",
+        ),
+      );
+    }
+  }
+  return issues;
+}
+
 /** Issues of several comparisons, each said once. */
 function once(issues: readonly Issue[]): readonly Issue[] {
   return [...new Map(issues.map((i) => [JSON.stringify([i.path, i.message]), i])).values()];
@@ -217,6 +265,19 @@ async function pagesById(
 function everything(document: unknown) {
   const ids = new Set(idsNamed(document));
   return { pageIds: ids, globalIds: ids };
+}
+
+/**
+ * A site's stored pages whole, live or next, as core reads them. A link to
+ * a page that isn't among them is no reason to refuse it: a page of the
+ * site may link to an exhibit that isn't published (T-207b), and visitors
+ * see no such link.
+ */
+export function readWholePages(document: unknown): ReturnType<typeof validateSitePages> {
+  const ids = new Set(idsNamed(document));
+  const { exhibits } = document as { readonly exhibits?: unknown };
+  for (const e of Array.isArray(exhibits) ? exhibits : []) ids.delete(idIn(e) ?? "");
+  return validateSitePages(document, { pageIds: ids, globalIds: ids });
 }
 
 // ---------------------------------------------------------------------------
@@ -381,13 +442,13 @@ export async function checkWholePages(
   const before: SitePages[] = [];
   const live = await readSitePages(tx, org, site);
   if (live.version > 0) {
-    const read = validateSitePages(live.pages);
+    const read = readWholePages(live.pages);
     if (read.ok) {
       lost.push(...standardPageIssues(read.value, result.value, { live: true }));
       before.push(read.value);
     }
   }
-  const draft = validateSitePages(await readNextSitePages(tx, org, site));
+  const draft = readWholePages(await readNextSitePages(tx, org, site));
   if (draft.ok) {
     lost.push(...standardPageIssues(draft.value, result.value));
     before.push(draft.value);
@@ -548,12 +609,12 @@ export async function savePageChanges(
   });
   if (conflicts.length > 0) return { ok: false, issues: conflicts };
 
-  const header = await readDraftHides(tx, org, site);
-  const hidden = [...header.filter((k) => !changes.show.includes(k)), ...changes.hide];
+  const wasHidden = await readDraftHides(tx, org, site);
+  const hidden = [...wasHidden.filter((k) => !changes.show.includes(k)), ...changes.hide];
   const input = {
     pages: changes.pages,
     globals: changes.globals,
-    exhibits: changes.exhibits,
+    exhibits: await withStartingHeaders(tx, org, site, changes, stored),
     ...(hidden.length === 0 ? {} : { hidden }),
   };
   const removed = new Set(changes.remove);
@@ -571,7 +632,24 @@ export async function savePageChanges(
     globalIds: others(known.globalIds),
   });
   if (!result.ok) return refused(result.issues);
-  const placed = await placeSaved(tx, org, site, result.value, removed);
+  // An exhibit's menu, and its link back to the main site, never leave its header (T-207c).
+  const { exhibits: checked } = result.value;
+  const kept: SitePages = {
+    ...result.value,
+    ...(checked === undefined
+      ? {}
+      : {
+          exhibits: checked.map((e) =>
+            e.header === undefined ? e : { ...e, header: keptExhibitHeader(e.header) },
+          ),
+        }),
+  };
+  const again = validateSitePages(kept, {
+    pageIds: others(known.pageIds),
+    globalIds: others(known.globalIds),
+  });
+  if (!again.ok) return refused(again.issues);
+  const placed = await placeSaved(tx, org, site, again.value, removed);
   if (!placed.ok) return placed;
   const { pages, moves, also } = placed;
 
@@ -692,6 +770,57 @@ export async function savePageChanges(
   };
 }
 
+/**
+ * The exhibits to save, each new one with a header and menu of its own to
+ * start with (T-207c, D-1052): the site's header as its design's draft has
+ * it, with the exhibit's menu, which leads to its pages. One from before
+ * that is given them when its `header` is asked for as `"site"`.
+ */
+async function withStartingHeaders(
+  tx: Queryable,
+  org: OrganizationId,
+  site: SiteId,
+  changes: PageChanges,
+  stored: ReadonlyMap<string, PartState>,
+): Promise<readonly unknown[]> {
+  const starts = (e: unknown): e is Record<string, unknown> => {
+    const id = idIn(e);
+    if (id === undefined) return false;
+    const { header } = e as { readonly header?: unknown };
+    return header === "site" || (header === undefined && !stored.has(id));
+  };
+  if (!changes.exhibits.some(starts)) return changes.exhibits;
+  const draft = (await readDesignDrafts(tx, org, site)).find((d) => d.part === "header_footer");
+  const document =
+    draft?.document ?? (await readSiteHeaderFooter(tx, org, site)).document ?? EMPTY_HEADER_FOOTER;
+  const read = validateSiteHeaderFooter(document);
+  const header = startingExhibitHeader(read.ok ? read.value : EMPTY_HEADER_FOOTER);
+  const typed = new Map(
+    changes.pages.flatMap((p): [string, unknown][] => {
+      const id = idIn(p);
+      return id === undefined ? [] : [[id, (p as { readonly title?: unknown }).title]];
+    }),
+  );
+  const out: unknown[] = [];
+  for (const e of changes.exhibits) {
+    if (!starts(e)) {
+      out.push(e);
+      continue;
+    }
+    const pageIds: readonly unknown[] = Array.isArray(e.pageIds) ? e.pageIds : [];
+    const ids = [e.coverPageId, ...pageIds.slice(0, MAX_MENU_ITEMS)].filter(isRecordId);
+    const names = new Map(
+      (await readPartStates(tx, org, site, ids)).map((p): [string, unknown] => [p.id, p.name]),
+    );
+    const pages = ids.flatMap((id) => {
+      const title = typed.get(id) ?? names.get(id);
+      return typeof title === "string" && title.trim() !== "" ? [{ id, title }] : [];
+    });
+    out.push({ ...e, header, menu: e.menu ?? startingExhibitMenu(pages) });
+  }
+  return out;
+}
+
 /** The pages these exhibits led to before a save of them. */
 async function othersOfExhibits(
   tx: Queryable,
@@ -720,12 +849,18 @@ async function tooHeavy(
 ): Promise<readonly Issue[]> {
   const issues: Issue[] = [];
   for (const [list, kind, values] of lists) {
-    if (kind === "exhibit") continue;
-    for (const [i, value] of values.entries()) {
+    for (const [i, given] of values.entries()) {
+      // An exhibit's own words, header and menus: how many pages it leads to has no limit.
+      const value = ownDocument({ kind, value: given as object });
       const size = JSON.stringify(value).length;
       if (size <= MAX_PART_SIZE) continue;
       const [was] = await readSiteParts(tx, org, site, idsNamed(idIn(value)));
-      if (was?.document != null && size <= JSON.stringify(was.document).length) continue;
+      if (
+        was?.document != null &&
+        size <= JSON.stringify(ownDocument({ kind, value: was.document })).length
+      ) {
+        continue;
+      }
       const named = value as { readonly title?: string; readonly name?: string };
       issues.push(
         issue(
@@ -783,7 +918,8 @@ async function stillUsed(
       ),
     );
   // An exhibit saved with this has its pages checked already.
-  for (const [pageId, exhibit] of await exhibitsOfPages(tx, org, site, remove)) {
+  const holding = await exhibitsOfPages(tx, org, site, remove);
+  for (const [pageId, exhibit] of holding) {
     if (!removed.has(exhibit.id) && !saving.includes(exhibit.id)) say(pageId, exhibit.title);
   }
   const named = await partsNaming(tx, org, site, remove, { except: saving });
@@ -791,7 +927,17 @@ async function stillUsed(
     // The first few are enough to go and change: a global block can be on every page.
     if (issues.length >= MAX_USES_SAID) break;
     for (const part of await readSiteParts(tx, org, site, ids)) {
-      if (part.kind === "exhibit" || part.document === null) continue;
+      if (part.document === null) continue;
+      if (part.kind === "exhibit") {
+        // Its header or menus: that it leads to a page was said above.
+        const { title } = part.document as Exhibit;
+        const linked = exhibitLinks(part.document as Exhibit).flatMap(({ link }) =>
+          link.type === "page" ? [link.pageId] : [],
+        );
+        for (const id of new Set(linked))
+          if (removed.has(id) && holding.get(id)?.id !== part.id) say(id, title);
+        continue;
+      }
       const one = part.kind === "page" ? { pages: [part.document] } : { globals: [part.document] };
       const read = validateSitePages(one, everything(part.document));
       // One core can't read may use it: it is named as it might.
@@ -914,7 +1060,10 @@ export async function planExhibit(
 export { lockSitePages };
 
 type OutsideTheme =
-  ((page: SitePage) => Promise<readonly (readonly (string | number)[])[]>) | undefined;
+  | ((
+      built: Pick<SitePage, "layout" | "blueprint">,
+    ) => Promise<readonly (readonly (string | number)[])[]>)
+  | undefined;
 
 /**
  * Publishes the site's own pages and global blocks (`document`: the draft's
@@ -1210,6 +1359,23 @@ async function checkPlan(
     const known = await knownParts(tx, org, site, idsNamed(documents));
     const result = validateSitePages({ pages: [], exhibits: documents }, known);
     if (!result.ok) return refused(result.issues);
+    const missing = await outsideTheSite(tx, org, site, result.value);
+    if (missing.length > 0) return refused(missing);
+    const header = result.value.exhibits?.[0]?.header;
+    if (outside !== undefined && header !== undefined) {
+      const found = await outside(header);
+      if (found.length > 0) {
+        return refused(
+          found.map((path) =>
+            issue(
+              ["exhibits", 0, "header", ...path],
+              "advanced_design_off",
+              "The exhibit's header uses a value outside the theme, and this site doesn't have Advanced design on. Replace it with one of the theme's values.",
+            ),
+          ),
+        );
+      }
+    }
   }
   return { ok: true };
 }

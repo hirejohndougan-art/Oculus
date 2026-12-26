@@ -130,6 +130,12 @@ import type { BlueprintPage } from "./blueprint/types.js";
 import { pageElements } from "./blueprint/walk.js";
 import type { RandomKind } from "./site-page-parts.js";
 import {
+  EXHIBIT_PART_KEYS,
+  checkExhibitParts,
+  exhibitLinks,
+  type ExhibitHeader,
+} from "./site-exhibit-parts.js";
+import {
   HIDEABLE_PAGE_KEYS,
   isHideablePageKey,
   standardPage,
@@ -177,7 +183,14 @@ import {
 } from "./site-page-parts.js";
 import { checkBuilderBlock } from "./builder-block-check.js";
 import { FORM_KINDS, MAX_FORM_INTRO, isFormKind, type FormKind } from "./site-forms.js";
-import { checkMenuLink, checkPlainText, onlyKeys, type MenuItem } from "./site-menus.js";
+import {
+  checkMenuLink,
+  checkPlainText,
+  onlyKeys,
+  type MenuItem,
+  type SecondaryMenu,
+  type SiteMenuItem,
+} from "./site-menus.js";
 
 export const PAGE_BLOCK_TYPES = Object.freeze([
   "heading",
@@ -423,7 +436,11 @@ function checkBlueprint(
         ? checkPlacement(block, at, found)
         : checkBlock(block, at, found),
     refuse: (widget) =>
-      HEADER_WIDGETS.has(widget) ? "The logo goes in the site's header or footer." : undefined,
+      HEADER_WIDGETS.has(widget)
+        ? widget === "site-link"
+          ? "The link back to the main site goes in an exhibit's header."
+          : "The logo goes in the site's header or footer."
+        : undefined,
   });
   if (checked.ok) return checked.value;
   issues.push(...checked.issues.map((i) => ({ ...i, path: [...path, ...i.path] })));
@@ -470,6 +487,10 @@ export interface Exhibit {
   readonly summary?: string;
   readonly opensOn?: string;
   readonly closesOn?: string;
+  /** Its own header and menus (T-207c, site-exhibit-parts.ts); left out, the site's. */
+  readonly header?: ExhibitHeader;
+  readonly menu?: readonly SiteMenuItem[];
+  readonly more?: readonly SecondaryMenu[];
 }
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -529,6 +550,7 @@ function checkExhibitWords(
       issue([...path, "closesOn"], "closes_before_opening", "It can't close before it opens."),
     );
   }
+  const parts = checkExhibitParts(value, path, issues);
   if (issues.length > before || !isRecordId(id) || title === undefined) return undefined;
   return Object.freeze({
     id,
@@ -536,6 +558,7 @@ function checkExhibitWords(
     ...(summary === undefined ? {} : { summary }),
     ...(opensOn === undefined ? {} : { opensOn }),
     ...(closesOn === undefined ? {} : { closesOn }),
+    ...parts,
   });
 }
 
@@ -552,7 +575,10 @@ function checkExhibitShape(
   const before = issues.length;
   onlyKeys(
     value,
-    ["id", "title", "coverPageId", "pageIds", "summary", "opensOn", "closesOn"],
+    [
+      ...["id", "title", "coverPageId", "pageIds", "summary", "opensOn", "closesOn"],
+      ...EXHIBIT_PART_KEYS,
+    ],
     path,
     issues,
   );
@@ -617,7 +643,8 @@ export function validateExhibitWords(input: unknown): Validated<ExhibitWords> {
       return { ok: false, issues: [issue([], "not_an_object", "An exhibit is { id, title }.")] };
     }
     const issues: Issue[] = [];
-    onlyKeys(data, ["id", "title", "summary", "opensOn", "closesOn"], [], issues);
+    const words = ["id", "title", "summary", "opensOn", "closesOn", ...EXHIBIT_PART_KEYS];
+    onlyKeys(data, words, [], issues);
     const exhibit = checkExhibitWords(data, [], issues);
     if (exhibit === undefined || issues.length > 0) return { ok: false, issues };
     return { ok: true, value: exhibit };
@@ -664,6 +691,13 @@ function checkExhibits(
         issues.push(issue(at, "page_in_two_exhibits", "A page can be in one exhibit only."));
       } else {
         used.add(pageId);
+      }
+    }
+    for (const { path: at, link } of exhibitLinks(exhibit)) {
+      if (link.type === "page" && !pageIds.has(link.pageId)) {
+        issues.push(
+          issue([...path, ...at, "pageId"], "unknown_page", "This site has no such page."),
+        );
       }
     }
     out.push(exhibit);

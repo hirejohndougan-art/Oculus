@@ -1361,6 +1361,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_look(uuid, uuid)",
   // T-084d3 (D-161): one of a site's own pages, at its address.
   "public.public_site_page(uuid, uuid, text)",
+  // T-207c (D-1052): one of a site's published exhibits, with its own header and menus.
+  "public.public_site_exhibit(uuid, uuid, uuid)",
   // T-208b (D-1031): where some of a site's live pages are, and the list of them for its sitemap.
   "public.public_site_page_addresses(uuid, uuid, uuid[])",
   "public.public_site_page_list(uuid, uuid, integer, integer)",

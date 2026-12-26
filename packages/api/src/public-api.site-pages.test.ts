@@ -2230,6 +2230,181 @@ describe("an exhibit nobody has published yet (T-207b, D-1051)", () => {
   });
 });
 
+describe("an exhibit's own header and menus on its pages (T-207c, D-1052)", () => {
+  const MAIN = "1b7e2b3c-4d5e-4f60-8a1b-2c3d4e5f6071";
+  const DEPOT = "2c8f3c4d-5e6f-4a71-9b2c-3d4e5f607182";
+  const LATER = "3d9a4d5e-6f7a-4b82-8c3d-4e5f60718293";
+  const OWN = "4eab5e6f-7a8b-4c93-9d4e-5f60718293a4";
+  const RAIL = "5fbc6f7a-8b9c-4da4-8e5f-60718293a4b5";
+  const as = () => ({ organizationId: w.a, actor: actorOf(w.root) });
+  const toPage = (label: string, pageId: string) => ({ label, link: { type: "page", pageId } });
+  const text = (words: string) => [{ type: "text", paragraphs: [words] }];
+  const header = (body: string) =>
+    body.slice(body.indexOf("<header"), body.indexOf("</header>")).replaceAll(/\s+/g, " ");
+  const footer = (body: string) => body.slice(body.indexOf("<footer")).replaceAll(/\s+/g, " ");
+  const sheets = (body: string) =>
+    [...body.matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map((m) => m[1] ?? "");
+  /** Saves the exhibit as `change` makes it, and publishes it. */
+  async function change(more: object): Promise<void> {
+    const now = ok(await w.service.readSiteExhibit(as(), w.a1, RAIL));
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        exhibits: [{ ...now.exhibit, ...more }],
+        versions: { [RAIL]: now.version },
+      }),
+    );
+    ok(await w.service.publishSiteExhibit(as(), w.a1, RAIL));
+  }
+
+  it("stand where the site's do, with a link back, and the site's footer", async () => {
+    await publishDesign(
+      {
+        pages: [
+          { id: OWN, title: "Ours", address: "/ours", blocks: text("Ours") },
+          { id: MAIN, title: "Trains", address: "/trains", blocks: text("Trains") },
+          { id: DEPOT, title: "The depot", address: "/trains/depot", blocks: text("Depot") },
+          { id: LATER, title: "Not yet", address: "/trains/not-yet", draft: true, blocks: [] },
+        ],
+      },
+      { main: [toPage("Ours here", OWN)], footer: [toPage("Ours below", OWN)] },
+    );
+    const site = (await get("/ours", BROWSER)).body;
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        exhibits: [
+          {
+            id: RAIL,
+            title: "Trains <of> the town",
+            coverPageId: MAIN,
+            pageIds: [DEPOT, LATER],
+          },
+        ],
+        versions: { [RAIL]: 0 },
+      }),
+    );
+    ok(await w.service.publishSiteExhibit(as(), w.a1, RAIL));
+    for (const address of ["/trains", "/trains/depot"]) {
+      const { body } = await get(address, BROWSER);
+      const top = header(body);
+      expect(top).toContain('<a class="site-link" href="/" >Back to Invented &lt;Harbour&gt;');
+      expect(top).toContain('<a href="/trains">Trains &lt;of&gt; the town</a>');
+      expect(top).toContain('<li><a href="/trains/depot">The depot</a></li>');
+      expect(top).not.toContain("Ours here");
+      // One of its pages still marked as a draft is named nowhere.
+      expect(body).not.toContain("Not yet");
+      expect(footer(body)).toBe(footer(site));
+      // Its styles are its own, and read as a stylesheet.
+      expect(sheets(body)).toEqual([
+        expect.stringMatching(new RegExp(`^/site/exhibit-styles/${RAIL}\\.css\\?v=[0-9a-f]{16}$`)),
+      ]);
+      const sheet = await get(sheets(body)[0] ?? "");
+      expect(sheet.headers["content-type"]).toContain("text/css");
+      expect(sheet.body).toContain(".site-link");
+    }
+    // The site's own pages are exactly as they were.
+    expect((await get("/ours", BROWSER)).body).toBe(site);
+    expect(sheets(site)).toEqual([expect.stringMatching(/^\/site\.css\?v=/)]);
+  });
+
+  it("are the exhibit's own to change: its menus, words, picture and elements", async () => {
+    await change({
+      header: { blocks: [], back: "To the <museum>", picture: { kind: "color", color: "accent" } },
+      menu: [
+        toPage("Begin", MAIN),
+        { label: "Stops", children: [toPage("Depot", DEPOT), toPage("Later stop", LATER)] },
+        { label: "Unseen lantern", link: { type: "record", recordId: hidden } },
+        { label: "Lantern", link: { type: "record", recordId: shown } },
+      ],
+    });
+    const plain = (await get("/trains", BROWSER)).body;
+    const top = header(plain);
+    expect(top).toContain(">To the &lt;museum&gt;</a >");
+    expect(top).toContain('<a href="/trains">Begin</a>');
+    expect(top).toContain("<summary>Stops</summary>");
+    expect(top).toContain(`href="/records/${shown}"`);
+    expect(plain).not.toMatch(/Later stop|Unseen lantern/);
+    expect(plain).toContain('<div class="home-banner" aria-hidden="true"></div>');
+    const widget = (id: string, widgetType: string, settings: object = {}) => ({
+      id,
+      elType: "widget",
+      widgetType,
+      settings,
+    });
+    await change({
+      header: {
+        blocks: [],
+        blueprint: {
+          v: 1,
+          elements: [
+            {
+              id: "box",
+              elType: "container",
+              settings: {},
+              elements: [
+                widget("a", "site-logo"),
+                widget("b", "nav-menu"),
+                widget("c", "nav-menu", { menu: "mabcdefgh" }),
+                widget("d", "site-link", { label: "Out of here" }),
+              ],
+            },
+          ],
+        },
+      },
+      more: [{ id: "mabcdefgh", name: "Sources", items: [toPage("Papers", DEPOT)] }],
+    });
+    const { body } = await get("/trains/depot", BROWSER);
+    const made = header(body);
+    expect(made).toMatch(/Trains &lt;of&gt; the town[\s\S]*Begin[\s\S]*Papers[\s\S]*Out of here/);
+    expect(made).toContain('aria-label="Sources"');
+    expect(sheets(body)).toHaveLength(2);
+    for (const sheet of sheets(body)) {
+      expect(sheet).toContain(`/site/exhibit-styles/${RAIL}`);
+      expect((await get(sheet)).statusCode).toBe(200);
+    }
+    // The site's page still has none of it.
+    expect((await get("/ours", BROWSER)).body).not.toMatch(/Out of here|Papers|exhibit-styles/);
+  });
+
+  it("are sent to nobody once the exhibit is down, and never while they are a draft", async () => {
+    const now = ok(await w.service.readSiteExhibit(as(), w.a1, RAIL));
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        exhibits: [{ ...now.exhibit, menu: [toPage("Whispered", MAIN)] }],
+        versions: { [RAIL]: now.version },
+      }),
+    );
+    expect((await get("/trains", BROWSER)).body).not.toContain("Whispered");
+    ok(await w.service.unpublishSiteExhibit(as(), w.a1, RAIL));
+    for (const path of [`${RAIL}.css`, `${RAIL}-blueprint.css`, `${MAIN}.css`, "nonsense"]) {
+      const answer = await get(`/site/exhibit-styles/${path}`);
+      expect([path, answer.statusCode]).toEqual([path, 404]);
+      expect(answer.body).not.toMatch(/trains|whisper/i);
+    }
+  });
+
+  it("aren't given to an exhibit from before it had its own: it is shown as it was", async () => {
+    await clearSitePages(w.db, w.a1);
+    await publishDesign(
+      {
+        pages: [
+          { id: OWN, title: "Ours", address: "/ours", blocks: text("Ours") },
+          { id: MAIN, title: "Trains", address: "/trains", blocks: text("Trains") },
+          { id: DEPOT, title: "The depot", address: "/trains/depot", blocks: text("Depot") },
+        ],
+        exhibits: [{ id: RAIL, title: "Trains", coverPageId: MAIN, pageIds: [DEPOT] }],
+      },
+      undefined,
+    );
+    const { body } = await get("/trains", BROWSER);
+    expect(header(body)).toContain("Ours here");
+    expect(body).not.toContain("site-link");
+    expect(sheets(body)).toEqual([expect.stringMatching(/^\/site\.css\?v=/)]);
+    // The menus as the other tests find them.
+    await clearSitePages(w.db, w.a1);
+    await publishDesign(undefined, { main: [], footer: [] });
+  });
+});
+
 describe("the Oculus icon and 'Powered by Oculus' on the public host (T-108, T-109)", () => {
   it("names the icon in every page's head and serves each icon file with its type", async () => {
     const { readFileSync } = await import("node:fs");

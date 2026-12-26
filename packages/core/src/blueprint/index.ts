@@ -32,6 +32,7 @@ export { headerMenus, hasMainMenu, isMainMenu, withMainMenu } from "./main-menu.
 export { drawBlueprint, iconSvg, type DrawnPicture, type DrawSite } from "./draw.js";
 export {
   ALL_WIDGETS,
+  EXHIBIT_HEADER_ELEMENTS,
   HEADER_ELEMENTS,
   HEADER_FOOTER_ELEMENTS,
   HEADER_WIDGETS,
