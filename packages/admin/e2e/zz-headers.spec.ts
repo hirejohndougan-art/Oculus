@@ -323,6 +323,71 @@ test("the home page has its own picture, and the menu stays in view (T-209a)", a
   expect(errors).toEqual([]);
 });
 
+test("an earlier version of the header comes back as a draft (T-209b)", async () => {
+  const errors = collectErrors(page);
+  const visitor = await page.context().newPage();
+  await visitor.goto(`${publicSite}/`);
+  const band = visitor.locator(".home-banner");
+  await expect(band).toHaveCount(0);
+  /** The public site keeps how it looks for a moment, so it is asked again. */
+  const seen = (count: number) =>
+    expect(async () => {
+      await visitor.reload();
+      await expect(band).toHaveCount(count, { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+  const section = page.getByRole("region", {
+    name: "Earlier versions of this header and its menus",
+  });
+  const rows = section.getByRole("listitem");
+  const heading = section.getByRole("heading");
+  const bringBack = async () => {
+    // From the keyboard, as well as with the mouse.
+    const button = rows.nth(1).getByRole("button", { name: "Bring back as a draft" });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(section.getByRole("button", { name: "Replace them" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(section.getByText(/is in the draft now/)).toBeVisible();
+    await expect(heading).toBeFocused();
+  };
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${design}/menus`);
+  await page
+    .getByRole("link", { name: "Earlier versions of these menus and their header" })
+    .click();
+  await expect(rows.first().getByText("On the site now")).toBeVisible();
+  const before = await rows.count();
+  expect(before).toBeGreaterThan(3);
+  // The one before had the home page's own header.
+  const own = page.getByRole("checkbox", { name: /The home page has its own header/ });
+  await expect(own).not.toBeChecked();
+  await bringBack();
+  await expect(own).toBeChecked();
+  await accessible(page, "Design, earlier versions of the header");
+  await section.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(SHOTS, "versions.png"), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await rows.nth(2).getByRole("button", { name: "Bring back as a draft" }).click();
+  expect(await fits(page)).toBe(true);
+  await accessible(page, "Design, earlier versions of the header (phone)");
+  await page.screenshot({ path: join(SHOTS, "versions-phone.png"), fullPage: true });
+  await section.getByRole("button", { name: "Keep mine" }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Visitors see it once it is published, which is a version of its own.
+  await seen(0);
+  await publish(page);
+  await seen(1);
+  // Said here too, without loading the screen again.
+  await expect(rows).toHaveCount(before + 1);
+  await bringBack();
+  await publish(page);
+  await seen(0);
+  await visitor.close();
+  expect(errors).toEqual([]);
+});
+
 test("a secondary menu is made, put in the header and on a page, and folds on a phone (T-206c)", async () => {
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 1280, height: 900 });

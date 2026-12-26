@@ -116,6 +116,10 @@ export const namedInExhibit = (parts: ExhibitParts): Named =>
     exhibitPictures(parts),
   );
 
+/** A copy without these keys. */
+export const omit = (value: object, ...keys: readonly string[]): object =>
+  Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
+
 /** Counts what is left out as it goes. */
 class Without {
   left = 0;
@@ -150,7 +154,7 @@ class Without {
           ...rest,
           ...(link === undefined ? {} : { link }),
           ...(under === undefined ? {} : { children: under }),
-        } as SiteMenuItem,
+        },
       ];
     });
   }
@@ -187,12 +191,7 @@ class Without {
       return gone;
     };
     const { blueprint } = header;
-    const {
-      picture: _picture,
-      homePicture: _home,
-      sticky: _sticky,
-      ...rest
-    } = header as SiteHeader;
+    const rest = omit(header, "picture", "homePicture", "sticky");
     return {
       ...rest,
       blocks,

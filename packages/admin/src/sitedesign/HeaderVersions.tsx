@@ -5,7 +5,7 @@
  * Any of them comes back as a draft, never straight to the site. What it
  * named that the site no longer has is left out, and the screen says so.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -25,6 +25,9 @@ interface Version {
 /** Where the list is on its screen, for the link from Menus. */
 export const HEADER_VERSIONS_ID = "header-versions";
 
+/** Every list of them of a site: publishing adds one. */
+export const headerVersionsKey = (siteId: string) => ["site", siteId, "header-versions"];
+
 const at = (siteId: string) => `/api/sites/${encodeURIComponent(siteId)}/header-versions`;
 
 const when = (instant: string): string =>
@@ -36,22 +39,24 @@ export function HeaderVersions(props: {
   readonly exhibitId?: string;
   /** The draft as this screen has it: nobody else's change is written over. */
   readonly draftTag: string;
-  /** The draft holds a header or menus that would be replaced. */
-  readonly drafted: boolean;
   /** Reads the draft again, once a version is in it or someone else changed it. */
   readonly reload: () => Promise<void>;
 }) {
-  const { siteId, exhibitId, draftTag, drafted, reload } = props;
+  const { siteId, exhibitId, draftTag, reload } = props;
+  /** Asked first, always: what was changed on this screen and not saved goes too. */
   const [asking, setAsking] = useState<number>();
+  /** The one asked about last: its button has the focus again when it comes back. */
+  const [kept, setKept] = useState<number>();
+  const heading = useRef<HTMLHeadingElement>(null);
   const [done, setDone] = useState<{ readonly when: string; readonly leftOut: number }>();
   const list = useInfiniteQuery({
-    queryKey: ["site", siteId, "header-versions", exhibitId ?? ""],
+    queryKey: [...headerVersionsKey(siteId), exhibitId ?? ""],
     queryFn: ({ pageParam }) => {
       const asked = new URLSearchParams();
       if (exhibitId !== undefined) asked.set("exhibit", exhibitId);
       if (pageParam > 0) asked.set("before", String(pageParam));
       return api<{ versions: readonly Version[]; total: number }>(
-        `${at(siteId)}?${asked.toString()}`,
+        asked.size === 0 ? at(siteId) : `${at(siteId)}?${asked.toString()}`,
       );
     },
     initialPageParam: 0,
@@ -75,20 +80,21 @@ export function HeaderVersions(props: {
       await reload();
       return { when: when(one.publishedAt), leftOut };
     },
-    onSuccess: setDone,
-    onSettled: () => {
+    onSuccess: (now) => {
+      setDone(now);
       setAsking(undefined);
+      // Its button is gone: on to the heading, with what happened just below it.
+      heading.current?.focus();
+    },
+    onError: (_error, one) => {
+      setAsking(undefined);
+      setKept(one.version);
     },
   });
   const versions = list.data?.pages.flatMap((page) => page.versions) ?? [];
-  const press = (one: Version) => {
-    setDone(undefined);
-    if (drafted && asking !== one.version) setAsking(one.version);
-    else bring.mutate(one);
-  };
   return (
     <section className={records.panel} aria-labelledby={HEADER_VERSIONS_ID}>
-      <h2 id={HEADER_VERSIONS_ID} className={records.sectionTitle} tabIndex={-1}>
+      <h2 ref={heading} id={HEADER_VERSIONS_ID} className={records.sectionTitle} tabIndex={-1}>
         {t("header.versions.title")}
       </h2>
       <p className={records.meta}>{t("header.versions.help")}</p>
@@ -129,17 +135,20 @@ export function HeaderVersions(props: {
                       <span>{t("header.versions.sure")}</span>
                       <Button
                         variant="primary"
+                        autoFocus
                         isDisabled={bring.isPending}
                         onPress={() => {
-                          press(one);
+                          bring.mutate(one);
                         }}
                       >
                         {t("header.versions.replace")}
                       </Button>
                       <Button
                         variant="secondary"
+                        isDisabled={bring.isPending}
                         onPress={() => {
                           setAsking(undefined);
+                          setKept(one.version);
                         }}
                       >
                         {t("header.versions.keep")}
@@ -148,10 +157,13 @@ export function HeaderVersions(props: {
                   ) : (
                     <Button
                       variant="secondary"
+                      autoFocus={kept === one.version}
                       isDisabled={bring.isPending}
                       aria-describedby={`header-version-${String(one.version)}`}
                       onPress={() => {
-                        press(one);
+                        setDone(undefined);
+                        bring.reset();
+                        setAsking(one.version);
                       }}
                     >
                       {t("header.versions.bring_back")}

@@ -74,6 +74,31 @@ function serve(
         },
       },
     ],
+    // An earlier version of its header (T-209b): in its draft, as the server puts it there.
+    [`GET /api/sites/${SITE_1}/header-versions?exhibit=${RAILS.id}`]: [
+      200,
+      {
+        versions: [2, 1].map((version) => ({
+          version,
+          publishedByName: "Ada Example",
+          publishedAt: "2026-12-01T10:00:00.000Z",
+          live: version === 2,
+        })),
+        total: 2,
+      },
+    ],
+    [`POST /api/sites/${SITE_1}/header-versions/1/restore`]: (request): Reply => {
+      const save = store.routes[`PUT /api/sites/${SITE_1}/design/pages`];
+      if (typeof save === "function")
+        save({
+          ...request,
+          body: {
+            exhibits: [{ ...RAILS, header: { blocks: [], back: "To the museum" } }],
+            versions: { [RAILS.id]: 1 },
+          },
+        });
+      return [200, { leftOut: 0 }];
+    },
     [`PUT /api/sites/${SITE_1}/design/menus`]: (request): Reply => {
       menus = { menus: request.body as SiteMenus, version: (menus?.version ?? 0) + 1 };
       return [200, { menus }];
@@ -460,6 +485,19 @@ describe("an exhibit's Header and Menus (T-207d)", () => {
       ...RAILS,
       menu: [to(1, "Start here"), ...RAILS.menu.slice(1)],
     });
+  });
+
+  it("brings back an earlier version of its header into its own draft (T-209b)", async () => {
+    const { sent, kept } = serve(`/${RAILS.id}/header`);
+    await userEvent.click(await screen.findByRole("button", { name: "Bring back as a draft" }));
+    await press("Replace them");
+    await screen.findByText(/is in the draft now/);
+    const post = sent.find((s) => s.method === "POST");
+    expect(post?.body).toEqual({ exhibitId: RAILS.id });
+    expect(post?.headers["if-match"]).toBe('"d-exhibit.0"');
+    expect(kept().header).toEqual({ blocks: [], back: "To the museum" });
+    // The screen is drawn from it.
+    expect(screen.getByDisplayValue("To the museum")).toBeTruthy();
   });
 
   it("gives one shown with the site's header its own, when asked", async () => {

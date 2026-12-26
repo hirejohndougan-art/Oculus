@@ -54,6 +54,7 @@ import {
   type Queryable,
 } from "@oculus/db";
 import {
+  keepHeaderVersion,
   deleteBuilderTemplate,
   sitesNotInBlueprint,
   insertBuilderTemplate,
@@ -269,6 +270,8 @@ async function move(
         if (!written.ok) return written;
         hfVersion = written.value.version;
         await markSiteDocument(tx, organizationId, siteId, "header_footer", moved.headerFooter);
+        // Live at once, so it is a version of the header like any published one (T-209b).
+        await keepHeaderVersion(tx, organizationId, siteId, siteId, headerFooterBy);
         published.push("header_footer");
       }
     }

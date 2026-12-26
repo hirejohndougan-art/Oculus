@@ -8175,9 +8175,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "header.versions.by": "{when}, {name}",
   "header.versions.live": "En el sitio ahora",
   "header.versions.bring_back": "Recuperar como borrador",
-  "header.versions.sure": "Se reemplazan el encabezado y los menús de su borrador.",
+  "header.versions.sure": "Esto reemplaza el encabezado y los menús en los que está trabajando.",
   "header.versions.replace": "Reemplazarlos",
-  "header.versions.keep": "Conservar mi borrador",
+  "header.versions.keep": "Conservar los míos",
   "header.versions.done":
     "La versión del {when} está ahora en el borrador. Revísela y luego publíquela.",
   "header.versions.left_out":

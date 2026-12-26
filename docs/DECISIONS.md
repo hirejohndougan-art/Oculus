@@ -6935,3 +6935,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `header.sticky` keeps the row of the header that holds the main menu at the top of the screen: the header is laid out as if it weren't there (`display: contents`), so only that row stays. New sites start with it; existing ones as they were.
 - What is scrolled to stops clear of the row (`scroll-padding`), which on a phone is never higher than that. A menu left open closes when the focus moves into the page. On a window lower than 30rem nothing stays.
 - *Rejected:* a second set of header elements for the home page (two menus to keep alike); a script (public pages work without one).
+
+## D-1093: Every published version of a header and its menus is kept for good, and comes back only as a draft (T-209b; 2026-12-26, group G11; migration 1100)
+- `site_header_versions` holds the header and all its menus as one document, for the site or one exhibit (`owner_id`), written in the transaction that publishes it and only when it differs from the newest. Drafts aren't versions. There is no limit and no way to change or delete one; what was live when 1100 ran is version 1.
+- Bringing one back replaces the draft's header and menus together, since a header can name its menus; the footer, the notice and everything else stay as drafted. It passes the same checks as any draft, against the draft the person saw.
+- Links, elements and pictures whose page, record or image is gone are left out and counted, never replaced, so an old version never fails for that.
+- *Rejected:* a version for each saved draft (hundreds that nobody saw); versions of header and menus apart (a header with another day's menus).

@@ -84,6 +84,8 @@ One header and one footer for the whole site, each with up to 10 blocks of headi
 
 **Move, add or take out what is in the header** lists the header's elements. Drag the dots, press the arrow keys on them, or use the up and down buttons. The main menu has a lock: it can go anywhere in the header, but it always stays. The logo, site name, search box, text, buttons and secondary menus can be added and taken out.
 
+**Earlier versions of this header and its menus**, at the bottom, has every version visitors have seen, with who published it and when. None is ever thrown away. **Bring back as a draft** puts one in the draft in place of the header and menus there now; the footer stays, and nothing changes for visitors until you publish. If a page, record or picture it used is gone from the site, that link or picture is left out and Oculus says how many were. An exhibit's Header has its own.
+
 The header and footer can also be built in the page builder, with the logo, menus and a search box: see [part 10](the-page-builder.md#opening-it).
 
 ## Redirects

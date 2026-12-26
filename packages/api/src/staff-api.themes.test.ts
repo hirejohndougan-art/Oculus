@@ -891,6 +891,67 @@ describe("a site's header and footer over HTTP (T-084f1)", () => {
   });
 });
 
+describe("the versions of a header and its menus over HTTP (T-209b, D-1093)", () => {
+  it("lists them, and brings one back into the draft the person saw", async () => {
+    const site = w.a1;
+    const versions = `/api/sites/${site}/header-versions`;
+    const read = async (query = "") => await call("GET", `${versions}${query}`, { as: "manager" });
+    // The menus published first, then the header above.
+    const listed = await read();
+    expect([listed.status, listed.json]).toMatchObject([
+      200,
+      {
+        versions: [
+          { version: 2, live: true },
+          { version: 1, live: false },
+        ],
+        total: 2,
+      },
+    ]);
+    expect((await read("?before=2")).json).toMatchObject({ versions: [{ version: 1 }] });
+    expect((await read("?before=x")).status).toBe(422);
+    expect((await read("?exhibit=x")).status).toBe(404);
+
+    const at = `${versions}/2/restore`;
+    const tag = (await call("GET", `/api/sites/${site}/design`, { as: "manager" })).res.headers
+      .etag;
+    const headers = { "if-match": tag ?? "" };
+    expect((await call("POST", at, { as: "manager", body: {} })).status).toBe(428);
+    expect((await call("POST", at, { as: "manager", body: {}, headers, csrf: false })).status).toBe(
+      403,
+    );
+    expect((await call("POST", at, { as: "manager", body: { more: 1 }, headers })).status).toBe(
+      422,
+    );
+    const none = await call("POST", `${versions}/9/restore`, { as: "manager", body: {}, headers });
+    expect(none.status).toBe(404);
+    const back = await call("POST", at, { as: "manager", body: {}, headers });
+    expect([back.status, back.json]).toEqual([200, { leftOut: 0 }]);
+    // The draft is another one now, so the same tag is refused.
+    expect((await call("POST", at, { as: "manager", body: {}, headers })).status).toBe(412);
+    const draft = (await call("GET", `/api/sites/${site}/design`, { as: "manager" })).json;
+    expect(draft).toMatchObject({
+      draft: { headerFooter: { headerFooter: { header: { blocks: [{ type: "text" }] } } } },
+    });
+    expect(
+      (await call("DELETE", `/api/sites/${site}/design/draft`, { as: "manager" })).status,
+    ).toBe(200);
+
+    expect((await call("GET", versions)).status).toBe(401);
+    for (const [who, other] of [
+      ["manager", w.a2],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      const theirs = `/api/sites/${other}/header-versions`;
+      expect((await call("GET", theirs, { as: who })).status).toBe(404);
+      expect(
+        (await call("POST", `${theirs}/1/restore`, { as: who, body: {}, headers })).status,
+      ).toBe(404);
+    }
+  });
+});
+
 describe("a site's dated notice over HTTP (T-088b, D-168)", () => {
   it("is saved with the header and footer, checked by core, and read back as stored", async () => {
     const site = w.a2;

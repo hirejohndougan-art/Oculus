@@ -8022,9 +8022,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "header.versions.by": "{when}, {name}",
   "header.versions.live": "On the site now",
   "header.versions.bring_back": "Bring back as a draft",
-  "header.versions.sure": "The header and menus in your draft are replaced.",
+  "header.versions.sure": "This replaces the header and menus you are working on.",
   "header.versions.replace": "Replace them",
-  "header.versions.keep": "Keep my draft",
+  "header.versions.keep": "Keep mine",
   "header.versions.done": "The version of {when} is in the draft now. Look at it, then publish it.",
   "header.versions.left_out":
     "{count, plural, one {# link, element or picture was left out: the site no longer has what it showed.} other {# links, elements or pictures were left out: the site no longer has what they showed.}}",

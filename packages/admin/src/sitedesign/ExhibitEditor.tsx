@@ -181,13 +181,7 @@ function ExhibitVersions(props: { readonly work: ExhibitWork }) {
   const now = useExhibit(siteId, exhibit.id).data;
   if (now === undefined) return null;
   return (
-    <HeaderVersions
-      siteId={siteId}
-      exhibitId={exhibit.id}
-      draftTag={now.tag}
-      drafted={now.changed > 0}
-      reload={reload}
-    />
+    <HeaderVersions siteId={siteId} exhibitId={exhibit.id} draftTag={now.tag} reload={reload} />
   );
 }
 

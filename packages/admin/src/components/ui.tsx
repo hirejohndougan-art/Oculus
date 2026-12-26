@@ -73,6 +73,8 @@ export interface ButtonProps {
   readonly "aria-describedby"?: string;
   /** Its element's ID, for giving it the focus back. */
   readonly id?: string;
+  /** It takes the focus as it appears: for one put where the focused button was. */
+  readonly autoFocus?: boolean;
 }
 
 /** A button: dark (Sign in), primary (accent), secondary, or one that reads as a link. */
@@ -84,6 +86,7 @@ export function Button(props: ButtonProps) {
       className={className}
       type={props.type ?? "button"}
       isDisabled={props.isDisabled ?? false}
+      autoFocus={props.autoFocus ?? false}
       {...(props.onPress === undefined ? {} : { onPress: props.onPress })}
       {...(props.expanded === undefined ? {} : { "aria-expanded": props.expanded })}
       {...(props["aria-label"] === undefined ? {} : { "aria-label": props["aria-label"] })}

@@ -329,10 +329,6 @@ export interface ThemeOperations {
     changes: unknown,
   ): Promise<ServiceResult<SavedSitePages>>;
   /**
-   * One exhibit whole, with what publishing it would do (T-207b, D-1051):
-   * each exhibit is drafted and published by itself.
-   */
-  /**
    * The versions of the site's header and menus that visitors saw, newest
    * first, `HEADER_VERSIONS_AT_ONCE` at a time (`before`: those older than
    * it); with `exhibitId`, that exhibit's own (T-209b, D-1093).
@@ -352,6 +348,10 @@ export interface ThemeOperations {
     version: unknown,
     options?: { readonly exhibitId?: unknown; readonly expectedDraft?: unknown },
   ): Promise<ServiceResult<HeaderVersionRestored>>;
+  /**
+   * One exhibit whole, with what publishing it would do (T-207b, D-1051):
+   * each exhibit is drafted and published by itself.
+   */
   readSiteExhibit(
     context: unknown,
     siteId: unknown,
@@ -2390,7 +2390,7 @@ export function themeOperations(run: Runner): ThemeOperations {
             if (!read.ok) return unreadable();
             const missing = await missingOf(where, versions.namedInExhibit(read.value));
             const { parts, left } = versions.exhibitVersionWithout(read.value, missing);
-            const { header: _header, menu: _menu, more: _more, ...rest } = exhibit.exhibit;
+            const rest = versions.omit(exhibit.exhibit, "header", "menu", "more");
             const saved = await (
               await pageChanges()
             ).savePageChanges(
