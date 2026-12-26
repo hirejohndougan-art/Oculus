@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, gradientPng, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, gradientPng, seed, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 150_000 });
 const shots = join("test-results", "page-parts");
@@ -40,7 +40,13 @@ const order = (page: Page) =>
 async function siteOf(page: Page): Promise<{ siteId: string; origin: string }> {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInRoot(page);
-  await page.locator('a[href^="/sites/"]').first().click();
+  // Another test may have made a second site: then it asks which one first.
+  const { siteName } = seed();
+  const home = page.getByRole("heading", { level: 1, name: siteName });
+  const choose = page.getByRole("main").getByRole("button", { name: siteName });
+  await expect(home.or(choose).first()).toBeVisible();
+  if (!(await home.isVisible())) await choose.click();
+  await expect(home).toBeVisible();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const url = new URL(page.url());
   mkdirSync(shots, { recursive: true });
