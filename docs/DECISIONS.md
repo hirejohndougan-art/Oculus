@@ -6929,3 +6929,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `/r/<id>` looks for a live page or exhibit of the site first, then sends the visitor on as for a record. So a printed code follows a page to any new address, and one that isn't published goes where an unknown ID does and says nothing.
 - The whole exhibit's code has the exhibit's ID, not its main page's, so it still opens the exhibit when another page becomes the main one.
 - Scans are counted with the labels' (`usage_counts`, kind `scan`); no database change.
+
+## D-1092: The home page's header is the header with another picture, and the menu stays in view without a script (T-209a; 2026-12-26, group G11; extends D-1041)
+- `header.homePicture` stands in for `header.picture` on the home page, or on an exhibit's main page in the exhibit's header; the elements are the same on every page, so the menu is locked in both by what already locks it. Left out, nothing changes, the stylesheet included.
+- `header.sticky` keeps the row of the header that holds the main menu at the top of the screen: the header is laid out as if it weren't there (`display: contents`), so only that row stays. New sites start with it; existing ones as they were.
+- What is scrolled to stops clear of the row (`scroll-padding`), which on a phone is never higher than that. A menu left open closes when the focus moves into the page. On a window lower than 30rem nothing stays.
+- *Rejected:* a second set of header elements for the home page (two menus to keep alike); a script (public pages work without one).

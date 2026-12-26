@@ -86,3 +86,74 @@ describe("the header's picture on the public pages (T-206b)", () => {
     expect(draw(side)).toContain('<body class="header-sidebar">');
   });
 });
+
+describe("the home page's own picture (T-209a)", () => {
+  const tall = { kind: "color", color: "accent", height: 320, place: "behind" } as const;
+  const look: Look = {
+    ...plain,
+    headerFooter: { header: [], footer: [], picture: { kind: "none" }, homePicture: tall },
+  };
+  const home: Look = { ...look, onHome: true };
+
+  it("is there alone, and every other page has the header's usual one", () => {
+    expect(band(draw(look))).toBe(-1);
+    expect(draw(look)).not.toMatch(/on-home|picture-behind/);
+    expect(draw(home)).toContain('<div class="home-banner" aria-hidden="true"></div>');
+    expect(draw(home)).toMatch(/<body class="header-\w+ picture-behind on-home">/);
+    // The menu is in both.
+    for (const each of [look, home]) expect(draw(each)).toContain('class="menu-toggle"');
+  });
+
+  it("is sized for itself, in the one stylesheet every page has", () => {
+    const css = siteCss(look);
+    expect(siteCss(home)).toBe(css);
+    expect(css).toContain("body.on-home .home-banner{height:320px");
+    expect(css).toContain("body.on-home.picture-behind .site-header{background:none");
+    const both = siteCss({
+      ...look,
+      headerFooter: { ...look.headerFooter, picture: { kind: "icons", height: 60 } } as never,
+    });
+    expect(both).toContain("body:not(.on-home) .home-banner{height:60px}");
+  });
+
+  it("changes nothing on a home page of a site that has none of its own", () => {
+    const usual = lookWith({ kind: "color", color: "accent" });
+    expect(draw({ ...usual, onHome: true })).toBe(draw(usual));
+    expect(siteCss(usual)).not.toContain("on-home");
+  });
+});
+
+describe("a menu that stays in view (T-209a)", () => {
+  const blocks = [{ type: "text", paragraphs: ["Since 1909"] }] as const;
+  const look = (sticky: boolean): Look => ({
+    ...plain,
+    headerFooter: { header: blocks, footer: [], ...(sticky ? { sticky: true as const } : {}) },
+  });
+
+  it("is a part of its own in the header, with the name; the rest scrolls away", () => {
+    const out = draw(look(true));
+    const bar = out.indexOf('<div class="site-header stay-bar">');
+    expect(out.indexOf('<header class="header-stays" role="banner">')).toBeLessThan(bar);
+    expect(bar).toBeGreaterThan(0);
+    expect(bar).toBeLessThan(out.indexOf('id="menu-toggle"'));
+    expect(out.indexOf("Since 1909")).toBeGreaterThan(out.indexOf("</nav>"));
+    expect(out.match(/id="menu-toggle"/g)).toHaveLength(1);
+    expect(out.match(/role="banner"/g)).toHaveLength(1);
+    expect(out).not.toMatch(/<script|\sstyle=/);
+    expect(draw(look(false))).not.toMatch(/stay/);
+  });
+
+  it("leaves room for what has the focus, and stays only where there is room to read", () => {
+    const css = siteCss(look(true));
+    expect(css).toContain("html{scroll-padding-top:10rem}");
+    expect(css).toContain("@media screen and (min-height:30rem)");
+    // On a phone the bar is never higher than what is kept clear for it.
+    expect(css).toContain("html{scroll-padding-top:40vh}");
+    expect(css).toMatch(/\.stay-bar\{max-height:40vh;overflow-y:auto\}/);
+    // `:has` is in rules of its own, so a browser without it still has the usual bar.
+    expect(css).not.toMatch(/stay-bar,[^{]*:has\(/);
+    expect(siteCss(look(false))).not.toMatch(/scroll-padding|stay-bar/);
+    // A picture behind a header built in rows shows around all but the menu's row.
+    expect(css).toContain(":where(body:not(.picture-behind) :is(.header-stays>.bpb>*,");
+  });
+});

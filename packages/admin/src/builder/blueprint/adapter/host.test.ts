@@ -403,12 +403,14 @@ describe("the packs a site offers (S-520)", () => {
 
 describe("an exhibit's own header (T-207d)", () => {
   const PICTURE = { kind: "color", color: "accent" } as const;
+  // What Design sets of it (T-206b, T-209a).
+  const SET = { picture: PICTURE, homePicture: { kind: "icons", height: 300 }, sticky: true };
   const SHOW = {
     id: "e",
     title: "Lamps",
     coverPageId: "a",
     pageIds: [],
-    header: { blocks: [], picture: PICTURE },
+    header: { blocks: [], ...SET },
     menu: [{ label: "Start", link: { type: "page", pageId: "a" } }],
     more: [{ id: "mabcdefgh123", name: "Wicks", items: [] }],
   };
@@ -437,7 +439,7 @@ describe("an exhibit's own header (T-207d)", () => {
     };
     await site.save("header", { title: "header", page: next });
     expect(store.whole().exhibits).toEqual([
-      { ...SHOW, header: { blocks: [], blueprint: next, picture: PICTURE } },
+      { ...SHOW, header: { blocks: [], blueprint: next, ...SET } },
     ]);
     expect(site.hasDraft("header")).toBe(true);
     // The site's own header was never written.

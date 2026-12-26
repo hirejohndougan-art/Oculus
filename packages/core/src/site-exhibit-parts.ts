@@ -3,7 +3,7 @@
  * "Users can create online exhibits, each with its own header and menu"),
  * kept with the exhibit's words, so they are drafted and published with it:
  *
- * - `header` `{ blocks, blueprint?, picture?, back? }`: as a site's
+ * - `header` `{ blocks, blueprint?, picture?, homePicture?, sticky?, back? }`: as a site's
  *   (site-header-footer.ts), and in the page builder also with the link back
  *   to the main site (`site-link`), which it always keeps. `back`: that
  *   link's words in a header not built there;
@@ -19,6 +19,7 @@ import { withMainMenu, withSiteLink, withoutSecondaryMenus } from "./blueprint/m
 import { isPlainObject, issue, type Issue } from "./issues.js";
 import {
   headerFooterLinks,
+  headerSettings,
   headerPictures,
   validateSiteHeaderFooter,
   type HeaderFooterBlock,
@@ -40,6 +41,10 @@ export interface ExhibitHeader {
   readonly blocks: readonly HeaderFooterBlock[];
   readonly blueprint?: BlueprintPage;
   readonly picture?: HeaderPicture;
+  /** On its main page alone, in place of `picture` (T-209a). */
+  readonly homePicture?: HeaderPicture;
+  /** Its menu stays in view (T-209a). */
+  readonly sticky?: true;
   /** What the link back to the main site says, in a header not built in the page builder. */
   readonly back?: string;
 }
@@ -102,12 +107,12 @@ export function checkExhibitParts(
     at(menus.issues, ([first, ...rest]) => [...path, first === "main" ? "menu" : "more", ...rest]);
   }
   if (!read.ok || !menus.ok) return {};
-  const { blocks, blueprint, picture } = read.value.header;
+  const { blocks, blueprint } = read.value.header;
   return {
     header: Object.freeze({
       blocks,
       ...(blueprint === undefined ? {} : { blueprint }),
-      ...(picture === undefined ? {} : { picture }),
+      ...headerSettings(read.value.header),
       ...(back === undefined ? {} : { back }),
     }),
     menu: menus.value.main,
@@ -116,12 +121,12 @@ export function checkExhibitParts(
 }
 
 const asSite = (header: ExhibitHeader): SiteHeaderFooter => {
-  const { blocks, blueprint, picture } = header;
+  const { blocks, blueprint } = header;
   return {
     header: {
       blocks,
       ...(blueprint === undefined ? {} : { blueprint }),
-      ...(picture === undefined ? {} : { picture }),
+      ...headerSettings(header),
     },
     footer: { blocks: [] },
   };
@@ -169,11 +174,11 @@ export function keptExhibitHeader(header: ExhibitHeader): ExhibitHeader {
  * header is in the page builder's form, or not built.
  */
 export function startingExhibitHeader(site: SiteHeaderFooter): ExhibitHeader {
-  const { blocks, blueprint, picture } = site.header;
+  const { blocks, blueprint } = site.header;
   return keptExhibitHeader({
     blocks,
     ...(blueprint === undefined ? {} : { blueprint: withoutSecondaryMenus(blueprint) }),
-    ...(picture === undefined ? {} : { picture }),
+    ...headerSettings(site.header),
   });
 }
 

@@ -450,6 +450,45 @@ describe("an exhibit's touch screen (T-207q, D-1090)", () => {
     ]);
   });
 
+  it("shows the header picture of the home page and of an exhibit's main page there alone (T-209a)", async () => {
+    const draft = ok(await w.service.readSiteDesignDraft(as(), w.a1));
+    const tall = { kind: "color", color: "accent", height: 300 };
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as(),
+        w.a1,
+        {
+          header: { blocks: [], picture: { kind: "none" }, homePicture: tall, sticky: true },
+          footer: { blocks: [] },
+        },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    ok(await w.service.publishSiteDesign(as(), w.a1));
+    // The site's own welcome at `/`, one of its pages, and a list.
+    expect((await get("/")).body).toMatch(/<body class="header-\w+ on-home">/);
+    for (const address of ["/ours", "/browse"]) {
+      const { body } = await get(address);
+      expect(body).not.toMatch(/on-home|home-banner/);
+      expect(body).toContain('class="header-stays"');
+    }
+    expect((await get("/site.css")).body).toContain("body.on-home .home-banner{height:300px");
+
+    const now = ok(await w.service.readSiteExhibit(as(), w.a1, RAIL));
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        exhibits: [{ ...now.exhibit, header: "site" }],
+        versions: { [RAIL]: now.version },
+      }),
+    );
+    ok(await w.service.publishSiteExhibit(as(), w.a1, RAIL));
+    expect((await get("/rails")).body).toMatch(/<body class="header-\w+ on-home">/);
+    expect((await get("/rails/touch")).body).toMatch(/<body class="header-\w+ on-home touch">/);
+    const depot = (await get("/rails/depot")).body;
+    expect(depot).not.toContain("on-home");
+    expect(depot).toContain('class="header-stays"');
+  });
+
   it("keeps its address free: no page of an exhibit can be there", async () => {
     const said = async (address: string) => {
       const page = { id: newSiteId(), title: "Touch", address, blocks: [text("Touch")] };

@@ -8156,6 +8156,17 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.menu.take_out": "Quitarlo del menú",
   "exhibit.menu.full":
     "No hay espacio ahí: quite antes un enlace del menú del sitio o elija el otro lugar.",
+  "header.home.own_site": "La página de inicio tiene su propio encabezado",
+  "header.home.own_exhibit": "La página principal tiene su propio encabezado",
+  "header.home.help":
+    "Por ejemplo, una imagen alta allí y ninguna en las demás páginas. El menú y las otras partes del encabezado son iguales en todas las páginas.",
+  "header.home.elsewhere": "Imagen del encabezado, en las demás páginas",
+  "header.home.picture_site": "Imagen del encabezado, en la página de inicio",
+  "header.home.picture_exhibit": "Imagen del encabezado, en la página principal",
+  "header.stays.title": "Mientras los visitantes se desplazan",
+  "header.stays.menu": "El menú queda a la vista",
+  "header.stays.help":
+    "La parte del encabezado con el menú queda en la parte superior de la pantalla. En un teléfono es el botón Menú.",
   "exhibit.touch.title": "Pantalla táctil en el museo",
   "exhibit.touch.what":
     "Las mismas páginas publicadas con botones grandes, sin enlaces que salgan de la exposición, y de vuelta al inicio cuando nadie la usa.",

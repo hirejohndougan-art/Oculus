@@ -592,6 +592,22 @@ export interface BuiltPart {
   readonly blueprint?: BlueprintPage;
   /** The header's picture (T-206b); left out: the falling icons, as they have always been. */
   readonly picture?: HeaderPicture;
+  /** On the home page, or an exhibit's main page, in place of `picture` (T-209a). */
+  readonly homePicture?: HeaderPicture;
+  /** The menu stays in view as visitors scroll (T-209a). */
+  readonly sticky?: true;
+}
+
+/** What Design sets of a header besides its elements, kept wherever those are saved. */
+export function headerSettingsOf(
+  header: Partial<BuiltPart> | undefined,
+): Pick<BuiltPart, "picture" | "homePicture" | "sticky"> {
+  const { picture, homePicture, sticky } = header ?? {};
+  return {
+    ...(picture === undefined ? {} : { picture }),
+    ...(homePicture === undefined ? {} : { homePicture }),
+    ...(sticky === undefined ? {} : { sticky }),
+  };
 }
 
 /** The header's picture: core's HeaderPicture, checked there. */

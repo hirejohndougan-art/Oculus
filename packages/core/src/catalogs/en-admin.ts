@@ -8003,6 +8003,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.menu.take_out": "Take it out of the menu",
   "exhibit.menu.full":
     "There is no room there: take a link out of the site's menu first, or choose the other place.",
+  "header.home.own_site": "The home page has its own header",
+  "header.home.own_exhibit": "The main page has its own header",
+  "header.home.help":
+    "For example, a tall picture there and none on the other pages. The menu and the header's other parts are the same on every page.",
+  "header.home.elsewhere": "Header picture, on the other pages",
+  "header.home.picture_site": "Header picture, on the home page",
+  "header.home.picture_exhibit": "Header picture, on the main page",
+  "header.stays.title": "While visitors scroll",
+  "header.stays.menu": "The menu stays in view",
+  "header.stays.help":
+    "The part of the header with the menu stays at the top of the screen. On a phone that is the Menu button.",
   "exhibit.touch.title": "Touch screen in the museum",
   "exhibit.touch.what":
     "The same published pages with large buttons, no links that leave the exhibit, and back to the start when nobody is using it.",

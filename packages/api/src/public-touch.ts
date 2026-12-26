@@ -492,7 +492,7 @@ export function touchBody(body: string, view: TouchView): string {
  * the question in one fixed pair of colors, 15:1 on any theme.
  */
 export const TOUCH_CSS = [
-  "html.touch-screen{font-size:125%;overscroll-behavior:none;scroll-padding:1rem 0 7rem}",
+  "html.touch-screen{font-size:125%;overscroll-behavior:none;scroll-padding-bottom:7rem}",
   "body.touch{touch-action:pan-x pan-y pinch-zoom;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}",
   ".touch :is(button,summary,.menu-button,.site-nav a,.site-brand a,.exhibit-menu a,.exhibit-pager a,.pic-btn){min-height:48px;min-width:48px;box-sizing:border-box}",
   ".touch :is(.site-nav a,.site-brand a,.exhibit-menu a,.exhibit-pager a,main p>a,main li>a,main dd>a){display:inline-flex;align-items:center;min-height:48px}",
