@@ -190,7 +190,7 @@ test("an exhibit's touch screen keeps a visitor in the exhibit", async ({ page, 
   await page.goto(`${exhibit}/publish`);
   await page.getByRole("button", { name: "Take it down" }).click();
   await page.getByRole("button", { name: "Take it down now" }).click();
-  await expect(page.getByText("This exhibit isn't published yet.")).toBeVisible();
+  await expect(page.getByText("This exhibit isn't published yet.", { exact: true })).toBeVisible();
   const gone = await page.request.get(start, { headers: { accept: "text/html" } });
   expect(gone.status()).toBe(404);
   await page.getByRole("button", { name: "Discard changes" }).click();

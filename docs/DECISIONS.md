@@ -6924,3 +6924,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `/touch/<file>` and `/touch/items/<id>` are answered by the usual routes (`underTouch` in `paths.ts`, a fixed list, GET only), so a tablet that allows only addresses starting there works. Files there say nothing new: each answers as at its usual address.
 - `touch` is refused as a page's address in an exhibit. A site's own page already there keeps its address, and wins.
 - It goes back to the start only once the start answers, so a tablet that lost its connection never shows the browser's own error page. Videos and maps are left out: they load from other hosts.
+
+## D-1091: A sign's QR code holds `/r/<id>` with the page's or the exhibit's own ID (T-207r; 2026-12-26, group G11; extends D-498)
+- `/r/<id>` looks for a live page or exhibit of the site first, then sends the visitor on as for a record. So a printed code follows a page to any new address, and one that isn't published goes where an unknown ID does and says nothing.
+- The whole exhibit's code has the exhibit's ID, not its main page's, so it still opens the exhibit when another page becomes the main one.
+- Scans are counted with the labels' (`usage_counts`, kind `scan`); no database change.
