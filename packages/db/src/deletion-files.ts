@@ -3,7 +3,8 @@
  * together with the item they show, and the files taken off each record as
  * it is deleted. A restore brings back exactly those (the service's
  * record-deletion.ts), and `stored_content_kept` keeps their contents from
- * the purge (S-052) while the deletion can be undone.
+ * the purge (S-052) while the deletion can be undone. What was added to a file
+ * taken off by itself is kept the same way for its return (S-1010).
  *
  * Loaded when used, never at start-up. The caller holds the records' rows
  * (`FOR UPDATE`) and, before a file is taken or put back, the organization's

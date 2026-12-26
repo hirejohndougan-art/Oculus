@@ -42,6 +42,7 @@ export interface Copy {
 }
 
 type Stored = StoredPart;
+type PageLock = NonNullable<SitePage["locks"]>[number];
 
 interface Doc<T> {
   readonly value: T;
@@ -152,6 +153,8 @@ export class EditedSite {
   /** IDs and addresses asked about that no page has. */
   private readonly nobody = new Set<string>();
   private mapped = false;
+  /** Marks made here and not saved yet (S-1030): each page's locks as they would be. */
+  private readonly marked = new Map<Target, readonly PageLock[]>();
 
   private constructor(siteId: string, read: Read) {
     this.siteId = siteId;
@@ -270,8 +273,37 @@ export class EditedSite {
 
   private tag(id: Target, live = false): string {
     const s = this.stored(id, live);
-    const title = s !== undefined && "title" in s ? s.title : "";
-    return s === undefined ? "" : tagOf([title, s.blueprint ?? s.layout ?? s.blocks]);
+    if (s === undefined) return "";
+    const title = "title" in s ? s.title : "";
+    const locks = this.storedLocks(id, live);
+    return tagOf([
+      title,
+      s.blueprint ?? s.layout ?? s.blocks,
+      ...(locks.length > 0 ? [locks] : []),
+    ]);
+  }
+
+  private storedLocks(id: Target, live = false): readonly PageLock[] {
+    const opened = this.opened.get(id);
+    return (live ? opened?.live : opened?.page)?.locks ?? [];
+  }
+
+  /** The elements the page always keeps (T-205a), with the marks made here (S-1030). */
+  locks(id: Target): readonly PageLock[] {
+    return this.marked.get(id) ?? this.storedLocks(id);
+  }
+
+  /** Whether a mark can still be taken back: until visitors see the page with it. */
+  mayUnmark(id: Target, elementId: string): boolean {
+    const here = (locks: readonly PageLock[]) => locks.some((l) => l.id === elementId);
+    return !here(this.storedLocks(id)) || (this.isLive(id) && !here(this.storedLocks(id, true)));
+  }
+
+  /** Marks an element as one of the parts the page keeps, or (no name) takes its mark back. Saved with the page. */
+  mark(id: Target, elementId: string, name?: string): void {
+    const others = this.locks(id).filter((l) => l.id !== elementId);
+    if (name !== undefined) this.marked.set(id, [...others, { id: elementId, name }]);
+    else if (this.mayUnmark(id, elementId)) this.marked.set(id, others);
   }
 
   /** What the editor opens: the draft's page, else the live one. */
@@ -370,7 +402,8 @@ export class EditedSite {
     return new ChangedElsewhere(this.changedAt(id));
   }
 
-  private async put(id: Target, next: Copy): Promise<void> {
+  /** `back`: the locks to put in place of the page's own and the marks made here. */
+  private async put(id: Target, next: Copy, back?: readonly PageLock[]): Promise<void> {
     if (this.exhibit !== undefined && id === "header") {
       const { id: exhibitId, document, version } = this.exhibit;
       // Its picture (T-206b) is set in Design, and kept here.
@@ -416,8 +449,10 @@ export class EditedSite {
     }
     const now = this.opened.get(id);
     if (now === undefined) throw new ApiError(404, "unknown_page", {});
-    const page = edited(now.page, next);
+    const marked = this.marked.get(id);
+    const page = edited(now.page, next, back ?? marked);
     const saved = await savePages(this.siteId, { pages: [page], versions: { [id]: now.version } });
+    if (this.marked.get(id) === marked) this.marked.delete(id);
     const version = saved.versions[id] ?? now.version;
     if (saved.draft !== undefined) this.pagesDraft = saved.draft.version;
     const changedAt = saved.draft?.changedAt ?? now.changedAt;
@@ -431,7 +466,10 @@ export class EditedSite {
   async discard(id: Target): Promise<void> {
     await this.reload(id);
     const live = this.copy(id, true);
-    if (live !== undefined && this.hasDraft(id)) await this.put(id, live);
+    this.marked.delete(id);
+    if (live !== undefined && this.hasDraft(id)) {
+      await this.put(id, live, this.storedLocks(id, true));
+    }
   }
 
   /** Publishes the site's own pages, the page's exhibit, or the header and footer, as they are in the draft. */
@@ -475,13 +513,15 @@ export class EditedSite {
 const titleOf = (stored: Stored, id: Target): string =>
   "title" in stored && typeof stored.title === "string" ? stored.title : id;
 
-function edited(page: SitePage, next: Copy): SitePage {
+function edited(page: SitePage, next: Copy, locks = page.locks ?? []): SitePage {
   const out: { -readonly [K in keyof SitePage]: SitePage[K] } = {
     ...page,
     title: next.title.trim() === "" ? page.title : next.title.trim(),
     blocks: [],
     blueprint: next.page,
+    locks,
   };
+  if (locks.length === 0) delete out.locks;
   delete out.layout;
   if (next.ready === true) delete out.draft;
   return out;

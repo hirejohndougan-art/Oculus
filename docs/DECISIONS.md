@@ -6918,3 +6918,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The public pages draw an exhibit's page from the site's look with those parts in place of the site's; the footer, theme and notices stay the site's. Its stylesheets are at `/site/exhibit-styles/<exhibit>.css`, only while it is published. Migration 1062 adds the read (`public_site_exhibit`).
 - The site's own secondary menus aren't shown on an exhibit's pages, nor an exhibit's on the site's.
 - *Rejected:* rows of their own for exhibits' headers and menus (a third thing to draft and publish together with the exhibit's pages).
+
+## D-1120: On a page the site made itself, what is certain is kept without a lock, and a manager marks the rest (S-1030; 2026-12-25, run G14a; builds on D-1010)
+- **Certain:** a Contact page that shows the contact form, and a Collections page that shows the collection cards, must go on showing one, in whichever editor's format it is. `standardPageIssues` compares the two pages, so nothing is stored, no page is migrated, and a page without one is held to nothing (standard-locks.ts).
+- **Marked:** the page editor asks which element is the About text, Mission, Visit details, Contact details or Introduction. A mark is an ordinary lock (`SitePage.locks`).
+- **A mark can be taken back until the page is published with it** (`published`, the draft compared with what visitors see). A page nobody has seen keeps the locks Oculus started it with.
+- *Rejected:* guessing the parts by headings or order, and writing locks into stored pages by migration.

@@ -39,7 +39,14 @@ const VIEW = {
     rights: ["http://rightsstatements.org/vocab/InC/1.0/"],
     type: ["http://purl.org/dc/dcmitype/StillImage"],
   },
-  files: [],
+  files: [
+    {
+      id: "file-0",
+      url: `/records/${RECORD}/files/file-0`,
+      size: 10,
+      mediaType: "application/pdf",
+    },
+  ],
   inPerson: true,
   partOf: { url: `http://127.0.0.1/records/${OTHER}`, title: "Invented album" },
 } as const;
@@ -61,17 +68,33 @@ const NAMING = {
 } as unknown as Parameters<typeof itemPage>[3];
 
 const usual = (kind: Kind): DrawnEntry[] => PAGE_PARTS[kind].map((p) => ({ part: p.key }));
-const draw = (kind: Kind, entries?: readonly DrawnEntry[]) =>
+const MORE = {
+  collection: { id: OTHER, title: "Invented album" },
+  cards: [{ id: OTHER, title: "Invented bridge" }],
+};
+const draw = (kind: Kind, entries?: readonly DrawnEntry[], files: number = VIEW.files.length) =>
   itemPage(
     look(entries === undefined ? undefined : { [kind]: entries }),
-    VIEW,
+    {
+      ...VIEW,
+      files: Array.from({ length: files }, (_, n) => ({
+        ...VIEW.files[0],
+        id: `file-${String(n)}`,
+        url: `/records/${RECORD}/files/file-${String(n)}`,
+      })),
+    },
     kind === "collection" ? CONTENTS : undefined,
     kind === "entity" ? NAMING : undefined,
     undefined,
     undefined,
     [],
     [],
-    { messages: true, save: true, transcribe: true },
+    {
+      messages: true,
+      save: true,
+      transcribe: true,
+      ...(kind === "item" ? { more: MORE } : {}),
+    },
     Date.UTC(2026, 11, 25),
   ).body;
 const main = (body: string) =>
@@ -137,6 +160,42 @@ describe("arranging a record's page", () => {
     );
     expect(draw("collection")).toContain("#item-panel-citations");
     expect(draw("collection", off)).not.toContain("citations");
+  });
+
+  it("moves Download, the rights beside the picture and others of its collection as parts (S-1020)", () => {
+    const rest = usual("item").filter(
+      (e) => !("part" in e && ["download", "rights_beside", "more_from"].includes(e.part)),
+    );
+    const moved = draw("item", [
+      { part: "more_from", words: "Also <here>" },
+      { part: "rights_beside" },
+      ...rest,
+      { part: "download" },
+    ]);
+    expect(moved).toMatch(/<h2 id="item-more-from">\s*Also &lt;here&gt;\s*<\/h2>/);
+    expect(at(moved, "item-more-from")).toBeLessThan(at(moved, "item-rights"));
+    expect(at(moved, "item-rights")).toBeLessThan(at(moved, "<h1>"));
+    expect(at(moved, "item-download")).toBeGreaterThan(at(moved, "/site/messages/"));
+    const off = draw("item", [
+      ...rest,
+      { part: "rights_beside" },
+      { part: "download", off: true },
+      { part: "more_from", off: true },
+    ]);
+    expect(off).not.toContain("item-download");
+    expect(off).not.toContain("item-more-from");
+    expect(off).toContain("item-rights");
+    // Side by side with Cite this, in the usual order too.
+    expect(at(draw("item"), "item-download")).toBeLessThan(at(draw("item"), "Cite this"));
+  });
+
+  it("offers no Download that leads to a list of files the site left off, nor one with no public file", () => {
+    const off = put("details", { off: true });
+    expect(draw("item", usual("item"), 2)).toContain('data-fold="details"');
+    expect(draw("item", off, 2)).not.toContain("item-download");
+    // The one file is still its own link.
+    expect(draw("item", off, 1)).toContain(`href="/records/${RECORD}/files/file-0" download`);
+    expect(draw("item", usual("item"), 0)).not.toContain("item-download");
   });
 
   it("draws what was added as text, between the parts it was put between", () => {

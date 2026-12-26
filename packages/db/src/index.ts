@@ -104,6 +104,7 @@ export type { RecordCheckOptions } from "./record-checks.js";
 export { deleteRecord } from "./record-delete.js";
 export {
   listPublishedForOai,
+  listBesideOnSite,
   listRandomShownOnSite,
   listShownOnSite,
   listShownBooks,

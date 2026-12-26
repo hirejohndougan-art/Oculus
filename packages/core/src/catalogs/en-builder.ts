@@ -11,6 +11,16 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.back_to_pages": "Back to Pages",
   "builder.kept":
     "“{name}” always stays on this page. You can move it and change its wording, but not remove or hide it.",
+  "builder.keep.ask":
+    "Is this one of the parts this page should always keep? Mark it, and no one can remove it by mistake.",
+  "builder.keep.undo": "Take this mark back",
+  "builder.keep.about_text": "About text",
+  "builder.keep.mission": "Mission",
+  "builder.keep.visit_details": "Visit details",
+  "builder.keep.contact_details": "Contact details",
+  "builder.keep.contact_form": "Contact form",
+  "builder.keep.introduction": "Introduction",
+  "builder.keep.collection_cards": "Collection cards",
   "builder.not_allowed": "Only this site's managers and system managers can build its pages.",
   "builder.page_gone": "This page isn't there any more: it may have been removed.",
   "builder.richtext.nested_link": "A link can't hold another link.",

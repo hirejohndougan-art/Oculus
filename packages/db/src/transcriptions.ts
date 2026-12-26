@@ -290,6 +290,8 @@ export const REJECTED_TRANSCRIPTION_DAYS = 90;
 /**
  * Deletes rejected sends reviewed more than `REJECTED_TRANSCRIPTION_DAYS`
  * ago (S-507; the hourly cleanup), in batches. 0590 refuses any other delete.
+ * Those kept with a removed file or a deletion go too (S-1010): a file taken
+ * off by itself may be offered back long after.
  */
 export async function deleteOldRejectedTranscriptions(
   db: Queryable,
@@ -297,7 +299,7 @@ export async function deleteOldRejectedTranscriptions(
 ): Promise<number> {
   const old = sql`t.state = 'rejected'
     AND t.reviewed_at < clock_timestamp() - make_interval(days => ${REJECTED_TRANSCRIPTION_DAYS})`;
-  return deleteInBatches(
+  const deleted = await deleteInBatches(
     db,
     (limit) => sql`
       DELETE FROM public.transcriptions t
@@ -306,6 +308,31 @@ export async function deleteOldRejectedTranscriptions(
         AND ${old}`,
     batches,
   );
+  // Read by the kept ones' indexes on their kind (1000).
+  const keptOld = sql`p.kind = 'transcription' AND p.content ->> 'state' = 'rejected'
+    AND (p.content ->> 'reviewed_at')::timestamptz
+        < clock_timestamp() - make_interval(days => ${REJECTED_TRANSCRIPTION_DAYS})`;
+  const inFiles = await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.deletion_file_parts p
+      WHERE (p.organization_id, p.file_id, p.kind, p.part) IN (
+          SELECT p.organization_id, p.file_id, p.kind, p.part
+          FROM public.deletion_file_parts p WHERE ${keptOld} LIMIT ${limit})
+        AND ${keptOld}`,
+    batches,
+  );
+  const inRecords = await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.deletion_record_parts p
+      WHERE (p.organization_id, p.record_id, p.kind, p.part) IN (
+          SELECT p.organization_id, p.record_id, p.kind, p.part
+          FROM public.deletion_record_parts p WHERE ${keptOld} LIMIT ${limit})
+        AND ${keptOld}`,
+    batches,
+  );
+  return deleted + inFiles + inRecords;
 }
 
 /** Stores what a volunteer sent, waiting for review, and marks the page as needing review. */

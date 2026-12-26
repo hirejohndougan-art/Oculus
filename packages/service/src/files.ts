@@ -1651,7 +1651,8 @@ export function fileOperations(
    * Takes a file off its asset, logged with the copy's own time (S-052):
    * the purge takes the copy only while its time is still this one. A time
    * before 1970 is logged as none: the removal still works, and that copy
-   * is never purged. `false` if the row wasn't there.
+   * is never purged. `false` if the row wasn't there. What volunteers, staff
+   * and machines added to it is kept while it can be taken back (S-1010).
    */
   async function takeOff(
     tx: Queryable,
@@ -1659,6 +1660,8 @@ export function fileOperations(
     recordId: RecordId,
     file: StoredFile,
   ): Promise<boolean> {
+    const { keepFileParts } = await import("@oculus/db/on-demand");
+    await keepFileParts(tx, who.organizationId, [file.id]);
     if (!(await deleteStoredFile(tx, who.organizationId, recordId, file.id))) return false;
     const stamp = await store?.copyStamp(who.organizationId, file.sha256);
     const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
@@ -2079,7 +2082,7 @@ export function fileOperations(
     },
 
     async returnRemovedFiles(context, recordId, options) {
-      const { MAX_RETURNABLE_FILES } = await import("@oculus/db/on-demand");
+      const { MAX_RETURNABLE_FILES, putFilePartsBack } = await import("@oculus/db/on-demand");
       const { fileIds } = options;
       if (
         !Array.isArray(fileIds) ||
@@ -2229,6 +2232,8 @@ export function fileOperations(
               undefined,
               untouchable(touched),
             );
+            // With what was typed up, tagged and read on it (S-1010).
+            await putFilePartsBack(tx, who.organizationId, fileId, file.id);
             // Held while the approval step reviews files of a published asset (0144).
             const held = (await waitingFileHold(tx, who.organizationId, file.id)) !== undefined;
             returned.push({ fileId, file, held });

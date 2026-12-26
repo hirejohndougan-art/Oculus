@@ -1485,7 +1485,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       // error stands.
       try {
         await sessionEnded(session, "oculus-restore");
-        await unmarkIfNothingRestored(session);
+        await unmarkIfNothingRestored(session, options.hostManagedSchema === true);
       } catch {
         // Not known to be empty: the mark stays.
         log(
@@ -1500,7 +1500,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       // committed or not: wait for its server session to end, then look,
       // before saying which.
       await sessionEnded(session, "oculus-restore");
-      if (await unmarkIfNothingRestored(session)) {
+      if (await unmarkIfNothingRestored(session, options.hostManagedSchema === true)) {
         if (stopped(signal)) {
           throw interrupted(
             "pg_restore was stopped and its transaction rolled back; nothing was restored.",
@@ -1581,8 +1581,12 @@ async function markUnfinished(
  * CREATE DATABASE made it again) and says true. Otherwise pg_restore
  * committed, and the mark stays.
  */
-async function unmarkIfNothingRestored(session: Session): Promise<boolean> {
-  const after = await contentsOf(session);
+async function unmarkIfNothingRestored(
+  session: Session,
+  hostManagedSchema: boolean,
+): Promise<boolean> {
+  // The host's own schema (S-887) is no more a sign of something restored than it was before.
+  const after = await contentsOf(session, { hostManagedSchema });
   const onlyTheMark =
     Object.keys(after).join() === "schemas" &&
     after.schemas === 1 &&

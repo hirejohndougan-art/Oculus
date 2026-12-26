@@ -440,17 +440,20 @@ export async function checkWholePages(
   // The standard pages and locked elements of what is live, and of the draft, stay (T-205a, D-1010).
   const lost: Issue[] = [];
   const before: SitePages[] = [];
+  let published: SitePages | undefined;
   const live = await readSitePages(tx, org, site);
   if (live.version > 0) {
     const read = readWholePages(live.pages);
     if (read.ok) {
       lost.push(...standardPageIssues(read.value, result.value, { live: true }));
+      published = read.value;
       before.push(read.value);
     }
   }
   const draft = readWholePages(await readNextSitePages(tx, org, site));
   if (draft.ok) {
-    lost.push(...standardPageIssues(draft.value, result.value));
+    // A mark visitors haven't seen can still be taken back (S-1030).
+    lost.push(...standardPageIssues(draft.value, result.value, { published }));
     before.push(draft.value);
   }
   if (lost.length > 0) return refused(once(lost));
@@ -727,10 +730,12 @@ export async function savePageChanges(
 
   // The standard pages and locked elements of what is live, and of the draft, stay (T-205a, D-1010).
   const lost: Issue[] = [];
-  for (const live of [true, false]) {
-    const ids = [...pages.pages.map((p) => p.id), ...changes.remove];
-    lost.push(...standardPageIssues(await pagesById(tx, org, site, ids, live), pages, { live }));
-  }
+  const compared = [...pages.pages.map((p) => p.id), ...changes.remove];
+  const published = await pagesById(tx, org, site, compared, true);
+  lost.push(...standardPageIssues(published, pages, { live: true }));
+  // A mark visitors haven't seen can still be taken back (S-1030).
+  const stood = await pagesById(tx, org, site, compared, false);
+  lost.push(...standardPageIssues(stood, pages, { published }));
   if (lost.length > 0) return refused(once(lost));
 
   const own = await othersOfExhibits(tx, org, site, [

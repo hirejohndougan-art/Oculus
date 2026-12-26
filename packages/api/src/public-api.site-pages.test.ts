@@ -1492,7 +1492,8 @@ describe("the Collections block on the public host (S-370)", () => {
     const club = await unit("An invented <garden> club collection", "collection", long);
     await publishAs(w, w.a, club);
     const family = await unit(
-      "An invented family fonds",
+      // After the club's by title in any database's language rules: some pass over the "<".
+      "An invented orchard family fonds",
       "fonds",
       "Letters of an invented family.",
     );
@@ -1557,7 +1558,7 @@ describe("the Collections block on the public host (S-370)", () => {
       `<a href="/records/${club}">An invented &lt;garden&gt; club collection</a>`,
     );
     expect(section).toContain(
-      `<a href="/records/${family}" aria-label="View An invented family fonds">View collection</a>`,
+      `<a href="/records/${family}" aria-label="View An invented orchard family fonds">View collection</a>`,
     );
     // The description, escaped and shortened.
     expect(section).toContain("An invented garden club&#39;s &lt;slides&gt; and minutes.");

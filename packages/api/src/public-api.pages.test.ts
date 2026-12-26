@@ -14,6 +14,7 @@ import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
   insertTemplateVersion,
+  listBesideOnSite,
   openDatabase,
   publicTermCountsForStaff,
   queueScan,
@@ -549,10 +550,10 @@ describe("a public record's page", () => {
   });
 
   it("lists a digital asset's files by number and type, never by name, with its IIIF manifest", async () => {
-    // In the Technical details tab (S-204); the first block has no Download or Share (S-430).
+    // Beside the picture, the one file to download (S-1020); no Share (S-430).
     const first = await get(`/records/${ids.asset ?? ""}`, BROWSER);
-    expect(first.body).not.toContain(
-      `href="${PUBLIC}/records/${ids.asset ?? ""}/files/${ids.file ?? ""}" download>Download</a>`,
+    expect(first.body).toContain(
+      `<a class="item-download" href="${PUBLIC}/records/${ids.asset ?? ""}/files/${ids.file ?? ""}" download>Download</a>`,
     );
     expect(first.body).not.toContain("<summary>Share</summary>");
     expect(first.body).not.toContain("Private");
@@ -565,6 +566,32 @@ describe("a public record's page", () => {
     expect(r.body).toContain("PNG image");
     expect(r.body).not.toContain("Private");
     expect(r.body).toContain(`href="/iiif/${ids.asset ?? ""}/manifest"`);
+  });
+
+  it("offers no Download of a file the public may not have, while it may not (S-1020)", async () => {
+    const [file] = await w.db.rows<{ sha256: string }>(
+      sql`SELECT sha256 FROM public.stored_files WHERE id = ${ids.file ?? ""}::uuid`,
+    );
+    const sha = file?.sha256 ?? "";
+    const infected = { state: "infected", signature: "Oculus.Invented.Marker" } as const;
+    await w.db.transaction(async (tx) => {
+      await queueScan(tx, w.a, sha);
+      await recordScanResult(tx, w.a, sha, infected, "system:virus-scan", 0);
+    });
+    const flagged = await get(`/records/${ids.asset ?? ""}`, BROWSER);
+    expect(flagged.statusCode).toBe(200);
+    expect(flagged.body).not.toContain("item-download");
+    expect(flagged.body).not.toContain(ids.file ?? "none");
+    // Let out of quarantine by hand, it is public again once a scan finds it clean.
+    const by = "user:0f6b8a52-3c1e-4d7a-9b2f-5e8c1a7d3b90";
+    await w.db.transaction((tx) =>
+      releaseQuarantine(tx, w.a, sha, infected.signature, by, "Checked by hand."),
+    );
+    expect((await get(`/records/${ids.asset ?? ""}`, BROWSER)).body).not.toContain("item-download");
+    await w.db.transaction((tx) =>
+      recordScanResult(tx, w.a, sha, { state: "clean" }, "system:virus-scan", 1),
+    );
+    expect((await get(`/records/${ids.asset ?? ""}`, BROWSER)).body).toContain("item-download");
   });
 
   it("shows an image from its IIIF service and loads the deep-zoom script (T-058d)", async () => {
@@ -944,6 +971,67 @@ describe("the items filed in a collection, on its public page", () => {
       SELECT public.public_record_contents(${w.a}::uuid, ${w.a1}::uuid, ${ids.series ?? ""}::uuid,
         0, 50) AS c`);
     expect(rows[0]?.c.children.map((c) => c.id)).toEqual([ids.shown]);
+  });
+
+  it("shows a few others of the collection on an item's page, only public ones (S-1020)", async () => {
+    // Alone in its collection: no section.
+    const alone = await get(`/records/${ids.shown ?? ""}`, BROWSER);
+    expect(alone.statusCode).toBe(200);
+    expect(alone.body).not.toContain("More from this collection");
+    const made: string[] = [];
+    for (let n = 1; n <= 6; n++) {
+      const id = await item(`Invented lens ${String(n)}`, ids.series ?? "");
+      await publishAs(w, w.a, id);
+      made.push(id);
+    }
+    // The background pass's list, with a draft and a since-hidden item in it.
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map(
+        [...made, ids.shown, ids.draft, ids.under, ids.series].map((id) => [
+          id ?? "",
+          "f".repeat(64),
+        ]),
+      ),
+    );
+    const more = async (id: string | undefined) => {
+      const body = (await get(`/records/${id ?? ""}`, BROWSER)).body;
+      const at = body.indexOf('class="home-section item-more-from"');
+      return at < 0 ? undefined : body.slice(at, body.indexOf("</section>", at));
+    };
+    const titles = (html: string | undefined) =>
+      [...(html ?? "").matchAll(/class="home-card-title">([^<]*)</g)].map((m) => m[1]);
+    const first = await more(ids.shown);
+    expect(first).toContain("More from this collection");
+    expect(first).toContain(`<a href="/records/${ids.series ?? ""}"`);
+    expect(first).toContain("See all of Invented series of lighthouse things");
+    // The four after it, never itself or the draft.
+    expect(titles(first)).toEqual([1, 2, 3, 4].map((n) => `Invented lens ${String(n)}`));
+    // Near the end it goes on from the start.
+    expect(titles(await more(made[4]))).toEqual([
+      "Invented lens 6",
+      "Invented keeper lantern",
+      "Invented lens 1",
+      "Invented lens 2",
+    ]);
+    // Not on the collection's own page, nor for an item in an unpublished unit.
+    expect(await more(ids.series)).toBeUndefined();
+    expect(await more(ids.under)).toBeUndefined();
+    // Nothing on another site, and only checked IDs and limits.
+    expect(await listBesideOnSite(w.db, w.a, w.a2, ids.shown ?? "", 4)).toBeUndefined();
+    await expect(listBesideOnSite(w.db, w.a, w.a1, "x", 4)).rejects.toThrow(TypeError);
+    await expect(listBesideOnSite(w.db, w.a, w.a1, ids.shown ?? "", 0)).rejects.toThrow(TypeError);
+    // The collection withdrawn: its items name it no more.
+    ok(
+      await w.service.withdraw(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        ids.series as never,
+        { expectedVersion: 2 },
+      ),
+    );
+    expect(await more(ids.shown)).toBeUndefined();
   });
 });
 

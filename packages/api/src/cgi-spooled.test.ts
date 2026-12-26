@@ -16,6 +16,8 @@ import { readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import {
@@ -88,6 +90,12 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+// Garbage is collected before each reading: when Node would do it by itself
+// differs from machine to machine, and only what is still held counts.
+setFlagsFromString("--expose-gc");
+const collectGarbage = runInNewContext("gc") as () => void;
+/** How much is written between two readings. */
+const READ_EVERY = 8 * 1024 * 1024;
 /** The largest growth in memory held outside the JS heap while a stream was read. */
 let peakArrayBuffers = 0;
 let startArrayBuffers = 0;
@@ -96,8 +104,11 @@ function* pieces(n: number, fail: boolean): Generator<Buffer> {
   const PIECE = 64 * 1024;
   for (let at = 0; at < n; at += PIECE) {
     if (fail && at >= n / 2) throw new Error("the store failed");
-    const used = process.memoryUsage().arrayBuffers - startArrayBuffers;
-    if (used > peakArrayBuffers) peakArrayBuffers = used;
+    if (at > 0 && at % READ_EVERY === 0) {
+      collectGarbage();
+      const used = process.memoryUsage().arrayBuffers - startArrayBuffers;
+      if (used > peakArrayBuffers) peakArrayBuffers = used;
+    }
     const piece = Buffer.alloc(Math.min(PIECE, n - at));
     for (let i = 0; i < piece.length; i++) piece[i] = (at + i) & 0xff;
     yield piece;
@@ -266,7 +277,7 @@ describe("a stored file's answer (S-224)", () => {
 
   it("is written to the body file as it streams, never held whole in Node", async () => {
     const size = 128 * 1024 * 1024 + 5;
-    global.gc?.();
+    collectGarbage();
     startArrayBuffers = process.memoryUsage().arrayBuffers;
     peakArrayBuffers = 0;
     const answer = await get(`n=${String(size)}`, dir);
@@ -289,7 +300,8 @@ describe("a stored file's answer (S-224)", () => {
     expect(wrong).toBe(-1);
     rmSync(file);
     // Before S-224 the whole file was collected first (over 200 MB measured
-    // for 96 MiB); now a few pieces, plus garbage not yet collected.
+    // for 96 MiB); now a few pieces.
+    expect(peakArrayBuffers).toBeGreaterThan(0);
     expect(peakArrayBuffers).toBeLessThan(64 * 1024 * 1024);
   });
 

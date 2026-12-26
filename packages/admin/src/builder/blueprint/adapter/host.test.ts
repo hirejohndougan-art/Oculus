@@ -464,3 +464,72 @@ describe("an exhibit's own header (T-207d)", () => {
     expect(JSON.stringify(store.whole().exhibits)).not.toContain("Theirs");
   });
 });
+
+describe("what a standard page the site made itself keeps (S-1030)", () => {
+  const words = (id: string) => ({ id, elType: "widget", widgetType: "text-editor", settings: {} });
+  const own = (address: string, ...elements: object[]) =>
+    ({
+      ...blank("a", "A"),
+      address,
+      blueprint: { v: 1, elements },
+    }) as SitePage;
+  interface Post {
+    readonly kept: readonly { id: string; why: string; undo?: string }[];
+    readonly toKeep: readonly { name: string; label: string }[];
+  }
+  const post = (site: EditedSite) =>
+    postOf(site, "a", site.copy("a")?.page.elements ?? []) as unknown as Post;
+
+  it("shows what is certain as kept, and offers only the names no element has", async () => {
+    const form = { id: "f1", elType: "widget", widgetType: "site-form", settings: {} };
+    server({ pages: [own("/contact", words("w1"), form), blank("b", "B")] });
+    const { site } = await opened();
+    expect(post(site).kept).toEqual([
+      { id: "f1", why: expect.stringContaining("Contact form") as string },
+    ]);
+    expect(post(site).toKeep).toEqual([{ name: "Contact details", label: "Contact details" }]);
+    site.mark("a", "w1", "Contact details");
+    expect(post(site).kept.map((k) => [k.id, k.undo !== undefined])).toEqual([
+      ["w1", true],
+      ["f1", false],
+    ]);
+    expect(post(site).toKeep).toEqual([]);
+    // An ordinary page is asked about nothing.
+    expect(postOf(site, "b", [])).toMatchObject({ kept: [], toKeep: [] });
+  });
+
+  it("saves a mark with the page, publishes it alone, and lets it go only before that", async () => {
+    const state = server({ pages: [own("/about", words("w1"), words("w2")), blank("b", "B")] });
+    const { site } = await opened();
+    const copy = () => {
+      const now = site.copy("a");
+      if (now === undefined) throw new Error("gone");
+      return now;
+    };
+    const lock = { id: "w1", name: "About text" };
+    site.mark("a", "w1", "About text");
+    await site.save("a", copy());
+    expect(state.page("a")?.locks).toEqual([lock]);
+    expect(state.page("b")).not.toHaveProperty("locks");
+    expect(site.hasDraft("a")).toBe(true);
+    // Taken back while it is only a draft.
+    site.mark("a", "w1");
+    await site.save("a", copy());
+    expect(state.page("a")).not.toHaveProperty("locks");
+    expect(site.hasDraft("a")).toBe(false);
+    // Marked again, thrown away with the draft, marked again and published.
+    site.mark("a", "w1", "About text");
+    await site.save("a", copy());
+    await site.discard("a");
+    expect(site.locks("a")).toEqual([]);
+    expect(site.hasDraft("a")).toBe(false);
+    site.mark("a", "w1", "About text");
+    await site.save("a", copy());
+    await site.publish("a", []);
+    expect(state.shown("a")?.locks).toEqual([lock]);
+    expect(state.shown("b")).not.toHaveProperty("locks");
+    expect(site.mayUnmark("a", "w1")).toBe(false);
+    site.mark("a", "w1");
+    expect(site.locks("a")).toEqual([lock]);
+  });
+});

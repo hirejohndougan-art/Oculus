@@ -85,3 +85,28 @@
 @media (max-width: 47.99rem) {
 	#bpb-editor main button { min-height: 44px; min-width: 44px; }
 }
+/* Marking what a standard page always keeps (S-1030). */
+#bpb-editor .bpb-keep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 12px 0;
+  font-size: 12px;
+}
+#bpb-editor .bpb-keep p {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--bpe-ink-2);
+}
+#bpb-editor .bpb-keep__undo {
+  display: block;
+  min-height: 24px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}

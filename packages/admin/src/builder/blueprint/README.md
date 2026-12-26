@@ -4,7 +4,7 @@ Copied from Blueprint (`hirejohndougan-art/blueprint`, commit `45598c0`, MIT: se
 
 **Keep these files as close to Blueprint's as possible**, in its own code style (Prettier and the type checker leave them alone), so a fix there can be carried here by a diff. To see what differs: `diff -r <blueprint>/src/editor packages/admin/src/builder/blueprint`.
 
-Ours: `wp.ts` (what stands in for WordPress), `open.ts`, `sheets.js`, `oculus.css`, `adapter/` (Oculus's answers to the editor: its settings, drawing, saving, pictures and library, T-199c), `App.d.ts`, the tests and this file.
+Ours: `wp.ts` (what stands in for WordPress), `open.ts`, `sheets.js`, `oculus.css`, `keep-as.jsx` (marking what a standard page always keeps, S-1030; `panels.jsx` shows it), `adapter/` (Oculus's answers to the editor: its settings, drawing, saving, pictures and library, T-199c), `App.d.ts`, the tests and this file.
 
 Changed in the copied files:
 

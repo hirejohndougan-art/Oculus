@@ -1279,6 +1279,9 @@ export function bagOperations(
             }
           }
           if (more) {
+            // Closed before another run may take the bag up.
+            await handle.close();
+            handle = undefined;
             await releaseBag(db, bag);
             break;
           }
