@@ -19,7 +19,7 @@ import HeaderPictureCard from "./HeaderPictureCard";
 import { without } from "./exhibits";
 import { reasonsAt } from "./links";
 import { MenusForm } from "./MenusTab";
-import { usePagesSummary } from "./pageLists";
+import { usePagesSummary, type PagesSummary } from "./pageLists";
 import { SaveProblems } from "./SaveProblems";
 import styles from "./SiteDesign.module.css";
 
@@ -27,26 +27,28 @@ const placeOf = (work: ExhibitWork) => `/sites/${work.siteId}/design/exhibits/${
 
 /** An exhibit shown with the site's header and menus, and the way to give it its own. */
 function GiveItsOwn(props: { readonly work: ExhibitWork; readonly title: string }) {
-  const { exhibit, save, reload } = props.work;
+  const { exhibit, exhibitOnly, save, reload } = props.work;
   const sending = useMutation({ mutationFn: () => save({ ...exhibit, header: "site" }) });
   return (
     <section className={records.panel} aria-labelledby="exhibit-own">
       <h2 id="exhibit-own" className={records.sectionTitle}>
         {props.title}
       </h2>
-      <p>{t("exhibit.header.sites")}</p>
+      <p>{t(exhibitOnly ? "exhibit.header.sites_only" : "exhibit.header.sites")}</p>
       <SaveProblems error={sending.error} onReload={reload} />
-      <div className={settings.row}>
-        <Button
-          variant="primary"
-          isDisabled={sending.isPending}
-          onPress={() => {
-            sending.mutate();
-          }}
-        >
-          {t("exhibit.header.give")}
-        </Button>
-      </div>
+      {exhibitOnly ? null : (
+        <div className={settings.row}>
+          <Button
+            variant="primary"
+            isDisabled={sending.isPending}
+            onPress={() => {
+              sending.mutate();
+            }}
+          >
+            {t("exhibit.header.give")}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }
@@ -66,9 +68,11 @@ export function ExhibitHeaderTab(props: { readonly work: ExhibitWork }) {
         </h2>
         <p>
           {t("exhibit.footer.help")}{" "}
-          <TextLink href={`/sites/${work.siteId}/design/headers-footers`}>
-            {t("exhibit.footer.open")}
-          </TextLink>
+          {work.exhibitOnly ? null : (
+            <TextLink href={`/sites/${work.siteId}/design/headers-footers`}>
+              {t("exhibit.footer.open")}
+            </TextLink>
+          )}
         </p>
       </section>
     </>
@@ -119,14 +123,18 @@ function HeaderForm(props: {
         <legend className={records.sectionTitle}>
           {t("admin.sitedesign.header_picture.title")}
         </legend>
-        <HeaderPictureCard
-          siteId={siteId}
-          picture={picture}
-          onChange={(next) => {
-            setSaved(false);
-            setPicture(next);
-          }}
-        />
+        {work.exhibitOnly ? (
+          <p>{t("exhibit.header.picture_only")}</p>
+        ) : (
+          <HeaderPictureCard
+            siteId={siteId}
+            picture={picture}
+            onChange={(next) => {
+              setSaved(false);
+              setPicture(next);
+            }}
+          />
+        )}
       </fieldset>
       <fieldset className={styles.menu}>
         <legend className={records.sectionTitle}>{t("admin.sitedesign.header.elements")}</legend>
@@ -152,10 +160,22 @@ function HeaderForm(props: {
   );
 }
 
+const NO_PAGES: PagesSummary = {
+  version: 0,
+  pages: 0,
+  older: 0,
+  globals: 0,
+  exhibits: 0,
+  hidden: [],
+  standard: [],
+};
+
 export function ExhibitMenusTab(props: { readonly work: ExhibitWork }) {
   const { work } = props;
   const { siteId, exhibit, save, reload } = work;
-  const pages = usePagesSummary(siteId);
+  const summary = usePagesSummary(siteId, { enabled: !work.exhibitOnly });
+  // The site's own pages are nothing they are told of (T-207f).
+  const pages = work.exhibitOnly ? { data: NO_PAGES, error: null } : summary;
   if (exhibit.header === undefined)
     return <GiveItsOwn work={work} title={t("exhibit.tab.menus")} />;
   if (pages.data === undefined) {

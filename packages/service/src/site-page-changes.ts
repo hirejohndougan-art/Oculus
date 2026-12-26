@@ -94,6 +94,7 @@ import {
   type PartState,
 } from "@oculus/db/on-demand";
 import { hasOnly, own } from "./admin.js";
+import { beyondExhibits } from "./exhibit-editors.js";
 import type { ServiceRefusal } from "./service.js";
 
 const refused = (issues: readonly Issue[]): ServiceRefusal => ({
@@ -577,6 +578,8 @@ export async function savePageChanges(
   site: SiteId,
   changes: PageChanges,
   by: UserId,
+  /** For someone who may edit only these exhibits (T-207f, D-1061). */
+  only?: ReadonlySet<string>,
 ): Promise<SavedPageChanges | ServiceRefusal> {
   await lockSitePages(tx, org, site);
   const lists = [
@@ -591,6 +594,11 @@ export async function savePageChanges(
   const stored = new Map(
     (await readPartStates(tx, org, site, idsNamed(touched))).map((p) => [p.id, p]),
   );
+  if (only !== undefined) {
+    // Before anything else is said about what is there.
+    const beyond = await beyondExhibits(tx, org, site, changes, stored, only);
+    if (beyond !== undefined) return beyond;
+  }
   const conflicts = touched.flatMap((id) => {
     const now = stored.get(id);
     const there = now !== undefined && !now.removed;
@@ -723,7 +731,10 @@ export async function savePageChanges(
   const outside = await outsideTheSite(tx, org, site, pages);
   if (outside.length > 0) return refused(outside);
   const inUse = await stillUsed(tx, org, site, changes.remove, saving);
-  if (inUse.length > 0) return refused(inUse);
+  if (inUse.length > 0) {
+    // What else of the site uses it is not an exhibit's editor's to know.
+    return only === undefined ? refused(inUse) : refused(inUse.map((i) => stillUsedElsewhere(i)));
+  }
 
   // The standard pages and locked elements of what is live, and of the draft, stay (T-205a, D-1010).
   const lost: Issue[] = [];
@@ -759,6 +770,7 @@ export async function savePageChanges(
     changes.remove.some(
       (id) => drafted.has(id) || (stored.get(id)?.kind !== "exhibit" && !taken.has(id)),
     );
+  if (only !== undefined && sites) throw new Error("An exhibit's editor changed the site.");
   const draft = sites
     ? await touchPagesDraft(tx, org, site, by, hides ? pagesDraftDocument(pages) : undefined)
     : undefined;
@@ -891,6 +903,13 @@ async function readDraftHides(
   const hidden = (document as { readonly hidden?: unknown } | null)?.hidden;
   return Array.isArray(hidden) ? hidden.filter((k): k is string => typeof k === "string") : [];
 }
+
+const stillUsedElsewhere = ({ path }: Issue): Issue =>
+  issue(
+    [...path],
+    "still_used",
+    "A page or menu still links to this one, so it can't be deleted yet. Take the link out first; one outside the exhibit is a site manager's to change.",
+  );
 
 /** Once this many uses of what is taken off are said, no more pages are looked through. */
 const MAX_USES_SAID = 20;

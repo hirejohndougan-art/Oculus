@@ -1463,3 +1463,16 @@ export {
   type ShownExhibit,
   type ShownExhibits,
 } from "./public-exhibits.js";
+export {
+  addExhibitEditor,
+  endExhibitReview,
+  exhibitsInReview,
+  listExhibitEditors,
+  readExhibitReview,
+  removeExhibitEditor,
+  shownOnSite,
+  writeExhibitReview,
+  type ExhibitEditor,
+  type ExhibitReview,
+  type WaitingExhibit,
+} from "./exhibit-editors.js";

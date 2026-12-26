@@ -469,6 +469,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{what}, ingrese de nuevo su contraseña{what2}.",
   "admin.people.shared.every_site": "todos los sitios",
   "admin.people.shared.a_site_you_can_t_open": "un sitio que usted no puede abrir",
+  "admin.people.shared.one_exhibit_to_edit": "una exhibición para editar",
   "admin.people.shared.one_collection": "una colección",
   "admin.people.shared.role_on_site_scope": "{role} en {site}{scope}",
   "admin.readingroom.reading_room.you_may_not_see_researchers_here":
@@ -8156,6 +8157,43 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.menu.take_out": "Quitarlo del menú",
   "exhibit.menu.full":
     "No hay espacio ahí: quite antes un enlace del menú del sitio o elija el otro lugar.",
+  "exhibit.editors.title": "Quién puede editar solo esta exhibición",
+  "exhibit.editors.help":
+    "Ven las páginas, el encabezado y los menús de esta exhibición, y nada más del sitio. Se la envían a usted para que la publique.",
+  "exhibit.editors.none": "Nadie. Los administradores del sitio siempre pueden editarla.",
+  "exhibit.editors.who": "Persona",
+  "exhibit.editors.who_help":
+    "Personas con una cuenta en su organización. Un administrador del sistema invita a las nuevas en Personas.",
+  "exhibit.editors.choose": "Elija una persona",
+  "exhibit.editors.nobody_else": "No hay nadie más a quien pueda dársela.",
+  "exhibit.editors.give": "Permitirle editarla",
+  "exhibit.editors.given": "{name} puede editar esta exhibición y nada más del sitio.",
+  "exhibit.editors.take": "Quitársela",
+  "exhibit.editors.take_name": "Quitársela a {name}",
+  "exhibit.editors.taken": "{name} ya no puede editarla.",
+  "exhibit.editors.reauth": "Para cambiar quién puede editar una exhibición",
+  "exhibit.review.help":
+    "Un administrador del sitio mira la exhibición y la publica. Usted puede seguir cambiándola mientras espera.",
+  "exhibit.review.note": "Nota para el administrador del sitio (opcional)",
+  "exhibit.review.note_help": "Qué hay de nuevo, o de qué no está seguro.",
+  "exhibit.review.send": "Enviarla a revisión",
+  "exhibit.review.sent_own":
+    "{name} la envió a revisión el {day}. Un administrador del sitio la mirará.",
+  "exhibit.review.sent": "{name} la envió para que se publique el {day}.",
+  "exhibit.review.returned": "{name} la devolvió el {day}.",
+  "exhibit.review.changed_since": "Se cambió desde entonces.",
+  "exhibit.review.send_back": "Devolverla",
+  "exhibit.review.what_to_change": "Qué cambiar",
+  "exhibit.review.what_to_change_help": "Lo lee quien edita la exhibición.",
+  "exhibit.review.not_now": "Ahora no",
+  "exhibit.header.picture_only":
+    "Un administrador del sitio elige la imagen de la parte superior de las páginas de la exhibición.",
+  "exhibit.header.sites_only":
+    "Esta exhibición se muestra con el encabezado y los menús del sitio principal. Un administrador del sitio puede darle los suyos.",
+  "exhibit.pages.deleted": "{name} se eliminará cuando guarde.",
+  "my_exhibits.title": "Sus exhibiciones",
+  "my_exhibits.lead":
+    "Las exhibiciones de {site} que puede editar. Un administrador del sitio las publica.",
   "exhibit.publish_help":
     "Solo se publica esta exhibición. El sitio principal y las demás exhibiciones quedan como están.",
   "exhibit.pages_changed": "Sus páginas con cambios por publicar",
@@ -12674,6 +12712,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{count, plural, one {# membresía termina} other {# membresías terminan}} en los próximos 30 días",
   "notifications.kind.nagpra_due":
     "{detail, select, summary {Un resumen NAGPRA vence el {on}} summary_late {Un resumen NAGPRA está vencido: vencía el {on}} inventory {Un inventario NAGPRA vence el {on}} inventory_late {Un inventario NAGPRA está vencido: vencía el {on}} notice {Un aviso NAGPRA vence el {on}} notice_late {Un aviso NAGPRA está vencido: vencía el {on}} request_late {Un paso de una solicitud NAGPRA está vencido: vencía el {on}} other {Un paso de una solicitud NAGPRA vence el {on}}}",
+  "notifications.kind.exhibits_to_review": "La exhibición «{name}» está en espera de revisión",
+  "notifications.kind.exhibit_sent_back":
+    "La exhibición «{name}» se le devolvió para que la termine",
   "notifications.kind.record_sent_back":
     "{named, select, yes {«{name}» se le devolvió} other {Un registro suyo se le devolvió}} para que lo termine",
   "notifications.kind.records_published":

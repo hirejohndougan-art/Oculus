@@ -28,6 +28,7 @@ import {
   nextInTheWay,
   partsInTheWay,
   publishParts,
+  readExhibitReview,
   readSiteParts,
   touchPagesDraft,
 } from "@oculus/db/on-demand";
@@ -57,6 +58,17 @@ export interface SiteExhibitView {
   readonly nothing: boolean;
   /** Why it can't be published yet, if it can't. */
   readonly waits?: string;
+  /**
+   * Its review, when it is waiting for a site manager or was sent back
+   * (T-207f): who did it, when, with what note, and whether it changed since.
+   */
+  readonly review?: {
+    readonly state: "sent" | "returned";
+    readonly by: string;
+    readonly at: string;
+    readonly note?: string;
+    readonly changedSince: boolean;
+  };
   /** What publishing, unpublishing or throwing the draft away names, so none acts on what nobody saw. */
   readonly tag: string;
 }
@@ -83,6 +95,9 @@ export async function readExhibit(
         .join("\n"),
     )
     .digest("hex");
+  // As the design's own tags look (`designDraftTag`), so one rule reads both.
+  const tag = `d-exhibit.${String(parseInt(print.slice(0, 12), 16))}`;
+  const review = await readExhibitReview(tx, org, site, exhibitId);
   return Object.freeze({
     id: exhibitId,
     exhibit,
@@ -94,8 +109,18 @@ export async function readExhibit(
     changed: plan.drafted.length - plan.waiting.size,
     nothing: plan.nothing,
     ...(plan.waits === undefined ? {} : { waits: plan.waits }),
-    // As the design's own tags look (`designDraftTag`), so one rule reads both.
-    tag: `d-exhibit.${String(parseInt(print.slice(0, 12), 16))}`,
+    ...(review === undefined
+      ? {}
+      : {
+          review: Object.freeze({
+            state: review.state,
+            by: review.by,
+            at: review.at,
+            ...(review.note === undefined ? {} : { note: review.note }),
+            changedSince: review.tag !== tag,
+          }),
+        }),
+    tag,
   });
 }
 

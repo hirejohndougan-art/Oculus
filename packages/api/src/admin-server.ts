@@ -2179,7 +2179,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               ...(publicDb === undefined
                 ? {}
                 : { shown: showsPublicly(publicDb, publicSites, publicSlots) }),
-              ...(pages === undefined ? {} : { preview: pages.preview }),
+              ...(pages === undefined
+                ? {}
+                : {
+                    preview: pages.preview,
+                    shownRecords: pages.shownRecords,
+                    shownPicture: pages.shownPicture,
+                  }),
             },
           }),
       // Renewal reminders to members (T-142g2): only with mail set up.

@@ -27,6 +27,7 @@ import type {
   SitePage,
 } from "../../../sitedesign/types";
 import type { Exhibit } from "../../../sitedesign/exhibits";
+import { sendExhibit } from "../../../sitedesign/reviewCalls";
 import { asBuilt, asBuiltExhibit, type StoredPart } from "../../pages";
 
 /** A page by its ID, or the site's header or footer. */
@@ -153,15 +154,28 @@ export class EditedSite {
   private readonly nobody = new Set<string>();
   private mapped = false;
 
-  private constructor(siteId: string, read: Read) {
+  /**
+   * True for someone who may edit an exhibit and not the site (T-207f): the
+   * site's own header, footer and drafts are never asked for, and what they
+   * finish is sent to a site manager in place of being published.
+   */
+  readonly exhibitOnly: boolean;
+
+  private constructor(siteId: string, read: Read, exhibitOnly: boolean) {
     this.siteId = siteId;
+    this.exhibitOnly = exhibitOnly;
     this.liveParts = read.liveParts;
     this.partsDoc = partsDoc(read);
     this.pagesDraft = read.draft.pages?.version ?? null;
   }
 
-  static async open(siteId: string, id?: Target, exhibitId?: string): Promise<EditedSite> {
-    const site = new EditedSite(siteId, await readSite(siteId));
+  static async open(
+    siteId: string,
+    id?: Target,
+    exhibitId?: string,
+    exhibitOnly = false,
+  ): Promise<EditedSite> {
+    const site = new EditedSite(siteId, await readSite(siteId, exhibitOnly), exhibitOnly);
     if (exhibitId !== undefined) site.exhibit = await readPart<Exhibit>(siteId, exhibitId);
     if (id !== undefined) await site.load(id);
     return site;
@@ -333,7 +347,7 @@ export class EditedSite {
 
   /** Reads again: the drafts first, so what is published is never newer than what was read. */
   private async reload(id: Target): Promise<void> {
-    const read = await readSite(this.siteId);
+    const read = await readSite(this.siteId, this.exhibitOnly);
     this.liveParts = read.liveParts;
     this.partsDoc = partsDoc(read);
     this.pagesDraft = read.draft.pages?.version ?? null;
@@ -427,6 +441,13 @@ export class EditedSite {
     if (read.version === version) this.keep(id, openedOf(read));
   }
 
+  /** Says the exhibit of this page, or whose header this is, is ready for a site manager (T-207f). */
+  async sendForReview(id: Target): Promise<void> {
+    const exhibitId = this.exhibit?.id ?? this.opened.get(id)?.exhibitId;
+    if (exhibitId === undefined) throw new ApiError(404, "unknown_page", {});
+    await sendExhibit(this.siteId, exhibitId, {});
+  }
+
   /** Puts the live page back in the draft; nothing else in the draft changes. */
   async discard(id: Target): Promise<void> {
     await this.reload(id);
@@ -492,7 +513,13 @@ interface Read {
   readonly liveParts: SiteHeaderFooterView;
 }
 
-async function readSite(siteId: string): Promise<Read> {
+const NOT_THEIRS: Read = {
+  draft: {},
+  liveParts: { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+} as unknown as Read;
+
+async function readSite(siteId: string, exhibitOnly: boolean): Promise<Read> {
+  if (exhibitOnly) return NOT_THEIRS;
   const site = `/api/sites/${encodeURIComponent(siteId)}`;
   const [design, liveParts] = await Promise.all([
     api<{ draft: SiteDesignDraft }>(`${site}/design`),

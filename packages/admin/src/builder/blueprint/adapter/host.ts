@@ -253,6 +253,15 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       asked = undefined;
       return savedReply(id, "draft");
     }
+    if (site.exhibitOnly) {
+      // They can't publish: it goes to a site manager (T-207f).
+      try {
+        await site.sendForReview(id);
+      } catch (error) {
+        throw refused(error);
+      }
+      return savedReply(id, "draft");
+    }
     return publish(id, JSON.stringify(next));
   }
 
@@ -305,12 +314,15 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
   /* ---------------- everything else ---------------- */
 
   async function templates(): Promise<readonly SavedTemplate[]> {
+    // The site's own, like its packs and its pages' history (T-207f).
+    if (site.exhibitOnly) return [];
     return (await api<{ templates: readonly SavedTemplate[] }>(`${base}/builder-templates`))
       .templates;
   }
 
   /** The presets of the packs this site offers (S-520), each ready to insert, under its pack's name. */
   async function presets(): Promise<readonly object[]> {
+    if (site.exhibitOnly) return [];
     const { packs } = await api<{ packs: readonly OfferedPack[] }>(`${base}/packs`);
     const offered: object[] = [];
     for (const pack of packs) {
@@ -417,7 +429,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
   }
 
   async function revisions(id: Target): Promise<unknown> {
-    if (id === "header" || id === "footer") return [];
+    if (id === "header" || id === "footer" || site.exhibitOnly) return [];
     const reply = await api<{ revisions: readonly RevisionEntry[] }>(
       `${base}/pages/${encodeURIComponent(id)}/revisions`,
     );
@@ -455,8 +467,11 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
     try {
       const q = encodeURIComponent(words.trim());
       records = (
-        await api<{ records: typeof records }>(`/api/records?q=${q}&limit=5`, { site: site.siteId })
-      ).records;
+        await api<{ records: typeof records }>(
+          site.exhibitOnly ? `${base}/shown-records?q=${q}` : `/api/records?q=${q}&limit=5`,
+          { site: site.siteId },
+        )
+      ).records.slice(0, 5);
     } catch {
       // The site's pages are still offered.
     }

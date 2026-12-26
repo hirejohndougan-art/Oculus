@@ -218,7 +218,8 @@ export function postOf(site: EditedSite, id: Target): object {
     type: "page",
     typeLabel: t("builder.bp.page"),
     typeLabelPlural: t("builder.bp.pages"),
-    canPublish: true,
+    // An exhibit's editor sends it for review instead (T-207f).
+    canPublish: !site.exhibitOnly,
     link: "",
     previewUrl: "",
     canvasUrl: "",

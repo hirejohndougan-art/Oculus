@@ -29,6 +29,7 @@ export function PicturePicker(props: {
   const path = `/api/sites/${encodeURIComponent(siteId)}/media`;
   const media = useQuery({
     queryKey: ["site-media", siteId, "picker"],
+    enabled: !pictures.shownOnly,
     queryFn: async () => (await api<{ media: readonly SiteMedia[] }>(path)).media,
   });
   const [record, setRecord] = useState<Picked>();
@@ -76,75 +77,80 @@ export function PicturePicker(props: {
           <Heading slot="title" className={styles.title}>
             {props.title}
           </Heading>
-          <h3>{t("builder.bp.pick.site")}</h3>
-          {media.error !== null && (
-            <Note tone="amber" alert>
-              {problemText(media.error)}
-            </Note>
-          )}
-          {media.data === undefined ? (
-            media.error === null && <p role="status">{t("common.loading")}</p>
-          ) : media.data.filter(usable).length === 0 ? (
-            <p>{t("builder.bp.pick.none")}</p>
-          ) : (
-            <ul className={styles.grid}>
-              {media.data.filter(usable).map((m) => (
-                <li key={m.id}>
-                  <button
-                    type="button"
-                    className={styles.picture}
-                    onClick={() => {
-                      chooseMedia(m);
-                    }}
-                  >
-                    <img src={pictures.url({ mediaId: m.id })} alt="" loading="lazy" />
-                    <span>{m.description}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <h3>{t("builder.bp.pick.new")}</h3>
-          <form
-            className={styles.form}
-            onSubmit={(event: SubmitEvent) => {
-              event.preventDefault();
-              if (file !== undefined) upload.mutate(file);
-            }}
-          >
-            <label className={styles.file}>
-              {t("builder.bp.pick.file")}
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(event) => {
-                  setFile(event.target.files?.[0]);
+          {pictures.shownOnly ? null : (
+            <>
+              <h3>{t("builder.bp.pick.site")}</h3>
+              {media.error !== null && (
+                <Note tone="amber" alert>
+                  {problemText(media.error)}
+                </Note>
+              )}
+              {media.data === undefined ? (
+                media.error === null && <p role="status">{t("common.loading")}</p>
+              ) : media.data.filter(usable).length === 0 ? (
+                <p>{t("builder.bp.pick.none")}</p>
+              ) : (
+                <ul className={styles.grid}>
+                  {media.data.filter(usable).map((m) => (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        className={styles.picture}
+                        onClick={() => {
+                          chooseMedia(m);
+                        }}
+                      >
+                        <img src={pictures.url({ mediaId: m.id })} alt="" loading="lazy" />
+                        <span>{m.description}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <h3>{t("builder.bp.pick.new")}</h3>
+              <form
+                className={styles.form}
+                onSubmit={(event: SubmitEvent) => {
+                  event.preventDefault();
+                  if (file !== undefined) upload.mutate(file);
                 }}
-              />
-            </label>
-            <TextInput
-              label={t("builder.bp.pick.shows")}
-              value={description}
-              onChange={setDescription}
-              maxLength={250}
-              isRequired
-            />
-            <Button
-              type="submit"
-              variant="secondary"
-              isDisabled={file === undefined || description.trim() === "" || upload.isPending}
-            >
-              {t("builder.bp.pick.add")}
-            </Button>
-          </form>
-          {upload.error !== null && (
-            <Note tone="amber" alert>
-              {problemText(upload.error)}
-            </Note>
+              >
+                <label className={styles.file}>
+                  {t("builder.bp.pick.file")}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(event) => {
+                      setFile(event.target.files?.[0]);
+                    }}
+                  />
+                </label>
+                <TextInput
+                  label={t("builder.bp.pick.shows")}
+                  value={description}
+                  onChange={setDescription}
+                  maxLength={250}
+                  isRequired
+                />
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  isDisabled={file === undefined || description.trim() === "" || upload.isPending}
+                >
+                  {t("builder.bp.pick.add")}
+                </Button>
+              </form>
+              {upload.error !== null && (
+                <Note tone="amber" alert>
+                  {problemText(upload.error)}
+                </Note>
+              )}
+            </>
           )}
           <h3>{t("builder.bp.pick.record")}</h3>
           <RecordPicker
             label={t("builder.bp.pick.record_label")}
+            source={pictures.shownOnly ? "shown" : "records"}
             siteId={siteId}
             value={record}
             onChange={(picked) => {

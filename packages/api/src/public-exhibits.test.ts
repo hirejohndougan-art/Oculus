@@ -1,51 +1,17 @@
 // The Exhibits page (T-207e, D-1060) through the real admin server: every
 // published exhibit is listed, one nobody published is named nowhere, and a
 // site can hide the page. Every name is invented.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { newSiteId } from "@oculus/core";
-import { startingMainPage } from "@oculus/core/blueprint";
-import {
-  grantPublicReaderRole,
-  openDatabase,
-  sql,
-  type Database,
-  type Queryable,
-} from "@oculus/db";
+import type { startingMainPage } from "@oculus/core/blueprint";
 import type { FastifyInstance } from "fastify";
-import { testServerUrl } from "../../db/src/test-database.fixtures.js";
-import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
-import { loadAdminFiles } from "./admin-files.js";
-import { buildAdminServer } from "./admin-server.js";
+import { servePublicSite, type PublicServer } from "./public-server.fixtures.js";
 import { actorOf, makeWorld, ok, type World } from "./staff-api.fixtures.js";
 
-const ADMIN = "http://localhost";
-const PUBLIC = "http://127.0.0.1";
 const BROWSER = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 
 let w: World;
-let reader: Database;
-let readerRole: string;
+let server: PublicServer;
 let app: FastifyInstance;
-let dir: string;
-let filesDir: string;
-
-async function onServer(statement: string): Promise<void> {
-  const server = openDatabase(testServerUrl(), { max: 1 });
-  try {
-    await server.transaction(async (q: Queryable) => {
-      await q.rows(sql`SELECT set_config('oculus_test.role', ${readerRole}, true),
-                              set_config('oculus_test.statement', ${statement}, true)`);
-      await q.execute(sql`DO $$ BEGIN
-        EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
-      END $$`);
-    });
-  } finally {
-    await server.close();
-  }
-}
 
 const get = (url: string, accept = BROWSER) =>
   app.inject({ method: "GET", url, headers: { host: "127.0.0.1", accept } });
@@ -82,41 +48,12 @@ async function hide(what: "hide" | "show"): Promise<void> {
 
 beforeAll(async () => {
   w = await makeWorld();
-  readerRole = `oculus_t207e_reader_${newSiteId().slice(0, 8)}`;
-  await onServer("CREATE ROLE %I LOGIN");
-  await w.db.transaction((q) => grantPublicReaderRole(q, readerRole));
-  const url = new URL(w.testDb.url);
-  url.username = readerRole;
-  reader = openDatabase(url.toString(), { max: 2 });
-  dir = mkdtempSync(join(tmpdir(), "oculus-t207e-"));
-  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus admin</title>");
-  mkdirSync(join(dir, "assets"));
-  filesDir = mkdtempSync(join(tmpdir(), "oculus-t207e-files-"));
-  app = await buildAdminServer({
-    db: w.db,
-    publicDb: reader,
-    env: {
-      NODE_ENV: "development",
-      OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
-      OCULUS_ADMIN_ORIGIN: ADMIN,
-      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
-      OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
-      OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
-      OCULUS_FILES_DIR: filesDir,
-    },
-    adminFiles: loadAdminFiles(dir),
-    log: () => undefined,
-  });
+  server = await servePublicSite(w);
+  app = server.app;
 }, 120_000);
 
 afterAll(async () => {
-  await app.close();
-  rmSync(dir, { recursive: true, force: true });
-  rmSync(filesDir, { recursive: true, force: true });
-  await reader.close();
-  await w.db.close();
-  await w.testDb.drop();
-  await onServer("DROP ROLE IF EXISTS %I");
+  await server.close();
 });
 
 describe("the Exhibits page (T-207e)", () => {

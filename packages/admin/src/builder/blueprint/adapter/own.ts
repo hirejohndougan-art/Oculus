@@ -7,14 +7,13 @@
  */
 import {
   ALL_WIDGETS,
-  EXHIBIT_PAGES_WIDGET,
   widgetNameOf,
   type PageElement,
   type WidgetElement,
 } from "@oculus/core/blueprint";
 import { api } from "../../../api";
 import type { SiteThemeView } from "../../../sitedesign/types";
-import type { EditedSite, Target } from "./site";
+import { isPart, type EditedSite, type Target } from "./site";
 
 interface Preview {
   readonly html: string | null;
@@ -72,7 +71,7 @@ export class OwnWidgets {
       body: {
         part,
         elements,
-        // An exhibit's main page can list the exhibit's pages (T-207e).
+        // Which page it is: an exhibit's can list its pages (T-207e), and its editor may see it (T-207f).
         ...(page === undefined ? {} : { page }),
         ...(part === "header" && this.site.exhibitId !== undefined
           ? { exhibit: this.site.exhibitId }
@@ -82,9 +81,10 @@ export class OwnWidgets {
   }
 
   /** The public site's stylesheet and look, its draft theme's included; none when they can't be had. */
-  async start(): Promise<Omit<Preview, "html">> {
+  async start(id: Target): Promise<Omit<Preview, "html">> {
     try {
-      return await this.ask("page", []);
+      const header = id === "header" && this.site.exhibitId !== undefined;
+      return await this.ask(header ? "header" : "page", [], isPart(id) ? undefined : id);
     } catch {
       return { css: "" };
     }
@@ -111,7 +111,7 @@ export class OwnWidgets {
             elements: asked.map((one) => ({ ...one.element, id: one.id })),
           },
         ],
-        asked.some((one) => one.element.widgetType === EXHIBIT_PAGES_WIDGET) ? id : undefined,
+        part === "page" ? id : undefined,
       );
       const page = html === null ? undefined : new DOMParser().parseFromString(html, "text/html");
       for (const one of asked) {

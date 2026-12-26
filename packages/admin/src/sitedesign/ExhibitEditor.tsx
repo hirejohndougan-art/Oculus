@@ -21,8 +21,10 @@ import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { Problems } from "../settings/Settings";
 import { ExhibitBar } from "./ExhibitBar";
+import { ExhibitEditors } from "./ExhibitEditors";
 import { ExhibitHeaderTab, ExhibitMenusTab } from "./ExhibitHeader";
 import { ExhibitPages } from "./ExhibitPages";
+import { ReviewWaiting, SendForReview, useExhibitOnly } from "./ExhibitReview";
 import { reasonsAt } from "./links";
 import { saveSiteMenus, siteMenusKey } from "./MenusTab";
 import {
@@ -57,10 +59,11 @@ export function ExhibitEditor() {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  const only = useExhibitOnly(siteId);
   if (tab === undefined) return <Navigate to={`${home}/${exhibitId}/overview`} replace />;
   const known = TABS.find((one) => one === tab);
-  if (first.data?.kind !== "exhibit" || known === undefined) {
-    const waiting = first.data === undefined && first.error === null;
+  if (first.data?.kind !== "exhibit" || known === undefined || only === undefined) {
+    const waiting = first.error === null && (first.data === undefined || only === undefined);
     return (
       <>
         <h1 className={records.pageTitle}>{t("admin.sitedesign.exhibits_tab.exhibit")}</h1>
@@ -79,13 +82,16 @@ export function ExhibitEditor() {
       </>
     );
   }
-  return <Workspace key={exhibitId} siteId={siteId} first={first.data} tab={known} />;
+  return (
+    <Workspace key={exhibitId} siteId={siteId} first={first.data} tab={known} exhibitOnly={only} />
+  );
 }
 
 function Workspace(props: {
   readonly siteId: string;
   readonly first: PartView<Exhibit>;
   readonly tab: Tab;
+  readonly exhibitOnly: boolean;
 }) {
   const { siteId, tab } = props;
   const [held, setHeld] = useState(props.first);
@@ -106,6 +112,7 @@ function Workspace(props: {
     ]);
   const work: ExhibitWork = {
     siteId,
+    exhibitOnly: props.exhibitOnly,
     exhibit,
     save: async (next, more = {}) => {
       await savePages(siteId, {
@@ -143,7 +150,12 @@ function Workspace(props: {
       {tab === "overview" ? (
         <>
           <Words key={loaded} work={work} />
-          <InSiteMenu work={work} />
+          {work.exhibitOnly ? null : (
+            <>
+              <InSiteMenu work={work} />
+              <ExhibitEditors siteId={siteId} exhibitId={id} />
+            </>
+          )}
         </>
       ) : tab === "pages" ? (
         <ExhibitPages key={loaded} work={work} />
@@ -365,15 +377,27 @@ function InSiteMenu(props: { readonly work: ExhibitWork }) {
 
 /** What of it waits, and its Publish, apart from the site's and other exhibits'. */
 function PublishTab(props: { readonly work: ExhibitWork; readonly onGone: () => void }) {
-  const { siteId, exhibit, reload } = props.work;
+  const { siteId, exhibit, exhibitOnly, reload } = props.work;
   const changed = usePartList(siteId, { kind: "page", exhibit: exhibit.id, state: "changed" });
   return (
     <section className={records.panel} aria-labelledby="exhibit-publish">
       <h2 id="exhibit-publish" className={records.sectionTitle}>
         {t("exhibit.tab.publish")}
       </h2>
-      <p className={records.meta}>{t("exhibit.publish_help")}</p>
-      <ExhibitBar siteId={siteId} exhibitId={exhibit.id} onGone={props.onGone} onChanged={reload} />
+      {exhibitOnly ? (
+        <SendForReview siteId={siteId} exhibitId={exhibit.id} />
+      ) : (
+        <>
+          <p className={records.meta}>{t("exhibit.publish_help")}</p>
+          <ReviewWaiting siteId={siteId} exhibitId={exhibit.id} />
+          <ExhibitBar
+            siteId={siteId}
+            exhibitId={exhibit.id}
+            onGone={props.onGone}
+            onChanged={reload}
+          />
+        </>
+      )}
       {changed.parts.length === 0 ? null : (
         <>
           <h3 className={records.sectionTitle}>{t("exhibit.pages_changed")}</h3>

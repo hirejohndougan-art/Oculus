@@ -41,7 +41,11 @@ export function grantText(
   grant: { readonly role: string; readonly siteId: string | null; readonly scope?: string | null },
   sites: ReadonlyMap<string, string>,
 ): string {
-  const role = ROLE_NAMES[grant.role] ?? grant.role;
+  // An exhibit given to edit is in the change log as a role is, though it is none (T-207f).
+  const role =
+    grant.role === "exhibit_editor"
+      ? t("admin.people.shared.one_exhibit_to_edit")
+      : (ROLE_NAMES[grant.role] ?? grant.role);
   const site =
     grant.siteId === null
       ? t("admin.people.shared.every_site")

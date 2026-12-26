@@ -62,12 +62,14 @@ import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import { Choice, TextInput } from "../records/controls";
+import { useSiteAbilities } from "../records/queries";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
 import { ThemePreview } from "./ThemePreview";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
+import { MyExhibits } from "./MyExhibits";
 import { MenusTab, siteMenusKey } from "./MenusTab";
 import { SaveProblems, isConflict } from "./SaveProblems";
 import { StarterThemes } from "./StarterThemes";
@@ -211,6 +213,7 @@ export function SiteDesign() {
   const { siteId = "", tab } = useParams();
   const site = me.sites.find((s) => s.siteId === siteId);
   const theme = useSiteTheme(siteId);
+  const abilities = useSiteAbilities(siteId === "" ? undefined : siteId);
   const stored = theme.data?.settings ?? null;
   const unreadableTheme = stored !== null && "unreadableTheme" in stored ? stored : null;
   const live: SiteThemeView | null =
@@ -229,6 +232,9 @@ export function SiteDesign() {
       <p className={records.lead}>{t("admin.sitedesign.site_design.how_this_site_s_public")}</p>
     </div>
   );
+  // Someone who may edit only some of its exhibits has those here (T-207f).
+  if (abilities.data?.exhibits === true)
+    return <MyExhibits siteId={siteId} siteName={site?.siteName ?? ""} />;
   if (theme.error instanceof ApiError && theme.error.status === 404) {
     return (
       <>

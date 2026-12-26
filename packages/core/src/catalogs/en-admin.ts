@@ -2529,6 +2529,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.shared.cancel": "Cancel",
   "admin.people.shared.every_site": "every site",
   "admin.people.shared.a_site_you_can_t_open": "a site you can't open",
+  "admin.people.shared.one_exhibit_to_edit": "one exhibit to edit",
   "admin.people.shared.one_collection": "one collection",
   "admin.people.shared.role_on_site_scope": "{role} on {site}{scope}",
   "admin.readingroom.reading_room.reading_room_screens": "Reading room screens",
@@ -8003,6 +8004,41 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.menu.take_out": "Take it out of the menu",
   "exhibit.menu.full":
     "There is no room there: take a link out of the site's menu first, or choose the other place.",
+  "exhibit.editors.title": "Who can edit only this exhibit",
+  "exhibit.editors.help":
+    "They see this exhibit's pages, header and menus, and nothing else of the site. They send it to you to publish.",
+  "exhibit.editors.none": "Nobody. The site's managers can always edit it.",
+  "exhibit.editors.who": "Person",
+  "exhibit.editors.who_help":
+    "People with an account in your organization. A system manager invites someone new under People.",
+  "exhibit.editors.choose": "Choose a person",
+  "exhibit.editors.nobody_else": "There is nobody else you can give it to.",
+  "exhibit.editors.give": "Let them edit it",
+  "exhibit.editors.given": "{name} can edit this exhibit and nothing else of the site.",
+  "exhibit.editors.take": "Take it back",
+  "exhibit.editors.take_name": "Take it back from {name}",
+  "exhibit.editors.taken": "{name} can no longer edit it.",
+  "exhibit.editors.reauth": "To change who can edit an exhibit",
+  "exhibit.review.help":
+    "A site manager looks at the exhibit and publishes it. You can still change it while it waits.",
+  "exhibit.review.note": "Note to the site manager (optional)",
+  "exhibit.review.note_help": "What is new, or what you are unsure of.",
+  "exhibit.review.send": "Send it for review",
+  "exhibit.review.sent_own": "Sent for review by {name} on {day}. A site manager will look at it.",
+  "exhibit.review.sent": "{name} sent it to be published on {day}.",
+  "exhibit.review.returned": "{name} sent it back on {day}.",
+  "exhibit.review.changed_since": "It was changed since.",
+  "exhibit.review.send_back": "Send it back",
+  "exhibit.review.what_to_change": "What to change",
+  "exhibit.review.what_to_change_help": "Whoever edits the exhibit reads this.",
+  "exhibit.review.not_now": "Not now",
+  "exhibit.header.picture_only":
+    "A site manager chooses the picture at the top of the exhibit's pages.",
+  "exhibit.header.sites_only":
+    "This exhibit is shown with the main site's header and menus. A site manager can give it its own.",
+  "exhibit.pages.deleted": "{name} will be deleted when you save.",
+  "my_exhibits.title": "Your exhibits",
+  "my_exhibits.lead": "The exhibits of {site} you can edit. A site manager publishes them.",
   "exhibit.publish_help":
     "Only this exhibit goes public. The main site and other exhibits stay as they are.",
   "exhibit.pages_changed": "Its pages with changes to publish",
@@ -12664,6 +12700,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, one {# membership ends} other {# memberships end}} in the next 30 days",
   "notifications.kind.nagpra_due":
     "{detail, select, summary {A NAGPRA summary is due {on}} summary_late {A NAGPRA summary is overdue: it was due {on}} inventory {A NAGPRA inventory is due {on}} inventory_late {A NAGPRA inventory is overdue: it was due {on}} notice {A NAGPRA notice is due {on}} notice_late {A NAGPRA notice is overdue: it was due {on}} request_late {A step on a NAGPRA request is overdue: it was due {on}} other {A step on a NAGPRA request is due {on}}}",
+  "notifications.kind.exhibits_to_review": 'The exhibit "{name}" is waiting for review',
+  "notifications.kind.exhibit_sent_back": 'The exhibit "{name}" was sent back to you to finish',
   "notifications.kind.record_sent_back":
     '{named, select, yes {"{name}" was} other {A record of yours was}} sent back to you to finish',
   "notifications.kind.records_published":

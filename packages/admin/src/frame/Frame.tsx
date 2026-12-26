@@ -281,11 +281,21 @@ export function Frame() {
   const link = (on: boolean, entry: NavEntry): NavEntry[] => (on ? [entry] : []);
   // Design has a place of its own straight below the site selector, always
   // in view (S-636), for the same people as before: the site's managers.
-  const pinnedLinks: NavEntry[] = link(manager, {
-    to: `${site}/design`,
-    label: t("frame.nav.design"),
-    icon: "brayer",
-  });
+  const pinnedLinks: NavEntry[] = [
+    ...link(manager, {
+      to: `${site}/design`,
+      label: t("frame.nav.design"),
+      icon: "brayer",
+    }),
+    // Someone given an exhibit of the site to edit, and not the site (T-207f).
+    ...link(siteLinks && may?.exhibits === true, {
+      to: `${site}/design/exhibits`,
+      label: t("frame.nav.exhibits"),
+      icon: "brayer",
+    }),
+  ];
+  // With no role there too, the exhibits are all they have: no other page is offered.
+  const onlyExhibits = may?.exhibits === true && (may.roles?.length ?? 0) === 0;
   // The person's own (T-204h): everyone has these, also in their menu.
   const accountLinks: NavEntry[] = [
     { to: "/my-profile", label: t("frame.my_profile"), icon: "address-book" },
@@ -580,7 +590,10 @@ export function Frame() {
       ],
     },
   ];
-  const addLinks = navGroups.find((group) => group.id === "add")?.links ?? [];
+  const shownGroups = onlyExhibits
+    ? navGroups.filter((group) => group.id === "settings")
+    : navGroups;
+  const addLinks = shownGroups.find((group) => group.id === "add")?.links ?? [];
 
   async function signOut() {
     // Signed out only when the server says so (or says there is no session
@@ -662,7 +675,7 @@ export function Frame() {
     chooseSite,
     switching,
     lastSite,
-    start: navGroups.find((group) => group.id === "add")?.links ?? [],
+    start: addLinks,
   };
   // Signing out after a period of no use (T-062, D-098). Without the
   // session's own limit and marker there is no timer: the server's limit
@@ -754,7 +767,7 @@ export function Frame() {
             desktopOpen={person.opensPublicSites === "desktop"}
           />
         )}
-        <SidebarNav groups={navGroups} pinned={pinnedLinks} />
+        <SidebarNav groups={shownGroups} pinned={pinnedLinks} />
       </nav>
       <div className={styles.body}>
         <header className={styles.topbar}>
@@ -850,7 +863,7 @@ export function Frame() {
           {/* Only what is urgent (T-202d); the bell has everything else. */}
           <UrgentNotifications />
           {here === undefined || locked === false ? (
-            <AreaTabs groups={navGroups} pinned={pinnedLinks} />
+            <AreaTabs groups={shownGroups} pinned={pinnedLinks} />
           ) : null}
           <div aria-live="polite">
             {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
@@ -892,7 +905,12 @@ export function Frame() {
               ) : null}
               <div className={inSettings ? styles.settingsBody : styles.screens}>
                 <KeptPromptPlace value={kept ? promptPlace : null}>
-                  <Outlet context={context} />
+                  {onlyExhibits && /^\/sites\/[^/]+(?:\/home)?\/?$/.test(location.pathname) ? (
+                    // The site's records and its Home are none of theirs (T-207f).
+                    <Navigate to={`${site}/design/exhibits`} replace />
+                  ) : (
+                    <Outlet context={context} />
+                  )}
                 </KeptPromptPlace>
               </div>
             </div>

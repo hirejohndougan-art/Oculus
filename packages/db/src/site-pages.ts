@@ -23,6 +23,9 @@ export const SITE_PAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string
     // A page goes when it is taken off the site; its published versions stay in site_page_revisions.
     site_page_parts: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     site_exhibit_pages: Object.freeze(["INSERT", "DELETE"]),
+    // Who may edit one exhibit, and where its review stands (T-207f, 1071).
+    site_exhibit_editors: Object.freeze(["INSERT", "DELETE"]),
+    site_exhibit_reviews: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     // The marks of what passed the checks (S-551, 0851): replaced, never deleted.
     site_checks: Object.freeze(["INSERT", "UPDATE"]),
   });

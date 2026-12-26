@@ -51,6 +51,7 @@ import {
   type Access,
   type OrganizationId,
   type RecordId,
+  type ExhibitGrant,
   type RoleGrant,
   type Site,
   type SiteId,
@@ -95,7 +96,7 @@ import {
   pagesDraftDocument,
   writeDesignDraft,
 } from "@oculus/db";
-import { RecordAccess, actorUser, notPermitted, readAccess } from "./access.js";
+import { RecordAccess, actorUser, notPermitted, readAccess, readExhibitAccess } from "./access.js";
 import type { ServiceContext, ServiceResult } from "./service.js";
 
 /** Runs one operation in its transaction (service.ts's `run`). */
@@ -124,6 +125,8 @@ export interface RoleRequest {
 export interface MyAccess {
   readonly systemManager: boolean;
   readonly grants: readonly RoleGrant[];
+  /** The exhibits they may edit and nothing else of those sites (T-207f). */
+  readonly exhibits?: readonly ExhibitGrant[];
 }
 
 export interface AdminOperations {
@@ -681,13 +684,14 @@ export function adminOperations(run: Runner): AdminOperations {
   return {
     async myAccess(context) {
       return run("myAccess", context, async (tx, who) => {
-        const access = await readAccess(tx, who.organizationId, who.actor);
+        const access = await readExhibitAccess(tx, who.organizationId, who.actor);
         if (!access.ok) return access;
         return {
           ok: true,
           value: Object.freeze({
             systemManager: access.value.systemManager,
             grants: access.value.grants,
+            ...(access.value.exhibits === undefined ? {} : { exhibits: access.value.exhibits }),
           }),
         };
       });

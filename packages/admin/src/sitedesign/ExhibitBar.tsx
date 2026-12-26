@@ -12,6 +12,7 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import type { Exhibit } from "./exhibits";
+import type { ExhibitReview } from "./reviewCalls";
 import { PublishBar } from "./PublishBar";
 import { sitePagesKey } from "./pageLists";
 
@@ -27,6 +28,8 @@ export interface ExhibitView {
   readonly changed: number;
   readonly nothing: boolean;
   readonly waits?: string;
+  /** Its review, when it waits for a site manager or was sent back (T-207f). */
+  readonly review?: ExhibitReview;
   readonly tag: string;
 }
 

@@ -863,6 +863,8 @@ export {
   SITE_PERMISSIONS,
   SYSTEM_PERMISSIONS,
   BUILT_IN_ROLES,
+  EXHIBIT_EDITOR,
+  exhibitsOnSite,
   ROLE_LABELS,
   ROLE_PERMISSIONS,
   WHOLE_CATALOG_ROLES,
@@ -896,6 +898,7 @@ export type {
   CustomRole,
   CustomRolePermission,
   RoleGrant,
+  ExhibitGrant,
   Access,
   PermissionTarget,
 } from "./permissions.js";

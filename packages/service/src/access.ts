@@ -203,6 +203,28 @@ export async function readAccess(
 }
 
 /**
+ * `readAccess` for the pages of a site (T-207f, D-1061), which someone with
+ * no role but an exhibit to edit may ask about too. The caller looks at
+ * `exhibitsOnSite`; everything that asks `readAccess` refuses them.
+ */
+export async function readExhibitAccess(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  actor: string,
+): Promise<{ readonly ok: true; readonly value: Access; readonly userId: UserId } | Refusal> {
+  const userId = actorUser(actor);
+  if (userId === undefined) return notPermitted();
+  const access = await loadAccess(tx, organizationId, userId);
+  if (
+    access === undefined ||
+    (!access.systemManager && access.grants.length === 0 && (access.exhibits ?? []).length === 0)
+  ) {
+    return notPermitted();
+  }
+  return { ok: true, value: access, userId };
+}
+
+/**
  * Answers permission questions about records for one operation. A person
  * with any scoped grant needs the arrangement as it is now: the first such
  * question takes the organization's arrangement lock (before any record

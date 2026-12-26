@@ -281,6 +281,26 @@ export interface Access {
   readonly systemManager: boolean;
   /** The person's grants in this organization (none for a system manager who isn't a member). */
   readonly grants: readonly RoleGrant[];
+  /**
+   * The exhibits they may edit though they don't manage the site (T-207f,
+   * D-1061). No role and no permission: `permits` never looks at them, so
+   * they open nothing but what asks for them by name.
+   */
+  readonly exhibits?: readonly ExhibitGrant[];
+}
+
+/** One exhibit a person was given to edit. */
+export interface ExhibitGrant {
+  readonly siteId: SiteId;
+  readonly exhibitId: string;
+}
+
+/** What the change log calls being given an exhibit; never a role anyone holds. */
+export const EXHIBIT_EDITOR = "exhibit_editor";
+
+/** The exhibits of a site a person was given to edit, by ID. */
+export function exhibitsOnSite(access: Access, site: SiteId): ReadonlySet<string> {
+  return new Set((access.exhibits ?? []).filter((e) => e.siteId === site).map((e) => e.exhibitId));
 }
 
 /** Where a catalog record is, for its permissions: its home site, and sites it is shared into. */

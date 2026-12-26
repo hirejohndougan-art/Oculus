@@ -16,8 +16,12 @@ export class Pictures {
   private readonly siteId: string;
   private readonly records = new Map<string, string>();
 
-  constructor(siteId: string) {
+  /** Only what visitors see (T-207f): for someone who may edit an exhibit, and see no records. */
+  readonly shownOnly: boolean;
+
+  constructor(siteId: string, shownOnly = false) {
     this.siteId = siteId;
+    this.shownOnly = shownOnly;
   }
 
   /** The address, or "" when the record has no image or hasn't been looked up. */
@@ -37,6 +41,12 @@ export class Pictures {
 
   private async lookUp(id: string): Promise<void> {
     let url = "";
+    if (this.shownOnly) {
+      const picture = `/api/sites/${encodeURIComponent(this.siteId)}/shown-records/${encodeURIComponent(id)}/picture`;
+      const found = await fetch(picture, { method: "HEAD" }).catch(() => undefined);
+      this.records.set(id, found?.ok === true ? picture : "");
+      return;
+    }
     try {
       const path = `/api/records/${encodeURIComponent(id)}/files`;
       const { files } = await api<{ files: readonly RecordFile[] }>(path, { site: this.siteId });

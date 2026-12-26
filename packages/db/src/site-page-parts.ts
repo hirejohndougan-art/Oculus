@@ -904,6 +904,8 @@ export interface PartListing {
   readonly exhibit?: string | null;
   /** Only pages someone added: none at a standard page's address. */
   readonly added?: boolean;
+  /** Only these exhibits and their pages, whatever else is asked for (T-207f). */
+  readonly within?: readonly string[];
   /** Only these, whatever else they are. */
   readonly ids?: readonly string[];
   readonly addresses?: readonly string[];
@@ -950,6 +952,12 @@ export async function listParts(
   const where = sql`
     p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
     ${asked.kind === undefined ? sql`` : sql`AND p.kind = ${asked.kind}`}
+    ${
+      asked.within === undefined
+        ? sql``
+        : sql`AND ((p.kind = 'exhibit' AND p.id = ANY (${[...asked.within]}::uuid[]))
+                   OR (p.kind = 'page' AND x.exhibit_id = ANY (${[...asked.within]}::uuid[])))`
+    }
     ${asked.ids === undefined ? sql`` : sql`AND p.id = ANY (${[...asked.ids]}::uuid[])`}
     ${asked.addresses === undefined ? sql`` : sql`AND p.next_address = ANY (${[...asked.addresses]}::text[])`}
     ${

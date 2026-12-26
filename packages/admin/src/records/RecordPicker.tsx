@@ -24,8 +24,11 @@ interface Found {
   readonly kind?: string;
 }
 
-/** `records`: the site's items; `agents`: people, families and organizations. */
-export type PickerSource = "records" | "agents";
+/**
+ * `records`: the site's items; `agents`: people, families and organizations;
+ * `shown`: only what visitors of the site find (T-207f).
+ */
+export type PickerSource = "records" | "agents" | "shown";
 
 export function RecordPicker(props: {
   readonly label: string;
@@ -51,9 +54,12 @@ export function RecordPicker(props: {
         );
         return reply.authorities;
       }
-      const reply = await api<{ records: Found[] }>(`/api/records?q=${q}&limit=25`, {
-        site: props.siteId,
-      });
+      const reply = await api<{ records: Found[] }>(
+        source === "shown"
+          ? `/api/sites/${encodeURIComponent(props.siteId)}/shown-records?q=${q}`
+          : `/api/records?q=${q}&limit=25`,
+        { site: props.siteId },
+      );
       return reply.records;
     },
   });

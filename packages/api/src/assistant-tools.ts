@@ -1794,6 +1794,51 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       outcome(await service.startSiteExhibit(context, str(input, "siteId"), str(input, "title"))),
   },
   {
+    name: "send_site_exhibit_for_review",
+    description:
+      "Tells the site's managers an exhibit is ready to be looked at and published, with a note if there is something to say. For whoever may edit it; someone who was given only this exhibit can't publish it themselves. It can still be changed while it waits. The exhibit's `review` says where that stands, and holds the note of a manager who sent it back.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        exhibitId: { type: "string" },
+        note: { type: "string" },
+        draftTag: { type: "string" },
+      },
+      ["siteId", "exhibitId"],
+    ),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.sendSiteExhibitForReview(
+          context,
+          str(input, "siteId"),
+          str(input, "exhibitId"),
+          {
+            ...(input.note === undefined ? {} : { note: input.note }),
+            ...(input.draftTag === undefined ? {} : { expectedDraft: input.draftTag }),
+          },
+        ),
+      ),
+  },
+  {
+    name: "return_site_exhibit",
+    description:
+      "Sends an exhibit that waits for review back to whoever edits it, with a note saying what to change (site managers only). To accept it, use publish_site_exhibit.",
+    input_schema: schema(
+      { siteId: SITE_ID, exhibitId: { type: "string" }, note: { type: "string" } },
+      ["siteId", "exhibitId", "note"],
+    ),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.returnSiteExhibit(context, str(input, "siteId"), str(input, "exhibitId"), {
+          note: input.note,
+        }),
+      ),
+  },
+  {
     name: "publish_site_exhibit",
     description:
       "Publishes one exhibit and its pages, and nothing else of the site: everyone sees it at once. The accessibility check runs as for publish_site_design. Pass confirm only to accept the warnings Oculus reported on the last try. Pass draftTag, the exhibit's tag from read_site_exhibit, so a draft someone changed since is not published unseen.",

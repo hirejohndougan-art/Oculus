@@ -26,7 +26,7 @@ import { MAX_PAGE_TITLE, type SitePage } from "./types";
 const stateOf = (p: ListedPart) => (p.waiting ? "draft" : p.live ? "live" : "unpublished");
 
 export function ExhibitPages(props: { readonly work: ExhibitWork }) {
-  const { siteId, save, reload } = props.work;
+  const { siteId, exhibitOnly, save, reload } = props.work;
   const [exhibit, setExhibit] = useState(props.work.exhibit);
   /** Made here and not saved yet. */
   const [fresh, setFresh] = useState<readonly SitePage[]>([]);
@@ -166,7 +166,10 @@ export function ExhibitPages(props: { readonly work: ExhibitWork }) {
             change(withoutExhibitPages(exhibit, new Set([id])));
             // One never saved just goes.
             if (fresh.some((p) => p.id === id)) setFresh(fresh.filter((p) => p.id !== id));
-            else setOut(new Map([...out, [id, false]]));
+            else {
+              // Kept, it would be a page of the site's own: a site manager's to add (T-207f).
+              setOut(new Map([...out, [id, exhibitOnly]]));
+            }
           }}
         />
       )}
@@ -190,19 +193,25 @@ export function ExhibitPages(props: { readonly work: ExhibitWork }) {
       />
       {[...out].map(([id, deleted]) => (
         <div key={id} className={styles.menuRow} role="group" aria-label={nameOf(id)}>
-          <p>{t("exhibit.pages.comes_out", { name: nameOf(id) })}</p>
-          <CheckboxField
-            isSelected={deleted}
-            onChange={(next) => {
-              setSaved(false);
-              setOut(new Map([...out, [id, next]]));
-            }}
-          >
-            <CheckboxButton className={settings.check}>
-              <span className={settings.box} aria-hidden="true" />
-              {t("exhibit.pages.delete_too")}
-            </CheckboxButton>
-          </CheckboxField>
+          <p>
+            {t(exhibitOnly ? "exhibit.pages.deleted" : "exhibit.pages.comes_out", {
+              name: nameOf(id),
+            })}
+          </p>
+          {exhibitOnly ? null : (
+            <CheckboxField
+              isSelected={deleted}
+              onChange={(next) => {
+                setSaved(false);
+                setOut(new Map([...out, [id, next]]));
+              }}
+            >
+              <CheckboxButton className={settings.check}>
+                <span className={settings.box} aria-hidden="true" />
+                {t("exhibit.pages.delete_too")}
+              </CheckboxButton>
+            </CheckboxField>
+          )}
         </div>
       ))}
       <div className={settings.row}>
@@ -216,51 +225,55 @@ export function ExhibitPages(props: { readonly work: ExhibitWork }) {
           {t("exhibit.pages.add_new")}
         </Button>
       </div>
-      <div className={settings.row}>
+      {exhibitOnly ? null : (
+        <div className={settings.row}>
+          <PartPicker
+            siteId={siteId}
+            kind="page"
+            label={t("exhibit.pages.existing")}
+            value={adding?.id ?? ""}
+            without={[coverPageId, ...pageIds]}
+            onChange={(_id, part) => {
+              setAdding(part);
+            }}
+          />
+          <Button
+            variant="secondary"
+            isDisabled={adding === undefined}
+            onPress={() => {
+              if (adding === undefined) return;
+              const { id, name } = adding;
+              setAdding(undefined);
+              if (id === coverPageId || pageIds.includes(id)) return;
+              setPut(new Map([...put, [id, name]]));
+              change(withExhibitPage(exhibit, { id, title: name }));
+              setOut(new Map([...out].filter(([one]) => one !== id)));
+              setRoom((old) => Math.max(old, pageIds.length + 1));
+            }}
+          >
+            {t("exhibit.pages.add_existing")}
+          </Button>
+        </div>
+      )}
+      {exhibitOnly ? null : (
         <PartPicker
           siteId={siteId}
           kind="page"
-          label={t("exhibit.pages.existing")}
-          value={adding?.id ?? ""}
-          without={[coverPageId, ...pageIds]}
-          onChange={(_id, part) => {
-            setAdding(part);
+          label={t("exhibit.pages.change_main")}
+          help={t("exhibit.pages.change_main_help")}
+          value={coverPageId}
+          gone={t("admin.sitedesign.exhibits_tab.a_page_that_is_gone")}
+          errors={why("coverPageId")}
+          onChange={(id, part) => {
+            if (id === coverPageId) return;
+            if (part !== undefined) setPut(new Map([...put, [id, part.name]]));
+            // The old one stays in it: in the place of the new one, or first.
+            const at = pageIds.indexOf(id);
+            const next = at < 0 ? [coverPageId, ...pageIds] : pageIds.with(at, coverPageId);
+            change({ ...exhibit, coverPageId: id, pageIds: next });
           }}
         />
-        <Button
-          variant="secondary"
-          isDisabled={adding === undefined}
-          onPress={() => {
-            if (adding === undefined) return;
-            const { id, name } = adding;
-            setAdding(undefined);
-            if (id === coverPageId || pageIds.includes(id)) return;
-            setPut(new Map([...put, [id, name]]));
-            change(withExhibitPage(exhibit, { id, title: name }));
-            setOut(new Map([...out].filter(([one]) => one !== id)));
-            setRoom((old) => Math.max(old, pageIds.length + 1));
-          }}
-        >
-          {t("exhibit.pages.add_existing")}
-        </Button>
-      </div>
-      <PartPicker
-        siteId={siteId}
-        kind="page"
-        label={t("exhibit.pages.change_main")}
-        help={t("exhibit.pages.change_main_help")}
-        value={coverPageId}
-        gone={t("admin.sitedesign.exhibits_tab.a_page_that_is_gone")}
-        errors={why("coverPageId")}
-        onChange={(id, part) => {
-          if (id === coverPageId) return;
-          if (part !== undefined) setPut(new Map([...put, [id, part.name]]));
-          // The old one stays in it: in the place of the new one, or first.
-          const at = pageIds.indexOf(id);
-          const next = at < 0 ? [coverPageId, ...pageIds] : pageIds.with(at, coverPageId);
-          change({ ...exhibit, coverPageId: id, pageIds: next });
-        }}
-      />
+      )}
       <Saving
         error={sending.error}
         saved={saved}

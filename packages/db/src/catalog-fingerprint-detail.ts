@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1070_public_exhibit_list.sql";
+export const CATALOG_DETAIL_MIGRATION = "1071_exhibit_editors.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -301,7 +301,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_design_drafts: "e9c42890f424bb64",
     site_design_publications: "afab45c20b2d5ea4",
     site_events: "633f1771527e32b6",
+    site_exhibit_editors: "48efd6746e68ce9d",
     site_exhibit_pages: "b05122818e07148a",
+    site_exhibit_reviews: "ac1ea28c01ec0909",
     site_field_displays: "e0a72dee0b928a09",
     site_footer_credit_events: "938179d82c423fc3",
     site_footer_credits: "415aeac0adcfa42b",
@@ -679,7 +681,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_design_drafts: "b70761ba250083df",
     site_design_publications: "db8ce73e4c9eabda",
     site_events: "ba3fb734affb6e65",
+    site_exhibit_editors: "b35f2ee5b68de39c",
     site_exhibit_pages: "ccc24c74aac81b77",
+    site_exhibit_reviews: "216b38935ac65791",
     site_field_displays: "016191063161de0a",
     site_footer_credit_events: "aa982adeafd230a5",
     site_footer_credits: "3b54d080b3fb01ae",
@@ -1056,7 +1060,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_design_drafts: "bcf11ce559ad243e",
     site_design_publications: "e5bc9e9921a09237",
     site_events: "648f5287c8027c77",
+    site_exhibit_editors: "bdcb3f63a2e6e24b",
     site_exhibit_pages: "4e5ba440baf45d74",
+    site_exhibit_reviews: "2cdc989f175e00e9",
     site_field_displays: "4fed12bf75f82e88",
     site_footer_credit_events: "808a2203fa2a0f89",
     site_footer_credits: "c7c9d96169841591",
@@ -1431,7 +1437,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_design_drafts: "e47bf0e8a58f8b5b",
     site_design_publications: "5a5fd237db8f0bc1",
     site_events: "07ed70d0ab8c3ed3",
+    site_exhibit_editors: "1e043c730785fb65",
     site_exhibit_pages: "9bb205a00ccb624a",
+    site_exhibit_reviews: "c2bd20b8ecb426c3",
     site_field_displays: "004e86eed5e534af",
     site_footer_credit_events: "68985baa4b2c14b9",
     site_footer_credits: "80f058852dcc22c1",

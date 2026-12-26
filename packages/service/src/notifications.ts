@@ -47,7 +47,7 @@ import {
   saveNotificationCount,
   saveNotificationMarks,
 } from "@oculus/db/on-demand";
-import { actorUser, notPermitted, readAccess } from "./access.js";
+import { actorUser, notPermitted, readExhibitAccess } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import type { SiteRunner } from "./authorities.js";
 import {
@@ -162,7 +162,7 @@ export function notificationOperations(
     return run("notifications", context, async (tx, who) => {
       const userId = actorUser(who.actor);
       if (userId === undefined) return notPermitted();
-      const access = await readAccess(tx, who.organizationId, who.actor);
+      const access = await readExhibitAccess(tx, who.organizationId, who.actor);
       const person = await readNotificationPerson(tx, who.organizationId, userId);
       return {
         ok: true,

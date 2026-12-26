@@ -6913,6 +6913,8 @@ export interface Preview {
   readonly origin: string;
 }
 
+/** The most records an exhibit's editor is offered at once. */
+const SHOWN_RECORDS = 20;
 /** The most records a preview checks: as many as a page may show pictures of. */
 const MAX_PREVIEW_RECORDS = MAX_PAGE_PICTURES;
 /** A page's ID and address in a preview: never a stored page's. */
@@ -6936,6 +6938,16 @@ export function publicPages(options: PublicPageOptions): {
   readonly hooks: PublicPageHooks;
   /** Oculus's own widgets as a site's public page would draw them, for the page builder (T-199e). */
   readonly preview: BuilderPreview;
+  /** The records visitors find by these words, and one's picture, for an exhibit's editor (T-207f). */
+  readonly shownRecords: (
+    siteId: string,
+    words: string,
+  ) => Promise<readonly { readonly recordId: string; readonly title: string }[] | undefined>;
+  readonly shownPicture: (
+    siteId: string,
+    recordId: string,
+    request: OculusRequest,
+  ) => Promise<ReturnType<typeof fileReply> | undefined>;
   /** The Subjects page (T-205e) of the host's site, from the counts it serves; null: none to show yet. */
   readonly subjectsPage: (
     request: { readonly protocol: string; readonly host: string; readonly page: unknown },
@@ -9910,6 +9922,145 @@ export function publicPages(options: PublicPageOptions): {
     return formSentPage(look, page);
   };
 
+  /** One of a record's public images: its card's thumbnail when there is one, else the file itself. */
+  const sendPageImage = async (
+    site: PublicSite,
+    files: NonNullable<PublicPageOptions["files"]>,
+    file: PublicFile,
+    {
+      card,
+      membersOnly,
+      release,
+    }: { readonly card: boolean; readonly membersOnly: boolean; readonly release: () => void },
+  ) => {
+    // A card's picture (S-194, D-270): the cached 480-pixel thumbnail,
+    // made in the background job, never here; until it exists, the
+    // original, and a note so the job makes it.
+    if (card && THUMBNAIL_TYPES.has(file.mediaType)) {
+      const made = await cardPicture(
+        site.organizationId,
+        file,
+        files.store,
+        file.watermark === undefined
+          ? undefined
+          : file.watermark.kind === "logo"
+            ? // The logo's cells when made (T-158d2b2b2), loaded only for a logo.
+              await (
+                await import("./logo-watermark.js")
+              ).pictureMarkOf({
+                store: files.store,
+                text: watermarkTextOf(site),
+                mark: file.watermark,
+                organizationId: site.organizationId,
+                owner: site.organizationId,
+                logo: async () => (await read(site))?.logo,
+                scanLimitBytes: files.scanLimitBytes,
+              })
+            : { text: watermarkTextOf(site), mark: file.watermark },
+      );
+      if (made !== undefined) {
+        // S-258: the web server keeps a copy only of a site open to
+        // everyone (never one behind a password or restricted).
+        let copy = false;
+        // With scanning on, only a content found clean (a later infected
+        // verdict takes the copies away, S-258's onInfected).
+        if (
+          options.cardCopies === true &&
+          !membersOnly &&
+          (files.scanLimitBytes === undefined || file.scan?.state === "clean")
+        ) {
+          copy =
+            options.accessDb === undefined ||
+            (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
+              .then((a) => a?.effective === "open")
+              .catch(() => false));
+        }
+        return fileReply({
+          webServerCopy: copy,
+          body: made,
+          size: made.byteLength,
+          mediaType: "image/jpeg",
+          fileName: "image",
+          disposition: "inline",
+          ended: release,
+          // S-188d: the visitor's browser keeps it five minutes (paging
+          // back, the next visit to the same cards); a withdrawal
+          // reaches it within them, as IIIF's images (S-089b2).
+          ...(membersOnly ? {} : { browserCache: "short" as const }),
+        });
+      }
+    }
+    // Under a largest public side (T-158b, D-432) the original stays
+    // staff-only, a watermarked picture (T-158d2) is never shown
+    // unmarked, and an adjusted one never as uploaded (S-437b4b): a
+    // card's thumbnail or nothing, until the background job makes it.
+    if (
+      file.largestSide !== undefined ||
+      file.watermark !== undefined ||
+      (file.adjust !== undefined && card)
+    ) {
+      throw new Refusal(404, "not_found");
+    }
+    const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
+    if (open === undefined) {
+      log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
+      throw new Refusal(503, "unavailable");
+    }
+    return fileReply({
+      body: imageStreams.wrap([], open),
+      size: file.size,
+      mediaType: file.mediaType,
+      fileName: "image",
+      disposition: "inline",
+      ...(membersOnly ? {} : { browserCache: "short" as const }),
+      ended: release,
+    });
+  };
+
+  /**
+   * What someone who may edit only an exhibit can put in it (T-207f): the
+   * records visitors of the site find by these words, each as its own page
+   * names it. Undefined when it can't be read now.
+   */
+  const shownRecords = async (
+    siteId: string,
+    words: string,
+  ): Promise<readonly { readonly recordId: string; readonly title: string }[] | undefined> => {
+    const site = options.sites.find((s) => s.siteId === siteId);
+    const listDb = options.listDb;
+    if (site === undefined || listDb === undefined) return undefined;
+    const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, words, {
+      limit: SHOWN_RECORDS,
+      offset: 0,
+      ...timeLimit,
+    });
+    const out: { recordId: string; title: string }[] = [];
+    for (const id of ids) {
+      const entry = await entryOf(site, id);
+      if (entry !== undefined) out.push({ recordId: id, title: entry.title });
+    }
+    return out;
+  };
+
+  /** The first picture of a record public on the site, as its card shows it; undefined for none. */
+  const shownPicture = async (siteId: string, recordId: string, request: OculusRequest) => {
+    const site = options.sites.find((s) => s.siteId === siteId);
+    const files = options.files;
+    if (site === undefined || files === undefined || !isRecordId(recordId)) return undefined;
+    const release = holdImageStream(request);
+    try {
+      const [file] = await publicImages(site, recordId, files.scanLimitBytes);
+      if (file === undefined) {
+        release();
+        return undefined;
+      }
+      return await sendPageImage(site, files, file, { card: true, membersOnly: false, release });
+    } catch (error) {
+      release();
+      throw error;
+    }
+  };
+
   /**
    * The page builder's own-widget preview (T-199e): the elements checked by
    * core as a save would be, then the whole public page drawn with them, by
@@ -10059,6 +10210,8 @@ export function publicPages(options: PublicPageOptions): {
 
   return {
     preview,
+    shownRecords,
+    shownPicture,
     routes: countedRoutes([
       {
         // The edit bar (T-087a, D-166): a pass from the admin becomes the
@@ -11691,87 +11844,10 @@ export function publicPages(options: PublicPageOptions): {
               slots.give();
             }
             if (file === undefined) throw new Refusal(404, "not_found");
-            // A card's picture (S-194, D-270): the cached 480-pixel thumbnail,
-            // made in the background job, never here; until it exists, the
-            // original, and a note so the job makes it.
-            if (request.query.size === "card" && THUMBNAIL_TYPES.has(file.mediaType)) {
-              const card = await cardPicture(
-                site.organizationId,
-                file,
-                files.store,
-                file.watermark === undefined
-                  ? undefined
-                  : file.watermark.kind === "logo"
-                    ? // The logo's cells when made (T-158d2b2b2), loaded only for a logo.
-                      await (
-                        await import("./logo-watermark.js")
-                      ).pictureMarkOf({
-                        store: files.store,
-                        text: watermarkTextOf(site),
-                        mark: file.watermark,
-                        organizationId: site.organizationId,
-                        owner: site.organizationId,
-                        logo: async () => (await read(site))?.logo,
-                        scanLimitBytes: files.scanLimitBytes,
-                      })
-                    : { text: watermarkTextOf(site), mark: file.watermark },
-              );
-              if (card !== undefined) {
-                // S-258: the web server keeps a copy only of a site open to
-                // everyone (never one behind a password or restricted).
-                let copy = false;
-                // With scanning on, only a content found clean (a later infected
-                // verdict takes the copies away, S-258's onInfected).
-                if (
-                  options.cardCopies === true &&
-                  !membersOnly &&
-                  (files.scanLimitBytes === undefined || file.scan?.state === "clean")
-                ) {
-                  copy =
-                    options.accessDb === undefined ||
-                    (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
-                      .then((a) => a?.effective === "open")
-                      .catch(() => false));
-                }
-                return fileReply({
-                  webServerCopy: copy,
-                  body: card,
-                  size: card.byteLength,
-                  mediaType: "image/jpeg",
-                  fileName: "image",
-                  disposition: "inline",
-                  ended: release,
-                  // S-188d: the visitor's browser keeps it five minutes (paging
-                  // back, the next visit to the same cards); a withdrawal
-                  // reaches it within them, as IIIF's images (S-089b2).
-                  ...(membersOnly ? {} : { browserCache: "short" as const }),
-                });
-              }
-            }
-            // Under a largest public side (T-158b, D-432) the original stays
-            // staff-only, a watermarked picture (T-158d2) is never shown
-            // unmarked, and an adjusted one never as uploaded (S-437b4b): a
-            // card's thumbnail or nothing, until the background job makes it.
-            if (
-              file.largestSide !== undefined ||
-              file.watermark !== undefined ||
-              (file.adjust !== undefined && request.query.size === "card")
-            ) {
-              throw new Refusal(404, "not_found");
-            }
-            const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
-            if (open === undefined) {
-              log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
-              throw new Refusal(503, "unavailable");
-            }
-            return fileReply({
-              body: imageStreams.wrap([], open),
-              size: file.size,
-              mediaType: file.mediaType,
-              fileName: "image",
-              disposition: "inline",
-              ...(membersOnly ? {} : { browserCache: "short" as const }),
-              ended: release,
+            return await sendPageImage(site, files, file, {
+              card: request.query.size === "card",
+              membersOnly,
+              release,
             });
           } catch (error) {
             release();
