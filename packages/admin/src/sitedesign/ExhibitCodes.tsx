@@ -8,10 +8,10 @@
  */
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { publicCodeAddress, publicHomeAddress } from "@oculus/core/public-address";
 import { Button, Note } from "../components/ui";
 import { QrCode, qrPicture } from "../components/QrCode";
 import { useMe } from "../frame/useMe";
-import { publicHomeAddress } from "../frame/ViewPublicSite";
 import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
@@ -32,7 +32,7 @@ const MAX_SIGN_WORDS = 120;
 export function ExhibitCodes(props: { readonly work: ExhibitWork }) {
   const { siteId, exhibit } = props.work;
   const me = useMe();
-  const home = publicHomeAddress(me.data?.sites.find((s) => s.siteId === siteId)?.publicOrigin);
+  const origin = me.data?.sites.find((s) => s.siteId === siteId)?.publicOrigin;
   const pages = usePartList(siteId, { kind: "page", exhibit: exhibit.id });
   const [chosen, setChosen] = useState(exhibit.id);
   const [words, setWords] = useState(() => t("exhibit.codes.words_usual"));
@@ -58,7 +58,7 @@ export function ExhibitCodes(props: { readonly work: ExhibitWork }) {
       .map((p) => ({ id: p.id, title: p.name })),
   ];
   const code = codes.find((one) => one.id === chosen) ?? codes[0];
-  const address = (one: Code) => `${home ?? ""}r/${one.id}`;
+  const address = (one: Code) => publicCodeAddress(origin, one.id) ?? "";
   const save = (one: Code) => {
     const url = URL.createObjectURL(new Blob([qrPicture(address(one))], { type: "image/svg+xml" }));
     const a = document.createElement("a");
@@ -77,7 +77,7 @@ export function ExhibitCodes(props: { readonly work: ExhibitWork }) {
         <Note tone="amber" alert>
           {problemText(pages.error)}
         </Note>
-      ) : home === undefined || code === undefined ? (
+      ) : publicHomeAddress(origin) === undefined || code === undefined ? (
         <p className={records.meta}>
           {me.data === undefined ? t("common.loading") : t("exhibit.codes.no_address")}
         </p>

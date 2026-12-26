@@ -1248,6 +1248,21 @@ describe("label sheets (T-133d)", () => {
       ),
     ).toEqual(["invalid_request"]);
     expect(new TextDecoder().decode(sheet.pdf.slice(0, 5))).toBe("%PDF-");
+    // A code for a site on its own host and at a path on the admin's (S-1110); none with no address.
+    for (const [origin, withoutQr] of [
+      ["https://archive.example.org", 0],
+      ["https://oculus.example.org/archives", 0],
+      [null, 1],
+    ] as const) {
+      const coded = ok(
+        await service.storageLabels(
+          ctx(w, w.reader),
+          { stock: "avery-5160", recordIds: [w.vase.id], qr: true },
+          { publicOrigin: () => origin },
+        ),
+      );
+      expect([origin, coded.withoutQr]).toEqual([origin, withoutQr]);
+    }
   });
 
   it("prints the records of a saved set as labels, only for someone who may read the set (T-166)", async () => {

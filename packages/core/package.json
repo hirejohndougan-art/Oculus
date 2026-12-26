@@ -316,6 +316,10 @@
       "types": "./dist/packs.d.ts",
       "import": "./dist/packs.js"
     },
+    "./public-address": {
+      "types": "./dist/public-address.d.ts",
+      "import": "./dist/public-address.js"
+    },
     "./site-checks": {
       "types": "./dist/site-checks.d.ts",
       "import": "./dist/site-checks.js"

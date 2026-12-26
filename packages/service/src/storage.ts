@@ -300,16 +300,6 @@ const LABEL_KEYS = [
 export const LABEL_LAYOUTS = ["item", "exhibit", "tag"] as const;
 export type LabelLayout = (typeof LABEL_LAYOUTS)[number];
 
-/**
- * The short, permanent address a label's QR code holds, on the site's origin
- * (`/r/<id>` redirects to the record's page, T-166, D-498), or null when the
- * site has none.
- */
-export function publicRecordAddress(origin: string | null, recordId: string): string | null {
-  if (origin === null || !/^https?:\/\/[^\s/?#]+$/.test(origin.replace(/\/+$/, ""))) return null;
-  return `${origin.replace(/\/+$/, "")}/r/${recordId}`;
-}
-
 /** What the API tells the service about public addresses (T-166). */
 export interface LabelOptions {
   /** A site's public origin, or null when it has none (the "View public site" address). */
@@ -1533,6 +1523,8 @@ export function storageOperations(run: SiteRunner): StorageOperations {
           if (!log.ok) return log;
           // Books' call numbers (T-149d): loaded only for book labels, never at start-up.
           const books = book === undefined ? undefined : await import("@oculus/core/library-books");
+          // A QR code's address (D-498), at a path on the admin's host too (S-1110): the same.
+          const codes = wantsQr === true ? await import("@oculus/core/public-address") : undefined;
           for (const recordId of recordIds) {
             const row = byId.get(recordId);
             const visible =
@@ -1610,16 +1602,17 @@ export function storageOperations(run: SiteRunner): StorageOperations {
               barcode: layout !== "exhibit" && number !== "" ? number : null,
               // The record's own permanent public address: the page answers 404
               // while it is unpublished, like any private record (D-133).
-              ...(wantsQr === true
-                ? {
-                    qr: publicRecordAddress(
-                      row.site_id === null
-                        ? null
-                        : (options?.publicOrigin?.(who.organizationId, row.site_id) ?? null),
-                      recordId,
-                    ),
-                  }
-                : {}),
+              ...(codes === undefined
+                ? {}
+                : {
+                    qr:
+                      codes.publicCodeAddress(
+                        row.site_id === null
+                          ? null
+                          : options?.publicOrigin?.(who.organizationId, row.site_id),
+                        recordId,
+                      ) ?? null,
+                  }),
             });
           }
         }
