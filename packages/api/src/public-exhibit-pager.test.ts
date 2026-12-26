@@ -20,11 +20,11 @@ const LOOK = {
 function buttons(body: string) {
   const nav = /<nav class="exhibit-pager"[^>]*>([\s\S]*?)<\/nav>/.exec(body)?.[1];
   if (nav === undefined) return undefined;
-  return [...nav.matchAll(/<a\s([^>]*)>([^<]*)<\/a>/g)].map((m) => ({
-    words: m[2],
-    to: /href="([^"]*)"/.exec(m[1] ?? "")?.[1],
-    ...(/rel="/.test(m[1] ?? "") ? { rel: /rel="([^"]*)"/.exec(m[1] ?? "")?.[1] } : {}),
-  }));
+  return [...nav.matchAll(/<a\s([^>]*)>([^<]*)<\/a>/g)].map(([, written = "", words]) => {
+    const rel = /rel="([^"]*)"/.exec(written)?.[1];
+    const to = /href="([^"]*)"/.exec(written)?.[1];
+    return { words, to, ...(rel === undefined ? {} : { rel }) };
+  });
 }
 const page = async (url: string) => {
   const reply = await h.get("a1", url);
