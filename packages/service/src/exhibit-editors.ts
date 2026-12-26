@@ -10,7 +10,8 @@
  * site's pages answer with their exhibits alone (`within`). `beyondExhibits`
  * looks at a save before anything else does: it may change the exhibits they
  * hold and the pages in them, make pages in them and take those off, and
- * name only what visitors of the site can already see or what the exhibit
+ * name only what visitors of the site can already see, an item public on
+ * another of the organization's sites (T-207j, S-1090) or what the exhibit
  * named before. Anything else is refused in the same words whether or not
  * there is such a thing, so a refusal tells nothing about the site.
  *
@@ -24,6 +25,7 @@ import {
   exhibitsOfPages,
   partBatches,
   readSiteParts,
+  shownElsewhere,
   shownOnSite,
   type PartState,
 } from "@oculus/db/on-demand";
@@ -204,8 +206,9 @@ async function exhibitsLedBy(
 }
 
 /**
- * Refuses a save that names something visitors can't see on the site: a
- * record that isn't public on it, a picture of its Media, a page or global
+ * Refuses a save that names something visitors can't see: a record public
+ * neither on the site nor on its own, another of the organization's (as an
+ * exhibit may show it, T-207j), a picture of its Media, a page or global
  * block that isn't live. What these exhibits named already stays: a site
  * manager put it there.
  */
@@ -227,6 +230,7 @@ async function namesUnseen(
   const asked = new Set(lists.flatMap(([, list]) => list.flatMap(unknown)));
   if (asked.size === 0) return undefined;
   for (const id of await shownOnSite(tx, org, site, [...asked])) asked.delete(id);
+  for (const id of await shownElsewhere(tx, org, site, [...asked])) asked.delete(id);
   // Read only when something is left to explain: an exhibit can have many pages.
   for (const id of asked.size === 0 ? [] : exhibitIds) {
     const parts = (await exhibitParts(tx, org, site, id)).map((p) => p.id);
@@ -248,7 +252,7 @@ async function namesUnseen(
         issue(
           [name, i],
           "not_public_here",
-          `"${title}" uses a record, picture or page that visitors of the site can't see. Use one that is already public on it.`,
+          `"${title}" uses a record, picture or page that visitors of the site can't see. Use one that is already public.`,
         ),
       );
     }

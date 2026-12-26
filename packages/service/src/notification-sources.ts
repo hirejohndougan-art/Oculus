@@ -1248,18 +1248,30 @@ const exhibitReviews: NotificationSource = {
 
 /**
  * Items a published exhibit still names that visitors no longer see
- * (T-207i), for those who edit the site's exhibits: one notice an exhibit,
- * which leaves once they are taken out of it or are public again.
+ * (T-207i), for those who edit the site's exhibits, and for whoever was
+ * given that exhibit to edit (S-1090): one notice an exhibit, which leaves once they are taken out of it or are public again.
  */
 const exhibitItems: NotificationSource = {
   kinds: ["exhibit_items_gone"],
   async find({ context, run }) {
     const found = await run("notifications", context, async (tx, who) => {
-      const access = await readAccess(tx, who.organizationId, who.actor);
+      const org = who.organizationId;
+      const access = await readExhibitAccess(tx, org, who.actor);
       if (!access.ok) return access;
-      const sites = await sitesWith(tx, who.organizationId, access.value, "site.settings");
-      const gone = await goneExhibitItems(tx, who.organizationId, sites);
-      return { ok: true, value: { gone, full: gone.length >= MAX_GONE_ITEMS } };
+      const sites = await sitesWith(tx, org, access.value, "site.settings");
+      const managed = await goneExhibitItems(tx, org, sites);
+      // Those on a site they manage are among these already.
+      const mine = (access.value.exhibits ?? []).filter(
+        (e) => sites !== "all" && !sites.includes(e.siteId),
+      );
+      const given = await goneExhibitItems(
+        tx,
+        org,
+        [...new Set(mine.map((e) => e.siteId))],
+        mine.map((e) => e.exhibitId),
+      );
+      const full = Math.max(managed.length, given.length) >= MAX_GONE_ITEMS;
+      return { ok: true, value: { gone: [...managed, ...given], full } };
     });
     return from(found, ({ gone, full }) => ({
       facts: grouped(

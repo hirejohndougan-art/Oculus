@@ -695,14 +695,13 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       }),
     },
     // An exhibit's items from the organization's other sites (T-207j): only
-    // what is public there now, for those who may change this site's design.
+    // what is public there now, for those who may change this site's design or
+    // were given an exhibit of it (S-1090): the service says who (`siteAbilities`).
     {
       method: "GET",
       path: "/api/sites/:id/other-sites",
       handler: signedIn("search", false, async (request, reply, { context }) => {
-        const siteId = request.params.id ?? "";
-        const may = await service.readSiteTheme(context, siteId);
-        if (!may.ok) return refused(may, reply, log);
+        const siteId = await designs(context, request.params.id ?? "");
         const { q } = request.query;
         if (typeof q !== "string" || q.length > 200) throw new Refusal(400, "bad_query");
         return { items: (await editor?.elsewhere?.find(siteId, q)) ?? [] };
@@ -712,9 +711,8 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "GET",
       path: "/api/sites/:id/other-sites/:recordId",
       handler: signedIn("read", false, async (request, reply, { context }) => {
-        const { id: siteId = "", recordId = "" } = request.params;
-        const may = await service.readSiteTheme(context, siteId);
-        if (!may.ok) return refused(may, reply, log);
+        const siteId = await designs(context, request.params.id ?? "");
+        const { recordId = "" } = request.params;
         const item = await editor?.elsewhere?.one(siteId, recordId);
         if (item === undefined) throw new Refusal(404, "not_found");
         return { item };
@@ -724,9 +722,8 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "GET",
       path: "/api/sites/:id/other-sites/:recordId/picture",
       handler: signedIn("read", false, async (request, reply, { context }) => {
-        const { id: siteId = "", recordId = "" } = request.params;
-        const may = await service.readSiteTheme(context, siteId);
-        if (!may.ok) return refused(may, reply, log);
+        const siteId = await designs(context, request.params.id ?? "");
+        const { recordId = "" } = request.params;
         const picture = await editor?.elsewhere?.picture(siteId, recordId);
         if (picture === undefined) throw new Refusal(404, "not_found");
         return picture;

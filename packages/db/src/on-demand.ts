@@ -1487,6 +1487,7 @@ export {
   listExhibitEditors,
   readExhibitReview,
   removeExhibitEditor,
+  shownElsewhere,
   shownOnSite,
   writeExhibitReview,
   type ExhibitEditor,

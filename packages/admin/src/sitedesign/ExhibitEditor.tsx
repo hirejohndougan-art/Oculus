@@ -161,7 +161,7 @@ function Workspace(props: {
       </nav>
       {tab === "overview" ? (
         <>
-          {work.exhibitOnly ? null : <ExhibitGone siteId={siteId} exhibitId={id} />}
+          <ExhibitGone siteId={siteId} exhibitId={id} />
           <Words key={loaded} work={work} />
           {work.exhibitOnly ? null : (
             <>

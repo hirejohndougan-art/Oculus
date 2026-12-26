@@ -6,6 +6,7 @@
  */
 import type { OrganizationId, SiteId, UserId } from "@oculus/core";
 import type { Queryable } from "./client.js";
+import { readPublicAccess } from "./site-public-access.js";
 import { sql } from "./sql.js";
 
 /** Someone who may edit an exhibit. */
@@ -184,4 +185,30 @@ export async function shownOnSite(
     WHERE r.organization_id = ${organizationId}::uuid AND r.id = ANY (${[...ids]}::uuid[])
       AND public.record_public_on_site(r, ${siteId}::uuid)`);
   return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * Of these IDs, the records of the organization's other sites that visitors
+ * see there now (S-1090): public on their own home site, by that site's
+ * rules, while that site is open to everyone (never behind a password or
+ * restricted). An exhibit may use them (T-207j).
+ */
+export async function shownElsewhere(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.rows<{ id: string; site: string }>(sql`
+    SELECT r.id::text AS id, r.site_id::text AS site FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.id = ANY (${[...ids]}::uuid[])
+      AND r.site_id IS NOT NULL AND r.site_id <> ${siteId}::uuid
+      AND public.record_public_on_site(r, r.site_id)`);
+  const open = new Set<string>();
+  for (const site of new Set(rows.map((r) => r.site))) {
+    const access = await readPublicAccess(db, organizationId, site as SiteId);
+    if (access?.effective === "open") open.add(site);
+  }
+  return new Set(rows.flatMap((r) => (open.has(r.site) ? [r.id] : [])));
 }
