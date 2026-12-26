@@ -118,24 +118,28 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
     await accessible(page, `Design, many exhibits (${name})`);
     await page.screenshot({ path: join(shots, `exhibits-${name}.png`), fullPage: true });
   }
-  await page.getByRole("button", { name: "Edit Invented exhibit 060" }).click();
-  await expect(page.getByRole("combobox", { name: /Cover page/ })).toHaveValue(
+  await page.getByRole("link", { name: "Invented exhibit 060" }).click();
+  await page
+    .getByRole("navigation", { name: "This exhibit" })
+    .getByRole("link", { name: "Pages" })
+    .click();
+  await expect(page.getByRole("combobox", { name: /Use another page as the main/ })).toHaveValue(
     "Invented page 060 (/invented/page-60)",
   );
-  const add = page.getByRole("combobox", { name: /A page to add/ });
+  const add = page.getByRole("combobox", { name: /Or a page the site has/ });
   await add.click();
   await add.pressSequentially("page 129");
   await page.getByRole("option", { name: "Invented page 129 (/invented/page-129)" }).click();
-  await page.getByRole("button", { name: "Add the page" }).click();
-  await expect(
-    page.getByRole("group", { name: /^Exhibit page 2: Invented page 129/ }),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Put it in the exhibit" }).click();
+  const inOrder = page.getByRole("list", { name: "Other pages, in order" });
+  await expect(inOrder.getByRole("listitem")).toHaveCount(2);
+  await expect(inOrder.getByRole("listitem").last()).toContainText("Invented page 129");
   await expect(page.locator("[data-live-announcer]")).toHaveText("", { timeout: 15_000 });
   await accessible(page, "Design, an exhibit's pages");
   await page.screenshot({ path: join(shots, "exhibit.png"), fullPage: true });
-  await page.getByRole("button", { name: "Save exhibits" }).click();
+  await page.getByRole("button", { name: "Save pages" }).click();
   await expect(
-    page.getByText("Exhibits saved. Each is published by itself: open it and choose Publish."),
+    page.getByText("Saved in the exhibit's draft. Publish it to show it."),
   ).toBeVisible();
 
   // All of it off again, the exhibits first: they name the pages. The pages

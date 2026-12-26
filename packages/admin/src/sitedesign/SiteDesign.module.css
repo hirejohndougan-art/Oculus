@@ -329,8 +329,9 @@
 }
 .pickerButton {
   position: absolute;
-  inset: 1px 1px 1px auto;
-  width: 40px;
+  /* As tall as the field, 44 px, so it is big enough to touch. */
+  inset: 0 0 0 auto;
+  width: 44px;
   display: grid;
   place-items: center;
   background: transparent;

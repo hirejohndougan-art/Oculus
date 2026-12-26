@@ -216,7 +216,7 @@ test("a secondary menu is made, put in the header and on a page, and folds on a 
     const link = page.getByRole("group", { name: /^Research links: link \d+$/ });
     await link.getByRole("textbox", { name: /Label/ }).fill(label);
   }
-  await page.getByRole("button", { name: /^Put Invented guides into the drop-down/ }).click();
+  await page.getByRole("button", { name: /^Into the drop-down above: Invented guides/ }).click();
   await accessible(page, "Design, menus");
   await page.screenshot({ path: join(SHOTS, "menus.png"), fullPage: true });
   await page.setViewportSize({ width: 375, height: 800 });
