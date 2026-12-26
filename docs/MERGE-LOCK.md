@@ -130,3 +130,5 @@ LOCKED: JOHN'S HOLD · still on, except for John's second merge run: T-207e to k
 MERGED WITH JOHN'S LEAVE: T-207e to k, n, q, r and T-209a to d · autopilot/merge-1226b · 2026-12-26 06:45 CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-26 06:45 CT
 LOCKED: JOHN'S HOLD · still on, except for John's third merge run (his redesign chat): T-207l, m, o, p and S-1004, joined on autopilot/merge-1226c ("merge any branches not merged into main", 2026-12-26 7:17 AM CT). G10: push any fix to autopilot/T-207p at once, and merge nothing yourself. S-139 and S-140 stay out, each for its own condition. Docs-only pushes are fine.
+MERGED WITH JOHN'S LEAVE: T-207l, m, o, p and S-1004 · autopilot/merge-1226c · 2026-12-26 10:26 AM CT
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-26 10:26 AM CT

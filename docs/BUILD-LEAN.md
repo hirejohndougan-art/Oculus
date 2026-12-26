@@ -12,7 +12,8 @@
 - **Merged on 2026-12-26 (John: "Merge everything safe to merge"):** T-207e to k, n, q and r, and T-209a to d (G8, G9, G11 and G12). They are on main: merge main into your branch before your full gate. The hold is back on everything else.
 - **G10:** use migrations 1115 to 1119, not 1090 to 1099, since 1110 and 1111 are on main. Start from main, which has G8's work.
 - **G15 (John, 2026-12-26 7:23 AM CT: "Schedule the 5 small"; offered as held until he says merge):** S-1061, S-1110, S-1150, S-1090 and S-1060, each on its own branch from main, starting Dec 26, 7:20 PM. G14 also joins G15's held branches in its full gate and its "ready to merge" report; if G15 is still working then, G14 leaves its unfinished tasks to it.
-- **Still held:** G10's tasks, S-1120, G15's tasks, S-996, S-1004, S-139 and S-140.
+- **Merged on 2026-12-26 (John: "merge any branches not merged into main"):** G10's T-207l, m, o and p, and S-1004. They are on main: G10 marks nothing held, and any later fix of G10's goes on a branch of its own, held. G13 makes its second check of S-1004 from main, on `autopilot/S-1004-check`. The hold is back on everything else.
+- **Still held:** S-1120, G15's tasks, S-996, S-139 and S-140.
 - **G4's T-204f, g and h (Home, one search, Settings) are merged** (John, 2026-12-25 5:34 PM CT: "Merge"). The hold stays on everything else. Merge main into your branch before your full gate: signing in now leads to Home (`/sites/:id/home`), Find a page is gone, and Settings is a list, not tabs.
 
 **For the tasks in this table only, John had lifted the merge hold.** Each chat builds its group, then merges it to main when it has the merge turn. This replaces "HOLD THE MERGE", "one scheduled builder at a time" and the words BUILD LATER for these tasks. Everything else stays held (S-139 and S-140 above all). **Exception: G13 builds and holds; it is not merged** until John says so, because a mistake there could show a private page.
