@@ -402,12 +402,14 @@ export interface ThemeOperations {
    * Starts an exhibit of this name in the draft (T-207e, D-1060), as the
    * Exhibits screen does: its main page, with its introduction and the list
    * of its pages locked, a first page under it, a header like the site's and
-   * a menu that leads to both.
+   * a menu that leads to both. `layout` (core's `EXHIBIT_LAYOUTS`) is how
+   * the first page starts (T-207p): plain when left out.
    */
   startSiteExhibit(
     context: unknown,
     siteId: unknown,
     title: unknown,
+    layout?: unknown,
   ): Promise<ServiceResult<SiteExhibitView>>;
   /**
    * Says an exhibit is ready for a site manager to look at and publish
@@ -2510,14 +2512,14 @@ export function themeOperations(run: Runner): ThemeOperations {
       );
     },
 
-    startSiteExhibit(context, siteId, title) {
+    startSiteExhibit(context, siteId, title, layout) {
       return run("startSiteExhibit", context, async (tx, who) => {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
         const site = await managedSite(tx, who.organizationId, may.access, siteId);
         if (!site.ok) return site;
         const { startExhibit } = await siteExhibits();
-        return startExhibit(tx, who.organizationId, site.siteId, title, may.userId);
+        return startExhibit(tx, who.organizationId, site.siteId, title, may.userId, layout);
       });
     },
 

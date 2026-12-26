@@ -224,6 +224,34 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
     );
   });
 
+  it("starts its first page as a layout chosen, named and linked for it (T-207p)", async () => {
+    const { put } = serve("");
+    await screen.findByRole("table", { name: "The site's exhibits" });
+    await type(/Name of the exhibit/, "Town lamps");
+    await userEvent.click(screen.getByRole("button", { name: /How its first page starts/ }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "Plain",
+      "Photo essay",
+      "Timeline",
+      "Map tour",
+      "One object in depth",
+    ]);
+    await userEvent.click(screen.getByRole("option", { name: "One object in depth" }));
+    await screen.findByText("A large picture, the facts, a detail, and what it tells us.");
+    await press("Make the exhibit");
+    await screen.findByRole("heading", { level: 1, name: "Town lamps" });
+    const body = put()[0]?.body as WholePages;
+    const [cover, first] = body.pages as (typeof DEPOT & { locks?: object[] })[];
+    expect([first?.title, first?.address]).toEqual([
+      "A closer look",
+      "/exhibits/town-lamps/a-closer-look",
+    ]);
+    expect(cover?.locks).toHaveLength(2);
+    expect(first?.locks).toBeUndefined();
+    expect(JSON.stringify(first)).toContain("Made of | [Materials]");
+    expect(JSON.stringify(body.exhibits)).toContain('"label":"A closer look"');
+  });
+
   it("makes one around a page the site has, and says why when the server refuses it", async () => {
     const { put, store } = serve("");
     await screen.findByRole("table", { name: "The site's exhibits" });
