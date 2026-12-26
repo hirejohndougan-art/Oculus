@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, signInRoot } from "./helpers";
+import { accessible, collectErrors, openSeedSite, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 120_000, mode: "serial" });
 
@@ -33,7 +33,7 @@ test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   page = await context.newPage();
   await signInRoot(page);
-  await page.locator('a[href^="/sites/"]').first().click();
+  await openSeedSite(page);
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   design = `/sites/${new URL(page.url()).pathname.split("/")[2] ?? ""}/design`;
   publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");

@@ -516,3 +516,14 @@ export function gradientPng(width: number, height: number): Buffer {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
+
+/** Opens the seeded site by its name: another test may have made a second one. */
+export async function openSeedSite(page: Page): Promise<void> {
+  const siteId = await page.evaluate(async (name) => {
+    const me = (await (await fetch("/api/me")).json()) as {
+      sites: { siteId: string; siteName: string }[];
+    };
+    return me.sites.find((s) => s.siteName === name)?.siteId ?? "";
+  }, seed().siteName);
+  await page.goto(`/sites/${siteId}`);
+}
