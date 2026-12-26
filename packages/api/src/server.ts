@@ -1262,7 +1262,11 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       void reply.header("content-length", Buffer.byteLength(css));
       return css;
     }
-    if (preview !== undefined && typeof payload === "string" && String(type).startsWith("text/css")) {
+    if (
+      preview !== undefined &&
+      typeof payload === "string" &&
+      String(type).startsWith("text/css")
+    ) {
       const css = previewCss(payload, preview);
       void reply.header("content-length", Buffer.byteLength(css));
       return css;

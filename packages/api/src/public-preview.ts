@@ -100,7 +100,12 @@ export function previewPage(page: PageReply, view: PreviewView): PageReply {
         ),
     head: html`<meta name="robots" content="noindex, nofollow, noarchive" />
       <link rel="stylesheet" href="/site/preview.css" />`,
-    note: html`<p class="preview-note" role="note">${words}</p>`,
+    note: html`<aside
+      class="preview-note"
+      aria-label="${pt(view.language, "public.preview.label")}"
+    >
+      ${words}
+    </aside>`,
   });
 }
 

@@ -11059,9 +11059,7 @@ export function publicPages(options: PublicPageOptions): {
           const cover = secret === undefined ? undefined : await readPreview(site, secret);
           if (cover === "unavailable") throw new Refusal(503, "unavailable");
           const own =
-            secret === undefined
-              ? await readExhibitOf(site, named[1] ?? "")
-              : cover?.exhibit?.own;
+            secret === undefined ? await readExhibitOf(site, named[1] ?? "") : cover?.exhibit?.own;
           if (own === "unavailable") throw new Refusal(503, "unavailable");
           const look = own === undefined ? undefined : await lookOfExhibit(site, stored, own);
           if (look?.exhibit === undefined || look.exhibit.id !== named[1]) {
@@ -13044,8 +13042,7 @@ export function publicPages(options: PublicPageOptions): {
     const { parts } = cover.exhibit;
     const address = name === undefined ? undefined : previewAddress(parts, name);
     if (address === undefined) return notFoundPage(look);
-    const found =
-      address === parts[0]?.address ? cover : await readPreview(site, secret, address);
+    const found = address === parts[0]?.address ? cover : await readPreview(site, secret, address);
     if (found === "unavailable") return "unavailable";
     const page = passedPart("page", found?.page);
     if (found === undefined || page?.address !== address) return notFoundPage(look);

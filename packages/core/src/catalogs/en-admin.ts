@@ -8093,7 +8093,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.preview.made":
     "The link is ready. Copy it now: Oculus doesn't keep it, so it can't be shown again.",
   "exhibit.preview.copied": "Copied.",
-  "exhibit.preview.lost": "If you no longer have the link, make a new one. The old one stops working.",
+  "exhibit.preview.lost":
+    "If you no longer have the link, make a new one. The old one stops working.",
   "exhibit.preview.days": "A new link works for",
   "exhibit.preview.for_days": "{count, plural, one {# day} other {# days}}",
   "exhibit.preview.copy": "Copy the link",

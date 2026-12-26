@@ -78,7 +78,9 @@ describe("an exhibit's private preview link", () => {
     const link = await screen.findByRole("link");
     expect(link.getAttribute("href")).toBe(`https://archives.example.org${PATH}`);
     expect(sent.find((s) => s.method === "POST")?.body).toEqual({ days: 14 });
-    expect(screen.getByText(/made by Invented Manager .* works until January 9, 2027/)).toBeTruthy();
+    expect(
+      screen.getByText(/made by Invented Manager .* works until January 9, 2027/),
+    ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Copy the link" }));
     expect(await navigator.clipboard.readText()).toBe(`https://archives.example.org${PATH}`);
     await screen.findByText(/Copied\./);

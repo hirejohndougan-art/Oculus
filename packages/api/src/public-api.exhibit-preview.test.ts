@@ -93,7 +93,10 @@ beforeAll(async () => {
               id: `l${String(n + 1)}`,
               elType: "widget",
               widgetType: "heading",
-              settings: { title: `Go ${String(n)}`, link: { link: { type: "page", pageId: page.id } } },
+              settings: {
+                title: `Go ${String(n)}`,
+                link: { link: { type: "page", pageId: page.id } },
+              },
             })),
           ],
         },
@@ -110,7 +113,10 @@ beforeAll(async () => {
   };
   // Unpublished: a page of the site's own, and another exhibit.
   ok(
-    await w.service.saveSitePageChanges(root(), w.a1, { pages: [ours], versions: { [ours.id]: 0 } }),
+    await w.service.saveSitePageChanges(root(), w.a1, {
+      pages: [ours],
+      versions: { [ours.id]: 0 },
+    }),
   );
   await h.exhibit(w.a1, "Hush exhibit", [other, secondOther], { publish: false });
   exhibit = await h.exhibit(w.a1, "Railroads", [cover, depot, later], {
@@ -311,11 +317,7 @@ describe("an unpublished exhibit's preview link (T-207l)", () => {
     expect((await shut(`/preview/${old}`)).body).toBe(guess.body);
     await shut(`/preview/${old}/depot`);
     await shut(`/preview/${old}/site/page-styles/${ids.cover}.css`, "*/*");
-    const now = await h.staff(
-      h.w.root,
-      "GET",
-      `/api/sites/${h.w.a1}/exhibits/${exhibit}/preview`,
-    );
+    const now = await h.staff(h.w.root, "GET", `/api/sites/${h.w.a1}/exhibits/${exhibit}/preview`);
     expect(now.json()).toEqual({ preview: null });
     // An ended one is in nobody's way.
     await make();
@@ -327,11 +329,7 @@ describe("an unpublished exhibit's preview link (T-207l)", () => {
     const rows = await h.w.db.rows(sql`SELECT to_jsonb(l) AS l FROM public.exhibit_previews l`);
     expect(JSON.stringify(rows)).not.toContain(secret);
     expect(JSON.stringify(rows)).toContain(previewSecretHash(secret));
-    const read = await h.staff(
-      h.w.root,
-      "GET",
-      `/api/sites/${h.w.a1}/exhibits/${exhibit}/preview`,
-    );
+    const read = await h.staff(h.w.root, "GET", `/api/sites/${h.w.a1}/exhibits/${exhibit}/preview`);
     expect(Object.keys(read.json<{ preview: object }>().preview).sort()).toEqual([
       "by",
       "endsAt",
