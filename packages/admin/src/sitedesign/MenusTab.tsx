@@ -648,7 +648,7 @@ function OrderRow(props: { readonly label: string }) {
     <div className={settings.row}>
       <AriaButton
         slot="drag"
-        className={styles.orderGrip ?? ""}
+        className={styles.orderGrip}
         aria-label={t("menus.drag", { name: props.label })}
       >
         ≡
