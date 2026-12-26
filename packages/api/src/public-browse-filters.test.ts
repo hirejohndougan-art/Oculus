@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newSiteId, type RecordId } from "@oculus/core";
 import {
   grantPublicReaderRole,
+  grantWriterRole,
   insertIdentifierType,
   insertTemplateVersion,
   openDatabase,
@@ -48,6 +49,9 @@ const OBJECT = "http://purl.org/dc/dcmitype/PhysicalObject";
 let w: World;
 let reader: Database;
 let readerRole: string;
+/** The server's own connection to the lists, with only the rights it has on a host. */
+let staff: Database;
+let staffRole: string;
 let app: FastifyInstance;
 let dir: string;
 const ids: Record<string, string> = {};
@@ -103,9 +107,12 @@ async function pass(): Promise<void> {
 beforeAll(async () => {
   w = await makeWorld();
   readerRole = `oculus_s1060_reader_${newSiteId().slice(0, 8)}`;
+  staffRole = `oculus_s1060_staff_${newSiteId().slice(0, 8)}`;
   const server = openDatabase(testServerUrl(), { max: 1 });
   try {
-    await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", readerRole));
+    for (const role of [readerRole, staffRole]) {
+      await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", role));
+    }
   } finally {
     await server.close();
   }
@@ -113,6 +120,9 @@ beforeAll(async () => {
   const url = new URL(w.testDb.url);
   url.username = readerRole;
   reader = openDatabase(url.toString(), { max: 2 });
+  await w.db.transaction((q) => grantWriterRole(q, staffRole));
+  url.username = staffRole;
+  staff = openDatabase(url.toString(), { max: 2 });
   dir = mkdtempSync(join(tmpdir(), "oculus-s1060-"));
   for (const name of ["admin/assets", "files", "web"])
     mkdirSync(join(dir, name), { recursive: true });
@@ -145,7 +155,7 @@ beforeAll(async () => {
         field("made", "text"),
         field("private", "text", { visibility: "staff" }),
       ],
-    } as never),
+    }),
   );
   ok(
     await insertTemplateVersion(w.db, {
@@ -154,7 +164,7 @@ beforeAll(async () => {
       label: "Agent",
       appliesTo: ["agent"],
       fields: [field("rights", "rights")],
-    } as never),
+    }),
   );
   ok(
     await w.db.transaction((q) =>
@@ -163,7 +173,7 @@ beforeAll(async () => {
         key: "accession_number",
         label: "Accession number",
         uniqueness: "all_time",
-      } as never),
+      }),
     ),
   );
   const entries = [
@@ -210,11 +220,14 @@ afterAll(async () => {
   await app.close();
   rmSync(dir, { recursive: true, force: true });
   await reader.close();
+  await staff.close();
   await w.db.close();
   await w.testDb.drop();
   const server = openDatabase(testServerUrl(), { max: 1 });
   try {
-    await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", readerRole));
+    for (const role of [readerRole, staffRole]) {
+      await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", role));
+    }
   } finally {
     await server.close();
   }
@@ -333,22 +346,18 @@ describe("Browse's filters (S-1060)", () => {
           materials: "Invented letters.",
           deedStatus: "missing",
           records: [{ recordId: ids.held, label: "Invented" }],
-        } as never),
+        }),
       );
       const [protocol] = ok(
         await w.service.saveCulturalProtocol(me(), w.a1, null, {
           name: "Invented and closed",
           access: "group",
-        } as never),
+        }),
       );
       ok(
-        await w.service.setRecordProtocol(
-          me(),
-          ids.closed as RecordId,
-          {
-            protocolId: protocol?.id ?? "",
-          } as never,
-        ),
+        await w.service.setRecordProtocol(me(), ids.closed as RecordId, {
+          protocolId: protocol?.id ?? "",
+        }),
       );
       await w.db.execute(sql`
         INSERT INTO public.record_nagpra_marks (organization_id, record_id, category, set_by)
@@ -410,7 +419,7 @@ describe("Browse's filters (S-1060)", () => {
     });
 
     it("agrees with the database's own rule and the public reader on every record", async () => {
-      const found = await browseFiltered(w.db, w.a, w.a1, { type: OBJECT }, { limit: 100 });
+      const found = await browseFiltered(staff, w.a, w.a1, { type: OBJECT }, { limit: 100 });
       const rule = await w.db.rows<{ id: string }>(sql`
         SELECT r.id::text AS id FROM public.records r
         WHERE r.organization_id = ${w.a}::uuid AND r.kind = 'object'
@@ -518,7 +527,7 @@ describe("the copies the front keeps of a filtered Browse (S-1060, S-1004)", () 
     let cleared = 0;
     const subjects = new PublicSubjects({
       db: w.db,
-      sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 } as never],
+      sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 }],
       oaiStamps: true,
       searchIndex: true,
       minGapMs: 0,
@@ -535,7 +544,7 @@ describe("the copies the front keeps of a filtered Browse (S-1060, S-1004)", () 
     ]);
     const again = new PublicSubjects({
       db: w.db,
-      sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 } as never],
+      sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 }],
       oaiStamps: true,
       searchIndex: true,
       minGapMs: 0,

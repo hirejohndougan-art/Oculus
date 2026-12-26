@@ -110,8 +110,10 @@ test("visitors narrow Browse by type, decade and subject, without a script", asy
   // The background pass, now rather than when it is next due.
   const db = openDatabase(seed().databaseUrl, { max: 1 });
   try {
-    const [{ organization_id: org = "" } = {}] = await db.rows<{ organization_id: string }>(sql`
+    const [place] = await db.rows<{ organization_id: string }>(sql`
       SELECT organization_id::text FROM public.sites WHERE id = ${siteId}::uuid`);
+
+    const org = place?.organization_id ?? "";
     const counted = await publicTermCountsForStaff(db, org as never, siteId as never, {
       baseUrl: `${site}/records/`,
       terms: ["subject"],

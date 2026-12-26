@@ -7401,7 +7401,7 @@ export function publicPages(options: PublicPageOptions): {
       ...timeLimit,
     });
     if (!read.ok) return read;
-    if (having?.(read.value.dublinCore as Readonly<Record<string, readonly string[]>>) === false) {
+    if (having?.(read.value.dublinCore) === false) {
       return { ok: false, issues: [] };
     }
     return { ok: true, value: await inTheirLanguage(site, read.value) };
