@@ -13,6 +13,7 @@
 | 7 | C7 | S-1060, filters on Browse | 1147 | D-1147 | S-1270 to S-1279 |
 | 8 | C8 | S-1120, pictures beside the parts of an arranged page | 1148 | D-1148 | S-1280 to S-1289 |
 | 9 | C9 | S-996, the home page's pictures kept, after a second check of S-1004 (saved copies of public pages) | 1149 | D-1149 | S-1290 to S-1299 |
+| 10 | C10 | S-1300, an exhibit's Previous and Next links drawn as buttons (added by John, 2026-12-26 1:58 PM CT: "Schedule a chat to build it now"; the rules here for the nine are its rules too) | 1150 | D-1150 | S-1301 to S-1309 |
 
 - **Each chat builds only its own task,** on `autopilot/<task>` made from main, and leaves the other branches alone. Use a migration only if one is truly needed. A new problem you find gets a follow-up line on the roadmap, not a fix here, unless your task caused it.
 - **Shared files:** C1 and C2 change the same test file (`staff-api.file-reads.test.ts`), so each touches only its own test. C5 and C6 both work on exhibits; C7, C8 and C9 on public pages. Keep changes to shared files small and put new code in files of its own.
