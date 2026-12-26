@@ -27,9 +27,9 @@
 | G7 | Exhibits: the core | T-207a, T-207b, T-207c, T-207d | G6 merged | 1060 to 1069 | D-1050 to D-1059 | S-1070 to S-1079 | Dec 25, 10:20 PM |
 | G8 | Exhibits page, who may edit, past ones, own look | T-207e, T-207f, T-207g, T-207h | G7 merged | 1070 to 1079 | D-1060 to D-1069 | S-1080 to S-1089 | Dec 26, 3:20 AM |
 | G9 | Items in exhibits, and copying | T-207i, T-207j, T-207k, T-207n | G7 merged | 1080 to 1089 | D-1070 to D-1079 | S-1090 to S-1099 | Dec 26, 3:50 AM |
-| G10 | Previews, set dates, credits, starter layouts | T-207l, T-207m, T-207o, T-207p | G8 merged | 1090 to 1099 | D-1080 to D-1089 | S-1100 to S-1109 | Dec 26, 8:20 AM |
+| G10 | Previews, set dates, credits, starter layouts | T-207l, T-207m, T-207o, T-207p | G8 merged | 1115 to 1119 | D-1080 to D-1089 | S-1100 to S-1109 | Dec 26, 8:20 AM |
 | G11 | Touch screens, QR codes, Home header, menu versions | T-207q, T-207r, T-209a, T-209b | G7 merged | 1100 to 1109 | D-1090 to D-1099 | S-1110 to S-1119 | Dec 26, 8:50 AM |
-| G12 | Record and system pages rearranged, broken links, lessons | T-205f, T-205g, T-209c, T-209d | G2, G7 merged | 1110 to 1119 | D-1100 to D-1109 | S-1120 to S-1129 | Dec 26, 1:20 PM |
+| G12 | Record and system pages rearranged, broken links, lessons | T-205f, T-205g, T-209c, T-209d | G2, G7 merged | 1110 to 1114 | D-1100 to D-1109 | S-1120 to S-1129 | Dec 26, 1:20 PM |
 | G13 | Saved copies of public pages: the home page's pictures, and a second look at S-1004 | S-996, S-1004 | G1, G12 merged | 1120 to 1129 | D-1110 to D-1119 | S-1130 to S-1139 | Dec 26, 6:20 PM |
 | G14 | Catch-up: whatever is unfinished or unmerged above, and three small fixes | S-1010, S-1030, S-1031 (done by G14a), S-1120 | main | 1130 to 1139 | D-1120 to D-1129 | S-1140 to S-1149 | Dec 27, 12:20 AM |
 
