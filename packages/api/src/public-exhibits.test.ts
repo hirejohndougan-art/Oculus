@@ -164,6 +164,36 @@ describe("an exhibit's main page as Oculus starts it (T-207e)", () => {
   });
 });
 
+describe("the ways an exhibit's first page can start (T-207p)", () => {
+  it.each([
+    ["photo_essay", "photo-essay", /\[Say what this picture shows/],
+    ["timeline", "timeline", /bpb-timeline.*\[What happened\]/],
+    ["map_tour", "map-tour", /<h2[^>]*>\[Name of the stop\]<\/h2>/],
+    ["one_object", "a-closer-look", /The facts.*<th[^>]*>Made of<\/th>.*\[Materials\]/],
+  ])(
+    "%s publishes at its own address, the main page's list and introduction kept",
+    async (layout, end, shown) => {
+      const title = `Invented ${layout.replace("_", " ")}`;
+      const made = ok(await w.service.startSiteExhibit(as(), w.a1, title, layout));
+      ok(await w.service.publishSiteExhibit(as(), w.a1, made.id));
+      const flat = (body: string) => body.replaceAll(/\s+/g, " ");
+      const main = flat((await get(made.address)).body);
+      expect(main).toContain(`<a href="${made.address}/${end}">`);
+      expect(main).toContain("[Say in a few sentences what this exhibit is about.]");
+      const page = await get(`${made.address}/${end}`);
+      expect(page.statusCode).toBe(200);
+      expect(flat(page.body)).toMatch(shown);
+      // A picture or a map with nothing chosen shows nothing at all.
+      expect(page.body).not.toMatch(/bpb-empty-widget|class="map"|bpb-widget-image/);
+    },
+  );
+
+  it("refuses one there isn't", async () => {
+    const other = await w.service.startSiteExhibit(as(), w.a1, "Other", "story");
+    expect(other.ok ? [] : other.issues.map((i) => i.path[0])).toEqual(["layout"]);
+  });
+});
+
 describe("past exhibits (T-207g)", () => {
   /** The day it is in a time zone, this many days from now. */
   const day = (zone: string, days: number) =>

@@ -714,6 +714,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Every version of a header and its menus (T-209b, D-1093): written at publish, never changed or deleted.
   // Kept here, as site-header-versions.ts is loaded on demand.
   site_header_versions: ["INSERT"],
+  // Links that show an exhibit before it is published (T-207l, D-1080): made, then turned off once.
+  // Kept here, as exhibit-previews.ts is loaded on demand.
+  exhibit_previews: ["INSERT", "UPDATE"],
+  // When a site's design or an exhibit is to be published by itself (T-207m, D-1081): set, then ended once.
+  // Kept here, as publish-dates.ts is loaded on demand.
+  site_publish_dates: ["INSERT", "UPDATE"],
   // The page builder's library (T-131l, D-511): saved and deleted, never changed.
   // Kept here, as site-builder-templates.ts is loaded on demand (T-131t).
   site_builder_templates: ["INSERT", "DELETE"],
@@ -1374,6 +1380,9 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_exhibits(uuid, uuid, timestamp with time zone, boolean, integer, integer)",
   // T-207j (D-1070): what the site's published exhibits show from the organization's other sites.
   "public.public_site_borrowed_records(uuid, uuid, uuid[])",
+  // T-207l (D-1080): an exhibit's draft, for whoever has an open preview link's secret.
+  "public.public_exhibit_preview(uuid, uuid, text, text)",
+  "public.public_exhibit_preview_records(uuid, uuid, text, uuid[])",
   // T-207k: the published exhibits that use a public record.
   "public.public_site_record_exhibits(uuid, uuid, uuid)",
   // T-208b (D-1031): where some of a site's live pages are, and the list of them for its sitemap.

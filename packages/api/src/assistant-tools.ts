@@ -1827,12 +1827,29 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "start_site_exhibit",
     description:
-      "Starts an exhibit on a site, in the draft: a main page at /exhibits/<its name> with an introduction and the list of the exhibit's pages (both always stay on it), a first page under it, a header like the site's and a menu of its own. The reply is the exhibit as read_site_exhibit shows it; read and save its pages with read_site_page and save_site_page_draft. Visitors see nothing of it until publish_site_exhibit.",
-    input_schema: schema({ siteId: SITE_ID, title: { type: "string" } }, ["siteId", "title"]),
+      "Starts an exhibit on a site, in the draft: a main page at /exhibits/<its name> with an introduction and the list of the exhibit's pages (both always stay on it), a first page under it, a header like the site's and a menu of its own. `layout` is how the first page starts: plain (the default), photo_essay, timeline, map_tour or one_object, each with places to fill in, marked by [square brackets]. The reply is the exhibit as read_site_exhibit shows it; read and save its pages with read_site_page and save_site_page_draft. Visitors see nothing of it until publish_site_exhibit.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        title: { type: "string" },
+        layout: {
+          type: "string",
+          enum: ["plain", "photo_essay", "timeline", "map_tour", "one_object"],
+        },
+      },
+      ["siteId", "title"],
+    ),
     kind: "change",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
-      outcome(await service.startSiteExhibit(context, str(input, "siteId"), str(input, "title"))),
+      outcome(
+        await service.startSiteExhibit(
+          context,
+          str(input, "siteId"),
+          str(input, "title"),
+          input.layout,
+        ),
+      ),
   },
   {
     name: "send_site_exhibit_for_review",

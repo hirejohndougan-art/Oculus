@@ -14,6 +14,7 @@ import settings from "../settings/Settings.module.css";
 import type { Exhibit } from "./exhibits";
 import type { ExhibitReview } from "./reviewCalls";
 import { PublishBar } from "./PublishBar";
+import { PublishDate } from "./PublishDate";
 import { sitePagesKey } from "./pageLists";
 import type { SiteThemeView } from "./types";
 
@@ -126,6 +127,12 @@ export function ExhibitBar(props: {
             </Button>
           ) : undefined
         }
+      />
+      <PublishDate
+        siteId={siteId}
+        exhibitId={exhibitId}
+        tag={now.tag}
+        waits={text !== undefined && waits === undefined}
       />
       {asking && live ? (
         <div className={settings.row} role="group" aria-label={t("exhibit.take_down")}>

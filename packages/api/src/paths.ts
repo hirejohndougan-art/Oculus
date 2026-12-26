@@ -31,7 +31,36 @@ export const SHARED_REPORT_PREFIX = "/shared-report/";
 /** The path as it is logged: never the secret of a shared report's link (T-176b2). */
 export function loggedPath(rawUrl: string): string {
   const path = pathOf(rawUrl);
+  if (path.startsWith(PREVIEW_PREFIX)) return `${PREVIEW_PREFIX}…`;
   return path.startsWith(SHARED_REPORT_PREFIX) ? `${SHARED_REPORT_PREFIX}…` : path;
+}
+
+/** Where an unpublished exhibit's preview link is (T-207l): what follows it is a secret. */
+const PREVIEW_PREFIX = "/preview/";
+/** The secret of a preview link's address, or undefined for any other address. */
+export function previewSecret(rawUrl: string | undefined): string | undefined {
+  return /^\/preview\/([A-Za-z0-9_-]{43})(?=[/?#]|$)/.exec(rawUrl ?? "")?.[1];
+}
+/**
+ * What only a preview's pages load is asked for under the link, so it is
+ * drawn from the draft: the path of the route that answers it, or undefined.
+ */
+export function underPreview(rawUrl: string): string | undefined {
+  const secret = previewSecret(rawUrl);
+  if (secret === undefined || rawUrl.length > 2048) return undefined;
+  const rest = rawUrl.slice(PREVIEW_PREFIX.length + secret.length);
+  return /^\/site\/(?:(?:page-styles|exhibit-styles)\/[0-9a-z.-]+|images\/[0-9a-f-]{36}\/[0-9a-f-]{36})(?=[?#]|$)/.test(
+    rest,
+  )
+    ? rest
+    : undefined;
+}
+/** A preview's stylesheet: the pictures of records it names, asked for under the link too. */
+export function previewCss(css: string, secret: string): string {
+  return css.replace(
+    /url\((\s*)(["']?)(?=\/site\/images\/)/gi,
+    `url($1$2${PREVIEW_PREFIX}${secret}`,
+  );
 }
 
 /**

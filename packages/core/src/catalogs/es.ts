@@ -616,6 +616,12 @@ export const ES: MessageCatalog = Object.freeze({
   "public.exhibit.page_of": ", página {page, number} de {pages, number}",
   "public.exhibit.previous": "Anterior: {title}",
   "public.exhibit.next": "Siguiente: {title}",
+  "public.preview.label": "Acerca de esta vista previa",
+  "public.preview.note":
+    "Una vista previa privada: esta exposición no está publicada tal como la ve aquí. El enlace funciona hasta el {day}. No lo comparta, por favor. Desde aquí no se pueden enviar formularios.",
+  "public.preview.closed": "Este enlace de vista previa no funciona",
+  "public.preview.closed_text":
+    "Puede que haya terminado o que lo hayan desactivado. Pida uno nuevo a la persona que se lo envió.",
   "public.touch.bar": "Moverse por la exposición",
   "public.touch.start": "Volver al inicio",
   "public.touch.back": "Atrás",

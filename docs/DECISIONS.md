@@ -6984,3 +6984,15 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Marked:** the page editor asks which element is the About text, Mission, Visit details, Contact details or Introduction. A mark is an ordinary lock (`SitePage.locks`).
 - **A mark can be taken back until the page is published with it** (`published`, the draft compared with what visitors see). A page nobody has seen keeps the locks Oculus started it with.
 - *Rejected:* guessing the parts by headings or order, and writing locks into stored pages by migration.
+
+## D-1080: A preview link is a secret the database itself checks, and shows the exhibit's draft through the public pages' own code (T-207l; 2026-12-26, group G10; follows D-080, D-681, D-1051)
+- `/preview/<secret>` on the site's public host: 32 random bytes, kept only as a SHA-256 hash, one open link for an exhibit, 30 days at most, made and turned off by site managers.
+- The public reader still reads no table. Its function `public_exhibit_preview` takes the hash and answers nothing for one unknown, ended, turned off or another site's; a caller that forgot to check could show nothing.
+- It answers in `public_site_page`'s shape: the exhibit and its own ready pages as drafted, everything else as it is live. Records are still held to `record_public_on_site`, so nothing that isn't public shows.
+- A locked or restricted site still asks for its own password or sign-in first: a preview opens an exhibit, not a site.
+
+## D-1081: A set date publishes the draft as it was when the date was set, as the person who set it, or not at all (T-207m; 2026-12-26, group G10; follows D-423, D-162, D-1051)
+- Setting a date runs the whole publish and rolls it back, so its refusals and warnings are met by a person; the accepted warnings are kept with the date (`site_publish_dates`, 1116).
+- When it comes the background job calls the same publish operations with the draft's tag, the accepted warnings and the setter as actor: every check, their permission included, is made again. No other way to publish was added.
+- A draft changed since is not published. An exhibit's editor could otherwise put unreviewed words live by editing after a site manager set the date.
+- The date ends in the publish's own transaction, so two runs publish once. A refusal is kept with its reason and shown in the bell; it isn't tried again.

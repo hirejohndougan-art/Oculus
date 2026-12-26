@@ -1170,6 +1170,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.exhibit.page_of": ", page {page, number} of {pages, number}",
   "public.exhibit.previous": "Previous: {title}",
   "public.exhibit.next": "Next: {title}",
+  "public.preview.label": "About this preview",
+  "public.preview.note":
+    "A private preview: this exhibit isn't published as you see it here. The link works until {day}. Please don't pass it on. Forms can't be sent from here.",
+  "public.preview.closed": "This preview link doesn't work",
+  "public.preview.closed_text":
+    "It may have ended or been turned off. Ask the person who sent it to you for a new one.",
   "public.touch.bar": "Getting around",
   "public.touch.start": "Start again",
   "public.touch.back": "Back",

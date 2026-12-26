@@ -18,7 +18,15 @@ import {
   type SiteId,
   type UserId,
 } from "@oculus/core";
-import { slugOf, startingFirstPage, startingMainPage, startingMenu } from "@oculus/core/blueprint";
+import {
+  EXHIBIT_LAYOUTS,
+  firstPageTitle,
+  isExhibitLayout,
+  slugOf,
+  startingFirstPage,
+  startingMainPage,
+  startingMenu,
+} from "@oculus/core/blueprint";
 import type { Queryable } from "@oculus/db";
 import {
   discardParts,
@@ -136,7 +144,17 @@ export async function startExhibit(
   site: SiteId,
   title: unknown,
   by: UserId,
+  /** How its first page starts (T-207p); left out, plain. */
+  layout: unknown = "plain",
 ): Promise<{ readonly ok: true; readonly value: SiteExhibitView } | ServiceRefusal> {
+  if (!isExhibitLayout(layout)) {
+    return {
+      ok: false,
+      issues: [
+        issue(["layout"], "invalid_option", `A layout is one of: ${EXHIBIT_LAYOUTS.join(", ")}.`),
+      ],
+    };
+  }
   const words = typeof title === "string" ? title.trim() : "";
   if (words === "") {
     return { ok: false, issues: [issue(["title"], "required", "Give the exhibit a title.")] };
@@ -157,7 +175,11 @@ export async function startExhibit(
     {
       pages: [
         startingMainPage({ id: mainId, title: words, address }),
-        startingFirstPage({ id: firstId, address: `${address}/first-page` }),
+        startingFirstPage(
+          { id: firstId, address: `${address}/${slugOf(firstPageTitle(undefined, layout))}` },
+          undefined,
+          layout,
+        ),
       ],
       globals: [],
       // Its header is started by the save, as any new exhibit's is (T-207c).
@@ -167,7 +189,7 @@ export async function startExhibit(
           title: words,
           coverPageId: mainId,
           pageIds: [firstId],
-          menu: startingMenu(mainId, firstId),
+          menu: startingMenu(mainId, firstId, undefined, layout),
         },
       ],
       remove: [],

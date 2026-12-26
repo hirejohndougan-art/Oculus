@@ -99,6 +99,10 @@ const OWN_RULES = [
   // A bar read against the page's own colours, whatever is round the table.
   ".bpb-dtable{--bpb-dt-line:var(--bpb-c-border);--bpb-dt-stripe:var(--bpb-c-surface);--bpb-dt-hover:var(--bpb-c-surface);color:var(--bpb-c-text)}.bpb-dtable__scroll{background-color:var(--bpb-c-page)}",
   ".bpb .bpb-dtable__table thead th,.bpb .bpb-dtable__table tfoot td,.bpb .bpb-dtable__table tfoot th{background-color:var(--bpb-c-surface);color:var(--bpb-c-text)}.bpb .bpb-dtable__caption{color:var(--bpb-c-text)}.bpb .bpb-dtable__table a{color:var(--bpb-c-link)}",
+  // Credits (T-207o): each role over its names, side by side while there is room. A logo stands on white, as most are drawn for it.
+  ".bpb-credits__list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(14rem,100%),1fr));gap:1.5rem}.bpb-credits__list+.bpb-credits__list{margin-top:1.5rem}",
+  ".bpb-credits__role{font-weight:700}.bpb-credits__item{margin:.35rem 0 0;padding:0}.bpb-credits__item::before{content:none}",
+  ".bpb-credits :is(.bpb-credits__link,.bpb-credits__who){display:inline-flex;flex-direction:column;align-items:flex-start;gap:.4rem;max-width:100%}.bpb .bpb-credits__logo{display:block;width:auto;max-width:min(12rem,100%);max-height:5rem;object-fit:contain;box-sizing:border-box;padding:.4rem;background:#fff;border:1px solid var(--bpb-c-border)}",
   // How far down the page someone is: the page's own scrolling moves it, or it isn't there.
   ".bpb-ptrack{--bpb-pt-track:var(--bpb-c-border)}.bpb-ptrack__ring{background-color:var(--bpb-c-page)}.bpb-ptrack--fixed{pointer-events:none}.bpb-ptrack__track{background-color:var(--bpb-c-border)}.bpb-ptrack__fill,.bpb-ptrack__bar{transition:none}.bpb-ptrack--editor{--bpb-pt-p:var(--bpb-p)}",
   // Over what comes after it on the page, not only what is beside it.

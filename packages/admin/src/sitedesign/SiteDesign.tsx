@@ -80,6 +80,7 @@ import { StarterThemes } from "./StarterThemes";
 const SitePacks = lazy(() => import("./SitePacks").then((m) => ({ default: m.SitePacks })));
 const Packs = lazy(() => import("./Packs").then((m) => ({ default: m.Packs })));
 import { PublishBar } from "./PublishBar";
+import { PublishDate } from "./PublishDate";
 import { Swatch } from "./Swatch";
 import { ExhibitsTab } from "./ExhibitsTab";
 import { OfExhibit } from "./OfExhibit";
@@ -487,31 +488,38 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
   const { pages } = props.draft;
   const drafts = parts.length === 1 && pages?.nothing === true ? pages.waiting : undefined;
   return (
-    <PublishBar
-      text={
-        parts.length === 0 || drafts !== undefined
-          ? undefined
-          : t("admin.sitedesign.site_design.not_published_yet_parts_visitors_still", {
-              parts: parts.map((p) => PART_NAMES[p] ?? p).join(", "),
-            })
-      }
-      note={drafts === undefined ? undefined : t("page_list.only_drafts", { count: drafts })}
-      publish={(confirm) =>
-        api<{ published: string[] }>(`${at}/publish`, {
-          body: confirm === undefined ? {} : { confirm },
-          // What this editor sees (S-413): a draft changed since isn't published.
-          ifMatchDraft: draftTagOf(props.draft),
-        })
-      }
-      published={t("admin.sitedesign.site_design.published_the_public_site_shows_your")}
-      discard={() =>
-        api<{ discarded: string[] }>(`${at}/draft`, {
-          method: "DELETE",
-          ifMatchDraft: draftTagOf(props.draft),
-        })
-      }
-      refresh={refresh}
-    />
+    <>
+      <PublishBar
+        text={
+          parts.length === 0 || drafts !== undefined
+            ? undefined
+            : t("admin.sitedesign.site_design.not_published_yet_parts_visitors_still", {
+                parts: parts.map((p) => PART_NAMES[p] ?? p).join(", "),
+              })
+        }
+        note={drafts === undefined ? undefined : t("page_list.only_drafts", { count: drafts })}
+        publish={(confirm) =>
+          api<{ published: string[] }>(`${at}/publish`, {
+            body: confirm === undefined ? {} : { confirm },
+            // What this editor sees (S-413): a draft changed since isn't published.
+            ifMatchDraft: draftTagOf(props.draft),
+          })
+        }
+        published={t("admin.sitedesign.site_design.published_the_public_site_shows_your")}
+        discard={() =>
+          api<{ discarded: string[] }>(`${at}/draft`, {
+            method: "DELETE",
+            ifMatchDraft: draftTagOf(props.draft),
+          })
+        }
+        refresh={refresh}
+      />
+      <PublishDate
+        siteId={props.siteId}
+        tag={draftTagOf(props.draft)}
+        waits={parts.length > 0 && drafts === undefined}
+      />
+    </>
   );
 }
 

@@ -14,14 +14,18 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import {
+  EXHIBIT_LAYOUTS,
+  firstPageTitle,
+  isExhibitLayout,
   startingFirstPage,
   startingMainPage,
   startingMenu,
+  type ExhibitLayout,
   type StartingWords,
 } from "@oculus/core/blueprint";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
-import { TextInput } from "../records/controls";
+import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
@@ -275,6 +279,43 @@ const startingWords = (): StartingWords => ({
   firstText: t("exhibits.start.first_text"),
   introductionName: t("exhibits.start.introduction_name"),
   listName: t("exhibits.start.list_name"),
+  layouts: {
+    photo_essay: {
+      title: t("exhibits.layout.photo_essay"),
+      lead: t("exhibits.start.photo_lead"),
+      picture: t("exhibits.start.photo_picture"),
+    },
+    timeline: {
+      title: t("exhibits.layout.timeline"),
+      lead: t("exhibits.start.time_lead"),
+      date: t("exhibits.start.time_date"),
+      event: t("exhibits.start.time_event"),
+      text: t("exhibits.start.time_text"),
+    },
+    map_tour: {
+      title: t("exhibits.layout.map_tour"),
+      lead: t("exhibits.start.map_lead"),
+      map: t("exhibits.start.map_title"),
+      stop: t("exhibits.start.map_stop"),
+      text: t("exhibits.start.map_text"),
+    },
+    one_object: {
+      title: t("exhibits.start.object_title"),
+      lead: t("exhibits.start.object_lead"),
+      facts: t("exhibits.start.object_facts"),
+      columns: [t("exhibits.start.object_what"), t("exhibits.start.object_this")],
+      rows: [
+        [t("exhibits.start.object_made_in"), t("exhibits.start.object_years")],
+        [t("exhibits.start.object_made_by"), t("exhibits.start.object_maker")],
+        [t("exhibits.start.object_made_of"), t("exhibits.start.object_materials")],
+        [t("exhibits.start.object_size"), t("exhibits.start.object_sizes")],
+      ],
+      closer: t("exhibits.start.object_closer"),
+      detail: t("exhibits.start.object_detail"),
+      meaning: t("exhibits.start.object_meaning"),
+      story: t("exhibits.start.object_story"),
+    },
+  },
 });
 
 /** Makes an exhibit, and opens it. */
@@ -282,6 +323,7 @@ function NewExhibit(props: { readonly siteId: string; readonly hasPages: boolean
   const { siteId } = props;
   const [title, setTitle] = useState("");
   const [from, setFrom] = useState<FreshPart>();
+  const [layout, setLayout] = useState<ExhibitLayout>("plain");
   const [problem, setProblem] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const save = useSavePages(siteId);
@@ -301,18 +343,18 @@ function NewExhibit(props: { readonly siteId: string; readonly hasPages: boolean
         pages.push(startingMainPage({ id: coverPageId, title: words, address }, said) as SitePage);
       }
       // An exhibit leads through at least one page besides its main one.
-      const under = `${address}/${slugOf(said.firstPage)}`;
+      const under = `${address}/${slugOf(firstPageTitle(said, layout))}`;
       const first = {
         id: crypto.randomUUID(),
         address: from === undefined ? under : await freeAddress(siteId, under),
       };
-      pages.push(startingFirstPage(first, said) as SitePage);
+      pages.push(startingFirstPage(first, said, layout) as SitePage);
       const exhibit: Exhibit = {
         id,
         title: words,
         coverPageId,
         pageIds: [first.id],
-        menu: startingMenu(coverPageId, first.id, said),
+        menu: startingMenu(coverPageId, first.id, said, layout),
       };
       await save.mutateAsync({
         pages,
@@ -345,6 +387,15 @@ function NewExhibit(props: { readonly siteId: string; readonly hasPages: boolean
         maxLength={MAX_PAGE_TITLE}
         isRequired
         onChange={setTitle}
+      />
+      <Choice
+        label={t("exhibits.layout")}
+        help={t(`exhibits.layout.${layout}_help`)}
+        value={layout}
+        options={EXHIBIT_LAYOUTS.map((id) => ({ id, label: t(`exhibits.layout.${id}`) }))}
+        onChange={(id) => {
+          if (isExhibitLayout(id)) setLayout(id);
+        }}
       />
       {props.hasPages ? (
         <PartPicker

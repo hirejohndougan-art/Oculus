@@ -22,7 +22,11 @@ import {
   type UserId,
 } from "@oculus/core";
 import { CARE_SOON_DAYS } from "@oculus/core/care-tasks";
-import type { NotificationFact, NotificationKind } from "@oculus/core/notifications";
+import {
+  NOTIFICATION_DAYS,
+  type NotificationFact,
+  type NotificationKind,
+} from "@oculus/core/notifications";
 import {
   lastScheduledAt,
   listBackupRuns,
@@ -45,6 +49,7 @@ import {
   newSubmissionsBySite,
   openProblems,
   plainRecordTitles,
+  publishDateNews,
   readOffsiteSettings,
   readOffsiteState,
   readRecordSites,
@@ -1278,6 +1283,44 @@ const exhibitItems: NotificationSource = {
   },
 };
 
+/**
+ * What became of a date set to publish on (T-207m), for those who publish
+ * the site: that it was published, that it couldn't be, or that its draft
+ * was changed since, so it won't be.
+ */
+const publishDates: NotificationSource = {
+  kinds: ["published_on_date", "not_published_on_date"],
+  async find({ context, run }) {
+    const found = await run("notifications", context, async (tx, who) => {
+      const access = await readAccess(tx, who.organizationId, who.actor);
+      if (!access.ok) return access;
+      const org = who.organizationId;
+      const managed = await sitesWith(tx, org, access.value, "site.settings");
+      const sites = managed === "all" ? await organizationSiteIds(tx, org) : managed;
+      const news = await publishDateNews(tx, org, sites as SiteId[], {
+        days: NOTIFICATION_DAYS,
+        limit: MAX_PER_SOURCE + 1,
+      });
+      return { ok: true, value: news };
+    });
+    return from(found, (news) =>
+      news.map(({ id, siteId, exhibitId, name, at, what }) => ({
+        kind: what === "published" ? "published_on_date" : "not_published_on_date",
+        id,
+        level: levelOf(at),
+        at,
+        siteId,
+        name,
+        detail: `${exhibitId === undefined ? "site" : "exhibit"}_${what}`,
+        link:
+          exhibitId === undefined
+            ? `/sites/${siteId}/design`
+            : `/sites/${siteId}/design/exhibits/${exhibitId}/publish`,
+      })),
+    );
+  },
+};
+
 export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze([
   reviewQueue,
   proposals,
@@ -1302,4 +1345,5 @@ export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze
   reportReplies,
   exhibitReviews,
   exhibitItems,
+  publishDates,
 ]);

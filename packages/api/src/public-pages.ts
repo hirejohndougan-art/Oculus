@@ -333,6 +333,7 @@ import {
   type PageReply,
   type SafeHtml,
 } from "./pages.js";
+import { previewSecret } from "./paths.js";
 import { editorBar, landingPath, type EditorMay, type EditorPasses } from "./editor-bar.js";
 import {
   clientKey,
@@ -9382,19 +9383,50 @@ export function publicPages(options: PublicPageOptions): {
   };
 
   /** The site's live page at `address`; "unavailable" when it can't be read now. */
-  const readPage = async (
+  const readPage = (site: PublicSite, address: string) =>
+    readPageBy(site, () =>
+      readPublicSitePage(options.db, site.organizationId, site.siteId, address, timeLimit),
+    );
+
+  /** A page of the exhibit an open preview link shows (T-207l), its main page without an address. */
+  const readPreview = async (site: PublicSite, secret: string, address?: string) => {
+    const { previewSecretHash, readPreviewBorrowed, readPreviewPage } =
+      await import("@oculus/db/on-demand");
+    const hash = previewSecretHash(secret);
+    if (hash === undefined) return undefined;
+    const { organizationId: org, siteId } = site;
+    return readPageBy(
+      site,
+      () => readPreviewPage(options.db, org, siteId, hash, address, timeLimit),
+      (ids) => readPreviewBorrowed(options.db, org, siteId, hash, ids, timeLimit),
+    );
+  };
+
+  /** Which of these records an exhibit shows from another site: a live one, or a preview link's. */
+  const borrowedFrom = async (
     site: PublicSite,
-    address: string,
-  ): Promise<PublicSitePage | undefined | "unavailable"> => {
+    ids: readonly string[],
+  ): Promise<Readonly<Record<string, string>>> => {
+    const { organizationId: org, siteId } = site;
+    const secret = previewAsked();
+    if (secret === undefined) return readBorrowedRecords(options.db, org, siteId, ids, timeLimit);
+    const { previewSecretHash, readPreviewBorrowed } = await import("@oculus/db/on-demand");
+    const hash = previewSecretHash(secret) ?? "";
+    return readPreviewBorrowed(options.db, org, siteId, hash, ids, timeLimit);
+  };
+
+  /** The preview link a request is under, by the address it asked for. */
+  const previewAsked = (): string | undefined => previewSecret(visitorRequest()?.touch);
+
+  const readPageBy = async <T extends PublicSitePage>(
+    site: PublicSite,
+    read: () => Promise<T | undefined>,
+    borrowed = (ids: readonly string[]) =>
+      readBorrowedRecords(options.db, site.organizationId, site.siteId, ids, timeLimit),
+  ): Promise<T | undefined | "unavailable"> => {
     if (!slots.take()) return "unavailable";
     try {
-      const found = await readPublicSitePage(
-        options.db,
-        site.organizationId,
-        site.siteId,
-        address,
-        timeLimit,
-      );
+      const found = await read();
       if (found === undefined) return found;
       await readyPage(found);
       if (found.exhibit !== undefined) {
@@ -9402,13 +9434,7 @@ export function publicPages(options: PublicPageOptions): {
         const ids = [...recordsNamed([found.page, found.globals])].filter(
           (id) => !found.publicRecords.includes(id),
         );
-        const homes = await readBorrowedRecords(
-          options.db,
-          site.organizationId,
-          site.siteId,
-          ids,
-          timeLimit,
-        );
+        const homes = await borrowed(ids);
         if (Object.keys(homes).length > 0)
           elsewhereRead.set(found, await (await elsewhere()).shownFrom(site, homes, ids));
       }
@@ -10980,11 +11006,21 @@ export function publicPages(options: PublicPageOptions): {
           if (stored === undefined) throw new Refusal(503, "unavailable");
           const file = request.params.file ?? "";
           const pageId = file.endsWith(".css") ? file.slice(0, -4) : "";
-          const address = await addressOfPage(site, pageId);
+          // Under a preview link, one of its exhibit's pages as drafted (T-207l).
+          const secret = previewAsked();
+          const cover = secret === undefined ? undefined : await readPreview(site, secret);
+          if (cover === "unavailable") throw new Refusal(503, "unavailable");
+          const address =
+            secret === undefined
+              ? await addressOfPage(site, pageId)
+              : cover?.exhibit?.parts.find((p) => p.id === pageId)?.address;
           if (address === undefined || !isSitePageAddress(address)) {
             throw new Refusal(404, "not_found");
           }
-          const found = await readPage(site, address);
+          const found =
+            secret === undefined
+              ? await readPage(site, address)
+              : await readPreview(site, secret, address);
           if (found === "unavailable") throw new Refusal(503, "unavailable");
           const checked = passedPart("page", found?.page);
           if (found !== undefined && checked?.id === pageId && checked.blueprint !== undefined) {
@@ -11021,10 +11057,16 @@ export function publicPages(options: PublicPageOptions): {
           if (named === null) throw new Refusal(404, "not_found");
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
-          const own = await readExhibitOf(site, named[1] ?? "");
+          const secret = previewAsked();
+          const cover = secret === undefined ? undefined : await readPreview(site, secret);
+          if (cover === "unavailable") throw new Refusal(503, "unavailable");
+          const own =
+            secret === undefined ? await readExhibitOf(site, named[1] ?? "") : cover?.exhibit?.own;
           if (own === "unavailable") throw new Refusal(503, "unavailable");
           const look = own === undefined ? undefined : await lookOfExhibit(site, stored, own);
-          if (look?.exhibit === undefined) throw new Refusal(404, "not_found");
+          if (look?.exhibit === undefined || look.exhibit.id !== named[1]) {
+            throw new Refusal(404, "not_found");
+          }
           if (named[2] !== undefined) await loadBlueprintEngine();
           reply.type("text/css; charset=utf-8");
           return named[2] === undefined
@@ -12227,13 +12269,7 @@ export function publicPages(options: PublicPageOptions): {
                 membersOnly = file !== undefined;
               }
               if (file === undefined) {
-                const homes = await readBorrowedRecords(
-                  options.db,
-                  site.organizationId,
-                  site.siteId,
-                  [recordId],
-                  timeLimit,
-                );
+                const homes = await borrowedFrom(site, [recordId]);
                 const from = (await (await elsewhere()).shownFrom(site, homes, [recordId])).get(
                   recordId,
                 );
@@ -12499,6 +12535,16 @@ export function publicPages(options: PublicPageOptions): {
           return (await import("./public-touch.js")).TOUCH_CSS;
         },
       },
+      {
+        // The line at the top of a preview's pages (T-207l).
+        method: "GET",
+        path: "/site/preview.css",
+        handler: async (request, reply) => {
+          siteOf(request);
+          reply.type("text/css; charset=utf-8");
+          return (await import("./public-preview.js")).PREVIEW_CSS;
+        },
+      },
       // The site's subjects, types or decades holding what was typed, for
       // the advanced search (S-196): public values only, a few at a time.
       {
@@ -12713,7 +12759,8 @@ export function publicPages(options: PublicPageOptions): {
     gate,
     pageBody(request, page) {
       const site = siteAt(request.protocol, request.host);
-      if (site === undefined) return pageBodyWith(page);
+      // A preview counts nobody and has no edit bar (T-207l).
+      if (site === undefined || previewSecret(request.url) !== undefined) return pageBodyWith(page);
       const plain = (): string => pageBodyWith(page, undefined, tailOf(site, request, page));
       if (editor === undefined) return plain();
       const withBar = (may: EditorMay | undefined, signedIn: boolean): string => {
@@ -12761,7 +12808,12 @@ export function publicPages(options: PublicPageOptions): {
       const site = siteAt(request.protocol, request.host);
       // The home page, the site's own pages and its news (S-626), only where
       // one is there: a visitor's made-up address is never kept.
-      if (site !== undefined && request.visit !== undefined && isShownPage(drawn)) {
+      if (
+        site !== undefined &&
+        request.visit !== undefined &&
+        isShownPage(drawn) &&
+        previewSecret(request.url) === undefined
+      ) {
         const news = newsAddressOf(request.url);
         const later = news !== undefined && "page" in news && news.page > 1;
         const address = news === undefined ? addressOf(request.url) : newsPath(news);
@@ -12841,6 +12893,12 @@ export function publicPages(options: PublicPageOptions): {
           return ownPage(site, stored, look, page, found, request, print);
         }
       }
+    }
+    // An unpublished exhibit's preview link (T-207l).
+    const secret = previewSecret(request.url);
+    if (secret !== undefined) {
+      const drawn = await previewed(site, stored, look, request, secret);
+      return drawn === "unavailable" ? undefined : drawn;
     }
     // An exhibit's touch screen (T-207q), where the site has no page of its own.
     if (request.url?.includes("/touch") === true) {
@@ -12924,6 +12982,8 @@ export function publicPages(options: PublicPageOptions): {
     request: { readonly url?: string; readonly cookie?: string },
     /** A lesson's printable version (T-209d). */
     print = false,
+    /** Under a preview link (T-207l): its form can't be sent, and it opens no popup. */
+    preview = false,
   ): Promise<PageReply | undefined> {
     const own = found.exhibit?.own;
     // An exhibit's page has the exhibit's own header and menus (T-207c).
@@ -12945,7 +13005,7 @@ export function publicPages(options: PublicPageOptions): {
     );
     const form =
       forms !== undefined && formOfPage(page) !== undefined
-        ? { token: seal.seal(site.siteId, page.id, formClock()) }
+        ? { token: preview ? "" : seal.seal(site.siteId, page.id, formClock()) }
         : undefined;
     // The home page, and an exhibit's main page, may have a header picture of their own (T-209a).
     const isHome = own === undefined ? page.address === HOME_PAGE_ADDRESS : found.exhibit?.at === 0;
@@ -12958,10 +13018,46 @@ export function publicPages(options: PublicPageOptions): {
       collections,
       form,
       200,
-      closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
+      preview
+        ? new Set(page.popup === undefined ? [] : [page.popup.globalId])
+        : closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
       site.origin,
       print,
     );
+  }
+
+  /** A page of the exhibit a preview link shows (T-207l); the same page for any link that opens nothing. */
+  async function previewed(
+    site: PublicSite,
+    stored: PublicSiteLook,
+    look: Look,
+    request: { readonly url?: string; readonly cookie?: string },
+    secret: string,
+  ): Promise<PageReply | "unavailable"> {
+    const { previewAddress, previewClosedPage, previewName, previewPage } =
+      await import("./public-preview.js");
+    const url = request.url ?? "";
+    const cover = await readPreview(site, secret);
+    if (cover === "unavailable") return "unavailable";
+    const name = previewName(url);
+    if (cover?.exhibit?.at !== 0) return previewClosedPage(look);
+    const { parts } = cover.exhibit;
+    const address = name === undefined ? undefined : previewAddress(parts, name);
+    if (address === undefined) return notFoundPage(look);
+    const found = address === parts[0]?.address ? cover : await readPreview(site, secret, address);
+    if (found === "unavailable") return "unavailable";
+    const page = passedPart("page", found?.page);
+    if (found === undefined || page?.address !== address) return notFoundPage(look);
+    const print = page.lesson !== undefined && /[?&]print=1(?:[&#]|$)/.test(url);
+    const drawn = await ownPage(site, stored, look, page, found, request, print, true);
+    if (drawn === undefined) return "unavailable";
+    return previewPage(drawn, {
+      secret,
+      parts,
+      origin: site.origin,
+      endsAt: found.endsAt,
+      ...(look.language === undefined ? {} : { language: look.language }),
+    });
   }
 
   /**

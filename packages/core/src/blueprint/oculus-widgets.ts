@@ -64,6 +64,9 @@ const TITLE_OR_HEADING: Setting = {
   description: "Leave empty for the record's title.",
 };
 
+/** Where a name goes in new credits (T-207o): shown in the editor, never to visitors. */
+export const UNNAMED = "[Name]";
+
 const HEADING_OR_NONE: Setting = { name: "heading", type: "text", label: "Heading" };
 
 const content = (label: string, ...controls: Setting[]): SettingBlock => ({
@@ -126,6 +129,42 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     description:
       "Leave empty for the usual words. The list shows on an exhibit's main page only, and follows the order of its pages.",
   }),
+  // Who made an exhibit, paid for it or lent to it (T-207o), drawn by draw-credits.ts.
+  credits: content(
+    "Credits",
+    { ...HEADING_OR_NONE, default: "Credits" },
+    {
+      name: "credits",
+      type: "repeater",
+      label: "People and organizations",
+      description:
+        "Those next to each other with the same role are listed together. One with no name and no logo doesn't show.",
+      title_field: "name",
+      default: ["Curator", "Sponsor", "Lender"].map((role, n) => ({
+        _id: `credit${String(n + 1)}`,
+        role,
+        name: UNNAMED,
+      })),
+      fields: [
+        {
+          name: "role",
+          type: "text",
+          label: "Role",
+          description: "Such as Curator, Sponsor or Lender.",
+        },
+        { name: "name", type: "text", label: "Name" },
+        { name: "logo", type: "media", label: "Logo" },
+        {
+          name: "alt",
+          type: "text",
+          label: "Logo description",
+          description:
+            "What the logo shows, for people who can't see it. Leave empty for the picture's own description.",
+        },
+        { name: "link", type: "url", label: "Link" },
+      ],
+    },
+  ),
   "nav-menu": content("Menu", {
     name: "menu",
     type: "select",
@@ -333,6 +372,10 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
   own("site-logo", "Logo and Site Name", "home", ["brand", "header"], false),
   own("site-link", "Link Back to the Main Site", "home", ["back", "header", "exhibit"], false),
   own("exhibit-pages", "Pages of the Exhibit", "list", ["exhibit", "contents", "pages", "list"]),
+  own("credits", "Credits", "users", [
+    ...["credits", "curator", "sponsor", "lender", "donor", "thanks"],
+    ...["acknowledgements", "logos", "exhibit"],
+  ]),
   own("nav-menu", "Menu", "menu", ["navigation", "links", "header"], false),
   own("oculus-block", "Oculus Block", "box", [], false),
 ]);

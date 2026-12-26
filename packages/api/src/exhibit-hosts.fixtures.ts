@@ -61,6 +61,8 @@ export interface ExhibitHosts {
     body?: unknown,
     headers?: Readonly<Record<string, string>>,
   ): Promise<Answer>;
+  /** Another server over the same database, for what is written as one closes. */
+  another(): Promise<FastifyInstance>;
   /** A published picture (a digital asset with one PNG) on a site of the first organization. */
   picture(site: SiteId, title: string, publish?: boolean): Promise<{ id: string; file: string }>;
   /** A page to save: its address, its blocks. */
@@ -115,7 +117,7 @@ export async function makeExhibitHosts(): Promise<ExhibitHosts> {
   writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus</title>");
   mkdirSync(join(dir, "assets"));
   const filesDir = mkdtempSync(join(tmpdir(), "oculus-t207-files-"));
-  const app = await buildAdminServer({
+  const options = {
     db: w.db,
     publicDb: reader,
     env: {
@@ -129,7 +131,8 @@ export async function makeExhibitHosts(): Promise<ExhibitHosts> {
     },
     adminFiles: loadAdminFiles(dir),
     log: () => undefined,
-  });
+  };
+  const app = await buildAdminServer(options);
   const root = { organizationId: w.a, actor: actorOf(w.root) };
   for (const template of ["t-asset", "t-object"])
     ok(
@@ -171,6 +174,7 @@ export async function makeExhibitHosts(): Promise<ExhibitHosts> {
         headers: { host: HOSTS[host].slice("http://".length), accept },
       }),
     staff,
+    another: () => buildAdminServer(options),
     picture: async (site, title, publish = true) => {
       const id = await makeAs(w, w.a, site, {
         kind: "digital_asset",
