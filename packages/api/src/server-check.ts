@@ -12,9 +12,10 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import {
   contentsOf,
-  findToolsAtLeast,
+  findToolsFor,
   openDatabase,
   restoreRoleProblems,
+  restoresInto,
   sql,
   type Queryable,
 } from "@oculus/db";
@@ -54,7 +55,7 @@ export interface ServerCheckInput {
   readonly days: number;
   readonly now?: () => number;
   readonly open?: (url: string) => ReturnType<typeof openDatabase>;
-  readonly findTools?: typeof findToolsAtLeast;
+  readonly findTools?: typeof findToolsFor;
   readonly deps?: Pick<HostCheckDeps, "alwaysOnHealth" | "ownVersion">;
 }
 
@@ -252,7 +253,7 @@ async function toolsFinding(
 ): Promise<ServerFinding> {
   const label = "Backups from cron (pg_dump and pg_restore)";
   const cron = { PATH: "/usr/bin:/bin", HOME: input.home, ...settings };
-  const find = input.findTools ?? findToolsAtLeast;
+  const find = input.findTools ?? findToolsFor;
   const need = server?.major ?? MIN_POSTGRES_MAJOR;
   const versions: number[] = [];
   for (const tool of ["pg_dump", "pg_restore"]) {
@@ -279,6 +280,19 @@ async function toolsFinding(
       detail: `The newest tools found are version ${String(oldest)}, older than the database (${server.text}), so they can't back it up.`,
       steps: [
         `Ask the host's support: "In which folder are pg_dump and pg_restore version ${String(server.major)} or newer?"`,
+        `Then add their folder to ${input.settingsPath} (put the answer in place of /THE/FOLDER):`,
+        `    printf '\\n%s\\n' "PG_BIN='/THE/FOLDER'" >> ${input.settingsPath}`,
+      ],
+    };
+  }
+  if (server !== undefined && versions.some((v) => !restoresInto(v, server.major))) {
+    const v = String(server.major);
+    return {
+      label,
+      status: "do",
+      detail: `The tools found (pg_dump ${String(versions[0])}, pg_restore ${String(versions[1])}) are too new for the database (${server.text}): their backups can't be restored into a database like this one.`,
+      steps: [
+        `Ask the host's support: "In which folder are pg_dump and pg_restore version ${v}, and can cron jobs run them? If they aren't installed, please install the PostgreSQL ${v} client tools."`,
         `Then add their folder to ${input.settingsPath} (put the answer in place of /THE/FOLDER):`,
         `    printf '\\n%s\\n' "PG_BIN='/THE/FOLDER'" >> ${input.settingsPath}`,
       ],

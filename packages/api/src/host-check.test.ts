@@ -488,6 +488,21 @@ describe("the database", () => {
     expect(of(ok, "backups")).toMatchObject({ status: "ok", using: "pg_dump and pg_restore 17" });
   });
 
+  it("warns when the tools are too new for a restore into the server, and says what to install (S-1150)", async () => {
+    const tools = (major: number) => ({ pgTools: () => Promise.resolve({ major }) });
+    const fresh = of(await check({}, tools(18), { db: fakeDb("150010") }), "backups");
+    expect(fresh).toMatchObject({ status: "warning", using: "pg_dump and pg_restore 18" });
+    expect(fresh?.detail).toContain("can't be restored into a PostgreSQL 15 database");
+    expect(fresh?.fix).toContain("postgresql-client-15");
+    for (const [major, server] of [
+      [16, "150010"],
+      [18, "170002"],
+    ] as const) {
+      const fine = await check({}, tools(major), { db: fakeDb(server) });
+      expect(of(fine, "backups")?.status).toBe("ok");
+    }
+  });
+
   it("asks for tools at least as new as the server, and says what a database update needs without them (S-175)", async () => {
     const asked: number[] = [];
     await check(

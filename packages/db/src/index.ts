@@ -887,7 +887,10 @@ export {
   executable,
   findTools,
   findToolsAtLeast,
+  findToolsFor,
+  installTools,
   restoreRoleProblems,
+  restoresInto,
   toolMajor,
 } from "./backup.js";
 export { contentsOf } from "./backup-catalog.js";

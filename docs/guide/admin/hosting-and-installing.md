@@ -15,7 +15,7 @@ Oculus is not in use anywhere yet (December 2026). Don't put real collections on
 | Email (SMTP) | an outgoing mail server | For invitations, password resets and emailed codes. See [Email](settings.md#email). |
 | A scheduler | cron, or a service that runs a command every few minutes | Runs the background jobs (backups, update checks, clean-ups). Not needed on one computer. |
 | A virus scanner (optional) | ClamAV's `clamd` | Not available on shared hosting. See [Virus scanning](scanning.md). |
-| `pg_dump`, `pg_restore`, `psql` | at least as new as the database server | For backups and restores. |
+| `pg_dump`, `pg_restore`, `psql` | the database server's own version, or newer (on a server older than 17: not 17 or newer) | For backups and restores. |
 
 How much room it takes: a small society's catalog is small. The files folder is what grows: plan for every original, its thumbnails and its zoom images, plus space for a full backup of everything.
 

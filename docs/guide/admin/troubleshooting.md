@@ -45,7 +45,8 @@ Never paste a database URL, a secret key or a password into a message asking for
 
 ## Backups fail
 
-- "No connection for backups": set `OCULUS_BACKUP_DATABASE_URL` or `OCULUS_UPDATE_MIGRATE_DATABASE_URL`. "Tools too old": install `pg_dump` at least as new as the database server, or set `PG_BIN`. See [Backups and restoring](backups-and-restoring.md).
+- "No connection for backups": set `OCULUS_BACKUP_DATABASE_URL` or `OCULUS_UPDATE_MIGRATE_DATABASE_URL`. "Tools too old": install `pg_dump` at least as new as the database server, or set `PG_BIN`.
+- "Restore refused (tools_too_new)": the server is older than PostgreSQL 17 and only newer tools are installed. Nothing was restored. Install the server's own version of the client tools (the message names the package), or set `PG_BIN` to their folder, and restore again. If it says the backup was made by a newer `pg_dump`, restore into PostgreSQL 17 or newer instead. See [Backups and restoring](backups-and-restoring.md).
 - "folder_shared": two installs use one backup folder; give each its own.
 - A backup that started late appears on the Problems list: the background job didn't run (cron stopped, or the host cut it off).
 

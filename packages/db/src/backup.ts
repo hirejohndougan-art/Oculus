@@ -80,6 +80,7 @@ export class BackupError extends Error {
       | "bad_url"
       | "no_tools"
       | "tools_too_old"
+      | "tools_too_new"
       | "server_too_old"
       | "exists"
       | "not_found"
@@ -299,6 +300,58 @@ export async function findToolsAtLeast(
   }
   if (best === undefined) throw noTools(env, tools);
   return best;
+}
+
+/**
+ * Whether pg_restore `tool` can restore into a server of major version
+ * `server` (S-1150). It must not be older. And from 17 on it starts every
+ * restore with `SET transaction_timeout = 0`, a setting servers before 17
+ * refuse, which ends the restore (`--exit-on-error`).
+ */
+export function restoresInto(tool: number, server: number): boolean {
+  return tool >= server && (server >= 17 || tool < 17);
+}
+
+/**
+ * The folder whose `tools[0]` fits a server of major version `server`
+ * (S-1150): the server's own version wherever it is, else the nearest newer
+ * one. A dump made by the server's own version can go back into it; one made
+ * by a newer version may not (restoresInto). `atLeast` raises the lowest
+ * version that will do (the pg_dump a backup was made by, say). When none
+ * will, the newest found, as findToolsAtLeast.
+ */
+export async function findToolsFor(
+  env: Record<string, string | undefined>,
+  tools: readonly string[],
+  server: number,
+  search: ToolSearch & { atLeast?: number } = {},
+): Promise<{ dir: string; text: string; major: number }> {
+  const lowest = Math.max(server, search.atLeast ?? 0);
+  let best: { dir: string; text: string; major: number } | undefined;
+  for (const dir of await toolCandidates(env, tools, search)) {
+    let version: { text: string; major: number };
+    try {
+      version = await toolVersion(dir, tools[0] ?? "", env);
+    } catch {
+      continue;
+    }
+    const found = { dir, ...version };
+    if (found.major === lowest) return found;
+    const better =
+      best === undefined ||
+      (found.major > lowest
+        ? best.major < lowest || found.major < best.major
+        : found.major > best.major);
+    if (better) best = found;
+  }
+  if (best === undefined) throw noTools(env, tools);
+  return best;
+}
+
+/** What to install, in words, when the tools found don't fit the server. */
+export function installTools(major: number): string {
+  const v = String(major);
+  return `Install the PostgreSQL ${v} client tools (the package is postgresql-client-${v} on Debian and Ubuntu, postgresql${v} from PostgreSQL's own yum repository, postgresql@${v} in Homebrew), or set PG_BIN to the folder that holds them. On shared hosting, ask the host for either`;
 }
 
 function toolPathEnvironment(env: Record<string, string | undefined>): Record<string, string> {
@@ -993,15 +1046,17 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
   try {
     const server = await serverVersion(session);
     const serverMajor = Math.floor(server.num / 10000);
-    if (pgDump.major < serverMajor) {
-      // An older pg_dump came first (often the one on PATH): a host with
-      // several versions may have a matching one elsewhere (S-175).
-      const newer = await findToolsAtLeast(env, ["pg_dump"], serverMajor);
-      if (newer.major >= serverMajor) {
-        bin = newer.dir;
-        pgDump = { text: newer.text, major: newer.major };
+    // The server's own version where it is installed, whatever came first
+    // (S-175, S-1150): a backup by a newer pg_dump may not go back into it.
+    const fitting = await findToolsFor(env, ["pg_dump"], serverMajor, {
+      ...(connection.needsSystemRoots ? { atLeast: 16 } : {}),
+    });
+    if (fitting.dir !== first.dir) {
+      bin = fitting.dir;
+      pgDump = { text: fitting.text, major: fitting.major };
+      if (fitting.major !== first.major) {
         log(
-          `Using pg_dump ${String(newer.major)} from ${newer.dir} (the first one found was older than the server).`,
+          `Using pg_dump ${String(fitting.major)} from ${fitting.dir}: it fits the server better than the first one found (${String(first.major)}).`,
         );
       }
     }
@@ -1009,7 +1064,13 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
     if (pgDump.major < serverMajor) {
       throw new BackupError(
         "tools_too_old",
-        `pg_dump ${String(pgDump.major)} can't back up PostgreSQL ${server.text}: set PG_BIN to the bin directory of PostgreSQL ${String(serverMajor)} or newer.`,
+        `pg_dump ${String(pgDump.major)} can't back up PostgreSQL ${server.text}. ${installTools(serverMajor)}.`,
+      );
+    }
+    if (!restoresInto(pgDump.major, serverMajor)) {
+      // Still a good backup, and better than none: say what it can't do.
+      log(
+        `Warning: this backup is made by pg_dump ${String(pgDump.major)}, so it can only be restored into PostgreSQL 17 or newer, not into a server like this one (${server.text}). ${installTools(serverMajor)}; then make a new backup.`,
       );
     }
     // One snapshot for the manifest and pg_dump. The transaction sits idle
@@ -1363,14 +1424,13 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
   const dumpMajor = toolMajor(manifest.pgDumpVersion) ?? Number.MAX_SAFE_INTEGER;
   // The first pg_restore at least as new as the pg_dump that made the file
   // (S-175), else the newest there is, refused just below.
-  const found = await findToolsAtLeast(env, ["pg_restore"], dumpMajor);
-  let bin = found.dir;
-  let pgRestore = { text: found.text, major: found.major };
-  checkSystemRoots(connection, "pg_restore", pgRestore.major);
-  if (pgRestore.major < dumpMajor) {
+  const lowest = connection.needsSystemRoots ? Math.max(dumpMajor, 16) : dumpMajor;
+  const found = await findToolsAtLeast(env, ["pg_restore"], lowest);
+  checkSystemRoots(connection, "pg_restore", found.major);
+  if (found.major < dumpMajor) {
     throw new BackupError(
       "tools_too_old",
-      `This backup was made by pg_dump ${String(dumpMajor)}; pg_restore ${String(pgRestore.major)} can't read it. Set PG_BIN to the bin directory of PostgreSQL ${String(dumpMajor)} or newer.`,
+      `This backup was made by pg_dump ${String(dumpMajor)}; pg_restore ${String(found.major)} can't read it. Set PG_BIN to the bin directory of PostgreSQL ${String(dumpMajor)} or newer.`,
     );
   }
   // The whole archive is read and checked first, so a damaged file is refused
@@ -1390,18 +1450,22 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
              pg_catalog.set_config('idle_in_transaction_session_timeout', '0', false)`);
     const server = await serverVersion(session);
     const serverMajor = Math.floor(server.num / 10000);
-    if (pgRestore.major < serverMajor) {
-      const newer = await findToolsAtLeast(env, ["pg_restore"], serverMajor);
-      if (newer.major >= serverMajor) {
-        checkSystemRoots(connection, "pg_restore", newer.major);
-        bin = newer.dir;
-        pgRestore = { text: newer.text, major: newer.major };
-      }
-    }
+    // The server's own version, or the nearest newer one that can read the
+    // backup (S-1150). One that can't restore into this server is refused
+    // here, before anything in the target is touched.
+    const pgRestore = await findToolsFor(env, ["pg_restore"], serverMajor, { atLeast: lowest });
     if (pgRestore.major < serverMajor) {
       throw new BackupError(
         "tools_too_old",
-        `pg_restore ${String(pgRestore.major)} is older than PostgreSQL ${server.text}: set PG_BIN to the bin directory of PostgreSQL ${String(serverMajor)} or newer.`,
+        `pg_restore ${String(pgRestore.major)} is older than PostgreSQL ${server.text}, so it can't restore into it. Nothing was restored. ${installTools(serverMajor)}.`,
+      );
+    }
+    if (!restoresInto(pgRestore.major, serverMajor)) {
+      throw new BackupError(
+        "tools_too_new",
+        dumpMajor < 17
+          ? `pg_restore ${String(pgRestore.major)} (in ${pgRestore.dir}) can't restore into PostgreSQL ${server.text}: from version 17 on it uses a setting (transaction_timeout) this server doesn't have. Nothing was restored. ${installTools(Math.max(serverMajor, lowest))}; then restore again.`
+          : `This backup was made by pg_dump ${String(dumpMajor)}, so it can't go into this server (PostgreSQL ${server.text}). Nothing was restored. Restore it into a new empty database on a PostgreSQL 17 or newer server. For backups that can go into PostgreSQL ${String(serverMajor)}, install the PostgreSQL ${String(serverMajor)} client tools where the backups are made.`,
       );
     }
     const problems = await restoreRoleProblems(session);
@@ -1464,7 +1528,7 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
     let restored: Awaited<ReturnType<typeof runTool>>;
     try {
       restored = await runTool(
-        join(bin, executable("pg_restore")),
+        join(pgRestore.dir, executable("pg_restore")),
         [
           "--no-owner",
           ...(options.noPrivileges === true ? ["--no-privileges"] : []),

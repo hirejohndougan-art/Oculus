@@ -27,7 +27,7 @@ const owner = `s887_owner_${tag}`;
 const writer = `s887_writer_${tag}`;
 const other = `s887_other_${tag}`;
 const ROLES = [root, admin, owner, writer, other];
-/** This machine's tools (`PG_BIN`): a newer pg_restore found by chance can't restore into PostgreSQL 15 (S-1150). */
+/** This machine's own tools: the ones that fit the server are found (S-1150). */
 const TOOLS = process.env;
 const made: TestDatabase[] = [];
 let home: string;
@@ -189,9 +189,16 @@ describe("restoring on a host that owns schema public (S-887)", () => {
     // A pg_restore that gives its version and then fails, with nothing restored.
     const bin = mkdtempSync(join(home, "bin-"));
     const tool = join(bin, "pg_restore");
+    // The server's own version: one that can't restore into it is refused before it runs (S-1150).
+    const major = await withDb(testServerUrl(), async (db) => {
+      const [row] = await db.rows<{ v: string }>(
+        sql`SELECT current_setting('server_version_num') AS v`,
+      );
+      return Math.floor(Number(row?.v) / 10000);
+    });
     writeFileSync(
       tool,
-      '#!/bin/sh\ncase "$1" in --version) echo "pg_restore (PostgreSQL) 99.1";; *) cat >/dev/null; echo "an invented reason" >&2; exit 1;; esac\n',
+      `#!/bin/sh\ncase "$1" in --version) echo "pg_restore (PostgreSQL) ${String(major)}.1";; *) cat >/dev/null; echo "an invented reason" >&2; exit 1;; esac\n`,
     );
     chmodSync(tool, 0o700);
     await onTarget(async (_target, asOwner) => {

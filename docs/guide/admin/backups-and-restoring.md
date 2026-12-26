@@ -36,7 +36,7 @@ Restoring replaces everything with what the backup holds. Anything changed since
 2. **Gather the pieces**: every part of the backup (a backup downloaded in parts has several; name any one and the rest are joined), your copy of the secret key and your settings.
 3. **Make an empty database** for it, owned by a plain role (no superuser). Set `OCULUS_DATABASE_URL` to it. A restore refuses a database that isn't empty.
    - **On SiteGround** (or another host that owns the schema `public`), make a new database in Site Tools and link the database user Oculus's owner uses to it, and only to it: unlink it from the old database (the restoring user may have nothing on another database). Set `OCULUS_HOST_MANAGED_SCHEMA=on` for the restore, as for setup. The restore then accepts that `public` is the host's, and still refuses anything else in the database.
-4. **Restore**:
+4. **Restore** (with `pg_restore` of the server's own version; if the one installed can't restore into this server, Oculus says which to install and touches nothing):
    - A full backup: `npm run restore -- --files-into /path/to/an/empty/files-folder oculus-full-….oculus-full.tar`
    - A database backup: `npm run restore -- oculus-….oculus-backup`, or `npm run db:restore -- <file>`.
    - `--database-only` restores the database of a full backup and no files.
