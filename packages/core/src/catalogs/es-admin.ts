@@ -8239,6 +8239,21 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "header.versions.left_out":
     "{count, plural, one {Se omitió # enlace, elemento o imagen: el sitio ya no tiene lo que mostraba.} other {Se omitieron # enlaces, elementos o imágenes: el sitio ya no tiene lo que mostraban.}}",
   "header.versions.open": "Versiones anteriores de estos menús y su encabezado",
+  "publish_date.open": "Publicar en una fecha",
+  "publish_date.when": "Publicar el",
+  "publish_date.zone":
+    "Según la hora de su organización ({zone}). Se hace público unos minutos después.",
+  "publish_date.set": "Fijar la fecha",
+  "publish_date.set_anyway": "Fijar la fecha de todos modos",
+  "publish_date.waits": "Se publicará por sí solo el {when} ({zone}). Fecha fijada por {name}.",
+  "publish_date.changed":
+    "Se cambió después de fijar la fecha ({when}, {zone}), así que no se publicará entonces. Revise los cambios y vuelva a fijar la fecha.",
+  "publish_date.failed": "No se publicó el {when} ({zone}).",
+  "publish_date.again": "Mantener la fecha con los cambios",
+  "publish_date.change": "Cambiar la fecha",
+  "publish_date.drop": "Quitar la fecha",
+  "publish_date.cancel": "Cancelar",
+  "publish_date.dropped": "Se quitó la fecha. Nada se publicará por sí solo.",
   "exhibit.preview.title": "Enlace privado de vista previa",
   "exhibit.preview.what":
     "Permite que la junta o un colega vea esta exhibición antes de que sea pública, sin iniciar sesión. Quien tenga el enlace la ve como está ahora su borrador. Los artículos que no son públicos y las páginas marcadas todavía como borradores no aparecen.",
@@ -14630,6 +14645,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "offsite.confirm_one": "{name} se elimina definitivamente. Puede ser la última copia.",
   "notifications.kind.copy_requests":
     "{count, plural, one {# solicitud de copias espera} other {# solicitudes de copias esperan}} respuesta",
+  "notifications.kind.published_on_date":
+    "{detail, select, site_published {El sitio «{name}» se publicó en la fecha fijada} other {La exhibición «{name}» se publicó en la fecha fijada}}",
+  "notifications.kind.not_published_on_date":
+    "{detail, select, site_changed {El sitio «{name}» se cambió después de fijar su fecha, así que no se publicará por sí solo} site_failed {El sitio «{name}» no se pudo publicar en la fecha fijada} exhibit_changed {La exhibición «{name}» se cambió después de fijar su fecha, así que no se publicará por sí sola} other {La exhibición «{name}» no se pudo publicar en la fecha fijada}}",
   "notifications.kind.exhibit_items_gone":
     "Los visitantes ya no ven {count, plural, one {# pieza} other {# piezas}} de la exposición «{name}»",
   "records.page_uses.title": "¿Retirarlo del público? Se usa en sus sitios",

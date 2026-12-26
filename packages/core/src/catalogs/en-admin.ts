@@ -8083,6 +8083,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "header.versions.left_out":
     "{count, plural, one {# link, element or picture was left out: the site no longer has what it showed.} other {# links, elements or pictures were left out: the site no longer has what they showed.}}",
   "header.versions.open": "Earlier versions of these menus and their header",
+  "publish_date.open": "Publish on a set date",
+  "publish_date.when": "Publish on",
+  "publish_date.zone":
+    "On your organization's clocks ({zone}). It goes public within a few minutes after.",
+  "publish_date.set": "Set the date",
+  "publish_date.set_anyway": "Set the date anyway",
+  "publish_date.waits": "It will be published by itself on {when} ({zone}). Set by {name}.",
+  "publish_date.changed":
+    "It was changed after the date was set ({when}, {zone}), so it won't be published then. Look at the changes, then set the date again.",
+  "publish_date.failed": "It wasn't published on {when} ({zone}).",
+  "publish_date.again": "Keep the date with the changes",
+  "publish_date.change": "Change the date",
+  "publish_date.drop": "Take the date away",
+  "publish_date.cancel": "Cancel",
+  "publish_date.dropped": "The date was taken away. Nothing is published by itself.",
   "exhibit.preview.title": "Private preview link",
   "exhibit.preview.what":
     "Lets the board or a colleague see this exhibit before it is public, without signing in. Anyone with the link sees it as its draft is now. Items that aren't public, and pages still marked as drafts, stay out.",
@@ -12827,6 +12842,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, one {# signed deed form is} other {# signed deed forms are}} waiting to be checked",
   "notifications.kind.copy_requests":
     "{count, plural, one {# request for copies is} other {# requests for copies are}} waiting for an answer",
+  "notifications.kind.published_on_date":
+    '{detail, select, site_published {The site "{name}" was published on its set date} other {The exhibit "{name}" was published on its set date}}',
+  "notifications.kind.not_published_on_date":
+    "{detail, select, site_changed {The site \"{name}\" was changed after its date was set, so it won''t be published by itself} site_failed {The site \"{name}\" couldn''t be published on its set date} exhibit_changed {The exhibit \"{name}\" was changed after its date was set, so it won''t be published by itself} other {The exhibit \"{name}\" couldn''t be published on its set date}}",
   "notifications.kind.exhibit_items_gone":
     'Visitors no longer see {count, plural, one {# item} other {# items}} in the exhibit "{name}"',
   "records.page_uses.title": "Unpublish it? It is used on your sites",

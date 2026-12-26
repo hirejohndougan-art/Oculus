@@ -373,6 +373,8 @@ export const PORTAL_SITE_ENV = "OCULUS_PORTAL_SITE";
 export const SYNC_EVERY_MS = 60_000;
 /** How often a server on a port asks some of the links that are due (T-209c). */
 export const LINKS_EVERY_MS = 5 * 60_000;
+/** How often a server that stays up looks for a date to publish on (T-207m); cron does at each run. */
+const DATES_EVERY_MS = 60_000;
 /** How often a server that stays up identifies stored files' formats (T-144b1). */
 export const FORMAT_EVERY_MS = 300_000;
 /** How long that server's pass may spend: it shares its event loop with visitors. */
@@ -1387,6 +1389,35 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
               stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
+  // What is to be published on a set date and time (T-207m, D-1081), in the
+  // background job only: a short query when nothing is due.
+  const datePass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            running ??= (async () => {
+              const { publishWhatIsDue } = await import("./publish-dates.js");
+              await publishWhatIsDue({ db: options.db, service, env, log });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "datePass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, DATES_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
               await running;
             },
           };
@@ -2477,6 +2508,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await ocrPass?.stop();
         await syncPass?.stop();
         await linkPass?.stop();
+        await datePass?.stop();
         await formatPass?.stop();
         await siteCheckPass;
         await fixityPass?.stop();

@@ -1387,6 +1387,50 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return { exhibit: result.value };
       }),
     },
+    // When it, or the site's own design, is published by itself (T-207m, D-1081).
+    ...(
+      ["/api/sites/:id/exhibits/:exhibitId/publish-date", "/api/sites/:id/publish-date"] as const
+    ).flatMap((path): OculusRoute[] => [
+      {
+        method: "GET",
+        path,
+        handler: signedIn("read", false, async (request, reply, { context }) => {
+          const { id = "", exhibitId } = request.params;
+          const result = await service.readSitePublishDate(context, id, exhibitId);
+          if (!result.ok) return refused(result, reply, log);
+          return result.value;
+        }),
+      },
+      {
+        method: "PUT",
+        path,
+        handler: signedIn("write", true, async (request, reply, { context }) => {
+          const expectedDraft = draftMatch(request);
+          const body = objectBody(request);
+          const extra = onlyKeys(body, ["at", "confirm"], reply);
+          if (extra) return extra;
+          const { id = "", exhibitId } = request.params;
+          const result = await service.setSitePublishDate(context, id, exhibitId, {
+            at: body.at,
+            ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
+            expectedDraft,
+          });
+          if (!result.ok) return refused(result, reply, log);
+          return result.value;
+        }),
+      },
+      {
+        method: "DELETE",
+        path,
+        handler: signedIn("write", true, async (request, reply, { context }) => {
+          if (request.body !== undefined) throw new Refusal(400, "bad_body");
+          const { id = "", exhibitId } = request.params;
+          const result = await service.dropSitePublishDate(context, id, exhibitId);
+          if (!result.ok) return refused(result, reply, log);
+          return result.value;
+        }),
+      },
+    ]),
     // Its preview link (T-207l, D-1080): the secret is given once, as the link is made.
     {
       method: "GET",

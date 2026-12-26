@@ -1505,3 +1505,17 @@ export {
   type ExhibitPreview,
   type PreviewPage,
 } from "./exhibit-previews.js";
+export {
+  MAX_PUBLISH_DAYS_AHEAD,
+  cancelPublishDate,
+  duePublishDates,
+  keepPublishDate,
+  missPublishDate,
+  publishDateNews,
+  readPublishDate,
+  setPublishDate,
+  type DuePublishDate,
+  type PublishClock,
+  type PublishDate,
+  type PublishDateNews,
+} from "./publish-dates.js";

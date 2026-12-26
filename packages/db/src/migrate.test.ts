@@ -343,6 +343,7 @@ const ALL_TABLES = [
   "site_public_access_events",
   "site_public_path_events",
   "site_public_paths",
+  "site_publish_dates",
   "site_redirects",
   "site_rights_choice_events",
   "site_rights_choices",

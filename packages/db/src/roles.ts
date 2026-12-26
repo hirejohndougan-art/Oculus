@@ -717,6 +717,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Links that show an exhibit before it is published (T-207l, D-1080): made, then turned off once.
   // Kept here, as exhibit-previews.ts is loaded on demand.
   exhibit_previews: ["INSERT", "UPDATE"],
+  // When a site's design or an exhibit is to be published by itself (T-207m, D-1081): set, then ended once.
+  // Kept here, as publish-dates.ts is loaded on demand.
+  site_publish_dates: ["INSERT", "UPDATE"],
   // The page builder's library (T-131l, D-511): saved and deleted, never changed.
   // Kept here, as site-builder-templates.ts is loaded on demand (T-131t).
   site_builder_templates: ["INSERT", "DELETE"],

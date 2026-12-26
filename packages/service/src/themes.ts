@@ -104,8 +104,9 @@ import { NOT_PERMITTED_MESSAGE, readAccess, readExhibitAccess } from "./access.j
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 import type { SiteCopy } from "./site-copies.js";
-import type { ExhibitPreview, HeaderVersionEntry } from "@oculus/db/on-demand";
+import type { DuePublishDate, ExhibitPreview, HeaderVersionEntry } from "@oculus/db/on-demand";
 import type { MadePreview } from "./exhibit-previews.js";
+import type { PublishDateView, PublishHow } from "./publish-dates.js";
 import type { SiteExhibitView } from "./site-exhibits.js";
 import type { Missing, Named } from "./site-header-versions.js";
 import type { ListedParts, SitePagesSummary, SitePartView } from "./site-page-lists.js";
@@ -122,6 +123,13 @@ const siteExhibits = () => import("./site-exhibits.js");
 /** Loaded only for its reviews (T-207f). */
 const exhibitReviews = () => import("./exhibit-reviews.js");
 const exhibitPreviews = () => import("./exhibit-previews.js");
+const publishDates = () => import("./publish-dates.js");
+/** How a publish is made when nobody makes it by hand (T-207m): only this module can say so. */
+const HOW: unique symbol = Symbol("how a publish is made");
+const howOf = (options: unknown): PublishHow | undefined =>
+  typeof options === "object" && options !== null
+    ? (options as { readonly [HOW]?: PublishHow })[HOW]
+    : undefined;
 /** Loaded only for its own colours and fonts, and a publish's checks (T-207h). */
 const exhibitLooks = () => import("./exhibit-looks.js");
 
@@ -438,6 +446,38 @@ export interface ThemeOperations {
     exhibitId: unknown,
     options?: { readonly expectedDraft?: unknown },
   ): Promise<ServiceResult<SiteExhibitView | null>>;
+  /**
+   * When an exhibit (`exhibitId`), or the site's own design (undefined), is
+   * to be published by itself (T-207m, D-1081), with the organization's
+   * clocks: site managers only, as the two below.
+   */
+  readSitePublishDate(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+  ): Promise<ServiceResult<PublishDateView>>;
+  /**
+   * Sets it: `{ at, expectedDraft, confirm? }`, `at` as `YYYY-MM-DDTHH:MM`
+   * on the organization's clocks. The publish is tried first and undone, so
+   * whatever would refuse it is said now.
+   */
+  setSitePublishDate(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    options: unknown,
+  ): Promise<ServiceResult<PublishDateView>>;
+  /** Takes it away; nothing is published. */
+  dropSitePublishDate(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+  ): Promise<ServiceResult<PublishDateView>>;
+  /**
+   * Publishes what a date that has come was set for, as whoever set it: for
+   * the background job alone. Refused as a publish by hand is.
+   */
+  publishOnDate(due: DuePublishDate): Promise<ServiceResult<unknown>>;
   /** An exhibit's open preview link (T-207l, D-1080), or null: site managers only, as the two below. */
   readSiteExhibitPreview(
     context: unknown,
@@ -1590,7 +1630,10 @@ export function themeOperations(run: Runner): ThemeOperations {
     action: "published" | "unpublished" | "discarded",
     exhibitId: string,
     { tx, org, site, by }: Omit<ExhibitWork, "editor">,
+    how?: PublishHow,
   ): Promise<ServiceResult<SiteExhibitView | null>> {
+    const dated = await (await publishDates()).datedPublish({ tx, org, site }, exhibitId, how);
+    if (!dated.ok) return dated;
     await insertExhibitPublication(tx, {
       organizationId: org,
       siteId: site,
@@ -1633,7 +1676,44 @@ export function themeOperations(run: Runner): ThemeOperations {
     };
   }
 
-  return {
+  /** Work on one exhibit's date, or the site's own (`exhibitId` undefined), for a site manager. */
+  function onDate<T>(
+    operation: string,
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    { changes, expectedDraft }: { readonly changes: boolean; readonly expectedDraft?: unknown },
+    work: (where: SiteWork, owner: string, tag: string) => Promise<ServiceResult<T>>,
+  ): Promise<ServiceResult<T>> {
+    if (exhibitId !== undefined) {
+      return withExhibit(
+        operation,
+        context,
+        siteId,
+        exhibitId,
+        { expectedDraft },
+        { changes },
+        (exhibit, where) => work(where, exhibit.id, exhibit.tag),
+      );
+    }
+    return run(operation, context, async (tx, who): Promise<ServiceResult<T>> => {
+      const may = await accessOf(tx, who);
+      if (!may.ok) return may;
+      const site = await managedSite(tx, who.organizationId, may.access, siteId);
+      if (!site.ok) return site;
+      const org = who.organizationId;
+      if (changes) await (await pageChanges()).lockSitePages(tx, org, site.siteId);
+      const drafts = await readDesignDrafts(tx, org, site.siteId, { lock: changes });
+      if (!draftTagMatches(expectedDraft, drafts)) return DRAFT_CHANGED();
+      return work(
+        { tx, org, site: site.siteId, by: may.userId },
+        site.siteId,
+        designDraftTag(drafts),
+      );
+    });
+  }
+
+  const operations: ThemeOperations = {
     listThemes(context) {
       return run("listThemes", context, async (tx, who) => {
         const may = await accessOf(tx, who);
@@ -2217,6 +2297,14 @@ export function themeOperations(run: Runner): ThemeOperations {
           const { keepHeaderVersion } = await import("@oculus/db/on-demand");
           await keepHeaderVersion(tx, who.organizationId, site.siteId, site.siteId, may.userId);
         }
+        const dated = await (
+          await publishDates()
+        ).datedPublish(
+          { tx, org: who.organizationId, site: site.siteId },
+          site.siteId,
+          howOf(options),
+        );
+        if (!dated.ok) return dated;
         return { ok: true, value: Object.freeze({ published: parts }) };
       });
     },
@@ -2498,7 +2586,7 @@ export function themeOperations(run: Runner): ThemeOperations {
           if (!checked.ok) return checked;
           const { keepHeaderVersion } = await import("@oculus/db/on-demand");
           await keepHeaderVersion(tx, org, site, exhibit.id, by);
-          return logged("published", exhibit.id, { tx, org, site, by });
+          return logged("published", exhibit.id, { tx, org, site, by }, howOf(options));
         },
       );
     },
@@ -2517,6 +2605,60 @@ export function themeOperations(run: Runner): ThemeOperations {
           return done.ok ? logged("unpublished", exhibit.id, where) : done;
         },
       );
+    },
+
+    readSitePublishDate(context, siteId, exhibitId) {
+      return onDate(
+        "readSitePublishDate",
+        context,
+        siteId,
+        exhibitId,
+        { changes: false },
+        async (where, owner, tag) => (await publishDates()).readDate(where, owner, tag),
+      );
+    },
+
+    async setSitePublishDate(context, siteId, exhibitId, options) {
+      const { BAD_TIME, readLocalTime, setDate, wasTried } = await publishDates();
+      const at = readLocalTime(own(options, "at"));
+      const expectedDraft = own(options, "expectedDraft");
+      if (at === undefined) return BAD_TIME();
+      if (typeof expectedDraft !== "string") return DRAFT_CHANGED();
+      const confirm = own(options, "confirm");
+      const how = { expectedDraft, confirm, [HOW]: { trial: true } as const };
+      const tried =
+        exhibitId === undefined
+          ? await operations.publishSiteDesign(context, siteId, how)
+          : await operations.publishSiteExhibit(context, siteId, exhibitId, how);
+      if (tried.ok) throw new Error("A trial of a publish was kept.");
+      if (!wasTried(tried)) return tried;
+      return onDate(
+        "setSitePublishDate",
+        context,
+        siteId,
+        exhibitId,
+        { changes: true, expectedDraft },
+        (where, owner, tag) => setDate(where, owner, { at, tag, confirm }),
+      );
+    },
+
+    dropSitePublishDate(context, siteId, exhibitId) {
+      return onDate(
+        "dropSitePublishDate",
+        context,
+        siteId,
+        exhibitId,
+        { changes: true },
+        async (where, owner, tag) => (await publishDates()).dropDate(where, owner, tag),
+      );
+    },
+
+    publishOnDate({ id, organizationId, siteId, owner, tag, confirmed, by }) {
+      const context = { organizationId, actor: `user:${by}` };
+      const how = { expectedDraft: tag, confirm: confirmed, [HOW]: { dateId: id } };
+      return owner === siteId
+        ? operations.publishSiteDesign(context, siteId, how)
+        : operations.publishSiteExhibit(context, siteId, owner, how);
     },
 
     readSiteExhibitPreview(context, siteId, exhibitId) {
@@ -2834,6 +2976,10 @@ export function themeOperations(run: Runner): ThemeOperations {
         const thrown = await discardSitePages(tx, who.organizationId, site.siteId);
         if (!thrown.ok) return thrown;
         const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
+        const org = who.organizationId;
+        await (
+          await publishDates()
+        ).datedPublish({ tx, org, site: site.siteId }, site.siteId, undefined);
         if (parts.length > 0) {
           await insertDesignPublication(tx, {
             organizationId: who.organizationId,
@@ -2847,4 +2993,5 @@ export function themeOperations(run: Runner): ThemeOperations {
       });
     },
   };
+  return operations;
 }
