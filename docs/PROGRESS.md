@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 1:48 PM CT · Chat C6: S-1090 built and held
+
+- Someone given one exhibit sees its missing items on its Overview and in their bell, is offered what is public on the organization's other open sites, and copies its pages. A missing item they may not open is listed without its title. The exhibit itself stays a site manager's to copy.
+- The service decides all of it. Another exhibit or page answers as one that isn't there; a record on another site is refused unless it is public there and that site is open to everyone. The save doesn't check that the other site has a public address here: such an item is never offered, and visitors would not see it.
+- T-207f's test of what they are refused changed where the rule did: this person's own pages may be copied, and an item public on another site may be used. No migration. Follow-up: S-1260.
+
 ## 2026-12-26 1:45 PM CT · Chat C4: S-1110 built and held
 
 - A label's QR code is printed for a site at `https://host/name` as for one with its own host. Labels, exhibit signs and the admin's links now share one file for these addresses, `packages/core/src/public-address.ts`. The code fits every label size, even with the longest site name.
