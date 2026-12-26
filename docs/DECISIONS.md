@@ -6918,3 +6918,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The public pages draw an exhibit's page from the site's look with those parts in place of the site's; the footer, theme and notices stay the site's. Its stylesheets are at `/site/exhibit-styles/<exhibit>.css`, only while it is published. Migration 1062 adds the read (`public_site_exhibit`).
 - The site's own secondary menus aren't shown on an exhibit's pages, nor an exhibit's on the site's.
 - *Rejected:* rows of their own for exhibits' headers and menus (a third thing to draft and publish together with the exhibit's pages).
+
+## D-1070: An exhibit shows an item of another of the organization's sites by asking that site's own rules at each visit (T-207j; 2026-12-26, group G9; amends D-161, D-1051)
+- Nothing new is stored: a page names a record by its ID wherever it lives, and what `record_public_on_site` says of its home site decides, with that site open to visitors and its public output read as someone not signed in. Migration 1080 (`public_site_borrowed_records`) answers only for what a live exhibit of this site names.
+- Records, featured items, postcards, film strips, galleries, pictures and links can be from another site; lists of a collection's contents, maps, files and institutions can't (their parts live there), and the page then only links to it. An exhibit's own header and menus show none.
+- Each such page ends with "From our other sites", so every item says where it is from whichever element shows it. This host serves the picture after the same checks; the other site's own pages are never copied.
+- *Rejected:* showing the record on this site (`record_site_showings`), which would put it in this site's search and lists; and pictures from the other site's address, which its own security headers refuse.
