@@ -123,9 +123,24 @@ test("an exhibit's touch screen keeps a visitor in the exhibit", async ({ page, 
     }
 
     // From the top again: Alfa measures a link the window's edge cuts in two by the part it sees.
-    await visitor.evaluate(() => {
-      window.scrollTo(0, 0);
-    });
+    // The scroll is said a frame later and counts as use, so it is waited for.
+    await visitor.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          if (window.scrollY === 0) {
+            done();
+            return;
+          }
+          window.addEventListener(
+            "scroll",
+            () => {
+              done();
+            },
+            { once: true },
+          );
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }),
+    );
     // Nobody uses it: it asks, takes an answer, asks again and goes back.
     await visitor.clock.runFor(121_000);
     const question = visitor.getByRole("alertdialog", { name: "Are you still there?" });
