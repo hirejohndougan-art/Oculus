@@ -1613,6 +1613,8 @@ export function refused(
         (i.code === "unknown_revision" && onPath(i, "revision")) ||
         // One of a site's pages that isn't there (T-208c).
         (i.code === "unknown_page" && onPath(i, "pageId")) ||
+        // An exhibit that isn't there (T-207b).
+        (i.code === "unknown_exhibit" && onPath(i, "exhibitId")) ||
         // A builder library template that isn't the site's (T-131l).
         (i.code === "unknown_template" && onPath(i, "templateId")) ||
         // Another organization's proposed change and a missing one alike (T-035b2).

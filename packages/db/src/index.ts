@@ -1077,6 +1077,7 @@ export {
   SITE_DESIGN_TABLE_PRIVILEGES,
   deleteDesignDrafts,
   insertDesignPublication,
+  insertExhibitPublication,
   readDesignDrafts,
   writeDesignDraft,
 } from "./site-designs.js";

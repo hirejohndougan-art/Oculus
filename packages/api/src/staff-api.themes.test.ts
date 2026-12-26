@@ -789,9 +789,19 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
       body: { hide: ["browse"], versions: {} },
     });
     expect([refused.status, issueCodes(refused)]).toEqual([422, ["always_shown"]]);
-    // Taken away again, so the tests after start as they did.
+    // Taken away again, so the tests after start as they did: the site's own, then the exhibit's.
     const gone = await call("DELETE", `${at}/design/draft`, { as: "root" });
     expect(gone.status).toBe(200);
+    expect((await names("kind=exhibit"))[0]).toBe(1);
+    const one = `${at}/exhibits/${exhibit.id}`;
+    const { tag } = (await call("GET", one, { as: "root" })).json.exhibit as { tag: string };
+    expect((await call("DELETE", `${one}/draft`, { as: "root", headers: {} })).status).toBe(428);
+    const thrown = await call("DELETE", `${one}/draft`, {
+      as: "root",
+      headers: { "if-match": `"${tag}"` },
+    });
+    expect([thrown.status, thrown.json]).toEqual([200, { exhibit: null }]);
+    expect((await call("GET", one, { as: "root" })).status).toBe(404);
     expect(await names("")).toEqual([0]);
   });
 

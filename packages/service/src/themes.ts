@@ -73,6 +73,7 @@ import {
   DESIGN_PARTS,
   deleteDesignDrafts,
   insertDesignPublication,
+  insertExhibitPublication,
   listTemplates,
   listThemes,
   readSiteFieldDisplay as readStoredFieldDisplay,
@@ -102,6 +103,7 @@ import {
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import type { SiteExhibitView } from "./site-exhibits.js";
 import type { ListedParts, SitePagesSummary, SitePartView } from "./site-page-lists.js";
 
 /** The full checks of pages, headers and footers, loaded only when one is read or saved (S-551). */
@@ -111,6 +113,8 @@ const siteChecks = (): Promise<SiteChecks> => import("@oculus/core/site-checks")
 const pageChanges = () => import("./site-page-changes.js");
 /** Loaded only for Design's lists of pages (T-208c). */
 const pageLists = () => import("./site-page-lists.js");
+/** Loaded only for one exhibit's own screens (T-207b). */
+const siteExhibits = () => import("./site-exhibits.js");
 
 /** An installed theme, as checked by core. */
 export interface InstalledTheme {
@@ -309,6 +313,41 @@ export interface ThemeOperations {
     changes: unknown,
   ): Promise<ServiceResult<SavedSitePages>>;
   /**
+   * One exhibit whole, with what publishing it would do (T-207b, D-1051):
+   * each exhibit is drafted and published by itself.
+   */
+  readSiteExhibit(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+  ): Promise<ServiceResult<SiteExhibitView>>;
+  /**
+   * Makes one exhibit and its pages live as drafted, and nothing else of the
+   * site's: neither its own changes nor another exhibit's. `confirm` and
+   * `expectedDraft` (the exhibit's `tag`) as `publishSiteDesign` has them.
+   * `null` once an exhibit its draft takes off is gone.
+   */
+  publishSiteExhibit(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    options?: { readonly confirm?: unknown; readonly expectedDraft?: unknown },
+  ): Promise<ServiceResult<SiteExhibitView | null>>;
+  /** Takes a live exhibit and its pages down; all of it is kept as its draft. */
+  unpublishSiteExhibit(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    options?: { readonly expectedDraft?: unknown },
+  ): Promise<ServiceResult<SiteExhibitView | null>>;
+  /** Throws one exhibit's draft away; one never published is gone (`null`), with its pages. */
+  discardSiteExhibitDraft(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    options?: { readonly expectedDraft?: unknown },
+  ): Promise<ServiceResult<SiteExhibitView | null>>;
+  /**
    * The site's live header and footer (T-084f1, D-161): empty and version 0
    * before any were published. For the site's managers.
    */
@@ -430,8 +469,11 @@ export interface SavedSitePages {
   readonly versions: Readonly<Record<string, number>>;
   /** Pages of an exhibit put under its main page (T-207a): their addresses now, by ID. */
   readonly moved?: Readonly<Record<string, string>>;
-  /** The pages' draft, as `readSiteDesignDraft` has it. */
-  readonly draft: {
+  /**
+   * The pages' draft, as `readSiteDesignDraft` has it; left out when only
+   * exhibits' own things changed, whose drafts are their own (T-207b).
+   */
+  readonly draft?: {
     readonly version: number;
     readonly basedOn: number;
     readonly changedAt: string;
@@ -1146,6 +1188,103 @@ export function themeOperations(run: Runner): ThemeOperations {
     };
   }
 
+  /**
+   * The site's live menus, header and footer (undefined where it has none),
+   * and each link of theirs to a page that isn't there. A link to a page of
+   * an exhibit may wait for it: visitors see none until it is published
+   * (T-207b).
+   */
+  async function liveLinks(
+    tx: Queryable,
+    org: OrganizationId,
+    site: SiteId,
+  ): Promise<{
+    readonly menus: Validated<SiteMenus> | undefined;
+    readonly hf: Validated<SiteHeaderFooter> | undefined;
+    readonly missing: readonly Issue[];
+  }> {
+    const liveMenus = await readStoredMenus(tx, org, site);
+    const liveHf = await readStoredHeaderFooter(tx, org, site);
+    const menus = liveMenus.version > 0 ? validateSiteMenus(liveMenus.menus) : undefined;
+    const hf =
+      liveHf.version > 0
+        ? (await siteChecks()).validateSiteHeaderFooter(liveHf.document)
+        : undefined;
+    const linked = [
+      ...(menus?.ok === true ? menuPageIds(menus.value) : []),
+      ...(hf?.ok === true ? await headerFooterPageIds(hf.value) : []),
+    ];
+    if (linked.length === 0) return { menus, hf, missing: [] };
+    const live = await pagesThere(tx, org, site, linked, false);
+    const { exhibitsOfPages } = await import("@oculus/db/on-demand");
+    const waiting = await exhibitsOfPages(tx, org, site, linked);
+    const there = new Set([...live, ...waiting.keys()]);
+    const missing = [
+      ...(menus?.ok === true ? menuLinksToMissing(menus.value, there) : []),
+      ...(hf?.ok === true ? await headerFooterLinksToMissing(hf.value, there) : []),
+    ];
+    return { menus, hf, missing };
+  }
+
+  /** One change of an exhibit, in its transaction. */
+  interface ExhibitWork {
+    readonly tx: Queryable;
+    readonly org: OrganizationId;
+    readonly site: SiteId;
+    readonly by: UserId;
+  }
+
+  /**
+   * Runs `work` on one exhibit of a site the person manages (T-207b):
+   * `unknown_exhibit` when there is none, `version_conflict` when it is no
+   * longer as `options.expectedDraft` (its tag) has it.
+   */
+  function withExhibit<T>(
+    operation: string,
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    options: unknown,
+    changes: boolean,
+    work: (exhibit: SiteExhibitView, where: ExhibitWork) => Promise<ServiceResult<T>>,
+  ): Promise<ServiceResult<T>> {
+    return run(operation, context, async (tx, who): Promise<ServiceResult<T>> => {
+      const may = await accessOf(tx, who);
+      if (!may.ok) return may;
+      const site = await managedSite(tx, who.organizationId, may.access, siteId);
+      if (!site.ok) return site;
+      const org = who.organizationId;
+      const { lockSitePages, readExhibit } = await siteExhibits();
+      if (changes) await lockSitePages(tx, org, site.siteId);
+      const exhibit = isRecordId(exhibitId)
+        ? await readExhibit(tx, org, site.siteId, exhibitId)
+        : undefined;
+      if (exhibit === undefined) {
+        return refusal(["exhibitId"], "unknown_exhibit", "This site has no such exhibit.");
+      }
+      const expected = own(options, "expectedDraft");
+      if (expected !== undefined && expected !== exhibit.tag) return DRAFT_CHANGED();
+      return work(exhibit, { tx, org, site: site.siteId, by: may.userId });
+    });
+  }
+
+  /** Logs what was done to an exhibit, and gives it as it is now. */
+  async function logged(
+    action: "published" | "unpublished" | "discarded",
+    exhibitId: string,
+    { tx, org, site, by }: ExhibitWork,
+  ): Promise<ServiceResult<SiteExhibitView | null>> {
+    await insertExhibitPublication(tx, {
+      organizationId: org,
+      siteId: site,
+      actorId: by,
+      exhibitId,
+      action,
+    });
+    const now = await (await siteExhibits()).readExhibit(tx, org, site, exhibitId);
+    return { ok: true, value: now ?? null };
+  }
+
   /** The stored theme, checked again by core; undefined when core refuses it. */
   function checked(stored: unknown): Theme | undefined {
     const theme = validateTheme(stored);
@@ -1705,31 +1844,9 @@ export function themeOperations(run: Runner): ThemeOperations {
           );
         }
         // Every menu, header and footer link to a page must still find it once all is live.
-        const liveMenus = await readStoredMenus(tx, who.organizationId, site.siteId);
-        const liveHf = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
-        const menus = liveMenus.version > 0 ? validateSiteMenus(liveMenus.menus) : undefined;
-        const { headerFooterLinks, validateSiteHeaderFooter } = await siteChecks();
-        const hf = liveHf.version > 0 ? validateSiteHeaderFooter(liveHf.document) : undefined;
-        const linksPages =
-          (menus?.ok === true && menuPageIds(menus.value).length > 0) ||
-          (hf?.ok === true && headerFooterLinks(hf.value).some((l) => l.link.type === "page"));
-        if (linksPages) {
-          const pageIds = await pagesThere(
-            tx,
-            who.organizationId,
-            site.siteId,
-            [
-              ...(menus?.ok === true ? menuPageIds(menus.value) : []),
-              ...(hf?.ok === true ? await headerFooterPageIds(hf.value) : []),
-            ],
-            false,
-          );
-          const missing = [
-            ...(menus?.ok === true ? menuLinksToMissing(menus.value, pageIds) : []),
-            ...(hf?.ok === true ? await headerFooterLinksToMissing(hf.value, pageIds) : []),
-          ];
-          if (missing.length > 0) return { ok: false, issues: missing };
-        }
+        const linked = await liveLinks(tx, who.organizationId, site.siteId);
+        if (linked.missing.length > 0) return { ok: false, issues: linked.missing };
+        const { menus, hf } = linked;
         const checked = await checkLiveAccessibility(
           tx,
           who.organizationId,
@@ -1851,7 +1968,7 @@ export function themeOperations(run: Runner): ThemeOperations {
           const site = await managedSite(tx, who.organizationId, may.access, siteId);
           if (!site.ok) return site;
           const stored = await readStoredPages(tx, who.organizationId, site.siteId);
-          if (stored.version === 0) {
+          if (stored.pages === undefined) {
             return { ok: true, value: Object.freeze({ pages: EMPTY_PAGES, version: 0 }) };
           }
           const pages = (await siteChecks()).validateSitePages(stored.pages);
@@ -1927,10 +2044,103 @@ export function themeOperations(run: Runner): ThemeOperations {
           value: Object.freeze({
             versions: saved.versions,
             ...(saved.moved === undefined ? {} : { moved: saved.moved }),
-            draft: Object.freeze(saved.draft),
+            ...(saved.draft === undefined ? {} : { draft: Object.freeze(saved.draft) }),
           }),
         };
       });
+    },
+
+    readSiteExhibit(context, siteId, exhibitId) {
+      return withExhibit("readSiteExhibit", context, siteId, exhibitId, {}, false, (exhibit) =>
+        Promise.resolve({ ok: true, value: exhibit }),
+      );
+    },
+
+    publishSiteExhibit(context, siteId, exhibitId, options) {
+      return withExhibit(
+        "publishSiteExhibit",
+        context,
+        siteId,
+        exhibitId,
+        options,
+        true,
+        async (exhibit, { tx, org, site, by }): Promise<ServiceResult<SiteExhibitView | null>> => {
+          const confirmed = readConfirm(options);
+          if (!confirmed.ok) return confirmed;
+          const { readAdvancedDesign } = await import("@oculus/db/on-demand");
+          const advanced = await readAdvancedDesign(tx, org, site);
+          const done = await (
+            await pageChanges()
+          ).publishExhibit(
+            tx,
+            org,
+            site,
+            exhibit.id,
+            by,
+            advanced?.enabled === true ? undefined : outsideTheme,
+          );
+          if (!done.ok) return done;
+          if (done.nothing) {
+            return refusal(
+              ["exhibitId"],
+              "nothing_to_publish",
+              "This exhibit has no changes to publish.",
+            );
+          }
+          // One of its pages taken off, but still in the site's menus, header or footer.
+          const { missing } = await liveLinks(tx, org, site);
+          if (missing.length > 0) {
+            return refusal(
+              ["exhibitId"],
+              "still_used",
+              "The site's menus, header or footer still link to a page this takes off. Take the link out and publish the site, then publish this.",
+            );
+          }
+          const checked = await checkLiveAccessibility(
+            tx,
+            org,
+            site,
+            undefined,
+            undefined,
+            { published: done.published, every: false },
+            confirmed.value,
+          );
+          if (!checked.ok) return checked;
+          return logged("published", exhibit.id, { tx, org, site, by });
+        },
+      );
+    },
+
+    unpublishSiteExhibit(context, siteId, exhibitId, options) {
+      return withExhibit(
+        "unpublishSiteExhibit",
+        context,
+        siteId,
+        exhibitId,
+        options,
+        true,
+        async (exhibit, where): Promise<ServiceResult<SiteExhibitView | null>> => {
+          const { tx, org, site, by } = where;
+          const done = await (await siteExhibits()).takeDownExhibit(tx, org, site, exhibit, by);
+          return done.ok ? logged("unpublished", exhibit.id, where) : done;
+        },
+      );
+    },
+
+    discardSiteExhibitDraft(context, siteId, exhibitId, options) {
+      return withExhibit(
+        "discardSiteExhibitDraft",
+        context,
+        siteId,
+        exhibitId,
+        options,
+        true,
+        async (exhibit, where): Promise<ServiceResult<SiteExhibitView | null>> => {
+          const { tx, org, site } = where;
+          const done = await (await siteExhibits()).discardExhibit(tx, org, site, exhibit.id);
+          return done.ok ? logged("discarded", exhibit.id, where) : done;
+        },
+      );
     },
 
     readSiteHeaderFooter(context, siteId) {
@@ -2120,8 +2330,9 @@ export function themeOperations(run: Runner): ThemeOperations {
           });
           if (!draftTagMatches(expected, drafts)) return DRAFT_CHANGED();
         }
-        const { discardParts } = await import("@oculus/db/on-demand");
-        await discardParts(tx, who.organizationId, site.siteId);
+        const { discardSitePages } = await siteExhibits();
+        const thrown = await discardSitePages(tx, who.organizationId, site.siteId);
+        if (!thrown.ok) return thrown;
         const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
         if (parts.length > 0) {
           await insertDesignPublication(tx, {

@@ -68,7 +68,7 @@ beforeAll(async () => {
   of = await fillSite(
     db,
     { organizationId: org, siteId: site, by: manager },
-    { pages: PAGES, exhibits: EXHIBITS },
+    { pages: PAGES, exhibits: EXHIBITS, each: 5 },
   );
 }, 180_000);
 
@@ -92,15 +92,17 @@ describe("a site of 10,000 pages and 1,000 exhibits (T-208d)", () => {
     ];
     const versions = Object.fromEntries([...pages, ...globals, ...exhibits].map((p) => [p.id, 0]));
     ok(await save({ pages, globals, exhibits, versions }));
+    // The global blocks are the site's own, the exhibit its own (T-207b).
     ok(await service.publishSiteDesign(as, site));
+    ok(await service.publishSiteExhibit(as, site, exhibits[0]?.id));
     expect(await totals()).toEqual({ pages: PAGES + 2, exhibits: EXHIBITS + 1, globals: 61 });
     expect(await read(exhibits[0]?.id ?? "")).toMatchObject({ live: true, pages: 2 });
   });
 
   it("lets an exhibit lead through a thousand pages, in the order they are put", async () => {
-    // The pages of a hundred exhibits, all in the first one; the others go.
+    // The pages of two hundred exhibits, all in the first one; the others go.
     const first = of.exhibit(1);
-    const others = Array.from({ length: 99 }, (_, n) => of.exhibit(n + 2));
+    const others = Array.from({ length: 199 }, (_, n) => of.exhibit(n + 2));
     const versions = Object.fromEntries([first, ...others].map((id) => [id, 1]));
     const long = Array.from({ length: 999 }, (_, n) => of.page(1000 - n));
     const { document } = await read(first);
@@ -111,7 +113,10 @@ describe("a site of 10,000 pages and 1,000 exhibits (T-208d)", () => {
         versions,
       }),
     );
-    ok(await service.publishSiteDesign(as, site));
+    // Visitors still see most of the pages in the others: those go first.
+    expect(issuesOf(await service.publishSiteExhibit(as, site, first))).toHaveLength(20);
+    for (const id of others) expect(ok(await service.publishSiteExhibit(as, site, id))).toBe(null);
+    ok(await service.publishSiteExhibit(as, site, first));
     expect(((await read(first)).document as { pageIds: string[] }).pageIds).toEqual(long);
     const inIt = ok(
       await service.listSitePages(as, site, { kind: "page", exhibit: first, offset: 950 }),

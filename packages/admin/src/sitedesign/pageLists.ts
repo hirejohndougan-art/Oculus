@@ -35,6 +35,8 @@ export interface ListedPart {
   readonly changedAt: string;
   readonly exhibit?: { readonly id: string; readonly name: string; readonly at: number };
   readonly pages?: number;
+  /** Something of an exhibit, itself or a page of it, isn't published yet (T-207b). */
+  readonly unpublished?: boolean;
   readonly opensOn?: string;
   readonly closesOn?: string;
   readonly placedOn?: { readonly count: number; readonly names: readonly string[] };
@@ -220,7 +222,8 @@ export interface SavedPages {
   readonly versions: Readonly<Record<string, number>>;
   /** An exhibit's pages put under its main page: their addresses now, by ID (T-207a). */
   readonly moved?: Readonly<Record<string, string>>;
-  readonly draft: {
+  /** The site's own pages' draft; left out when only exhibits' own things changed (T-207b). */
+  readonly draft?: {
     readonly version: number;
     readonly basedOn: number;
     readonly changedAt: string;
@@ -244,7 +247,7 @@ export function useSavePages(siteId: string) {
       const key = ["site", siteId, "design"];
       // At once, so a publish right after names the draft just saved.
       queries.setQueryData<{ draft: SiteDesignDraft }>(key, (old) =>
-        old === undefined
+        old === undefined || saved.draft === undefined
           ? old
           : {
               draft: {

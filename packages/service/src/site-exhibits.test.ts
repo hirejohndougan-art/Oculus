@@ -209,19 +209,295 @@ describe("an exhibit's pages are under its main page (T-207a)", () => {
     ok(await save({ exhibits: [rail], versions: news(rail) }));
     // Still where it was, for visitors.
     expect(await sentOn("/depot")).toBeUndefined();
-    ok(await service.publishSiteDesign(as, site));
+    ok(await service.publishSiteExhibit(as, site, rail.id));
     expect(await sentOn("/depot")).toBe("/rail/depot");
     // Moved again: both old addresses go straight to the new one.
     ok(await save({ pages: [{ ...main, address: "/trains" }], versions: { [main.id]: 1 } }));
-    ok(await service.publishSiteDesign(as, site));
+    ok(await service.publishSiteExhibit(as, site, rail.id));
     expect(await sentOn("/depot")).toBe("/trains/depot");
     expect(await sentOn("/rail/depot")).toBe("/trains/depot");
     expect(await sentOn("/rail")).toBe("/trains");
     // And back: an address a page has goes nowhere else.
     ok(await save({ pages: [{ ...main, address: "/rail" }], versions: { [main.id]: 2 } }));
-    ok(await service.publishSiteDesign(as, site));
+    ok(await service.publishSiteExhibit(as, site, rail.id));
     expect(await sentOn("/rail/depot")).toBeUndefined();
     expect(await sentOn("/depot")).toBe("/rail/depot");
     expect(await sentOn("/trains/depot")).toBe("/rail/depot");
+  });
+});
+
+describe("each exhibit is drafted and published by itself (T-207b)", () => {
+  const publish = () => service.publishSiteDesign(as, site);
+  const publishExhibit = (id: string, options?: object) =>
+    service.publishSiteExhibit(as, site, id, options);
+  const exhibitNow = async (id: string) => ok(await service.readSiteExhibit(as, site, id));
+  const live = async () => ok(await service.readSitePages(as, site)).pages;
+  const liveIds = async () => (await live()).pages.map((p) => p.id).sort();
+
+  /** Two exhibits of two pages each and a page of the site's own, all only drafts. */
+  async function setUp() {
+    const [a, a1, b, b1, own] = [
+      page("/a"),
+      page("/a/one"),
+      page("/b"),
+      page("/b/one"),
+      page("/own"),
+    ];
+    const [first, second] = [exhibit("First", a.id, a1.id), exhibit("Second", b.id, b1.id)];
+    const all = [a, a1, b, b1, own, first, second];
+    ok(
+      await save({
+        pages: [a, a1, b, b1, own],
+        exhibits: [first, second],
+        versions: news(...all),
+      }),
+    );
+    return { a, a1, b, b1, own, first, second };
+  }
+
+  it("publishes one and nothing else, whichever comes first", async () => {
+    const { a, a1, b, b1, own, first, second } = await setUp();
+    const now = ok(await publishExhibit(first.id));
+    expect(now).toMatchObject({ live: true, nothing: true, changed: 0, address: "/a" });
+    expect(await liveIds()).toEqual([a.id, a1.id].sort());
+    expect((await live()).exhibits?.map((e) => e.id)).toEqual([first.id]);
+    // The site's own draft is as it was, and publishing it leaves the second exhibit alone.
+    expect(ok(await service.readSiteDesign(as, site)).pages).toMatchObject({ changed: 1 });
+    expect(ok(await publish()).published).toEqual(["pages"]);
+    expect(await liveIds()).toEqual([a.id, a1.id, own.id].sort());
+    expect(await exhibitNow(second.id)).toMatchObject({ live: false, changed: 3 });
+    ok(await publishExhibit(second.id));
+    expect(await liveIds()).toEqual([a.id, a1.id, b.id, b1.id, own.id].sort());
+  });
+
+  it("keeps a change of one out of the site's draft, the other's, and what is live", async () => {
+    const { a1, own, first, second } = await setUp();
+    ok(await publish());
+    ok(await publishExhibit(first.id));
+    ok(await publishExhibit(second.id));
+    const saved = ok(
+      await save({ pages: [{ ...a1, title: "Changed" }], versions: { [a1.id]: 1 } }),
+    );
+    expect(saved.draft).toBeUndefined();
+    expect(ok(await service.readSiteDesign(as, site)).pages).toBeNull();
+    expect(codes(await publish())).toEqual(["nothing_to_publish"]);
+    expect(codes(await publishExhibit(second.id))).toEqual(["nothing_to_publish"]);
+    expect(await exhibitNow(first.id)).toMatchObject({ live: true, changed: 1 });
+    // And one of the site's own is none of the exhibit's.
+    expect(
+      ok(await save({ pages: [{ ...own, title: "Mine" }], versions: { [own.id]: 1 } })).draft,
+    ).toBeDefined();
+    ok(await publishExhibit(first.id));
+    const titles = (await live()).pages.map((p) => p.title);
+    expect(titles).toContain("Changed");
+    expect(titles).not.toContain("Mine");
+    const listed = ok(await service.listSitePages(as, site, { kind: "exhibit" })).parts;
+    expect(listed.map((e) => e.unpublished)).toEqual([false, false]);
+  });
+
+  it("publishes only the draft that was seen", async () => {
+    const { a1, first, second, b1 } = await setUp();
+    const { tag } = await exhibitNow(first.id);
+    // A change of the other exhibit is no change of this one.
+    ok(await save({ pages: [{ ...b1, title: "Theirs" }], versions: { [b1.id]: 1 } }));
+    expect((await exhibitNow(first.id)).tag).toBe(tag);
+    ok(await save({ pages: [{ ...a1, title: "Unseen" }], versions: { [a1.id]: 1 } }));
+    expect(codes(await publishExhibit(first.id, { expectedDraft: tag }))).toEqual([
+      "version_conflict",
+    ]);
+    expect(await liveIds()).toEqual([]);
+    ok(await publishExhibit(first.id, { expectedDraft: (await exhibitNow(first.id)).tag }));
+    expect((await exhibitNow(second.id)).live).toBe(false);
+  });
+
+  it("takes one down, keeping it as a draft, and puts it back", async () => {
+    const { a, a1, first, second } = await setUp();
+    expect(codes(await service.unpublishSiteExhibit(as, site, first.id))).toEqual([
+      "not_published",
+    ]);
+    ok(await publishExhibit(first.id));
+    ok(await publishExhibit(second.id));
+    ok(await save({ pages: [{ ...a1, title: "Newer" }], versions: { [a1.id]: 1 } }));
+    const down = ok(await service.unpublishSiteExhibit(as, site, first.id));
+    expect(down).toMatchObject({ live: false, changed: 3, waiting: 0 });
+    expect(await liveIds()).not.toContain(a.id);
+    expect((await live()).exhibits?.map((e) => e.id)).toEqual([second.id]);
+    expect((await read(a1.id)).name).toBe("Newer");
+    ok(await publishExhibit(first.id));
+    expect((await live()).exhibits?.map((e) => e.id).sort()).toEqual([first.id, second.id].sort());
+  });
+
+  it("throws one draft away, and nobody else's", async () => {
+    const { a1, b, b1, own, first, second } = await setUp();
+    ok(await publishExhibit(first.id));
+    const extra = page("/a/extra");
+    ok(
+      await save({
+        pages: [{ ...a1, title: "Changed" }, extra],
+        exhibits: [{ ...first, pageIds: [extra.id, a1.id] }],
+        versions: { [a1.id]: 1, [first.id]: 1, ...news(extra) },
+      }),
+    );
+    const back = ok(await service.discardSiteExhibitDraft(as, site, first.id));
+    expect(back?.exhibit.pageIds).toEqual([a1.id]);
+    expect(back).toMatchObject({ live: true, nothing: true, changed: 0 });
+    expect((await read(a1.id)).name).toBe("At /a/one");
+    expect(codes(await service.readSitePage(as, site, extra.id))).toEqual(["unknown_page"]);
+    // One never published goes, with its pages.
+    expect(ok(await service.discardSiteExhibitDraft(as, site, second.id))).toBeNull();
+    expect(codes(await service.readSiteExhibit(as, site, second.id))).toEqual(["unknown_exhibit"]);
+    for (const { id } of [b, b1])
+      expect(codes(await service.readSitePage(as, site, id))).toEqual(["unknown_page"]);
+    // The site's own page is still there; throwing the site's draft away leaves the exhibit.
+    expect((await read(own.id)).drafted).toBe(true);
+    ok(await save({ pages: [{ ...a1, title: "Again" }], versions: { [a1.id]: 3 } }));
+    ok(await service.discardSiteDesignDraft(as, site));
+    expect(codes(await service.readSitePage(as, site, own.id))).toEqual(["unknown_page"]);
+    expect((await read(a1.id)).name).toBe("Again");
+  });
+
+  it("moves a page between the site and exhibits only as each is published", async () => {
+    const { a1, b1, own, first, second } = await setUp();
+    ok(await publish());
+    ok(await publishExhibit(first.id));
+    ok(await publishExhibit(second.id));
+    // The site's page joins the first exhibit: visitors find it where it was until then.
+    ok(
+      await save({
+        exhibits: [{ ...first, pageIds: [a1.id, own.id] }],
+        versions: { [first.id]: 1 },
+      }),
+    );
+    expect(codes(await publish())).toEqual(["nothing_to_publish"]);
+    expect((await live()).pages.find((p) => p.id === own.id)?.address).toBe("/own");
+    ok(await publishExhibit(first.id));
+    expect((await live()).pages.find((p) => p.id === own.id)?.address).toBe("/a/own");
+    // From one exhibit to another: the one it leaves is published first.
+    ok(
+      await save({
+        exhibits: [
+          { ...first, pageIds: [a1.id] },
+          { ...second, pageIds: [b1.id, own.id] },
+        ],
+        versions: { [first.id]: 2, [second.id]: 1 },
+      }),
+    );
+    const early = await publishExhibit(second.id);
+    expect(codes(early)).toEqual(["page_in_two_exhibits"]);
+    expect(issuesOf(early)[0]?.message).toContain('"First"');
+    ok(await publishExhibit(first.id));
+    ok(await publishExhibit(second.id));
+    expect((await live()).pages.find((p) => p.id === own.id)?.address).toBe("/b/own");
+  });
+
+  it("takes an exhibit off with the pages taken off with it, and leaves the site the rest", async () => {
+    const { a, a1, first } = await setUp();
+    ok(await publishExhibit(first.id));
+    ok(await save({ remove: [first.id, a1.id], versions: { [first.id]: 1, [a1.id]: 1 } }));
+    expect(await exhibitNow(first.id)).toMatchObject({ removed: true, live: true });
+    expect(await liveIds()).toEqual([a.id, a1.id].sort());
+    expect(ok(await publishExhibit(first.id))).toBeNull();
+    expect(await liveIds()).toEqual([a.id]);
+    expect((await read(a.id)).exhibit).toBeUndefined();
+  });
+
+  it("never lets two pages have one address for visitors", async () => {
+    const { a, own, first } = await setUp();
+    ok(await publish());
+    // The site's page gives /own up, in its draft only; the exhibit's main page takes it.
+    ok(await save({ pages: [{ ...own, address: "/elsewhere" }], versions: { [own.id]: 1 } }));
+    ok(await save({ pages: [{ ...a, address: "/own" }], versions: { [a.id]: 1 } }));
+    const early = await publishExhibit(first.id);
+    expect(codes(early)).toEqual(["address_in_use"]);
+    expect(issuesOf(early)[0]?.message).toContain('"At /own" at /own');
+    // And the site can't take it back meanwhile.
+    expect(codes(await service.discardSiteDesignDraft(as, site))).toEqual(["address_in_use"]);
+    ok(await publish());
+    ok(await publishExhibit(first.id));
+    expect((await live()).pages.find((p) => p.id === a.id)?.address).toBe("/own");
+  });
+
+  it("shows a global block once the site has published it, and lets none go that it shows", async () => {
+    const { a1, first } = await setUp();
+    const note = {
+      id: randomUUID() as string,
+      name: "Hours",
+      blocks: [{ type: "text", paragraphs: ["Tuesdays."] }],
+    };
+    ok(await save({ globals: [note], versions: news(note) }));
+    const placing = { ...a1, blocks: [{ type: "global", globalId: note.id }] };
+    ok(await save({ pages: [placing], versions: { [a1.id]: 1 } }));
+    const early = await publishExhibit(first.id);
+    expect(codes(early)).toEqual(["global_not_published"]);
+    ok(await publish());
+    ok(await publishExhibit(first.id));
+    // Taken out of the page's draft, the block can go from the draft, but visitors still see it.
+    ok(await save({ pages: [a1], versions: { [a1.id]: 2 } }));
+    ok(await save({ remove: [note.id], versions: { [note.id]: 1 } }));
+    expect(codes(await publish())).toEqual(["still_used"]);
+    ok(await publishExhibit(first.id));
+    ok(await publish());
+  });
+
+  it("lets the site's menu link to an exhibit before it is published, and keeps its pages while it does", async () => {
+    const { a, a1, first } = await setUp();
+    const link = (pageId: string) => ({
+      main: [{ label: "Exhibit", link: { type: "page", pageId } }],
+      footer: [],
+    });
+    ok(await service.saveSiteMenusDraft(as, site, link(a1.id), { expectedVersion: 0 }));
+    ok(await publish());
+    ok(await publishExhibit(first.id));
+    const other = page("/a/two");
+    ok(
+      await save({
+        pages: [other],
+        exhibits: [{ ...first, pageIds: [other.id] }],
+        remove: [a1.id],
+        versions: { ...news(other), [first.id]: 1, [a1.id]: 1 },
+      }),
+    );
+    expect(codes(await publishExhibit(first.id))).toEqual(["still_used"]);
+    ok(await service.saveSiteMenusDraft(as, site, link(a.id), { expectedVersion: 0 }));
+    ok(await publish());
+    ok(await publishExhibit(first.id));
+  });
+
+  it("asks about its own pages' warnings, and logs what was done", async () => {
+    const { a1, first } = await setUp();
+    const vague = { type: "links", items: [{ label: "Click here", link: { type: "home" } }] };
+    ok(await save({ pages: [{ ...a1, blocks: [vague] }], versions: { [a1.id]: 1 } }));
+    const asked = await publishExhibit(first.id);
+    expect(codes(asked)).toEqual(["needs_confirmation"]);
+    const confirm = issuesOf(asked).map((i) => ({ code: i.path[1], key: i.path[2] }));
+    ok(await publishExhibit(first.id, { confirm }));
+    ok(await service.unpublishSiteExhibit(as, site, first.id));
+    ok(await service.discardSiteExhibitDraft(as, site, first.id));
+    const log = await owner.rows(sql`
+      SELECT action, exhibit_id::text AS exhibit FROM public.site_design_publications
+      WHERE site_id = ${site}::uuid ORDER BY occurred_at`);
+    expect(log).toEqual(
+      ["published", "unpublished", "discarded"].map((action) => ({ action, exhibit: first.id })),
+    );
+  });
+
+  it("is for the site's managers only; one that isn't there answers alike", async () => {
+    const { first } = await setUp();
+    const editor = await folks.member(org, `editor-${String(count)}`);
+    await grant(service, folks.root, org, { userId: editor, role: "cataloger", siteId: site });
+    const they = { organizationId: org, actor: actorOf(editor) };
+    for (const who of [they, { organizationId: newOrganizationId(), actor: as.actor }]) {
+      for (const result of [
+        await service.readSiteExhibit(who, site, first.id),
+        await service.publishSiteExhibit(who, site, first.id),
+        await service.unpublishSiteExhibit(who, site, first.id),
+        await service.discardSiteExhibitDraft(who, site, first.id),
+      ]) {
+        expect(result.ok).toBe(false);
+        expect(JSON.stringify(result)).not.toContain("First");
+      }
+    }
+    for (const id of [randomUUID(), "nonsense", first.coverPageId])
+      expect(codes(await service.readSiteExhibit(as, site, id))).toEqual(["unknown_exhibit"]);
   });
 });

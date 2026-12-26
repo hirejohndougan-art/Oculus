@@ -33,7 +33,11 @@ export interface StoredSitePages {
   readonly version: number;
 }
 
-/** The site's live pages, whole (`{ pages: undefined, version: 0 }` before any); `lock`: FOR UPDATE. */
+/**
+ * The site's live pages, whole; `lock`: FOR UPDATE. `pages` is undefined
+ * before any; version 0 until its own are published, though an exhibit may
+ * be live before them (T-207b).
+ */
 export async function readSitePages(
   db: Queryable,
   organizationId: OrganizationId,
@@ -52,10 +56,13 @@ export async function readSitePages(
       : sql`SELECT version FROM public.site_pages
             WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid`,
   );
-  if (row === undefined) return Object.freeze({ pages: undefined, version: 0 });
   const [whole] = await db.rows<{ pages: unknown }>(sql`
-    SELECT public.site_pages_whole(${organizationId}::uuid, ${siteId}::uuid, true) AS pages`);
-  return Object.freeze({ pages: whole?.pages, version: row.version });
+    SELECT public.site_pages_whole(${organizationId}::uuid, ${siteId}::uuid, true) AS pages
+    WHERE ${row !== undefined} OR EXISTS (
+      SELECT 1 FROM public.site_page_parts
+      WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+        AND live IS NOT NULL)`);
+  return Object.freeze({ pages: whole?.pages, version: row?.version ?? 0 });
 }
 
 /** The site's pages as they would be with everything published, whole: the draft's, else the live ones. */

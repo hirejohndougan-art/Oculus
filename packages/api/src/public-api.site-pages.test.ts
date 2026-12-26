@@ -163,6 +163,9 @@ async function publishDesign(pages: unknown, menus: unknown): Promise<void> {
     );
   }
   ok(await w.service.publishSiteDesign(as, w.a1));
+  // Each exhibit is published by itself (T-207b).
+  for (const { id } of (pages as { exhibits?: { id: string }[] } | undefined)?.exhibits ?? [])
+    ok(await w.service.publishSiteExhibit(as, w.a1, id));
 }
 
 describe("a site's own pages and menus on its public host", () => {
@@ -2012,6 +2015,218 @@ describe("exhibits on the public host (T-088i1)", () => {
     expect(about.statusCode).toBe(200);
     expect(about.body).not.toContain("exhibit");
     expect(about.body).not.toContain("<script>");
+  });
+});
+
+describe("an exhibit nobody has published yet (T-207b, D-1051)", () => {
+  const MAIN = "1a7e2b3c-4d5e-4f60-8a1b-2c3d4e5f6071";
+  const HALL = "2b8f3c4d-5e6f-4a71-9b2c-3d4e5f607182";
+  const HOME = "3c9a4d5e-6f7a-4b82-8c3d-4e5f60718293";
+  const SECRET = "4dab5e6f-7a8b-4c93-9d4e-5f60718293a4";
+  const LINKS = {
+    type: "links",
+    items: [
+      { label: "Come and see the unseen", link: { type: "page", pageId: MAIN } },
+      { label: "The unseen hall", link: { type: "page", pageId: HALL } },
+      { label: "About", link: { type: "page", pageId: HOME } },
+    ],
+  };
+  const as = () => ({ organizationId: w.a, actor: actorOf(w.root) });
+  const text = (words: string) => [{ type: "text", paragraphs: [words] }];
+
+  it("is found nowhere: not at its addresses, in menus, links, lists, the sitemap or a redirect", async () => {
+    await clearSitePages(w.db, w.a1);
+    // The hall was once a page of the site's own, and an old link was sent on to it.
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        pages: [
+          { id: HOME, title: "About us", address: "/about-us", blocks: [LINKS] },
+          {
+            id: MAIN,
+            title: "Quietly unseen",
+            address: "/exhibits/unseen",
+            blocks: text("Whisper"),
+          },
+          { id: HALL, title: "Hall of the unseen", address: "/hall", blocks: text("Murmur") },
+          {
+            id: "5ebc6f7a-8b9c-4da4-8e5f-60718293a4b5",
+            title: "Everything here",
+            address: "/everything",
+            blocks: [],
+            blueprint: {
+              v: 1,
+              elements: [
+                {
+                  id: "aaaaaa1",
+                  elType: "container",
+                  settings: {},
+                  elements: [
+                    { id: "aaaaaa2", elType: "widget", widgetType: "sitemap", settings: {} },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+        exhibits: [
+          {
+            id: SECRET,
+            title: "The unseen exhibit",
+            coverPageId: MAIN,
+            pageIds: [HALL],
+            summary: "Nobody may know.",
+          },
+        ],
+        versions: {
+          [HOME]: 0,
+          [MAIN]: 0,
+          [HALL]: 0,
+          [SECRET]: 0,
+          "5ebc6f7a-8b9c-4da4-8e5f-60718293a4b5": 0,
+        },
+      }),
+    );
+    const draft = ok(await w.service.readSiteDesignDraft(as(), w.a1));
+    ok(
+      await w.service.saveSiteMenusDraft(
+        as(),
+        w.a1,
+        {
+          main: [
+            { label: "Unseen, top", link: { type: "page", pageId: MAIN } },
+            {
+              label: "Explore",
+              children: [
+                { label: "Unseen, under", link: { type: "page", pageId: HALL } },
+                { label: "Records", link: { type: "standard", page: "browse" } },
+              ],
+            },
+          ],
+          footer: [{ label: "Unseen, foot", link: { type: "page", pageId: MAIN } }],
+        },
+        { expectedVersion: draft.menus?.version ?? 0 },
+      ),
+    );
+    const asked = await w.service.publishSiteDesign(as(), w.a1);
+    const confirm = (asked.ok ? [] : asked.issues).map((i) => ({
+      code: i.path[1],
+      key: i.path[2],
+    }));
+    ok(await w.service.publishSiteDesign(as(), w.a1, { confirm }));
+    ok(
+      await w.service.saveSiteRedirect(
+        as(),
+        w.a1,
+        { from: "/old-hall", to: "/exhibits/unseen/hall" },
+        { mode: "create" },
+      ),
+    );
+    const nowhere = await get("/no-such-place", BROWSER);
+    expect(nowhere.statusCode).toBe(404);
+    for (const address of [
+      "/exhibits/unseen",
+      "/exhibits/unseen/",
+      "/EXHIBITS/unseen",
+      "/exhibits/unseen/hall",
+      "/hall",
+      "/old-hall",
+      `/site/page/${MAIN}.css`,
+      `/site/pages/${MAIN}.css`,
+    ]) {
+      const answer = await get(address, BROWSER);
+      expect([address, answer.statusCode]).toEqual([address, 404]);
+      expect([address, answer.headers.location]).toEqual([address, undefined]);
+      expect(answer.body).not.toMatch(/unseen|whisper|murmur|nobody may/i);
+      // A browser is told the very same as for an address that never was.
+      if (answer.headers["content-type"]?.toString().startsWith("text/html") === true)
+        expect(answer.body).toBe(nowhere.body);
+    }
+    for (const address of [
+      "/",
+      "/about-us",
+      "/everything",
+      "/browse",
+      "/search?q=unseen",
+      "/sitemap.xml",
+      "/sitemap.txt",
+      "/robots.txt",
+      "/site/map",
+      "/records",
+      "/api/public/records?q=unseen",
+      "/exhibits",
+    ]) {
+      const { body } = await get(address, BROWSER);
+      expect([
+        address,
+        /come and see|unseen (hall|exhibit)|quietly|unseen, |hall of|nobody may|exhibits\/unseen/i.exec(
+          body,
+        )?.[0],
+      ]).toEqual([address, undefined]);
+    }
+    expect((await get("/about-us", BROWSER)).body).toContain(">About<");
+  });
+
+  it("is found once it is published, and gone again once it is taken down", async () => {
+    ok(await w.service.publishSiteExhibit(as(), w.a1, SECRET));
+    expect((await get("/exhibits/unseen", BROWSER)).body).toContain("Whisper");
+    const about = (await get("/about-us", BROWSER)).body;
+    expect(about).toContain('href="/exhibits/unseen"');
+    expect(about).toContain("Unseen, under");
+    expect((await get("/old-hall", BROWSER)).headers.location).toBe("/exhibits/unseen/hall");
+    expect((await get("/sitemap.xml")).body).toContain("/exhibits/unseen/hall");
+    ok(await w.service.unpublishSiteExhibit(as(), w.a1, SECRET));
+    for (const address of ["/exhibits/unseen", "/exhibits/unseen/hall", "/old-hall"])
+      expect([address, (await get(address, BROWSER)).statusCode]).toEqual([address, 404]);
+    for (const address of ["/", "/about-us", "/everything", "/sitemap.xml"])
+      expect([address, /unseen/i.exec((await get(address, BROWSER)).body)?.[0]]).toEqual([
+        address,
+        undefined,
+      ]);
+  });
+
+  it("shows visitors what was published while its draft says something else", async () => {
+    ok(await w.service.publishSiteExhibit(as(), w.a1, SECRET));
+    const { version } = ok(await w.service.readSitePage(as(), w.a1, HALL));
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        pages: [
+          {
+            id: HALL,
+            title: "Renamed in secret",
+            address: "/exhibits/unseen/new-hall",
+            blocks: [],
+          },
+        ],
+        versions: { [HALL]: version },
+      }),
+    );
+    // The site is published meanwhile: nothing of the exhibit's draft goes with it.
+    const about = ok(await w.service.readSitePage(as(), w.a1, HOME));
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        pages: [{ ...(about.document as object), title: "About all of us" }],
+        versions: { [HOME]: about.version },
+      }),
+    );
+    ok(await w.service.publishSiteDesign(as(), w.a1));
+    expect((await get("/about-us", BROWSER)).body).toContain("About all of us");
+    expect((await get("/exhibits/unseen/new-hall", BROWSER)).statusCode).toBe(404);
+    const cover = (await get("/exhibits/unseen", BROWSER)).body;
+    expect(cover).toContain('href="/exhibits/unseen/hall"');
+    expect(cover).not.toContain("Renamed in secret");
+    ok(await w.service.unpublishSiteExhibit(as(), w.a1, SECRET));
+    // The menus as the other tests find them.
+    const { version: menus } = ok(await w.service.readSiteMenus(as(), w.a1));
+    expect(menus).toBeGreaterThan(0);
+    ok(
+      await w.service.saveSiteMenusDraft(
+        as(),
+        w.a1,
+        { main: [], footer: [] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await w.service.publishSiteDesign(as(), w.a1));
   });
 });
 

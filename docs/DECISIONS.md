@@ -6904,3 +6904,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Migration 1060 does the same for the live exhibits with nothing in the draft; the rest are put there when next saved.
 - A redirect to a page visitors can't see answers as if there were none, so it never tells an unpublished exhibit's address.
 - *Rejected:* refusing a page saved elsewhere (the person would work out the address by hand, and the connector would be stuck).
+
+## D-1051: Each exhibit is drafted, published, taken down and thrown away by itself (T-207b; 2026-12-25, group G7; amends D-149, D-175, D-1030)
+- Whose draft a part is follows where it would be: an exhibit's is itself and the pages it leads to in the draft; every other page and the global blocks are the site's. `site_page_parts` already keeps live and draft apart, so only the log changed (migration 1061: which exhibit, and `unpublished`).
+- `publishSiteDesign` never touches an exhibit, and `publishSiteExhibit` nothing else: a global block the site hasn't published, an address visitors still find another page at, or a page they still see in another exhibit refuses it, saying what to publish first. An exhibit whose main page is still marked as a draft waits whole.
+- A save of an exhibit's own things makes no draft of the site's pages; the exhibit's `tag` (a hash of its parts' versions) is what publishing names.
+- Links from the site to an exhibit's pages may wait for it; visitors see none until it is published. Its addresses then answer exactly as one that never was.
+- *Rejected:* a row in `site_design_drafts` for each exhibit (a second record of what the parts already say).

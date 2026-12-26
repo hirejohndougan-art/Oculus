@@ -76,6 +76,7 @@ import { StarterThemes } from "./StarterThemes";
 // Which of them the site's page builder offers (S-520): its managers.
 const SitePacks = lazy(() => import("./SitePacks").then((m) => ({ default: m.SitePacks })));
 const Packs = lazy(() => import("./Packs").then((m) => ({ default: m.Packs })));
+import { PublishBar } from "./PublishBar";
 import { Swatch } from "./Swatch";
 import { ExhibitsTab } from "./ExhibitsTab";
 import { PagesTab } from "./PagesTab";
@@ -413,10 +414,7 @@ const PART_NAMES: Readonly<Record<string, string>> = {
 /** Says what is waiting to be published, and publishes or discards it. */
 function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDraft }) {
   const queries = useQueryClient();
-  const [done, setDone] = useState<string>();
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  // The accessibility check's warnings (T-083, D-027): shown, then confirmed.
-  const [warnings, setWarnings] = useState<Confirmation>();
+  const at = `/api/sites/${encodeURIComponent(props.siteId)}/design`;
   const refresh = async () => {
     await queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
@@ -425,46 +423,6 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteFieldDisplayKey(props.siteId) });
   };
-  const publish = useMutation({
-    mutationFn: (confirm?: Confirmation["confirm"]) =>
-      api<{ published: string[] }>(
-        `/api/sites/${encodeURIComponent(props.siteId)}/design/publish`,
-        {
-          body: confirm === undefined ? {} : { confirm },
-          // What this editor sees (S-413): a draft changed since isn't published.
-          ifMatchDraft: draftTagOf(props.draft),
-        },
-      ),
-    onSuccess: async () => {
-      setWarnings(undefined);
-      setDone(t("admin.sitedesign.site_design.published_the_public_site_shows_your"));
-      await refresh();
-    },
-    onError: (error) => {
-      if (error instanceof ApiError && error.code === "confirmation_required") {
-        const asked = confirmationOf(issuesOf(error.body));
-        setWarnings(asked.confirm.length > 0 ? asked : undefined);
-      } else {
-        setWarnings(undefined);
-      }
-    },
-  });
-  const publishError =
-    publish.error instanceof ApiError && publish.error.code === "confirmation_required"
-      ? null
-      : publish.error;
-  const discard = useMutation({
-    mutationFn: () =>
-      api<{ discarded: string[] }>(`/api/sites/${encodeURIComponent(props.siteId)}/design/draft`, {
-        method: "DELETE",
-        ifMatchDraft: draftTagOf(props.draft),
-      }),
-    onSuccess: async () => {
-      setConfirmDiscard(false);
-      setDone(t("admin.sitedesign.site_design.your_changes_were_thrown_away_the"));
-      await refresh();
-    },
-  });
   const parts = [
     ...(props.draft.theme === null ? [] : ["theme"]),
     ...((props.draft.menus ?? null) === null ? [] : ["menus"]),
@@ -473,108 +431,34 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     ...((props.draft.fieldDisplay ?? null) === null ? [] : ["page_templates"]),
   ];
   // Only pages still marked as drafts are left (T-205b): nothing a publish would do.
-  if (parts.length === 1 && props.draft.pages?.nothing === true) {
-    return (
-      <div aria-live="polite">
-        {done === undefined ? null : <Note tone="green">{done}</Note>}
-        <p className={records.meta}>
-          {t("page_list.only_drafts", { count: props.draft.pages.waiting })}
-        </p>
-      </div>
-    );
-  }
+  const { pages } = props.draft;
+  const drafts = parts.length === 1 && pages?.nothing === true ? pages.waiting : undefined;
   return (
-    <div aria-live="polite">
-      {parts.length === 0 ? (
-        done === undefined ? null : (
-          <Note tone="green">{done}</Note>
-        )
-      ) : (
-        <div className={styles.draftBar}>
-          <p className={styles.draftText}>
-            {t("admin.sitedesign.site_design.not_published_yet_parts_visitors_still", {
+    <PublishBar
+      text={
+        parts.length === 0 || drafts !== undefined
+          ? undefined
+          : t("admin.sitedesign.site_design.not_published_yet_parts_visitors_still", {
               parts: parts.map((p) => PART_NAMES[p] ?? p).join(", "),
-            })}
-          </p>
-          {confirmDiscard ? (
-            <div className={settings.row}>
-              <span>{t("admin.sitedesign.site_design.throw_these_changes_away")}</span>
-              <Button
-                variant="primary"
-                isDisabled={discard.isPending}
-                onPress={() => {
-                  discard.mutate();
-                }}
-              >
-                {t("admin.sitedesign.site_design.throw_them_away")}
-              </Button>
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  setConfirmDiscard(false);
-                }}
-              >
-                {t("admin.sitedesign.site_design.keep_them")}
-              </Button>
-            </div>
-          ) : warnings !== undefined ? (
-            <div role="alert">
-              <Note tone="amber">
-                {t("admin.sitedesign.site_design.the_accessibility_check_found_things")}
-                <ul className={records.issues}>
-                  {warnings.messages.map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
-                </ul>
-              </Note>
-              <div className={settings.row}>
-                <Button
-                  variant="secondary"
-                  onPress={() => {
-                    setWarnings(undefined);
-                    publish.reset();
-                  }}
-                >
-                  {t("admin.sitedesign.site_design.go_back_and_fix_them")}
-                </Button>
-                <Button
-                  variant="primary"
-                  isDisabled={publish.isPending}
-                  onPress={() => {
-                    publish.mutate(warnings.confirm);
-                  }}
-                >
-                  {t("admin.sitedesign.site_design.publish_anyway")}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className={settings.row}>
-              <Button
-                variant="primary"
-                isDisabled={publish.isPending}
-                onPress={() => {
-                  setDone(undefined);
-                  publish.mutate(undefined);
-                }}
-              >
-                {t("admin.sitedesign.site_design.publish_changes")}
-              </Button>
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  setDone(undefined);
-                  setConfirmDiscard(true);
-                }}
-              >
-                {t("admin.sitedesign.site_design.discard_changes")}
-              </Button>
-            </div>
-          )}
-          <Problems error={publishError ?? discard.error} />
-        </div>
-      )}
-    </div>
+            })
+      }
+      note={drafts === undefined ? undefined : t("page_list.only_drafts", { count: drafts })}
+      publish={(confirm) =>
+        api<{ published: string[] }>(`${at}/publish`, {
+          body: confirm === undefined ? {} : { confirm },
+          // What this editor sees (S-413): a draft changed since isn't published.
+          ifMatchDraft: draftTagOf(props.draft),
+        })
+      }
+      published={t("admin.sitedesign.site_design.published_the_public_site_shows_your")}
+      discard={() =>
+        api<{ discarded: string[] }>(`${at}/draft`, {
+          method: "DELETE",
+          ifMatchDraft: draftTagOf(props.draft),
+        })
+      }
+      refresh={refresh}
+    />
   );
 }
 

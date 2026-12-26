@@ -7,9 +7,10 @@ import { copyFileSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { OrganizationId, SiteId } from "@oculus/core";
+import type { OrganizationId, SiteId, UserId } from "@oculus/core";
 import { openDatabase, type Database } from "./client.js";
 import { defaultMigrationsDir, migrate } from "./migrate.js";
+import { insertExhibitPublication } from "./site-designs.js";
 import { readPublicSiteRedirect } from "./site-redirects.js";
 import { sql } from "./sql.js";
 import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
@@ -102,6 +103,11 @@ beforeAll(async () => {
   await db.execute(sql`
     INSERT INTO public.site_redirects (organization_id, site_id, from_path, to_path, changed_by)
     VALUES (${org}::uuid, ${site}::uuid, '/old-depot', '/depot', ${person}::uuid)`);
+  await db.execute(sql`
+    INSERT INTO public.site_design_publications
+      (organization_id, id, actor_id, site_id, action, parts)
+    VALUES (${org}::uuid, ${id(90)}::uuid, ${person}::uuid, ${site}::uuid, 'published',
+            '{pages,menus}')`);
 }, 180_000);
 
 afterAll(async () => {
@@ -159,5 +165,37 @@ describe("a live exhibit's pages go under its main page (T-207a, migration 1060)
       expect(await readPublicSiteRedirect(db, org, site, path)).toBeUndefined();
     }
     expect(await readPublicSiteRedirect(db, org, site, "/history/crews")).toBe("/rail/crews");
+  });
+});
+
+describe("the log of what was published says which exhibit (T-207b, migration 1061)", () => {
+  it("keeps what it had, and takes an exhibit only with its ID", async () => {
+    const log = () =>
+      db.rows(sql`
+      SELECT action, parts, exhibit_id::text AS exhibit FROM public.site_design_publications
+      ORDER BY occurred_at`);
+    expect(await log()).toEqual([
+      { action: "published", parts: ["pages", "menus"], exhibit: null },
+    ]);
+    const by = person as UserId;
+    const event = { organizationId: org, siteId: site, actorId: by, exhibitId: id(50) };
+    await insertExhibitPublication(db, { ...event, action: "unpublished" });
+    expect(await log()).toContainEqual({
+      action: "unpublished",
+      parts: ["exhibit"],
+      exhibit: id(50),
+    });
+    for (const [action, parts] of [
+      ["published", "{exhibit}"],
+      ["unpublished", "{pages}"],
+    ]) {
+      await expect(
+        db.execute(sql`
+          INSERT INTO public.site_design_publications
+            (organization_id, id, actor_id, site_id, action, parts)
+          VALUES (${org}::uuid, ${randomUUID()}::uuid, ${person}::uuid, ${site}::uuid, ${action},
+                  ${parts}::text[])`),
+      ).rejects.toThrow();
+    }
   });
 });

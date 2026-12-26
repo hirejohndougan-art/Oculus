@@ -1,0 +1,163 @@
+/**
+ * What waits to be published, and its two buttons (T-084b): publish it, or
+ * throw it away. The accessibility check's warnings (T-083, D-027) are
+ * shown and then confirmed. The site's own design has one (SiteDesign.tsx),
+ * and each exhibit its own (ExhibitBar.tsx, T-207b).
+ */
+import { useState, type ReactNode } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { ApiError } from "../api";
+import { Button, Note } from "../components/ui";
+import { t } from "../i18n";
+import records from "../records/Records.module.css";
+import { Problems } from "../settings/Settings";
+import settings from "../settings/Settings.module.css";
+import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
+import styles from "./SiteDesign.module.css";
+
+export function PublishBar(props: {
+  /** What waits; undefined when nothing does. */
+  readonly text: string | undefined;
+  /** Said in its place when there is nothing to publish. */
+  readonly note?: string | undefined;
+  readonly publish: (confirm?: Confirmation["confirm"]) => Promise<unknown>;
+  /** What is said once it is published, and once it is thrown away. */
+  readonly published: string;
+  readonly discarded?: string;
+  readonly discard: () => Promise<unknown>;
+  /** Reads again what publishing or throwing away changed. */
+  readonly refresh: () => Promise<unknown>;
+  /** The words of its buttons, where they aren't the site's. */
+  readonly words?: { readonly publish: string; readonly sure: string };
+  /** Beside the buttons, or alone when nothing waits. */
+  readonly more?: ReactNode;
+}) {
+  const [done, setDone] = useState<string>();
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [warnings, setWarnings] = useState<Confirmation>();
+  const publish = useMutation({
+    mutationFn: props.publish,
+    onSuccess: async () => {
+      setWarnings(undefined);
+      setDone(props.published);
+      await props.refresh();
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "confirmation_required") {
+        const asked = confirmationOf(issuesOf(error.body));
+        setWarnings(asked.confirm.length > 0 ? asked : undefined);
+      } else {
+        setWarnings(undefined);
+      }
+    },
+  });
+  const publishError =
+    publish.error instanceof ApiError && publish.error.code === "confirmation_required"
+      ? null
+      : publish.error;
+  const discard = useMutation({
+    mutationFn: props.discard,
+    onSuccess: async () => {
+      setConfirmDiscard(false);
+      setDone(
+        props.discarded ?? t("admin.sitedesign.site_design.your_changes_were_thrown_away_the"),
+      );
+      await props.refresh();
+    },
+  });
+  if (props.text === undefined) {
+    return (
+      <div aria-live="polite">
+        {done === undefined ? null : <Note tone="green">{done}</Note>}
+        {props.note === undefined ? null : <p className={records.meta}>{props.note}</p>}
+        {props.more}
+      </div>
+    );
+  }
+  return (
+    <div aria-live="polite">
+      <div className={styles.draftBar}>
+        <p className={styles.draftText}>{props.text}</p>
+        {confirmDiscard ? (
+          <div className={settings.row}>
+            <span>
+              {props.words?.sure ?? t("admin.sitedesign.site_design.throw_these_changes_away")}
+            </span>
+            <Button
+              variant="primary"
+              isDisabled={discard.isPending}
+              onPress={() => {
+                discard.mutate();
+              }}
+            >
+              {t("admin.sitedesign.site_design.throw_them_away")}
+            </Button>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setConfirmDiscard(false);
+              }}
+            >
+              {t("admin.sitedesign.site_design.keep_them")}
+            </Button>
+          </div>
+        ) : warnings !== undefined ? (
+          <div role="alert">
+            <Note tone="amber">
+              {t("admin.sitedesign.site_design.the_accessibility_check_found_things")}
+              <ul className={records.issues}>
+                {warnings.messages.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            </Note>
+            <div className={settings.row}>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setWarnings(undefined);
+                  publish.reset();
+                }}
+              >
+                {t("admin.sitedesign.site_design.go_back_and_fix_them")}
+              </Button>
+              <Button
+                variant="primary"
+                isDisabled={publish.isPending}
+                onPress={() => {
+                  publish.mutate(warnings.confirm);
+                }}
+              >
+                {t("admin.sitedesign.site_design.publish_anyway")}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className={settings.row}>
+            <Button
+              variant="primary"
+              isDisabled={publish.isPending}
+              onPress={() => {
+                setDone(undefined);
+                publish.mutate(undefined);
+              }}
+            >
+              {props.words?.publish ?? t("admin.sitedesign.site_design.publish_changes")}
+            </Button>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setDone(undefined);
+                setConfirmDiscard(true);
+              }}
+            >
+              {t("admin.sitedesign.site_design.discard_changes")}
+            </Button>
+            {props.more}
+          </div>
+        )}
+        <Problems error={publishError ?? discard.error} />
+      </div>
+    </div>
+  );
+}

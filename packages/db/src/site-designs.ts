@@ -166,6 +166,24 @@ export async function deleteDesignDrafts(
   return Object.freeze(rows.map((r) => r.part).sort());
 }
 
+/** Logs an exhibit published, taken down or its draft thrown away (T-207b, migration 1061). */
+export async function insertExhibitPublication(
+  db: Queryable,
+  event: {
+    readonly organizationId: OrganizationId;
+    readonly siteId: SiteId;
+    readonly actorId: UserId;
+    readonly exhibitId: string;
+    readonly action: "published" | "unpublished" | "discarded";
+  },
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO public.site_design_publications
+      (organization_id, id, actor_id, site_id, action, parts, exhibit_id)
+    VALUES (${event.organizationId}::uuid, ${randomUUID()}::uuid, ${event.actorId}::uuid,
+            ${event.siteId}::uuid, ${event.action}, '{exhibit}', ${event.exhibitId}::uuid)`);
+}
+
 /** Logs a publishing or a discarding of `parts` (at least one). */
 export async function insertDesignPublication(
   db: Queryable,

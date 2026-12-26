@@ -107,6 +107,7 @@ const news = (...parts: readonly { readonly id: string }[]) =>
   Object.fromEntries(parts.map((p) => [p.id, 0]));
 const save = (changes: unknown) => service.saveSitePageChanges(as, site, changes);
 const publish = () => service.publishSiteDesign(as, site);
+const publishExhibit = (id: string) => service.publishSiteExhibit(as, site, id);
 const live = async () => ok(await service.readSitePages(as, site)).pages;
 const drafted = async () => ok(await service.readSiteDesignDraft(as, site)).pages?.pages;
 
@@ -117,7 +118,7 @@ describe("saving some of a site's pages (T-208a)", () => {
     expect(first.versions).toEqual({ [a.id]: 1, [b.id]: 1 });
     const again = ok(await save({ pages: [{ ...a, title: "Renamed" }], versions: { [a.id]: 1 } }));
     expect(again.versions).toEqual({ [a.id]: 2 });
-    expect(again.draft.version).toBe(2);
+    expect(again.draft?.version).toBe(2);
     expect((await drafted())?.pages.map((p) => p.title)).toEqual(["Renamed", "At /b"]);
     // Saved as it is already: nothing changed, so no version either.
     expect(ok(await save({ pages: [b], versions: { [b.id]: 1 } })).versions).toEqual({ [b.id]: 1 });
@@ -253,7 +254,7 @@ describe("saving some of a site's pages (T-208a)", () => {
     });
     const tides = exhibit("Tides", a.id, b.id, c.id);
     ok(await save({ pages: [a, b, c], exhibits: [tides], versions: news(a, b, c, tides) }));
-    ok(await publish());
+    ok(await publishExhibit(tides.id));
     const lamps = exhibit("Lamps", c.id, b.id);
     const refused = await save({ exhibits: [lamps], versions: news(lamps) });
     expect(codes(refused)).toEqual(["page_in_two_exhibits", "page_in_two_exhibits"]);
@@ -266,12 +267,14 @@ describe("saving some of a site's pages (T-208a)", () => {
       [tides.id]: 2,
     });
     expect((await live()).exhibits).toEqual([tides]);
-    ok(await publish());
+    ok(await publishExhibit(tides.id));
     expect((await live()).exhibits).toEqual([turned]);
-    // Turned back, it is as it is live again: nothing is left of the draft but its row.
+    // Turned back, it is as it is live again: there is nothing of it to publish.
     ok(await save({ exhibits: [tides], versions: { [tides.id]: 2 } }));
     ok(await save({ exhibits: [turned], versions: { [tides.id]: 3 } }));
-    expect(ok(await service.discardSiteDesignDraft(as, site)).discarded).toEqual(["pages"]);
+    expect(codes(await publishExhibit(tides.id))).toEqual(["nothing_to_publish"]);
+    // None of it was ever the site's own draft (T-207b).
+    expect(ok(await service.discardSiteDesignDraft(as, site)).discarded).toEqual([]);
     expect((await live()).exhibits).toEqual([turned]);
   });
 
@@ -470,39 +473,57 @@ describe("publishing what changed (T-208a)", () => {
     ok(await service.publishSiteDesign(as, site, { confirm: now }));
   });
 
-  it("leaves pages marked as drafts behind, and exhibits without them", async () => {
-    const [a, b, c] = [page("/a"), page("/b"), page("/c")];
+  it("leaves pages marked as drafts behind", async () => {
+    const [a, b] = [page("/a"), page("/b")];
+    ok(await save({ pages: [a, { ...b, draft: true }], versions: news(a, b) }));
+    ok(await publish());
+    expect((await live()).pages.map((p) => p.id)).toEqual([a.id]);
+    // Nothing but drafts left: there is nothing to publish.
+    expect(codes(await publish())).toEqual(["nothing_to_publish"]);
+    ok(await save({ pages: [b], versions: { [b.id]: 1 } }));
+    ok(await publish());
+    // A live page made a draft again leaves the site, and what links to it says so first.
+    ok(await save({ pages: [{ ...a, blocks: [linkTo(b.id)] }], versions: { [a.id]: 1 } }));
+    ok(await publish());
+    ok(await save({ pages: [{ ...b, draft: true }], versions: { [b.id]: 2 } }));
+    const refused = await publish();
+    expect(codes(refused)).toEqual(["links_to_draft"]);
+    expect(issuesOf(refused)[0]?.message).toContain('"At /a" links to "At /b"');
+  });
+
+  it("leaves an exhibit's pages marked as drafts behind, and the exhibit until its main page is ready", async () => {
+    const [a, b, c] = [page("/a"), page("/a/b"), page("/a/c")];
     const tides = { id: randomUUID(), title: "Tides", coverPageId: a.id, pageIds: [b.id, c.id] };
     const lamps = { ...page("/lamps"), draft: true };
-    const waits = { id: randomUUID(), title: "Lamps", coverPageId: lamps.id, pageIds: [] };
-    const oil = page("/oil");
+    const oil = page("/lamps/oil");
+    const waits = { id: randomUUID(), title: "Lamps", coverPageId: lamps.id, pageIds: [oil.id] };
     ok(
       await save({
         pages: [a, b, { ...c, draft: true }, lamps, oil],
-        exhibits: [tides, { ...waits, pageIds: [oil.id] }],
+        exhibits: [tides, waits],
         versions: news(a, b, c, lamps, oil, tides, waits),
       }),
     );
-    ok(await publish());
-    expect((await live()).pages.map((p) => p.id)).toEqual([a.id, b.id, oil.id]);
+    ok(await publishExhibit(tides.id));
+    expect((await live()).pages.map((p) => p.id)).toEqual([a.id, b.id]);
     expect((await live()).exhibits).toEqual([{ ...tides, pageIds: [b.id] }]);
-    // Nothing but drafts left: there is nothing to publish.
-    expect(codes(await publish())).toEqual(["nothing_to_publish"]);
-    // Ready, it goes live with its place in the exhibit.
+    expect(codes(await publishExhibit(tides.id))).toEqual(["nothing_to_publish"]);
+    // Its main page isn't ready: nothing of it goes live, its other pages neither.
+    const early = await publishExhibit(waits.id);
+    expect(codes(early)).toEqual(["exhibit_waits"]);
+    expect(issuesOf(early)[0]?.message).toContain('"At /lamps", the main page of "Lamps"');
+    // Ready, a page goes live with its place in the exhibit.
     ok(await save({ pages: [c], versions: { [c.id]: 1 } }));
-    ok(await publish());
+    ok(await publishExhibit(tides.id));
     expect((await live()).exhibits).toEqual([tides]);
-    // A live page made a draft again leaves the site, and what links to it says so first.
+    // One of its live pages made a draft again leaves the exhibit.
     ok(await save({ pages: [{ ...b, draft: true }], versions: { [b.id]: 1 } }));
-    ok(await publish());
-    expect((await live()).pages.map((p) => p.id)).toEqual([a.id, c.id, oil.id]);
+    ok(await publishExhibit(tides.id));
+    expect((await live()).pages.map((p) => p.id)).toEqual([a.id, c.id]);
     expect((await live()).exhibits).toEqual([{ ...tides, pageIds: [c.id] }]);
-    ok(await save({ pages: [{ ...oil, blocks: [linkTo(c.id)] }], versions: { [oil.id]: 1 } }));
-    ok(await publish());
+    // The last one but its main page: it would lead nowhere.
     ok(await save({ pages: [{ ...c, draft: true }], versions: { [c.id]: 2 } }));
-    const refused = await publish();
-    expect(codes(refused)).toEqual(["links_to_draft"]);
-    expect(issuesOf(refused)[0]?.message).toContain('"At /oil" links to "At /c"');
+    expect(codes(await publishExhibit(tides.id))).toEqual(["exhibit_waits"]);
   });
 
   it("publishes hundreds of pages in one go, in order, and throws a draft of them away", async () => {

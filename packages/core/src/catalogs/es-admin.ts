@@ -6557,7 +6557,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.exhibits_tab.loading": "Cargando…",
   "admin.sitedesign.exhibits_tab.exhibits": "Exhibiciones en línea",
   "admin.sitedesign.exhibits_tab.an_exhibit_tells_a_story":
-    "Una exhibición en línea cuenta una historia a través de las propias páginas del sitio: una portada y luego sus páginas en orden, cada una con el menú de la exhibición. Primero cree las páginas en la pestaña Páginas. Los registros se muestran en ellas solo mientras sean públicos en este sitio.",
+    "Una exhibición en línea cuenta una historia a través de las propias páginas del sitio: una portada y luego sus páginas en orden, cada una con el menú de la exhibición. Primero cree las páginas en la pestaña Páginas: sus direcciones quedarán bajo la de la portada. Los registros se muestran en ellas solo mientras sean públicos en este sitio.",
   "admin.sitedesign.exhibits_tab.this_site_has_no_pages":
     "Este sitio todavía no tiene páginas. Agregue las páginas de una exhibición en la pestaña Páginas.",
   "admin.sitedesign.exhibits_tab.this_site_has_no_exhibits":
@@ -6593,7 +6593,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.exhibits_tab.shown_on_the_cover_the":
     "Se muestra en la portada. La exhibición sigue en línea después.",
   "admin.sitedesign.exhibits_tab.exhibits_saved_in_the_draft":
-    "Exhibiciones guardadas en el borrador. Publique para mostrarlas.",
+    "Exhibiciones guardadas. Cada una se publica por separado: ábrala y elija Publicar.",
   "admin.sitedesign.exhibits_tab.save_exhibits": "Guardar exhibiciones",
   "admin.sitedesign.exhibits_tab.a_page_that_is_gone": "Una página que ya no existe",
   "admin.sitedesign.exhibits_tab.a_new_exhibit": "Una exhibición nueva",
@@ -8127,6 +8127,29 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_list.show_more": "Mostrar más",
   "page_list.on_more": "En {where} y {count, plural, one {# página más} other {# páginas más}}",
   "page_list.taken_off": "Se quita al guardar: {names}",
+  "exhibit.state": "Estado",
+  "exhibit.state.live": "Publicada",
+  "exhibit.state.changed": "Publicada, con cambios por publicar",
+  "exhibit.state.new": "Sin publicar",
+  "exhibit.publish": "Publicar la exhibición",
+  "exhibit.published": "Publicada. Los visitantes ven la exhibición como está aquí.",
+  "exhibit.all_published": "Los visitantes ven esta exhibición como está aquí.",
+  "exhibit.discarded": "Se descartaron los cambios de la exhibición.",
+  "exhibit.discard_sure": "¿Descartar los cambios de esta exhibición y los de sus páginas?",
+  "exhibit.discard_new_sure":
+    "Esta exhibición nunca se publicó. ¿Descartarla, con las páginas hechas para ella?",
+  "exhibit.take_down": "Retirarla",
+  "exhibit.take_down_sure":
+    "Los visitantes ya no encontrarán esta exhibición, sus páginas ni ningún enlace a ella. Se guarda aquí como borrador.",
+  "exhibit.take_down_yes": "Retirarla ahora",
+  "exhibit.take_down_no": "Dejarla publicada",
+  "exhibit.unseen":
+    "Los visitantes no ven esta exhibición ni ningún enlace a ella hasta que se publique.",
+  "exhibit.coming_off": "Por salir del sitio",
+  "exhibit.waits_new": "Esta exhibición aún no está publicada.",
+  "exhibit.waits_removed": "Esta exhibición saldrá del sitio cuando se publique esto.",
+  "exhibit.waits_changes":
+    "{count, plural, one {# cambio de esta exhibición aún no está publicado} other {# cambios de esta exhibición aún no están publicados}}. Los visitantes la siguen viendo como estaba.",
   "exhibits.find": "Buscar una exhibición",
   "exhibits.find_hint": "Parte de su título",
   "exhibits.none_found": "Ninguna exhibición coincide. Pruebe con otra palabra.",

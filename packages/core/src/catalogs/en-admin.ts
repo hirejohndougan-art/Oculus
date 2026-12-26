@@ -6388,7 +6388,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.exhibits_tab.loading": "Loading…",
   "admin.sitedesign.exhibits_tab.exhibits": "Exhibits",
   "admin.sitedesign.exhibits_tab.an_exhibit_tells_a_story":
-    "An exhibit tells a story across the site's own pages: a cover page, then its pages in order, each with the exhibit's own menu. Make the pages on the Pages tab first. Records show on them only while they are public on this site.",
+    "An exhibit tells a story across the site's own pages: a cover page, then its pages in order, each with the exhibit's own menu. Make the pages on the Pages tab first: they get addresses under the cover page's. Records show on them only while they are public on this site.",
   "admin.sitedesign.exhibits_tab.this_site_has_no_pages":
     "This site has no pages yet. Add an exhibit's pages on the Pages tab.",
   "admin.sitedesign.exhibits_tab.this_site_has_no_exhibits": "This site has no exhibits yet.",
@@ -6422,7 +6422,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.exhibits_tab.shown_on_the_cover_the":
     "Shown on the cover. The exhibit stays online after it.",
   "admin.sitedesign.exhibits_tab.exhibits_saved_in_the_draft":
-    "Exhibits saved in the draft. Publish to show them.",
+    "Exhibits saved. Each is published by itself: open it and choose Publish.",
   "admin.sitedesign.exhibits_tab.save_exhibits": "Save exhibits",
   "admin.sitedesign.exhibits_tab.a_page_that_is_gone": "A page that is gone",
   "admin.sitedesign.exhibits_tab.a_new_exhibit": "A new exhibit",
@@ -7974,6 +7974,28 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "page_list.show_more": "Show more",
   "page_list.on_more": "On {where} and {count, plural, one {# more page} other {# more pages}}",
   "page_list.taken_off": "Taken off when you save: {names}",
+  "exhibit.state": "State",
+  "exhibit.state.live": "Published",
+  "exhibit.state.changed": "Published, with changes to publish",
+  "exhibit.state.new": "Not published",
+  "exhibit.publish": "Publish the exhibit",
+  "exhibit.published": "Published. Visitors see the exhibit as it is here.",
+  "exhibit.all_published": "Visitors see this exhibit as it is here.",
+  "exhibit.discarded": "The exhibit's changes were thrown away.",
+  "exhibit.discard_sure": "Throw away this exhibit's changes, its pages' with them?",
+  "exhibit.discard_new_sure":
+    "This exhibit was never published. Throw it away, with the pages made for it?",
+  "exhibit.take_down": "Take it down",
+  "exhibit.take_down_sure":
+    "Visitors will no longer find this exhibit, its pages or any link to it. It is kept here as a draft.",
+  "exhibit.take_down_yes": "Take it down now",
+  "exhibit.take_down_no": "Leave it up",
+  "exhibit.unseen": "Visitors see neither this exhibit nor any link to it until it is published.",
+  "exhibit.coming_off": "Coming off the site",
+  "exhibit.waits_new": "This exhibit isn't published yet.",
+  "exhibit.waits_removed": "This exhibit comes off the site once this is published.",
+  "exhibit.waits_changes":
+    "{count, plural, one {# change to this exhibit isn't published yet} other {# changes to this exhibit aren't published yet}}. Visitors still see it as it was.",
   "exhibits.find": "Find an exhibit",
   "exhibits.find_hint": "Part of its title",
   "exhibits.none_found": "No exhibit matches. Try another word.",

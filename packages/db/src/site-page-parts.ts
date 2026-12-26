@@ -158,17 +158,79 @@ export async function readPartStates(
       AND p.id = ANY (${[...ids]}::uuid[])`);
 }
 
-/** Every part the design's draft changes, in the site's order. */
+/**
+ * Whose parts (T-207b, D-1051): `null`, the site's own: its pages in no
+ * exhibit, and its global blocks; an ID, that exhibit's: itself and its
+ * pages. Each is drafted, published and thrown away apart from the others.
+ */
+export type PartScope = string | null;
+
+/**
+ * Whose a part is, by where it would be: a page is the exhibit's that leads
+ * to it; one the draft takes off is still that of the exhibit it is live in.
+ */
+const OWNER = sql`
+  CASE p.kind WHEN 'exhibit' THEN p.id
+    WHEN 'page' THEN coalesce(
+      (SELECT x.exhibit_id FROM public.site_exhibit_pages x
+       WHERE x.organization_id = p.organization_id AND x.site_id = p.site_id AND NOT x.live
+         AND x.page_id = p.id),
+      CASE WHEN p.draft_removed THEN
+        (SELECT x.exhibit_id FROM public.site_exhibit_pages x
+         WHERE x.organization_id = p.organization_id AND x.site_id = p.site_id AND x.live
+           AND x.page_id = p.id) END) END`;
+
+/** Every part the draft changes, in the site's order; `scope`: only the site's own, or one exhibit's. */
 export async function draftedParts(
   db: Queryable,
   organizationId: OrganizationId,
   siteId: SiteId,
+  scope?: PartScope,
 ): Promise<readonly PartState[]> {
   return db.rows<PartState & Record<string, unknown>>(sql`
     SELECT ${STATE} FROM public.site_page_parts p
     WHERE p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
       AND (p.draft IS NOT NULL OR p.draft_removed)
+      ${scope === undefined ? sql`` : sql`AND ${OWNER} IS NOT DISTINCT FROM ${scope}::uuid`}
     ORDER BY p.kind, p.next_position, p.id`);
+}
+
+/** Every part of one exhibit, live or drafted: itself, and the pages it leads to now or would. */
+export async function exhibitParts(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  exhibitId: string,
+): Promise<readonly PartState[]> {
+  return db.rows<PartState & Record<string, unknown>>(sql`
+    SELECT ${STATE} FROM public.site_page_parts p
+    WHERE p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
+      AND (p.id = ${exhibitId}::uuid OR p.id IN (
+        SELECT x.page_id FROM public.site_exhibit_pages x
+        WHERE x.organization_id = ${organizationId}::uuid AND x.site_id = ${siteId}::uuid
+          AND x.exhibit_id = ${exhibitId}::uuid))
+    ORDER BY p.kind, p.next_position, p.id`);
+}
+
+/** The pages visitors see now at an address one of these would have, those of `leaving` apart. */
+export async function liveInTheWay(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  ids: readonly string[],
+  leaving: readonly string[],
+): Promise<readonly { readonly address: string; readonly name: string }[]> {
+  if (ids.length === 0) return [];
+  return db.rows<{ address: string; name: string }>(sql`
+    SELECT o.live_address AS address, coalesce(o.live_name, '') AS name
+    FROM public.site_page_parts p
+    JOIN public.site_page_parts o
+      ON o.organization_id = p.organization_id AND o.site_id = p.site_id
+     AND o.live_address = p.next_address AND o.id <> p.id
+    WHERE p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
+      AND p.id = ANY (${[...ids]}::uuid[])
+      AND NOT (o.id = ANY (${[...ids, ...leaving]}::uuid[]))
+    ORDER BY 1 LIMIT 20`);
 }
 
 /** Whether publishing would change the site's order of its pages, global blocks or exhibits. */
@@ -449,31 +511,66 @@ export async function saveParts(
   return new Map(now.map((p) => [p.id, p.version]));
 }
 
-/** Leaves the draft: every part is again what is live, and one never live is gone. */
+/** Another page that has, in the draft, the address one of these would go back to. */
+export async function nextInTheWay(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  ids: readonly string[],
+): Promise<readonly { readonly address: string; readonly name: string }[]> {
+  if (ids.length === 0) return [];
+  return db.rows<{ address: string; name: string }>(sql`
+    SELECT o.next_address AS address, coalesce(o.next_name, '') AS name
+    FROM public.site_page_parts p
+    JOIN public.site_page_parts o
+      ON o.organization_id = p.organization_id AND o.site_id = p.site_id
+     AND o.next_address = p.live_address AND o.id <> p.id
+    WHERE p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
+      AND p.id = ANY (${[...ids]}::uuid[]) AND NOT (o.id = ANY (${[...ids]}::uuid[]))
+    ORDER BY 1 LIMIT 20`);
+}
+
+/**
+ * Leaves the draft of these parts: each is again what is live, and one
+ * never live is gone. `exhibit`: theirs, whose pages are again those it is
+ * live with; `order`: the site's order too.
+ */
 export async function discardParts(
   tx: Queryable,
   organizationId: OrganizationId,
   siteId: SiteId,
+  ids: readonly string[],
+  options: { readonly exhibit?: string; readonly order: boolean },
 ): Promise<void> {
-  await tx.execute(sql`
-    DELETE FROM public.site_exhibit_pages
-    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid AND NOT live`);
-  await tx.execute(sql`
-    INSERT INTO public.site_exhibit_pages
-      (organization_id, site_id, live, page_id, exhibit_id, position)
-    SELECT organization_id, site_id, false, page_id, exhibit_id, position
-    FROM public.site_exhibit_pages
-    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid AND live`);
+  const these = [...ids];
+  if (options.exhibit !== undefined) {
+    await tx.execute(sql`
+      DELETE FROM public.site_exhibit_pages
+      WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid AND NOT live
+        AND exhibit_id = ${options.exhibit}::uuid`);
+    await tx.execute(sql`
+      INSERT INTO public.site_exhibit_pages
+        (organization_id, site_id, live, page_id, exhibit_id, position)
+      SELECT organization_id, site_id, false, page_id, exhibit_id, position
+      FROM public.site_exhibit_pages
+      WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid AND live
+        AND exhibit_id = ${options.exhibit}::uuid`);
+  }
   await tx.execute(sql`
     DELETE FROM public.site_page_parts
-    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid AND live IS NULL`);
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid AND live IS NULL
+      AND id = ANY (${these}::uuid[])`);
   await tx.execute(sql`
     UPDATE public.site_page_parts
-    SET version = CASE WHEN draft IS NULL AND NOT draft_removed THEN version ELSE version + 1 END,
-        draft = NULL, draft_removed = false, draft_based_on = NULL,
-        next_position = live_position
+    SET version = version + 1, draft = NULL, draft_removed = false, draft_based_on = NULL
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
-      AND (draft IS NOT NULL OR draft_removed OR next_position <> live_position)`);
+      AND id = ANY (${these}::uuid[]) AND (draft IS NOT NULL OR draft_removed)`);
+  if (options.order) {
+    await tx.execute(sql`
+      UPDATE public.site_page_parts SET next_position = live_position
+      WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+        AND live IS NOT NULL AND next_position <> live_position`);
+  }
 }
 
 /** What a publish does with the parts the draft changes. */
@@ -486,6 +583,8 @@ export interface PartsToPublish {
   readonly withdraw: readonly string[];
   /** Exhibits live without some of their pages, which wait; their drafts are kept. */
   readonly partly: readonly { readonly id: string; readonly pages: readonly string[] }[];
+  /** False: the site's order of its pages, global blocks and exhibits stays as it is live. */
+  readonly order?: boolean;
 }
 
 /**
@@ -542,10 +641,13 @@ export async function publishParts(
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid AND NOT live
       AND exhibit_id = ANY (${[...what.publish]}::uuid[])`);
   await replaceMembers(tx, organizationId, siteId, true, what.partly);
-  await tx.execute(sql`
-    UPDATE public.site_page_parts SET live_position = next_position
-    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
-      AND live IS NOT NULL AND live_position <> next_position`);
+  // The site's order is the site's own to publish, never an exhibit's (T-207b).
+  if (what.order !== false) {
+    await tx.execute(sql`
+      UPDATE public.site_page_parts SET live_position = next_position
+      WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+        AND live IS NOT NULL AND live_position <> next_position`);
+  }
   await sendOldAddressesOn(tx, organizationId, siteId, moved, by);
 }
 
@@ -825,6 +927,8 @@ export interface ListedPart {
   readonly exhibit?: { readonly id: string; readonly name: string; readonly at: number };
   /** How many pages an exhibit has, its cover one of them, and its days. */
   readonly pages?: number;
+  /** Something of the exhibit, itself or a page of it, isn't published yet (T-207b). */
+  readonly unpublished?: boolean;
   readonly opensOn?: string;
   readonly closesOn?: string;
   /** Where a global block is placed: how many pages, and the first few by name. */
@@ -867,7 +971,15 @@ export async function listParts(
     ${asked.state === "live" ? sql`AND p.live IS NOT NULL AND NOT p.waiting` : sql``}
     ${asked.state === "draft" ? sql`AND p.waiting` : sql``}
     ${asked.state === "unpublished" ? sql`AND p.live IS NULL AND NOT p.waiting` : sql``}
-    ${asked.exhibit === null ? sql`AND x.exhibit_id IS NULL` : sql``}
+    ${
+      asked.exhibit === null
+        ? // One the draft takes off is still the exhibit's it is live in (T-207b).
+          sql`AND x.exhibit_id IS NULL AND NOT (p.draft_removed AND EXISTS (
+            SELECT 1 FROM public.site_exhibit_pages l
+            WHERE l.organization_id = p.organization_id AND l.site_id = p.site_id AND l.live
+              AND l.page_id = p.id))`
+        : sql``
+    }
     ${inExhibit === undefined ? sql`` : sql`AND x.exhibit_id = ${inExhibit}::uuid`}`;
   const from = sql`
     public.site_page_parts p
@@ -902,6 +1014,7 @@ export async function listParts(
     exhibitName: string | null;
     at: number | null;
     pages: number | null;
+    unpublished: boolean | null;
     opensOn: string | null;
     closesOn: string | null;
     placed: number | null;
@@ -914,6 +1027,12 @@ export async function listParts(
              SELECT count(*)::int FROM public.site_exhibit_pages m
              WHERE m.organization_id = ${organizationId}::uuid AND m.site_id = ${siteId}::uuid
                AND NOT m.live AND m.exhibit_id = l.id) END AS pages,
+           CASE WHEN l.kind = 'exhibit' THEN l.drafted OR EXISTS (
+             SELECT 1 FROM public.site_exhibit_pages m
+             JOIN public.site_page_parts q
+               ON q.organization_id = m.organization_id AND q.site_id = m.site_id AND q.id = m.page_id
+             WHERE m.organization_id = ${organizationId}::uuid AND m.site_id = ${siteId}::uuid
+               AND NOT m.live AND m.exhibit_id = l.id AND q.draft IS NOT NULL) END AS unpublished,
            l.words ->> 'opensOn' AS "opensOn", l.words ->> 'closesOn' AS "closesOn",
            u.placed, u.names AS "placedOn"
     FROM (
@@ -956,6 +1075,7 @@ export async function listParts(
           ? {}
           : { exhibit: { id: r.exhibitId, name: r.exhibitName ?? "", at: r.at } }),
         ...(r.pages === null ? {} : { pages: r.pages }),
+        ...(r.unpublished === null ? {} : { unpublished: r.unpublished }),
         ...(r.opensOn === null ? {} : { opensOn: r.opensOn }),
         ...(r.closesOn === null ? {} : { closesOn: r.closesOn }),
         ...(r.placed === null

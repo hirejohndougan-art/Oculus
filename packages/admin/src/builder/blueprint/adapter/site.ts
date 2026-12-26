@@ -77,6 +77,8 @@ interface Opened {
   readonly live: SitePage | undefined;
   readonly version: number;
   readonly changedAt: string;
+  /** The exhibit it belongs to: published with it, apart from the site (T-207b). */
+  readonly exhibitId: string | undefined;
 }
 
 const openedOf = (read: PartView<SitePage>): Opened => ({
@@ -84,6 +86,7 @@ const openedOf = (read: PartView<SitePage>): Opened => ({
   live: read.liveDocument === undefined ? read.document : (read.liveDocument ?? undefined),
   version: read.version,
   changedAt: read.changedAt,
+  exhibitId: read.exhibit?.id,
 });
 
 /** How many pages at most a site map on the canvas is drawn from. */
@@ -282,7 +285,7 @@ export class EditedSite {
     }
     const { parts, total } = await someParts(
       this.siteId,
-      { kind: "page", state: "changed" },
+      { kind: "page", state: "changed", exhibit: this.opened.get(id)?.exhibitId ?? "none" },
       NAMED_OTHERS + 1,
     );
     // A page still marked as a draft (T-205b) stays behind, so it isn't one of them.
@@ -361,8 +364,9 @@ export class EditedSite {
     const page = edited(now.page, next);
     const saved = await savePages(this.siteId, { pages: [page], versions: { [id]: now.version } });
     const version = saved.versions[id] ?? now.version;
-    this.pagesDraft = saved.draft.version;
-    this.keep(id, { page, live: now.live, version, changedAt: saved.draft.changedAt });
+    if (saved.draft !== undefined) this.pagesDraft = saved.draft.version;
+    const changedAt = saved.draft?.changedAt ?? now.changedAt;
+    this.keep(id, { ...now, page, version, changedAt });
     // As the server keeps it, unless someone changed it in between: then the next save asks.
     const read = await readPart<SitePage>(this.siteId, id);
     if (read.version === version) this.keep(id, openedOf(read));
@@ -375,12 +379,25 @@ export class EditedSite {
     if (live !== undefined && this.hasDraft(id)) await this.put(id, live);
   }
 
-  /** Publishes the pages, or the header and footer, as they are in the draft. */
+  /** Publishes the site's own pages, the page's exhibit, or the header and footer, as they are in the draft. */
   async publish(
     id: Target,
     confirm: readonly { readonly code: string; readonly key: string }[],
   ): Promise<void> {
     await this.reload(id);
+    const exhibitId = this.opened.get(id)?.exhibitId;
+    if (exhibitId !== undefined) {
+      if (this.hasDraft(id)) {
+        const at = `/api/sites/${encodeURIComponent(this.siteId)}/exhibits/${encodeURIComponent(exhibitId)}`;
+        const { exhibit } = await api<{ exhibit: { readonly tag: string } }>(at);
+        await api(`${at}/publish`, {
+          body: confirm.length === 0 ? {} : { confirm },
+          ifMatchDraft: exhibit.tag,
+        });
+      }
+      await this.reload(id);
+      return;
+    }
     const version = isPart(id) ? this.partsDoc.version : this.pagesDraft;
     const part = isPart(id) ? "header_footer" : "pages";
     if (version !== null && this.hasDraft(id)) {

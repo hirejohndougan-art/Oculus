@@ -35,20 +35,21 @@ export async function clearSitePages(db: Queryable, siteId: string): Promise<voi
 
 /**
  * Fills a site with `pages` live pages at /p/<n> and `exhibits` exhibits of
- * ten of them each (the first its cover), as publishing them would, straight
+ * ten of them each (or `each`) (the first its cover), as publishing them would, straight
  * into the database. Page n links to page n + 1, and every hundredth shows
  * the site's one global block. Returns how page, exhibit and block n are named.
  */
 export async function fillSite(
   db: Queryable,
   where: { readonly organizationId: string; readonly siteId: string; readonly by: string },
-  count: { readonly pages: number; readonly exhibits: number },
+  count: { readonly pages: number; readonly exhibits: number; readonly each?: number },
 ): Promise<{
   readonly page: (n: number) => string;
   readonly exhibit: (n: number) => string;
   readonly block: string;
 }> {
   const { organizationId, siteId, by } = where;
+  const each = count.each ?? 10;
   const id = (kind: string, n: number) =>
     `${n.toString(16).padStart(8, "0")}-${kind}-4000-8000-${siteId.slice(24)}`;
   const named = (kind: string) =>
@@ -89,9 +90,9 @@ export async function fillSite(
     INSERT INTO public.site_exhibit_pages
       (organization_id, site_id, live, page_id, exhibit_id, position)
     SELECT ${organizationId}::uuid, ${siteId}::uuid, l.live, ${named("9a9e")}::uuid,
-           (lpad(to_hex((n - 1) / 10 + 1), 8, '0') || ${`-e8b1-4000-8000-${siteId.slice(24)}`})::uuid,
-           (n - 1) % 10
-    FROM generate_series(1, ${count.exhibits * 10}) AS n CROSS JOIN (VALUES (true), (false)) AS l(live)`);
+           (lpad(to_hex((n - 1) / ${each}::int + 1), 8, '0') || ${`-e8b1-4000-8000-${siteId.slice(24)}`})::uuid,
+           (n - 1) % ${each}::int
+    FROM generate_series(1, ${count.exhibits * each}) AS n CROSS JOIN (VALUES (true), (false)) AS l(live)`);
   await db.execute(sql`
     INSERT INTO public.site_pages (organization_id, site_id, pages, version, changed_by)
     VALUES (${organizationId}::uuid, ${siteId}::uuid, '{}'::jsonb, 1, ${by}::uuid)

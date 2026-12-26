@@ -2111,7 +2111,9 @@ describe("the Exhibits tab (T-088i2)", () => {
     await userEvent.type(screen.getByRole("textbox", { name: /On view from/ }), "2026-03-01");
     await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
     expect(
-      await screen.findByText("Exhibits saved in the draft. Publish to show them."),
+      await screen.findByText(
+        "Exhibits saved. Each is published by itself: open it and choose Publish.",
+      ),
     ).toBeTruthy();
     const changed = {
       ...EXHIBIT,
@@ -2165,7 +2167,9 @@ describe("the Exhibits tab (T-088i2)", () => {
     await userEvent.click(within(table).getByRole("button", { name: "Remove Saving the depot" }));
     expect(within(table).queryByText("Saving the depot")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
-    await screen.findByText("Exhibits saved in the draft. Publish to show them.");
+    await screen.findByText(
+      "Exhibits saved. Each is published by itself: open it and choose Publish.",
+    );
     expect(put()).toEqual({
       exhibits: [VISITING],
       remove: [EXHIBIT.id],

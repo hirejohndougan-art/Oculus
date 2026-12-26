@@ -228,7 +228,9 @@ describe("a site with many exhibits (T-208c)", () => {
     });
     await userEvent.click(within(last).getByRole("button", { name: "Take out" }));
     await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
-    await screen.findByText("Exhibits saved in the draft. Publish to show them.");
+    await screen.findByText(
+      "Exhibits saved. Each is published by itself: open it and choose Publish.",
+    );
     expect(store.whole().exhibits).toHaveLength(71);
     expect(sent.find((x) => x.method === "PUT")?.body).toMatchObject({
       versions: { [id("2", 1)]: 1 },
@@ -255,7 +257,9 @@ describe("a site with many exhibits (T-208c)", () => {
     expect(screen.queryByText("Nothing matches. Try another word.")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add the page" }));
     await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
-    await screen.findByText("Exhibits saved in the draft. Publish to show them.");
+    await screen.findByText(
+      "Exhibits saved. Each is published by itself: open it and choose Publish.",
+    );
     const saved = store.whole().exhibits[0] as unknown as { pageIds: string[] };
     expect(saved.pageIds).toHaveLength(327);
   });

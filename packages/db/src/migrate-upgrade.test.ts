@@ -345,6 +345,9 @@ const COVERED = [
   // after the seed's schema: site-page-parts.migration.test.ts holds it to
   // losing nothing.
   "1040_site_page_parts.sql",
+  // 1061 (T-207b) adds which exhibit to site_design_publications, a table
+  // newer than the seed: exhibit-addresses.migration.test.ts keeps its rows.
+  "1061_exhibit_publications.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

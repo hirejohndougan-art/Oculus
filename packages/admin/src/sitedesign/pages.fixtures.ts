@@ -87,6 +87,7 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
       ...(kind === "exhibit"
         ? {
             pages: membersOf(one).length,
+            unpublished: [id, ...membersOf(one)].some(drafted),
             ...(one.opensOn === undefined ? {} : { opensOn: one.opensOn }),
             ...(one.closesOn === undefined ? {} : { closesOn: one.closesOn }),
           }
@@ -213,6 +214,32 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
     };
   }
 
+  /** An exhibit with how its own draft stands, as `GET …/exhibits/:id` has it (T-207b). */
+  function oneExhibit(id: string): Reply {
+    const exhibit = next.get(id) ?? shown.get(id);
+    if (exhibit === undefined || kinds.get(id) !== "exhibit") return [404, { error: "not_found" }];
+    const own = [id, ...membersOf(exhibit)];
+    const changed = own.filter(drafted);
+    const waiting = own.filter((one) => next.get(one)?.draft === true).length;
+    return [
+      200,
+      {
+        exhibit: {
+          id,
+          exhibit,
+          version: versions.get(id) ?? 1,
+          address: text(next.get(membersOf(exhibit)[0] ?? "")?.address),
+          live: shown.has(id),
+          removed: !next.has(id),
+          waiting,
+          changed: changed.length - waiting,
+          nothing: changed.length === waiting,
+          tag: `d-exhibit.${String(changed.length)}`,
+        },
+      },
+    ];
+  }
+
   const base = `/api/sites/${site}`;
   return {
     refusals,
@@ -250,6 +277,29 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
             },
           },
         ];
+      },
+      [`GET ${base}/exhibits/*`]: (sent: Sent): Reply =>
+        oneExhibit(decodeURIComponent(sent.path.split("/").at(-1) ?? "")),
+      [`POST ${base}/exhibits/*`]: (sent: Sent): Reply => {
+        const [id = "", what] = sent.path.split("/").slice(-2);
+        const refusal = refusals.shift();
+        if (refusal !== undefined) return refusal;
+        const gone = !next.has(id);
+        for (const one of [id, ...membersOf(next.get(id) ?? shown.get(id) ?? { id })]) {
+          const now = next.get(one);
+          if (what === "publish" && now !== undefined && now.draft !== true) shown.set(one, now);
+          else shown.delete(one);
+        }
+        return gone ? [200, { exhibit: null }] : oneExhibit(id);
+      },
+      [`DELETE ${base}/exhibits/*`]: (sent: Sent): Reply => {
+        const id = sent.path.split("/").at(-2) ?? "";
+        for (const one of [id, ...membersOf(next.get(id) ?? { id })]) {
+          const was = shown.get(one);
+          if (was === undefined) next.delete(one);
+          else next.set(one, was);
+        }
+        return next.has(id) ? oneExhibit(id) : [200, { exhibit: null }];
       },
       [`GET ${base}/page-summary`]: () => summary(false),
       [`GET ${base}/page-summary?features=1`]: () => summary(true),

@@ -5,8 +5,8 @@
  * dates). They are listed a screenful at a time and searched on the server
  * (T-208c, D-1032); an exhibit is read whole when it is opened, and those
  * changed are saved in the design's draft, each with the version it was
- * read at (`PUT /api/sites/:id/design/pages`, D-149), and published with
- * the rest of the design. The pages themselves are made on the Pages tab;
+ * read at (`PUT /api/sites/:id/design/pages`, D-149). Each is published by
+ * itself, apart from the site and the others (T-207b, ExhibitBar.tsx). The pages themselves are made on the Pages tab;
  * this tab never changes them.
  *
  * The server checks everything (core's `validateSitePages`): a page named
@@ -35,7 +35,9 @@ import {
   usePartNames,
   useSavePages,
   useSettled,
+  type ListedPart,
 } from "./pageLists";
+import { ExhibitBar } from "./ExhibitBar";
 import { MAX_PAGE_TITLE } from "./types";
 import { t } from "../i18n";
 
@@ -122,15 +124,21 @@ interface ExhibitLine {
   readonly opensOn: string;
   readonly closesOn: string;
   readonly version: number;
+  readonly state: "live" | "changed" | "new";
 }
 
-const lineOf = (row: ExhibitRow, version: number): ExhibitLine => ({
+/** How visitors see one: as it is here, as it was before what is saved here, or not at all. */
+const stateOf = (p: ListedPart): ExhibitLine["state"] =>
+  !p.live ? "new" : p.unpublished === true ? "changed" : "live";
+
+const lineOf = (row: ExhibitRow, version: number, state: ExhibitLine["state"]): ExhibitLine => ({
   id: row.id,
   title: row.title,
   pages: row.pageIds.length + (row.coverPageId === "" ? 0 : 1),
   opensOn: row.opensOn,
   closesOn: row.closesOn,
   version,
+  state,
 });
 
 export function ExhibitsTab(props: { readonly siteId: string }) {
@@ -142,6 +150,10 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
     kind: "exhibit",
     ...(settled === "" ? {} : { find: settled }),
   });
+  /** Those the draft takes off that visitors still see: each comes off once it is published (T-207b). */
+  const leaving = usePartList(siteId, { kind: "exhibit", state: "changed" }).parts.filter(
+    (p) => p.removed,
+  );
   /** Only those opened or added here are held; the list is the server's (T-208c). */
   const [opened, setOpened] = useState<ReadonlyMap<string, OpenedExhibit>>(new Map());
   const [gone, setGone] = useState<ReadonlyMap<string, { name: string; version: number }>>(
@@ -158,6 +170,7 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
   const queries = useQueryClient();
   const save = useSavePages(siteId);
   const exhibit = editing === undefined ? undefined : opened.get(editing)?.row;
+  const editedWas = editing === undefined ? undefined : opened.get(editing)?.was;
   const named = usePartNames(siteId, exhibit?.pageIds.slice(0, room) ?? []);
 
   if (summary.data === undefined || !list.loaded) {
@@ -264,12 +277,13 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
               opensOn: p.opensOn ?? "",
               closesOn: p.closesOn ?? "",
               version: p.version,
+              state: stateOf(p),
             }
-          : lineOf(here.row, here.version);
+          : lineOf(here.row, here.version, stateOf(p));
       }),
     ...[...opened.values()]
       .filter((e) => e.was === undefined && name(e.row).toLowerCase().includes(words))
-      .map((e) => lineOf(e.row, 0)),
+      .map((e) => lineOf(e.row, 0, "new")),
   ];
 
   return (
@@ -305,6 +319,7 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
                 <th scope="col">{t("admin.sitedesign.exhibits_tab.exhibit")}</th>
                 <th scope="col">{t("admin.sitedesign.exhibits_tab.pages")}</th>
                 <th scope="col">{t("admin.sitedesign.exhibits_tab.on_view")}</th>
+                <th scope="col">{t("exhibit.state")}</th>
                 <th scope="col">{t("admin.sitedesign.exhibits_tab.actions")}</th>
               </tr>
             </thead>
@@ -330,6 +345,13 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
                             what: e.opensOn === "" ? "…" : e.opensOn,
                             what2: e.closesOn === "" ? "…" : e.closesOn,
                           })}
+                    </td>
+                    <td>
+                      <span
+                        className={`${records.pill} ${e.state === "live" ? records.green : records.amber}`}
+                      >
+                        {t(`exhibit.state.${e.state}`)}
+                      </span>
                     </td>
                     <td>
                       <div className={settings.row}>
@@ -374,6 +396,21 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
           })}
         </p>
       )}
+      {leaving.length === 0 ? null : (
+        <section aria-labelledby="exhibits-leaving">
+          <h3 id="exhibits-leaving" className={records.sectionTitle}>
+            {t("exhibit.coming_off")}
+          </h3>
+          {leaving.map((e) => (
+            <div key={e.id} role="group" aria-label={e.name}>
+              <p>
+                <strong>{e.name}</strong>
+              </p>
+              <ExhibitBar siteId={siteId} exhibitId={e.id} onGone={() => undefined} />
+            </div>
+          ))}
+        </section>
+      )}
       <Button
         variant="secondary"
         isDisabled={noPages}
@@ -399,6 +436,17 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
       {exhibit === undefined ? null : (
         <fieldset className={styles.menu}>
           <legend className={records.sectionTitle}>{name(exhibit)}</legend>
+          {editedWas === undefined ? null : (
+            <ExhibitBar
+              key={exhibit.id}
+              siteId={siteId}
+              exhibitId={exhibit.id}
+              onGone={() => {
+                setOpened((old) => new Map([...old].filter(([id]) => id !== exhibit.id)));
+                setEditing(undefined);
+              }}
+            />
+          )}
           <TextInput
             label={t("admin.sitedesign.exhibits_tab.title")}
             value={exhibit.title}
