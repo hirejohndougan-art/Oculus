@@ -48,6 +48,8 @@ test("a page is made a lesson, published, found by its grade and printed", async
   });
 
   await page.goto(`/sites/${siteId}/design/pages`);
+  // Found by its name: a long list shows a screenful at a time.
+  await page.getByRole("textbox", { name: "Find a page" }).fill("Trains on the bayou");
   const row = page.getByRole("group", { name: "Page: Trains on the bayou" });
   await row.getByRole("button", { name: "Edit" }).click();
   await page.getByText("This page is a lesson for a class").click();

@@ -95,10 +95,14 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   await page.screenshot({ path: join(shots, "picker-phone.png") });
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(target).toHaveValue("Invented page 110, renamed (/invented/page-110)");
+  await expect(target).toHaveValue("Invented page 110, renamed (/invented/page-50/page-110)");
   await expect(page.getByRole("option")).toHaveCount(0);
   // With the list closed: while one is open, everything around it is hidden from readers on purpose.
   await expect(page.locator("[data-live-announcer]")).toHaveText("", { timeout: 15_000 });
+  // From the top: scrolled, the bar that stays in view covers part of the tabs.
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
   await accessible(page, "Design, a page chosen");
 
   for (const [name, width] of [
@@ -132,14 +136,16 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   await page.getByRole("button", { name: "Save exhibits" }).click();
   await expect(page.getByText("Exhibits saved in the draft. Publish to show them.")).toBeVisible();
 
-  // All of it off again, the exhibits first: they name the pages.
+  // All of it off again, the exhibits first: they name the pages. The pages
+  // they led to went under their covers (T-207a), so each is at a new version.
   await save({
     remove: exhibits.map((e) => e.id),
     versions: Object.fromEntries(exhibits.map((e) => [e.id, e.id === uuid("2", 60) ? 2 : 1])),
   });
+  const versionOf = (n: number) => (n === 110 ? 3 : (n > 60 && n <= 120) || n === 129 ? 2 : 1);
   await save({
     remove: pages.map((p) => p.id),
-    versions: Object.fromEntries(pages.map((p) => [p.id, p.id === uuid("1", 110) ? 2 : 1])),
+    versions: Object.fromEntries(pages.map((p, i) => [p.id, versionOf(i + 1)])),
   });
   await page.goto(`${design}/exhibits`);
   await expect(page.getByText("This site has no exhibits yet.")).toBeVisible();

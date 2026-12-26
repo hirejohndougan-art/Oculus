@@ -233,6 +233,19 @@ export async function signInRoot(page: Page): Promise<void> {
 }
 
 /**
+ * Opens the seed's own site after signing in. Once another test has made a
+ * second site, whoever has no site yet is asked to choose one first.
+ */
+export async function openSeedSite(page: Page): Promise<void> {
+  const link = page.locator('a[href^="/sites/"]').first();
+  const choice = page.getByRole("button", { name: new RegExp(`^${seed().siteName}`) }).first();
+  await link.or(choice).first().waitFor();
+  if (!(await link.isVisible())) await choice.click();
+  await link.click();
+  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
+}
+
+/**
  * Moves every session of the person with `email` back by `seconds`, as the
  * database's owner, with the session change triggers off inside this one
  * transaction (as the unit tests' `ageSession`, D-067): the server-side half
@@ -515,15 +528,4 @@ export function gradientPng(width: number, height: number): Buffer {
     chunk("IDAT", deflateSync(rows)),
     chunk("IEND", Buffer.alloc(0)),
   ]);
-}
-
-/** Opens the seeded site by its name: another test may have made a second one. */
-export async function openSeedSite(page: Page): Promise<void> {
-  const siteId = await page.evaluate(async (name) => {
-    const me = (await (await fetch("/api/me")).json()) as {
-      sites: { siteId: string; siteName: string }[];
-    };
-    return me.sites.find((s) => s.siteName === name)?.siteId ?? "";
-  }, seed().siteName);
-  await page.goto(`/sites/${siteId}`);
 }

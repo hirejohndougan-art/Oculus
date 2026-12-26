@@ -646,7 +646,11 @@ function MenuOrder(props: {
 function OrderRow(props: { readonly label: string }) {
   return (
     <div className={settings.row}>
-      <AriaButton slot="drag" aria-label={t("menus.drag", { name: props.label })}>
+      <AriaButton
+        slot="drag"
+        className={styles.orderGrip}
+        aria-label={t("menus.drag", { name: props.label })}
+      >
         ≡
       </AriaButton>
       <span>{props.label}</span>

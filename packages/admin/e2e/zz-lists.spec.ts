@@ -34,7 +34,6 @@ test("Browse and Search are arranged, and Subjects is a page", async ({ page }) 
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInRoot(page);
   await openSeedSite(page);
-  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const design = `/sites/${new URL(page.url()).pathname.split("/")[2] ?? ""}/design`;
   const site = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
   const order = () =>
