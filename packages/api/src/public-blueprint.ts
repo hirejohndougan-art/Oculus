@@ -31,7 +31,7 @@ import {
 } from "@oculus/core/blueprint";
 import type { MenuLink, SitePage, ThemeFont } from "@oculus/core";
 import { fontStack } from "./public-fonts.js";
-import { isShown, pictureSrc } from "./public-elsewhere.js";
+import { isShown, pictureSrc } from "./public-sites.js";
 import { pt } from "./public-words.js";
 import { blueprintMarkup, type SafeHtml } from "./pages.js";
 import { assetVersion } from "./static-cache.js";

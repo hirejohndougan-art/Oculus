@@ -353,18 +353,14 @@ import {
 } from "./public-words.js";
 import {
   PageRecords,
-  elsewhereHtml,
   fromSite,
-  fromSiteHtml,
   isShown,
-  otherSites,
   pictureSrc,
   recordHref,
-  seenInHtml,
   type FromSite,
-  type OfferedItem,
-  type SeenIn,
-} from "./public-elsewhere.js";
+  type PublicSite,
+} from "./public-sites.js";
+import type { OfferedItem, SeenIn } from "./public-elsewhere.js";
 import {
   FONT_FILE_NAMES,
   fontFaces,
@@ -372,7 +368,6 @@ import {
   loadPublicFonts,
   type PublicFonts,
 } from "./public-fonts.js";
-import type { PublicSite } from "./public-sites.js";
 import {
   fieldProblem,
   FORM_LIMITS,
@@ -2844,6 +2839,10 @@ const elsewhereRead = new WeakMap<PublicSitePage, ReadonlyMap<string, FromSite>>
 const recordsOf = (found: PublicSitePage): PageRecords =>
   new PageRecords(found.publicRecords, elsewhereRead.get(found));
 
+/** What draws and finds the organization's other sites' items and exhibits, once a page needs it (T-207j). */
+let elsewhereModule: typeof import("./public-elsewhere.js") | undefined;
+const loadElsewhere = async () => (elsewhereModule ??= await import("./public-elsewhere.js"));
+
 /** How the site arranged a page; undefined when it didn't, and the page is drawn as usual. */
 export function arrangedPage(look: Look, key: ArrangedPageKey): Arranged | undefined {
   const entries = look.pageParts?.[key];
@@ -2950,7 +2949,7 @@ export function sitePage(
           }
           <figcaption>
             <a href="${href}">${entry.title}</a>
-            ${fromSiteHtml(records, entry.id, look.language)}
+            ${elsewhereModule?.fromSiteHtml(records, entry.id, look.language) ?? ""}
             ${block.caption === undefined ? "" : html`<span>${block.caption}</span>`}
           </figcaption>
         </figure>`;
@@ -3017,7 +3016,7 @@ export function sitePage(
                     ><img src="${pictureSrc(records, f.id, f.fileId, true)}" alt="" /><span
                       >${f.title}</span
                     ></a
-                  >${fromSiteHtml(records, f.id, look.language)}
+                  >${elsewhereModule?.fromSiteHtml(records, f.id, look.language) ?? ""}
                 </li>`,
             )}
           </ul>
@@ -3072,7 +3071,7 @@ export function sitePage(
           }
           <figcaption>
             <a href="${href}">${entry.title}</a>
-            ${fromSiteHtml(records, entry.id, look.language)}
+            ${elsewhereModule?.fromSiteHtml(records, entry.id, look.language) ?? ""}
             ${block.message === undefined ? "" : html`<p class="postcard-message">${block.message}</p>`}
           </figcaption>
         </figure>`;
@@ -3223,7 +3222,8 @@ export function sitePage(
     layout(look, {
       title: page.title,
       main: html`<h1>${page.title}</h1>
-        ${exhibit.top} ${blocks} ${elsewhereHtml(records, look.language)} ${exhibit.bottom}${popup}`,
+        ${exhibit.top} ${blocks} ${elsewhereModule?.elsewhereHtml(records, look.language) ?? ""}
+        ${exhibit.bottom}${popup}`,
       ...(page.blueprint !== undefined
         ? {
             blueprint: true as const,
@@ -4859,7 +4859,8 @@ export function itemPage(
     labels: culturalLabelsHtml(look, view.culturalLabels),
     community: communityRecordsHtml(look, view.communityRecords),
     recordings: recordingsHtml(look, view.recordId, recordings),
-    seen: seenInHtml(extras?.seenIn ?? [], language, arranged?.words("seen")),
+    seen:
+      elsewhereModule?.seenInHtml(extras?.seenIn ?? [], language, arranged?.words("seen")) ?? "",
     texts: pageTextsHtml(view, language),
     newspaper: extras?.newspaper ?? "",
     contents:
@@ -7738,20 +7739,22 @@ export function publicPages(options: PublicPageOptions): {
     home.siteId === here.siteId ? work() : asAnyone(work);
 
   /** The organization's other sites, for an exhibit's items from them (T-207j). */
-  const elsewhere = otherSites({
-    db: options.db,
-    sites: options.sites,
-    accessDb: options.accessDb,
-    listDb: options.listDb,
-    ...timeLimit,
-    titleOn: async (home, id) => (await asAnyone(() => entryOf(home, id)))?.title,
-  });
+  let elsewhereRules: ReturnType<typeof import("./public-elsewhere.js").otherSites> | undefined;
+  const elsewhere = async () =>
+    (elsewhereRules ??= (await loadElsewhere()).otherSites({
+      db: options.db,
+      sites: options.sites,
+      accessDb: options.accessDb,
+      listDb: options.listDb,
+      ...timeLimit,
+      titleOn: async (home, id) => (await asAnyone(() => entryOf(home, id)))?.title,
+    }));
 
   /** The published exhibits that use a record (T-207k); a failure leaves them out, never the page. */
   const seenIn = async (site: PublicSite, recordId: string): Promise<readonly SeenIn[]> => {
     if (!slots.take()) return [];
     try {
-      return await elsewhere.exhibitsOf(site, recordId);
+      return await (await elsewhere()).exhibitsOf(site, recordId);
     } catch (error) {
       log({
         event: "service_error",
@@ -9141,7 +9144,7 @@ export function publicPages(options: PublicPageOptions): {
           timeLimit,
         );
         if (Object.keys(homes).length > 0)
-          elsewhereRead.set(found, await elsewhere.shownFrom(site, homes, ids));
+          elsewhereRead.set(found, await (await elsewhere()).shownFrom(site, homes, ids));
       }
       return found;
     } catch (error) {
@@ -10195,8 +10198,8 @@ export function publicPages(options: PublicPageOptions): {
     };
     if (input.inExhibit === true) {
       const ids = [...recordsNamed([page, globals])].filter((id) => !publicRecords.includes(id));
-      const homes = await elsewhere.homesOf(site, ids);
-      elsewhereRead.set(found, await elsewhere.shownFrom(site, homes, ids));
+      const homes = await (await elsewhere()).homesOf(site, ids);
+      elsewhereRead.set(found, await (await elsewhere()).shownFrom(site, homes, ids));
     }
     const images = await pageImages(site, page, found);
     const media = await pageMedia(site, page, found);
@@ -10219,7 +10222,7 @@ export function publicPages(options: PublicPageOptions): {
 
   /** An item from another site and its picture there, the first it shows, for the page builder. */
   const elsewhereItem = async (siteId: string, recordId: string) => {
-    const item = await elsewhere.one(siteId, recordId);
+    const item = await (await elsewhere()).one(siteId, recordId);
     if (item === undefined) return undefined;
     const { from, ...offered } = item;
     const [file] =
@@ -10229,7 +10232,7 @@ export function publicPages(options: PublicPageOptions): {
     return { offered, owner: from.site, file };
   };
   const forBuilder: BuilderElsewhere = {
-    find: elsewhere.find,
+    find: async (siteId, words) => (await elsewhere()).find(siteId, words),
     one: async (siteId, recordId) => {
       const found = await elsewhereItem(siteId, recordId);
       return found === undefined
@@ -11883,7 +11886,9 @@ export function publicPages(options: PublicPageOptions): {
                   [recordId],
                   timeLimit,
                 );
-                const from = (await elsewhere.shownFrom(site, homes, [recordId])).get(recordId);
+                const from = (await (await elsewhere()).shownFrom(site, homes, [recordId])).get(
+                  recordId,
+                );
                 if (from !== undefined) {
                   owner = from.site;
                   file = await asAnyone(found);
