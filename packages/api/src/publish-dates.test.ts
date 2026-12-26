@@ -308,8 +308,9 @@ describe("publishing on a set date (T-207m)", () => {
   it("is forgotten when a person publishes, takes down or throws away what it was for", async () => {
     const id = await exhibit("Quays");
     const service = h.w.service;
-    const set = async () =>
+    const set = async () => {
       expect((await put(id, { at: await inDays(id, 1) })).statusCode).toBe(200);
+    };
     await set();
     ok(await service.publishSiteExhibit(as(manager), h.w.a1, id));
     expect((await read(id)).date).toBeNull();
