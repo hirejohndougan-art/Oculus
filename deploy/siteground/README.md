@@ -220,6 +220,13 @@ withdrawn picture is never served from a copy. After restoring a backup or
 changing the database by hand, delete `public_html/oculus-cache`.
 `OCULUS_CARD_COPIES='off'` stops card copies alone.
 
+A site's own pictures (S-996, D-1149), such as those on its home page, are
+kept there too, in `oculus-cache/<site name>/card/media/`, at the version its
+pages link (`/site/media/<id>?v=<n>`), by the same rules: only on a site open
+to everyone and, with the virus scan on, only once found clean. They go with
+the cards at any change, so one removed, replaced or found infected is never
+served from a copy; cron deletes any older than six hours.
+
 This works for every site with a public address, whether its name is in
 `OCULUS_PATH_SITES` or was given in Oculus (Settings › Sites): Oculus tells
 `index.php` which site each answer is for (S-233, D-310). Each site's folder

@@ -111,6 +111,22 @@ describe("public cards' copies (S-258)", () => {
     ).toBeUndefined();
   });
 
+  it("marks a site's own picture the route offered, only at a version (S-996)", () => {
+    expect(card(`/site/media/${R}?v=3`)).toBe("media");
+    expect(card(`/site/media/${R}?v=3`, {})).toBeUndefined();
+    expect(card(`/site/media/${R}?v=3`, { ...marked, "set-cookie": "a=b" })).toBeUndefined();
+    for (const url of [
+      `/site/media/${R}`,
+      `/site/media/${R}?v=0`,
+      `/site/media/${R}?v=3&x=1`,
+      `/site/media/${R}/x?v=3`,
+      `/preview/x/site/media/${R}?v=3`,
+      `/exhibits/open/touch/site/media/${R}?v=3`,
+    ]) {
+      expect(card(url), url).toBeUndefined();
+    }
+  });
+
   it("copies cards only where Oculus reaches the web folder, unless turned off", () => {
     const web = mkdtempSync(join(tmpdir(), "oculus-s258-"));
     try {

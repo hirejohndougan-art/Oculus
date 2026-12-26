@@ -12316,6 +12316,18 @@ export function publicPages(options: PublicPageOptions): {
               log({ event: "service_error", operation: "publicMedia", name: "missing_copy" });
               throw new Refusal(503, "unavailable");
             }
+            // S-996: the web server may keep it at this version, by the
+            // cards' rules (S-258): only on a site open to everyone, and with
+            // scanning on only one found clean.
+            const current = request.query.v === String(image.version);
+            const kept =
+              current &&
+              options.cardCopies === true &&
+              (files.scanLimitBytes === undefined || image.scan?.state === "clean") &&
+              (options.accessDb === undefined ||
+                (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
+                  .then((a) => a?.effective === "open")
+                  .catch(() => false)));
             return fileReply({
               body: imageStreams.wrap([], open),
               size: image.size,
@@ -12326,9 +12338,8 @@ export function publicPages(options: PublicPageOptions): {
               // S-177: as the logo (S-188d): page blocks name the image's
               // version, so the current one is kept a day by the browser
               // instead of a Node start per image per view on a shared host.
-              ...(request.query.v === String(image.version)
-                ? { browserCache: "day" as const }
-                : {}),
+              ...(current ? { browserCache: "day" as const } : {}),
+              webServerCopy: kept,
             });
           } catch (error) {
             release();

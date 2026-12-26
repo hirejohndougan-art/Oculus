@@ -76,12 +76,13 @@ export function isSharedStaticPath(path: string): boolean {
   return VERSIONED_STATIC_PATHS.has(path) || FIXED_STATIC_PATH.test(path);
 }
 
-export type StaticMark = "versioned" | "fixed" | "card" | "sitemap" | "page";
+export type StaticMark = "versioned" | "fixed" | "card" | "media" | "sitemap" | "page";
 
 /**
  * Set by the card picture route (S-258) on a card it may let the web server
  * keep: the cached 480-pixel JPEG of a file the site shows, on a site open
- * to everyone. Never sent on; the front turns it into the `card` mark.
+ * to everyone; and on one of the site's own pictures at its version (S-996).
+ * Never sent on; the front turns it into the `card` or `media` mark.
  */
 export const CARD_COPY_HEADER = "x-oculus-card-copy";
 
@@ -121,6 +122,14 @@ export const MAX_PAGE_COPY_BYTES = 2 * 1024 * 1024;
 const UUID4 = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 /** A card's address (a site's own path): `/site/images/<record>/<file>?size=card`. */
 const CARD_PATH = new RegExp(`^/site/images/${UUID4}/${UUID4}$`);
+
+/**
+ * One of a site's own pictures (S-996), as its pages link it:
+ * `/site/media/<id>?v=<version>`. Kept with the cards, so any change takes it
+ * away, its removal or replacement among them, and so does an infected scan.
+ */
+const MEDIA_PATH = new RegExp(`^/site/media/${UUID4}$`);
+const MEDIA_QUERY = /^v=[1-9][0-9]{0,8}$/;
 
 /** The lists whose pages may be saved, by their number; every other address only without a query. */
 const LIST_COPY = /^\/(?:browse|people|places|books|dictionary)(?:\?page=[1-9][0-9]{0,3})?$/;
@@ -219,6 +228,15 @@ export function staticMarkOf(input: {
     )
   ) {
     return "card";
+  }
+  if (
+    MEDIA_QUERY.test(query) &&
+    MEDIA_PATH.test(path) &&
+    Object.entries(input.headers).some(
+      ([name, value]) => name.toLowerCase() === CARD_COPY_HEADER && value === "1",
+    )
+  ) {
+    return "media";
   }
   // A public site's sitemap (S-440b; its XML one too, S-440d, and each part
   // of a big one, S-440c): kept with the
@@ -483,7 +501,9 @@ export function removeOldCardCopies(
           if (
             info.isFile() &&
             now - info.mtimeMs >
-              (record === "page" ? Math.max(maxAgeMs, RECORD_COPY_SECONDS * 1000) : maxAgeMs)
+              (record === "page" || record === "media"
+                ? Math.max(maxAgeMs, RECORD_COPY_SECONDS * 1000)
+                : maxAgeMs)
           ) {
             unlinkSync(path);
             removed++;

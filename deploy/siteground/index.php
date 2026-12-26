@@ -161,6 +161,7 @@ if ($method !== 'GET' && $method !== 'HEAD' && !oculusIsStray((string) ($_SERVER
 // one that is there, so without it the very first copy couldn't tell that a
 // change came while it was drawn.
 $oculusCardGen = ($method === 'GET' && ($oculusSavable || oculusIsCardUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
+        || oculusIsMediaUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
         || oculusIsSitemapUri((string) ($_SERVER['REQUEST_URI'] ?? ''))))
     ? oculusCardGeneration()
     : null;
@@ -556,7 +557,7 @@ function oculusSend($answer, $env) {
             @unlink($file);
         });
         $size = filesize($file);
-        if ($mark !== null && !$setsCookie && (int) $answer['status'] === 200 && $size <= 4 * 1024 * 1024) {
+        if ($mark !== null && !$setsCookie && (int) $answer['status'] === 200 && $size <= oculusMostKept($mark)) {
             if ($mark === 'page') oculusSavePage((string) file_get_contents($file), $headers, $keep, $env, $pathSite);
             else oculusKeepCopy($mark, (string) file_get_contents($file), $env, $pathSite);
         }
@@ -600,9 +601,10 @@ AddType image/svg+xml .svg
 AddType image/x-icon .ico
 AddType image/png .png
 AddType image/jpeg .jpg
+AddType image/webp .webp
 AddType "text/plain; charset=utf-8" .txt
 AddType "application/xml; charset=utf-8" .xml
-<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg|txt|xml)$">
+<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg|webp|txt|xml)$">
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "no-referrer"
     Header always set Cross-Origin-Resource-Policy "same-origin"
@@ -617,6 +619,10 @@ AddType "application/xml; charset=utf-8" .xml
 # by the visitor's own browser five minutes, never by a shared cache.
 <If "%{REQUEST_URI} =~ m#^/oculus-cache/[a-z0-9-]+/card/#">
     Header always set Cache-Control "private, max-age=300"
+</If>
+# A site's own pictures (S-996), at their version: a day, as Oculus says.
+<If "%{REQUEST_URI} =~ m#^/oculus-cache/[a-z0-9-]+/card/media/#">
+    Header always set Cache-Control "private, max-age=86400"
 </If>
 <FilesMatch "^(\.ht.*|\.cards-gen|\.pages-off|.*\.(php|html?|tmp))$">
     Require all denied
@@ -682,6 +688,24 @@ function oculusUuid4() {
 /** Whether an address is a public card's: /<site>/site/images/<record>/<file>?size=card (S-258). */
 function oculusIsCardUri($uri) {
     return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/images/' . oculusUuid4() . '/' . oculusUuid4() . '\?size=card$#', $uri) === 1;
+}
+
+/** Whether an address is one of a site's own pictures at its version: /<site>/site/media/<id>?v=<n> (S-996). */
+function oculusIsMediaUri($uri) {
+    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/media/' . oculusUuid4() . '\?v=[1-9][0-9]{0,8}$#D', $uri) === 1;
+}
+
+/** The most bytes of a copy: a site's own picture may be 5 MiB, anything else 4. */
+function oculusMostKept($mark) {
+    return ($mark === 'media' ? 5 : 4) * 1024 * 1024;
+}
+
+/** The ending the web server knows a picture's type by, from its first bytes; null for any other file. */
+function oculusPictureEnding($body) {
+    if (strncmp($body, "\xff\xd8\xff", 3) === 0) return 'jpg';
+    if (strncmp($body, "\x89PNG\r\n\x1a\n", 8) === 0) return 'png';
+    if (strncmp($body, 'RIFF', 4) === 0 && substr($body, 8, 4) === 'WEBP') return 'webp';
+    return null;
 }
 
 /** Whether an address is a path site's sitemap: /<site>/sitemap.txt (S-440b) or .xml (S-440d; a big site's part, S-440c), kept with the cards. */
@@ -773,9 +797,9 @@ function oculusRemoveTree($dir) {
  */
 function oculusKeepCopy($mark, $body, $env, $pathSite) {
     if (($env['OCULUS_STATIC_CACHE'] ?? 'on') === 'off') return;
-    if (($mark === 'card' || $mark === 'sitemap') && !oculusReachesCopies($env)) return;
+    if (in_array($mark, ['card', 'media', 'sitemap'], true) && !oculusReachesCopies($env)) return;
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') return;
-    if ($body === '' || strlen($body) > 4 * 1024 * 1024) return;
+    if ($body === '' || strlen($body) > oculusMostKept($mark)) return;
     $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
     $q = strpos($uri, '?');
     $path = $q === false ? $uri : substr($uri, 0, $q);
@@ -799,6 +823,14 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
         if (!preg_match('#^site/images/(' . oculusUuid4() . ')/(' . oculusUuid4() . ')$#', $rest, $c)) return;
         if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
         $relative = $name . '/card/' . $c[1] . '/' . $c[2] . '.jpg';
+    } elseif ($mark === 'media') {
+        // One of the site's own pictures (S-996), at its version: with the
+        // cards, so whatever takes them away takes it too.
+        if (!oculusIsMediaUri($uri)) return;
+        $ending = oculusPictureEnding($body);
+        if ($ending === null) return;
+        if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
+        $relative = $name . '/card/media/' . substr($rest, strlen('site/media/')) . '-' . substr($query, 2) . '.' . $ending;
     } elseif ($mark === 'sitemap') {
         // A path site's sitemap (S-440b): in the cards' folder, so any
         // change takes it away with them; only under this request's generation.
@@ -826,7 +858,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     if (!oculusOwnsCopies($siteDir, $pathSite['owner'])) @unlink($target);
     // A card whose copies were all taken away while it was written (a
     // change, S-258) isn't left either: what it shows may be withdrawn.
-    if (($mark === 'card' || $mark === 'sitemap') && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
+    if (in_array($mark, ['card', 'media', 'sitemap'], true) && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
 }
 
 /**
