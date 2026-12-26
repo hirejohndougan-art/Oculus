@@ -219,18 +219,19 @@ describe("a site with many exhibits (T-208c)", () => {
       expect(within(table).getAllByRole("row")).toHaveLength(2);
     });
     expect(within(table).getByText("80")).toBeTruthy();
-    await userEvent.click(within(table).getByRole("button", { name: "Edit Exhibit 001" }));
-    await screen.findByRole("group", { name: "Exhibit page 50: Page 051 (/page-51)" });
-    expect(screen.getAllByRole("group", { name: /^Exhibit page / })).toHaveLength(50);
-    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
-    const last = await screen.findByRole("group", {
-      name: "Exhibit page 79: Page 080 (/page-80)",
-    });
-    await userEvent.click(within(last).getByRole("button", { name: "Take out" }));
-    await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
-    await screen.findByText(
-      "Exhibits saved. Each is published by itself: open it and choose Publish.",
+    await userEvent.click(within(table).getByRole("link", { name: "Exhibit 001" }));
+    await userEvent.click(
+      within(await screen.findByRole("navigation", { name: "This exhibit" })).getByRole("link", {
+        name: "Pages",
+      }),
     );
+    await screen.findByRole("button", { name: "Remove Page 051" });
+    const pages = screen.getByRole("list", { name: "Other pages, in order" });
+    expect(within(pages).getAllByRole("listitem")).toHaveLength(50);
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove Page 080" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
     expect(store.whole().exhibits).toHaveLength(71);
     expect(sent.find((x) => x.method === "PUT")?.body).toMatchObject({
       versions: { [id("2", 1)]: 1 },
@@ -247,19 +248,16 @@ describe("a site with many exhibits (T-208c)", () => {
       pages.slice(0, 327).map((p) => p.id),
     );
     const { store } = serve({ pages, exhibits: [long] });
-    renderAt(`${DESIGN}/exhibits`);
-    await userEvent.click(await screen.findByRole("button", { name: "Edit Exhibit 001" }));
-    const field = await screen.findByRole("combobox", { name: /A page to add/ });
+    renderAt(`${DESIGN}/exhibits/${long.id}/pages`);
+    const field = await screen.findByRole("combobox", { name: /Or a page the site has/ });
     await userEvent.click(field);
     await userEvent.click(
       await screen.findByRole("option", { name: "Page 330 (/page-330)" }, { timeout: 5000 }),
     );
     expect(screen.queryByText("Nothing matches. Try another word.")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Add the page" }));
-    await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
-    await screen.findByText(
-      "Exhibits saved. Each is published by itself: open it and choose Publish.",
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Put it in the exhibit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
     const saved = store.whole().exhibits[0] as unknown as { pageIds: string[] };
     expect(saved.pageIds).toHaveLength(327);
   });

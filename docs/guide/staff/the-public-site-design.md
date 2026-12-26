@@ -15,6 +15,7 @@ Each site has a public face: the pages visitors see. People who manage a site, a
 Most of Design works on a **draft**. You change things, save, and visitors still see the old site until you **publish**.
 
 - **Drafted** (published together): the theme, colours, fonts and layouts, Menus, Pages, the header, footer and notice, and Fields shown.
+- **Each exhibit by itself**: its pages, header, menus and words are its own draft, published from the exhibit, never with the site.
 - **Live at once** (no draft): the logo, Media, Redirects, Search and sharing, and Site settings.
 
 While a draft exists a bar says "Not published yet: …" and lists the parts. Press **Publish changes** to publish them all, or **Discard changes** (it asks "Throw these changes away?"). If an accessibility check finds problems when you publish, Oculus lists them and offers **Go back and fix them** or **Publish anyway**: a warning, not a block. If the live site changed since your draft began, publishing is refused rather than overwrite it: reload and redo. If two people edit at once you see "Someone else changed this while you had it open…" with **Load their version**. Who published what, and when, is recorded.
@@ -43,6 +44,17 @@ A site made before the page builder is moved to it by itself, in the background,
 - **Global blocks** are a named set of blocks you edit here once and place on any page with the builder's **Global block** widget. One still in use can't be removed.
 - **Popup**: choose a global block and a **Popup title**. It appears at the foot of the page with a Close button. For now **it appears every time the page is opened**, so keep it short. A setting that lets it stay closed, with a small cookie and a notice to visitors, is coming.
 - **Legal pages**: Privacy notice, Terms of use and Accessibility statement have fixed addresses (/privacy, /terms-of-use, /accessibility). **Add the privacy notice** (and the others) makes the page, as a builder page; **…from the starter wording** fills it with that wording as builder widgets, to finish in the builder; once it is published, every page's footer links it. **Oculus supplies no legal wording yet: write your own, and have your attorney review it.** Don't publish wording nobody has checked.
+
+## Exhibits
+
+An exhibit is a small site within the site: a main page, other pages in order, and its own header and menu. **Design**, then **Exhibits** lists them. The footer is always the main site's.
+
+- **New exhibit**: type its name and choose **Make the exhibit**. It gets a main page at `/exhibits/<its name>`, a first page, a copy of the site's header and a menu. To use a page you already have as its main page, choose it first.
+- **Overview**: its title, summary and dates, and whether the main site's menu links to it. **Add to main menu, under Explore** or **Add at the top level** puts the link in the site's own draft, so publish the site too.
+- **Pages**: add a new page or put in one the site has, and put them in order. Each page's address is under the main page's; old addresses keep working. Every page you add gets a link in the exhibit's menu. A page taken out stays on the site unless you tick **Delete the page too**.
+- **Header** and **Menus**: work as the site's do. The exhibit's menu and the link back to the main site can be moved, and the link's words changed, but neither can be taken out. An older exhibit is shown with the site's header until you choose **Give it its own header and menu**.
+- **Publish**: publishes only this exhibit. Until then visitors see "page not found" at its addresses, and no link to it anywhere. **Take it down** hides it again and keeps it here as a draft.
+- **Remove** in the list takes an exhibit off. It asks whether its pages go too. One that visitors can see stays up until you publish that, under **Coming off the site**.
 
 ## Themes and Theme settings
 

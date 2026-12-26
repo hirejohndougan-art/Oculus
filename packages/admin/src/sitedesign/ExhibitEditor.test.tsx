@@ -80,7 +80,7 @@ function serve(
   const { router } = renderAt(`/sites/${SITE_1}/design/exhibits${path}`);
   const put = (what = "pages") =>
     sent.filter((s) => s.method === "PUT" && s.path.endsWith(`/design/${what}`));
-  const kept = () => store.whole().exhibits.find((e) => (e as Exhibit).id === RAILS.id) as Exhibit;
+  const kept = () => store.whole().exhibits.find((e) => e.id === RAILS.id) as unknown as Exhibit;
   return { store, sent, put, kept, router };
 }
 
@@ -133,7 +133,7 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
       },
     ]);
     expect(Object.values(body.versions)).toEqual([0, 0, 0]);
-    const made = store.whole().exhibits[0] as Exhibit;
+    const made = store.whole().exhibits[0] as unknown as Exhibit;
     expect(router.state.location.pathname).toBe(
       `/sites/${SITE_1}/design/exhibits/${made.id}/overview`,
     );
