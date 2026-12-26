@@ -74,6 +74,32 @@ describe("Oculus's own widgets on the canvas", () => {
     expect(asked[1]).not.toHaveProperty("inExhibit");
   });
 
+  it("shows someone given one exhibit its items' pictures as visitors have them (S-1260)", async () => {
+    const drawn = {
+      html:
+        '<main><div class="bpb-el-own0"><div class="bpb-widget__inner">' +
+        '<img src="/site/images/mine/file?size=card" srcset="x 2x"><img src="/site/images/rec/file?from=other">' +
+        '<img src="/site/media/m1?v=2"></div></div></main>',
+      css: "",
+    };
+    serve(drawn);
+    const lamp = widget("r1", "featured-record");
+    const own = new OwnWidgets(Object.assign({}, site, { exhibitOnly: true }));
+    await own.know(box(lamp), "in-exhibit");
+    // No address of a record, which they may not open.
+    expect(own.html(lamp, "in-exhibit")).toBe(
+      '<img src="/api/sites/s/shown-records/mine/picture"><img src="/api/sites/s/other-sites/rec/picture">' +
+        '<img src="/api/sites/s/media/m1/content">',
+    );
+    // Everyone else has them as before.
+    serve(drawn);
+    const theirs = new OwnWidgets(Object.assign({}, site, { exhibitOnly: false }));
+    await theirs.know(box(lamp), "in-exhibit");
+    expect(theirs.html(lamp, "in-exhibit")).toContain(
+      '"/api/records/mine/files/file/thumbnail?size=medium"',
+    );
+  });
+
   it("shows nothing of its own for a site with no public address", async () => {
     serve({ html: null, css: "" });
     const own = new OwnWidgets(site);

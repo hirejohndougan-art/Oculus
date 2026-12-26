@@ -287,6 +287,84 @@ describe("items of the organization's other sites", () => {
   });
 });
 
+describe("a featured item's picture on the canvas (S-1260)", () => {
+  const at = (id: string, site: SiteId = h.w.a1) =>
+    `/api/sites/${site}/shown-records/${id}/picture`;
+  /** What the canvas asks the server to draw, and the picture it names. */
+  const drawn = async (recordId: string) => {
+    const reply = await h.staff(editor, "POST", `/api/sites/${h.w.a1}/builder-preview`, {
+      part: "page",
+      page: mine.room.id,
+      inExhibit: true,
+      elements: [
+        {
+          id: "aaaaaa1",
+          elType: "container",
+          settings: {},
+          elements: [
+            {
+              id: "aaaaaa2",
+              elType: "widget",
+              widgetType: "featured-record",
+              settings: { record: { link: { type: "record", recordId } } },
+            },
+          ],
+        },
+      ],
+    });
+    expect(reply.statusCode, reply.body).toBe(200);
+    expect(reply.body).not.toMatch(/hush/i);
+    return /\/site\/images\/[\w-]+\/[\w-]+/.exec(reply.body)?.[0];
+  };
+
+  it("opens for the exhibit's editor by the site's address, and by no record's", async () => {
+    const lamp = await h.picture(h.w.a1, "A public lamp");
+    expect(await drawn(lamp.id)).toBe(`/site/images/${lamp.id}/${lamp.file}`);
+    const picture = await get(at(lamp.id));
+    expect([picture.statusCode, picture.headers["content-type"]]).toEqual([
+      200,
+      expect.stringMatching(/^image\//),
+    ]);
+    // The address the canvas asked for before, which showed a broken picture.
+    expect((await get(`/api/records/${lamp.id}/files/${lamp.file}/thumbnail`)).statusCode).toBe(
+      403,
+    );
+    // Withdrawn, it is as one that was never there, at once.
+    await withdraw(lamp.id);
+    expect(await drawn(lamp.id)).toBeUndefined();
+    expect((await get(at(lamp.id))).statusCode).toBe(404);
+  });
+
+  it("never opens for a record that isn't public, or that is another site's", async () => {
+    const draft = await h.picture(h.w.a1, "Hush draft", false);
+    const held = await h.picture(h.w.a1, "Hush under a protocol");
+    const [protocol] = ok(
+      await h.w.service.saveCulturalProtocol(as(h.w.root), h.w.a1, null, {
+        name: "Invented and closed",
+        access: "group",
+      }),
+    );
+    ok(
+      await h.w.service.setRecordProtocol(as(h.w.root), held.id as never, {
+        protocolId: protocol?.id ?? "",
+      }),
+    );
+    const none = await get(at(randomUUID()));
+    expect(none.statusCode).toBe(404);
+    for (const id of [draft.id, held.id, kettle.id, hushKettle.id, hushBox, bell]) {
+      const refused = await get(at(id));
+      expect([id, refused.statusCode, refused.body]).toEqual([id, 404, none.body]);
+    }
+    // Nor through the other site's address, nor for anyone not given an exhibit.
+    expect((await get(at(kettle.id, h.w.a2))).statusCode).toBe(404);
+    const lamp = await h.picture(h.w.a1, "A second public lamp");
+    for (const user of [h.w.reader, h.w.cataloger, h.w.other]) {
+      expect((await get(at(lamp.id), user)).statusCode).toBe(404);
+    }
+    expect((await get(at(lamp.id))).statusCode).toBe(200);
+  });
+});
+
 describe("copying the exhibit's pages", () => {
   const copy = (kind: "pages" | "exhibits", id: string, body: object = {}, site = h.w.a1) =>
     h.staff(editor, "POST", `/api/sites/${site}/${kind}/${id}/copy`, body);

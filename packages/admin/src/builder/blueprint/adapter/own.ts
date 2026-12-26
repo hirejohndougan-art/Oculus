@@ -36,8 +36,12 @@ function ownIn(elements: readonly PageElement[], out: WidgetElement[] = []): Wid
   return out;
 }
 
-/** The public page's pictures at the admin's addresses: the admin may be on another host. */
-export function adminPictures(root: Element, siteId: string): void {
+/**
+ * The public page's pictures at the admin's addresses: the admin may be on
+ * another host. `shownOnly`: for someone who may edit an exhibit and opens no
+ * record (S-1260), an item's picture as visitors have it.
+ */
+export function adminPictures(root: Element, siteId: string, shownOnly = false): void {
   const site = encodeURIComponent(siteId);
   for (const img of Array.from(root.querySelectorAll("img"))) {
     const src = img.getAttribute("src") ?? "";
@@ -48,6 +52,8 @@ export function adminPictures(root: Element, siteId: string): void {
     if (record !== undefined && new URLSearchParams(query).has("from")) {
       // Another site's item, in an exhibit (T-207j): the person may have no part in that site.
       img.setAttribute("src", `/api/sites/${site}/other-sites/${record}/picture`);
+    } else if (record !== undefined && shownOnly) {
+      img.setAttribute("src", `/api/sites/${site}/shown-records/${record}/picture`);
     } else if (record !== undefined && file !== undefined) {
       img.setAttribute("src", `/api/records/${record}/files/${file}/thumbnail?size=medium`);
     } else if (media !== undefined) {
@@ -127,7 +133,7 @@ export class OwnWidgets {
       const page = html === null ? undefined : new DOMParser().parseFromString(html, "text/html");
       for (const one of asked) {
         const inner = page?.querySelector(`.bpb-el-${one.id} > .bpb-widget__inner`);
-        if (inner) adminPictures(inner, this.site.siteId);
+        if (inner) adminPictures(inner, this.site.siteId, this.site.exhibitOnly);
         this.drawn.set(one.key, inner?.innerHTML ?? "");
       }
     } catch {
