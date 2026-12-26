@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 2:00 PM CT · Chat C7: S-1060 built and held
+
+- Browse can be narrowed by type, decade and subject: three folds of links with counts, what is chosen shown as chips to take off, no script. The filters are a locked part of the page, so they can be moved but not removed.
+- Values and counts are of what is public at that moment, not at the last background pass. Tests plant drafts, withdrawn, held, protocol, NAGPRA and other-site records in the pass's tables: none shows, and asking for one of their values gets the same page as a made-up value.
+- 45 ms for the read at 10,000 records. Saved copies (S-1004) are kept of Browse with one filter, each address its own, and now also go when a background pass changes the lists. No migration. Follow-up S-1270: Search's own counts lag by some minutes.
+
 ## 2026-12-26 1:48 PM CT · Chat C6: S-1090 built and held
 
 - Someone given one exhibit sees its missing items on its Overview and in their bell, is offered what is public on the organization's other open sites, and copies its pages. A missing item they may not open is listed without its title. The exhibit itself stays a site manager's to copy.
