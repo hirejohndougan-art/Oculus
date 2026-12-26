@@ -1819,6 +1819,9 @@ export interface SharedImage {
   readonly alt: string;
 }
 
+/** Opens the menu on a phone with no script; its label, the Menu button, follows it. */
+const MENU_TOGGLE = html`<input type="checkbox" id="menu-toggle" class="menu-toggle" />`;
+
 /** Three lines, the phone menu's button (S-437). */
 const MENU_ICON = html`<svg
   xmlns="http://www.w3.org/2000/svg"
@@ -1950,9 +1953,7 @@ export function layout(
         if (mainMenuDrawn || part === "footer") return [siteMenuHtml(look, "main")];
         mainMenuDrawn = true;
         return [
-          html`<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
-              for="menu-toggle"
-              class="menu-button"
+          html`${MENU_TOGGLE}<label for="menu-toggle" class="menu-button"
               >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
             >${nav(pt(look.language, "public.nav.main"), mainMenuOf(look))}${foldedMenus(look, folded)}`,
         ];
@@ -2036,11 +2037,9 @@ export function layout(
     const blocks = blocksHtml(look.headerFooter?.header);
     // The phone menu (John, 2026-12-10, S-437): a "Menu" button that opens the main menu.
     // A checkbox and its label, so it works with no script on every page.
-    const bar = html`${brandHtml(look, logo)}<input
-        type="checkbox"
-        id="menu-toggle"
-        class="menu-toggle"
-      /><label for="menu-toggle" class="menu-button"
+    const bar = html`${brandHtml(look, logo)}${MENU_TOGGLE}<label
+        for="menu-toggle"
+        class="menu-button"
         >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
       >${nav(pt(look.language, "public.nav.main"), mainMenuOf(look))}`;
     if (!stays) {
