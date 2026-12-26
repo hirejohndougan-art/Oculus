@@ -72,6 +72,7 @@ export const NOTIFICATION_KINDS = Object.freeze({
   export_failed: { group: "work", sort: "event" },
   text_read: { group: "work", sort: "event" },
   text_not_read: { group: "work", sort: "condition" },
+  exhibit_items_gone: { group: "work", sort: "condition" },
   // System: system managers only.
   backup_failed: { group: "system", sort: "condition", urgent: true },
   update_job_stopped: { group: "system", sort: "condition", urgent: true },

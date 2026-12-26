@@ -513,6 +513,68 @@ export async function readPublicExhibit(
   });
 }
 
+/** The most records one read asks about (T-207j). */
+export const MAX_BORROWED_ASKED = 200;
+
+/**
+ * Of these records, those a published exhibit of the site shows from another
+ * site of the organization, each with that site's ID (T-207j, 1080): not
+ * public on this one, public now on their own.
+ */
+export async function readBorrowedRecords(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordIds: readonly string[],
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<Readonly<Record<string, string>>> {
+  const ids = recordIds.filter((id) => isRecordId(id)).slice(0, MAX_BORROWED_ASKED);
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || ids.length === 0) return {};
+  return publicRead(db, options, async (tx) => {
+    const rows = await tx.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_borrowed_records(${organizationId}::uuid, ${siteId}::uuid,
+                                                 ${ids}::uuid[]) AS found`);
+    const found = rows[0]?.found;
+    return typeof found !== "object" || found === null
+      ? {}
+      : Object.fromEntries(
+          Object.entries(found).filter((e): e is [string, string] => typeof e[1] === "string"),
+        );
+  });
+}
+
+/** A published exhibit that uses a record (T-207k). */
+export interface RecordExhibit {
+  /** The site it is on, one of the organization's. */
+  readonly siteId: string;
+  readonly title: string;
+  /** Its main page's address there, as stored. */
+  readonly address: string;
+}
+
+/** The published exhibits that use a record public on the site, this site's first (T-207k, 1081). */
+export async function readRecordExhibits(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<readonly RecordExhibit[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) return [];
+  return publicRead(db, options, async (tx) => {
+    const rows = await tx.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_record_exhibits(${organizationId}::uuid, ${siteId}::uuid,
+                                                ${recordId}::uuid) AS found`);
+    const found = rows[0]?.found;
+    return (Array.isArray(found) ? (found as unknown[]) : []).flatMap((one) => {
+      const { siteId: on, title, address } = one as Record<string, unknown>;
+      return typeof on === "string" && typeof title === "string" && typeof address === "string"
+        ? [{ siteId: on, title, address }]
+        : [];
+    });
+  });
+}
+
 /** How many live pages a site has, and some of them by address, for its sitemap (T-208b). */
 export async function listPublicPages(
   db: Database,

@@ -158,6 +158,21 @@ export function PicturePicker(props: {
               setNoPicture(false);
             }}
           />
+          {pictures.fromOtherSites && record === undefined && (
+            <>
+              <p>{t("builder.bp.pick.other_sites")}</p>
+              <RecordPicker
+                label={t("builder.bp.pick.other_sites_label")}
+                siteId={siteId}
+                source="other_sites"
+                value={undefined}
+                onChange={(picked) => {
+                  setRecord(picked);
+                  setNoPicture(false);
+                }}
+              />
+            </>
+          )}
           {record !== undefined && (
             <Button
               variant="secondary"

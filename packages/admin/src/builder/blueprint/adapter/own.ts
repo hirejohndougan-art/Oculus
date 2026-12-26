@@ -41,10 +41,14 @@ export function adminPictures(root: Element, siteId: string): void {
   const site = encodeURIComponent(siteId);
   for (const img of Array.from(root.querySelectorAll("img"))) {
     const src = img.getAttribute("src") ?? "";
-    const [, record, file] = /^\/site\/images\/([\w-]+)\/([\w-]+)/.exec(src) ?? [];
+    const [, record, file, query = ""] =
+      /^\/site\/images\/([\w-]+)\/([\w-]+)(?:\?(.*))?$/.exec(src) ?? [];
     const [, media] = /^\/site\/media\/([\w-]+)/.exec(src) ?? [];
     img.removeAttribute("srcset");
-    if (record !== undefined && file !== undefined) {
+    if (record !== undefined && new URLSearchParams(query).has("from")) {
+      // Another site's item, in an exhibit (T-207j): the person may have no part in that site.
+      img.setAttribute("src", `/api/sites/${site}/other-sites/${record}/picture`);
+    } else if (record !== undefined && file !== undefined) {
       img.setAttribute("src", `/api/records/${record}/files/${file}/thumbnail?size=medium`);
     } else if (media !== undefined) {
       img.setAttribute("src", `/api/sites/${site}/media/${media}/content`);
@@ -66,13 +70,19 @@ export class OwnWidgets {
     return JSON.stringify([part, element.widgetType, element.settings]);
   }
 
-  private async ask(part: string, elements: readonly object[], page?: string): Promise<Preview> {
+  private async ask(
+    part: string,
+    elements: readonly object[],
+    page?: string,
+    inExhibit = false,
+  ): Promise<Preview> {
     return api<Preview>(`/api/sites/${encodeURIComponent(this.site.siteId)}/builder-preview`, {
       body: {
         part,
         elements,
         // Which page it is: an exhibit's can list its pages (T-207e), and its editor may see it (T-207f).
         ...(page === undefined ? {} : { page }),
+        ...(inExhibit ? { inExhibit } : {}),
         ...(part === "header" && this.site.exhibitId !== undefined
           ? { exhibit: this.site.exhibitId }
           : {}),
@@ -112,6 +122,7 @@ export class OwnWidgets {
           },
         ],
         part === "page" ? id : undefined,
+        this.site.inExhibit(id),
       );
       const page = html === null ? undefined : new DOMParser().parseFromString(html, "text/html");
       for (const one of asked) {

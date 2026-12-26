@@ -231,6 +231,7 @@ import {
   listPublicPages,
   readPublicExhibit,
   readPublicPageAddresses,
+  readBorrowedRecords,
   readPublicSitePage,
   sitePartPassed,
   type FacetCount,
@@ -312,6 +313,7 @@ import { multipartBoundary } from "./body.js";
 import { Refusal } from "./errors.js";
 import {
   fileReply,
+  type FileReply,
   sitemapXmlReply,
   SITEMAP_INDEX_PROLOGUE,
   SITEMAP_PROLOGUE,
@@ -353,13 +355,22 @@ import {
   visitorRequest,
 } from "./public-words.js";
 import {
+  PageRecords,
+  fromSite,
+  isShown,
+  pictureSrc,
+  recordHref,
+  type FromSite,
+  type PublicSite,
+} from "./public-sites.js";
+import type { OfferedItem, SeenIn } from "./public-elsewhere.js";
+import {
   FONT_FILE_NAMES,
   fontFaces,
   fontStack,
   loadPublicFonts,
   type PublicFonts,
 } from "./public-fonts.js";
-import type { PublicSite } from "./public-sites.js";
 import {
   fieldProblem,
   FORM_LIMITS,
@@ -897,7 +908,8 @@ export function hrefOf(
     case "home":
       return "/";
     case "record":
-      return publicRecords.has(link.recordId) ? `/records/${link.recordId}` : undefined;
+      // Another site's, in an exhibit, leads to its page there (T-207j).
+      return recordHref(publicRecords, link.recordId);
     case "page": {
       const address = Object.hasOwn(pageAddresses, link.pageId)
         ? pageAddresses[link.pageId]
@@ -1509,6 +1521,8 @@ export function siteCss(look: Look): string {
     `.site-popup form{margin:0}`,
     `.site-popup button{font:inherit;padding:${unit(0.5)} ${unit(1)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
     // Exhibits (T-088i1).
+    // An exhibit's items from the organization's other sites (T-207j).
+    `.from-site{display:block;font-size:0.9rem}.from-sites{margin:${unit(1.5)} 0}`,
     `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
     `.exhibit-pager{display:flex;flex-wrap:wrap;justify-content:space-between;gap:${unit(1)}}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
@@ -2620,10 +2634,10 @@ export function builderBlockHtml(
     html`<img src="${src}" alt="${alt}" ${size === undefined ? "" : sized(size)} />`;
   const picture = (p: Picture): SafeHtml | "" => {
     if ("recordId" in p) {
-      const image = records.has(p.recordId) ? images.get(p.recordId) : undefined;
+      const image = isShown(records, p.recordId) ? images.get(p.recordId) : undefined;
       return image === undefined
         ? ""
-        : img(`/site/images/${image.recordId}/${image.fileId}`, p.description);
+        : img(pictureSrc(records, image.recordId, image.fileId), p.description);
     }
     const shown = media.get(p.mediaId);
     return shown === undefined
@@ -2860,6 +2874,17 @@ export interface Arranged {
   ) => SafeHtml;
 }
 
+/** What a page as read shows of other sites' items, kept by the page itself (T-207j). */
+const elsewhereRead = new WeakMap<PublicSitePage, ReadonlyMap<string, FromSite>>();
+
+/** The records a page may show: the site's own, and an exhibit's from other sites. */
+const recordsOf = (found: PublicSitePage): PageRecords =>
+  new PageRecords(found.publicRecords, elsewhereRead.get(found));
+
+/** What draws and finds the organization's other sites' items and exhibits, once a page needs it (T-207j). */
+let elsewhereModule: typeof import("./public-elsewhere.js") | undefined;
+const loadElsewhere = async () => (elsewhereModule ??= await import("./public-elsewhere.js"));
+
 /** How the site arranged a page; undefined when it didn't, and the page is drawn as usual. */
 export function arrangedPage(look: Look, key: ArrangedPageKey): Arranged | undefined {
   const entries = look.pageParts?.[key];
@@ -2904,7 +2929,7 @@ export function sitePage(
   /** The site's address, such as https://archive.example.org, for links that share the page. */
   origin?: string,
 ): PageReply {
-  const records = new Set(found.publicRecords);
+  const records = recordsOf(found);
   const draw = (block: PageBlock, index: number) => {
     switch (block.type) {
       case "heading":
@@ -2914,11 +2939,11 @@ export function sitePage(
       case "richtext":
         return richTextHtml(block.content, records, found.pageAddresses);
       case "image": {
-        const image = records.has(block.recordId) ? images.get(block.recordId) : undefined;
+        const image = isShown(records, block.recordId) ? images.get(block.recordId) : undefined;
         if (image === undefined) return "";
         return html`<figure class="page-image">
           <img
-            src="/site/images/${image.recordId}/${image.fileId}"
+            src="${pictureSrc(records, image.recordId, image.fileId)}"
             alt="${block.description}"
           />${block.caption === undefined ? "" : html`<figcaption>${block.caption}</figcaption>`}
         </figure>`;
@@ -2948,24 +2973,25 @@ export function sitePage(
       }
       case "featured": {
         // Shown only while the record is public on the site (D-080).
-        const entry = records.has(block.recordId)
+        const entry = isShown(records, block.recordId)
           ? collections.featured.get(block.recordId)
           : undefined;
         if (entry === undefined) return "";
         const image = images.get(block.recordId);
-        const href = `/records/${entry.id}`;
+        const href = recordHref(records, entry.id) ?? "";
         return html`<figure class="page-feature">
           ${
             image === undefined
               ? ""
               : html`<a href="${href}"
                   ><img
-                    src="/site/images/${image.recordId}/${image.fileId}"
+                    src="${pictureSrc(records, image.recordId, image.fileId)}"
                     alt="${block.description || entry.title}"
                 /></a>`
           }
           <figcaption>
             <a href="${href}">${entry.title}</a>
+            ${elsewhereModule?.fromSiteHtml(records, entry.id, look.language) ?? ""}
             ${block.caption === undefined ? "" : html`<span>${block.caption}</span>`}
           </figcaption>
         </figure>`;
@@ -3016,7 +3042,9 @@ export function sitePage(
       case "filmstrip": {
         // The chosen records public here that have an image, in a row.
         const shown = block.frames.flatMap((f) => {
-          const frame = records.has(f.recordId) ? collections.frames?.get(f.recordId) : undefined;
+          const frame = isShown(records, f.recordId)
+            ? collections.frames?.get(f.recordId)
+            : undefined;
           return frame === undefined ? [] : [frame];
         });
         if (shown.length === 0) return "";
@@ -3026,11 +3054,11 @@ export function sitePage(
             ${shown.map(
               (f) =>
                 html`<li>
-                  <a href="/records/${f.id}"
-                    ><img src="/site/images/${f.id}/${f.fileId}?size=card" alt="" /><span
+                  <a href="${recordHref(records, f.id) ?? ""}"
+                    ><img src="${pictureSrc(records, f.id, f.fileId, true)}" alt="" /><span
                       >${f.title}</span
                     ></a
-                  >
+                  >${elsewhereModule?.fromSiteHtml(records, f.id, look.language) ?? ""}
                 </li>`,
             )}
           </ul>
@@ -3067,24 +3095,25 @@ export function sitePage(
       }
       case "postcard": {
         // Shown only while the record is public on the site (D-080).
-        const entry = records.has(block.recordId)
+        const entry = isShown(records, block.recordId)
           ? collections.featured.get(block.recordId)
           : undefined;
         if (entry === undefined) return "";
         const image = images.get(block.recordId);
-        const href = `/records/${entry.id}`;
+        const href = recordHref(records, entry.id) ?? "";
         return html`<figure class="page-postcard">
           ${
             image === undefined
               ? ""
               : html`<a href="${href}"
                   ><img
-                    src="/site/images/${image.recordId}/${image.fileId}"
+                    src="${pictureSrc(records, image.recordId, image.fileId)}"
                     alt="${block.description || entry.title}"
                 /></a>`
           }
           <figcaption>
             <a href="${href}">${entry.title}</a>
+            ${elsewhereModule?.fromSiteHtml(records, entry.id, look.language) ?? ""}
             ${block.message === undefined ? "" : html`<p class="postcard-message">${block.message}</p>`}
           </figcaption>
         </figure>`;
@@ -3242,7 +3271,8 @@ export function sitePage(
     layout(look, {
       title: page.title,
       main: html`<h1>${page.title}</h1>
-        ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
+        ${exhibit.top} ${blocks} ${elsewhereModule?.elsewhereHtml(records, look.language) ?? ""}
+        ${exhibit.bottom}${popup}`,
       ...(page.blueprint !== undefined
         ? {
             blueprint: true as const,
@@ -4751,6 +4781,8 @@ export function itemPage(
     readonly newspaper?: SafeHtml;
     /** Others of the collection it is in (S-1020). */
     readonly more?: MoreFromCollection;
+    /** The published exhibits that use it (T-207k). */
+    readonly seenIn?: readonly SeenIn[];
   },
   now = Date.now(),
 ): PageReply {
@@ -4906,6 +4938,8 @@ export function itemPage(
     labels: culturalLabelsHtml(look, view.culturalLabels),
     community: communityRecordsHtml(look, view.communityRecords),
     recordings: recordingsHtml(look, view.recordId, recordings),
+    seen:
+      elsewhereModule?.seenInHtml(extras?.seenIn ?? [], language, arranged?.words("seen")) ?? "",
     texts: pageTextsHtml(view, language),
     newspaper: extras?.newspaper ?? "",
     contents:
@@ -4959,9 +4993,9 @@ export function itemPage(
                   </div>
                 </div>
                 ${parts.labels} ${parts.community} ${parts.recordings}
-                ${itemFolds(view.tab, panels, labels)} ${parts.texts} ${parts.newspaper}
-                ${parts.contents} ${parts.related} ${parts.photos_of} ${parts.transcribe}
-                ${parts.messages} ${parts.reading} ${parts.more_from}`
+                ${itemFolds(view.tab, panels, labels)} ${parts.seen} ${parts.texts}
+                ${parts.newspaper} ${parts.contents} ${parts.related} ${parts.photos_of}
+                ${parts.transcribe} ${parts.messages} ${parts.reading} ${parts.more_from}`
         }
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
@@ -6949,12 +6983,25 @@ class DeedFormCounter {
  * The public pages' routes (the stylesheet and the logo) and the
  * page-not-found page for `buildServer({ notFoundPage })`.
  */
+/** What the page builder asks of the organization's other sites (T-207j): only what is public there. */
+export interface BuilderElsewhere {
+  readonly find: (siteId: string, words: string) => Promise<readonly OfferedItem[]>;
+  readonly one: (
+    siteId: string,
+    recordId: string,
+  ) => Promise<(OfferedItem & { readonly picture: boolean }) | undefined>;
+  /** Its picture as a card; undefined when it has none to show. */
+  readonly picture: (siteId: string, recordId: string) => Promise<FileReply | undefined>;
+}
+
 /** What the page builder asks to see drawn: elements not saved yet, and the look being drafted. */
 export interface PreviewInput {
   readonly part: "page" | "header" | "footer";
   readonly elements: readonly unknown[];
   readonly globals: readonly unknown[];
   readonly look?: Pick<Look, "colors" | "fonts">;
+  /** The page is one of an exhibit's: items from other sites are drawn (T-207j). */
+  readonly inExhibit?: boolean;
   /** The site's menus as drafted, when they are (T-206c): checked here again. */
   readonly menus?: unknown;
   /** The exhibit whose own header this is (T-207d), as its draft has it, and where its main page is. */
@@ -7024,6 +7071,8 @@ export function publicPages(options: PublicPageOptions): {
     recordId: string,
     request: OculusRequest,
   ) => Promise<ReturnType<typeof fileReply> | undefined>;
+  /** Items of the organization's other sites, for the page builder (T-207j). */
+  readonly elsewhere: BuilderElsewhere;
   /** The Subjects page (T-205e) of the host's site, from the counts it serves; null: none to show yet. */
   readonly subjectsPage: (
     request: { readonly protocol: string; readonly host: string; readonly page: unknown },
@@ -7811,6 +7860,39 @@ export function publicPages(options: PublicPageOptions): {
     };
   };
 
+  /** Runs a read of another site's item as someone who hasn't signed in: a visit here is no visit there. */
+  const readAt = <T>(home: PublicSite, here: PublicSite, work: () => Promise<T>): Promise<T> =>
+    home.siteId === here.siteId ? work() : asAnyone(work);
+
+  /** The organization's other sites, for an exhibit's items from them (T-207j). */
+  let elsewhereRules: ReturnType<typeof import("./public-elsewhere.js").otherSites> | undefined;
+  const elsewhere = async () =>
+    (elsewhereRules ??= (await loadElsewhere()).otherSites({
+      db: options.db,
+      sites: options.sites,
+      accessDb: options.accessDb,
+      listDb: options.listDb,
+      ...timeLimit,
+      titleOn: async (home, id) => (await asAnyone(() => entryOf(home, id)))?.title,
+    }));
+
+  /** The published exhibits that use a record (T-207k); a failure leaves them out, never the page. */
+  const seenIn = async (site: PublicSite, recordId: string): Promise<readonly SeenIn[]> => {
+    if (!slots.take()) return [];
+    try {
+      return await (await elsewhere()).exhibitsOf(site, recordId);
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "seenIn",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return [];
+    } finally {
+      slots.give();
+    }
+  };
+
   /**
    * What the page's collection blocks show (T-085a): each featured record
    * that is public on the site, read as its own page reads it (at most
@@ -7871,7 +7953,9 @@ export function publicPages(options: PublicPageOptions): {
     look: Look,
     query?: Readonly<Record<string, unknown>>,
   ): Promise<PageCollections> => {
-    const records = new Set(found.publicRecords);
+    const records = recordsOf(found);
+    // Another site's item is read as its own page there reads it (T-207j).
+    const home = (id: string): PublicSite => fromSite(records, id)?.site ?? site;
     // The blocks as drawn (S-177): the page's own with its global blocks'
     // in place, then its popup's, so a block inside a global block or popup
     // gets its data and a unit's index is the one `sitePage` looks up.
@@ -7879,7 +7963,7 @@ export function publicPages(options: PublicPageOptions): {
     const wanted = [
       ...new Set(
         blocks.flatMap((b) =>
-          (b.type === "featured" || b.type === "postcard") && records.has(b.recordId)
+          (b.type === "featured" || b.type === "postcard") && isShown(records, b.recordId)
             ? [b.recordId]
             : [],
         ),
@@ -7915,7 +7999,7 @@ export function publicPages(options: PublicPageOptions): {
       ...new Set(
         blocks.flatMap((b) =>
           b.type === "filmstrip"
-            ? b.frames.map((f) => f.recordId).filter((id) => records.has(id))
+            ? b.frames.map((f) => f.recordId).filter((id) => isShown(records, id))
             : [],
         ),
       ),
@@ -8042,14 +8126,16 @@ export function publicPages(options: PublicPageOptions): {
       const files = options.files;
       if (files !== undefined) {
         for (const id of frameIds) {
-          const entry = await entryOf(site, id);
+          const entry = await readAt(home(id), site, () => entryOf(home(id), id));
           if (entry === undefined) continue;
-          const [file] = await publicImages(site, id, files.scanLimitBytes, true);
+          const [file] = await readAt(home(id), site, () =>
+            publicImages(home(id), id, files.scanLimitBytes, true),
+          );
           if (file !== undefined) frames.set(id, { id, title: entry.title, fileId: file.id });
         }
       }
       for (const id of wanted) {
-        const entry = await entryOf(site, id);
+        const entry = await readAt(home(id), site, () => entryOf(home(id), id));
         if (entry !== undefined) featured.set(id, entry);
       }
       for (const id of institutionIds) {
@@ -8736,6 +8822,104 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /** A picture as a page shows it: its card, or the original where that may be shown. */
+  const sendImage = async (
+    owner: PublicSite,
+    file: PublicFile,
+    files: NonNullable<PublicPageOptions["files"]>,
+    ended: () => void,
+    how: {
+      readonly card: boolean;
+      readonly membersOnly: boolean;
+      /** Whether the web server may keep a copy of its card. */
+      readonly copied: boolean;
+    },
+  ) => {
+    // A card's picture (S-194, D-270): the cached 480-pixel thumbnail,
+    // made in the background job, never here; until it exists, the
+    // original, and a note so the job makes it.
+    if (how.card && THUMBNAIL_TYPES.has(file.mediaType)) {
+      const card = await cardPicture(
+        owner.organizationId,
+        file,
+        files.store,
+        file.watermark === undefined
+          ? undefined
+          : file.watermark.kind === "logo"
+            ? // The logo's cells when made (T-158d2b2b2), loaded only for a logo.
+              await (
+                await import("./logo-watermark.js")
+              ).pictureMarkOf({
+                store: files.store,
+                text: watermarkTextOf(owner),
+                mark: file.watermark,
+                organizationId: owner.organizationId,
+                owner: owner.organizationId,
+                logo: async () => (await read(owner))?.logo,
+                scanLimitBytes: files.scanLimitBytes,
+              })
+            : { text: watermarkTextOf(owner), mark: file.watermark },
+      );
+      if (card !== undefined) {
+        // S-258: the web server keeps a copy only of a site open to
+        // everyone (never one behind a password or restricted).
+        let copy = false;
+        // With scanning on, only a content found clean (a later infected
+        // verdict takes the copies away, S-258's onInfected).
+        if (
+          options.cardCopies === true &&
+          how.copied &&
+          !how.membersOnly &&
+          (files.scanLimitBytes === undefined || file.scan?.state === "clean")
+        ) {
+          copy =
+            options.accessDb === undefined ||
+            (await readPublicAccess(options.accessDb, owner.organizationId, owner.siteId)
+              .then((a) => a?.effective === "open")
+              .catch(() => false));
+        }
+        return fileReply({
+          webServerCopy: copy,
+          body: card,
+          size: card.byteLength,
+          mediaType: "image/jpeg",
+          fileName: "image",
+          disposition: "inline",
+          ended,
+          // S-188d: the visitor's browser keeps it five minutes (paging
+          // back, the next visit to the same cards); a withdrawal
+          // reaches it within them, as IIIF's images (S-089b2).
+          ...(how.membersOnly ? {} : { browserCache: "short" as const }),
+        });
+      }
+    }
+    // Under a largest public side (T-158b, D-432) the original stays
+    // staff-only, a watermarked picture (T-158d2) is never shown
+    // unmarked, and an adjusted one never as uploaded (S-437b4b): a
+    // card's thumbnail or nothing, until the background job makes it.
+    if (
+      file.largestSide !== undefined ||
+      file.watermark !== undefined ||
+      (file.adjust !== undefined && how.card)
+    ) {
+      throw new Refusal(404, "not_found");
+    }
+    const open = await files.store.openContent(owner.organizationId, file.sha256, file.size);
+    if (open === undefined) {
+      log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
+      throw new Refusal(503, "unavailable");
+    }
+    return fileReply({
+      body: imageStreams.wrap([], open),
+      size: file.size,
+      mediaType: file.mediaType,
+      fileName: "image",
+      disposition: "inline",
+      ...(how.membersOnly ? {} : { browserCache: "short" as const }),
+      ended,
+    });
+  };
+
   const homeContent = async (site: PublicSite, look: Look): Promise<HomeContent> => {
     const page: SitePage = {
       id: "default-home",
@@ -8829,7 +9013,7 @@ export function publicPages(options: PublicPageOptions): {
     imagesOf(
       site,
       [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)],
-      new Set(found.publicRecords),
+      recordsOf(found),
     );
 
   /** What an exhibit's pages are drawn with, its header's pictures read; undefined without its own header. */
@@ -8856,11 +9040,11 @@ export function publicPages(options: PublicPageOptions): {
       ...new Set(
         blocks.flatMap((b) =>
           (b.type === "image" || b.type === "featured" || b.type === "postcard") &&
-          records.has(b.recordId)
+          isShown(records, b.recordId)
             ? [b.recordId]
             : isBuilderBlockType(b.type)
               ? builderBlockPictures(b as BuilderBlock).flatMap((p) =>
-                  "recordId" in p && records.has(p.recordId) ? [p.recordId] : [],
+                  "recordId" in p && isShown(records, p.recordId) ? [p.recordId] : [],
                 )
               : [],
         ),
@@ -8870,7 +9054,10 @@ export function publicPages(options: PublicPageOptions): {
     if (!slots.take()) return "unavailable";
     try {
       for (const recordId of wanted) {
-        const [file] = await publicImages(site, recordId, files.scanLimitBytes);
+        const home = fromSite(records, recordId)?.site ?? site;
+        const [file] = await readAt(home, site, () =>
+          publicImages(home, recordId, files.scanLimitBytes),
+        );
         if (file !== undefined) out.set(recordId, Object.freeze({ recordId, fileId: file.id }));
       }
       return out;
@@ -9130,7 +9317,23 @@ export function publicPages(options: PublicPageOptions): {
         address,
         timeLimit,
       );
-      if (found !== undefined) await readyPage(found);
+      if (found === undefined) return found;
+      await readyPage(found);
+      if (found.exhibit !== undefined) {
+        // An exhibit's items from the organization's other sites (T-207j).
+        const ids = [...recordsNamed([found.page, found.globals])].filter(
+          (id) => !found.publicRecords.includes(id),
+        );
+        const homes = await readBorrowedRecords(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          ids,
+          timeLimit,
+        );
+        if (Object.keys(homes).length > 0)
+          elsewhereRead.set(found, await (await elsewhere()).shownFrom(site, homes, ids));
+      }
       return found;
     } catch (error) {
       log({
@@ -10060,101 +10263,6 @@ export function publicPages(options: PublicPageOptions): {
     return formSentPage(look, page);
   };
 
-  /** One of a record's public images: its card's thumbnail when there is one, else the file itself. */
-  const sendPageImage = async (
-    site: PublicSite,
-    files: NonNullable<PublicPageOptions["files"]>,
-    file: PublicFile,
-    {
-      card,
-      membersOnly,
-      release,
-    }: { readonly card: boolean; readonly membersOnly: boolean; readonly release: () => void },
-  ) => {
-    // A card's picture (S-194, D-270): the cached 480-pixel thumbnail,
-    // made in the background job, never here; until it exists, the
-    // original, and a note so the job makes it.
-    if (card && THUMBNAIL_TYPES.has(file.mediaType)) {
-      const made = await cardPicture(
-        site.organizationId,
-        file,
-        files.store,
-        file.watermark === undefined
-          ? undefined
-          : file.watermark.kind === "logo"
-            ? // The logo's cells when made (T-158d2b2b2), loaded only for a logo.
-              await (
-                await import("./logo-watermark.js")
-              ).pictureMarkOf({
-                store: files.store,
-                text: watermarkTextOf(site),
-                mark: file.watermark,
-                organizationId: site.organizationId,
-                owner: site.organizationId,
-                logo: async () => (await read(site))?.logo,
-                scanLimitBytes: files.scanLimitBytes,
-              })
-            : { text: watermarkTextOf(site), mark: file.watermark },
-      );
-      if (made !== undefined) {
-        // S-258: the web server keeps a copy only of a site open to
-        // everyone (never one behind a password or restricted).
-        let copy = false;
-        // With scanning on, only a content found clean (a later infected
-        // verdict takes the copies away, S-258's onInfected).
-        if (
-          options.cardCopies === true &&
-          !membersOnly &&
-          (files.scanLimitBytes === undefined || file.scan?.state === "clean")
-        ) {
-          copy =
-            options.accessDb === undefined ||
-            (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
-              .then((a) => a?.effective === "open")
-              .catch(() => false));
-        }
-        return fileReply({
-          webServerCopy: copy,
-          body: made,
-          size: made.byteLength,
-          mediaType: "image/jpeg",
-          fileName: "image",
-          disposition: "inline",
-          ended: release,
-          // S-188d: the visitor's browser keeps it five minutes (paging
-          // back, the next visit to the same cards); a withdrawal
-          // reaches it within them, as IIIF's images (S-089b2).
-          ...(membersOnly ? {} : { browserCache: "short" as const }),
-        });
-      }
-    }
-    // Under a largest public side (T-158b, D-432) the original stays
-    // staff-only, a watermarked picture (T-158d2) is never shown
-    // unmarked, and an adjusted one never as uploaded (S-437b4b): a
-    // card's thumbnail or nothing, until the background job makes it.
-    if (
-      file.largestSide !== undefined ||
-      file.watermark !== undefined ||
-      (file.adjust !== undefined && card)
-    ) {
-      throw new Refusal(404, "not_found");
-    }
-    const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
-    if (open === undefined) {
-      log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
-      throw new Refusal(503, "unavailable");
-    }
-    return fileReply({
-      body: imageStreams.wrap([], open),
-      size: file.size,
-      mediaType: file.mediaType,
-      fileName: "image",
-      disposition: "inline",
-      ...(membersOnly ? {} : { browserCache: "short" as const }),
-      ended: release,
-    });
-  };
-
   /**
    * What someone who may edit only an exhibit can put in it (T-207f): the
    * records visitors of the site find by these words, each as its own page
@@ -10203,7 +10311,11 @@ export function publicPages(options: PublicPageOptions): {
         release();
         return undefined;
       }
-      return await sendPageImage(site, files, file, { card: true, membersOnly: false, release });
+      return await sendImage(site, file, files, release, {
+        card: true,
+        membersOnly: false,
+        copied: true,
+      });
     } catch (error) {
       release();
       throw error;
@@ -10350,6 +10462,11 @@ export function publicPages(options: PublicPageOptions): {
       publicRecords,
       ...(exhibit === undefined ? {} : { exhibit }),
     };
+    if (input.inExhibit === true) {
+      const ids = [...recordsNamed([page, globals])].filter((id) => !publicRecords.includes(id));
+      const homes = await (await elsewhere()).homesOf(site, ids);
+      elsewhereRead.set(found, await (await elsewhere()).shownFrom(site, homes, ids));
+    }
     const images = await pageImages(site, page, found);
     const media = await pageMedia(site, page, found);
     if (images === "unavailable" || media === "unavailable") return undefined;
@@ -10369,10 +10486,43 @@ export function publicPages(options: PublicPageOptions): {
     return { html: reply.body, css: siteCss(look), look: lookPart, baseSize, origin };
   };
 
+  /** An item from another site and its picture there, the first it shows, for the page builder. */
+  const elsewhereItem = async (siteId: string, recordId: string) => {
+    const item = await (await elsewhere()).one(siteId, recordId);
+    if (item === undefined) return undefined;
+    const { from, ...offered } = item;
+    const [file] =
+      options.files === undefined
+        ? []
+        : await asAnyone(() => publicImages(from.site, recordId, options.files?.scanLimitBytes));
+    return { offered, owner: from.site, file };
+  };
+  const forBuilder: BuilderElsewhere = {
+    find: async (siteId, words) => (await elsewhere()).find(siteId, words),
+    one: async (siteId, recordId) => {
+      const found = await elsewhereItem(siteId, recordId);
+      return found === undefined
+        ? undefined
+        : { ...found.offered, picture: found.file !== undefined };
+    },
+    picture: async (siteId, recordId) => {
+      const { files } = options;
+      const found = await elsewhereItem(siteId, recordId);
+      if (files === undefined || found?.file === undefined) return undefined;
+      return sendImage(found.owner, found.file, files, () => undefined, {
+        card: true,
+        // Kept by nobody: it answers to whoever may change the design.
+        membersOnly: true,
+        copied: false,
+      });
+    },
+  };
+
   return {
     preview,
     shownRecords,
     shownPicture,
+    elsewhere: forBuilder,
     routes: countedRoutes([
       {
         // The edit bar (T-087a, D-166): a pass from the admin becomes the
@@ -10766,7 +10916,7 @@ export function publicPages(options: PublicPageOptions): {
             if (images === "unavailable" || media === "unavailable") {
               throw new Refusal(503, "unavailable");
             }
-            const records = new Set(found.publicRecords);
+            const records = recordsOf(found);
             reply.type("text/css; charset=utf-8");
             return blueprintEngine().blueprintPageCss(checked.blueprint.elements, {
               href: (l) => hrefOf(l, records, found.pageAddresses),
@@ -11985,9 +12135,11 @@ export function publicPages(options: PublicPageOptions): {
           try {
             if (!slots.take()) throw new Refusal(503, "busy");
             let file: PublicFile | undefined;
+            // Whose picture it is: another site's, in an exhibit of this one (T-207j).
+            let owner = site;
             try {
               const found = async () =>
-                (await publicImages(site, recordId, files.scanLimitBytes)).find(
+                (await publicImages(owner, recordId, files.scanLimitBytes)).find(
                   (f) => f.id === fileId,
                 );
               file = await found();
@@ -11995,6 +12147,22 @@ export function publicPages(options: PublicPageOptions): {
               if (file === undefined && token !== undefined) {
                 file = await asVisitor(token, found);
                 membersOnly = file !== undefined;
+              }
+              if (file === undefined) {
+                const homes = await readBorrowedRecords(
+                  options.db,
+                  site.organizationId,
+                  site.siteId,
+                  [recordId],
+                  timeLimit,
+                );
+                const from = (await (await elsewhere()).shownFrom(site, homes, [recordId])).get(
+                  recordId,
+                );
+                if (from !== undefined) {
+                  owner = from.site;
+                  file = await asAnyone(found);
+                }
               }
             } catch (error) {
               log({
@@ -12007,10 +12175,11 @@ export function publicPages(options: PublicPageOptions): {
               slots.give();
             }
             if (file === undefined) throw new Refusal(404, "not_found");
-            return await sendPageImage(site, files, file, {
+            return await sendImage(owner, file, files, release, {
               card: request.query.size === "card",
               membersOnly,
-              release,
+              // Never a web server's copy of another site's: that site's own changes clear its own.
+              copied: owner.siteId === site.siteId,
             });
           } catch (error) {
             release();
@@ -12412,6 +12581,8 @@ export function publicPages(options: PublicPageOptions): {
             save: look.visitorSignIn === true && view.sharedFrom === undefined,
             ...(newspaper === undefined ? {} : { newspaper }),
             ...(more === undefined ? {} : { more }),
+            // Another organization's item is never in this one's exhibits.
+            ...(view.sharedFrom === undefined ? { seenIn: await seenIn(site, view.recordId) } : {}),
           },
           now(),
         );

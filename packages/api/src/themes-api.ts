@@ -190,7 +190,7 @@ import {
   type Handler,
 } from "./staff-api.js";
 
-import type { BuilderPreview, publicPages } from "./public-pages.js";
+import type { BuilderElsewhere, BuilderPreview, publicPages } from "./public-pages.js";
 
 /** What the public reader says of a record on a site (S-907c). */
 export type PublicShowing = "shown" | "no_mapping" | "not_shown";
@@ -207,6 +207,8 @@ export interface EditorPassOptions {
   /** What of the catalog visitors see already, for an exhibit's editor (T-207f). */
   readonly shownRecords?: ReturnType<typeof publicPages>["shownRecords"];
   readonly shownPicture?: ReturnType<typeof publicPages>["shownPicture"];
+  /** Public items of the organization's other sites (T-207j); left out where public pages aren't served. */
+  readonly elsewhere?: BuilderElsewhere;
 }
 
 interface Shared {
@@ -616,16 +618,21 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/builder-preview",
       handler: signedIn("read", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["part", "elements", "globals", "exhibit", "page"], reply);
+        const extra = onlyKeys(
+          body,
+          ["part", "elements", "globals", "exhibit", "page", "inExhibit"],
+          reply,
+        );
         if (extra) return extra;
         const siteId = request.params.id ?? "";
-        const { part, elements, globals = [], exhibit, page } = body;
+        const { part, elements, globals = [], exhibit, page, inExhibit } = body;
         if (
           (part !== "page" && part !== "header" && part !== "footer") ||
           !Array.isArray(elements) ||
           !Array.isArray(globals) ||
           (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header")) ||
-          (page !== undefined && (typeof page !== "string" || part !== "page"))
+          (page !== undefined && (typeof page !== "string" || part !== "page")) ||
+          (inExhibit !== undefined && typeof inExhibit !== "boolean")
         ) {
           throw new Refusal(400, "bad_body");
         }
@@ -666,6 +673,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           globals,
           ...(mainPageOf === undefined ? {} : { mainPageOf }),
           ...(holds?.look === undefined ? {} : { exhibitLook: holds.look }),
+          ...(inExhibit === true ? { inExhibit } : {}),
           ...(theme == null ? {} : { look: theme.settings.effective }),
           ...(menus == null ? {} : { menus: menus.menus }),
           ...(own === undefined
@@ -684,6 +692,44 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (drawn === undefined) return { html: null, css: "" };
         if (drawn === "refused") throw new Refusal(422, "invalid");
         return drawn;
+      }),
+    },
+    // An exhibit's items from the organization's other sites (T-207j): only
+    // what is public there now, for those who may change this site's design.
+    {
+      method: "GET",
+      path: "/api/sites/:id/other-sites",
+      handler: signedIn("search", false, async (request, reply, { context }) => {
+        const siteId = request.params.id ?? "";
+        const may = await service.readSiteTheme(context, siteId);
+        if (!may.ok) return refused(may, reply, log);
+        const { q } = request.query;
+        if (typeof q !== "string" || q.length > 200) throw new Refusal(400, "bad_query");
+        return { items: (await editor?.elsewhere?.find(siteId, q)) ?? [] };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/other-sites/:recordId",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { id: siteId = "", recordId = "" } = request.params;
+        const may = await service.readSiteTheme(context, siteId);
+        if (!may.ok) return refused(may, reply, log);
+        const item = await editor?.elsewhere?.one(siteId, recordId);
+        if (item === undefined) throw new Refusal(404, "not_found");
+        return { item };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/other-sites/:recordId/picture",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { id: siteId = "", recordId = "" } = request.params;
+        const may = await service.readSiteTheme(context, siteId);
+        if (!may.ok) return refused(may, reply, log);
+        const picture = await editor?.elsewhere?.picture(siteId, recordId);
+        if (picture === undefined) throw new Refusal(404, "not_found");
+        return picture;
       }),
     },
     {
@@ -1181,6 +1227,35 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    // A page or a whole exhibit copied, as a draft (T-207n).
+    {
+      method: "POST",
+      path: "/api/sites/:id/pages/:pageId/copy",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["title"], reply);
+        if (extra) return extra;
+        const { id = "", pageId = "" } = request.params;
+        const result = await service.copySitePage(context, id, pageId, body);
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return { copy: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/exhibits/:exhibitId/copy",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["title"], reply);
+        if (extra) return extra;
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.copySiteExhibit(context, id, exhibitId, body);
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return { copy: result.value };
+      }),
+    },
     // One exhibit by itself (T-207b, D-1051): its draft, publish and take down are its own.
     {
       method: "GET",
@@ -1237,6 +1312,17 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return { exhibit: result.value };
       }),
     })),
+    {
+      // Its items visitors no longer see (T-207i).
+      method: "GET",
+      path: "/api/sites/:id/exhibits/:exhibitId/gone-items",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.exhibitGoneItems(context, id, exhibitId);
+        if (!result.ok) return refused(result, reply, log);
+        return { items: result.value };
+      }),
+    },
     {
       method: "POST",
       path: "/api/sites/:id/exhibits/:exhibitId/publish",

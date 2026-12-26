@@ -3587,6 +3587,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       ),
     },
     {
+      // The pages and exhibits that use it (T-207i), said before it is unpublished or deleted.
+      method: "GET",
+      path: "/api/records/:id/page-uses",
+      handler: signedIn("read", false, async (request, reply, { context }) =>
+        answer(await service.recordPageUses(context, [recordId(request)]), reply, (v) => v),
+      ),
+    },
+    {
       // Nomenclature 4.0 for the object name picker (S-558a, D-588).
       method: "GET",
       path: "/api/nomenclature",

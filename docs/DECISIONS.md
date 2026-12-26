@@ -6944,3 +6944,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Marked:** the page editor asks which element is the About text, Mission, Visit details, Contact details or Introduction. A mark is an ordinary lock (`SitePage.locks`).
 - **A mark can be taken back until the page is published with it** (`published`, the draft compared with what visitors see). A page nobody has seen keeps the locks Oculus started it with.
 - *Rejected:* guessing the parts by headings or order, and writing locks into stored pages by migration.
+
+## D-1070: An exhibit shows an item of another of the organization's sites by asking that site's own rules at each visit (T-207j; 2026-12-26, group G9; amends D-161, D-1051)
+- Nothing new is stored: a page names a record by its ID wherever it lives, and what `record_public_on_site` says of its home site decides, with that site open to visitors and its public output read as someone not signed in. Migration 1080 (`public_site_borrowed_records`) answers only for what a live exhibit of this site names.
+- Records, featured items, postcards, film strips, galleries, pictures and links can be from another site; lists of a collection's contents, maps, files and institutions can't (their parts live there), and the page then only links to it. An exhibit's own header and menus show none.
+- Each such page ends with "From our other sites", so every item says where it is from whichever element shows it. This host serves the picture after the same checks; the other site's own pages are never copied.
+- *Rejected:* showing the record on this site (`record_site_showings`), which would put it in this site's search and lists; and pictures from the other site's address, which its own security headers refuse.

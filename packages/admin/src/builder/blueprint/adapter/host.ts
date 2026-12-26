@@ -475,6 +475,33 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
     } catch {
       // The site's pages are still offered.
     }
+    if (pictures.fromOtherSites) {
+      // Items public on the organization's other sites (T-207j).
+      try {
+        const { items } = await api<{
+          items: readonly {
+            readonly recordId: string;
+            readonly title: string;
+            readonly siteName: string;
+          }[];
+        }>(
+          `/api/sites/${encodeURIComponent(site.siteId)}/other-sites?q=${encodeURIComponent(words.trim())}`,
+        );
+        const known = new Set(records.map((r) => r.recordId));
+        records = [
+          ...records,
+          ...items
+            .filter((i) => !known.has(i.recordId))
+            .slice(0, 5)
+            .map(({ recordId, title, siteName }) => ({
+              recordId,
+              title: t("picker.on_site", { title, site: siteName }),
+            })),
+        ];
+      } catch {
+        // This site's are still offered.
+      }
+    }
     return [
       ...pages,
       ...records.map((r) => ({

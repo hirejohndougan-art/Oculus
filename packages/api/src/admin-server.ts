@@ -2185,6 +2185,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                     preview: pages.preview,
                     shownRecords: pages.shownRecords,
                     shownPicture: pages.shownPicture,
+                    elsewhere: pages.elsewhere,
                   }),
             },
           }),

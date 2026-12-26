@@ -43,6 +43,7 @@ const SITE_MENUS = { main: [HOME, { label: "Explore", children: [] }], footer: [
 function serve(
   path = `/${RAILS.id}/overview`,
   live: WholePages = { pages: PAGES, exhibits: [RAILS] },
+  more: Parameters<typeof fakeServer>[0] = {},
 ) {
   const store = pagesStore(SITE_1, live);
   let menus: { menus: SiteMenus; version: number } | undefined;
@@ -76,6 +77,7 @@ function serve(
       menus = { menus: request.body as SiteMenus, version: (menus?.version ?? 0) + 1 };
       return [200, { menus }];
     },
+    ...more,
   });
   const { router } = renderAt(`/sites/${SITE_1}/design/exhibits${path}`);
   const put = (what = "pages") =>
@@ -414,5 +416,80 @@ describe("an exhibit's Header and Menus (T-207d)", () => {
       exhibits: [{ ...old, header: "site" }],
       versions: { [RAILS.id]: 1 },
     });
+  });
+});
+
+describe("items visitors no longer see (T-207i)", () => {
+  it("names each on the overview, with the page to open", async () => {
+    const gone = (n: number, title: string | null, deleted: boolean, place: object) => ({
+      recordId: id(n),
+      title,
+      deleted,
+      at: "2026-12-20T18:00:00.000Z",
+      place,
+    });
+    serve(undefined, undefined, {
+      [`GET /api/sites/${SITE_1}/exhibits/${RAILS.id}/gone-items`]: [
+        200,
+        {
+          items: [
+            gone(70, "Invented lamp", false, { kind: "page", id: id(2), name: "Arrival" }),
+            gone(71, null, true, { kind: "exhibit", id: RAILS.id, name: RAILS.title }),
+          ],
+        },
+      ],
+    });
+    const said = await screen.findByText("Visitors no longer see 2 items of this exhibit:");
+    const note = said.parentElement;
+    if (note === null) throw new Error("no note");
+    expect(
+      within(note)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "Invented lamp, not public since Dec 20, 2026, on Arrival",
+      "An item, deleted Dec 20, 2026, on the exhibit's header or menus",
+    ]);
+    expect(within(note).getByRole("link", { name: "Arrival" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/design/pages/${id(2)}/builder`,
+    );
+  });
+});
+
+describe("copying (T-207n)", () => {
+  it("copies an exhibit from the list, and opens the copy", async () => {
+    const { sent, router } = serve("");
+    await screen.findByRole("table", { name: "The site's exhibits" });
+    await press("Copy Saving the depot");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Copy of Saving the depot" }),
+    ).toBeTruthy();
+    expect(router.state.location.pathname).toMatch(/\/exhibits\/[^/]+f\/overview$/);
+    expect(sent.find((s) => s.path.endsWith("/copy"))).toMatchObject({
+      method: "POST",
+      path: `/api/sites/${SITE_1}/exhibits/${RAILS.id}/copy`,
+      body: { title: "Copy of Saving the depot" },
+    });
+  });
+
+  it("copies one of its pages, never while something here isn't saved", async () => {
+    const { sent } = serve(`/${RAILS.id}/pages`);
+    const others = await screen.findByRole("list", { name: "Other pages, in order" });
+    await within(others).findByText("Arrival");
+    await press("Copy Arrival");
+    const said = await screen.findByText(/Copied as a draft: "Copy of Arrival"/);
+    expect(within(said).getByRole("link").getAttribute("href")).toBe(
+      `/sites/${SITE_1}/design/pages/${id(2)}-copy/builder`,
+    );
+    const now = await screen.findByRole("list", { name: "Other pages, in order" });
+    await waitFor(() => {
+      expect(within(now).getByText("Copy of Arrival")).toBeTruthy();
+    });
+    expect(sent.filter((s) => s.path.endsWith("/copy"))).toHaveLength(1);
+    await type(/new page/i, "Yards");
+    await press("Add a new page");
+    expect(screen.getByRole("button", { name: "Copy Arrival" }).hasAttribute("disabled")).toBe(
+      true,
+    );
   });
 });

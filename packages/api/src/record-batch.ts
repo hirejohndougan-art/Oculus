@@ -56,6 +56,7 @@ import {
 import type {
   ContainerBatchResult,
   RecordEdit,
+  RecordPageUses,
   RecordService,
   ServiceContext,
   ServiceResult,
@@ -596,6 +597,8 @@ export interface BatchStatePreviewRow {
   readonly applies: boolean;
   /** Whether the person may publish and withdraw it. */
   readonly permitted: boolean;
+  /** For `withdraw`: the pages and exhibits that would lose it (T-207i); left out when none. */
+  readonly usedOn?: RecordPageUses;
 }
 
 export interface BatchStatePreview {
@@ -670,15 +673,35 @@ export async function previewBatchState(
   }
   const last = page[done - 1];
   const more = last !== undefined && start + done < all.length;
+  const shown = action.value === "withdraw" ? await withPageUses(service, context, rows) : rows;
   return {
     ok: true,
     value: Object.freeze({
-      rows: Object.freeze(rows),
+      rows: Object.freeze(shown),
       total: all.length,
       ...(more ? { next: last.id } : {}),
       ...(limits === undefined ? {} : { limit: limits.perCall }),
     }),
   };
+}
+
+/** The rows a withdrawal would change, each with the pages and exhibits that use it (T-207i). */
+async function withPageUses<T extends { readonly id: string; readonly applies: boolean }>(
+  service: RecordService,
+  context: ServiceContext,
+  rows: readonly T[],
+): Promise<readonly (T & { readonly usedOn?: RecordPageUses })[]> {
+  const asked = rows.filter((r) => r.applies).map((r) => r.id);
+  if (asked.length === 0) return rows;
+  const found = await service.recordPageUses(context, asked);
+  if (!found.ok) return rows;
+  return rows.map((row) => {
+    const uses = found.value.uses.filter((u) => u.recordId === row.id);
+    const unnamed = found.value.unnamed.filter((u) => u.recordId === row.id);
+    return uses.length + unnamed.length === 0
+      ? row
+      : Object.freeze({ ...row, usedOn: Object.freeze({ uses, unnamed }) });
+  });
 }
 
 /**
@@ -1536,6 +1559,8 @@ export type ConnectorCheckResult =
   | {
       readonly id: string;
       readonly outcome: "would_save" | "would_publish" | "would_withdraw";
+      /** The pages and exhibits that would lose it (`would_withdraw`, T-207i). */
+      readonly usedOn?: RecordPageUses;
       /** The fields the edits change (`update_records`). */
       readonly fields?: readonly string[];
     }
@@ -1719,6 +1744,22 @@ export async function changeRecordStates(
         outcome: action.value === "publish" ? "would_publish" : "would_withdraw",
       });
     }
+  }
+  if (check.value && action.value === "withdraw") {
+    const said = await withPageUses(
+      service,
+      context,
+      results.map((r) => ({ ...r, applies: r.outcome === "would_withdraw" })),
+    );
+    return {
+      ok: true,
+      value: Object.freeze(
+        results.map((r, n) => {
+          const usedOn = said[n]?.usedOn;
+          return r.outcome === "would_withdraw" && usedOn !== undefined ? { ...r, usedOn } : r;
+        }),
+      ),
+    };
   }
   return { ok: true, value: Object.freeze(results) };
 }

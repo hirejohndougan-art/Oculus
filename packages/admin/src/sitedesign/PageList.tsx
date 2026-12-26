@@ -25,6 +25,7 @@ import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
+import { useCopies } from "./copies";
 import { standardName } from "./links";
 import { PartPicker } from "./PartPicker";
 import { usePartList, useSettled, type ListedPart, type PartQuery } from "./pageLists";
@@ -111,6 +112,7 @@ export function PageList(props: {
   readonly onStart: (key: StandardPageKey) => void;
   readonly onHide: (key: HideablePageKey, hide: boolean) => void;
 }) {
+  const copies = useCopies(props.siteId, "pages");
   const [find, setFind] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<PartSort>("order");
@@ -157,6 +159,8 @@ export function PageList(props: {
         >
           {t("admin.sitedesign.pages_tab.edit")}
         </Button>
+        {/* One that is saved; a standard page is only what it is at its own address (T-207n). */}
+        {standard || page.version === 0 ? null : copies.button(page)}
         {page.removable ? (
           <Button
             variant="secondary"
@@ -284,6 +288,7 @@ export function PageList(props: {
 
   return (
     <>
+      {copies.said}
       <div className={settings.row}>
         <TextInput label={t("page_list.find")} value={find} onChange={setFind} />
         <Choice

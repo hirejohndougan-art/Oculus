@@ -39,6 +39,8 @@ import {
   exhibitsInReview,
   failingContents,
   finishedBags,
+  goneExhibitItems,
+  MAX_GONE_ITEMS,
   newItemMessagesBySite,
   newSubmissionsBySite,
   openProblems,
@@ -1239,6 +1241,43 @@ const exhibitReviews: NotificationSource = {
   },
 };
 
+/**
+ * Items a published exhibit still names that visitors no longer see
+ * (T-207i), for those who edit the site's exhibits: one notice an exhibit,
+ * which leaves once they are taken out of it or are public again.
+ */
+const exhibitItems: NotificationSource = {
+  kinds: ["exhibit_items_gone"],
+  async find({ context, run }) {
+    const found = await run("notifications", context, async (tx, who) => {
+      const access = await readAccess(tx, who.organizationId, who.actor);
+      if (!access.ok) return access;
+      const sites = await sitesWith(tx, who.organizationId, access.value, "site.settings");
+      const gone = await goneExhibitItems(tx, who.organizationId, sites);
+      return { ok: true, value: { gone, full: gone.length >= MAX_GONE_ITEMS } };
+    });
+    return from(found, ({ gone, full }) => ({
+      facts: grouped(
+        gone,
+        (g) => g.exhibitId,
+        (g) => g.at,
+      ).flatMap(({ key, items, newest }) =>
+        items.slice(0, 1).map(({ siteId, exhibitName }) => ({
+          kind: "exhibit_items_gone" as const,
+          id: key,
+          level: levelOf(newest),
+          at: newest,
+          siteId,
+          name: exhibitName,
+          count: new Set(items.map((i) => i.recordId)).size,
+          link: `/sites/${siteId}/design/exhibits/${key}/overview`,
+        })),
+      ),
+      ...(full ? { capped: true } : {}),
+    }));
+  },
+};
+
 export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze([
   reviewQueue,
   proposals,
@@ -1262,4 +1301,5 @@ export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze
   incidents,
   reportReplies,
   exhibitReviews,
+  exhibitItems,
 ]);

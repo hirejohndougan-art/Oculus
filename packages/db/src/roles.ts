@@ -1365,6 +1365,10 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_exhibit(uuid, uuid, uuid)",
   // T-207e (D-1060): its published exhibits, for the Exhibits page.
   "public.public_site_exhibits(uuid, uuid, timestamp with time zone, boolean, integer, integer)",
+  // T-207j (D-1070): what the site's published exhibits show from the organization's other sites.
+  "public.public_site_borrowed_records(uuid, uuid, uuid[])",
+  // T-207k: the published exhibits that use a public record.
+  "public.public_site_record_exhibits(uuid, uuid, uuid)",
   // T-208b (D-1031): where some of a site's live pages are, and the list of them for its sitemap.
   "public.public_site_page_addresses(uuid, uuid, uuid[])",
   "public.public_site_page_list(uuid, uuid, integer, integer)",

@@ -26,9 +26,11 @@ interface Found {
 
 /**
  * `records`: the site's items; `agents`: people, families and organizations;
- * `shown`: only what visitors of the site find (T-207f).
+ * `shown`: only what visitors of the site find (T-207f); `other_sites`:
+ * items public on the organization's other sites, for an exhibit (T-207j),
+ * each with its site's name.
  */
-export type PickerSource = "records" | "agents" | "shown";
+export type PickerSource = "records" | "agents" | "shown" | "other_sites";
 
 export function RecordPicker(props: {
   readonly label: string;
@@ -53,6 +55,16 @@ export function RecordPicker(props: {
           { site: props.siteId },
         );
         return reply.authorities;
+      }
+      if (source === "other_sites") {
+        const site = encodeURIComponent(props.siteId);
+        const { items } = await api<{ items: readonly (Found & { readonly siteName: string })[] }>(
+          `/api/sites/${site}/other-sites?q=${q}`,
+        );
+        return items.map(({ recordId, title, siteName }) => ({
+          recordId,
+          title: t("picker.on_site", { title, site: siteName }),
+        }));
       }
       const reply = await api<{ records: Found[] }>(
         source === "shown"

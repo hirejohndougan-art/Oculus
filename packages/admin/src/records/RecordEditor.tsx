@@ -78,6 +78,7 @@ import { KeptPromptPlace } from "../frame/kept";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
+import { PageUseList, readPageUses, type PageUses } from "./PageUses";
 import {
   EmptyFields,
   FieldLine,
@@ -755,6 +756,9 @@ function Editor(props: EditorProps) {
   const [askStaffOnly, setAskStaffOnly] = useState(false);
   // Publishing with a recording that has no captions asks first (T-141e2):
   // the server's words for each recording, or nothing while not asking.
+  // Pages and exhibits that use it (T-207i), said before it is unpublished or deleted.
+  const [askUnpublish, setAskUnpublish] = useState<PageUses>();
+  const [deleteUses, setDeleteUses] = useState<PageUses>();
   const [askNoCaptions, setAskNoCaptions] = useState<readonly string[]>([]);
   const [noCaptionsStaffOnly, setNoCaptionsStaffOnly] = useState(false);
   // A save the approval step held (S-098b): the offer to propose it instead,
@@ -1237,13 +1241,27 @@ function Editor(props: EditorProps) {
     }
   }
 
+  /** Unpublish pressed: a record on a page or in an exhibit says so first (T-207i). */
+  async function askToUnpublish() {
+    if (reply === undefined || busy) return;
+    setBusy(true);
+    const found = await readPageUses(reply.record.id, siteId);
+    setBusy(false);
+    if (found === undefined) await move("withdraw");
+    else setAskUnpublish(found);
+  }
+
   /** Delete pressed: a record with scans or files asks about them first (S-929). */
   async function askToDelete(changed = false) {
     if (reply === undefined) return;
     setBusy(true);
     setFilesAnswer(undefined);
     try {
-      const question = await api<DeletionQuestion>(`${base}/deletion`, { site: siteId });
+      const [question, uses] = await Promise.all([
+        api<DeletionQuestion>(`${base}/deletion`, { site: siteId }),
+        readPageUses(reply.record.id, siteId),
+      ]);
+      setDeleteUses(uses);
       if (question.scanCount > 0 || question.fileCount > 0) setAskFiles({ question, changed });
       else {
         setAskFiles(undefined);
@@ -1524,7 +1542,7 @@ function Editor(props: EditorProps) {
                     key={m}
                     variant={m === "publish" ? "primary" : "secondary"}
                     isDisabled={busy || dirty}
-                    onPress={() => void move(m)}
+                    onPress={() => void (m === "withdraw" ? askToUnpublish() : move(m))}
                   >
                     {MOVE_LABELS[m]}
                   </Button>
@@ -1576,6 +1594,22 @@ function Editor(props: EditorProps) {
         onConfirm={() => void remove({})}
       >
         <p>{t("admin.records.record_editor.it_disappears_from_the_catalog")}</p>
+        {deleteUses === undefined ? null : <PageUseList found={deleteUses} siteId={siteId} />}
+      </ConfirmPanel>
+      <ConfirmPanel
+        isOpen={askUnpublish !== undefined}
+        title={t("records.page_uses.title")}
+        confirmLabel={t("records.page_uses.confirm")}
+        busy={busy}
+        onCancel={() => {
+          setAskUnpublish(undefined);
+        }}
+        onConfirm={() => {
+          setAskUnpublish(undefined);
+          void move("withdraw");
+        }}
+      >
+        {askUnpublish === undefined ? null : <PageUseList found={askUnpublish} siteId={siteId} />}
       </ConfirmPanel>
       {askFiles === undefined ? null : (
         <Suspense fallback={null}>
@@ -1583,6 +1617,9 @@ function Editor(props: EditorProps) {
             recordId={recordId}
             question={askFiles.question}
             changed={askFiles.changed}
+            uses={
+              deleteUses === undefined ? null : <PageUseList found={deleteUses} siteId={siteId} />
+            }
             busy={busy}
             onAnswer={(files) => void remove({ answer: { files, seen: askFiles.question.seen } })}
             onCancel={() => {

@@ -129,7 +129,9 @@ export function EditorScreen() {
         setProblem(t("builder.page_gone"));
         return;
       }
-      const pictures = new Pictures(siteId, only);
+      // Other sites' items are offered to those who may change the site's design (T-207j), not to
+      // someone who may only edit an exhibit (T-207f).
+      const pictures = new Pictures(siteId, !only && site.inExhibit(id), only);
       const own = new OwnWidgets(site);
       const [start, menus] = await Promise.all([
         own.start(id),

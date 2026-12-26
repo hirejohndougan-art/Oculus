@@ -5,7 +5,7 @@
  * goes back with `seen`, so what changed meanwhile is noticed by the server.
  * Loaded when asked (lazy, from the record editor).
  */
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { Note } from "../components/ui";
 import ui from "../components/ui.module.css";
@@ -62,6 +62,8 @@ export default function DeleteWithFiles(props: {
   readonly question: DeletionQuestion;
   /** Asked again: the scans or files changed since the first time. */
   readonly changed: boolean;
+  /** The pages and exhibits that use the record (T-207i). */
+  readonly uses?: ReactNode;
   readonly busy: boolean;
   readonly onAnswer: (answer: FilesAnswer) => void;
   readonly onCancel: () => void;
@@ -116,6 +118,7 @@ export default function DeleteWithFiles(props: {
       {question.hiddenScans > 0 ? (
         <p>{t("records.delete_files.hidden", { count: question.hiddenScans })}</p>
       ) : null}
+      {props.uses}
       <p>{t("records.delete_files.if_deleted")}</p>
       <p>
         {question.canKeep

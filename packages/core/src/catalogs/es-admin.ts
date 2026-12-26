@@ -8336,6 +8336,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_parts.name.citations": "Citas",
   "page_parts.name.details": "Detalles técnicos y archivos",
   "page_parts.name.texts": "Texto de sus páginas",
+  "page_parts.name.seen": "Aparece en (exposiciones)",
   "page_parts.name.newspaper": "Números del periódico",
   "page_parts.name.contents": "Lista del contenido",
   "page_parts.name.related": "Registros relacionados",
@@ -12868,6 +12869,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Vuelva a colocar el archivo desde una copia de seguridad que sepa que está bien; adjuntar el mismo archivo a otro registro también reemplaza una copia que cambió. Un archivo fallido se vuelve a comprobar cada semana.",
   "sheet.cell_forms":
     "Cómo escribir una celda: un número de ID como TIPO: número (solo el número si el campo tiene un único tipo); un enlace como https://… o Etiqueta <https://…>; sí o no como yes o no; coordenadas como 29.46, -95.05; dinero como 12.50 USD; una medida como 10 x 20 cm; una duración como 1 h 30 min o PT1H30M; varios valores en una celda separados por |. Las palabras que da el CSV de un informe (1,250.00 USD, 8 × 10 in. (20.3 × 25.4 cm)) también se vuelven a leer. Los términos y lugares se buscan por nombre, y un enlace a un registro por su título o número de ID. Los derechos no se leen.",
+  "picker.on_site": "{title} ({site})",
   "picker.search": "Buscar",
   "picker.words": "{label}: palabras que buscar",
   "picker.none": "No se encontró nada.",
@@ -14496,6 +14498,35 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "offsite.confirm_one": "{name} se elimina definitivamente. Puede ser la última copia.",
   "notifications.kind.copy_requests":
     "{count, plural, one {# solicitud de copias espera} other {# solicitudes de copias esperan}} respuesta",
+  "notifications.kind.exhibit_items_gone":
+    "Los visitantes ya no ven {count, plural, one {# pieza} other {# piezas}} de la exposición «{name}»",
+  "records.page_uses.title": "¿Retirarlo del público? Se usa en sus sitios",
+  "records.page_uses.confirm": "Retirarlo",
+  "records.page_uses.lead": "Los visitantes dejarán de verlo aquí:",
+  "records.page_uses.page": "La página «{name}»",
+  "records.page_uses.exhibit_page": "La página «{name}» de la exposición «{exhibit}»",
+  "records.page_uses.exhibit": "El encabezado o los menús de la exposición «{name}»",
+  "records.page_uses.block": "El bloque «{name}», usado en varias páginas",
+  "records.page_uses.draft": "{where} (sin publicar todavía)",
+  "records.page_uses.on_site": "{where}, en {site}",
+  "records.page_uses.unnamed":
+    "{count, plural, one {# página} other {# páginas}} sin publicar todavía, en un sitio que usted no administra",
+  "records.page_uses.told":
+    "Esas páginas lo omiten por sí solas, y se avisa a quienes editan las exposiciones.",
+  "records.page_uses.short": "Se usa aquí:",
+  "site_copy.copy": "Copiar",
+  "site_copy.name": "Copiar {name}",
+  "site_copy.title": "Copia de {name}",
+  "site_copy.done": "Copiada como borrador: «{name}», en {address}.",
+  "site_copy.open": "Abrir {name} en el editor de páginas",
+  "exhibit.gone.lead":
+    "Los visitantes ya no ven {count, plural, one {# pieza} other {# piezas}} de esta exposición:",
+  "exhibit.gone.item": "{title}, no es público desde el {day}, en",
+  "exhibit.gone.deleted": "{title}, eliminado el {day}, en",
+  "exhibit.gone.unnamed": "Una pieza",
+  "exhibit.gone.header": "el encabezado o los menús de la exposición",
+  "exhibit.gone.help":
+    "Quite cada una de su página o ponga otra en su lugar, y luego publique la exposición. Si una pieza se vuelve a publicar, reaparece por sí sola.",
   "notifications.kind.report_replies":
     "{count, plural, one {# respuesta} other {# respuestas}} a un informe compartido {count, plural, one {está} other {están}} en espera{named, select, yes { en «{name}»} other {}}",
   "notifications.kind.loan_due_soon":

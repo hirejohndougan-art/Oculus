@@ -14,14 +14,17 @@ interface RecordFile {
 
 export class Pictures {
   private readonly siteId: string;
+  /** Whether items public on the organization's other sites may be shown: an exhibit's page (T-207j). */
+  readonly fromOtherSites: boolean;
   private readonly records = new Map<string, string>();
 
   /** Only what visitors see (T-207f): for someone who may edit an exhibit, and see no records. */
   readonly shownOnly: boolean;
 
-  constructor(siteId: string, shownOnly = false) {
+  constructor(siteId: string, fromOtherSites = false, shownOnly = false) {
     this.siteId = siteId;
     this.shownOnly = shownOnly;
+    this.fromOtherSites = fromOtherSites;
   }
 
   /** The address, or "" when the record has no image or hasn't been looked up. */
@@ -54,6 +57,15 @@ export class Pictures {
       if (image) url = `${path}/${encodeURIComponent(image.id)}/thumbnail?size=medium`;
     } catch {
       // A record that was deleted or can't be read shows as no picture.
+    }
+    if (url === "" && this.fromOtherSites) {
+      const path = `/api/sites/${encodeURIComponent(this.siteId)}/other-sites/${encodeURIComponent(id)}`;
+      try {
+        const { item } = await api<{ item: { readonly picture: boolean } }>(path);
+        if (item.picture) url = `${path}/picture`;
+      } catch {
+        // Not public on another site either: no picture, as visitors see none.
+      }
     }
     this.records.set(id, url);
   }

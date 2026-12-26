@@ -103,6 +103,7 @@ import {
 import { NOT_PERMITTED_MESSAGE, readAccess, readExhibitAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import type { SiteCopy } from "./site-copies.js";
 import type { SiteExhibitView } from "./site-exhibits.js";
 import type { ListedParts, SitePagesSummary, SitePartView } from "./site-page-lists.js";
 
@@ -164,6 +165,9 @@ export interface SiteThemeUnreadable {
   readonly themeKey: string;
   readonly version: number;
 }
+
+/** A copy of a page or an exhibit that was made (T-207n). */
+export type SiteCopyView = Omit<SiteCopy, "ok">;
 
 export interface ThemeOperations {
   /** The installed themes, for a system manager or anyone who manages a site. */
@@ -322,6 +326,23 @@ export interface ThemeOperations {
     siteId: unknown,
     changes: unknown,
   ): Promise<ServiceResult<SavedSitePages>>;
+  /**
+   * Copies one page as the draft has it (T-207n): beside it, marked as a
+   * draft, or in the exhibit it is in. `options`: `{ title? }`.
+   */
+  copySitePage(
+    context: unknown,
+    siteId: unknown,
+    pageId: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<SiteCopyView>>;
+  /** Copies one exhibit, its header, menus and pages (T-207n), as a draft of its own. */
+  copySiteExhibit(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<SiteCopyView>>;
   /**
    * One exhibit whole, with what publishing it would do (T-207b, D-1051):
    * each exhibit is drafted and published by itself.
@@ -1324,6 +1345,52 @@ export function themeOperations(run: Runner): ThemeOperations {
     });
   }
 
+  /** Makes a copy of a page or an exhibit (T-207n), with the title asked for, if any. */
+  function copied(
+    operation: string,
+    context: unknown,
+    siteId: unknown,
+    id: unknown,
+    options: unknown,
+    how: "copyPage" | "copyExhibit",
+  ): Promise<ServiceResult<SiteCopyView>> {
+    return run(operation, context, async (tx, who): Promise<ServiceResult<SiteCopyView>> => {
+      const may = await accessOf(tx, who);
+      if (!may.ok) return may;
+      const site = await managedSite(tx, who.organizationId, may.access, siteId);
+      if (!site.ok) return site;
+      const title = options === undefined ? undefined : own(options, "title");
+      if (
+        (options !== undefined && !hasOnly(options, ["title"])) ||
+        (title !== undefined && typeof title !== "string")
+      ) {
+        return refusal(["title"], "invalid_option", "A copy's title is text, or left out.");
+      }
+      const copies = await import("./site-copies.js");
+      const done = await copies[how](
+        tx,
+        who.organizationId,
+        site.siteId,
+        // One that isn't an ID names nothing here.
+        isRecordId(id) ? id : "00000000-0000-4000-8000-000000000000",
+        title,
+        may.userId,
+      );
+      if (!done.ok) return done;
+      const { id: made, title: named, address, exhibitId, pages } = done;
+      return {
+        ok: true,
+        value: Object.freeze({
+          id: made,
+          title: named,
+          address,
+          ...(exhibitId === undefined ? {} : { exhibitId }),
+          pages,
+        }),
+      };
+    });
+  }
+
   /** Logs what was done to an exhibit, and gives it as it is now. */
   async function logged(
     action: "published" | "unpublished" | "discarded",
@@ -2121,6 +2188,14 @@ export function themeOperations(run: Runner): ThemeOperations {
           }),
         };
       });
+    },
+
+    copySitePage(context, siteId, pageId, options) {
+      return copied("copySitePage", context, siteId, pageId, options, "copyPage");
+    },
+
+    copySiteExhibit(context, siteId, exhibitId, options) {
+      return copied("copySiteExhibit", context, siteId, exhibitId, options, "copyExhibit");
     },
 
     readSiteExhibit(context, siteId, exhibitId) {

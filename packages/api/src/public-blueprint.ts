@@ -31,6 +31,7 @@ import {
 } from "@oculus/core/blueprint";
 import type { MenuLink, SitePage, ThemeFont } from "@oculus/core";
 import { fontStack } from "./public-fonts.js";
+import { isShown, pictureSrc } from "./public-sites.js";
 import { pt } from "./public-words.js";
 import { blueprintMarkup, type SafeHtml } from "./pages.js";
 import { assetVersion } from "./static-cache.js";
@@ -64,12 +65,12 @@ export interface Shown {
 
 function pictureOf(picture: PictureValue, shown: Shown) {
   if (picture.recordId !== undefined) {
-    const image = shown.records.has(picture.recordId)
+    const image = isShown(shown.records, picture.recordId)
       ? shown.images.get(picture.recordId)
       : undefined;
     return image === undefined
       ? undefined
-      : { src: `/site/images/${image.recordId}/${image.fileId}` };
+      : { src: pictureSrc(shown.records, image.recordId, image.fileId) };
   }
   const own = shown.media.get(picture.mediaId);
   return own === undefined

@@ -1260,13 +1260,16 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   },
   {
     name: "withdraw_record",
-    description: "Takes a published record off the public sites.",
+    description:
+      "Takes a published record off the public sites. Asked without confirm, it says which pages and exhibits use the record (each leaves it out from then on): tell the person.",
     input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [
       "recordId",
       "expectedVersion",
     ]),
     kind: "risky",
     summary: (input) => ({ recordId: str(input, "recordId") }),
+    ask: async (service, context, input) =>
+      outcome(await service.recordPageUses(context, [input.recordId])),
     run: async (service, context, input) =>
       outcome(
         await service.withdraw(context, recordIdOf(input), {
@@ -1731,6 +1734,34 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           ...(show === undefined ? {} : { show }),
           versions: typeof id === "string" ? { [id]: input.expectedVersion } : {},
         }),
+      );
+    },
+  },
+  {
+    name: "copy_site_page",
+    description:
+      "Copies one of a site's pages, or a whole exhibit with its header, menus and pages, as a draft: nobody but staff sees it until it is published. The copy has addresses of its own (the original's with -copy), and links among what was copied lead to the copies. A page's copy is marked as a draft (`draft: true`: save it without that before publishing); one in an exhibit is copied into it. Global blocks are shared, not copied.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        pageId: { type: "string", description: "The page to copy, in place of exhibitId." },
+        exhibitId: { type: "string", description: "The exhibit to copy, in place of pageId." },
+        title: { type: "string", description: 'The copy\'s title; left out, "Copy of …".' },
+      },
+      ["siteId"],
+    ),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) => {
+      const { pageId, exhibitId, title } = input;
+      if ((pageId === undefined) === (exhibitId === undefined))
+        return refused("invalid_request", "Give pageId or exhibitId, one of them.");
+      const options = title === undefined ? {} : { title };
+      const site = str(input, "siteId");
+      return outcome(
+        exhibitId === undefined
+          ? await service.copySitePage(context, site, pageId, options)
+          : await service.copySiteExhibit(context, site, exhibitId, options),
       );
     },
   },

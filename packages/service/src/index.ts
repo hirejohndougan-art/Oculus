@@ -516,6 +516,12 @@ export type {
   RecordPositionView,
 } from "./record-positions.js";
 export type { ScanOrderOperations, ScanOrderResult } from "./scan-order.js";
+export type {
+  ExhibitGoneItem,
+  PageUse,
+  RecordPageUseOperations,
+  RecordPageUses,
+} from "./record-page-uses.js";
 export type { IncidentPictures } from "./incidents.js";
 export type {
   OwnPersonnelProfile,

@@ -43,6 +43,68 @@ export interface PublicSite extends PublicSiteHost {
   readonly siteName?: string;
 }
 
+// Items from the organization's other sites in an exhibit (T-207j, public-elsewhere.ts).
+
+/** An item shown from another site of the organization. */
+export interface FromSite {
+  /** The site it lives on, where its page is. */
+  readonly site: PublicSite;
+  readonly siteName: string;
+  /** Its public title there. */
+  readonly title: string;
+}
+
+/**
+ * The records a page may show: those public on the site (the set itself, so
+ * everything that asks `has` stays as strict as before), and in an exhibit
+ * those from the organization's other sites, which only what knows of them
+ * draws.
+ */
+export class PageRecords extends Set<string> {
+  readonly elsewhere: ReadonlyMap<string, FromSite>;
+  constructor(here: Iterable<string>, elsewhere: ReadonlyMap<string, FromSite> = new Map()) {
+    super(here);
+    this.elsewhere = elsewhere;
+  }
+}
+
+/** The site the record is shown from, when it isn't this one's. */
+export function fromSite(records: ReadonlySet<string>, id: string): FromSite | undefined {
+  return records.has(id) || !(records instanceof PageRecords)
+    ? undefined
+    : records.elsewhere.get(id);
+}
+
+/** Whether the page may show the record at all: its own site's, or one from another. */
+export const isShown = (records: ReadonlySet<string>, id: string): boolean =>
+  records.has(id) || fromSite(records, id) !== undefined;
+
+/** Where the record's own page is; undefined when it may not be shown. */
+export function recordHref(records: ReadonlySet<string>, id: string): string | undefined {
+  if (records.has(id)) return `/records/${id}`;
+  const from = fromSite(records, id);
+  return from === undefined ? undefined : `${from.site.origin}/records/${id}`;
+}
+
+/**
+ * The address of a record's picture on this host. One from another site
+ * names it, so the page builder knows where to ask for it; the server never
+ * reads that part.
+ */
+export function pictureSrc(
+  records: ReadonlySet<string>,
+  recordId: string,
+  fileId: string,
+  card = false,
+): string {
+  const from = fromSite(records, recordId);
+  const asked = [
+    ...(card ? ["size=card"] : []),
+    ...(from === undefined ? [] : [`from=${from.site.siteId}`]),
+  ];
+  return `/site/images/${recordId}/${fileId}${asked.length === 0 ? "" : `?${asked.join("&")}`}`;
+}
+
 /**
  * The public hosts from the environment, checked against the install's
  * origins and the admin's; none when the variable is unset or empty.

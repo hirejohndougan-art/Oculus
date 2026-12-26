@@ -617,6 +617,83 @@ describe("workflow and delete", () => {
     expect(sentDelete?.body).toBeUndefined();
   });
 
+  const USED = {
+    uses: [
+      {
+        recordId: "x",
+        siteId: SITE_1,
+        siteName: "Invented archive site",
+        kind: "page",
+        id: "p1",
+        name: "The depot",
+        live: true,
+        exhibit: { id: "e1", name: "Railroads" },
+      },
+      {
+        recordId: "x",
+        siteId: "another",
+        siteName: "Invented library",
+        kind: "page",
+        id: "p2",
+        name: "New things",
+        live: false,
+      },
+    ],
+    unnamed: [{ recordId: "x", count: 2 }],
+  };
+
+  it("says which pages and exhibits use it before unpublishing it (T-207i)", async () => {
+    const sent = server([200, recordReply({ state: "published", can: ALL })], {
+      [`GET ${API}/page-uses`]: [200, USED],
+      [`POST ${API}/withdraw`]: [200, { state: "withdrawn", version: 4 }],
+    });
+    renderAt(PATH);
+    await opened();
+    await userEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    const name = "Unpublish it? It is used on your sites";
+    const asked = await screen.findByRole("region", { name });
+    expect(
+      within(asked)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      'The page "The depot" of the exhibit "Railroads"',
+      'The page "New things" (not published yet), on Invented library',
+    ]);
+    expect(asked.textContent).toContain("2 pages not published yet, on a site you don't manage");
+    await userEvent.click(within(asked).getByRole("button", { name: "Cancel" }));
+    expect(sent.some((s) => s.path.endsWith("/withdraw"))).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    const again = await screen.findByRole("region", { name });
+    await userEvent.click(within(again).getByRole("button", { name: "Unpublish it" }));
+    await waitFor(() => {
+      expect(sent.filter((s) => s.path.endsWith("/withdraw"))).toHaveLength(1);
+    });
+  });
+
+  it("unpublishes one used nowhere at once, and says the uses before a deletion (T-207i)", async () => {
+    const sent = server([200, recordReply({ state: "published", can: ALL })], {
+      [`GET ${API}/page-uses`]: [200, { uses: [], unnamed: [] }],
+      [`POST ${API}/withdraw`]: [200, { state: "withdrawn", version: 4 }],
+    });
+    renderAt(PATH);
+    await opened();
+    await userEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    await waitFor(() => {
+      expect(sent.filter((s) => s.path.endsWith("/withdraw"))).toHaveLength(1);
+    });
+    cleanup();
+    server([200, recordReply({ can: ALL })], {
+      [`GET ${API}/page-uses`]: [200, USED],
+      [`GET ${API}/deletion`]: [200, { ...QUESTION, scanCount: 0, fileCount: 0, scans: [] }],
+    });
+    renderAt(PATH);
+    await opened();
+    await chooseFromMore("Delete this record");
+    const dialog = await screen.findByRole("region", { name: "Delete this record?" });
+    expect(dialog.textContent).toContain('The page "The depot" of the exhibit "Railroads"');
+  });
+
   /** Opens the question about the record's files (S-929). */
   async function askedAboutFiles() {
     await opened();

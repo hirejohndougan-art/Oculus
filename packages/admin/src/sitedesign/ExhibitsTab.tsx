@@ -37,6 +37,7 @@ import {
   useSettled,
   type ListedPart,
 } from "./pageLists";
+import { useCopies } from "./copies";
 import { ExhibitBar } from "./ExhibitBar";
 import { slugOf, type Exhibit } from "./exhibits";
 import { MAX_PAGE_TITLE, type SitePage } from "./types";
@@ -68,6 +69,11 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
     (p) => p.removed,
   );
   const [removing, setRemoving] = useState<ListedPart>();
+  const go = useNavigate();
+  // A copied exhibit opens, as a new one does (T-207n).
+  const copies = useCopies(siteId, "exhibits", (copy) =>
+    go(`/sites/${siteId}/design/exhibits/${copy.id}/overview`),
+  );
 
   if (summary.data === undefined || !list.loaded) {
     const error = summary.error ?? list.error;
@@ -142,6 +148,7 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
                       </span>
                     </td>
                     <td>
+                      {copies.button(e)}{" "}
                       <Button
                         variant="secondary"
                         onPress={() => {
@@ -157,6 +164,7 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
             </table>
           </div>
         )}
+        {copies.said}
         <ShowMore list={list} />
         {removing === undefined ? null : (
           <Removing

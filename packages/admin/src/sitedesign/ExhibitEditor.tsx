@@ -23,6 +23,7 @@ import { Problems } from "../settings/Settings";
 import { ExhibitBar } from "./ExhibitBar";
 import { ExhibitEditors } from "./ExhibitEditors";
 import { ExhibitHeaderTab, ExhibitMenusTab } from "./ExhibitHeader";
+import { ExhibitGone } from "./ExhibitGone";
 import { ExhibitLookTab } from "./ExhibitLook";
 import { ExhibitPages } from "./ExhibitPages";
 import { ReviewWaiting, SendForReview, useExhibitOnly } from "./ExhibitReview";
@@ -156,6 +157,7 @@ function Workspace(props: {
       </nav>
       {tab === "overview" ? (
         <>
+          <ExhibitGone siteId={siteId} exhibitId={id} />
           <Words key={loaded} work={work} />
           {work.exhibitOnly ? null : (
             <>
@@ -165,7 +167,7 @@ function Workspace(props: {
           )}
         </>
       ) : tab === "pages" ? (
-        <ExhibitPages key={loaded} work={work} />
+        <ExhibitPages loaded={loaded} work={work} />
       ) : tab === "header" ? (
         <ExhibitHeaderTab key={loaded} work={work} />
       ) : tab === "menus" ? (
