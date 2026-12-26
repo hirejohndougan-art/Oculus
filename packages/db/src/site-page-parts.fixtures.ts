@@ -65,7 +65,7 @@ export async function fillSite(
                'id', ${named("9a9e")}, 'title', 'Invented page ' || n, 'address', '/p/' || n,
                'blocks', jsonb_build_array(
                  jsonb_build_object('type', 'text',
-                   'paragraphs', jsonb_build_array(repeat('Invented words. ', 20))),
+                   'paragraphs', jsonb_build_array(rtrim(repeat('Invented words. ', 20)))),
                  jsonb_build_object('type', 'links', 'items', jsonb_build_array(jsonb_build_object(
                    'label', 'Next', 'link', jsonb_build_object('type', 'page', 'pageId',
                      lpad(to_hex(n % ${count.pages} + 1), 8, '0')

@@ -1245,12 +1245,11 @@ export {
   READING_PAGE_ADDRESS,
   MAX_GLOBAL_BLOCK_BLOCKS,
   MAX_GLOBAL_BLOCK_NAME,
-  MAX_GLOBAL_BLOCKS,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
   MAX_PAGE_PICTURES,
   MAX_PAGE_TITLE,
-  MAX_PAGES,
+  MAX_PART_SIZE,
   MAX_FILMSTRIP_ITEMS,
   MAX_MAP_PLACES,
   MAX_GRID_ITEMS,
@@ -1267,8 +1266,6 @@ export {
   legalPageAt,
   legalPagesAmong,
   isBuilderPage,
-  MAX_EXHIBITS,
-  MAX_EXHIBIT_PAGES,
   MAX_EXHIBIT_SUMMARY,
 } from "./site-page-parts.js";
 // The checks of pages, headers and footers are `@oculus/core/site-checks`: loaded only when a design

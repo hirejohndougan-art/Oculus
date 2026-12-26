@@ -80,7 +80,7 @@
  * more to store or check, and the public footer links to each one that is
  * live. Oculus supplies no wording for them (T-088d2, needs John).
  *
- * **Global blocks** (T-088f1, D-172): `globals`, at most 50
+ * **Global blocks** (T-088f1, D-172): `globals`, any number of
  * `{ id, name, blocks }`, each a named list of 1 to 20 of the blocks above
  * (a random UUID kept for its life; a name of 1 to 80 characters, never
  * shared by two), edited once and placed on any number of pages by a
@@ -96,11 +96,11 @@
  * button that needs no script. The global block must be the site's, as
  * for a placement, so one shown as a popup can't be removed either.
  *
- * Exhibits (T-088i1, D-175): `exhibits` (left out, none), at most 20, each
+ * Exhibits (T-088i1, D-175): `exhibits` (left out, none), any number, each
  * `{ id, title, coverPageId, pageIds, summary?, opensOn?, closesOn? }`: a
  * story told across the site's own pages. The cover is one of the site's
  * pages (its blocks are the exhibit's cover: a featured record, a postcard,
- * text); `pageIds` are 1 to 30 more of the site's pages in the order they
+ * text); `pageIds` are one or more of the site's pages in the order they
  * are read. A page belongs to at most one exhibit, as its cover or one of
  * its pages, so its exhibit menu is never ambiguous. `summary` is plain
  * text of at most 1,000 characters; `opensOn` and `closesOn` are days
@@ -108,7 +108,8 @@
  * the cover only (an exhibit is drafted and published with the pages,
  * D-149; its days don't hide it).
  *
- * At most 50 pages a site. Plain text everywhere follows the menus' rule:
+ * A site has any number of pages (T-208d, D-1033); what has a size is each
+ * page, global block and exhibit. Plain text everywhere follows the menus' rule:
  * NFC, trimmed, no control or format characters. Nothing else is
  * accepted: unknown keys and block types are refused.
  */
@@ -148,11 +149,8 @@ import {
   HOME_PAGE_ADDRESS,
   MAX_BLOCK_LINKS,
   MAX_BLOCK_LINK_LABEL,
-  MAX_EXHIBITS,
-  MAX_EXHIBIT_PAGES,
   MAX_EXHIBIT_SUMMARY,
   MAX_FILMSTRIP_ITEMS,
-  MAX_GLOBAL_BLOCKS,
   MAX_GLOBAL_BLOCK_BLOCKS,
   MAX_GLOBAL_BLOCK_NAME,
   MAX_GRID_ITEMS,
@@ -160,7 +158,6 @@ import {
   MAX_IMAGE_CAPTION,
   MAX_IMAGE_DESCRIPTION,
   MAX_MAP_PLACES,
-  MAX_PAGES,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
   MAX_PAGE_PICTURES,
@@ -574,12 +571,12 @@ function checkExhibitShape(
   }
   const list = value.pageIds;
   const pageIds: string[] = [];
-  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_EXHIBIT_PAGES) {
+  if (!Array.isArray(list) || list.length === 0) {
     issues.push(
       issue(
         [...path, "pageIds"],
         "invalid_pages",
-        `An exhibit leads through 1 to ${String(MAX_EXHIBIT_PAGES)} of the site's pages.`,
+        "An exhibit leads through at least one of the site's pages.",
       ),
     );
   } else {
@@ -636,24 +633,17 @@ function checkExhibits(
   value: unknown,
   pageIds: ReadonlySet<string>,
   issues: Issue[],
-  /** Whether `value` is every exhibit of the site. */
-  whole: boolean,
 ): Exhibit[] | undefined {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
     issues.push(issue(["exhibits"], "not_a_list", '"exhibits" is a list.'));
     return undefined;
   }
-  if (whole && value.length > MAX_EXHIBITS) {
-    issues.push(
-      issue(["exhibits"], "too_many", `A site holds at most ${String(MAX_EXHIBITS)} exhibits.`),
-    );
-    return undefined;
-  }
   const out: Exhibit[] = [];
   const ids = new Set<string>();
   const used = new Set<string>();
   value.forEach((e: unknown, i) => {
+    if (issues.length >= MAX_ISSUES) return;
     const path = ["exhibits", i];
     const exhibit = checkExhibitShape(e, path, issues);
     if (exhibit === undefined) return;
@@ -692,6 +682,13 @@ const LIMITS = {
   maxKeyLength: 40,
   maxTotalChars: 2_000_000,
 };
+/**
+ * The same for a whole site's: each page, global block and exhibit has all
+ * of it, so how many there are never matters (T-208d).
+ */
+const EACH_PART = { ...LIMITS, eachAtDepth: 3 };
+/** Said once there are this many problems: enough to put right first. */
+const MAX_ISSUES = 200;
 
 function checkAddress(value: unknown, path: (string | number)[], issues: Issue[]) {
   if (typeof value !== "string") {
@@ -1500,7 +1497,7 @@ export function validateSitePages(input: unknown, known?: KnownParts): Validated
   try {
     const issues: Issue[] = [];
     const readIssues = new IssueList(20);
-    const data = readPlainData(input, [], LIMITS, readIssues);
+    const data = readPlainData(input, [], EACH_PART, readIssues);
     if (data === undefined) return { ok: false, issues: readIssues.items };
     if (!isPlainObject(data)) {
       return {
@@ -1516,22 +1513,11 @@ export function validateSitePages(input: unknown, known?: KnownParts): Validated
     if (!Array.isArray(globalList)) {
       return { ok: false, issues: [issue(["globals"], "not_a_list", '"globals" is a list.')] };
     }
-    if (known === undefined && globalList.length > MAX_GLOBAL_BLOCKS) {
-      return {
-        ok: false,
-        issues: [
-          issue(
-            ["globals"],
-            "too_many",
-            `A site holds at most ${String(MAX_GLOBAL_BLOCKS)} global blocks.`,
-          ),
-        ],
-      };
-    }
     const globals: GlobalBlock[] = [];
     const globalIds = new Set<string>();
     const globalNames = new Set<string>();
     globalList.forEach((g: unknown, i) => {
+      if (issues.length >= MAX_ISSUES) return;
       const global = checkGlobal(g, ["globals", i], issues);
       if (global === undefined) return;
       if (globalIds.has(global.id)) {
@@ -1559,16 +1545,11 @@ export function validateSitePages(input: unknown, known?: KnownParts): Validated
     if (!Array.isArray(list)) {
       return { ok: false, issues: [issue(["pages"], "not_a_list", '"pages" is a list.')] };
     }
-    if (known === undefined && list.length > MAX_PAGES) {
-      return {
-        ok: false,
-        issues: [issue(["pages"], "too_many", `A site holds at most ${String(MAX_PAGES)} pages.`)],
-      };
-    }
     const pages: SitePage[] = [];
     const ids = new Set<string>();
     const addresses = new Set<string>();
     list.forEach((p: unknown, i) => {
+      if (issues.length >= MAX_ISSUES) return;
       const page = checkPage(p, ["pages", i], issues);
       if (page === undefined) return;
       if (ids.has(page.id) || globalIds.has(page.id)) {
@@ -1695,7 +1676,7 @@ export function validateSitePages(input: unknown, known?: KnownParts): Validated
       linksIn(global.blocks, (b) => ["globals", g, "blocks", b]);
     });
     if (issues.length > 0) return { ok: false, issues };
-    const exhibits = checkExhibits(data.exhibits, ids, issues, known === undefined);
+    const exhibits = checkExhibits(data.exhibits, ids, issues);
     if (exhibits === undefined || issues.length > 0) return { ok: false, issues };
     return {
       ok: true,

@@ -6870,3 +6870,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `publicAnswer` (public-fetch.ts) is the guarded fetch for this: http and https on their ordinary ports, public addresses only, checked on the connection made and again at each redirect. A private address reads as "did not answer", like a name that doesn't exist, so the list tells nothing of the server's network.
 - 404, 410, 5xx and no answer count; 401, 403, 429 and the like mean the site is there. When three or more sites are asked and none answers, nothing counts.
 - *Rejected:* rendering each page and reading its HTML, which would load the page builder for every page and count views.
+
+## D-1033: No limit on pages, global blocks or exhibits; each is held to its own size (T-208d; 2026-12-25, group G5; amends D-161, D-172, D-175)
+- `MAX_PAGES`, `MAX_EXHIBITS`, `MAX_EXHIBIT_PAGES` and `MAX_GLOBAL_BLOCKS` are gone. Core's budget of values and text is each part's own, not the whole site's, and a save refuses a page or global block of more than 500,000 characters (`too_heavy`), unless it already held more and doesn't grow.
+- What must see many pages (a publish, a new theme, the move to the builder's format, the marks) reads them in batches of at most 100 and 1 MB as stored (`partBatches`). Past 500 warnings, the rest are confirmed as one, by a hash of exactly which they are.
+- Measured by `scripts/many-pages.mjs` under a shared host's 1,978 MB for one process, with 10,000 pages of 20 KB and 1,000 exhibits: a visit 32 ms, a save 138 ms, all 10,000 published at once 69 seconds, at most 1,043 MB reserved.
+- Disk space is the limit left: Health warns at 3 GiB above the point where uploads stop, and, with `OCULUS_DISK_LIMIT_GIB` set, at a tenth of the hosting plan's space, since a shared host shows the whole server's.

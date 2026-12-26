@@ -27,6 +27,7 @@ import {
   EMPTY_HEADER_FOOTER,
   EMPTY_MENUS,
   EMPTY_PAGES,
+  MAX_PART_SIZE,
 } from "@oculus/core";
 import { builtPage, changedBuilderPages } from "@oculus/core/builder-revisions";
 import {
@@ -62,6 +63,7 @@ import {
   lockSitePages,
   markSiteParts,
   orderDrafted,
+  partBatches,
   pagesWithTakenTitle,
   partsInTheWay,
   partsNaming,
@@ -73,13 +75,13 @@ import {
   readSiteParts,
   saveParts,
   touchPagesDraft,
+  type PartKind,
   type PartState,
-  type SitePart,
 } from "@oculus/db/on-demand";
 import { hasOnly, own } from "./admin.js";
 import type { ServiceRefusal } from "./service.js";
 
-/** How many pages are read and checked at once: a page can be large, and a host's memory small. */
+/** How many exhibits are read and checked at once; pages and global blocks go by size (`partBatches`). */
 const AT_ONCE = 100;
 
 function chunks<T>(list: readonly T[]): readonly (readonly T[])[] {
@@ -481,6 +483,8 @@ export async function savePageChanges(
   });
   if (problems.length > 0) return refused(problems);
 
+  const heavy = await tooHeavy(tx, org, site, lists);
+  if (heavy.length > 0) return refused(heavy);
   const outside = await outsideTheSite(tx, org, site, pages);
   if (outside.length > 0) return refused(outside);
   const inUse = await stillUsed(tx, org, site, changes.remove, saving);
@@ -505,6 +509,40 @@ export async function savePageChanges(
   return { ok: true, versions: Object.freeze(Object.fromEntries(versions)), draft };
 }
 
+/**
+ * The pages and global blocks too heavy to open well (T-208d). How many a
+ * site has is up to its people; how much one holds is not. One that already
+ * held more may still be saved, as long as it doesn't grow.
+ */
+async function tooHeavy(
+  tx: Queryable,
+  org: OrganizationId,
+  site: SiteId,
+  lists: readonly (readonly [string, PartKind, readonly unknown[]])[],
+): Promise<readonly Issue[]> {
+  const issues: Issue[] = [];
+  for (const [list, kind, values] of lists) {
+    if (kind === "exhibit") continue;
+    for (const [i, value] of values.entries()) {
+      const size = JSON.stringify(value).length;
+      if (size <= MAX_PART_SIZE) continue;
+      const [was] = await readSiteParts(tx, org, site, idsNamed(idIn(value)));
+      if (was?.document != null && size <= JSON.stringify(was.document).length) continue;
+      const named = value as { readonly title?: string; readonly name?: string };
+      issues.push(
+        issue(
+          [list, i],
+          "too_heavy",
+          `"${named.title ?? named.name ?? ""}" holds too much to open well (${kilobytes(size)}, and one can hold ${kilobytes(MAX_PART_SIZE)}). Move some of it to another page.`,
+        ),
+      );
+    }
+  }
+  return issues;
+}
+
+const kilobytes = (size: number): string => `${String(Math.ceil(size / 1000))} KB`;
+
 /** A name as the database's key for it: A to Z in lower case, nothing else changed. */
 const lowerAscii = (text: string): string =>
   text.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
@@ -520,6 +558,9 @@ async function readDraftHides(
   const hidden = (document as { readonly hidden?: unknown } | null)?.hidden;
   return Array.isArray(hidden) ? hidden.filter((k): k is string => typeof k === "string") : [];
 }
+
+/** Once this many uses of what is taken off are said, no more pages are looked through. */
+const MAX_USES_SAID = 20;
 
 /** Why these can't be taken off: what still links to a page, places a global block or leads through one. */
 async function stillUsed(
@@ -547,24 +588,21 @@ async function stillUsed(
   for (const [pageId, exhibit] of await exhibitsOfPages(tx, org, site, remove)) {
     if (!removed.has(exhibit.id) && !saving.includes(exhibit.id)) say(pageId, exhibit.title);
   }
-  const users: SitePart[] = [];
-  for (const ids of chunks(await partsNaming(tx, org, site, remove, { except: saving }))) {
-    users.push(...(await readSiteParts(tx, org, site, ids)));
-  }
-  for (const part of users) {
-    if (part.kind === "exhibit" || part.document === null) continue;
-    const one = part.kind === "page" ? { pages: [part.document] } : { globals: [part.document] };
-    const read = validateSitePages(one, everything(part.document));
-    // One core can't read may use it: it is named as it might.
-    const page = read.ok ? read.value.pages[0] : undefined;
-    const used = read.ok
-      ? [...pageLinkIds(read.value), ...(page === undefined ? [] : placedGlobalIds(page))]
-      : idsNamed(part.document);
-    const name = (part.document as { title?: string; name?: string }).title;
-    for (const id of new Set(used)) {
-      if (removed.has(id)) {
-        say(id, name ?? (part.document as { name?: string }).name ?? "");
-      }
+  const named = await partsNaming(tx, org, site, remove, { except: saving });
+  for (const ids of await partBatches(tx, org, site, named)) {
+    // The first few are enough to go and change: a global block can be on every page.
+    if (issues.length >= MAX_USES_SAID) break;
+    for (const part of await readSiteParts(tx, org, site, ids)) {
+      if (part.kind === "exhibit" || part.document === null) continue;
+      const one = part.kind === "page" ? { pages: [part.document] } : { globals: [part.document] };
+      const read = validateSitePages(one, everything(part.document));
+      // One core can't read may use it: it is named as it might.
+      const page = read.ok ? read.value.pages[0] : undefined;
+      const used = read.ok
+        ? [...pageLinkIds(read.value), ...(page === undefined ? [] : placedGlobalIds(page))]
+        : idsNamed(part.document);
+      const { title, name } = part.document as { title?: string; name?: string };
+      for (const id of new Set(used)) if (removed.has(id)) say(id, title ?? name ?? "");
     }
   }
   return issues;
@@ -701,7 +739,7 @@ export async function publishPages(
 
   // What was live and is taken off, or goes back to being a draft: never a standard page.
   const gone = [...removed.filter((p) => p.kind === "page").map((p) => p.id), ...withdrawn];
-  for (const ids of chunks(gone)) {
+  for (const ids of await partBatches(tx, org, site, gone)) {
     const kept = standardPageIssues(
       await pagesById(tx, org, site, ids, true),
       await pagesById(tx, org, site, ids, false),
@@ -724,7 +762,7 @@ export async function publishPages(
             ),
           ];
     });
-  for (const ids of chunks(going)) {
+  for (const ids of await partBatches(tx, org, site, going)) {
     const parts = await readSiteParts(tx, org, site, ids);
     const input = {
       pages: parts.filter((p) => p.kind === "page").map((p) => p.document),
@@ -780,7 +818,7 @@ export async function publishPages(
       live: true,
       except: [...going, ...removed.map((p) => p.id)],
     });
-    for (const ids of chunks(names)) {
+    for (const ids of await partBatches(tx, org, site, names)) {
       for (const part of await readSiteParts(tx, org, site, ids, true)) {
         if (part.kind === "exhibit") continue;
         const one =
@@ -869,7 +907,7 @@ export async function checkLiveDesign(
     }),
   ];
   const checked = everyPage ? await livePartIds(tx, org, site) : ids;
-  for (const some of chunks(checked)) {
+  for (const some of await partBatches(tx, org, site, checked)) {
     const parts = await readSiteParts(tx, org, site, some, true);
     const at = new Map(some.map((id, n) => [id, n]));
     const inOrder = [...parts].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));

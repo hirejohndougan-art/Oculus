@@ -800,6 +800,16 @@ async function filesFolder(input: HostCheckInput, deps: HostCheckDeps): Promise<
         fix: "Free up space, or ask your host for more.",
       };
     }
+    // Before it runs low (T-208d): a site grows by its pages and records too, with no other limit.
+    if (free < minBytes + LOW_SPACE_BYTES) {
+      return {
+        ...base,
+        status: "warning",
+        using: "the files folder",
+        detail: `The server's disk is filling up: ${gib} GiB is free. Files, records and pages all need room, and uploads stop below ${String(Math.round(minBytes / 1024 ** 2))} MiB.`,
+        fix: "Free up space, or ask your host for more, before it runs out.",
+      };
+    }
     return {
       ...base,
       status: "ok",
@@ -814,6 +824,54 @@ async function filesFolder(input: HostCheckInput, deps: HostCheckDeps): Promise<
       detail: "Writable and outside the website's folder (the free space couldn't be read).",
     };
   }
+}
+
+/** How much more than the uploads' own floor is still low: 3 GiB. */
+const LOW_SPACE_BYTES = 3 * 1024 ** 3;
+/** The hosting plan's disk space in GiB (T-208d). */
+export const DISK_LIMIT_ENV = "OCULUS_DISK_LIMIT_GIB";
+
+/**
+ * How full the hosting plan's own space is (T-208d). On shared hosting the
+ * free space a program sees is the whole server's, not the plan's, so
+ * nothing would warn before the plan is full: with the plan's space set,
+ * what Oculus keeps (the database and the stored files) is held against it.
+ * Unset, no line of its own.
+ */
+async function planSpace(input: HostCheckInput): Promise<HostProbe | undefined> {
+  const text = (input.env[DISK_LIMIT_ENV] ?? "").trim();
+  if (text === "") return undefined;
+  const base = { feature: "disk", label: "Disk space" };
+  if (!/^[1-9]\d{0,5}$/.test(text)) {
+    return {
+      ...base,
+      status: "warning",
+      using: "unknown",
+      detail: `${DISK_LIMIT_ENV} isn't a whole number of GiB, so nothing warns before the space runs out.`,
+      fix: `Set ${DISK_LIMIT_ENV} to your hosting plan's disk space, such as 40.`,
+    };
+  }
+  if (input.db === undefined) return undefined;
+  const [row] = await withTimeout(
+    input.db.rows<{ database: string; files: string }>(sql`
+      SELECT pg_catalog.pg_database_size(pg_catalog.current_database())::text AS database,
+             (SELECT coalesce(sum(d.byte_size), 0)::text FROM public.file_fixity_due d
+              WHERE d.location = 'primary') AS files`),
+  );
+  const [database, files] = [Number(row?.database ?? 0), Number(row?.files ?? 0)];
+  const limit = Number(text) * 1024 ** 3;
+  const gib = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
+  const left = limit - database - files;
+  const detail = `Oculus uses ${gib(database + files)} of your plan's ${text} GiB (the database ${gib(database)}, stored files ${gib(files)}). Backups kept here and anything else in the account come on top.`;
+  return left < Math.max(limit / 10, LOW_SPACE_BYTES)
+    ? {
+        ...base,
+        status: "warning",
+        using: "the hosting plan's space",
+        detail: `The space is running low. ${detail}`,
+        fix: "Free up space (old backups, removed files under System settings), or ask your host for a bigger plan, before it is full: a full disk stops every save.",
+      }
+    : { ...base, status: "ok", using: "the hosting plan's space", detail };
 }
 
 /**
@@ -1276,6 +1334,7 @@ export async function runHostCheck(input: HostCheckInput): Promise<readonly Host
     safe("scanning", "Virus scanning", () => scanning(input, deps)),
     safe("email", "Email", () => email(input, deps)),
     safe("files", "Files folder", () => filesFolder(input, deps)),
+    safe("disk", "Disk space", async () => (await planSpace(input)) ?? []),
     safe("second-location", "Second storage location", () => secondLocationProbe(input, deps)),
     safe("outgoing", "Outgoing connections (updates)", () => outgoing(input, deps)),
     safe("always-on", "Always-running app", async () => (await alwaysOnProbe(input, deps)) ?? []),
