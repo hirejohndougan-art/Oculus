@@ -152,7 +152,6 @@ import {
   starterThemeNotes,
   type RecordId,
 } from "@oculus/core";
-import { EXHIBIT_PAGES_WIDGET } from "@oculus/core/blueprint";
 import type { RecordService } from "@oculus/service";
 import { landingPath, type EditorPasses } from "./editor-bar.js";
 import { fileReply } from "./file-replies.js";
@@ -644,8 +643,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           if (!theirs) return refused(design, reply, log);
         }
         const { theme = null, menus = null } = design.ok ? design.value : {};
-        const listed =
-          page !== undefined && JSON.stringify(elements).includes(`"${EXHIBIT_PAGES_WIDGET}"`);
+        const listed = page !== undefined && JSON.stringify(elements).includes('"exhibit-pages"');
         const mainPageOf = listed ? await exhibitLed(context, siteId, page) : undefined;
         const drawn = await editor?.preview?.(siteId, {
           part,

@@ -135,13 +135,19 @@ function Workspace(props: {
         <TextLink href={home}>{t("exhibit.editor.all")}</TextLink>
       </p>
       <h1 className={records.pageTitle}>{exhibit.title}</h1>
-      <p className={records.lead}>{t("exhibit.editor.lead")}</p>
+      <p className={records.lead}>
+        {t(work.exhibitOnly ? "exhibit.editor.lead_only" : "exhibit.editor.lead")}
+      </p>
       <nav aria-label={t("exhibit.editor.parts")}>
         <ul className={styles.designTabs}>
           {TABS.map((one) => (
             <li key={one}>
               <NavLink className={styles.designTab} to={`${home}/${id}/${one}`}>
-                {t(`exhibit.tab.${one}`)}
+                {t(
+                  work.exhibitOnly && one === "publish"
+                    ? "exhibit.tab.review"
+                    : `exhibit.tab.${one}`,
+                )}
               </NavLink>
             </li>
           ))}
@@ -382,7 +388,7 @@ function PublishTab(props: { readonly work: ExhibitWork; readonly onGone: () => 
   return (
     <section className={records.panel} aria-labelledby="exhibit-publish">
       <h2 id="exhibit-publish" className={records.sectionTitle}>
-        {t("exhibit.tab.publish")}
+        {t(exhibitOnly ? "exhibit.tab.review" : "exhibit.tab.publish")}
       </h2>
       {exhibitOnly ? (
         <SendForReview siteId={siteId} exhibitId={exhibit.id} />

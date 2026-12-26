@@ -7981,6 +7981,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.tab.pages": "Pages",
   "exhibit.tab.header": "Header",
   "exhibit.tab.menus": "Menus",
+  "exhibit.tab.review": "Send for review",
+  "exhibit.editor.lead_only":
+    "Everything here is only this exhibit's. Visitors see your changes once a site manager publishes them.",
   "exhibit.tab.publish": "Publish",
   "exhibit.editor.gone": "This exhibit isn't here. It may have been taken off.",
   "exhibit.editor.all": "All exhibits",

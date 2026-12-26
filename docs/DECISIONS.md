@@ -6924,3 +6924,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The list of an exhibit's pages is an element (`exhibit-pages`) a page may hold; a main page without one still has the list under everything, so exhibits from before look the same.
 - The admin and the service (`startSiteExhibit`, the connector's `start_site_exhibit`) start one from the same code, core's starting-exhibit.ts.
 - *Rejected:* locking the title as an element: a page always draws its own title.
+
+## D-1061: Editing one exhibit is a grant of its own, not a role, so everything else refuses it by default (T-207f; 2026-12-26, group G8; extends D-025, D-072, D-1051)
+- `site_exhibit_editors` (migration 1071) says who may edit which exhibit. `loadAccess` gives it as `Access.exhibits`, which `permits` and `worksOnSite` never look at, and `readAccess` still refuses someone with no role. Only the operations on a site's pages ask `readExhibitAccess`, so a new operation is closed to these people until someone opens it.
+- `beyondExhibits` checks a save before anything else is said: their exhibits and the pages in them, no other main page or address, and only records, pages and global blocks visitors already see, or what the exhibit named before. What isn't theirs is answered as what isn't there. Claude's level and a site's password limit them as they do a role.
+- A site manager gives it, with a recent sign-in and a line in the change log; publishing, taking down and throwing a draft away stay theirs. A review is one row, `sent` or `returned`, gone once the exhibit is published or its draft thrown away.
+- *Rejected:* a built-in role with a scope (every check in Oculus would have to know it means less than it looks); access to the site's Media (it holds pictures nobody published).

@@ -14,6 +14,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { addExhibitEditor } from "@oculus/db/on-demand";
 import {
   freshDatabase,
   testServerUrl,
@@ -697,5 +698,38 @@ describe("an exhibit's own header and menus (T-207c)", () => {
     ok(await publishExhibit(rail.id));
     const { exhibits } = ok(await service.readSitePages(as, site)).pages;
     expect(exhibits?.[0]).toMatchObject({ pageIds: [depot.id], menu: [{ label: "Later on" }] });
+  });
+});
+
+describe("editing one exhibit and nothing else (T-207f), as the writer role the server has", () => {
+  it("is drafted, sent and sent back, and the bell says so to whoever it is for", async () => {
+    const mine = ok(await service.startSiteExhibit(as, site, "Harbour lights"));
+    const other = ok(await service.startSiteExhibit(as, site, "Other lights"));
+    const volunteer = await folks.member(org, `volunteer-${String(count)}`);
+    const them = { organizationId: org, actor: actorOf(volunteer) };
+    const bell = async (who: typeof as) =>
+      ok(await service.listNotifications(who, {})).notifications.map((n) => [n.kind, n.name]);
+    expect((await service.listSitePages(them, site, {})).ok).toBe(false);
+    await writer.transaction((tx) =>
+      addExhibitEditor(tx, org, site, mine.id, volunteer, folks.root),
+    );
+    expect(ok(await service.listSitePages(them, site, { kind: "exhibit" })).total).toBe(1);
+    ok(
+      await service.saveSitePageChanges(them, site, {
+        exhibits: [{ ...mine.exhibit, summary: "Invented words." }],
+        versions: { [mine.id]: mine.version },
+      }),
+    );
+    expect(codes(await service.readSiteExhibit(them, site, other.id))).toEqual(["unknown_exhibit"]);
+    ok(await service.sendSiteExhibitForReview(them, site, mine.id, {}));
+    expect(await bell(as)).toContainEqual(["exhibits_to_review", "Harbour lights"]);
+    expect(await bell(them)).toEqual([]);
+    ok(await service.returnSiteExhibit(as, site, mine.id, { note: "Say more." }));
+    expect(await bell(as)).toEqual([]);
+    expect(await bell(them)).toEqual([["exhibit_sent_back", "Harbour lights"]]);
+    // Thrown away, it takes its review and its editors with it.
+    ok(await service.discardSiteExhibitDraft(as, site, mine.id));
+    expect(await bell(them)).toEqual([]);
+    expect((await service.listSitePages(them, site, {})).ok).toBe(false);
   });
 });

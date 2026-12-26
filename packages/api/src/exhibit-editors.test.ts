@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type UserId } from "@oculus/core";
-import { setSitePassword, sql } from "@oculus/db";
+import { setSitePassword, sql, writePublicSearchDocuments } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { ASSISTANT_TOOLS } from "./assistant-tools.js";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -69,7 +69,7 @@ async function call(
 async function tool(user: UserId, name: string, input: Record<string, unknown>) {
   const found = ASSISTANT_TOOLS.find((t) => t.name === name);
   if (found === undefined) throw new Error(`no tool ${name}`);
-  return (await found.run(w.service, as(user), input, {} as never)) as unknown;
+  return await found.run(w.service, as(user), input, {});
 }
 
 async function exhibit(title: string) {
@@ -122,6 +122,14 @@ beforeAll(async () => {
     }),
   );
   ok(await w.service.publishSiteDesign(as(w.root), w.a1));
+  ok(
+    await w.service.saveDublinCoreMapping(
+      as(w.root),
+      "t-object",
+      { entries: [{ field: "rights", term: "rights" }] },
+      { expectedVersion: 0 },
+    ),
+  );
   shownRecord = (await makeObject(w, w.a, w.a1, "A public lantern")).id;
   await publishAs(w, w.a, shownRecord);
   draftRecord = (await makeObject(w, w.a, w.a1, "Hush lantern")).id;
@@ -241,7 +249,7 @@ describe("what they can do in it", () => {
     // One they can't see is told exactly as one that isn't there.
     const said = await Promise.all(
       [theirs.id, uuid()].map(async (id) =>
-        (await call(session, "GET", `/api/sites/${w.a1}/exhibits/${id}`)).json(),
+        (await call(session, "GET", `/api/sites/${w.a1}/exhibits/${id}`)).json<unknown>(),
       ),
     );
     expect(said[0]).toEqual(said[1]);
@@ -615,6 +623,35 @@ describe("what is beyond it", () => {
         body,
         true,
       ]);
+  });
+
+  it("offers only what visitors find, among the records too", async () => {
+    const document = { text: "lantern", types: [], subjects: [], decades: [] };
+    // The index may lag: a record in it that isn't public is still not offered.
+    await writePublicSearchDocuments(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [shownRecord, document],
+        [draftRecord, document],
+      ]),
+    );
+    const s = `/api/sites/${w.a1}/shown-records`;
+    const found = await call(session, "GET", `${s}?q=lantern`);
+    expect(found.json()).toEqual({
+      records: [{ recordId: shownRecord, title: "A public lantern" }],
+    });
+    // Neither has a picture; one of them isn't there at all, and both are told the same.
+    const [one, other] = await Promise.all(
+      [shownRecord, draftRecord].map((id) => call(session, "GET", `${s}/${id}/picture`)),
+    );
+    expect([one?.statusCode, other?.statusCode]).toEqual([404, 404]);
+    expect(one?.body).toBe(other?.body);
+    // For those who work on the site's pages or an exhibit of it, and nobody else.
+    const reader = await fullSession(w.db, w.reader, w.a);
+    expect((await call(reader, "GET", `${s}?q=lantern`)).statusCode).toBe(404);
+    expect((await call(managers, "GET", `${s}?q=lantern`)).statusCode).toBe(200);
   });
 
   it("is refused by every tool of the Claude connector", async () => {

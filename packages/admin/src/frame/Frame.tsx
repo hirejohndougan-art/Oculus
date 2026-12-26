@@ -767,7 +767,9 @@ export function Frame() {
             desktopOpen={person.opensPublicSites === "desktop"}
           />
         )}
-        <SidebarNav groups={shownGroups} pinned={pinnedLinks} />
+        {shownGroups.some((group) => group.links.length > 0) ? (
+          <SidebarNav groups={shownGroups} pinned={pinnedLinks} />
+        ) : null}
       </nav>
       <div className={styles.body}>
         <header className={styles.topbar}>

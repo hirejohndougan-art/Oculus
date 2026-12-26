@@ -55,6 +55,8 @@ An exhibit is a small site within the site: a main page, other pages in order, a
 - **Header** and **Menus**: work as the site's do. The exhibit's menu and the link back to the main site can be moved, and the link's words changed, but neither can be taken out. An older exhibit is shown with the site's header until you choose **Give it its own header and menu**.
 - **Publish**: publishes only this exhibit. Until then visitors see "page not found" at its addresses, and no link to it anywhere. **Take it down** hides it again and keeps it here as a draft.
 - **The Exhibits page**, at `/exhibits`, lists every published exhibit by itself. It can be hidden in **Design**, then **Pages**. A new site has it in the menu under Explore; an older site can add it as a standard page in **Menus**.
+- **Letting someone edit one exhibit and nothing else**: on its **Overview**, under **Who can edit only this exhibit**, choose a person and **Let them edit it**. They need an account (a system manager invites them under People; no role is needed). They see that exhibit's pages, header and menus, and nothing else of the site: no records, settings, people or other drafts. They can use records visitors can already see.
+- **Its review**: that person chooses **Send it for review**, with a note if they like, and it shows in your notifications. On its **Publish** tab, publish it, or **Send it back** saying what to change.
 - **Remove** in the list takes an exhibit off. It asks whether its pages go too. One that visitors can see stays up until you publish that, under **Coming off the site**.
 
 ## Themes and Theme settings

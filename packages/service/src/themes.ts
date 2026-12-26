@@ -120,8 +120,9 @@ const siteExhibits = () => import("./site-exhibits.js");
 const exhibitReviews = () => import("./exhibit-reviews.js");
 
 /** An exhibit as someone who may edit only it sees it: not what of the site it waits for. */
-function forEditor({ waits: _waits, ...exhibit }: SiteExhibitView): SiteExhibitView {
-  return Object.freeze(exhibit);
+function forEditor(exhibit: SiteExhibitView): SiteExhibitView {
+  const { waits, ...rest } = exhibit;
+  return waits === undefined ? exhibit : Object.freeze(rest);
 }
 
 /** An installed theme, as checked by core. */

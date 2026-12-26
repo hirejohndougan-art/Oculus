@@ -8134,6 +8134,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.tab.pages": "Páginas",
   "exhibit.tab.header": "Encabezado",
   "exhibit.tab.menus": "Menús",
+  "exhibit.tab.review": "Enviar a revisión",
+  "exhibit.editor.lead_only":
+    "Todo lo que hay aquí es solo de esta exhibición. Los visitantes ven sus cambios cuando un administrador del sitio los publica.",
   "exhibit.tab.publish": "Publicar",
   "exhibit.editor.gone": "Esta exhibición no está aquí. Puede que se haya quitado.",
   "exhibit.editor.all": "Todas las exhibiciones",

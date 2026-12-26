@@ -10029,17 +10029,22 @@ export function publicPages(options: PublicPageOptions): {
     const site = options.sites.find((s) => s.siteId === siteId);
     const listDb = options.listDb;
     if (site === undefined || listDb === undefined) return undefined;
-    const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, words, {
-      limit: SHOWN_RECORDS,
-      offset: 0,
-      ...timeLimit,
-    });
-    const out: { recordId: string; title: string }[] = [];
-    for (const id of ids) {
-      const entry = await entryOf(site, id);
-      if (entry !== undefined) out.push({ recordId: id, title: entry.title });
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, words, {
+        limit: SHOWN_RECORDS,
+        offset: 0,
+        ...timeLimit,
+      });
+      const out: { recordId: string; title: string }[] = [];
+      for (const id of ids) {
+        const entry = await entryOf(site, id);
+        if (entry !== undefined) out.push({ recordId: id, title: entry.title });
+      }
+      return out;
+    } finally {
+      slots.give();
     }
-    return out;
   };
 
   /** The first picture of a record public on the site, as its card shows it; undefined for none. */
@@ -10049,7 +10054,13 @@ export function publicPages(options: PublicPageOptions): {
     if (site === undefined || files === undefined || !isRecordId(recordId)) return undefined;
     const release = holdImageStream(request);
     try {
-      const [file] = await publicImages(site, recordId, files.scanLimitBytes);
+      if (!slots.take()) throw new Refusal(503, "busy");
+      let file: PublicFile | undefined;
+      try {
+        [file] = await publicImages(site, recordId, files.scanLimitBytes);
+      } finally {
+        slots.give();
+      }
       if (file === undefined) {
         release();
         return undefined;
