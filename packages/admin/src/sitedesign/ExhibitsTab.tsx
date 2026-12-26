@@ -76,99 +76,103 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
   }
 
   return (
-    <section className={records.panel} aria-labelledby="exhibits-title">
-      <h2 id="exhibits-title" className={records.sectionTitle}>
-        {t("admin.sitedesign.exhibits_tab.exhibits")}
-      </h2>
-      <p className={records.meta}>{t("admin.sitedesign.exhibits_tab.an_exhibit_tells_a_story")}</p>
-      {summary.data.exhibits === 0 && find === "" ? null : (
-        <TextInput
-          label={t("exhibits.find")}
-          help={t("exhibits.find_hint")}
-          value={find}
-          onChange={setFind}
-        />
-      )}
-      {list.parts.length === 0 ? (
-        <p role="status" className={records.meta}>
-          {find === ""
-            ? t("admin.sitedesign.exhibits_tab.this_site_has_no_exhibits")
-            : t("exhibits.none_found")}
+    <>
+      <section className={records.panel} aria-labelledby="exhibits-title">
+        <h2 id="exhibits-title" className={records.sectionTitle}>
+          {t("admin.sitedesign.exhibits_tab.exhibits")}
+        </h2>
+        <p className={records.meta}>
+          {t("admin.sitedesign.exhibits_tab.an_exhibit_tells_a_story")}
         </p>
-      ) : (
-        <div className={records.tableWrap}>
-          <table className={records.table}>
-            <caption>{t("admin.sitedesign.exhibits_tab.the_site_s_exhibits")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("admin.sitedesign.exhibits_tab.exhibit")}</th>
-                <th scope="col">{t("admin.sitedesign.exhibits_tab.pages")}</th>
-                <th scope="col">{t("admin.sitedesign.exhibits_tab.on_view")}</th>
-                <th scope="col">{t("exhibit.state")}</th>
-                <th scope="col">{t("admin.sitedesign.exhibits_tab.actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.parts.map((e) => (
-                <tr key={e.id}>
-                  <td>
-                    <TextLink href={`/sites/${siteId}/design/exhibits/${e.id}/overview`}>
-                      {e.name}
-                    </TextLink>
-                  </td>
-                  <td>{String(e.pages ?? 0)}</td>
-                  <td>{daysOf(e)}</td>
-                  <td>
-                    <span
-                      className={`${records.pill} ${stateOf(e) === "live" ? records.green : records.amber}`}
-                    >
-                      {t(`exhibit.state.${stateOf(e)}`)}
-                    </span>
-                  </td>
-                  <td>
-                    <Button
-                      variant="secondary"
-                      onPress={() => {
-                        setRemoving(e);
-                      }}
-                    >
-                      {t("admin.sitedesign.exhibits_tab.remove_name", { name: e.name })}
-                    </Button>
-                  </td>
+        {summary.data.exhibits === 0 && find === "" ? null : (
+          <TextInput
+            label={t("exhibits.find")}
+            help={t("exhibits.find_hint")}
+            value={find}
+            onChange={setFind}
+          />
+        )}
+        {list.parts.length === 0 ? (
+          <p role="status" className={records.meta}>
+            {find === ""
+              ? t("admin.sitedesign.exhibits_tab.this_site_has_no_exhibits")
+              : t("exhibits.none_found")}
+          </p>
+        ) : (
+          <div className={records.tableWrap}>
+            <table className={records.table}>
+              <caption>{t("admin.sitedesign.exhibits_tab.the_site_s_exhibits")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("admin.sitedesign.exhibits_tab.exhibit")}</th>
+                  <th scope="col">{t("admin.sitedesign.exhibits_tab.pages")}</th>
+                  <th scope="col">{t("admin.sitedesign.exhibits_tab.on_view")}</th>
+                  <th scope="col">{t("exhibit.state")}</th>
+                  <th scope="col">{t("admin.sitedesign.exhibits_tab.actions")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <ShowMore list={list} />
-      {removing === undefined ? null : (
-        <Removing
-          key={removing.id}
-          siteId={siteId}
-          part={removing}
-          onDone={() => {
-            setRemoving(undefined);
-          }}
-        />
-      )}
-      {leaving.length === 0 ? null : (
-        <section aria-labelledby="exhibits-leaving">
-          <h3 id="exhibits-leaving" className={records.sectionTitle}>
-            {t("exhibit.coming_off")}
-          </h3>
-          {leaving.map((e) => (
-            <div key={e.id} role="group" aria-label={e.name}>
-              <p>
-                <strong>{e.name}</strong>
-              </p>
-              <ExhibitBar siteId={siteId} exhibitId={e.id} onGone={() => undefined} />
-            </div>
-          ))}
-        </section>
-      )}
+              </thead>
+              <tbody>
+                {list.parts.map((e) => (
+                  <tr key={e.id}>
+                    <td>
+                      <TextLink href={`/sites/${siteId}/design/exhibits/${e.id}/overview`}>
+                        {e.name}
+                      </TextLink>
+                    </td>
+                    <td>{String(e.pages ?? 0)}</td>
+                    <td>{daysOf(e)}</td>
+                    <td>
+                      <span
+                        className={`${records.pill} ${stateOf(e) === "live" ? records.green : records.amber}`}
+                      >
+                        {t(`exhibit.state.${stateOf(e)}`)}
+                      </span>
+                    </td>
+                    <td>
+                      <Button
+                        variant="secondary"
+                        onPress={() => {
+                          setRemoving(e);
+                        }}
+                      >
+                        {t("admin.sitedesign.exhibits_tab.remove_name", { name: e.name })}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <ShowMore list={list} />
+        {removing === undefined ? null : (
+          <Removing
+            key={removing.id}
+            siteId={siteId}
+            part={removing}
+            onDone={() => {
+              setRemoving(undefined);
+            }}
+          />
+        )}
+        {leaving.length === 0 ? null : (
+          <section aria-labelledby="exhibits-leaving">
+            <h3 id="exhibits-leaving" className={records.sectionTitle}>
+              {t("exhibit.coming_off")}
+            </h3>
+            {leaving.map((e) => (
+              <div key={e.id} role="group" aria-label={e.name}>
+                <p>
+                  <strong>{e.name}</strong>
+                </p>
+                <ExhibitBar siteId={siteId} exhibitId={e.id} onGone={() => undefined} />
+              </div>
+            ))}
+          </section>
+        )}
+      </section>
       <NewExhibit siteId={siteId} hasPages={summary.data.pages > 0} />
-    </section>
+    </>
   );
 }
 
@@ -298,16 +302,16 @@ function NewExhibit(props: { readonly siteId: string; readonly hasPages: boolean
   };
   return (
     <form
-      className={styles.menu}
+      className={records.panel}
       aria-labelledby="exhibits-new"
       onSubmit={(event) => {
         event.preventDefault();
         void make();
       }}
     >
-      <h3 id="exhibits-new" className={records.sectionTitle}>
+      <h2 id="exhibits-new" className={records.sectionTitle}>
         {t("exhibits.new")}
-      </h3>
+      </h2>
       <p className={records.meta}>{t("exhibits.new_help")}</p>
       <TextInput
         label={t("exhibits.new_title")}

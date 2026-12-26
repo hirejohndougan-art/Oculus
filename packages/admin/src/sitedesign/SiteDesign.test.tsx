@@ -1403,7 +1403,7 @@ describe("secondary menus (T-206c)", () => {
     renderAt(`${DESIGN}/menus`);
     const guides = await screen.findByRole("group", { name: "Research links: Guides" });
     expect(guides).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /^Put Maps into the drop-down/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Into the drop-down above: Maps/ }));
     const name = screen.getByRole("textbox", { name: /Menu name/ });
     await userEvent.clear(name);
     await userEvent.type(name, "Research");

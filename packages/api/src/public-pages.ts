@@ -6852,7 +6852,12 @@ export interface PreviewInput {
   /** The site's menus as drafted, when they are (T-206c): checked here again. */
   readonly menus?: unknown;
   /** The exhibit whose own header this is (T-207d), as its draft has it, and where its main page is. */
-  readonly exhibit?: { readonly exhibit: Exhibit; readonly address: string };
+  readonly exhibit?: {
+    readonly exhibit: Exhibit;
+    readonly address: string;
+    /** Its own pages' addresses as drafted, by ID. */
+    readonly pages: Readonly<Record<string, string>>;
+  };
 }
 export type BuilderPreview = (
   siteId: string,
@@ -9919,7 +9924,7 @@ export function publicPages(options: PublicPageOptions): {
         exhibit: drafted,
         passed: new Set(),
         cover: { title, address },
-        pageAddresses: addresses,
+        pageAddresses: { ...addresses, ...input.exhibit.pages },
         publicRecords: [],
       };
       await readyExhibit(own);

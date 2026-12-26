@@ -590,6 +590,16 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
             ? undefined
             : await service.readSiteExhibit(context, siteId, exhibit);
         if (own?.ok === false) return refused(own, reply, log);
+        // Its own pages' addresses, published or not: its menu mostly leads to them.
+        const pages =
+          own === undefined
+            ? undefined
+            : await service.listSitePages(context, siteId, {
+                kind: "page",
+                exhibit: own.value.id,
+                limit: 100,
+              });
+        if (pages?.ok === false) return refused(pages, reply, log);
         const drawn = await editor?.preview?.(siteId, {
           part,
           elements,
@@ -598,7 +608,15 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           ...(drafts.value.menus == null ? {} : { menus: drafts.value.menus.menus }),
           ...(own === undefined
             ? {}
-            : { exhibit: { exhibit: own.value.exhibit, address: own.value.address } }),
+            : {
+                exhibit: {
+                  exhibit: own.value.exhibit,
+                  address: own.value.address,
+                  pages: Object.fromEntries(
+                    (pages?.value.parts ?? []).map((p) => [p.id, p.address ?? ""]),
+                  ),
+                },
+              }),
         });
         // A site with no public address has no public page to draw.
         if (drawn === undefined) return { html: null, css: "" };

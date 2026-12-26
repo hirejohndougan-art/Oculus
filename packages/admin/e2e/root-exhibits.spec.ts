@@ -221,7 +221,10 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   }
   await visitor.close();
 
-  // Taken off with its pages, and the site's menu draft put back.
+  // Out of the site's menu again, then taken off with its pages.
+  await page.goto(`${exhibit}/overview`);
+  await page.getByRole("button", { name: "Take it out of the menu" }).click();
+  await expect(page.getByText("This exhibit isn't in the main site's menu.")).toBeVisible();
   await page.goto(`${design}/exhibits`);
   await page.getByRole("button", { name: "Remove Invented tides" }).click();
   await page.getByRole("button", { name: "Take it off" }).click();
@@ -234,8 +237,5 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
     headers: { accept: "text/html" },
   });
   expect(gone.status()).toBe(404);
-  await page.getByRole("button", { name: "Discard changes" }).click();
-  await page.getByRole("button", { name: "Throw them away" }).click();
-  await expect(page.getByText(/^Your changes were thrown away/)).toBeVisible();
   expect(errors).toEqual([]);
 });

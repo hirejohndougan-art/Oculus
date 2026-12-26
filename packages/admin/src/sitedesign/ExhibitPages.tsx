@@ -146,6 +146,7 @@ export function ExhibitPages(props: { readonly work: ExhibitWork }) {
             name: nameOf(id),
             more: (
               <>
+                {" "}
                 {link(id)}
                 {pill(id)}
                 {why("pageIds", n).map((reason) => (

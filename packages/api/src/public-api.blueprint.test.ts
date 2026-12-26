@@ -488,6 +488,8 @@ describe("a page of Blueprint's editor on the public site, over the server", () 
       expect(drawn.status).toBe(200);
       expect(drawn.json.html).toContain("Invented &amp; wicks</a>");
       expect(drawn.json.html).toContain(">To the archive</a");
+      // Its menu leads to its pages, though none is published.
+      expect(drawn.json.html).toContain('href="/invented-wicks/trimming"');
       expect(drawn.json.html).not.toContain('href="/browse"');
       // The site's own header has no such link, and only a header is an exhibit's.
       expect((await preview(w.root, { part: "header", elements })).status).toBe(422);
