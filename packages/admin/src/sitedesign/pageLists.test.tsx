@@ -183,6 +183,14 @@ describe("a site with many pages (T-208c)", () => {
     await userEvent.type(field, "page 11");
     await userEvent.click(await screen.findByRole("option", { name: "Page 117 (/page-117)" }));
     expect(field.value).toBe("Page 117 (/page-117)");
+    // Before the server has answered the new words, nothing that doesn't match them can be chosen.
+    await userEvent.clear(field);
+    await userEvent.type(field, "page 03{ArrowDown}{Enter}");
+    // What was chosen before stays, or one that matches is chosen, as the answer comes in time or not.
+    expect(field.value).toMatch(/^(page 03$|Page 03\d |Page 117 )/);
+    await userEvent.clear(field);
+    await userEvent.type(field, "page 117");
+    await userEvent.click(await screen.findByRole("option", { name: "Page 117 (/page-117)" }));
     // Words that choose nothing leave the choice as it is.
     await userEvent.type(field, "zzz");
     expect(await screen.findByText("Nothing matches. Try another word.")).toBeTruthy();
