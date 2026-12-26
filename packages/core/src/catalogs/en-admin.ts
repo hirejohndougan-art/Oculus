@@ -12636,6 +12636,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, one {# signed deed form is} other {# signed deed forms are}} waiting to be checked",
   "notifications.kind.copy_requests":
     "{count, plural, one {# request for copies is} other {# requests for copies are}} waiting for an answer",
+  "notifications.kind.exhibit_items_gone":
+    'Visitors no longer see {count, plural, one {# item} other {# items}} in the exhibit "{name}"',
+  "records.page_uses.title": "Unpublish it? It is used on your sites",
+  "records.page_uses.confirm": "Unpublish it",
+  "records.page_uses.lead": "Visitors will no longer see it here:",
+  "records.page_uses.page": 'The page "{name}"',
+  "records.page_uses.exhibit_page": 'The page "{name}" of the exhibit "{exhibit}"',
+  "records.page_uses.exhibit": 'The header or menus of the exhibit "{name}"',
+  "records.page_uses.block": 'The block "{name}", used on several pages',
+  "records.page_uses.draft": "{where} (not published yet)",
+  "records.page_uses.on_site": "{where}, on {site}",
+  "records.page_uses.unnamed":
+    "{count, plural, one {# page} other {# pages}} not published yet, on a site you don't manage",
+  "records.page_uses.told":
+    "Those pages leave it out by themselves, and the people who edit the exhibits are told.",
+  "records.page_uses.short": "Used here:",
+  "exhibit.gone.lead":
+    "Visitors no longer see {count, plural, one {# item} other {# items}} of this exhibit:",
+  "exhibit.gone.item": "{title}, not public since {day}, on",
+  "exhibit.gone.deleted": "{title}, deleted {day}, on",
+  "exhibit.gone.unnamed": "An item",
+  "exhibit.gone.header": "the exhibit's header or menus",
+  "exhibit.gone.help":
+    "Take each out of its page or put another in its place, then publish the exhibit. If an item is published again, it is back by itself.",
   "notifications.kind.report_replies":
     '{count, plural, one {# reply} other {# replies}} to a shared report {count, plural, one {is} other {are}} waiting{named, select, yes { on "{name}"} other {}}',
   "notifications.kind.loan_overdue": "Loan {name} is overdue: it was due back {on}",

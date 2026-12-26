@@ -216,6 +216,7 @@ import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { RecordPositionOperations } from "./record-positions.js";
 import type { ImageAdjustmentOperations } from "./image-adjustments.js";
 import type { ScanOrderOperations } from "./scan-order.js";
+import type { RecordPageUseOperations } from "./record-page-uses.js";
 import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
 import type { SignInProviderOperations } from "./sign-in-providers.js";
@@ -1133,6 +1134,7 @@ export interface RecordService
     RecordPositionOperations,
     ImageAdjustmentOperations,
     ScanOrderOperations,
+    RecordPageUseOperations,
     ImageRightsOperations,
     SignInPictureOperations,
     SignInProviderOperations,
@@ -7689,6 +7691,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<ScanOrderOperations>(
       async () => (await import("./scan-order.js")).scanOrderOperations(run, mayChangePublicOutput),
       ["setScanOrder"],
+    ),
+    // Which pages and exhibits use a record, and what left an exhibit (T-207i).
+    ...onDemand<RecordPageUseOperations>(
+      async () => (await import("./record-page-uses.js")).recordPageUseOperations(run),
+      ["recordPageUses", "exhibitGoneItems"],
     ),
     // Image rights: a largest public side and a watermark (T-158b, D-432).
     ...onDemand<ImageRightsOperations>(

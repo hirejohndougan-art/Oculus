@@ -515,6 +515,14 @@ export {
   type SitePart,
 } from "./site-page-parts.js";
 export {
+  MAX_GONE_ITEMS,
+  MAX_PAGE_USES,
+  goneExhibitItems,
+  pageUsesOfRecords,
+  type GoneExhibitItem,
+  type RecordPageUse,
+} from "./record-page-uses.js";
+export {
   markSiteDocument,
   markSiteParts,
   markUncheckedSites,

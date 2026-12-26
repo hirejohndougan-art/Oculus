@@ -54,6 +54,7 @@ An exhibit is a small site within the site: a main page, other pages in order, a
 - **Pages**: add a new page or put in one the site has, and put them in order. Each page's address is under the main page's; old addresses keep working. Every page you add gets a link in the exhibit's menu. A page taken out stays on the site unless you tick **Delete the page too**.
 - **Header** and **Menus**: work as the site's do. The exhibit's menu and the link back to the main site can be moved, and the link's words changed, but neither can be taken out. An older exhibit is shown with the site's header until you choose **Give it its own header and menu**.
 - **Publish**: publishes only this exhibit. Until then visitors see "page not found" at its addresses, and no link to it anywhere. **Take it down** hides it again and keeps it here as a draft.
+- **Items that go**: unpublishing or deleting a record that is on a page or in an exhibit first says where. If you go on, the public page leaves it out by itself, and everyone who edits the exhibit has a notice in the bell. The exhibit's **Overview** lists each item and the page it was on, until it is taken out, replaced or published again.
 - **Remove** in the list takes an exhibit off. It asks whether its pages go too. One that visitors can see stays up until you publish that, under **Coming off the site**.
 
 ## Themes and Theme settings

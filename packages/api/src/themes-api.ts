@@ -1131,6 +1131,17 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       }),
     },
     {
+      // Its items visitors no longer see (T-207i).
+      method: "GET",
+      path: "/api/sites/:id/exhibits/:exhibitId/gone-items",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.exhibitGoneItems(context, id, exhibitId);
+        if (!result.ok) return refused(result, reply, log);
+        return { items: result.value };
+      }),
+    },
+    {
       method: "POST",
       path: "/api/sites/:id/exhibits/:exhibitId/publish",
       handler: signedIn("write", true, async (request, reply, { context }) => {

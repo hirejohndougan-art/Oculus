@@ -1260,13 +1260,16 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   },
   {
     name: "withdraw_record",
-    description: "Takes a published record off the public sites.",
+    description:
+      "Takes a published record off the public sites. Asked without confirm, it says which pages and exhibits use the record (each leaves it out from then on): tell the person.",
     input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [
       "recordId",
       "expectedVersion",
     ]),
     kind: "risky",
     summary: (input) => ({ recordId: str(input, "recordId") }),
+    ask: async (service, context, input) =>
+      outcome(await service.recordPageUses(context, [input.recordId])),
     run: async (service, context, input) =>
       outcome(
         await service.withdraw(context, recordIdOf(input), {

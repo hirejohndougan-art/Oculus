@@ -22,6 +22,7 @@ import settings from "../settings/Settings.module.css";
 import { Problems } from "../settings/Settings";
 import { ExhibitBar } from "./ExhibitBar";
 import { ExhibitHeaderTab, ExhibitMenusTab } from "./ExhibitHeader";
+import { ExhibitGone } from "./ExhibitGone";
 import { ExhibitPages } from "./ExhibitPages";
 import { reasonsAt } from "./links";
 import { saveSiteMenus, siteMenusKey } from "./MenusTab";
@@ -142,6 +143,7 @@ function Workspace(props: {
       </nav>
       {tab === "overview" ? (
         <>
+          <ExhibitGone siteId={siteId} exhibitId={id} />
           <Words key={loaded} work={work} />
           <InSiteMenu work={work} />
         </>

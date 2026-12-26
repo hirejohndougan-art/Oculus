@@ -15,6 +15,7 @@ import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { Choice, StatePill, TextInput } from "../records/controls";
+import { placeText, type PageUses } from "../records/PageUses";
 import { useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
 import { StageBatchPanel } from "../stages/StageBatch";
@@ -51,6 +52,8 @@ export interface StatePreviewRow {
   readonly state: string;
   readonly applies: boolean;
   readonly permitted: boolean;
+  /** Pages and exhibits that would lose it (T-207i). */
+  readonly usedOn?: PageUses;
 }
 
 interface Preview<Row> {
@@ -548,6 +551,23 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
   );
 }
 
+/** The pages and exhibits a withdrawn record would leave (T-207i), in a table's cell. */
+function UsedOn(props: { readonly found: PageUses }) {
+  const { uses, unnamed } = props.found;
+  const hidden = unnamed.reduce((sum, one) => sum + one.count, 0);
+  return (
+    <>
+      <span>{t("records.page_uses.short")}</span>
+      <ul>
+        {uses.map((use) => (
+          <li key={`${use.siteId} ${use.id}`}>{placeText(use)}</li>
+        ))}
+        {hidden === 0 ? null : <li>{t("records.page_uses.unnamed", { count: hidden })}</li>}
+      </ul>
+    </>
+  );
+}
+
 function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
   const { siteId, set } = props;
   const queries = useQueryClient();
@@ -709,6 +729,7 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
                         : r.permitted
                           ? null
                           : t("admin.sets.batch_panels.you_may_not_publish_or")}
+                      {r.usedOn === undefined ? null : <UsedOn found={r.usedOn} />}
                     </td>
                   </tr>
                 ))}

@@ -43,6 +43,7 @@ const SITE_MENUS = { main: [HOME, { label: "Explore", children: [] }], footer: [
 function serve(
   path = `/${RAILS.id}/overview`,
   live: WholePages = { pages: PAGES, exhibits: [RAILS] },
+  more: Parameters<typeof fakeServer>[0] = {},
 ) {
   const store = pagesStore(SITE_1, live);
   let menus: { menus: SiteMenus; version: number } | undefined;
@@ -76,6 +77,7 @@ function serve(
       menus = { menus: request.body as SiteMenus, version: (menus?.version ?? 0) + 1 };
       return [200, { menus }];
     },
+    ...more,
   });
   const { router } = renderAt(`/sites/${SITE_1}/design/exhibits${path}`);
   const put = (what = "pages") =>
@@ -414,5 +416,41 @@ describe("an exhibit's Header and Menus (T-207d)", () => {
       exhibits: [{ ...old, header: "site" }],
       versions: { [RAILS.id]: 1 },
     });
+  });
+});
+
+describe("items visitors no longer see (T-207i)", () => {
+  it("names each on the overview, with the page to open", async () => {
+    const gone = (n: number, title: string | null, deleted: boolean, place: object) => ({
+      recordId: id(n),
+      title,
+      deleted,
+      at: "2026-12-20T18:00:00.000Z",
+      place,
+    });
+    serve(undefined, undefined, {
+      [`GET /api/sites/${SITE_1}/exhibits/${RAILS.id}/gone-items`]: [
+        200,
+        {
+          items: [
+            gone(70, "Invented lamp", false, { kind: "page", id: id(2), name: "Arrival" }),
+            gone(71, null, true, { kind: "exhibit", id: RAILS.id, name: RAILS.title }),
+          ],
+        },
+      ],
+    });
+    const said = await screen.findByText("Visitors no longer see 2 items of this exhibit:");
+    const note = said.parentElement!;
+    expect(
+      within(note)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "Invented lamp, not public since Dec 20, 2026, on Arrival",
+      "An item, deleted Dec 20, 2026, on the exhibit's header or menus",
+    ]);
+    expect(within(note).getByRole("link", { name: "Arrival" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/design/pages/${id(2)}/builder`,
+    );
   });
 });
