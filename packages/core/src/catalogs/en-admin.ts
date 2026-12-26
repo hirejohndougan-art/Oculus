@@ -8016,6 +8016,22 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.touch.wait_help":
     "When nobody has touched it for this long, it asks “Are you still there?” and waits 30 seconds more.",
   "exhibit.touch.save": "Save touch screen",
+  "exhibit.codes.title": "Signs and display cases",
+  "exhibit.codes.what":
+    "A QR code for the exhibit and for each of its pages, to print beside the objects. It opens the regular page on a visitor's phone.",
+  "exhibit.codes.no_address":
+    "This site has no public address yet, so there is nowhere for a code to lead.",
+  "exhibit.codes.for": "QR code for",
+  "exhibit.codes.exhibit": "The whole exhibit: {title}",
+  "exhibit.codes.words": "Words under the code",
+  "exhibit.codes.words_help": "Printed on the sign, not kept.",
+  "exhibit.codes.words_usual": "Point your phone's camera here to read more.",
+  "exhibit.codes.label": "QR code for {title}",
+  "exhibit.codes.waits":
+    "A printed code keeps working if the page's address changes. It opens nothing until the exhibit is published. Statistics counts its scans.",
+  "exhibit.codes.print": "Print it",
+  "exhibit.codes.print_all": "Print all {count, number}",
+  "exhibit.codes.save": "Save as a picture",
   "exhibit.publish_help":
     "Only this exhibit goes public. The main site and other exhibits stay as they are.",
   "exhibit.pages_changed": "Its pages with changes to publish",

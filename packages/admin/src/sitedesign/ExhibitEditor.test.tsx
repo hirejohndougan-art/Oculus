@@ -43,6 +43,7 @@ const SITE_MENUS = { main: [HOME, { label: "Explore", children: [] }], footer: [
 function serve(
   path = `/${RAILS.id}/overview`,
   live: WholePages = { pages: PAGES, exhibits: [RAILS] },
+  publicOrigin: string | null = null,
 ) {
   const store = pagesStore(SITE_1, live);
   let menus: { menus: SiteMenus; version: number } | undefined;
@@ -55,6 +56,7 @@ function serve(
           organizationId: ORG_A,
           siteName: "Invented archive site",
           organizationName: "Invented Archive",
+          publicOrigin,
         },
       ]),
     ],
@@ -87,6 +89,44 @@ function serve(
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
 const type = (name: RegExp, words: string) =>
   userEvent.type(screen.getByRole("textbox", { name }), words);
+
+describe("signs and display cases (T-207r)", () => {
+  it("shows a code for the exhibit and each page by its lasting address, and prints one or all", async () => {
+    const print = vi.fn();
+    vi.stubGlobal("print", print);
+    window.print = print;
+    serve(undefined, undefined, "https://archives.example.org");
+    const sign = await screen.findByRole("img", { name: "QR code for Saving the depot" });
+    expect(sign.querySelector("path")?.getAttribute("d")).toMatch(/^M/);
+    expect(screen.getByText(`https://archives.example.org/r/${RAILS.id}`)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /QR code for/ }));
+    const names = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    // Its main page has the exhibit's own code.
+    expect(names).toEqual(["The whole exhibit: Saving the depot", "Arrival", "Moving day"]);
+    await userEvent.click(screen.getByRole("option", { name: "Moving day" }));
+    expect(screen.getByText(`https://archives.example.org/r/${id(3)}`)).toBeTruthy();
+
+    const words = screen.getByRole("textbox", { name: "Words under the code" });
+    await userEvent.clear(words);
+    await userEvent.type(words, "Scan me");
+    await press("Print it");
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("Scan me")).toHaveLength(1);
+    window.dispatchEvent(new Event("afterprint"));
+    await waitFor(() => {
+      expect(screen.queryByText("Scan me")).toBeNull();
+    });
+    await press("Print all 3");
+    expect(print).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByText("Scan me")).toHaveLength(3);
+  });
+
+  it("says so when the site has no public address", async () => {
+    serve();
+    expect(await screen.findByText(/^This site has no public address yet, so/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Print it" })).toBeNull();
+  });
+});
 
 describe("the touch screen in the museum (T-207q)", () => {
   it("says it waits for publishing, and keeps how long it waits before going back", async () => {

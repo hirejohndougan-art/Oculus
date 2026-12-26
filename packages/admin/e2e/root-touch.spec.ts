@@ -161,6 +161,24 @@ test("an exhibit's touch screen keeps a visitor in the exhibit", async ({ page, 
     await accessible(page, `Design, an exhibit's touch screen (${name})`);
     await page.screenshot({ path: join(SHOTS, `overview-${name}.png`), fullPage: true });
   }
+  // Its codes (T-207r): one for the exhibit and one a page, and only the signs come out on paper.
+  await expect(page.getByRole("img", { name: "QR code for Ferries of the bay" })).toBeVisible();
+  await expect(page.getByText(`${publicSite}/r/${uuid(9)}`)).toBeVisible();
+  const scanned = await page.request.get(`${publicSite}/r/${uuid(2)}`, { maxRedirects: 0 });
+  expect(scanned.headers().location).toBe("/exhibits/invented-ferries/first");
+  await page.evaluate(() => {
+    window.print = () => undefined;
+  });
+  await page.getByRole("button", { name: "Print all 2" }).click();
+  await page.emulateMedia({ media: "print" });
+  const sign = page.getByRole("heading", { name: "The first ferry", exact: true });
+  await expect(sign).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Touch screen in the museum" })).toBeHidden();
+  await page.screenshot({ path: join(SHOTS, "signs.png"), fullPage: true });
+  await page.emulateMedia({ media: null });
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await expect(sign).toHaveCount(0);
+
   await page.getByRole("button", { name: /Go back to the start after/ }).click();
   await page.getByRole("option", { name: "1 minute", exact: true }).click();
   await page.getByRole("button", { name: "Save touch screen" }).click();

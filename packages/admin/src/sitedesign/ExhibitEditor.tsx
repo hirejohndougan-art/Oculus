@@ -21,6 +21,7 @@ import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { Problems } from "../settings/Settings";
 import { ExhibitBar } from "./ExhibitBar";
+import { ExhibitCodes } from "./ExhibitCodes";
 import { ExhibitHeaderTab, ExhibitMenusTab } from "./ExhibitHeader";
 import { ExhibitPages } from "./ExhibitPages";
 import { ExhibitTouch } from "./ExhibitTouch";
@@ -146,6 +147,7 @@ function Workspace(props: {
           <Words key={loaded} work={work} />
           <InSiteMenu work={work} />
           <ExhibitTouch key={`touch-${String(loaded)}`} work={work} />
+          <ExhibitCodes work={work} />
         </>
       ) : tab === "pages" ? (
         <ExhibitPages key={loaded} work={work} />

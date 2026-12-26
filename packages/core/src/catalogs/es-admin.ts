@@ -8169,6 +8169,22 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.touch.wait_help":
     "Cuando nadie la ha tocado durante ese tiempo, pregunta «¿Sigue ahí?» y espera 30 segundos más.",
   "exhibit.touch.save": "Guardar pantalla táctil",
+  "exhibit.codes.title": "Letreros y vitrinas",
+  "exhibit.codes.what":
+    "Un código QR para la exposición y para cada una de sus páginas, para imprimir junto a los objetos. Abre la página normal en el teléfono del visitante.",
+  "exhibit.codes.no_address":
+    "Este sitio aún no tiene una dirección pública, así que un código no tendría adónde llevar.",
+  "exhibit.codes.for": "Código QR para",
+  "exhibit.codes.exhibit": "Toda la exposición: {title}",
+  "exhibit.codes.words": "Texto debajo del código",
+  "exhibit.codes.words_help": "Se imprime en el letrero, no se guarda.",
+  "exhibit.codes.words_usual": "Apunte aquí la cámara de su teléfono para leer más.",
+  "exhibit.codes.label": "Código QR para {title}",
+  "exhibit.codes.waits":
+    "Un código impreso sigue funcionando si cambia la dirección de la página. No abre nada hasta que la exposición esté publicada. Estadísticas cuenta sus escaneos.",
+  "exhibit.codes.print": "Imprimirlo",
+  "exhibit.codes.print_all": "Imprimir los {count, number}",
+  "exhibit.codes.save": "Guardar como imagen",
   "exhibit.publish_help":
     "Solo se publica esta exhibición. El sitio principal y las demás exhibiciones quedan como están.",
   "exhibit.pages_changed": "Sus páginas con cambios por publicar",

@@ -114,6 +114,8 @@ export interface UsageReport {
 interface Top {
   readonly recordId: string;
   readonly title: string | null;
+  /** For a code of one of the site's pages or exhibits (T-207r): where it is, "" while it isn't published. */
+  readonly address?: string;
   readonly count: number;
 }
 
@@ -182,15 +184,28 @@ export async function usageReport(
       ORDER BY u.n DESC, u.subject`);
   // A scan's subject is any record ID a visitor typed after /r/, so its
   // title is read only for a record of this site: no other site's is shown.
+  // A sign's code names a page or an exhibit of this site (T-207r), by the
+  // words it has now, or had while visitors could see it.
   const topScans = () =>
-    db.rows<{ subject: string; n: string; title: string | null }>(sql`
-      SELECT u.subject, u.n::text AS n, r.title
+    db.rows<{ subject: string; n: string; title: string | null; address: string | null }>(sql`
+      SELECT u.subject, u.n::text AS n, coalesce(r.title, p.live_name, p.next_name) AS title,
+             CASE WHEN p.id IS NULL THEN NULL
+                  ELSE coalesce(p.live_address, (
+                    SELECT c.live_address FROM public.site_exhibit_pages x
+                    JOIN public.site_page_parts c
+                      ON c.organization_id = x.organization_id AND c.site_id = x.site_id
+                     AND c.id = x.page_id
+                    WHERE x.organization_id = p.organization_id AND x.site_id = p.site_id
+                      AND x.live AND x.position = 0 AND x.exhibit_id = p.id), '') END AS address
       FROM (SELECT subject, sum(count) AS n FROM public.usage_counts
             WHERE ${where} AND kind = 'scan'
             GROUP BY subject ORDER BY 2 DESC, 1 LIMIT ${USAGE_TOP}) u
       LEFT JOIN public.records r
         ON r.organization_id = ${organizationId}::uuid AND r.id::text = u.subject
        AND r.site_id = ${siteId}::uuid
+      LEFT JOIN public.site_page_parts p
+        ON p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
+       AND p.id::text = u.subject AND p.kind IN ('page', 'exhibit')
       ORDER BY u.n DESC, u.subject`);
   // Titles from the site's live pages (a draft's is never read).
   const topPages = () =>
@@ -220,7 +235,12 @@ export async function usageReport(
     topPages: pages.map((r) => ({ address: r.subject, title: r.title, count: Number(r.n) })),
     topItems: asTop(items),
     topDownloads: asTop(downloads),
-    topScans: asTop(scans),
+    topScans: scans.map((r) => ({
+      recordId: r.subject,
+      title: r.title,
+      ...(r.address === null ? {} : { address: r.address }),
+      count: Number(r.n),
+    })),
     topSearches: searches.map((r) => ({ words: r.subject, count: Number(r.n) })),
     emptySearches: empty.map((r) => ({ words: r.subject, count: Number(r.n) })),
     referrers: referrers.map((r) => ({ host: r.subject, count: Number(r.n) })),

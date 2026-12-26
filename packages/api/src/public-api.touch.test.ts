@@ -15,6 +15,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { addUsageCounts, usageReport } from "@oculus/db/on-demand";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
@@ -389,6 +390,66 @@ describe("an exhibit's touch screen (T-207q, D-1090)", () => {
     expect(outside(body)).toEqual([]);
   });
 
+  it("has a code for the exhibit and each page that finds it wherever it is, and counts its scans (T-207r)", async () => {
+    const scan = async (id: string) => {
+      const reply = await get(`/r/${id}`);
+      return [reply.statusCode, reply.headers.location];
+    };
+    expect(await scan(RAIL)).toEqual([302, "/exhibits/trains"]);
+    expect(await scan(DEPOT)).toEqual([302, "/exhibits/trains/depot"]);
+    // One still a draft, and another site's or nobody's: as any record nobody may see.
+    const nobody = newSiteId();
+    expect(await scan(LATER)).toEqual([302, `/records/${LATER}`]);
+    expect(await scan(nobody)).toEqual([302, `/records/${nobody}`]);
+    expect((await get(`/records/${LATER}`)).statusCode).toBe(404);
+    expect(await scan(chair)).toEqual([302, `/records/${chair}`]);
+
+    // The main page moves, its pages with it: the same codes.
+    const [{ version } = { version: 0 }] = await w.db.rows<{ version: number }>(
+      sql`SELECT version::int FROM public.site_page_parts WHERE id = ${MAIN}::uuid`,
+    );
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        pages: [{ id: MAIN, title: "Trains", address: "/rails", blocks: [text("Moved.")] }],
+        versions: { [MAIN]: version },
+      }),
+    );
+    expect(await scan(DEPOT)).toEqual([302, "/exhibits/trains/depot"]);
+    ok(await w.service.publishSiteExhibit(as(), w.a1, RAIL));
+    expect(await scan(RAIL)).toEqual([302, "/rails"]);
+    expect(await scan(DEPOT)).toEqual([302, "/rails/depot"]);
+
+    // Counted as labels are, by name for staff; taken down, a code opens nothing.
+    ok(await w.service.unpublishSiteExhibit(as(), w.a1, RAIL));
+    expect(await scan(RAIL)).toEqual([302, `/records/${RAIL}`]);
+    expect(await scan(DEPOT)).toEqual([302, `/records/${DEPOT}`]);
+    ok(await w.service.publishSiteExhibit(as(), w.a1, RAIL));
+    const day = "2026-01-05";
+    const count = (subject: string, n: number) => ({
+      organizationId: w.a,
+      siteId: w.a1,
+      day,
+      kind: "scan" as const,
+      subject,
+      count: n,
+    });
+    await addUsageCounts(w.db, [
+      count(RAIL, 5),
+      count(DEPOT, 4),
+      count(chair, 3),
+      count(nobody, 2),
+      count(LATER, 1),
+    ]);
+    const report = await usageReport(w.db, w.a, w.a1, day, day, "day");
+    expect(report.topScans).toEqual([
+      { recordId: RAIL, title: "Trains & the town", address: "/rails", count: 5 },
+      { recordId: DEPOT, title: "The <depot>", address: "/rails/depot", count: 4 },
+      { recordId: chair, title: "An invented waiting-room chair", count: 3 },
+      { recordId: nobody, title: null, count: 2 },
+      { recordId: LATER, title: "Not yet", address: "", count: 1 },
+    ]);
+  });
+
   it("keeps its address free: no page of an exhibit can be there", async () => {
     const said = async (address: string) => {
       const page = { id: newSiteId(), title: "Touch", address, blocks: [text("Touch")] };
@@ -400,10 +461,10 @@ describe("an exhibit's touch screen (T-207q, D-1090)", () => {
       });
       return result.ok ? [] : result.issues.map((i) => i.code);
     };
-    expect(await said("/exhibits/trains/touch")).toEqual(["touch_address"]);
-    expect(await said("/exhibits/trains/touch/me")).toEqual(["touch_address"]);
+    expect(await said("/rails/touch")).toEqual(["touch_address"]);
+    expect(await said("/rails/touch/me")).toEqual(["touch_address"]);
     // One that would be moved there.
     expect(await said("/touch")).toEqual(["touch_address"]);
-    expect(await said("/exhibits/trains/touching")).toEqual([]);
+    expect(await said("/rails/touching")).toEqual([]);
   });
 });

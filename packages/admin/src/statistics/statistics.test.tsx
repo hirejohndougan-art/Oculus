@@ -51,7 +51,12 @@ const reply = {
   ],
   topItems: [{ recordId: RECORD, title: "Invented <storm> photograph", count: 50 }],
   topDownloads: [],
-  topScans: [{ recordId: RECORD, title: "Invented scanned label", count: 6 }],
+  topScans: [
+    { recordId: RECORD, title: "Invented scanned label", count: 6 },
+    // A sign's code (T-207r): a page by its address, or its name alone once it is taken down.
+    { recordId: "page-1", title: "Invented depot", address: "/exhibits/depot", count: 5 },
+    { recordId: "page-2", title: "Invented sheds", address: "", count: 4 },
+  ],
   topSearches: [{ words: "galveston storm", count: 9 }],
   emptySearches: [{ words: "<script>", count: 1 }],
   referrers: [{ host: "news.example.com", count: 7 }],
