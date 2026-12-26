@@ -1265,7 +1265,7 @@ export function themeOperations(run: Runner): ThemeOperations {
     const drafts = await readDesignDrafts(tx, org, siteId);
     // What was stored passed core's check when it was, so it reads as one.
     for (const { document } of [live, ...drafts.filter((d) => d.part === "header_footer")]) {
-      for (const p of partPictures((document ?? {}) as SiteHeaderFooter)) missing.delete(p.mediaId);
+      for (const p of partPictures(document ?? {})) missing.delete(p.mediaId);
     }
     return pictures
       .filter((p) => missing.has(p.mediaId))
