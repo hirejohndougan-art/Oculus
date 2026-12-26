@@ -12,7 +12,8 @@
  * live pages, header or footer aren't in the format yet
  * (`moveSitesToBlueprint`). Only the format changes, so whoever last
  * published a part stays the one named on it, and the site's design history
- * gets no entry: nobody published anything.
+ * gets no entry: nobody published anything. A date an unchanged draft is to
+ * be published on (T-207m) stands, for the draft in its new format.
  */
 import { randomInt } from "node:crypto";
 import {
@@ -63,6 +64,7 @@ import {
   lockSitePages,
   markSiteDocument,
   markSiteParts,
+  movePublishDate,
   olderPages,
   partBatches,
   publishPagesHeader,
@@ -70,10 +72,13 @@ import {
   readPartStates,
   readSiteParts,
   rewritePages,
+  waitingPublishDates,
 } from "@oculus/db/on-demand";
 import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import { readExhibit } from "./site-exhibits.js";
+import { designDraftTag } from "./themes.js";
 
 export interface BlueprintMove {
   /** How many live pages, drafted pages and templates moved. */
@@ -184,6 +189,14 @@ async function move(
   const drafts = await readDesignDrafts(tx, organizationId, siteId, { lock: true });
   const livePages = await readPagesHeader(tx, organizationId, siteId, { lock: true });
   const liveHf = await readSiteHeaderFooter(tx, organizationId, siteId, { lock: true });
+  const tagOf = async (owner: string): Promise<string | undefined> =>
+    owner === siteId
+      ? designDraftTag(await readDesignDrafts(tx, organizationId, siteId))
+      : (await readExhibit(tx, organizationId, siteId, owner))?.tag;
+  // The dates set for a draft nobody changed since: they are still for it afterwards.
+  const dates: Awaited<ReturnType<typeof waitingPublishDates>>[number][] = [];
+  for (const date of await waitingPublishDates(tx, organizationId, siteId))
+    if ((await tagOf(date.owner)) === date.tag) dates.push(date);
   const published: ("pages" | "header_footer")[] = [];
   let pages = 0;
   let draftPages = 0;
@@ -315,6 +328,11 @@ async function move(
         if (!written.ok) return written;
       }
     }
+  }
+
+  for (const date of dates) {
+    const tag = await tagOf(date.owner);
+    if (tag !== undefined && tag !== date.tag) await movePublishDate(tx, date.id, tag);
   }
 
   let templates = 0;
