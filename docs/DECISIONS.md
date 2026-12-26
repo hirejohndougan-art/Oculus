@@ -6805,6 +6805,12 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Google Analytics:** one ID for the organization (system managers) and an additional one per site; both follow the same notice. Google's addresses are allowed by the security policy only on pages that use it, and it is told each address without its query, never a form's or an account's page.
 - *Rejected:* Google Tag Manager (it can run any script); counting without the notice.
 
+## D-983: Whole public pages kept by the front, and who may get one (S-1004; 2026-12-25, chat with John; builds on D-254, D-390)
+- **`index.php` answers from the copy, not the web server's rules:** it can ask who is asking and send the page's own security headers, for a few milliseconds of PHP. The files' names start with `.ht`, which the web server refuses.
+- **Only for a visitor with none of Oculus's cookies,** whichever they are, so no page made for a person is ever kept or replaced; visitor analytics' ID (D-970) draws no page and is passed over, and each answer to its notice has copies of its own; only a page Oculus marks (its own pages, the lists, a record's page), on a site open to everyone, with no form (its seal is one visitor's) and no failed read behind it.
+- **In the cards' folder,** so everything that takes cards away takes pages: any request but GET or HEAD, before and after; an infected scan; holds; a name changing hands. A copy drawn across a change is dropped by the generation. Backstops: an hour (six for a record's page), and never past an update. A request for a `.php` program Oculus never had, and analytics' own messages (one a visit), take nothing away.
+- **Random records:** a page that may be kept carries 40 and a script shows a few at each visit. Rejected: leaving that block out, or asking Oculus for it, which would start it again.
+
 ## D-990: One-request mode keeps its compiled code between requests (S-997; 2026-12-25, group G1; reverses D-273's rejection)
 - **Why now.** Since the one-file server (D-495), compiling is most of a start: about 450 ms a request without the kept code and 260 ms with it on the build machine (2 processors), a 2 MB folder.
 - **How.** `cgi.bundle.js`, which index.php starts, is now a small file that turns Node's compile cache on and loads the server, `cgi.app.bundle.js`: the cache works only for files loaded after it is on. No change to index.php.

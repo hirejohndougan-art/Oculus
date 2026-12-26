@@ -203,3 +203,26 @@ export const SEARCH_SCRIPT = `"use strict";
   }
 })();
 `;
+
+/**
+ * A random block's script (S-1004), `/site/random.js`, right after it: the
+ * page carries more records than it shows, in a `<template>` no browser
+ * loads pictures from, so a page saved for every visitor still shows others
+ * at each visit. Without scripts, the first few stay.
+ */
+export const RANDOM_SCRIPT = `"use strict";
+(function () {
+  var pools = document.querySelectorAll("template[data-random-more]");
+  for (var i = 0; i < pools.length; i++) {
+    var pool = pools[i];
+    var shown = pool.previousElementSibling;
+    var more = pool.content && pool.content.querySelector("ul");
+    pool.removeAttribute("data-random-more");
+    if (!shown || !more) continue;
+    var left = shown.children.length;
+    var cards = [].slice.call(shown.children).concat([].slice.call(more.children));
+    shown.textContent = "";
+    while (left-- > 0) shown.appendChild(cards.splice(Math.floor(Math.random() * cards.length), 1)[0]);
+  }
+})();
+`;

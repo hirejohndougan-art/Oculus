@@ -65,7 +65,10 @@ function changesPage(url: string): boolean {
 
 /** The shape of a page: which elements its main part has, whatever they say. */
 export function layoutOf(body: string): string {
-  const main = body.slice(Math.max(0, body.indexOf("<main ")), body.lastIndexOf("</main>"));
+  const main = body
+    .slice(Math.max(0, body.indexOf("<main ")), body.lastIndexOf("</main>"))
+    // The unseen records a saved page picks others from (S-1004): not the page's shape.
+    .replace(/<template data-random-more>[\s\S]*?<\/template\s*>\s*<script\b[^>]*><\/script>/g, "");
   const tags = main.replace(/<svg\b[\s\S]*?<\/svg>/g, "").match(/<\/?[a-z][a-z0-9]*/g) ?? [];
   return createHash("sha256").update(tags.join("")).digest("hex").slice(0, 16);
 }

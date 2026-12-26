@@ -30,6 +30,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   lstatSync,
+  mkdirSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -53,6 +54,7 @@ export const VERSIONED_STATIC_PATHS: ReadonlySet<string> = new Set([
   "/site/blueprint.css",
   "/site/zoom.js",
   "/site/search.js",
+  "/site/random.js",
   "/site/tags.js",
   "/site/in-person.css",
   "/site/insights.js",
@@ -74,7 +76,7 @@ export function isSharedStaticPath(path: string): boolean {
   return VERSIONED_STATIC_PATHS.has(path) || FIXED_STATIC_PATH.test(path);
 }
 
-export type StaticMark = "versioned" | "fixed" | "card" | "sitemap";
+export type StaticMark = "versioned" | "fixed" | "card" | "sitemap" | "page";
 
 /**
  * Set by the card picture route (S-258) on a card it may let the web server
@@ -83,9 +85,95 @@ export type StaticMark = "versioned" | "fixed" | "card" | "sitemap";
  */
 export const CARD_COPY_HEADER = "x-oculus-card-copy";
 
+/**
+ * Set by the public pages (S-1004, D-983) on a whole page the front may save
+ * for the next visitors: a `PageCopyNote` as JSON. The front (index.php)
+ * reads it as `PAGE_KEEP_HEADER`; neither ever reaches a browser.
+ */
+export const PAGE_COPY_HEADER = "x-oculus-page-copy";
+export const PAGE_KEEP_HEADER = "x-oculus-page-keep";
+
+/** What the front is told about a page it may save (S-1004). */
+export interface PageCopyNote {
+  /** How long the copy may be shown, in seconds, however little changes. */
+  readonly seconds: number;
+  /** What a visit to it counts as in the site's statistics (S-626), as Oculus counts its own. */
+  readonly visit?: {
+    readonly organizationId: string;
+    readonly siteId: string;
+    readonly kind: "view" | "page";
+    readonly subject: string;
+  };
+  /** The agents that are not visitors (usage-counter.ts), as a pattern PHP reads too. */
+  readonly bots?: string;
+}
+
+/** Lists and the site's own pages: an hour, as the cards' backstop (S-258). */
+export const PAGE_COPY_SECONDS = 60 * 60;
+/** A record's page: six hours. Any change made through Oculus takes it away at once. */
+export const RECORD_COPY_SECONDS = 6 * 60 * 60;
+
+/** The largest page saved. */
+export const MAX_PAGE_COPY_BYTES = 2 * 1024 * 1024;
+
 const UUID4 = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 /** A card's address (a site's own path): `/site/images/<record>/<file>?size=card`. */
 const CARD_PATH = new RegExp(`^/site/images/${UUID4}/${UUID4}$`);
+
+/** The lists whose pages may be saved, by their number; every other address only without a query. */
+const LIST_COPY = /^\/(?:browse|people|places|books|dictionary)(?:\?page=[1-9][0-9]{0,3})?$/;
+const RECORD_COPY = new RegExp(`^/records/(${UUID4})$`);
+/** One spelling of each address (lower case, no closing slash), so nobody can make copies without end. */
+const PLAIN_COPY = /^\/(?:[a-z0-9-]{1,80}(?:\/[a-z0-9-]{1,80}){0,7})?$/;
+/**
+ * Never saved, whatever drew it: an unpublished exhibit's preview link
+ * (T-207l), which ends by the clock and is for whoever holds it, and an
+ * exhibit's touch screen (T-207q), whose visits aren't counted.
+ */
+const NEVER_COPY = /^\/preview(?:\/|$)|\/touch(?:\/|$)/;
+
+/**
+ * Whether the page at `url` (a site's own address) may be saved (S-1004),
+ * and as what. `routed`: one of Oculus's fixed addresses answered (only the
+ * lists and a record's page are ever saved); otherwise one of the site's own
+ * pages did. The page itself is checked by its caller.
+ */
+export function pageCopyKind(
+  url: string,
+  routed: boolean,
+):
+  | { readonly kind: "list" }
+  | { readonly kind: "page" }
+  | { readonly kind: "record"; readonly recordId: string }
+  | undefined {
+  const record = RECORD_COPY.exec(url)?.[1];
+  if (record !== undefined) return routed ? { kind: "record", recordId: record } : undefined;
+  if (LIST_COPY.test(url)) return { kind: "list" };
+  return !routed && PLAIN_COPY.test(url) && !NEVER_COPY.test(url) ? { kind: "page" } : undefined;
+}
+
+/**
+ * Visitor analytics' own cookies (T-203), with or without a path site's name:
+ * the random ID, which no page is drawn by, and the answer to the notice,
+ * which index.php keeps a copy of its own for (`oculusPlainVisitor`).
+ */
+const INSIGHTS_COOKIE =
+  /^__Host-oculus_insights(?:-[a-z0-9-]+)?=|^__Host-oculus_insights_choice(?:-[a-z0-9-]+)?=(?:all|essential)$/;
+
+/**
+ * Whether a request is a visitor like any other: it carries no cookie of
+ * Oculus's but the analytics' own, whichever it is (a sign-in, an unlock, the
+ * edit bar, a closed popup, a chosen language), so its page is everyone's.
+ * index.php asks the same before it shows or saves one.
+ */
+export function isPlainVisitor(cookie: unknown): boolean {
+  if (cookie === undefined) return true;
+  if (typeof cookie !== "string") return false;
+  return cookie
+    .split(";")
+    .map((one) => one.trim())
+    .every((one) => !/oculus_/i.test(one) || INSIGHTS_COOKIE.test(one));
+}
 
 /** A part of a big site's sitemap (S-440c): `/sitemap.xml?part=2`. */
 const SITEMAP_PART = /^part=[1-9][0-9]{0,3}$/;
@@ -144,6 +232,19 @@ export function staticMarkOf(input: {
     )
   ) {
     return "sitemap";
+  }
+  // A whole page (S-1004): only one the public pages said may be saved.
+  if (
+    input.body.length <= MAX_PAGE_COPY_BYTES &&
+    Object.keys(input.headers).some((name) => name.toLowerCase() === PAGE_COPY_HEADER) &&
+    Object.entries(input.headers).some(
+      ([name, value]) =>
+        name.toLowerCase() === "content-type" &&
+        typeof value === "string" &&
+        value.toLowerCase().startsWith("text/html"),
+    )
+  ) {
+    return "page";
   }
   return undefined;
 }
@@ -217,6 +318,79 @@ export function clearCardCopiesFromEnv(env: Readonly<Record<string, string | und
   if (web !== undefined) clearCardCopies(web);
 }
 
+/**
+ * A request that can change no public page, so it takes no copy away
+ * (S-1004): one for a program Oculus has never had (`/wp-login.php`), as bots
+ * send all day (never under `/api/`); and visitor analytics' own messages
+ * (T-203), sent as each page is left, which would otherwise take every copy
+ * away at every visit. index.php's oculusIsStray asks the same.
+ */
+export function isStrayRequest(url: string): boolean {
+  if (/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?site\/insights\/(?:hit|choice)$/.test(url)) return true;
+  return /^\/(?!api\/)[^?#]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?#]|$)/i.test(url);
+}
+
+/** The mark that turns saved pages off (System settings › Health, S-1004). */
+const pagesOff = (web: string): string => join(web, "oculus-cache", ".pages-off");
+
+/** The front's saved pages as System settings › Health shows them (S-1004). */
+export interface SavedPagesState {
+  /** Off on the server itself (`OCULUS_PAGE_COPIES=off`), whatever is chosen here. */
+  readonly serverOff: boolean;
+  readonly on: boolean;
+  /** How many are saved now, over every site. */
+  readonly pages: number;
+}
+
+/** Undefined where no front saves pages (a server on a port, or a folder Oculus can't reach). */
+export function savedPagesState(
+  env: Readonly<Record<string, string | undefined>>,
+): SavedPagesState | undefined {
+  const web = cardCopiesDir(env);
+  if (web === undefined) return undefined;
+  const root = join(web, "oculus-cache");
+  let pages = 0;
+  try {
+    for (const name of readdirSync(root)) {
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) continue;
+      try {
+        pages += readdirSync(join(root, name, "card", "page")).filter((f) =>
+          /^\.ht[0-9a-f]{64}\.json$/.test(f),
+        ).length;
+      } catch {
+        // None saved for this site.
+      }
+    }
+  } catch {
+    // Nothing kept yet.
+  }
+  let off = false;
+  try {
+    off = lstatSync(pagesOff(web)).isFile();
+  } catch {
+    // Not turned off.
+  }
+  return { serverOff: (env.OCULUS_PAGE_COPIES ?? "on").trim() === "off", on: !off, pages };
+}
+
+/** Turns saved pages on or off, and takes every one away; false when it can't be written. */
+export function setSavedPages(
+  env: Readonly<Record<string, string | undefined>>,
+  on: boolean,
+): boolean {
+  const web = cardCopiesDir(env);
+  if (web === undefined) return false;
+  try {
+    mkdirSync(join(web, "oculus-cache"), { recursive: true, mode: 0o755 });
+    if (on) rmSync(pagesOff(web), { force: true });
+    else writeFileSync(pagesOff(web), "");
+  } catch {
+    return false;
+  }
+  clearCardCopies(web);
+  return true;
+}
+
 /** A card copy older than this is deleted by the cron run (S-258's backstop). */
 export const CARD_COPY_MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -281,7 +455,11 @@ export function removeOldCardCopies(
         const path = join(folder, file);
         try {
           const info = lstatSync(path);
-          if (info.isFile() && now - info.mtimeMs > maxAgeMs) {
+          if (
+            info.isFile() &&
+            now - info.mtimeMs >
+              (record === "page" ? Math.max(maxAgeMs, RECORD_COPY_SECONDS * 1000) : maxAgeMs)
+          ) {
             unlinkSync(path);
             removed++;
           }

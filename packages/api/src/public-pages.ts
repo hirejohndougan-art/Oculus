@@ -72,7 +72,7 @@
  *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
  *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
-import { isVisitor, type UsageCounter, type UsageRequest } from "./usage-counter.js";
+import { BOT_AGENT, isVisitor, type UsageCounter, type UsageRequest } from "./usage-counter.js";
 import { PUBLIC_ICON_FILES, loadPublicIcons } from "./public-icons.js";
 import { createHash } from "node:crypto";
 import {
@@ -308,7 +308,7 @@ import type { recordFilesHtml } from "./public-record-files.js";
 import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
-import { SEARCH_SCRIPT } from "./search-script.js";
+import { RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { multipartBoundary } from "./body.js";
 import { Refusal } from "./errors.js";
@@ -393,7 +393,15 @@ import {
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 import type { DeedCopyMailInput, VisitorCodeMailInput } from "./mail-messages.js";
-import { assetVersion, isSharedStaticPath } from "./static-cache.js";
+import {
+  assetVersion,
+  isPlainVisitor,
+  isSharedStaticPath,
+  PAGE_COPY_SECONDS,
+  pageCopyKind,
+  RECORD_COPY_SECONDS,
+  type PageCopyNote,
+} from "./static-cache.js";
 import { searchAndItemCss } from "./public-search-css.js";
 import {
   aboutPanel,
@@ -459,6 +467,7 @@ const SIGN_ASSETS: Readonly<Record<string, ReturnType<typeof scriptAsset>>> = Ob
 /** The item page's deep zoom (T-058d, D-163), made once. */
 const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
+const RANDOM_ASSET = scriptAsset(RANDOM_SCRIPT);
 /** "Who's in this photo"'s outlines (T-195b), made once. */
 const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
 /**
@@ -468,6 +477,7 @@ const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
  */
 const ZOOM_VERSION = assetVersion(ZOOM_SCRIPT);
 const SEARCH_VERSION = assetVersion(SEARCH_SCRIPT);
+const RANDOM_VERSION = assetVersion(RANDOM_SCRIPT);
 const TAGS_VERSION = assetVersion(TAGS_SCRIPT);
 const cssVersions = new WeakMap<Look, string>();
 /** The version of `siteCss(look)`, worked out once per look. */
@@ -3064,7 +3074,7 @@ export function sitePage(
         if (entries.length === 0) return "";
         return html`<section class="page-random home-section">
           <h2>${block.heading ?? pt(look.language, "public.home.random")}</h2>
-          ${homeCards(entries, undefined, look.language)}
+          ${randomCards(entries, block.count, undefined, look.language)}
         </section>`;
       }
       case "facets":
@@ -3379,7 +3389,7 @@ export function sitePage(
         ? { recordings: true }
         : {}),
       // A search box's advanced panel (S-196) loads /site/search.js.
-      ...(blocks.some((b) => b.toString().includes('class="advanced-search"'))
+      ...(blocks.some((b) => /class="advanced-search"|data-random-more/.test(b.toString()))
         ? { script: true }
         : {}),
     },
@@ -3826,6 +3836,8 @@ export const MAX_PAGE_RANDOM_BLOCKS = 3;
 export const HOME_RANDOM_COUNT = 4;
 /** How many others of its collection an item's page shows (S-1020). */
 export const MORE_FROM_COUNT = 4;
+/** How many random records a page that may be saved carries, to show others at each visit (S-1004). */
+export const RANDOM_POOL = 40;
 
 /** How many of the newest records the default home page shows (T-113). */
 export const HOME_RECENT_COUNT = 8;
@@ -3955,7 +3967,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
             <h2 id="home-random">${headings.random}</h2>
             <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
-          ${homeCards(home.random, look.search, look.language)}
+          ${randomCards(home.random, HOME_RANDOM_COUNT, look.search, look.language)}
         </section>`;
   const decades = decadesBlockHtml(arranged?.words("decades"), home.facets?.decades, look.language);
   return pageReply(
@@ -4035,6 +4047,27 @@ function homeCards(
         </li>`,
     )}
   </ul>`;
+}
+
+/**
+ * Records picked at random (S-189): the first `count` as cards. A page that
+ * may be saved carries more of them (S-1004), in a `<template>` whose
+ * pictures no browser loads: /site/random.js shows another few at each
+ * visit, so a saved page's picks still change. Without scripts, the first.
+ */
+function randomCards(
+  cards: readonly HomeCard[],
+  count: number,
+  search?: SiteSearchSettings,
+  language?: string,
+): SafeHtml {
+  const more = cards.slice(count);
+  return html`${homeCards(cards.slice(0, count), search, language)}${
+    more.length === 0
+      ? ""
+      : html`<template data-random-more>${homeCards(more, search, language)}</template>
+          <script src="/site/random.js?v=${RANDOM_VERSION}"></script>`
+  }`;
 }
 
 /**
@@ -6720,6 +6753,11 @@ export interface PublicPageOptions {
    * to everyone is marked.
    */
   readonly cardCopies?: boolean;
+  /**
+   * When a public read last failed in this process (S-1004): a page drawn
+   * around a failure may lack a part, so it isn't saved.
+   */
+  readonly faultedAt?: () => number | undefined;
   readonly sites: readonly PublicSite[];
   /** The install's portal site (T-161, D-489): only its host answers `/portal`. */
   readonly portalSiteId?: string;
@@ -7186,6 +7224,20 @@ export function publicPages(options: PublicPageOptions): {
     },
     page: PageReply,
   ) => string | Promise<string>;
+  /**
+   * Whether a page may be saved for the next visitors, and what the front
+   * is told (`buildServer({ pageCopy })`, S-1004, D-983): a `PageCopyNote`.
+   */
+  readonly pageCopy: (
+    request: {
+      readonly protocol: string;
+      readonly host: string;
+      readonly url: string;
+      readonly cookie: unknown;
+      readonly routed: boolean;
+    },
+    page: PageReply,
+  ) => Promise<string | undefined>;
 } {
   const { whole: sitemapWhole, part: sitemapPart } = options.sitemapLimits ?? {
     whole: MAX_SITEMAP_URLS,
@@ -8033,6 +8085,8 @@ export function publicPages(options: PublicPageOptions): {
     found: PublicSitePage,
     look: Look,
     query?: Readonly<Record<string, unknown>>,
+    /** How many records a random block's page carries at least (S-1004). */
+    randomAtLeast = 0,
   ): Promise<PageCollections> => {
     const records = recordsOf(found);
     // Another site's item is read as its own page there reads it (T-207j).
@@ -8177,7 +8231,13 @@ export function publicPages(options: PublicPageOptions): {
             await tx.execute(
               sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
             );
-            return listRandomShownOnSite(tx, site.organizationId, site.siteId, b.count, b.kind);
+            return listRandomShownOnSite(
+              tx,
+              site.organizationId,
+              site.siteId,
+              Math.max(b.count, randomAtLeast),
+              b.kind,
+            );
           });
           const cards: HomeCard[] = [];
           for (const id of ids) {
@@ -9001,7 +9061,11 @@ export function publicPages(options: PublicPageOptions): {
     });
   };
 
-  const homeContent = async (site: PublicSite, look: Look): Promise<HomeContent> => {
+  const homeContent = async (
+    site: PublicSite,
+    look: Look,
+    randomAtLeast = 0,
+  ): Promise<HomeContent> => {
     const page: SitePage = {
       id: "default-home",
       title: look.siteName,
@@ -9030,7 +9094,12 @@ export function publicPages(options: PublicPageOptions): {
             await tx.execute(
               sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
             );
-            return listRandomShownOnSite(tx, site.organizationId, site.siteId, HOME_RANDOM_COUNT);
+            return listRandomShownOnSite(
+              tx,
+              site.organizationId,
+              site.siteId,
+              Math.max(HOME_RANDOM_COUNT, randomAtLeast),
+            );
           });
           for (const id of ids) {
             const entry = await entryOf(site, id);
@@ -12369,6 +12438,14 @@ export function publicPages(options: PublicPageOptions): {
           return SEARCH_ASSET;
         },
       },
+      {
+        method: "GET",
+        path: "/site/random.js",
+        handler: (request) => {
+          siteOf(request);
+          return RANDOM_ASSET;
+        },
+      },
       // Visitor analytics (T-203, D-970): the script a counted page loads, its
       // one message, the visitor's answer to the notice, and the click map
       // for those who may change the site's design (the edit bar's cookie).
@@ -12803,6 +12880,45 @@ export function publicPages(options: PublicPageOptions): {
       const look = siteLook(stored, logoServed(stored), now());
       return subjectsPage(look, subjects, request.page);
     },
+    async pageCopy(request, page) {
+      if (options.cardCopies !== true || !isShownPage(page)) return undefined;
+      // A form carries a seal of its own, good once and for a time; an embed
+      // page and one with other sites' rules are never everyone's.
+      if (page.posts === true || page.frameAncestors !== undefined) return undefined;
+      if (page.formOrigins !== undefined || !isPlainVisitor(request.cookie)) return undefined;
+      const kind = pageCopyKind(request.url, request.routed);
+      const site = siteAt(request.protocol, request.host);
+      if (kind === undefined || site === undefined) return undefined;
+      const failed = options.faultedAt?.();
+      if (failed !== undefined && now() - failed < 60_000) return undefined;
+      // Only a site open to everyone, asked now, as a card's copy (S-258).
+      if (options.accessDb !== undefined) {
+        const access = await readPublicAccess(options.accessDb, site.organizationId, site.siteId);
+        if (access?.effective !== "open") return undefined;
+      }
+      const stored = await read(site);
+      if (stored === undefined) return undefined;
+      // A notice starts and ends by the clock: no page outlives it by more than an hour.
+      const long = kind.kind === "record" && checkedHeaderFooter(stored)?.notice === undefined;
+      const place = { organizationId: site.organizationId, siteId: site.siteId };
+      const news = newsAddressOf(request.url);
+      const address = news === undefined ? addressOf(request.url) : newsPath(news);
+      const list = /^([^?]+)(?:\?page=1)?$/.exec(request.url)?.[1];
+      let visit: PageCopyNote["visit"];
+      if (kind.kind === "record") visit = { ...place, kind: "view", subject: kind.recordId };
+      else if (request.routed) {
+        if (list !== undefined && COUNTED_LISTS.has(list)) {
+          visit = { ...place, kind: "page", subject: list };
+        }
+      } else if (address !== undefined) visit = { ...place, kind: "page", subject: address };
+      const note: PageCopyNote = {
+        seconds: long ? RECORD_COPY_SECONDS : PAGE_COPY_SECONDS,
+        ...(options.usage === undefined || visit === undefined
+          ? {}
+          : { visit, bots: BOT_AGENT.source }),
+      };
+      return JSON.stringify(note);
+    },
     async notFoundPage(request) {
       const drawn = await answerPage(request);
       const site = siteAt(request.protocol, request.host);
@@ -12878,6 +12994,13 @@ export function publicPages(options: PublicPageOptions): {
     }
     // One of the site's own pages (T-084d3, D-161)?
     const address = addressOf(request.url);
+    // A page that may be saved carries more random records to pick from (S-1004).
+    const randomAtLeast =
+      options.cardCopies === true &&
+      isPlainVisitor(request.cookie) &&
+      pageCopyKind(request.url ?? "", false) !== undefined
+        ? RANDOM_POOL
+        : 0;
     // Only the home page draws icons (its banner): the drawings load then (S-243).
     if (address === HOME_PAGE_ADDRESS) await loadArtifactIconDrawings();
     if (address !== undefined) {
@@ -12890,7 +13013,7 @@ export function publicPages(options: PublicPageOptions): {
           // A lesson's printable version (T-209d).
           const print =
             page.lesson !== undefined && /[?&]print=1(?:[&#]|$)/.test(request.url ?? "");
-          return ownPage(site, stored, look, page, found, request, print);
+          return ownPage(site, stored, look, page, found, request, print, false, randomAtLeast);
         }
       }
     }
@@ -12909,7 +13032,10 @@ export function publicPages(options: PublicPageOptions): {
     // The home page with no live page at `/` (D-222): the site's own
     // welcome in its theme, never a page-not-found.
     if (address === HOME_PAGE_ADDRESS) {
-      return defaultHomePage({ ...look, onHome: true }, await homeContent(site, look));
+      return defaultHomePage(
+        { ...look, onHome: true },
+        await homeContent(site, look, randomAtLeast),
+      );
     }
     // An old link the site redirects (T-088a, D-167): after its own pages.
     const moved = await redirectFor(site, request.url);
@@ -12984,6 +13110,8 @@ export function publicPages(options: PublicPageOptions): {
     print = false,
     /** Under a preview link (T-207l): its form can't be sent, and it opens no popup. */
     preview = false,
+    /** How many records a random block's page carries at least (S-1004). */
+    randomAtLeast = 0,
   ): Promise<PageReply | undefined> {
     const own = found.exhibit?.own;
     // An exhibit's page has the exhibit's own header and menus (T-207c).
@@ -13002,6 +13130,7 @@ export function publicPages(options: PublicPageOptions): {
       Object.fromEntries(
         new URLSearchParams(/\?([^#]*)/.exec(request.url ?? "")?.[1] ?? "").entries(),
       ),
+      randomAtLeast,
     );
     const form =
       forms !== undefined && formOfPage(page) !== undefined

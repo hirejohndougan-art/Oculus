@@ -5,7 +5,7 @@
 // its italics (and no other markup) for a word processor.
 import { runInThisContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SEARCH_SCRIPT } from "./search-script.js";
+import { RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
 
 function load(body: string): void {
   document.body.innerHTML = body;
@@ -117,5 +117,26 @@ describe("the item page's folds and citations (S-204, S-625)", () => {
       expect.stringMatching(/^Ng, A\. An invented <b> depot\./),
     );
     expect(document.querySelector('[role="status"]')?.textContent).toBe(" Seleccione.");
+  });
+});
+
+describe("a random block's script (S-1004)", () => {
+  it("shows as many records as before, others at each visit, none twice", () => {
+    const cards = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, n) => `<li>${String(from + n)}</li>`).join("");
+    const seen = new Set<string>();
+    for (let visit = 0; visit < 60; visit++) {
+      document.body.innerHTML = `<ul>${cards(0, 4)}</ul><template data-random-more><ul>${cards(4, 40)}</ul></template>`;
+      runInThisContext(RANDOM_SCRIPT);
+      // A second block's own script finds this one done.
+      const now = [...document.querySelectorAll("body > ul > li")].map((li) => li.textContent);
+      runInThisContext(RANDOM_SCRIPT);
+      expect([...document.querySelectorAll("body > ul > li")].map((li) => li.textContent)).toEqual(
+        now,
+      );
+      expect(new Set(now).size).toBe(4);
+      for (const card of now) seen.add(card);
+    }
+    expect(seen.size).toBeGreaterThan(30);
   });
 });

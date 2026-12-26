@@ -132,6 +132,16 @@ The file is read only in your browser. Nothing is sent, kept or changed by check
 
 Oculus never deletes a stored file on its own unless you turn that last setting on.
 
+## Saved pages
+
+On shared hosting, the web server keeps finished copies of the public pages, so visitors get them at once instead of waiting for Oculus to start. System settings › Health says how many are kept.
+
+- A copy is thrown away as soon as anything is changed in Oculus, and after six hours at most (an hour for the home page, lists and the site's own pages). The first visitor after a change waits as before.
+- People who are signed in, sites behind a password, searches, and pages with a form (such as Contact) never use one.
+- **Clear saved pages** throws them all away now. Use it if a public page looks out of date, or after changing the database by hand.
+- **Turn off** makes Oculus draw every page as it is asked for. `OCULUS_PAGE_COPIES=off` in the server's settings file does the same, whatever is chosen here.
+- Visits to saved pages are still counted in the site's statistics, a little later.
+
 ## Virus scanning
 
 Optional, and recommended wherever people outside the staff can send files. Oculus talks to a ClamAV daemon (`clamd`) that you install separately.

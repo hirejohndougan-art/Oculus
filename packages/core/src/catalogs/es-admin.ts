@@ -11750,6 +11750,22 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{count, plural, =0 {No hay nada que pedir: cada archivo ya se leyó, está en espera o se está revisando.} one {Se pidió # archivo. La tarea en segundo plano lee todo lo que está en espera en {time}.} other {Se pidieron # archivos. La tarea en segundo plano lee todo lo que está en espera en {time}.}}",
   "page_text.button": "Leer el texto de todos los archivos aún no leídos",
   "page_text.every_site": "Todos los sitios",
+  "saved_pages.clear": "Borrar las páginas guardadas",
+  "saved_pages.cleared":
+    "Borradas. Cada página se guarda de nuevo la próxima vez que alguien la visite.",
+  "saved_pages.count":
+    "{count, plural, =0 {No hay ninguna página guardada ahora.} one {Hay # página guardada ahora.} other {Hay # páginas guardadas ahora.}}",
+  "saved_pages.lead":
+    "El servidor web guarda copias terminadas de sus páginas públicas, para que los visitantes las reciban al instante. Una copia se descarta en cuanto se cambia algo en Oculus, y como máximo a las seis horas. Las personas que han iniciado sesión, los sitios protegidos con contraseña y las páginas con un formulario nunca usan una.",
+  "saved_pages.off":
+    "Las páginas guardadas están desactivadas, así que Oculus prepara cada página cuando se pide.",
+  "saved_pages.server_off":
+    "Las páginas guardadas están desactivadas en el propio servidor (OCULUS_PAGE_COPIES=off en su archivo de configuración).",
+  "saved_pages.title": "Páginas guardadas",
+  "saved_pages.turn_off": "Desactivar",
+  "saved_pages.turn_on": "Activar",
+  "saved_pages.turned_off": "Desactivadas.",
+  "saved_pages.turned_on": "Activadas.",
   "page_text.include_stopped": "Volver a intentar también los archivos que se detuvieron",
   "page_text.lead":
     "Las palabras de las páginas escaneadas y de los PDF se leen automáticamente para que las búsquedas puedan encontrarlas. Un archivo se lee poco después de agregarlo. Los archivos agregados antes de que esto existiera, o cuya lectura se detuvo, esperan hasta que alguien lo pida. Las páginas que una persona ha revisado nunca se cambian.",
