@@ -306,6 +306,30 @@ export async function publishAs(
   );
 }
 
+/** Places whose clocks never change, from 11 hours behind UTC to 12 ahead. */
+const STEADY_ZONES = (
+  "Pacific/Niue Pacific/Honolulu Pacific/Gambier Pacific/Pitcairn America/Phoenix " +
+  "America/Costa_Rica America/Bogota America/La_Paz America/Cayenne Atlantic/South_Georgia " +
+  "Atlantic/Cape_Verde UTC Africa/Lagos Africa/Johannesburg Africa/Nairobi Asia/Dubai " +
+  "Asia/Karachi Asia/Thimphu Asia/Bangkok Asia/Singapore Asia/Tokyo Pacific/Port_Moresby " +
+  "Pacific/Guadalcanal Pacific/Tarawa"
+).split(" ");
+
+/**
+ * Moves an organization to a time zone where it is this hour now: a saved
+ * page never outlives the organization's day (S-1004), whenever tests run.
+ */
+export async function atLocalHour(
+  db: Database,
+  organizationId: OrganizationId,
+  hour: number,
+): Promise<void> {
+  const zone = STEADY_ZONES[(hour - new Date().getUTCHours() + 24 + 11) % 24] ?? "UTC";
+  await db.execute(
+    sql`UPDATE public.organizations SET time_zone = ${zone} WHERE id = ${organizationId}::uuid`,
+  );
+}
+
 /** Hides these standard pages of the first site and no others (T-205a), and publishes that. */
 export async function hideStandardPages(world: World, hidden: readonly string[]): Promise<void> {
   const as = { organizationId: world.a, actor: actorOf(world.root) };

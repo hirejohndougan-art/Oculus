@@ -21,7 +21,15 @@ import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { actorOf, makeObject, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
+import {
+  actorOf,
+  atLocalHour,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
 import { layoutOf } from "./public-insights.js";
 import { PAGE_COPY_HEADER, type PageCopyNote } from "./static-cache.js";
 
@@ -65,6 +73,7 @@ async function noteOf(
 
 beforeAll(async () => {
   w = await makeWorld();
+  await atLocalHour(w.db, w.a, 9);
   readerRole = `oculus_s1004_reader_${newSiteId().slice(0, 8)}`;
   const server = openDatabase(testServerUrl(), { max: 1 });
   try {

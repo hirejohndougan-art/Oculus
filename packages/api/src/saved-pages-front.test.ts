@@ -350,6 +350,27 @@ describe.skipIf(!hasPhp())("index.php's saved pages (S-1004)", () => {
     expect(pages()).toEqual([]);
   });
 
+  it("never keeps one drawn while an update came (S-1004's second check)", async () => {
+    answerWith("drawn by the old version", savable(), { slow: 1 });
+    const slow = ask("/archives/about");
+    await new Promise((r) => setTimeout(r, 300));
+    version("b");
+    await slow;
+    expect(pages()).toEqual([]);
+  });
+
+  it("keeps none in a folder Oculus doesn't take copies away from (S-1004's second check)", async () => {
+    // OCULUS_WEB_DIR names another folder: a background job could never clear this one's.
+    mkdirSync(join(home, "elsewhere"), { recursive: true });
+    settings(`OCULUS_WEB_DIR='${join(home, "elsewhere")}'\n`);
+    answerWith("one", savable());
+    await ask("/archives/about");
+    expect(pages()).toEqual([]);
+    settings(`OCULUS_WEB_DIR='${web}'\n`);
+    await ask("/archives/about");
+    expect(pages()).toHaveLength(1);
+  });
+
   it("shows one only for its time, its version of Oculus and its site", async () => {
     answerWith("one", savable({ seconds: 1 }));
     await ask("/archives/about");

@@ -106,6 +106,8 @@ export interface PageCopyNote {
   };
   /** The agents that are not visitors (usage-counter.ts), as a pattern PHP reads too. */
   readonly bots?: string;
+  /** The site offers its visitors more than one language: a copy for each way of asking for one. */
+  readonly languages?: true;
 }
 
 /** Lists and the site's own pages: an hour, as the cards' backstop (S-258). */
@@ -282,10 +284,10 @@ export function clearCardCopies(webDir: string): number {
   const root = join(webDir, "oculus-cache");
   try {
     if (!lstatSync(root).isDirectory()) return 0;
-    writeFileSync(join(root, ".cards-gen"), randomBytes(8).toString("hex"));
   } catch {
     return 0;
   }
+  newGeneration(root);
   let names: string[];
   try {
     names = readdirSync(root);
@@ -312,6 +314,28 @@ export function clearCardCopies(webDir: string): number {
   return cleared;
 }
 
+/**
+ * A new generation, whole or not at all: index.php shows a saved page only
+ * under the one it was made in. Where it can't be written (a full disk), the
+ * old one goes instead, and the copies are taken away all the same.
+ */
+function newGeneration(root: string): void {
+  const gen = join(root, ".cards-gen");
+  const made = `${gen}.${randomBytes(8).toString("hex")}.tmp`;
+  try {
+    writeFileSync(made, randomBytes(8).toString("hex"), { flag: "wx" });
+    renameSync(made, gen);
+  } catch {
+    for (const path of [made, gen]) {
+      try {
+        unlinkSync(path);
+      } catch {
+        // Not there, or nothing more to do.
+      }
+    }
+  }
+}
+
 /** `clearCardCopies` where Oculus reaches the web folder (S-258): for commands run on the server. */
 export function clearCardCopiesFromEnv(env: Readonly<Record<string, string | undefined>>): void {
   const web = cardCopiesDir(env);
@@ -327,7 +351,8 @@ export function clearCardCopiesFromEnv(env: Readonly<Record<string, string | und
  */
 export function isStrayRequest(url: string): boolean {
   if (/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?site\/insights\/(?:hit|choice)$/.test(url)) return true;
-  return /^\/(?!api\/)[^?#]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?#]|$)/i.test(url);
+  // Never one spelled with a %, which a route may read as another address.
+  return /^\/(?!api\/)[^?#%;]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?#]|$)/i.test(url);
 }
 
 /** The mark that turns saved pages off (System settings › Health, S-1004). */

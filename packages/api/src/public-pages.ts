@@ -7329,7 +7329,22 @@ export function publicPages(options: PublicPageOptions): {
   // a site this server serves, so never more than `options.sites`. Timed by
   // the process's own steady clock, never the wall clock or a test's.
   const lookCacheMs = Math.max(0, Math.min(MAX_LOOK_CACHE_MS, options.lookCacheMs ?? 0));
-  const looks = new Map<string, { readonly at: number; readonly look: PublicSiteLook }>();
+  const looks = new Map<
+    string,
+    { readonly from: number; readonly at: number; readonly look: PublicSiteLook }
+  >();
+  /**
+   * When the look for this page must have been read (S-1004): a page that
+   * may be saved is never drawn from one read before it was asked for, which
+   * a change may have made old, or its copy would show it for an hour.
+   */
+  const lookSince = (): number => {
+    const asked = options.cardCopies === true ? visitorRequest() : undefined;
+    if (asked?.at === undefined) return -Infinity;
+    return (pageCopyKind(asked.url, true) ?? pageCopyKind(asked.url, false)) === undefined
+      ? -Infinity
+      : asked.at;
+  };
 
   // Visitor analytics (T-203): its module, loaded once a site counts
   // something, and what each site counts as its look was last read. A page's
@@ -7388,10 +7403,17 @@ export function publicPages(options: PublicPageOptions): {
     await loadPublicWords();
     if (lookCacheMs > 0) {
       const kept = looks.get(site.siteId);
-      if (kept !== undefined && performance.now() - kept.at < lookCacheMs) return kept.look;
+      if (
+        kept !== undefined &&
+        performance.now() - kept.at < lookCacheMs &&
+        kept.from >= lookSince()
+      ) {
+        return kept.look;
+      }
     }
     // A read slot or none at all: requests never queue behind slow reads (S-037).
     if (!slots.take()) return undefined;
+    const from = performance.now();
     try {
       // Kept for the visitors that follow, so never read as the one asking (T-172c).
       const look = await asAnyone(() =>
@@ -7399,7 +7421,7 @@ export function publicPages(options: PublicPageOptions): {
       );
       // Timed from when the answer came, so a slow read isn't served longer for it.
       if (lookCacheMs > 0 && look !== undefined) {
-        looks.set(site.siteId, { at: performance.now(), look });
+        looks.set(site.siteId, { from, at: performance.now(), look });
       }
       return look;
     } catch (error) {
@@ -9018,6 +9040,13 @@ export function publicPages(options: PublicPageOptions): {
             (await readPublicAccess(options.accessDb, owner.organizationId, owner.siteId)
               .then((a) => a?.effective === "open")
               .catch(() => false));
+          // The web server can't tell when a season ends (T-172c), so with any there is no copy.
+          if (copy && options.accessDb !== undefined) {
+            const { readPublicDay } = await import("@oculus/db/on-demand");
+            copy = await readPublicDay(options.accessDb, owner.organizationId)
+              .then((day) => day?.seasons === false)
+              .catch(() => false);
+          }
         }
         return fileReply({
           webServerCopy: copy,
@@ -12896,6 +12925,14 @@ export function publicPages(options: PublicPageOptions): {
         const access = await readPublicAccess(options.accessDb, site.organizationId, site.siteId);
         if (access?.effective !== "open") return undefined;
       }
+      // Nor past the organization's day, when an item's season may end (T-172c).
+      const day =
+        options.accessDb === undefined
+          ? undefined
+          : await (
+              await import("@oculus/db/on-demand")
+            ).readPublicDay(options.accessDb, site.organizationId);
+      if (options.accessDb !== undefined && (day === undefined || day.justBegan)) return undefined;
       const stored = await read(site);
       if (stored === undefined) return undefined;
       // A notice starts and ends by the clock: no page outlives it by more than an hour.
@@ -12912,7 +12949,15 @@ export function publicPages(options: PublicPageOptions): {
         }
       } else if (address !== undefined) visit = { ...place, kind: "page", subject: address };
       const note: PageCopyNote = {
-        seconds: long ? RECORD_COPY_SECONDS : PAGE_COPY_SECONDS,
+        seconds: Math.max(
+          1,
+          Math.min(
+            long ? RECORD_COPY_SECONDS : PAGE_COPY_SECONDS,
+            day?.secondsLeft ?? RECORD_COPY_SECONDS,
+          ),
+        ),
+        // Drawn in the language this visitor's browser asked for (T-139a4b).
+        ...(visitorRequest()?.shown === undefined ? {} : { languages: true as const }),
         ...(options.usage === undefined || visit === undefined
           ? {}
           : { visit, bots: BOT_AGENT.source }),

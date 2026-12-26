@@ -30,7 +30,14 @@ import { answerWithServer, type CgiRequest } from "./cgi.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { pathSitesFromEnv, routePathSite, withPathSites } from "./path-sites.js";
 import { CSRF_HEADER } from "./staff-api.js";
-import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import {
+  actorOf,
+  atLocalHour,
+  fullSession,
+  makeWorld,
+  ok,
+  type World,
+} from "./staff-api.fixtures.js";
 
 const INDEX = fileURLToPath(new URL("../../../deploy/siteground/index.php", import.meta.url));
 export const FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
@@ -62,7 +69,11 @@ export interface SavedFront {
   readonly web: string;
   readonly as: { readonly organizationId: World["a"]; readonly actor: ReturnType<typeof actorOf> };
   /** A visitor's request, through index.php. */
-  ask(uri: string, headers?: Readonly<Record<string, string>>, method?: string): Promise<FrontReply>;
+  ask(
+    uri: string,
+    headers?: Readonly<Record<string, string>>,
+    method?: string,
+  ): Promise<FrontReply>;
   /** A signed-in person's change, through index.php. */
   staff(
     user: UserId,
@@ -115,6 +126,7 @@ export async function makeSavedFront(
   } = {},
 ): Promise<SavedFront> {
   const w = await makeWorld();
+  await atLocalHour(w.db, w.a, 9);
   const role = `oculus_front_reader_${newSiteId().slice(0, 8)}`;
   await onServer("CREATE ROLE %I LOGIN", role);
   await w.db.transaction((q) => grantPublicReaderRole(q, role));

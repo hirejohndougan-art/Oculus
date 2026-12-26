@@ -97,11 +97,15 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh and the web folder (S-18
       mkdirSync(join(f, ".."), { recursive: true });
       writeFileSync(f, "x");
     }
+    // A page being drawn by the old version is dropped by it (S-1004's second check).
+    const generation = join(home, "web", "oculus-cache", ".cards-gen");
+    writeFileSync(generation, "before");
     const longAgo = new Date(Date.now() - 40 * 86_400_000);
     utimesSync(old, longAgo, longAgo);
     commit(join(home, "origin"), "two");
     const run = runUpdate();
     expect(run.stdout).toContain("now running");
+    expect(readFileSync(generation, "utf8")).toMatch(/^\d+-\d+$/);
     expect(readFileSync(join(home, "web", "react-aria.css"), "utf8")).toBe("a\n");
     expect(existsSync(font)).toBe(false);
     expect(existsSync(icon)).toBe(false);

@@ -151,6 +151,21 @@ describe("public cards' copies (S-258)", () => {
     }
   });
 
+  it("takes them away even when a new generation can't be written (S-1004's second check)", () => {
+    const web = mkdtempSync(join(tmpdir(), "oculus-s1004-"));
+    try {
+      const root = join(web, "oculus-cache");
+      mkdirSync(join(root, "archives", "card", R), { recursive: true });
+      // A full disk's stand-in: nothing can be written over it.
+      mkdirSync(join(root, ".cards-gen", "full"), { recursive: true });
+      expect(clearCardCopies(web)).toBe(1);
+      expect(existsSync(join(root, "archives", "card"))).toBe(false);
+      expect(readdirSync(root).filter((n) => n.endsWith(".tmp"))).toEqual([]);
+    } finally {
+      rmSync(web, { recursive: true, force: true });
+    }
+  });
+
   it("deletes copies older than an hour in the cron run, and leftovers of a clear", () => {
     const web = mkdtempSync(join(tmpdir(), "oculus-s258-"));
     try {

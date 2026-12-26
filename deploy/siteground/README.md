@@ -237,8 +237,11 @@ from them in a few milliseconds, without starting Oculus; its answer carries
 has one made, only on a site open to everyone, and never a page with a form.
 They go with the cards: any change made through Oculus takes every one away
 at once, and so does a file added in the background. A list or one of the
-site's own pages is shown for an hour at most, a record's page for six, and
-none after an update. System settings > Health shows how many are kept, with
+site's own pages is shown for an hour at most, a record's page for six, none
+past the organization's midnight (an item's season may end with the day), and
+none after an update. A site with more than one language keeps a copy for each
+way a browser asks for one. A copy made before the last change is refused even
+if it was left behind. System settings > Health shows how many are kept, with
 a switch and **Clear saved pages**; `OCULUS_PAGE_COPIES='off'` in
 `~/oculus.env` turns them off on the server. Visits to them are noted in
 `~/.oculus-saved-visits` (the page, the day and the referring site, nothing

@@ -918,6 +918,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     routed: boolean,
   ): Promise<string | undefined> => {
     if (options.pageCopy === undefined || request.method !== "GET") return undefined;
+    // An exhibit's touch screen or a preview's (`rewriteUrl`): never kept, whatever route drew it.
+    if (request.originalUrl !== request.raw.url) return undefined;
     try {
       return await options.pageCopy(
         {
@@ -1121,6 +1123,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     );
     const asked: VisitorLanguageRequest = {
       url,
+      at: performance.now(),
       ...(request.originalUrl === url ? {} : { touch: request.originalUrl }),
       ...(langs.length === 1 && langs[0] !== undefined ? { lang: langs[0] } : {}),
       ...(chosen === undefined ? {} : { cookie: chosen }),

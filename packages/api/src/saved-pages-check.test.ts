@@ -8,8 +8,13 @@ import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "@oculus/db";
 import { publishWhatIsDue } from "./publish-dates.js";
-import { hasPhpCurl, listOnBrowse, makeSavedFront, type SavedFront } from "./saved-front.fixtures.js";
-import { makeObject, ok, publishAs } from "./staff-api.fixtures.js";
+import {
+  hasPhpCurl,
+  listOnBrowse,
+  makeSavedFront,
+  type SavedFront,
+} from "./saved-front.fixtures.js";
+import { atLocalHour, makeObject, ok, publishAs } from "./staff-api.fixtures.js";
 import { clearCardCopies } from "./static-cache.js";
 
 const TITLE = "An invented lantern of the check";
@@ -87,16 +92,18 @@ describe.skipIf(!hasPhpCurl())("saved pages, tried hard (S-1004's second check)"
           { type: "featured", recordId: lamp, description: "An invented lamp" },
         ]),
         page("/exhibits/open/depot", "The depot"),
+        page("/exhibits/open/ask", "Ask us", [{ type: "form", kind: "contact" }]),
       ],
       true,
     );
-    const hidden = await addExhibit("Hidden one", [page("/exhibits/hidden", "Hidden one"), page("/exhibits/hidden/one", "Within")], false);
-    const made = await change(
-      f.w.root,
-      "POST",
-      `/api/sites/${f.w.a1}/exhibits/${hidden}/preview`,
-      { days: 7 },
+    const hidden = await addExhibit(
+      "Hidden one",
+      [page("/exhibits/hidden", "Hidden one"), page("/exhibits/hidden/one", "Within")],
+      false,
     );
+    const made = await change(f.w.root, "POST", `/api/sites/${f.w.a1}/exhibits/${hidden}/preview`, {
+      days: 7,
+    });
     secret = (JSON.parse(made.body) as { path: string }).path;
   }, 180_000);
   afterAll(async () => {
@@ -137,7 +144,12 @@ describe.skipIf(!hasPhpCurl())("saved pages, tried hard (S-1004's second check)"
     // Kept to one group of visitors.
     const at = `/api/sites/${f.w.a1}`;
     const groups = JSON.parse(
-      (await change(f.w.root, "POST", `${at}/visitor-groups`, { name: "Elders" })).body,
+      (
+        await change(f.w.root, "POST", `${at}/visitor-groups`, {
+          name: "Elders",
+          kind: "community",
+        })
+      ).body,
     ) as { groups: { id: string }[] };
     const made = JSON.parse(
       (
@@ -158,6 +170,7 @@ describe.skipIf(!hasPhpCurl())("saved pages, tried hard (S-1004's second check)"
     // Deleted: another record, so the rest of the tests keep this one.
     const other = (await makeObject(f.w, f.w.a, f.w.a1, "An invented lost trunk")).id;
     await publishAs(f.w, f.w.a, other);
+    await save(`/archives/records/${other}`);
     await change(
       f.w.root,
       "POST",
@@ -165,8 +178,6 @@ describe.skipIf(!hasPhpCurl())("saved pages, tried hard (S-1004's second check)"
       { reason: "x" },
       await versionOf(other),
     );
-    await change(f.w.root, "POST", `/api/records/${other}/publish`, {}, await versionOf(other));
-    await save(`/archives/records/${other}`);
     await change(
       f.w.root,
       "DELETE",
@@ -338,7 +349,8 @@ describe.skipIf(!hasPhpCurl())("saved pages, tried hard (S-1004's second check)"
       `${OPEN}/touch/items/${lamp}`,
       "/archives/search",
       "/archives/search?q=lantern",
-      "/archives/deed-of-gift",
+      "/archives/deed-of-gift/link",
+      `${OPEN}/ask`,
       `/archives/records/${lamp}/files/${file?.id ?? ""}`,
       "/archives/site/account",
       "/archives/site/unlock",
@@ -389,8 +401,8 @@ describe.skipIf(!hasPhpCurl())("saved pages, tried hard (S-1004's second check)"
       await f.w.service.saveSiteLanguages(
         f.as,
         f.w.a1,
-        { offered: ["en", "es"], default: "en" } as never,
-        { expectedVersion: 0 } as never,
+        { offered: ["en", "es"], default: "en" },
+        { expectedVersion: 0 },
       ),
     );
     clearCardCopies(f.web);
@@ -406,6 +418,8 @@ describe.skipIf(!hasPhpCurl())("saved pages, tried hard (S-1004's second check)"
   });
 
   it("no copy outlives the day, when an item's season may end", async () => {
+    // Late in the evening: less is left of the day than a record's copy lasts.
+    await atLocalHour(f.w.db, f.w.a, 21);
     await save(RECORD());
     const [name = ""] = f.pages();
     const { until } = JSON.parse(
@@ -416,6 +430,8 @@ describe.skipIf(!hasPhpCurl())("saved pages, tried hard (S-1004's second check)"
                                 AT TIME ZONE o.time_zone)::int AS midnight
       FROM public.organizations o WHERE o.id = ${f.w.a}::uuid`);
     expect(until).toBeLessThanOrEqual(row?.midnight ?? 0);
+    expect(until).toBeGreaterThan(Date.now() / 1000 + 3600);
+    await atLocalHour(f.w.db, f.w.a, 9);
   });
 
   it("counts a visit to a copy as it counts its own", async () => {

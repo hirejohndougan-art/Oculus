@@ -214,6 +214,10 @@ describe("turning saved pages off and clearing them (S-1004)", () => {
       "/x?y=a.php",
       "/a.phpx",
       "/api/mcp",
+      // Spelled so a route may still read it as the staff API's.
+      "/%61pi/records/1/withdraw/x.php",
+      "/api%2Frecords/1/x.php",
+      "/archives/x;.php",
     ]) {
       expect(isStrayRequest(url), url).toBe(false);
     }

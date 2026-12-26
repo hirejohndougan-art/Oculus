@@ -7,6 +7,9 @@
 // conflict for a person without overwriting either; and never runs to a
 // host the settings don't list, with a revoked key here, or with a key the
 // other install refuses. Everything is invented.
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newRecordId, type OrganizationId, type RecordId, type SiteId } from "@oculus/core";
 import { loadSecretKeyring, sql, type SecretKeyring } from "@oculus/db";
@@ -209,7 +212,12 @@ describe("running a sync (T-162c3)", () => {
 
   it("copies the set both ways, then has nothing to do", async () => {
     linkId = await makeLink("Invented library");
-    const run = await runDueSync(deps());
+    // The saved public pages go with what it changes: no request did (S-1004's second check).
+    const web = mkdtempSync(join(tmpdir(), "oculus-sync-web-"));
+    mkdirSync(join(web, "oculus-cache", "archives", "card", "page"), { recursive: true });
+    const run = await runDueSync(deps({ env: { ...ENV, OCULUS_WEB_DIR: web } }));
+    expect(existsSync(join(web, "oculus-cache", "archives", "card"))).toBe(false);
+    rmSync(web, { recursive: true, force: true });
     expect(run?.linkId).toBe(linkId);
     expect(run?.report).toMatchObject({ pushed: 2, pulled: 1, conflicts: 0, failed: 0 });
     for (const id of here) expect(await titleIn(w.b, id)).toBe(await titleIn(w.a, id));

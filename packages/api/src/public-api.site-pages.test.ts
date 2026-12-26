@@ -705,6 +705,15 @@ describe("image blocks on the public host (T-084d4)", () => {
     // server (the front takes the header off); never the original.
     expect(after.headers["x-oculus-card-copy"]).toBe("1");
     expect(before.headers["x-oculus-card-copy"]).toBeUndefined();
+    // Nor while a cultural protocol has a season: the web server couldn't
+    // tell when it ends (S-1004's second check).
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const season = { name: "Winter", access: "open", season: { from: "11-01", to: "03-31" } };
+    const winter = ok(await w.service.saveCulturalProtocol(as, w.a1, null, season as never));
+    expect(
+      (await get(`/site/images/${photo}/${png}?size=card`)).headers["x-oculus-card-copy"],
+    ).toBeUndefined();
+    ok(await w.service.removeCulturalProtocol(as, w.a1, winter[0]?.id));
     expect(
       (await get(`/site/images/${photo}/${png}`)).headers["x-oculus-card-copy"],
     ).toBeUndefined();
