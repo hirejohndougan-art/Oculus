@@ -27,6 +27,8 @@ const owner = `s887_owner_${tag}`;
 const writer = `s887_writer_${tag}`;
 const other = `s887_other_${tag}`;
 const ROLES = [root, admin, owner, writer, other];
+/** This machine's tools (`PG_BIN`): a newer pg_restore found by chance can't restore into PostgreSQL 15 (S-1150). */
+const TOOLS = process.env;
 const made: TestDatabase[] = [];
 let home: string;
 let file: string;
@@ -98,7 +100,7 @@ beforeAll(async () => {
   await migrate({ connectionString: asOwner });
   await withDb(asOwner, (db) => db.transaction((tx) => grantWriterRole(tx, writer)));
   file = join(home, "oculus-20261224T150000Z.oculus-backup");
-  await backup({ connectionString: asOwner, file, env: {} });
+  await backup({ connectionString: asOwner, file, env: TOOLS });
   // Gone, as after the disaster a restore is for: the owner must have
   // nothing on another database to restore (restoreRoleProblems).
   made.splice(made.indexOf(source), 1);
@@ -134,7 +136,7 @@ async function cli(env: Record<string, string>): Promise<{ code: number; text: s
   const lines: string[] = [];
   const code = await runRestoreCli(
     [file],
-    env,
+    { ...TOOLS, ...env },
     (l) => lines.push(l),
     (l) => lines.push(l),
   );
@@ -144,7 +146,7 @@ async function cli(env: Record<string, string>): Promise<{ code: number; text: s
 describe("restoring on a host that owns schema public (S-887)", () => {
   it("is refused without the option, nothing restored, with a hint", async () => {
     await onTarget(async (target, asOwner) => {
-      const refused = await restore({ connectionString: asOwner, file, env: {} }).catch(
+      const refused = await restore({ connectionString: asOwner, file, env: TOOLS }).catch(
         (error: unknown) => error,
       );
       expect(refused).toBeInstanceOf(BackupError);
@@ -213,7 +215,7 @@ describe("restoring on a host that owns schema public (S-887)", () => {
         const refused = await restore({
           connectionString: asOwner,
           file,
-          env: {},
+          env: TOOLS,
           hostManagedSchema: true,
         }).catch((error: unknown) => error);
         expect((refused as BackupError).code).toBe("target_not_empty");
@@ -226,7 +228,7 @@ describe("restoring on a host that owns schema public (S-887)", () => {
         const refused = await restore({
           connectionString: asOwner,
           file,
-          env: {},
+          env: TOOLS,
           hostManagedSchema: true,
         }).catch((error: unknown) => error);
         expect((refused as BackupError).code).toBe("target_not_empty");
