@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 5:26 PM CT · S-1440 merged (John: "Merge")
+
+- Review run 5's fixes: backups that restore whole, failed background jobs listed as problems. No database update of its own.
+- 14,570 tests and 55 browser tests passed on both databases.
+
 ## 2026-12-27 4:01 PM CT · S-2430a merged (John: "Merge")
 
 - An exhibit's photos open full screen on a site under a name, too. No database update of its own.
