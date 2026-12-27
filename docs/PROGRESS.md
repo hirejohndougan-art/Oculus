@@ -4,6 +4,16 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 4:49 AM CT · Review run 3 done: public pages, kept pages and public forms
+
+- The simulated shared host is built (`scripts/shared-host-pages.mjs`) and its baseline is in SHARED-HOSTING.md: the real `index.php`, Node started for each request, held to the plan's memory and processor limits, 1,000 invented records.
+- Read for bugs, security and shared-host cost: `index.php` and the `.htaccess` file, one-request mode, kept pages, cards and sitemaps, sites under one address, robots.txt, Browse, Home, search and collections, and the public forms (site forms, messages about a record, transcription, deed of gift, invited descriptions, visitors' lists).
+- Twelve problems found and fixed, held as S-1420 on autopilot/review-3 (D-1165, D-1166; no migration). The largest: a donor's emailed copy of the deed form never left a shared host; and each start did a third more work than its request needed.
+- First visits after a change, before and after: Home 1.66 to 0.93 s, Browse 1.27 to 0.75 s, a record 0.95 to 0.62 s, search 1.24 to 0.76 s. A kept page is 2 to 8 thousandths of a second, as before.
+- The full test passed on both PostgreSQL versions: 14,489 tests and 54 in a browser (run 52087578061); joined with main bbff9a4dd here, 252 of its tests, those nearest these fixes, and the budgets passed.
+- Filed: S-1428 (a visit counted without starting Oculus).
+- Left in this area: how a record's own page is drawn (part of public-pages.ts), IIIF, embed pages, touch screens and the portal; and a visitor still reads a program's words when a page can't be drawn just then (a 503). The live site is to be timed after John's next update.
+
 ## 2026-12-27 4:50 AM CT · John's exhibit list built and held (S-2410 to S-2520)
 
 - Eleven of the twelve are on autopilot/exhibit-list, in one full test. No database update.
