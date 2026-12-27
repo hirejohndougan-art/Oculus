@@ -1927,3 +1927,7 @@ The item page's Where and Topics lists moved from the side panel into the About 
 ## 2026-12-26 10:00 PM CT · John's progress chat · S-2100 to S-2103
 - John's list for the public pages, built on autopilot/S-2100 and held: tabs, collection cards and pages, 1,280-pixel pages, short Browse filters, the whole advanced search.
 - With his leave, on DHS Archives itself (settings only): the home page's title band, the menu bar's color, the menu's order.
+
+## 2026-12-26 9:52 PM CT · John's review chat · S-2200, S-2210, S-2220, S-2230 and S-2240
+- Five things John found on the live site, built and held, each on its own branch on autopilot/merge-1226g; joined on autopilot/batch-1226h for the full test.
+- S-2210 has migration 1130, so nothing numbered 1117 to 1129 may merge after it.
