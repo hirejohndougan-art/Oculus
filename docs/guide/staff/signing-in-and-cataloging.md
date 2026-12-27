@@ -29,7 +29,7 @@ Every Oculus account signs in with **a password and a second step**: a code from
 
 1. Type your email address and password, and choose **Sign in**.
 2. Open your authenticator app and type the 6-digit code it shows for Oculus. If you use emailed codes, Oculus sends one as this screen opens: type the code from the email.
-3. If you work for more than one organization, choose the one to work in. Oculus keeps their records apart; you can switch later by choosing one of the other organization's sites in the site selector.
+3. If you work for more than one organization, choose the one to work in. A system manager isn't asked: Oculus opens the one they worked in last. Oculus keeps their records apart; you can switch later by choosing one of the other organization's sites in the site selector.
 
 If the code is refused, wait for the app to show the next one and type that. Codes change every 30 seconds and each works once. After too many wrong codes Oculus asks you to sign in again from the start.
 
