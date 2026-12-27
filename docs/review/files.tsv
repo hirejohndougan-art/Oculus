@@ -1,16 +1,16 @@
 run	kind	path	lines	read_on	read_version
 F01	code	packages/core/src/assistant.ts	362		
 F01	code	packages/db/src/assistant.ts	773		
-F01	code	packages/db/src/connector.ts	629		
+F01	code	packages/db/src/connector.ts	629	2026-12-26	7beed5977d
 F01	code	packages/service/src/api-keys.ts	158		
-F01	code	packages/service/src/assistant.ts	525		
+F01	code	packages/service/src/assistant.ts	525	2026-12-26	58cfe706aa
 F01	code	packages/api/src/abortable.ts	53		
 F01	code	packages/api/src/api-keys-api.ts	79		
-F01	code	packages/api/src/assistant-agent.ts	653		
-F01	code	packages/api/src/assistant-api.ts	314		
-F01	code	packages/api/src/assistant-tools.ts	2241		
-F01	code	packages/api/src/connector-api.ts	902		
-F01	code	packages/api/src/connector-uploads.ts	916		
+F01	code	packages/api/src/assistant-agent.ts	653	2026-12-26	6a249bd996
+F01	code	packages/api/src/assistant-api.ts	314	2026-12-26	f7ac79a605
+F01	code	packages/api/src/assistant-tools.ts	2241	2026-12-26	7cec922316
+F01	code	packages/api/src/connector-api.ts	902	2026-12-26	45b7833350
+F01	code	packages/api/src/connector-uploads.ts	916	2026-12-26	af647ff2d9
 F01	code	packages/admin/src/assistant/ClaudePanel.module.css	80		
 F01	code	packages/admin/src/assistant/ClaudePanel.tsx	469		
 F01	code	packages/admin/src/assistant/Connections.tsx	359		
@@ -31,7 +31,7 @@ F01	test	packages/api/src/assistant-tools-collections.test.ts	181
 F01	test	packages/api/src/assistant-tools.addresses.test.ts	99		
 F01	test	packages/api/src/assistant-tools.adjust-image.test.ts	129		
 F01	test	packages/api/src/assistant-tools.hidden.test.ts	176		
-F01	test	packages/api/src/connector-api.test.ts	601		
+F01	test	packages/api/src/connector-api.test.ts	601	2026-12-26	085c0ae459
 F01	test	packages/api/src/connector-uploads.test.ts	698		
 F01	test	packages/core/src/assistant.test.ts	289		
 F01	test	packages/service/src/assistant.test.ts	444		
@@ -50,7 +50,7 @@ F02	code	packages/db/src/custom-roles.ts	314
 F02	code	packages/db/src/first-setup.ts	869		
 F02	code	packages/db/src/grant-cli.ts	107		
 F02	code	packages/db/src/host-writer-create.ts	91		
-F02	code	packages/db/src/lost-code.ts	345		
+F02	code	packages/db/src/lost-code.ts	345	2026-12-26	bd2393fa12
 F02	code	packages/db/src/organization-setup.ts	169		
 F02	code	packages/db/src/owner-check.ts	39		
 F02	code	packages/db/src/password-file.ts	113		
@@ -92,7 +92,7 @@ F03	code	packages/db/src/sign-in-providers.ts	813
 F03	code	packages/db/src/sign-in-screens.ts	245		
 F03	code	packages/db/src/site-passwords.ts	596		
 F03	code	packages/db/src/terminal-ask.ts	146		
-F03	code	packages/db/src/visitor-accounts.ts	712		
+F03	code	packages/db/src/visitor-accounts.ts	712	2026-12-26	59ef56eff0
 F03	code	packages/db/src/visitor-providers.ts	499		
 F03	code	packages/service/src/access.ts	599		
 F03	code	packages/service/src/custom-roles.ts	606		
@@ -119,15 +119,15 @@ F04	code	packages/api/src/desktop-reseal-secrets-cli.ts	120
 F04	code	packages/api/src/desktop-two-step-reset-cli.ts	373		
 F04	code	packages/api/src/editor-session.ts	36		
 F04	code	packages/api/src/map-tile-origin.ts	44		
-F04	code	packages/api/src/openid-connect.ts	455		
+F04	code	packages/api/src/openid-connect.ts	455	2026-12-26	8b1ba1b640
 F04	code	packages/api/src/origin.ts	86		
-F04	code	packages/api/src/provider-documents.ts	89		
-F04	code	packages/api/src/provider-sign-in.ts	366		
-F04	code	packages/api/src/rate-limit.ts	254		
+F04	code	packages/api/src/provider-documents.ts	89	2026-12-26	f96f065d34
+F04	code	packages/api/src/provider-sign-in.ts	366	2026-12-26	4caaf2b4aa
+F04	code	packages/api/src/rate-limit.ts	254	2026-12-26	2e6a274498
 F04	code	packages/api/src/setup-api.ts	156		
 F04	code	packages/api/src/sign-in-api.ts	1839		
 F04	code	packages/api/src/sign-in-pictures.ts	238		
-F04	code	packages/api/src/visitor-provider-sign-in.ts	250		
+F04	code	packages/api/src/visitor-provider-sign-in.ts	250	2026-12-26	51499e2737
 F04	code	packages/admin/src/accessions/GivingSetup.tsx	589		
 F04	code	packages/admin/src/components/SignInPictures.module.css	43		
 F04	code	packages/admin/src/components/SignInPictures.tsx	112		
@@ -188,7 +188,7 @@ F05	code	packages/db/src/storage-health.ts	277
 F05	code	packages/db/src/system-events.ts	216		
 F05	code	packages/db/src/usage-counts.ts	248		
 F05	code	packages/service/src/index.ts	532		
-F05	code	packages/service/src/lease-lock.ts	378		
+F05	code	packages/service/src/lease-lock.ts	378	2026-12-26	ee200880b9
 F05	code	packages/service/src/link-checks.ts	53		
 F05	code	packages/service/src/operator-tool.ts	88		
 F05	code	packages/service/src/problems.ts	145		
@@ -205,7 +205,7 @@ F05	code	packages/api/src/cleanup-runner.ts	139
 F05	code	packages/api/src/compile-cache.ts	80		
 F05	code	packages/api/src/crash-watch.ts	147		
 F05	code	packages/api/src/download-limits.ts	243		
-F05	code	packages/api/src/download-queue.ts	345		
+F05	code	packages/api/src/download-queue.ts	345	2026-12-26	a2c111e4b1
 F05	code	packages/api/src/environment.ts	12		
 F05	code	packages/api/src/errors.ts	304		
 F05	code	packages/api/src/file-replies.ts	877		
@@ -244,7 +244,7 @@ F05	test	packages/db/src/request-counts.test.ts	93
 F05	test	packages/db/src/sql-database.test.ts	204		
 F05	test	packages/db/src/sql.test.ts	210		
 F05	test	packages/db/src/system-events-owner.test.ts	94		
-F05	test	packages/service/src/lease-lock.test.ts	256		
+F05	test	packages/service/src/lease-lock.test.ts	256	2026-12-26	174771405f
 F06	code	packages/api/src/host-check.ts	1414		
 F06	code	packages/api/src/hub-check-cli.ts	369		
 F06	code	packages/api/src/index.ts	129		
@@ -256,7 +256,7 @@ F06	code	packages/api/src/php-limits.ts	103
 F06	code	packages/api/src/problems-api.ts	301		
 F06	code	packages/api/src/problems.ts	226		
 F06	code	packages/api/src/proxy.ts	146		
-F06	code	packages/api/src/public-fetch.ts	119		
+F06	code	packages/api/src/public-fetch.ts	119	2026-12-26	b20d91a458
 F06	code	packages/api/src/release-cli.ts	622		
 F06	code	packages/api/src/routes.ts	631		
 F06	code	packages/api/src/saved-visits.ts	101		
@@ -402,7 +402,7 @@ F08	code	packages/api/src/public-api.ts	3688
 F08	code	packages/api/src/public-books.ts	129		
 F08	code	packages/api/src/public-browse-filters.ts	169		
 F08	code	packages/api/src/public-dictionary.ts	184		
-F08	code	packages/api/src/public-download.ts	225		
+F08	code	packages/api/src/public-download.ts	225	2026-12-26	21aa123746
 F08	code	packages/api/src/public-elsewhere.ts	265		
 F08	code	packages/api/src/public-embed.ts	337		
 F08	code	packages/api/src/public-exhibits.ts	113		
@@ -1335,7 +1335,7 @@ F26	code	packages/api/src/submissions-api.ts	146
 F26	code	packages/api/src/transcribe-page.ts	583		
 F26	code	packages/api/src/transcriptions-api.ts	170		
 F26	code	packages/api/src/visitor-list-pages.ts	356		
-F26	code	packages/api/src/visitor-pages.ts	720		
+F26	code	packages/api/src/visitor-pages.ts	720	2026-12-26	5c0cb7c0b1
 F26	code	packages/admin/src/bookings/BookedNote.tsx	119		
 F26	code	packages/admin/src/bookings/CareDue.tsx	177		
 F26	code	packages/admin/src/bookings/lazy.tsx	26		

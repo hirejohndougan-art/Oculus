@@ -4,6 +4,16 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 9:45 PM CT · Review run 2 done: the Claude connector and sign-in
+
+- Read for bugs, security and shared-host cost: the connector's sign-in, keys, levels, tools, uploads and downloads; the Claude panel; passwords, two-step sign-in, sessions, resets, invitations, people and roles, sign-in with Google, Microsoft and others, and visitor accounts (server code and their migrations; not the admin screens).
+- Nine problems found and fixed, held as S-1410 on autopilot/review-2 (D-1160, D-1161; no migration). The largest: in one-request mode, which SiteGround runs, no email from a page was ever sent, because the process ended first.
+- After the merge, a Claude connection made before its person set up two-step sign-in must be connected again.
+- R1's failed gate was a test's timing, not the queue's lock: fixed on autopilot/review-1. The full gate now passes there on both database versions.
+- Full gate on autopilot/review-2: 14,412 tests passed on both database versions, and 52 of 53 browser tests. The one that failed, the header's second menu, fails on main too since S-1300: the test before it uses up the 300 public pages a minute one address may ask for. Put right on the branch (084453350); the full gate is running again.
+- Filed: S-1411 (a lost answer ends a connection), S-1412 (an email whose first try fails isn't tried again in one-request mode).
+- Left in this area: the admin's sign-in and connection screens, and the older sign-in migrations.
+
 ## 2026-12-26 8:44 PM CT · Chat C11: S-1290 and S-1260 built and held (S-1270 merged since)
 
 - S-1270 (merged by John's redesign chat): search's and the home page's lists leave out a record at once when it is withdrawn, held back, restricted or deleted. S-1290: the web server sends more of a page's files itself, and a site's own icon. S-1260: someone given one exhibit sees a featured item's picture in the page builder.

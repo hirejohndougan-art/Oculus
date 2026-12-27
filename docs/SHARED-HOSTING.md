@@ -42,6 +42,13 @@ Starting Oculus was what was left of a public page: about 3 of its 3.5 to 4 seco
 - **What costs is starting, not the list.** Keeping the list in the database or as a file could save at most the 289 ms, and only when two sign-in screens open within the minute it may be kept, and it would show a withdrawn picture for that long. The numbers don't call for it (D-763).
 - **What the numbers did call for:** the screen asked for all twelve pictures at once, twelve starts of Node while the person was signing in. It now asks for the first, and for the next once that one is there and its turn is near. The list reads a site's files once, not a picture at a time, and never reads a record with no picture to show.
 
+## Sign-in and email in one-request mode (S-1410, 2026-12-26, held)
+
+Measured on the build machine, **not SiteGround**: read the numbers against each other.
+
+- **A sign-in hashes a password once, not twice:** each process made a stand-in hash at start for unknown addresses, then checked the real one. About 45 ms of processor time less for each sign-in.
+- **An email leaves before its process ends.** The process waits for it, 20 seconds at most (`MAIL_WAIT_MS`). Asking for a new password answers after 8 seconds for every address (8,165 to 8,217 ms in three tries), known or not, so the time says nothing about who has an account. The always-running app still answers at once.
+
 ## Budgets the gate checks (S-188b, S-550)
 
 | What | Today (2026-12-23) | Budget |
