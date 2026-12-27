@@ -337,7 +337,14 @@ test("every main admin screen fits a phone", async ({ page }) => {
 
   // An exhibit's own workspace, every tab of it (review run 6).
   if (siteId !== undefined && only.test(`/sites/${siteId}/design/exhibits`)) {
-    await open(page, `/sites/${siteId}/design/exhibits`);
+    /** Opens a screen, waiting out the per-session limit once as above. */
+    const patiently = async (route: string): Promise<boolean> => {
+      const loaded = await open(page, route);
+      if ((await page.getByText(/Too many tries/).count()) === 0) return loaded;
+      await page.waitForTimeout(61_000);
+      return open(page, route);
+    };
+    await patiently(`/sites/${siteId}/design/exhibits`);
     await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Phone check ferries");
     await page.getByRole("button", { name: "Make the exhibit" }).click();
     await expect(
@@ -347,9 +354,8 @@ test("every main admin screen fits a phone", async ({ page }) => {
     for (const tab of ["overview", "pages", "header", "menus", "look", "card", "publish"])
       await check(
         `/sites/${siteId}/design/exhibits/one/${tab}`,
-        await open(page, `${exhibit}/${tab}`),
+        await patiently(`${exhibit}/${tab}`),
       );
-    await open(page, `${exhibit}/publish`);
     await page.getByRole("button", { name: "Discard changes" }).click();
     await page.getByRole("button", { name: "Throw them away" }).click();
     await expect(page).toHaveURL(/\/design\/exhibits$/);

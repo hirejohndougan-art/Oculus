@@ -425,7 +425,7 @@ describe("an exhibit's Pages (T-207d)", () => {
     const { put } = serve(`/${RAILS.id}/pages`);
     await screen.findByText("Arrival");
     const answer = globalThis.fetch;
-    let arrive = () => undefined as void;
+    let arrive: () => void = () => undefined;
     const slow = new Promise<void>((done) => {
       arrive = done;
     });
@@ -447,10 +447,9 @@ describe("an exhibit's Pages (T-207d)", () => {
     expect(screen.queryByText("Saved in the exhibit's draft. Publish it to show it.")).toBeNull();
     await press("Save pages");
     await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
-    expect(put().map((s) => (s.body as WholePages).pages?.map((p) => p.title))).toEqual([
-      ["Water tower"],
-      ["Section house"],
-    ]);
+    expect(
+      put().map((s) => (s.body as { pages: (typeof DEPOT)[] }).pages.map((p) => p.title)),
+    ).toEqual([["Water tower"], ["Section house"]]);
   });
 
   it("puts in one the site has, and makes another the main page", async () => {

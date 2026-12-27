@@ -319,8 +319,11 @@ describe("copying an exhibit (T-207n)", () => {
     // One whose main page's own address is about as long as can be.
     const long = page(`/exhibits/${"z".repeat(87)}`, "Long");
     const under = page(`${long.address}/a`, "A");
-    const other = { ...exhibit, id: randomUUID(), title: "Long", coverPageId: long.id };
-    await save({ pages: [long, under], exhibits: [{ ...other, pageIds: [under.id] }] });
+    const other = {
+      ...{ id: randomUUID() as string, title: "Long" },
+      ...{ coverPageId: long.id, pageIds: [under.id] },
+    };
+    await save({ pages: [long, under], exhibits: [other] });
     expect(ok(await service.copySiteExhibit(as, site, other.id)).address).toHaveLength(80);
   });
 

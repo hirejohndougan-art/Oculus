@@ -53,7 +53,7 @@ function wordsInside(elements: readonly PageElement[]): string {
           }),
         );
       } else if ((block.type === "image" || block.type === "media") && decoration !== true) {
-        said.push(block.description ?? "");
+        said.push(block.description);
       }
     }
   };

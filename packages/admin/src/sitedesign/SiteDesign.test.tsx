@@ -1999,7 +1999,7 @@ describe("pages (T-084d2)", () => {
   it("keeps what is typed while a save is on its way, and says it still waits (S-1456)", async () => {
     const { store, put } = serverWith({ pages: [ABOUT] });
     const answer = globalThis.fetch;
-    let arrive = () => undefined as void;
+    let arrive: () => void = () => undefined;
     const slow = new Promise<void>((done) => {
       arrive = done;
     });

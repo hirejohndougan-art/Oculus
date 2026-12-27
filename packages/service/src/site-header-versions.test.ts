@@ -248,9 +248,7 @@ describe("the site's own (T-209b)", () => {
   it("come back when a box, or the builder before this one, leads to what is gone (S-1452)", async () => {
     const gone = page("/gone");
     const to = { type: "page", pageId: gone.id };
-    ok(
-      await service.saveSitePageChanges(as, site, { pages: [gone], versions: { [gone.id]: 0 } }),
-    );
+    ok(await service.saveSitePageChanges(as, site, { pages: [gone], versions: { [gone.id]: 0 } }));
     const heading = (id: string) => ({
       ...{ id, elType: "widget", widgetType: "heading" },
       settings: { title: "Kept words" },
