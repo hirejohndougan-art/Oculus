@@ -418,8 +418,7 @@ describe("an exhibit's own header (T-207d)", () => {
 
   it("a Menu element in it offers only the exhibit's own menus (S-2230)", async () => {
     const siteMenus = vi.fn(() => Promise.resolve([{ id: "msitemenu1234", name: "Visit" }]));
-    const plain = { ...SHOW, id: "p", title: "Plain", coverPageId: "b" };
-    const { header: _, ...noHeader } = plain;
+    const noHeader = { ...SHOW, id: "p", title: "Plain", coverPageId: "b", header: undefined };
     server({
       pages: [blank("a", "A"), blank("b", "B"), blank("c", "C")],
       exhibits: [
