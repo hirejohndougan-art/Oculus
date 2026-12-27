@@ -119,8 +119,6 @@ export async function signInAndSetUp(
   email: string,
   password: string,
   check = false,
-  /** For someone who chooses an organization with the code (a system manager with no membership). */
-  organization?: string,
 ): Promise<void> {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
@@ -149,11 +147,6 @@ export async function signInAndSetUp(
   await page.getByLabel("6-digit code from the app").focus();
   await page.keyboard.type(totpAt(secret, Math.floor(Date.now() / 1000)));
   await page.keyboard.press("Enter");
-  if (organization !== undefined) {
-    await page.getByRole("radio", { name: organization }).focus();
-    await page.keyboard.press("Space");
-    await page.getByRole("button", { name: "Confirm" }).press("Enter");
-  }
 
   const codes = page.getByRole("list", { name: "Recovery codes" });
   await expect(codes.getByRole("listitem")).toHaveCount(10);
@@ -203,12 +196,12 @@ async function rootAuthenticatorCode(): Promise<string> {
  * organization when asked (a system manager with no membership).
  */
 export async function signInRoot(page: Page): Promise<void> {
-  const { rootEmail, password, organizationName } = seed();
+  const { rootEmail, password } = seed();
   const file = rootCodesFile();
   const codes = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as string[]) : [];
   const code = codes.shift();
   if (code === undefined && !existsSync(`${file}.key`)) {
-    await signInAndSetUp(page, rootEmail, password, false, organizationName);
+    await signInAndSetUp(page, rootEmail, password);
     return;
   }
   saveRootRecoveryCodes(codes);
@@ -224,11 +217,7 @@ export async function signInRoot(page: Page): Promise<void> {
     await page.getByLabel("Recovery code").fill(code);
   }
   await page.getByRole("button", { name: "Continue" }).click();
-  const choice = page.getByRole("radio", { name: organizationName });
-  await choice.waitFor();
-  await choice.focus();
-  await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Continue" }).click();
+  // A system manager isn't asked for an organization (S-2210).
   await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
 }
 
