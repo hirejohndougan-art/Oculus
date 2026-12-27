@@ -1355,7 +1355,8 @@ describe("what a tab holds is one site's (S-1455)", () => {
   });
 
   it("menus changed while they are being saved aren't said to be saved (S-1456)", async () => {
-    let answer: (() => void) | undefined;
+    /** The saves waiting for their answer. */
+    const waiting: (() => void)[] = [];
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
       ...NO_PAGES,
@@ -1369,7 +1370,7 @@ describe("what a tab holds is one site's (S-1455)", () => {
     vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
       if (args[1]?.method === "PUT") {
         await new Promise<void>((done) => {
-          answer = done;
+          waiting.push(done);
         });
       }
       return plain(...args);
@@ -1377,21 +1378,20 @@ describe("what a tab holds is one site's (S-1455)", () => {
     renderAt(`${DESIGN}/menus`);
     await userEvent.click(await screen.findByRole("button", { name: "Save menus" }));
     await waitFor(() => {
-      expect(answer).toBeDefined();
+      expect(waiting).toHaveLength(1);
     });
     await userEvent.click(screen.getByRole("button", { name: "Add a link to the main menu" }));
-    answer?.();
+    waiting[0]?.();
     const save = screen.getByRole("button", { name: "Save menus" });
     await waitFor(() => {
       expect(save.hasAttribute("disabled")).toBe(false);
     });
     expect(screen.queryByText(/Menus saved/)).toBeNull();
-    answer = undefined;
     await userEvent.click(save);
     await waitFor(() => {
-      expect(answer).toBeDefined();
+      expect(waiting).toHaveLength(2);
     });
-    answer?.();
+    waiting[1]?.();
     expect(await screen.findByText(/Menus saved/)).toBeTruthy();
   });
 });
