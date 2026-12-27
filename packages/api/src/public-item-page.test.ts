@@ -169,11 +169,15 @@ describe("the item page's folds (S-204, T-204j)", () => {
     const shown = (body: string) =>
       [...body.matchAll(/data-panel="(\w+)"\s*open\s*>/g)].map((m) => m[1]);
     expect(shown(page(full))).toEqual(["about"]);
-    for (const tab of ITEM_TABS) {
+    // "Seen in" is there only for an item an exhibit uses (public-api.seen-in.test.ts).
+    const without = ITEM_TABS.filter((tab) => tab !== "seen");
+    for (const tab of without) {
       const body = page(full, tab);
-      expect(folds(body)).toEqual([...ITEM_TABS]);
+      expect(folds(body)).toEqual(without);
       expect(shown(body)).toEqual([tab]);
     }
+    expect(folds(page(full, "seen"))).toEqual(without);
+    expect(shown(page(full, "seen"))).toEqual(["about"]);
     // No subject, no rights: no such parts, and an address asking for one opens the first.
     const bare = page({ title: ["x"] }, "rights");
     expect(folds(bare)).toEqual(["about", "citations", "details"]);
