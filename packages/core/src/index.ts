@@ -751,6 +751,7 @@ export {
   isPasswordHash,
   passwordHashNeedsRehash,
   passwordWorkCount,
+  startPasswordWork,
   scryptWorkCount,
   checkNewPassword,
   passwordText,

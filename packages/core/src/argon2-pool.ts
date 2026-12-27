@@ -176,6 +176,11 @@ export function argon2OnMainThread(on: boolean): void {
   onMainThread = on;
 }
 
+/** Whether it is on: there are then no workers to start. */
+export function argon2IsOnMainThread(): boolean {
+  return onMainThread;
+}
+
 interface Argon2Lib {
   argon2id(options: {
     password: Uint8Array;
