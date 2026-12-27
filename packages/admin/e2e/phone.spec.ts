@@ -63,6 +63,14 @@ const SITE_ROUTES = [
   "design/media",
   "design/news",
   "design/events",
+  "design/broken-links",
+  "design/pages/home/parts",
+  "design/pages/item/parts",
+  "design/pages/search/parts",
+  "statistics",
+  "statistics/visitors",
+  "statistics/heatmaps",
+  "statistics/settings",
   "submissions",
   "item-messages",
   "transcriptions",
@@ -325,6 +333,26 @@ test("every main admin screen fits a phone", async ({ page }) => {
       const href = (await first.getAttribute("href")) ?? "";
       if (href.startsWith("/")) await check(`${route} › first entry`, await open(page, href));
     }
+  }
+
+  // An exhibit's own workspace, every tab of it (review run 6).
+  if (siteId !== undefined && only.test(`/sites/${siteId}/design/exhibits`)) {
+    await open(page, `/sites/${siteId}/design/exhibits`);
+    await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Phone check ferries");
+    await page.getByRole("button", { name: "Make the exhibit" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Phone check ferries" }),
+    ).toBeVisible();
+    const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
+    for (const tab of ["overview", "pages", "header", "menus", "look", "card", "publish"])
+      await check(
+        `/sites/${siteId}/design/exhibits/one/${tab}`,
+        await open(page, `${exhibit}/${tab}`),
+      );
+    await open(page, `${exhibit}/publish`);
+    await page.getByRole("button", { name: "Discard changes" }).click();
+    await page.getByRole("button", { name: "Throw them away" }).click();
+    await expect(page).toHaveURL(/\/design\/exhibits$/);
   }
 
   if (siteId !== undefined && only.test(`/sites/${siteId}/inventories`)) {

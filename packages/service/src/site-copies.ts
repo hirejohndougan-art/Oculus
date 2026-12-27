@@ -79,19 +79,28 @@ const cut = (words: string, most: number): string =>
 const titled = (asked: string | undefined, title: string): string =>
   asked ?? cut(`Copy of ${title}`, MAX_PAGE_TITLE);
 
+/** An address cut to a length, never ending in what an address can't. */
+const shortened = (address: string, most: number): string =>
+  address.slice(0, most).replace(/[-/]+$/, "");
+
+/** The room an exhibit's copied main page leaves under it. */
+const ROOM_UNDER = 20;
+
 /** `/about` → `/about-copy`, then `/about-copy-2` …: the first that no page has, live or drafted. */
 async function copyAddress(
   tx: Queryable,
   org: OrganizationId,
   site: SiteId,
   address: string,
+  /** The longest it may be: an exhibit's main page leaves room for its pages' own names. */
+  longest = MAX_PAGE_ADDRESS,
 ): Promise<string> {
   const from = address === HOME_PAGE_ADDRESS ? "/home" : address;
   for (let first = 1; ; first += 50) {
     const tries = Array.from({ length: 50 }, (_, i) => {
       const n = first + i;
       const end = n === 1 ? "-copy" : `-copy-${String(n)}`;
-      return `${from.slice(0, MAX_PAGE_ADDRESS - end.length).replace(/[-/]+$/, "")}${end}`;
+      return `${shortened(from, longest - end.length)}${end}`;
     });
     const taken = await addressesTaken(tx, org, site, tries);
     const free = tries.find((one) => !taken.has(one));
@@ -255,7 +264,13 @@ export async function copyExhibit(
   const ids = new Map([exhibitId, ...pageIds].map((id) => [id, randomUUID() as string]));
   const newId = (id: string): string => ids.get(id) ?? id;
   const name = titled(title, original.title);
-  const address = await copyAddress(tx, org, site, cover.address);
+  const address = await copyAddress(
+    tx,
+    org,
+    site,
+    cover.address,
+    MAX_PAGE_ADDRESS - (original.pageIds.length === 0 ? 0 : ROOM_UNDER),
+  );
   // Under the copy's main page as they were under the original's; one that
   // wasn't (a standard page, from before T-207a) by the end of its address.
   const used = new Set([address]);
@@ -265,8 +280,13 @@ export async function copyExhibit(
       : was === HOME_PAGE_ADDRESS
         ? "/home"
         : was.slice(was.lastIndexOf("/"));
-    let wanted = `${address}${end}`;
-    for (let n = 2; used.has(wanted); n += 1) wanted = `${address}${end}-${String(n)}`;
+    // The copy's main page has the longer address: a page's own is cut where both don't fit (S-1459).
+    const whole = `${address}${end}`;
+    let wanted = shortened(whole, MAX_PAGE_ADDRESS);
+    for (let n = 2; used.has(wanted); n += 1) {
+      const number = `-${String(n)}`;
+      wanted = `${shortened(whole, MAX_PAGE_ADDRESS - number.length)}${number}`;
+    }
     used.add(wanted);
     return wanted;
   };
