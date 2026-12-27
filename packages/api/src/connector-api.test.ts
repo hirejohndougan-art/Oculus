@@ -699,6 +699,10 @@ describe("tokens and connections", () => {
     expect(next.status).toBe(200);
     const newAccess = next.json.access_token as string;
     expect((await mcp(newAccess, "ping")).status).toBe(200);
+    // Past the minute in which a lost answer is given again (S-1411).
+    await w.db.execute(sql`
+      UPDATE public.connector_grants SET refreshed_at = refreshed_at - interval '61 seconds'
+      WHERE refreshed_at IS NOT NULL`);
     expect((await refresh(t.refresh)).json).toEqual({ error: "invalid_grant" });
     expect((await mcp(newAccess, "ping")).status).toBe(401);
   });

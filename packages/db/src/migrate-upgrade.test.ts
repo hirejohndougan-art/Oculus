@@ -351,6 +351,10 @@ const COVERED = [
   // 1130 (S-2210) adds users.last_organization_id, NULL for every stored
   // person: 0252's case below carries people through it.
   "1130_last_organization.sql",
+  // 1131 (S-1411) adds connector_grants.refreshed_at, NULL for every stored
+  // connection, which leaves it as it was. The table is 0274's, after the
+  // seed's schema.
+  "1131_connector_lost_answer.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
