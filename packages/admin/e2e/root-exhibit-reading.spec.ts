@@ -99,7 +99,7 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
   };
   const ada = await person("Lampwright, Ada Invented, 1866-1934");
   await publishIt(ada.id, ada.version);
-  await person("Wickham, Hidden");
+  const hidden = await person("Wickham, Hidden");
 
   const at = "/exhibits/invented-fires";
   const words = (id: string, text: string, link = false) => ({
@@ -390,23 +390,18 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
       .click();
     await expect(page.getByRole("region", { name: "Coming off the site" })).toHaveCount(0);
   }
-  const now = await ask(page, siteId, "GET", `/api/records/${photo}`, undefined);
-  await ask(
-    page,
-    siteId,
-    "POST",
-    `/api/records/${photo}/withdraw`,
-    {},
-    { "if-match": `"v${String(now.version)}"` },
-  );
-  const { version } = await ask(page, siteId, "GET", `/api/records/${ada.id}`, undefined);
-  await ask(
-    page,
-    siteId,
-    "POST",
-    `/api/records/${ada.id}/withdraw`,
-    {},
-    { "if-match": `"v${String(version)}"` },
-  );
+  // Its records too, so the tests after this one find the lists as they were.
+  for (const id of [photo, ada.id, hidden.id]) {
+    const at = `/api/records/${id}`;
+    const match = async () => {
+      const { version, state } = await ask(page, siteId, "GET", at, undefined);
+      return { state, "if-match": `"v${String(version)}"` };
+    };
+    const { state, ...tag } = await match();
+    if (state === "published") await ask(page, siteId, "POST", `${at}/withdraw`, {}, tag);
+    const question = await ask(page, siteId, "GET", `${at}/deletion`, undefined);
+    const files = question.fileCount === 0 ? {} : { files: "delete", seen: question.seen };
+    await ask(page, siteId, "DELETE", at, files, { "if-match": (await match())["if-match"] });
+  }
   expect(errors).toEqual([]);
 });
