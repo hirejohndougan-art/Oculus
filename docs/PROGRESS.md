@@ -1931,3 +1931,8 @@ The item page's Where and Topics lists moved from the side panel into the About 
 ## 2026-12-26 9:52 PM CT · John's review chat · S-2200, S-2210, S-2220, S-2230 and S-2240
 - Five things John found on the live site, built and held, each on its own branch on autopilot/merge-1226g; joined on autopilot/batch-1226h for the full test.
 - S-2210 has migration 1130, so nothing numbered 1117 to 1129 may merge after it.
+
+## 2026-12-26 9:52 PM CT · S-1330, S-1290, S-1260, S-1310 and S-1400 merged (John)
+
+- More of the public site's fixed files are sent without starting Oculus, a featured item's picture shows to someone given one exhibit, the Subjects page counts only what is public, and the first review's fixes are in. No database update.
+- 14,442 tests and 54 browser tests passed.

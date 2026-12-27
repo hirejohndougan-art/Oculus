@@ -9,7 +9,8 @@
  * `import("@oculus/db/browse-filters")` where used, never at start-up.
  *
  * Search's lists and counts leave out the same records (S-1270):
- * `notPublicNow` names them, for `public-search.ts`'s reads.
+ * `notPublicNow` names them, for `public-search.ts`'s reads. The Subjects
+ * page's counts are put right by `subjectsNow` (S-1310).
  */
 import { createHash } from "node:crypto";
 import { isOrganizationId, isSiteId } from "@oculus/core";
@@ -17,6 +18,8 @@ import type { Database, Queryable } from "./client.js";
 import { MAX_SHOWN_OFFSET } from "./oai.js";
 import {
   MAX_DECADES_SHOWN,
+  MAX_FACET_VALUES,
+  isFacetValue,
   isSearchFilters,
   type FacetCount,
   type NotPublicNow,
@@ -278,4 +281,92 @@ export async function notPublicNow(
       .digest("hex")
       .slice(0, 16),
   });
+}
+
+/** What the site's search index says of its subjects at this moment (S-1310). */
+export interface SubjectsNow {
+  /** How many of the index's records are public now. */
+  readonly records: number;
+  /** Whether the index still has a record that isn't. */
+  readonly gone: boolean;
+  /** Whether a record has as many subjects as the index keeps, so may have more it doesn't. */
+  readonly full: boolean;
+  /** How many records public now have each subject; one only others have isn't here. */
+  readonly subjects: ReadonlyMap<string, number>;
+}
+
+/** Reads `SubjectsNow`, by Browse's own rule of what is public now. */
+export async function subjectsNow(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<SubjectsNow> {
+  const { timeLimitMs = 5_000 } = options;
+  if (
+    !isOrganizationId(organizationId) ||
+    !isSiteId(siteId) ||
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > 60_000
+  ) {
+    throw new TypeError("invalid subject arguments");
+  }
+  const rows = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    return tx.rows<{ value: string | null; n: string; gone: boolean; full: boolean }>(sql`
+      WITH RECURSIVE ${hiding(organizationId)},
+      b AS MATERIALIZED (
+        SELECT d.subjects, (r.id IS NOT NULL AND ${PUBLIC_NOW}) IS TRUE AS shown
+        FROM public.public_search_documents d
+        LEFT JOIN public.records r
+          ON r.organization_id = d.organization_id AND r.id = d.record_id
+        WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      )
+      SELECT NULL AS value, count(*) FILTER (WHERE b.shown)::text AS n,
+             coalesce(bool_or(NOT b.shown), false) AS gone,
+             coalesce(bool_or(cardinality(b.subjects) >= ${MAX_FACET_VALUES}::integer), false) AS full
+      FROM b
+      UNION ALL
+      SELECT v, count(*)::text, false, false
+      FROM b, unnest(b.subjects) AS v WHERE b.shown GROUP BY v`);
+  });
+  const all = rows.find((r) => r.value === null);
+  return Object.freeze({
+    records: Number(all?.n ?? "0"),
+    gone: all?.gone === true,
+    full: all?.full === true,
+    subjects: new Map(
+      rows.flatMap((r) => (r.value === null ? [] : [[r.value, Number(r.n)] as const])),
+    ),
+  });
+}
+
+/**
+ * The last pass's Subjects counts, put right by what is public now (S-1310):
+ * a subject no record public now has is left out, and none counts more
+ * records than have it now. The counts don't say which records they are of,
+ * so once one is no longer public (still in the index, or already taken out
+ * of it) a subject shown under two labels, or one the index can't hold,
+ * counts for less, never more, until the next pass. With none gone they come
+ * back as they were.
+ */
+export function countsNow<T extends { readonly label: string; readonly records: number }>(
+  counted: { readonly counts: readonly T[]; readonly recordsCounted: number },
+  now: SubjectsNow,
+): { readonly counts: readonly T[]; readonly recordsCounted: number } {
+  const same = !now.gone && now.records >= counted.recordsCounted;
+  const counts = counted.counts.flatMap((count) => {
+    const records = now.subjects.get(count.label);
+    if (records === undefined) {
+      return same && (now.full || !isFacetValue(count.label)) ? [count] : [];
+    }
+    return [same || records >= count.records ? count : { ...count, records }];
+  });
+  return {
+    counts: same ? counts : counts.sort((a, b) => b.records - a.records),
+    recordsCounted: Math.min(counted.recordsCounted, now.records),
+  };
 }

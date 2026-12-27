@@ -123,6 +123,8 @@ export async function makeSavedFront(
   options: {
     readonly env?: Readonly<Record<string, string>>;
     readonly server?: Partial<AdminServerOptions>;
+    /** Serve the Subjects page's stored counts (S-1310): it needs the counts' connection. */
+    readonly counts?: boolean;
   } = {},
 ): Promise<SavedFront> {
   const w = await makeWorld();
@@ -170,6 +172,7 @@ export async function makeSavedFront(
     log: () => undefined,
     warn: () => undefined,
     housekeeping: false,
+    ...(options.counts === true ? { countsDb: w.db } : {}),
     ...options.server,
   });
 

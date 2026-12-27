@@ -556,6 +556,8 @@ export interface Look {
    * be indexed, and its description. Absent: the defaults.
    */
   readonly search?: SiteSearchSettings;
+  /** The version of the site's own icon (S-1290), when it chose one that is there. */
+  readonly iconVersion?: number;
   /** The site's header and footer as drawn (T-084f2): links that may be shown only. */
   readonly headerFooter?: {
     readonly header: readonly DrawnBlock[];
@@ -1178,6 +1180,23 @@ function searchOf(stored: PublicSiteLook): SiteSearchSettings {
   return checked.ok ? checked.value : { indexing: "ask_not", description: "" };
 }
 
+/** The version of a site's own icon, by its stored search settings, read once for each look (S-1290). */
+const iconVersionsRead = new WeakMap<object, number | null>();
+const searchObject = (stored: PublicSiteLook): object | undefined =>
+  typeof stored.search === "object" && stored.search !== null ? stored.search : undefined;
+function iconVersionOf(stored: PublicSiteLook): { readonly iconVersion?: number } {
+  const settings = searchObject(stored);
+  const version = settings === undefined ? undefined : iconVersionsRead.get(settings);
+  return version === undefined || version === null ? {} : { iconVersion: version };
+}
+
+/**
+ * Browse with more than one filter, or a later page of one: a list drawn
+ * each time (D-1147), in more mixes than a shared host could draw for a
+ * robot. Every record in them is in the sitemap and on Browse itself.
+ */
+const BROWSE_MIXES = "Disallow: /browse?*&";
+
 /** A site's `robots.txt` (RFC 9309) for its search settings. */
 export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
   return search.indexing === "ask_not"
@@ -1187,11 +1206,13 @@ export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
         "Disallow: /records/*/files/",
         "Disallow: /iiif/",
         "Disallow: /site/images/",
+        BROWSE_MIXES,
         "",
       ].join("\n")
     : [
         "User-agent: *",
         "Allow: /",
+        BROWSE_MIXES,
         // S-440d: the XML sitemap, which carries each address's last-changed day.
         ...(origin === undefined ? [] : ["", `Sitemap: ${origin}/sitemap.xml`]),
         "",
@@ -1365,6 +1386,7 @@ export function lookOf(
       : {}),
     ...(stored.visitorSignIn === true ? { visitorSignIn: true as const } : {}),
     search: searchOf(stored),
+    ...iconVersionOf(stored),
     // On unless the site turned it off (T-108, D-218).
     poweredBy: stored.footerCredit !== false,
     ...languageOfLook(stored, drafts),
@@ -1905,10 +1927,11 @@ const OCULUS_ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" 
   <link rel="icon" href="/oculus-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />`;
 
-function iconLinks(favicon: string | undefined): SafeHtml {
+function iconLinks(favicon: string | undefined, version: number | undefined): SafeHtml {
   if (favicon === undefined || !isRecordId(favicon)) return OCULUS_ICON_LINKS;
-  return html`<link rel="icon" href="/site/media/${favicon}" />
-    <link rel="apple-touch-icon" href="/site/media/${favicon}" />`;
+  // At its version when it was read (S-1290), so browsers and the web server may keep it.
+  const href = `/site/media/${favicon}${version === undefined ? "" : `?v=${String(version)}`}`;
+  return html`<link rel="icon" href="${href}" /> <link rel="apple-touch-icon" href="${href}" />`;
 }
 
 /** The picture a page is shared with (T-088c4b): `og:image` and its size and text. */
@@ -2178,7 +2201,7 @@ export function layout(
             : ""
         }
         ${page.stylesheet === undefined ? "" : html`<link rel="stylesheet" href="${page.stylesheet}" />`}
-        ${iconLinks(search.favicon)}
+        ${iconLinks(search.favicon, look.iconVersion)}
       </head>
       <body class="${page.alone === true ? `${bodyClass} alone` : bodyClass}">
         <a class="skip" href="#main">${page.skip ?? pt(look.language, "public.skip")}</a>
@@ -7460,6 +7483,7 @@ export function publicPages(options: PublicPageOptions): {
       }
       await readyLook(look);
       await readHeaderPictures(site, look);
+      await readIconVersion(site, look);
     }
     return look;
   };
@@ -9400,6 +9424,36 @@ export function publicPages(options: PublicPageOptions): {
     const images = await imagesOf(site, blocks, new Set(look.publicRecords ?? []));
     if (media === "unavailable" || images === "unavailable") return;
     if (media.size + images.size > 0) headerPicturesRead.set(checked, { images, media });
+  };
+
+  /**
+   * The version of the icon a site chose (S-1290), for its address: a site
+   * with none reads nothing. When it can't be read now, or the image is gone,
+   * the icon is linked without one, as an address nothing keeps.
+   */
+  const readIconVersion = async (site: PublicSite, look: PublicSiteLook): Promise<void> => {
+    const settings = searchObject(look);
+    const { favicon } = searchOf(look);
+    if (options.files === undefined || settings === undefined || favicon === undefined) return;
+    if (iconVersionsRead.has(settings) || !slots.take()) return;
+    try {
+      const icon = await readPublicSiteMedia(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        favicon,
+        timeLimit,
+      );
+      iconVersionsRead.set(settings, icon?.version ?? null);
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "siteIcon",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+    } finally {
+      slots.give();
+    }
   };
 
   /** When pictures of an arranged page last couldn't be read: no page drawn then is saved. */
@@ -11460,9 +11514,22 @@ export function publicPages(options: PublicPageOptions): {
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           await loadBlueprintEngine();
+          const { css, version } = blueprintEngine().blueprintSiteCss(
+            siteLook(stored, logoServed(stored), now()),
+          );
+          // S-1290: the web server may keep it at this version, by the cards' rules.
+          if (
+            request.query.v === version &&
+            options.cardCopies === true &&
+            (options.accessDb === undefined ||
+              (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
+                .then((a) => a?.effective === "open")
+                .catch(() => false)))
+          ) {
+            reply.header("x-oculus-card-copy", "1");
+          }
           reply.type("text/css; charset=utf-8");
-          return blueprintEngine().blueprintSiteCss(siteLook(stored, logoServed(stored), now()))
-            .css;
+          return css;
         },
       },
       {
