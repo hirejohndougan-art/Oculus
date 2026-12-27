@@ -27,6 +27,40 @@ export function pictureBlock(picture: PictureValue, description: string): SitePa
     : { type: "image", recordId: picture.recordId, description };
 }
 
+/** The settings whose words are on the page as they are written. */
+const SAID = ["title", "before", "highlight", "after", "text", "description", "caption", "name"];
+const MAX_SAID = 120;
+
+/**
+ * The words of everything in a box that is one big link: what a screen
+ * reader says for it, since the link is drawn round all of it (S-1453).
+ */
+function wordsInside(elements: readonly PageElement[]): string {
+  const said: string[] = [];
+  const visit = (element: PageElement): void => {
+    if (element.elType !== "widget") {
+      element.elements.forEach(visit);
+      return;
+    }
+    const s = filled(element);
+    said.push(...SAID.map((key) => words(s[key])));
+    for (const { block, decoration } of elementBlocks([element])) {
+      if (block.type === "richtext") {
+        said.push(
+          ...block.content.flatMap((b) => {
+            const runs = b.type === "paragraph" ? b.runs : b.items.flat();
+            return runs.map((r) => r.text.trim());
+          }),
+        );
+      } else if ((block.type === "image" || block.type === "media") && decoration !== true) {
+        said.push(block.description ?? "");
+      }
+    }
+  };
+  elements.forEach(visit);
+  return Array.from(said.filter(Boolean).join(" ")).slice(0, MAX_SAID).join("");
+}
+
 export function elementBlocks(elements: readonly PageElement[]): readonly ElementBlock[] {
   const out: ElementBlock[] = [];
   const visit = (element: PageElement, at: readonly (string | number)[]): void => {
@@ -62,7 +96,8 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
       if (image) add(pictureBlock(image, ""), [key, "image"], true);
     }
     if (element.elType !== "widget") {
-      if (element.elType === "container") link(s.link, "", ["link"]);
+      if (element.elType === "container" && s.link)
+        link(s.link, wordsInside(element.elements), ["link"]);
       element.elements.forEach((e, i) => {
         visit(e, [...at, "elements", i]);
       });

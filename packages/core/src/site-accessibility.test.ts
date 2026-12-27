@@ -320,6 +320,35 @@ describe("pages of Blueprint's editor at publish (T-199f)", () => {
     expect(found(design({ theme, pages: page(faint("#1d3557")) }))).toEqual([]);
   });
 
+  it("hears a box that is one link by the words in it, and stops one with none (S-1453)", () => {
+    const box = (...elements: object[]) => ({
+      v: 1 as const,
+      elements: [
+        {
+          ...{ id: "b1", elType: "container" },
+          settings: { link: { link: { type: "home" } } },
+          elements,
+        },
+      ] as unknown as BlueprintPage["elements"],
+    });
+    const widget = (widgetType: string, settings: object) => ({
+      ...{ id: widgetType, elType: "widget", widgetType, settings },
+    });
+    const spacer = widget("spacer", {});
+    for (const inside of [
+      widget("heading", { title: "Hours" }),
+      widget("text-editor", { editor: [{ type: "paragraph", runs: [{ text: "Our hours" }] }] }),
+      widget("image", { image: { mediaId: pageId, alt: "The reading room" } }),
+      widget("icon-box", { title: "Hours", title_tag: "div" }),
+    ]) {
+      expect([
+        inside.widgetType,
+        found(design({ theme, pages: page(box(spacer, inside)) })),
+      ]).toEqual([inside.widgetType, []]);
+    }
+    expect(found(design({ theme, pages: page(box(spacer)) }))).toEqual(["serious:link_no_name"]);
+  });
+
   it("measures a header on the header's own colours", () => {
     const headerFooter = (color: string): SiteHeaderFooter => ({
       ...EMPTY_HEADER_FOOTER,

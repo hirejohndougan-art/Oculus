@@ -245,6 +245,75 @@ describe("the site's own (T-209b)", () => {
     ok(await publish());
   });
 
+  it("come back when a box, or the builder before this one, leads to what is gone (S-1452)", async () => {
+    const gone = page("/gone");
+    const to = { type: "page", pageId: gone.id };
+    ok(
+      await service.saveSitePageChanges(as, site, { pages: [gone], versions: { [gone.id]: 0 } }),
+    );
+    const heading = (id: string) => ({
+      ...{ id, elType: "widget", widgetType: "heading" },
+      settings: { title: "Kept words" },
+    });
+    const boxed = {
+      blocks: [],
+      blueprint: {
+        v: 1,
+        elements: [
+          {
+            ...{ id: "box1", elType: "container" },
+            settings: { link: { link: to } },
+            elements: [heading("h1")],
+          },
+        ],
+      },
+    };
+    const older = {
+      blocks: [],
+      layout: {
+        sections: [
+          {
+            ...{ id: "sect01", kind: "section" },
+            children: [
+              {
+                ...{ id: "colm01", kind: "column", span: { desktop: 12 } },
+                children: [
+                  {
+                    ...{ id: "widg01", kind: "widget", widget: "links" },
+                    settings: { items: [{ label: "Gone", link: to }] },
+                  },
+                  {
+                    ...{ id: "widg02", kind: "widget", widget: "text" },
+                    settings: { paragraphs: ["Kept words"] },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    for (const header of [boxed, older, { blocks: [] }]) {
+      await drafts(header, undefined);
+      ok(await publish());
+    }
+    const [now] = ok(await service.listSitePages(as, site, { ids: [gone.id] })).parts;
+    ok(
+      await service.saveSitePageChanges(as, site, {
+        remove: [gone.id],
+        versions: { [gone.id]: now?.version },
+      }),
+    );
+    ok(await publish());
+    for (const version of [1, 2]) {
+      expect(ok(await restore(version))).toEqual({ leftOut: 1 });
+      const text = JSON.stringify((await design()).headerFooter?.headerFooter.header);
+      expect(text).toContain("Kept words");
+      expect(text).not.toContain(gone.id);
+    }
+    ok(await publish());
+  });
+
   it("are nobody else's to see or bring back", async () => {
     await drafts({ blocks: [words("First")] }, undefined);
     ok(await publish());
