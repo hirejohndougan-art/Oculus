@@ -142,3 +142,4 @@ NEXT IN LINE (not the merge turn): S-1330, S-1290, S-1260, S-1310 and S-1400, jo
 LOCKED: JOHN'S HOLD · still on, except for John's exhibit chat: S-1320 on autopilot/S-1320 ("Merge when safe", 2026-12-26 6:49 PM CT). S-1400, S-1310, S-1330, S-1290, S-1260, S-139 and S-140 stay out. Don't start another merge of this. Docs-only pushes are fine.
 MERGED WITH JOHN'S LEAVE: S-1320 · autopilot/S-1320 · 2026-12-26 9:40 PM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-26 9:40 PM CT
+NEXT IN LINE AFTER THAT (not the merge turn): S-2100 to S-2103 (John, 2026-12-26 9:37 PM CT: "yes", to merging them once their full test passes), joined on autopilot/merge-1226h on top of merge-1226g and review-2, in its full test now. John's progress chat merges them once the seven above are on main.
