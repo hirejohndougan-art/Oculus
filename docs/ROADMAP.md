@@ -343,6 +343,33 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
   - [x] T-205g MERGED, NOT REVIEWED (John: "Begin merging what's ready", 2026-12-26): Home, Page not found, Password and Restricted can be rearranged. **Home and the system pages can be rearranged.** Locked: Home: site title, search box, browse links, recently added. Page not found: message, search box, link home. Password: site name, message, password box. Restricted: site name, message. The password and restricted pages still name the site only, never a record, and the page-not-found page stays the same for every address. (risky) deps: T-205d
   - [x] S-1120 MERGED, NOT REVIEWED (John: "Go ahead and merge", 2026-12-26): a picture from the site's media can be added to an arranged page (D-1148). **Pictures beside the parts of an arranged page** (found by G12): a heading, text and links can be added to a record page, Home or a system page today; let a picture from the site's media be added too. deps: T-205f
 
+## Time Machine (John, 2026-12-27 12:59 AM CT)
+
+Goal: pick a place in Dickinson and see its past. John: "Do all of part 1 and merge them when built. Add part 2 to the roadmap under time machine". Part 2 (T-211 to T-218) is listed, not approved to build: each waits for his yes. No 3D buildings and no phone app. Everything works on a phone, by keyboard and with a screen reader, and an estimate is never shown as exact. Findings and plan: the project doc `claude/oculus-time-machine-plan.md`.
+
+### Part 1
+
+- [ ] **T-210 Places ready for the Time Machine** `deps: none` BUILT, NOT MERGED (John, 2026-12-27; autopilot/T-210; migration 1133; D-1200).
+  - [x] **T-210a** A place's page says "Located in", not "Collection", and its larger place is no longer offered as a collection in search.
+  - [x] **T-210b** A place's point says how sure it is: `location_certainty` is exact, approximate or area. Anything not marked exact is drawn with a dashed pin and the words "(approximate location)".
+  - [x] **T-210c** A record with no position of its own takes its most certain linked place, never an area or a place that other public places are in, so a town never stands in for a building.
+  - [x] **T-210d** `list_place_links` (Claude connector, read only): each record's linked places, the places its words name but it isn't linked to, and which group it falls in.
+  - [x] **T-210e** Place fields for opened, closed, standing, moved, the move's notes, where the dates come from and the location's certainty; `plan_place_fields` and `add_place_fields` put them on a template that lacks them. Not shown to visitors until T-212.
+  - [x] **T-210f** A place both written and linked on an item shows once.
+  - [ ] **T-210g** (needs John) On the live site, once updated: add the fields, map `broader_place`, review the links group by group, then make `place_link` public as `spatial`. Question: may Claude start with the list of links?
+  - [ ] **T-210h** (needs John) Map points from the building map, with its certainty labels. Question: can you add `dickinson-building-map.md` to this project?
+
+### Part 2 (needs John: listed, not approved to build)
+
+- [ ] **T-211 Year slider on the map** `deps: T-210, dated places` (needs John) Not approved yet. The places that stood in a chosen year, with "date unknown" listed apart, never hidden quietly. A year box and button without script; script adds the slider. Keyboard and screen reader use, with the list beside the map. Reuses `record-map.ts`, `map-points.ts` and the server-drawn map (D-179). Runs on SiteGround.
+- [ ] **T-212 Place pages with dated photos, people and stories** `deps: T-210g` (needs John) Not approved yet. Photos in date order with undated ones last, people, stories, the place's dates and certainty, and a small map. Reuses the entity page's list of records that name it. Runs on SiteGround. Useful before T-211, which is empty until places have dates and points.
+- [ ] **T-213 Nearby** `deps: T-212` (needs John) Not approved yet. The nearest places and pictures, with distance; estimated points say "about". Never uses hidden points; blurred ones only to about a kilometre. One limited database query. Runs on SiteGround.
+- [ ] **T-214 Walking and driving tours** `deps: T-212` (needs John) Not approved yet. Ordered stops and a route line staff draw and save. Phone location only after the visitor taps a button, and it stays on the phone; the tour works without it. Reuses the exhibit "Map tour" layout. Runs on SiteGround; turn-by-turn directions open the phone's own map app.
+- [ ] **T-215 Old maps over today's** `deps: scans of old maps` (needs John) Not approved yet. Allmaps' open source packages with a fade control; the visitor's browser bends the map. Needs a script map on that page only, so a decision (D-179 has none), a text alternative and a phone test. Needs outside services: Allmaps Editor and a map tile provider. First test how SiteGround copes with many image requests (one took 3.4 seconds on 2026-12-27), and mend the item page's IIIF manifest link, which answers "not found" (seen on two items).
+- [ ] **T-216 Partner collections** `deps: written permission from each partner` (needs John) Not approved yet. Collected by OAI-PMH into a separate, credited area that links back to the owner, never mixed into the Society's records. Small batches in the background job; removals at the source are followed. Runs on SiteGround if small; a large partner needs another computer.
+- [ ] **T-217 Handwriting, checked by a person** `deps: none` (needs John) Not approved yet. Kraken runs on another computer, not SiteGround. Its text comes back as a draft that a person compares with the scan before it is public or searchable. Reuses T-117 and T-157. Starts with a few pages, to measure the error rate.
+- [ ] **T-218 One search for people, places, dates and events** `deps: T-210, T-212, dated event records` (needs John) Not approved yet. Results grouped by kind, with links between them. Extends the public search in the database; public output only. Runs on SiteGround.
+
 ## Headers, menus and online exhibits (John, 2026-12-25 03:57 CT)
 
 The plan and what exists today are in the project doc `oculus-online-exhibits.md`. Standard for every site. John (2026-12-25, about 04:50 CT): start building T-205 to T-209 now, without waiting for his approval of the mockup. The mockup of these screens is linked in that doc; follow it for layout, and John may still change it. Merging stays on hold.
