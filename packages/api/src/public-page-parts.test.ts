@@ -290,6 +290,19 @@ describe("arranging a record's page", () => {
     expect(at(early, "item-story")).toBeLessThan(at(early, "<h1>"));
   });
 
+  it("opens the first tab the page still has when a site leaves one off (S-2101)", () => {
+    const open = (body: string) =>
+      [...body.matchAll(/data-panel="(\w+)"\s*open\s*>/g)].map((m) => m[1]);
+    const all = open(draw("item", usual("item")));
+    expect(all).toHaveLength(1);
+    const without = draw(
+      "item",
+      usual("item").map((e) => ("part" in e && e.part === all[0] ? { ...e, off: true } : e)),
+    );
+    expect(open(without)).toHaveLength(1);
+    expect(open(without)).not.toEqual(all);
+  });
+
   it("puts the picture beside what follows it, or beside what comes before when it is last", () => {
     const list = usual("item").filter((e) => !("part" in e && e.part === "picture"));
     const save = list.findIndex((e) => "part" in e && e.part === "save");

@@ -5225,10 +5225,18 @@ export function itemPage(
       ...Object.fromEntries(
         panels.map((p) => [
           p.tab,
-          itemFold(openPanel(view.tab, panels), p, {
-            ...labels,
-            [p.tab]: page.words(p.tab)?.replaceAll("{type}", () => noun) ?? labels[p.tab],
-          }),
+          itemFold(
+            openPanel(
+              view.tab,
+              // One the site left off its page can't be the one that is open.
+              panels.filter((shown) => !page.off(shown.tab)),
+            ),
+            p,
+            {
+              ...labels,
+              [p.tab]: page.words(p.tab)?.replaceAll("{type}", () => noun) ?? labels[p.tab],
+            },
+          ),
         ]),
       ),
     });

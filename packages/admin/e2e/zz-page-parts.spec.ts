@@ -208,7 +208,11 @@ test("the item page's elements are arranged, and a visitor sees them so", async 
     })
     .toBe(1);
   expect(await top("h1")).toBeLessThan(await top(".item-images"));
-  expect(await top("#item-panel-rights")).toBeLessThan(await top("#item-panel-citations"));
+  // Tabs in one row (S-2101): Rights before Citations, and one of those left open.
+  const left = async (tab: string) =>
+    (await visitor.locator(`#item-panel-${tab} summary`).boundingBox())?.x ?? -1;
+  expect(await left("rights")).toBeLessThan(await left("citations"));
+  await expect(visitor.locator("details.item-fold[open]")).toHaveCount(1);
   await expect(visitor.getByRole("heading", { name: "Using this picture" })).toBeVisible();
   await expect(visitor.locator("#item-panel-subjects")).toHaveCount(0);
   await accessible(visitor, "An arranged item page");
