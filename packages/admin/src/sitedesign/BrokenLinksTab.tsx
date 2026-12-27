@@ -39,6 +39,11 @@ function placeOf(siteId: string, link: BrokenLink): { readonly name: string; rea
       return { name: link.name ?? link.address ?? "", to: `${design}/pages/${key}/builder` };
     case "global":
       return { name: t("broken_links.in_block", { name: link.name ?? "" }), to: `${design}/pages` };
+    case "exhibit":
+      return {
+        name: t("broken_links.in_exhibit", { name: link.name ?? "" }),
+        to: `${design}/exhibits/${key}/menus`,
+      };
     case "menu":
       return {
         name: t(key === "footer" ? "broken_links.in_footer_menu" : "broken_links.in_menu"),
