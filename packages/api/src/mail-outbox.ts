@@ -21,6 +21,8 @@
  * - **In memory, never in the database**: a message holds a bearer token,
  *   which D-068 keeps out of every table and log. A restart drops what is
  *   queued; the person asks again (a reset link lasts 30 minutes anyway).
+ *   Except where each request is its own process, which would drop every
+ *   retry: `close(keep)` hands those over, to be kept sealed (S-1412, D-1190).
  * - **At most `concurrency` (2) sends at once**, each with a time limit
  *   (`sendTimeoutMs`, 30 s) and stopped by `close()`, which waits for them
  *   at most `closeTimeoutMs` (10 s).
@@ -237,6 +239,8 @@ export interface OutboxOptions extends LaneOptions {
 export interface MailOutbox {
   /** Checks and queues; throws `MailRefusedError` if it won't. Never waits for a send. */
   enqueue(mail: RenderedMail): void;
+  /** Queues a message tried `attempts` times before, by a process that has ended (S-1412). */
+  resume(mail: RenderedMail, attempts: number): void;
   /** Messages queued, waiting for a retry or being sent. */
   readonly size: number;
   /** How many more messages `lane` takes now. */
@@ -250,15 +254,26 @@ export interface MailOutbox {
   tried(): Promise<void>;
   /**
    * Stops: refuses new messages, drops waiting ones, aborts sends in
-   * progress, and waits for them at most `closeTimeoutMs`.
+   * progress, and waits for them at most `closeTimeoutMs`. With `keep`, those
+   * that would have been tried again are handed to it instead (S-1412); the
+   * ones it answers false for, or fails on, are dropped.
    */
-  close(): Promise<void>;
+  close(keep?: (left: LeftMail) => Promise<boolean>): Promise<void>;
+}
+
+/** A message the outbox closed with, to be tried again at `nextAt` (S-1412). */
+export interface LeftMail {
+  readonly mail: RenderedMail;
+  readonly attempts: number;
+  readonly nextAt: number;
 }
 
 interface Entry {
   readonly mail: RenderedMail;
   readonly lane: MailLane;
   attempts: number;
+  /** When it is tried again, while it waits. */
+  nextAt?: number;
 }
 
 interface Lane {
@@ -349,6 +364,8 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
   const triedWaiters: (() => void)[] = [];
   const shutdown = new AbortController();
   let closed = false;
+  /** Where the messages left at closing go, when they are kept (S-1412). */
+  let left: LeftMail[] | undefined;
 
   const record = (event: ApiLogRecord["event"], kind: MailKind, code?: string): void => {
     try {
@@ -367,6 +384,18 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
     }
     if (size() !== 0) return;
     for (const wake of waiters.splice(0)) wake();
+  };
+
+  /** At closing: kept when it may still be of use, else dropped. */
+  const leave = (entry: Entry, nextAt: number, code: string): void => {
+    const useful =
+      entry.attempts < lanes[entry.lane].maxAttempts && nextAt < entry.mail.notAfter - margin;
+    if (left !== undefined && useful) {
+      left.push({ mail: entry.mail, attempts: entry.attempts, nextAt });
+    } else {
+      record("mail_dropped", entry.mail.kind, code);
+    }
+    done(entry);
   };
 
   const done = (entry: Entry): void => {
@@ -438,12 +467,16 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
           ? "timeout"
           : classifyMailError(error);
     }
+    const delay = delayFor(l, entry.attempts);
     if (closed) {
-      record("mail_dropped", entry.mail.kind, failure);
-      done(entry);
+      // Cut off, or failed as it closed: a send that timed out is tried again too.
+      if (failure === "aborted" || RETRYABLE.has(failure)) leave(entry, now() + delay, failure);
+      else {
+        record("mail_dropped", entry.mail.kind, failure);
+        done(entry);
+      }
       return;
     }
-    const delay = delayFor(l, entry.attempts);
     const again =
       RETRYABLE.has(failure) &&
       entry.attempts < l.maxAttempts &&
@@ -454,6 +487,7 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
       return;
     }
     record("mail_retry", entry.mail.kind, failure);
+    entry.nextAt = now() + delay;
     const timer = setTimeout(() => {
       timers.delete(timer);
       if (closed) return;
@@ -483,6 +517,13 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
       // any part of the send.
       setImmediate(pump);
     },
+    resume(mail: RenderedMail, attempts: number): void {
+      if (closed) throw new MailRefusedError("closed");
+      const name = laneOf(mail.kind);
+      lanes[name].count += 1;
+      ready.push({ mail, lane: name, attempts });
+      setImmediate(pump);
+    },
     get size(): number {
       return size();
     },
@@ -499,19 +540,16 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
       if (ready.length === 0 && sending.size === 0) return Promise.resolve();
       return new Promise<void>((resolve) => triedWaiters.push(resolve));
     },
-    async close(): Promise<void> {
+    async close(keep?: (left: LeftMail) => Promise<boolean>): Promise<void> {
       if (closed) return;
       closed = true;
+      if (keep !== undefined) left = [];
       for (const [timer, entry] of timers) {
         clearTimeout(timer);
-        record("mail_dropped", entry.mail.kind, "closed");
-        done(entry);
+        leave(entry, entry.nextAt ?? now(), "closed");
       }
       timers.clear();
-      for (const entry of ready.splice(0)) {
-        record("mail_dropped", entry.mail.kind, "closed");
-        done(entry);
-      }
+      for (const entry of ready.splice(0)) leave(entry, now(), "closed");
       settle();
       shutdown.abort(new Error("The outbox was closed."));
       // Wait for the sends in progress, but not for ever (review L3).
@@ -524,6 +562,11 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
         }),
       ]);
       clearTimeout(deadline);
+      for (const one of left?.splice(0) ?? []) {
+        const kept = await keep?.(one).catch(() => false);
+        if (kept !== true) record("mail_dropped", one.mail.kind, "not_kept");
+      }
+      left = undefined;
       settle();
     },
   };

@@ -455,8 +455,8 @@ export interface Mailer {
    * the host's cron run), whose outbox ends with it (S-1410).
    */
   flush(maxMs: number): Promise<void>;
-  /** Stops the outbox (drops what is waiting, aborts sends in progress). */
-  close(): Promise<void>;
+  /** Stops the outbox (drops what is waiting, or hands it to `keep`; aborts sends in progress). */
+  close: MailOutbox["close"];
 }
 
 /** The language of the person at an address, or null for English. */
@@ -712,7 +712,7 @@ export function createMailer(options: MailerOptions): Mailer {
       await Promise.race([tried(), limit]);
       clearTimeout(timer);
     },
-    close: () => outbox.close(),
+    close: (keep) => outbox.close(keep),
   } satisfies Mailer);
 }
 

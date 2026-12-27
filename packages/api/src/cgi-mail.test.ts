@@ -147,6 +147,50 @@ describe("email from one-request mode", () => {
     expect(smtp.messages.map((m) => m.to)).toEqual([["invited.person@example.org"]]);
   }, 60_000);
 
+  it("keeps one the mail server didn't take, sealed, and the cron run sends it (S-1412)", async () => {
+    const { token } = await fullSession(w.db, w.root, w.a);
+    const headers = {
+      cookie: `${OCULUS_COOKIES.session}=${token}`,
+      [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+    };
+    const invite = (address: string) =>
+      post("/api/invitations", { email: address }, "10.62.0.8", headers);
+    const kept = () =>
+      w.db.rows<{ sealed: Buffer; attempts: number }>(
+        sql`SELECT sealed, attempts::int4 AS attempts FROM public.unsent_mail`,
+      );
+    const cron = () =>
+      runCgiCron(
+        { ...env(), OCULUS_UPDATE_SOURCE: "off", OCULUS_CRON_SECONDS: "2" },
+        () => undefined,
+        { adminFiles: new Map() },
+      );
+    const due = () => w.db.execute(sql`UPDATE public.unsent_mail SET next_at = now()`);
+    smtp.refuseNext(1, "451 4.3.0 try later");
+    expect((await invite("late.person@example.org")).status).toBe(201);
+    const [row, ...more] = await kept();
+    expect([more.length, row?.attempts]).toEqual([0, 1]);
+    // Nothing of it can be read: not who it is for, nor its link.
+    expect(row?.sealed.toString("latin1")).not.toMatch(/late\.person|invit|https?:/i);
+    // Refused again, it is kept again, tried once more.
+    await due();
+    smtp.reset();
+    smtp.refuseNext(1, "451 4.3.0 try later");
+    expect(await cron()).toBe(0);
+    expect((await kept()).map((r) => r.attempts)).toEqual([2]);
+    await due();
+    smtp.reset();
+    expect(await cron()).toBe(0);
+    expect(smtp.messages.map((m) => m.to)).toEqual([["late.person@example.org"]]);
+    expect(parseMail(smtp.messages[0]?.data ?? "").text).toContain(ADMIN);
+    expect(await kept()).toEqual([]);
+    // One refused for good isn't kept.
+    smtp.reset();
+    smtp.refuseNext(1, "550 5.1.1 no such person");
+    expect((await invite("nobody.there@example.org")).status).toBe(201);
+    expect(await kept()).toEqual([]);
+  }, 90_000);
+
   it("sends a new password's link before the request's process ends", async () => {
     expect((await ask(email, "10.62.0.1")).status).toBe(202);
     expect(smtp.messages.map((m) => m.to)).toEqual([[email]]);
@@ -160,6 +204,8 @@ describe("email from one-request mode", () => {
     smtp.stallNext(1);
     const hung = await ask(email, "10.62.0.4");
     expect(smtp.messages).toHaveLength(1);
+    // Nor is the password's link kept for later (S-1412).
+    expect(await w.db.rows(sql`SELECT id FROM public.unsent_mail`)).toEqual([]);
     for (const one of [known, unknown, hung]) {
       expect(one.status).toBe(202);
       // The hold, and no part of the email's own time after it.

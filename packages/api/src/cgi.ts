@@ -365,8 +365,16 @@ export async function answerCgiRequest(
     // The outbox ends with this process: what the request handed it goes
     // first (S-1410). Not for a password link: its answer has waited already,
     // and more would show that there was an email to send.
-    if (request.url.split("?")[0] !== "/api/password-reset") await mailer?.flush(MAIL_WAIT_MS);
-    await mailer?.close().catch(() => undefined);
+    // Nor is that one kept for later: keeping it would take time too.
+    if (request.url.split("?")[0] === "/api/password-reset") {
+      await mailer?.close().catch(() => undefined);
+    } else {
+      await mailer?.flush(MAIL_WAIT_MS);
+      // One the mail server didn't take is tried again by the cron run (S-1412).
+      await mailer
+        ?.close(async (left) => (await import("./mail-later.js")).keepForLater(db, env, left))
+        .catch(() => undefined);
+    }
     await Promise.allSettled([db.close(), publicDb?.close()]);
   }
 }

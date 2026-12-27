@@ -388,6 +388,7 @@ const ALL_TABLES = [
   "transcription_openings",
   "transcription_pages",
   "transcriptions",
+  "unsent_mail",
   "usage_counts",
   "users",
   "visitor_accounts",

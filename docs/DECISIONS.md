@@ -7027,3 +7027,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 
 ## D-1161: A Claude connection lasts only while the sign-in that allowed it would (S-1410; 2026-12-26, review run 2; amends D-240)
 - It ends once its person sets up two-step sign-in after it, or when the rules stop letting them in with the password alone, as their sessions do (D-379); one allowed after a code stays. Worked out at each use from `second_factors` and the rules, so there is no migration.
+
+## D-1190: Where each request is its own process, an email the mail server didn't take is kept sealed in the database for the cron run (S-1412; 2026-12-27, John's review chat, John: "Yes"; amends D-068, D-085, D-1160)
+- D-068 keeps tokens out of every table: `unsent_mail` (migration 1132) holds only AES-256-GCM text under `OCULUS_SECRET_KEY`, which is never in the database, bound to its row. No address, subject or kind is in the clear.
+- The cron run deletes a row before it tries it, so a run that dies loses that email rather than sending it twice; one too late to use is deleted, and a restored backup sends none.
+- A new password's link is still not kept (D-1160: its time must say nothing), and a server that stays running keeps its retries in memory, as before.
+- *Rejected:* waiting longer in the request (the person waits for a broken mail server); keeping only who to write to and writing it again later (a link's token can't be made again).
