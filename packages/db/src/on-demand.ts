@@ -58,6 +58,7 @@ export {
   type ItemHoldings,
   type ItemScan,
 } from "./deletion-files.js";
+export { readLinksTo, type LinksFound } from "./record-delete.js";
 export {
   MAX_CLEANING_OFFSET,
   MAX_CLEANING_PAGE,

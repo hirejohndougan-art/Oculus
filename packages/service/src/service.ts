@@ -434,6 +434,7 @@ import {
 // Loaded only when a merge is made or undone (one-request mode's start-up budget).
 import type * as AuthorityMerges from "@oculus/db/authority-merges";
 import type { MergeChange } from "@oculus/db/authority-merges";
+import type { LinksFound } from "@oculus/db/on-demand";
 import type { SiteRunner } from "./authorities.js";
 
 /** db's authority-merges module, loaded on first use. */
@@ -3467,6 +3468,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       readonly expectedVersion: number;
       readonly reason?: string;
       readonly dropNumbers: boolean;
+      readonly links?: LinksFound;
     },
   ): Promise<ServiceResult<RecordDeletion>> {
     // Visitors' files on its messages go with it (S-485, D-610): each
@@ -3490,11 +3492,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // review would be lost from the queue without a word, so it is reviewed first.
     const waiting = await messages.unreviewedPagesOfRecord(tx, who.organizationId, recordId);
     await messages.keepRecordParts(tx, who.organizationId, recordId);
-    const deleted = await deleteStoredRecord(tx, who.organizationId, recordId, {
-      expectedVersion: how.expectedVersion,
-      actor: who.actor,
-      ...(how.reason === undefined ? {} : { reason: how.reason }),
-    });
+    const deleted = await deleteStoredRecord(
+      tx,
+      who.organizationId,
+      recordId,
+      {
+        expectedVersion: how.expectedVersion,
+        actor: who.actor,
+        ...(how.reason === undefined ? {} : { reason: how.reason }),
+      },
+      how.links,
+    );
     if (deleted.ok) {
       for (const file of files) {
         const stamp = await options.files?.copyStamp(who.organizationId, file.sha256);
@@ -6150,10 +6158,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         // the check at its place as it stays until COMMIT.
         const allowed = await mayChange(tx, who, recordId, "update", ["records.delete"]);
         if (!allowed.ok) return allowed;
-        const one = (id: RecordId, version: number, why: string | undefined) =>
+        const one = (id: RecordId, version: number, why: string | undefined, links?: LinksFound) =>
           deleteOneRecord(tx, who, id, allowed.checker, {
             expectedVersion: version,
             dropNumbers: dropNumbers === true,
+            ...(links === undefined ? {} : { links }),
             ...(why === undefined ? {} : { reason: why }),
           });
         // Its own version and state said first: the deletion below refuses.

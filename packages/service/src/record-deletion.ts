@@ -58,12 +58,14 @@ import {
   noteDeletionFiles,
   putFilePartsBack,
   readItemHoldings,
+  readLinksTo,
   restoreDeletedRecord,
   scansDeletedWith,
   unreviewedPages,
   type DeletionFile,
   type ItemHoldings,
   type ItemScan,
+  type LinksFound,
 } from "@oculus/db/on-demand";
 import { nagpraKeepsFiles, nagpraViewer, type RecordAccess } from "./access.js";
 import type { FileStore } from "./file-store.js";
@@ -144,6 +146,7 @@ export interface DeletionSteps {
     recordId: RecordId,
     version: number,
     reason: string,
+    links?: LinksFound,
   ): Promise<ServiceResult<RecordDeletion>>;
   /** An ordinary save of the record. */
   save(
@@ -379,10 +382,19 @@ async function deleteScans(
   await lockOrganizationFiles(tx, org);
   const gone: { recordId: RecordId; version: number }[] = [];
   let files = itemFiles.length;
+  // Who links to them, found for all of them at once (S-1438); a few are asked one by one.
+  const links =
+    going.length > 5
+      ? await readLinksTo(
+          tx,
+          org,
+          going.map((g) => g.scan.id),
+        )
+      : undefined;
   const scanReason = reason ?? "Deleted with the item it showed.";
   for (const { scan, files: mine } of going) {
     await takeFilesOff(tx, who, scan.id, mine, steps);
-    const deleted = await steps.deleteOne(scan.id, scan.version, scanReason);
+    const deleted = await steps.deleteOne(scan.id, scan.version, scanReason, links);
     if (!deleted.ok) {
       problems.push(...ofScan(scan, deleted.issues));
       continue;

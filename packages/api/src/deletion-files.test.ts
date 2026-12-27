@@ -5,7 +5,7 @@
 // between the question and the answer; restore with everything still tied;
 // the purge while the deletion can be undone and after; the refusals that
 // hold; the logs; and the connector's delete_record. Everything is invented.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +24,7 @@ import { createService, openFileStore, type FileStore, type RecordService } from
 import { eraseVolunteerEmail, markFinalDeletions } from "@oculus/db/on-demand";
 import type { FastifyInstance } from "fastify";
 import { readNagpraMark, writeNagpraMark } from "../../db/src/nagpra.js";
-import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { storeDirectVersion, testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { makePng } from "../../service/src/images.fixtures.js";
 import { actorOf, grant } from "../../service/src/people.fixtures.js";
 import { ASSISTANT_TOOLS } from "./assistant-tools.js";
@@ -1243,6 +1243,68 @@ describe("over HTTP and through Claude", () => {
       ok: true,
       value: { recordId: plain },
     });
+  });
+});
+
+describe("an item with many scans (S-1438)", () => {
+  it("is searched for links once, not once for each scan, and every link still counts", async () => {
+    let searches = 0;
+    const each = (q: Queryable): Queryable => ({
+      ...q,
+      rows: (statement) => {
+        // The whole of every record's fields, gone through.
+        if (statement.text.includes("$.**")) searches += 1;
+        return q.rows(statement);
+      },
+    });
+    const counted = createService(
+      {
+        ...writer,
+        transaction: (work, ...rest) => writer.transaction((q) => work(each(q)), ...rest),
+      },
+      { files: store },
+    );
+    const item = await objectOf("Invented thick album");
+    const scans: RecordId[] = [];
+    for (let n = 0; n < 8; n += 1) scans.push(await scanOf(item, `Page ${String(n)}`));
+    const [linked] = scans;
+    const linker = await makeAs(w, w.a, w.a1, {
+      kind: "object",
+      title: "Invented linker",
+      templateKey: "t-object",
+      fields: { rights: { uri: INC } },
+    });
+    const link = (id: string | undefined) =>
+      w.db.transaction(async (q) => {
+        await q.execute(sql`
+        UPDATE public.records SET version = version + 1,
+          fields = fields || ${JSON.stringify({ see: [{ deep: { recordId: id } }] })}::jsonb
+        WHERE id = ${linker}::uuid`);
+        await storeDirectVersion(q, w.a, linker);
+      });
+    await link(linked);
+    const ask = async () => ok(await counted.askBeforeDeleting(ctx(), item));
+    const first = await ask();
+    const refused = await counted.deleteRecord(ctx(), item, {
+      expectedVersion: 1,
+      files: "delete",
+      seen: first.seen,
+    });
+    expect(codes(refused)).toEqual(["linked_from"]);
+    expect(words(refused)).toContain("Page 0");
+    expect(await lives(item, ...scans)).toBe(9);
+    await link(randomUUID());
+    searches = 0;
+    ok(
+      await counted.deleteRecord(ctx(), item, {
+        expectedVersion: 1,
+        files: "delete",
+        seen: (await ask()).seen,
+      }),
+    );
+    // Once for the scans, once for the item.
+    expect(searches).toBe(2);
+    expect(await lives(item, ...scans)).toBe(0);
   });
 });
 
