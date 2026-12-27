@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 3:19 AM CT · John's exhibit chat: twelve new tasks filed
+
+- S-2410 to S-2520, John's list for exhibits, public pages and the header. None is started: they wait for his go-ahead.
+
 ## 2026-12-27 3:18 AM CT · John's exhibit chat: S-2400 built and held
 
 - Side-by-side exhibit cards no longer change shape under the mouse; they get a slight shadow.
