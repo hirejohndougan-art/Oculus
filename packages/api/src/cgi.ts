@@ -329,6 +329,8 @@ export async function answerCgiRequest(
       buildAdminServer({
         ...frontServerOptions({ db, serverEnv, mailer, phpLimits, paths, publicDb }),
         signIn: { resetHoldMs: RESET_HOLD_MS },
+        // The address asked below, as `answerRouted` asks it (S-1423).
+        onlyFor: route.kind === "site" ? route.url : request.url,
         ...(adminFiles === undefined ? {} : { adminFiles }),
       }),
     ]);

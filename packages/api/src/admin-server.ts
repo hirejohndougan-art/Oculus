@@ -547,6 +547,8 @@ export interface AdminServerOptions {
    * or `one-request` from cgi.ts and cgi-cron.ts.
    */
   readonly servingMode?: ServingMode;
+  /** The one address this server will be asked for, in one-request mode (S-1423): `ServerOptions.onlyFor`. */
+  readonly onlyFor?: string;
   /**
    * PHP's limits as index.php read them for this request (one-request mode,
    * T-111g, D-245): the largest body PHP lets through becomes the files cap,
@@ -2514,6 +2516,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     app = await buildServer({
       env,
       routes,
+      ...(options.onlyFor === undefined ? {} : { onlyFor: options.onlyFor }),
       ...(options.logger === undefined ? {} : { logger: options.logger }),
       ...(admin === undefined ? {} : { admin }),
       // The fixed "being built" home pages (D-109), only where the public

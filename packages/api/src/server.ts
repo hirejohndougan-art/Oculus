@@ -174,6 +174,7 @@ import {
   previewCss,
   previewSecret,
   pathOf,
+  routesFor,
   pathProblem,
   touchCss,
   touchRootOf,
@@ -252,6 +253,13 @@ export interface ServerOptions {
   readonly uploadTimeouts?: Partial<UploadTimeouts>;
   /** The application's routes (routes.ts); nothing else can add one. */
   readonly routes?: readonly OculusRoute[];
+  /**
+   * The one address this server will be asked for (S-1423), as one-request
+   * mode builds a server for each request: only the routes that could answer
+   * it are given to the router, which takes a tenth of a second of processor
+   * time to learn all of them. Every answer is as with all of them.
+   */
+  readonly onlyFor?: string;
   /**
    * The built admin (admin-files.ts): served on `origin` only, which must be
    * one of `OCULUS_ORIGINS`. `imageOrigin` is asked for each time a page
@@ -1467,7 +1475,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     pageBody,
     pageCopy,
   );
-  for (const route of appRoutes) {
+  for (const route of options.onlyFor === undefined
+    ? appRoutes
+    : routesFor(appRoutes, options.onlyFor, MAX_PARAM_LENGTH)) {
     addRoute(
       app,
       route,
