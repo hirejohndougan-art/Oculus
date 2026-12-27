@@ -47,7 +47,7 @@ describe("the header's picture on the public pages (T-206b)", () => {
   it("is sized for computers and phones, and still stands still with reduced motion", () => {
     const css = siteCss(lookWith({ kind: "icons", height: 240, phoneHeight: 60, width: "page" }));
     expect(css).toContain(
-      ".home-banner{height:240px;max-width:62rem;margin-left:auto;margin-right:auto}",
+      ".home-banner{height:240px;max-width:80rem;margin-left:auto;margin-right:auto}",
     );
     expect(css).toContain("@media (max-width:47.99rem){.home-banner{height:60px}}");
     expect(css).toContain("@media (prefers-reduced-motion:reduce)");

@@ -644,6 +644,8 @@ export interface SearchDrawing {
   readonly cards: (cards: readonly ResultEntry[]) => SafeHtml;
   readonly pageNumbers: (page: number, pages: number, href: (n: number) => string) => SafeHtml;
   readonly scriptSrc: string;
+  /** The site's whole advanced search (S-1703), open or shut. */
+  readonly advanced?: (open: boolean, siteFacets?: SearchFacets) => SafeHtml;
   /** How the site arranged this page (T-205e); undefined when it is drawn as usual. */
   readonly arranged?: Arranged | undefined;
 }
@@ -1316,17 +1318,18 @@ export function searchResultsPage(
     conditions: [],
   });
   const form = html`<form class="site-search" action="/search" method="get" role="search">
-    <label for="q">${arranged?.words("search") ?? say("public.search.label")}</label>
-    <input
-      id="q"
-      name="q"
-      type="search"
-      maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
-      value="${state.q}"
-    />
-    ${hiddenFields(withState(keep, { view: state.view }))}
-    <button type="submit">${say("public.search.submit")}</button>
-  </form>`;
+      <label for="q">${arranged?.words("search") ?? say("public.search.label")}</label>
+      <input
+        id="q"
+        name="q"
+        type="search"
+        maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+        value="${state.q}"
+      />
+      ${hiddenFields(withState(keep, { view: state.view }))}
+      <button type="submit">${say("public.search.submit")}</button>
+    </form>
+    ${draw.advanced?.(results === undefined, options.siteFacets) ?? ""}`;
   let body: SafeHtml | string;
   /** The same, part by part, for a page the site arranged (T-205e). */
   const pieces: Record<string, SafeHtml | string> = {

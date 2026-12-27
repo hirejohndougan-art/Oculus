@@ -137,15 +137,16 @@ test("a published item's facts, folds, citations and larger picture", async ({ p
   const shots = join("test-results", "item-page");
   mkdirSync(shots, { recursive: true });
 
-  // Beside the picture: its description, what may be pressed, and the facts.
+  // Beside the picture: what may be pressed, and the facts; the story under both (S-1701).
   const head = visitor.locator(".item-head");
-  await expect(head.getByText("seen from the invented tracks")).toBeVisible();
+  await expect(visitor.getByText("seen from the invented tracks")).toBeVisible();
+  await expect(head.getByText("seen from the invented tracks")).toHaveCount(0);
   await expect(head.getByRole("link", { name: "Cite this" })).toBeVisible();
   const picture = await visitor.locator("#item-image-1").boundingBox();
   const beside = await head.boundingBox();
   expect(beside?.x ?? 0).toBeGreaterThan((picture?.x ?? 0) + (picture?.width ?? 0));
 
-  // Everything longer is one line until it is opened.
+  // Everything longer is a tab, the first one open, their names in one row.
   const folds = visitor.locator("details.item-fold");
   await expect(folds.locator("summary")).toHaveText([
     "Subjects",
@@ -153,7 +154,11 @@ test("a published item's facts, folds, citations and larger picture", async ({ p
     "Citations",
     "Technical details",
   ]);
-  await expect(visitor.locator("details.item-fold[open]")).toHaveCount(0);
+  await expect(visitor.locator("details.item-fold[open] summary")).toHaveText(["Subjects"]);
+  const tops = await folds
+    .locator("summary")
+    .evaluateAll((all) => all.map((s) => Math.round(s.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
   await accessible(visitor, "Item page, folded");
   await visitor.screenshot({ path: join(shots, "folded.png"), fullPage: true });
   for (const [name, text] of [
@@ -165,6 +170,7 @@ test("a published item's facts, folds, citations and larger picture", async ({ p
     await fold.locator("summary").press("Enter");
     await expect(fold.locator(".item-fold-body")).toBeVisible();
     await expect(fold.locator(".item-fold-body")).toContainText(text);
+    await expect(visitor.locator("details.item-fold[open]")).toHaveCount(1);
     await accessible(visitor, `Item page, ${name}`);
   }
   await expect(visitor).toHaveURL(/\?tab=details#item-panel-details$/);

@@ -837,31 +837,77 @@ describe("an archival unit's contents", () => {
   });
 
   it("lists one page of the public parts, by title, with pages before and after", async () => {
-    const first = await get(`/records/${ids.series ?? ""}`, BROWSER);
+    const first = await get(`/records/${ids.series ?? ""}?view=list`, BROWSER);
     expect(first.statusCode).toBe(200);
     expect(first.body).toContain('<h2 id="item-contents">Contents</h2>');
     expect(first.body).toContain("Invented file 01");
     // The unpublished part is neither named nor counted.
     expect(first.body).not.toContain("Invented file 05");
-    expect(first.body).toContain(`href="/records/${ids.series ?? ""}?page=2"`);
+    expect(first.body).toContain(
+      `href="/records/${ids.series ?? ""}?view=list&amp;page=2#item-contents"`,
+    );
     expect(first.body).not.toContain('rel="prev"');
     expect((first.body.match(/Invented file \d\d/g) ?? []).length).toBe(25);
-    const second = await get(`/records/${ids.series ?? ""}?page=2`, BROWSER);
+    const second = await get(`/records/${ids.series ?? ""}?view=list&page=2`, BROWSER);
     expect(second.body).toContain("Invented file 27");
     expect(second.body).not.toContain("unmapped");
     expect(second.body).toContain('rel="prev"');
     expect(second.body).not.toContain('rel="next"');
     // A page past the end, or a nonsense page, still answers.
-    expect((await get(`/records/${ids.series ?? ""}?page=99`, BROWSER)).body).toContain(
+    expect((await get(`/records/${ids.series ?? ""}?view=list&page=99`, BROWSER)).body).toContain(
       "No more parts.",
     );
-    expect((await get(`/records/${ids.series ?? ""}?page=x`, BROWSER)).body).toContain(
+    expect((await get(`/records/${ids.series ?? ""}?view=list&page=x`, BROWSER)).body).toContain(
       "Invented file 01",
     );
   });
 
+  it("opens as picture cards a page at a time, with a switch to the list (S-1702)", async () => {
+    const at = `/records/${ids.series ?? ""}`;
+    const first = (await get(at, BROWSER)).body;
+    const cards = (body: string) => body.match(/class="home-card-title">Invented file \d\d/g) ?? [];
+    expect(cards(first)).toHaveLength(24);
+    expect(first).toContain(`href="${at}?page=2#item-contents" rel="next"`);
+    expect(first).toContain(`<a href="${at}?view=list#item-contents">List</a>`);
+    expect(first).toContain('<span class="view-here" aria-current="page">Cards</span>');
+    // The unpublished part and the one whose output doesn't read have no card.
+    expect(first).not.toContain("Invented file 05");
+    const second = (await get(`${at}?page=2`, BROWSER)).body;
+    expect(cards(second)).toHaveLength(2);
+    expect(new Set([...cards(first), ...cards(second)]).size).toBe(26);
+    expect(second).toContain(`href="${at}#item-contents" rel="prev"`);
+    expect(second).not.toContain("unmapped");
+    expect(second).not.toContain('rel="next"');
+    // Any other view asked for is the page as it opens.
+    expect(cards((await get(`${at}?view=x`, BROWSER)).body)).toHaveLength(24);
+    const list = (await get(`${at}?view=list`, BROWSER)).body;
+    expect(cards(list)).toHaveLength(0);
+    expect(list).toContain(`<a href="${at}#item-contents">Cards</a>`);
+  });
+
+  it("draws a long finding aid a page at a time (S-1702)", async () => {
+    const long = await unit("Invented long fonds", "fonds");
+    await publishAs(w, w.a, long);
+    for (let n = 1; n <= 27; n++) {
+      const id = await unit(`Invented box ${String(n).padStart(2, "0")}`, "file", long);
+      await publishAs(w, w.a, id);
+    }
+    const boxes = (body: string) => new Set(body.match(/Invented box \d\d/g) ?? []);
+    const first = (await get(`/records/${long}?view=list`, BROWSER)).body;
+    expect(first).toContain('<ul class="fa-tree">');
+    expect(boxes(first).size).toBe(25);
+    expect(first).not.toContain("Not every part is shown here.");
+    expect(first).toContain(
+      `href="/records/${long}?view=list&amp;page=2#item-contents" rel="next"`,
+    );
+    const second = (await get(`/records/${long}?view=list&page=2`, BROWSER)).body;
+    expect(boxes(second)).toEqual(new Set(["Invented box 26", "Invented box 27"]));
+    expect(second).toContain(`href="/records/${long}?view=list#item-contents" rel="prev"`);
+    expect(second).not.toContain('rel="next"');
+  }, 60_000);
+
   it("draws a fonds as a finding aid's tree, leaving out what isn't public and what's under it", async () => {
-    const r = await get(`/records/${ids.fonds ?? ""}`, BROWSER);
+    const r = await get(`/records/${ids.fonds ?? ""}?view=list`, BROWSER);
     expect(r.statusCode).toBe(200);
     expect(r.body).toContain('<h2 id="item-contents">Finding aid</h2>');
     expect(r.body).toContain("Invented series A");
@@ -1177,7 +1223,7 @@ describe("a unit's parts as catalogue entries (S-427)", () => {
   }, 120_000);
 
   it("shows a part's date, medium and identifier, and a picture for one that has it", async () => {
-    const r = await get(`/records/${ids.series ?? ""}`, BROWSER);
+    const r = await get(`/records/${ids.series ?? ""}?view=list`, BROWSER);
     expect(r.statusCode).toBe(200);
     const entry = (title: string): string => {
       const at = r.body.indexOf(`>${title}</a>`);
@@ -1205,6 +1251,19 @@ describe("a unit's parts as catalogue entries (S-427)", () => {
     expect(r.body).not.toContain("Private");
   });
 
+  it("shows the same pictures on its cards, and never hints at a held one (S-1702)", async () => {
+    const r = await get(`/records/${ids.series ?? ""}`, BROWSER);
+    expect(r.body).toContain('class="home-cards"');
+    for (const name of ["Invented pictured entry", "Invented second pictured entry"]) {
+      expect(r.body).toContain(
+        `src="/site/images/${ids[`${name}:scan`] ?? ""}/${ids[`${name}:file`] ?? ""}?size=card"`,
+      );
+    }
+    expect(r.body).not.toContain(ids["Invented held-scan entry:scan"] ?? "none");
+    expect(r.body).not.toContain("Invented unread entry");
+    expect(r.body).not.toContain("Private");
+  });
+
   it("serves the picture it points at", async () => {
     const img = await get(
       `/site/images/${ids["Invented pictured entry:scan"] ?? ""}/${ids["Invented pictured entry:file"] ?? ""}?size=card`,
@@ -1222,7 +1281,7 @@ describe("a unit's parts as catalogue entries (S-427)", () => {
   });
 
   it("shows the finding aid's series folded, its parts as compact rows without pictures (S-432)", async () => {
-    const r = await get(`/records/${ids.fonds ?? ""}`, BROWSER);
+    const r = await get(`/records/${ids.fonds ?? ""}?view=list`, BROWSER);
     expect(r.statusCode).toBe(200);
     expect(r.body).toContain('<ul class="fa-tree">');
     expect(r.body).toContain('<details class="fa-series">');

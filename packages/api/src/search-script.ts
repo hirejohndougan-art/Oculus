@@ -104,7 +104,7 @@ export const SEARCH_SCRIPT = `"use strict";
       })(boxes[i]);
     }
   }
-  var panels = document.querySelectorAll("details.advanced-search");
+  var panels = document.querySelectorAll("details.advanced-search,.browse-subject-box");
   for (var i = 0; i < panels.length; i++) wire(panels[i]);
   var helps = document.querySelectorAll("details.help");
   function closeOthers(open) {
@@ -183,7 +183,14 @@ export const SEARCH_SCRIPT = `"use strict";
     (function (fold) {
       var s = fold.querySelector("summary");
       // Told by the press, not by "toggle": a fold the page opens itself says nothing.
-      if (s) s.addEventListener("click", function () { keepFold(fold.open ? "" : fold.getAttribute("data-panel")); });
+      if (s) s.addEventListener("click", function (event) {
+        // Drawn as tabs (S-1701), the open one stays open.
+        if (fold.open && window.getComputedStyle && getComputedStyle(fold).display === "contents") {
+          event.preventDefault();
+          return;
+        }
+        keepFold(fold.open ? "" : fold.getAttribute("data-panel"));
+      });
     })(folds[f]);
   }
   var openers = document.querySelectorAll("a[data-fold]");
