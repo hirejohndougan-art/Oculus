@@ -153,3 +153,6 @@ MERGED WITH JOHN'S LEAVE: S-2410 to S-2520 and S-1420 · autopilot/merge-1227e �
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 11:03 AM CT
 MERGED WITH JOHN'S LEAVE: S-1428, S-1436, S-1430a and S-1430 · autopilot/small-fixes · 2026-12-27 1:59 PM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 1:59 PM CT
+MERGED WITH JOHN'S LEAVE: S-2430a · autopilot/zoom-address · 2026-12-27 4:01 PM CT
+NEXT IN LINE (not the merge turn): S-1440 on autopilot/merge-1227g, with main, in its full test (John: "Merge", 2026-12-27 4:00 PM CT, if it passes).
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 4:01 PM CT
