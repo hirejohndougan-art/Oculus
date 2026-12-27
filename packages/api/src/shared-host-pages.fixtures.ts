@@ -139,7 +139,7 @@ export async function inventedHost(input: {
           ...(n > 90
             ? {}
             : picture
-              ? { representsId: records[records.length - 1] }
+              ? { represents: records[records.length - 1] }
               : { parentId: unit.id }),
           ...(picture ? { mediaType: "image/jpeg" } : {}),
           title: `Invented ${street} Street ${picture ? "photograph" : "ledger"} ${String(n)}`,

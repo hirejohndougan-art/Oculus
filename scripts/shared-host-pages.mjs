@@ -389,12 +389,11 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
     await measure("home, kept", () => ask("/archives/"), { kept: true });
     const browse = await measure("Browse, first visit", () => ask("/archives/browse"));
     await measure("Browse, kept", () => ask("/archives/browse"), { kept: true });
-    const onPage = new Set(
-      [...browse.text.matchAll(/\/records\/([0-9a-f-]{36})/g)].map((m) => m[1]),
-    ).size;
-    await measure("Browse, last page", () =>
-      ask(`/archives/browse?page=${String(Math.ceil(options.records / onPage))}`),
+    const lastPage = Math.max(
+      1,
+      ...[...browse.text.matchAll(/\/browse\?page=(\d+)/g)].map((m) => Number(m[1])),
     );
+    await measure("Browse, last page", () => ask(`/archives/browse?page=${String(lastPage)}`));
     await measure("Browse, one filter", () => ask("/archives/browse?type=Image"));
     await measure("a record with a picture", () => ask(`/archives/records/${pictured}`));
     await measure("a record without one", () => ask(`/archives/records/${plain}`));
@@ -411,7 +410,6 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
       ["Exhibits", "/archives/exhibits"],
       ["a page that isn't there", "/archives/nothing-here", 404],
       ["sitemap.xml", "/archives/sitemap.xml"],
-      ["the news feed", "/archives/feed.xml"],
       ["message form for a record", `/archives/site/messages/${plain}`],
     ]) {
       await measure(name, () => ask(uri), { times: 3, status: status ?? 200 });
@@ -452,10 +450,12 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
           method: "POST",
           headers: { ...session, "x-oculus-site": host.w.a1 },
           body: {
-            kind: "object",
-            title: `Invented new ledger ${String(i)}`,
-            templateKey: "t-paper",
-            fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+            record: {
+              kind: "object",
+              title: `Invented new ledger ${String(i)}`,
+              templateKey: "t-paper",
+              fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+            },
           },
         });
         made = JSON.parse(saved.text).record?.id;
