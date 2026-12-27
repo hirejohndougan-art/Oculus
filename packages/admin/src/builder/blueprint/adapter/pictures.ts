@@ -30,7 +30,8 @@ export class Pictures {
   /** The address, or "" when the record has no image or hasn't been looked up. */
   url(picture: PictureValue): string {
     if (picture.recordId !== undefined) return this.records.get(picture.recordId) ?? "";
-    const [site, media] = [this.siteId, picture.mediaId].map(encodeURIComponent);
+    const site = encodeURIComponent(this.siteId);
+    const media = encodeURIComponent(picture.mediaId);
     return this.shownOnly
       ? `/api/sites/${site}/shown-images/${media}`
       : `/api/sites/${site}/media/${media}/content`;
