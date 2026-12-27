@@ -92,7 +92,9 @@ test("an exhibit's items and copies (T-207i, T-207k, T-207n)", async ({ page, br
   for (const [name, width] of WIDTHS) {
     await visitor.setViewportSize({ width, height: 900 });
     await visitor.goto(`${publicSite}/records/${lamp}`);
-    const seen = visitor.getByRole("region", { name: "Seen in" });
+    // A tab beside the others (S-2500).
+    await visitor.getByRole("heading", { level: 2, name: "Seen in" }).click();
+    const seen = visitor.locator("#item-panel-seen");
     await expect(seen.getByRole("link", { name: "Signals of the line" })).toHaveAttribute(
       "href",
       "/exhibits/signals",

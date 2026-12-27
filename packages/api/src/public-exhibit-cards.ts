@@ -276,7 +276,7 @@ const RULES = [
   ".xcards .xcards-play{min-height:2.75rem;margin:0;padding:0 1rem;border:1px solid currentColor;border-radius:4px;background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer}",
   ".xcards :is(.xcards-dot,.xcards-play):focus-visible{outline:3px solid currentColor;outline-offset:2px}",
   // Side by side on the Exhibits page (S-2480), as many as fit.
-  ".xcards-grid{list-style:none;margin:1rem 0 1.5rem;padding:0;display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))}.xcards-grid>li{display:flex;flex-direction:column;margin:0;min-width:0}.xcards-grid .xcard{flex:1 1 auto;height:auto}.xcards-grid .xcard-photos{flex:0 0 auto}.xcards-grid .xcard-words{flex:1 1 auto}.xcards-grid .xcard-go{margin-top:auto}.xcards-grid .xcard-name{font-size:1.35rem}.xcards-grid h2,.xcards-grid h3{margin:0;font:inherit;display:flex;flex:1 1 auto}.xcards-grid .muted{margin:.4rem 0 0}",
+  ".xcards-grid{list-style:none;margin:1rem 0 1.5rem;padding:0;display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr))}.xcards-grid>li{display:flex;flex-direction:column;margin:0;min-width:0}.xcards-grid .xcard{flex:1 1 auto;height:auto}.xcards-grid .xcard-photos{flex:0 0 auto}.xcards-grid .xcard-words{flex:1 1 auto}.xcards-grid .xcard-go{margin-top:auto}.xcards-grid .xcard-name{font-size:1.35rem}.xcards-grid h2,.xcards-grid h3{margin:0;font:inherit;display:flex;flex:1 1 auto}.xcards-grid .muted{margin:.4rem 0 0}",
   "@media (prefers-reduced-motion:reduce){.xcard-photos img,.xcards-fading .xcards-item{transition:none}}",
 ].join("");
 

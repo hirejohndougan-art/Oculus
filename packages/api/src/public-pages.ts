@@ -316,7 +316,7 @@ import type { WidgetElement } from "@oculus/core/blueprint";
 import type { CardReads, ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
 import type { ShownExhibit } from "@oculus/db/on-demand";
 import { LISTS_SCRIPT, RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
-import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
+import { EXHIBIT_SCRIPT, TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { multipartBoundary } from "./body.js";
 import { Refusal } from "./errors.js";
 import {
@@ -481,6 +481,7 @@ const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
 const RANDOM_ASSET = scriptAsset(RANDOM_SCRIPT);
 const LISTS_ASSET = scriptAsset(LISTS_SCRIPT);
+const EXHIBIT_ASSET = scriptAsset(EXHIBIT_SCRIPT);
 /** "Who's in this photo"'s outlines (T-195b), made once. */
 const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
 /**
@@ -492,6 +493,7 @@ const ZOOM_VERSION = assetVersion(ZOOM_SCRIPT);
 const SEARCH_VERSION = assetVersion(SEARCH_SCRIPT);
 const RANDOM_VERSION = assetVersion(RANDOM_SCRIPT);
 const LISTS_VERSION = assetVersion(LISTS_SCRIPT);
+const EXHIBIT_VERSION = assetVersion(EXHIBIT_SCRIPT);
 const TAGS_VERSION = assetVersion(TAGS_SCRIPT);
 const cssVersions = new WeakMap<Look, string>();
 /** The version of `siteCss(look)`, worked out once per look. */
@@ -1612,6 +1614,9 @@ export function siteCss(look: Look): string {
     // An exhibit's items from the organization's other sites (T-207j).
     `.from-site{display:block;font-size:0.9rem}.from-sites{margin:${unit(1.5)} 0}`,
     `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
+    // Its photos open full screen (S-2430), and its links to records show a card first (S-2440).
+    `.photo-larger{position:relative;display:block;width:fit-content;max-width:100%}.photo-larger img{cursor:zoom-in}.photo-larger-button{position:absolute;top:0.5rem;right:0.5rem;display:grid;place-items:center;width:2.75rem;height:2.75rem;margin:0;padding:0;border:2px solid ${color(c.link)};border-radius:50%;background:${color(c.surface)};color:${color(c.link)};cursor:zoom-in}.photo-larger-button::before{content:"";width:0.95rem;height:0.95rem;box-sizing:border-box;background:linear-gradient(currentColor,currentColor) 0 0/0.5rem 2px,linear-gradient(currentColor,currentColor) 0 0/2px 0.5rem,linear-gradient(currentColor,currentColor) 100% 100%/0.5rem 2px,linear-gradient(currentColor,currentColor) 100% 100%/2px 0.5rem;background-repeat:no-repeat}.photo-larger-button[aria-busy]{opacity:0.6}`,
+    `.link-card{position:fixed;z-index:30;box-sizing:border-box;width:20rem;max-width:calc(100vw - 1rem);max-height:80vh;overflow:auto;background:${color(c.surface)};color:${color(c.text)};border:1px solid ${color(c.border)};border-radius:${px(Math.max(look.shape.corner, 4), 0, 12)};box-shadow:0 6px 24px rgb(0 0 0/0.28);font-size:0.95rem;line-height:1.45}.link-card[hidden]{display:none}.link-card>img{display:block;width:100%;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;aspect-ratio:3/2;object-fit:cover}.link-card-words{padding:${unit(0.75)} ${unit(1)} 0}.link-card-words p{margin:0 0 ${unit(0.35)}}.link-card-kind{font-size:0.85rem;color:${color(c.muted)}}.link-card-name{font-weight:700;color:${color(c.heading)}}.link-card-row{display:flex;gap:${unit(0.5)};padding:${unit(0.5)} ${unit(1)} ${unit(1)}}.link-card-open,.link-card .link-card-close{display:inline-flex;align-items:center;box-sizing:border-box;min-height:2.75rem;margin:0;padding:0 ${unit(1.25)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};background:${color(c.accent)};color:${color(c.onAccent)};font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.link-card .link-card-close{border-color:${color(c.link)};background:${color(c.surface)};color:${color(c.link)}}@media (hover:hover){.link-card .link-card-close{display:none}}@media (max-width:30rem){.link-card{left:0.5rem!important;right:0.5rem;top:auto!important;bottom:0.5rem;width:auto}}`,
     // The list of its pages (S-2420), and each picture with the words beside it (S-2410), in a box.
     `.exhibit-menu,.bpb-boxed>.bpb-container{box-sizing:border-box;background:${color(c.surface)};color:${color(c.text)};border:1px solid ${color(c.border)};border-radius:${px(Math.max(look.shape.corner, 4), 0, 12)};padding:clamp(1rem,3vw,1.75rem)}.exhibit-menu>h2:first-child{margin-top:0}.exhibit-menu>:last-child{margin-bottom:0}`,
     // Its pages by chapter (S-2300): side by side with room, each opened at a tap
@@ -3519,7 +3524,7 @@ export function sitePage(
         : html`<h1>${page.title}</h1>
             ${exhibit.top} ${lesson?.top} ${blocks} ${lesson?.bottom}
             ${elsewhereModule?.elsewhereHtml(records, look.language) ?? ""}
-            ${exhibit.bottom}${popup}`,
+            ${exhibit.bottom}${popup}${found.exhibit === undefined ? "" : exhibitScript(look.language)}`,
       ...(page.blueprint !== undefined
         ? {
             blueprint: true as const,
@@ -3545,7 +3550,9 @@ export function sitePage(
         ? { recordings: true }
         : {}),
       // A search box's advanced panel (S-196) loads /site/search.js; exhibits' cards that fade, their own (S-1320).
-      ...(blocks.some((b) =>
+      // An exhibit's page, its own (S-2430).
+      ...((found.exhibit !== undefined && !print) ||
+      blocks.some((b) =>
         /class="advanced-search"|data-random-more|data-list-tools|class="xcards-bar"/.test(
           b.toString(),
         ),
@@ -3555,6 +3562,32 @@ export function sitePage(
     },
   );
 }
+
+/** What an exhibit's page loads for its photos and links (S-2430, S-2440), with its words. */
+function exhibitScript(language?: string): SafeHtml {
+  const words = {
+    ...viewerWords(language),
+    "data-w-zoom-script": `/site/zoom.js?v=${ZOOM_VERSION}`,
+    "data-w-open-larger": pt(language, "public.image.open_larger", { title: "{title}" }),
+    "data-w-open": pt(language, "public.link_card.open"),
+    "data-w-close": pt(language, "public.close"),
+    "data-w-loading": pt(language, "public.link_card.loading"),
+    "data-w-new-tab": pt(language, "public.blueprint.new_tab"),
+  };
+  return html`<script src="/site/exhibit.js?v=${EXHIBIT_VERSION}" ${attributes(words)}></script>`;
+}
+
+/** The picture viewer's words, as data for the one script that serves every language. */
+const viewerWords = (language?: string) => ({
+  "data-w-zoom-in": pt(language, "public.image.zoom_in"),
+  "data-w-zoom-out": pt(language, "public.image.zoom_out"),
+  "data-w-zoom-fit": pt(language, "public.image.zoom_fit"),
+  "data-w-zoom-close": pt(language, "public.image.zoom_close"),
+  "data-w-zoomed": pt(language, "public.image.zoomed", { percent: "{percent}" }),
+  "data-w-help": pt(language, "public.image.zoom_help", { title: "{title}" }),
+  "data-w-larger": pt(language, "public.image.larger"),
+  "data-w-close-larger": pt(language, "public.image.close"),
+});
 
 /** "1 March 2026" for `2026-03-01`. */
 function dayWords(day: string, language?: string): string {
@@ -5815,14 +5848,7 @@ function picturesOf(
   // The viewer's words travel as data on the section, so the one script
   // (`/site/zoom.js`) serves every language.
   const words = {
-    "data-w-zoom-in": pt(language, "public.image.zoom_in"),
-    "data-w-zoom-out": pt(language, "public.image.zoom_out"),
-    "data-w-zoom-fit": pt(language, "public.image.zoom_fit"),
-    "data-w-zoom-close": pt(language, "public.image.zoom_close"),
-    "data-w-zoomed": pt(language, "public.image.zoomed", { percent: "{percent}" }),
-    "data-w-help": pt(language, "public.image.zoom_help", { title: "{title}" }),
-    "data-w-larger": pt(language, "public.image.larger"),
-    "data-w-close-larger": pt(language, "public.image.close"),
+    ...viewerWords(language),
     ...(several
       ? {
           "data-w-previous": pt(language, "public.image.previous"),
@@ -13200,6 +13226,15 @@ export function publicPages(options: PublicPageOptions): {
         handler: (request) => {
           siteOf(request);
           return LISTS_ASSET;
+        },
+      },
+      // An exhibit's photos full screen and its links' cards (S-2430, S-2440), loaded only by its pages.
+      {
+        method: "GET",
+        path: "/site/exhibit.js",
+        handler: (request) => {
+          siteOf(request);
+          return EXHIBIT_ASSET;
         },
       },
       // Exhibits' cards (S-1320): their look with the site's colours, and what

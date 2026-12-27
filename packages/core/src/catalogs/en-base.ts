@@ -1166,6 +1166,9 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.exhibits.none_found": "No exhibit has all of those words. Try fewer.",
   "public.exhibits.none_found_now":
     "No exhibit on view has all of those words. The past ones that do are below.",
+  "public.image.open_larger": "View larger: {title}",
+  "public.link_card.open": "Open the page",
+  "public.link_card.loading": "Loading…",
   "public.list_tools.view": "Show as",
   "public.list_tools.cards": "Cards",
   "public.list_tools.a_to_z": "A to Z list",
