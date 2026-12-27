@@ -80,6 +80,14 @@ The middle of five tries, before (main at 00f4f08) and after the fixes held as S
 - **What is left is starting:** about 0.45 of a page's 0.5 to 0.9 seconds. Of that, about 160 ms is loading the one-file server from its kept compiled code, 90 ms making the server and 25 ms the check of the database account.
 - **Two times that don't show here:** a slow shared disk makes reading 410 files cost far more than on this machine; and a site whose staff work through Claude lost its kept pages at every message, so its visitors met first visits all day.
 
+**Review run 4 (2026-12-27), an item with 60 scans among 12,000 invented records,** before (main at 74eeaa9) and after S-1430, on the build machine with no process started for each:
+
+| What staff do | Before | After | Database statements |
+|---|---|---|---|
+| List its scans, as opening it does | 85 ms | 4 ms | 428 to 9 |
+| Ask what deleting it would take | 302 ms | 290 ms (mostly loading that part of Oculus the first time) | 409 to 10 |
+| Delete it with its scans | 1,359 ms | 751 ms | 2,388 to 2,389, but one search of every record for links, not one for each scan |
+
 ## Budgets the gate checks (S-188b, S-550)
 
 | What | Today (2026-12-23) | Budget |

@@ -1708,6 +1708,15 @@ export function siteCss(look: Look): string {
     `.site-nav .has-sub{position:relative}.site-nav summary{cursor:pointer;min-height:24px;text-decoration:underline;text-underline-offset:0.2em}.site-nav summary:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
     `.site-nav .sub-menu{display:flex;flex-direction:column;gap:${unit(0.4)};padding:${unit(0.5)} 0 0 ${unit(1)}}`,
     `@media (min-width:48rem){.site-nav .sub-menu{position:absolute;top:100%;left:0;z-index:20;min-width:14rem;padding:${unit(0.75)};background:${color(c.headerBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}.site-footer .site-nav .sub-menu{position:static;background:none;border:0}}`,
+    // One that would run off the screen's right edge opens to the left instead (S-2600), placed
+    // by its heading against the screen; its room below is made ample, so only its width decides.
+    // Not in a menu the page builder scales or turns: that is its own frame, not
+    // the screen; nor in a side header, whose menu has the page beside it.
+    ...(look.header.style === "sidebar"
+      ? []
+      : [
+          "@supports (anchor-scope:--a) and (position-try-fallbacks:flip-inline){@media (min-width:48rem){.site-header .site-nav:where(:not(.bpb-has-transform *)) .has-sub{position:static;anchor-name:--sub;anchor-scope:--sub}.site-header .site-nav:where(:not(.bpb-has-transform *)) .sub-menu{position:fixed;position-anchor:--sub;top:anchor(bottom);bottom:-200vh;left:anchor(left);align-self:start;max-width:22rem;position-try-fallbacks:flip-inline}}}",
+        ]),
     "@media (hover:hover) and (min-width:48rem){.site-header .site-nav .has-sub:hover details::details-content{content-visibility:visible;display:block}}",
     `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
     `.site-footer .reading-link{font-size:0.85rem}.item-reading-link{margin:${unit(1.5)} 0}`,
