@@ -103,7 +103,9 @@ describe("drop-down menus on the public pages", () => {
     )?.[1];
     expect(rule).toContain("position-try-fallbacks:flip-inline");
     // A menu the builder scales, and one in a side header, keep opening under their heading.
-    expect(rule).toContain(":where(:not(.bpb-has-transform *,.header-sidebar *))");
+    expect(rule).toContain(":where(:not(.bpb-has-transform *))");
+    const side = siteCss({ ...look, header: { ...look.header, style: "sidebar" } });
+    expect(side).not.toContain("position-try-fallbacks");
   });
 
   it("draws no triangle on a drop-down, or on anything else that opens (S-983)", () => {
