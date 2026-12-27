@@ -618,6 +618,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.elsewhere.heading": "De nuestros otros sitios",
   "public.elsewhere.from": "De {site}",
   "public.exhibit.contents": "En esta exposición",
+  "public.exhibit.more_pages": "Más páginas",
   "public.exhibit.part_of": "Parte de la exposición",
   "public.exhibit.page_of": ", página {page, number} de {pages, number}",
   "public.exhibit.previous": "Anterior: {title}",
