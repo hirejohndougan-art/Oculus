@@ -4,6 +4,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 3:19 AM CT · John's exhibit chat: twelve new tasks filed
+
+- S-2410 to S-2520, John's list for exhibits, public pages and the header. None is started: they wait for his go-ahead.
+
+## 2026-12-27 3:18 AM CT · John's exhibit chat: S-2400 built and held
+
+- Side-by-side exhibit cards no longer change shape under the mouse; they get a slight shadow.
+
 ## 2026-12-26 9:40 PM CT · S-1320 merged (John: "Merge when safe")
 
 - Exhibits have a Card tab (photos, name, short text, three styles, dark or light), and the page builder has an Exhibit Card element that shows one card or fades between several. No database update.
@@ -1943,3 +1951,8 @@ The item page's Where and Topics lists moved from the side panel into the About 
 
 ## 2026-12-27 12:35 AM CT · John's review chat · S-1340, S-1311, S-1411 and S-1412
 - The last four small tasks, built and held on autopilot/S-2250; joined on autopilot/merge-1227a for the full test. Migrations 1131 and 1132, D-1190.
+
+## 2026-12-27 3:51 AM CT · S-2200 to S-2250, S-1340, S-1311, S-1411 and S-1412 merged (John)
+
+- John's five fixes, the password fallback and the last four small tasks. Database updates 1130, 1131 and 1132, so the live site needs its SSH update.
+- 14,495 tests and 54 browser tests passed on both databases.

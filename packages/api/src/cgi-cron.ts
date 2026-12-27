@@ -163,6 +163,11 @@ export async function runCgiCron(
       // The public pass (S-178) on the writer's pool, as cgi.js gives it.
       ...(publicDb === undefined ? {} : { publicDb, countsDb: db, oaiDb: db }),
     });
+    // Emails a request's process, or the last run, couldn't send (S-1412).
+    const later = await import("./mail-later.js");
+    await later.sendKept(db, env, mailer).catch(() => {
+      err("Oculus could not read the emails kept to be sent again.");
+    });
     await new Promise((resolve) => setTimeout(resolve, holdMs));
     // A backup this run started is finished, not cut off (T-130a): it may
     // take longer than the hold; the next cron run can't start a second.
@@ -177,7 +182,9 @@ export async function runCgiCron(
     await app?.close().catch(() => undefined);
     // A notice handed over in the run's last moments still goes (S-1410).
     await mailer?.flush(MAIL_WAIT_MS);
-    await mailer?.close().catch(() => undefined);
+    await mailer
+      ?.close(async (left) => (await import("./mail-later.js")).keepForLater(db, env, left))
+      .catch(() => undefined);
     await publicDb?.close().catch(() => undefined);
     await db.close().catch(() => undefined);
     crashWatchOver();

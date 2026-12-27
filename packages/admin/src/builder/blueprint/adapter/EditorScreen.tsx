@@ -134,7 +134,7 @@ export function EditorScreen() {
       const own = new OwnWidgets(site);
       const [start, menus] = await Promise.all([
         own.start(id),
-        exhibitId !== undefined ? site.exhibitMenus : only ? [] : readSecondaryMenus(siteId),
+        site.menuChoices(id, () => (only ? Promise.resolve([]) : readSecondaryMenus(siteId))),
         pictures.know(copy.page.elements),
         site.learn(copy.page, id),
       ]);

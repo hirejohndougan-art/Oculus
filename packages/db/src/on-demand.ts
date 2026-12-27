@@ -1525,3 +1525,4 @@ export {
   type PublishDateNews,
 } from "./publish-dates.js";
 export { readPublicDay, type PublicDay } from "./public-day.js";
+export { MAX_UNSENT_MAIL, keepUnsentMail, takeUnsentMail, type UnsentMail } from "./unsent-mail.js";

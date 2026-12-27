@@ -11,6 +11,8 @@ import {
   argon2WorkersAlive,
   endIdleArgon2Workers,
   runArgon2id,
+  runPackage,
+  type NodeArgon2,
 } from "./argon2-pool.js";
 import {
   ALLOWED_ARGON2ID_SETTINGS,
@@ -101,6 +103,74 @@ describe("Argon2id itself", () => {
     } finally {
       argon2OnMainThread(false);
     }
+  });
+
+  // S-2250: Node's own Argon2 where there is one, else the package's.
+  const VECTOR = {
+    password: Buffer.from("password"),
+    salt: Buffer.from("somesalt"),
+    m: 65536,
+    t: 2,
+    p: 1,
+    length: 32,
+  };
+  const ANSWER = "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7";
+
+  it("gives the package's answer whatever Node this is, so a hash checks on either (S-2250)", async () => {
+    expect((await runPackage(VECTOR)).toString("hex")).toBe(ANSWER);
+    expect((await runArgon2id(VECTOR)).toString("hex")).toBe(ANSWER);
+  });
+
+  it("uses Node's own Argon2 where there is one, with the same inputs and no worker", async () => {
+    endIdleArgon2Workers();
+    const asked: unknown[] = [];
+    const node: NodeArgon2 = (algorithm, parameters, done) => {
+      asked.push([algorithm, parameters]);
+      done(null, Buffer.from("Node's own"));
+    };
+    expect((await runArgon2id(VECTOR, node)).toString()).toBe("Node's own");
+    expect(asked).toEqual([
+      [
+        "argon2id",
+        {
+          message: VECTOR.password,
+          nonce: VECTOR.salt,
+          memory: 65536,
+          passes: 2,
+          parallelism: 1,
+          tagLength: 32,
+        },
+      ],
+    ]);
+    expect(argon2WorkersAlive()).toBe(0);
+  });
+
+  it("falls back to the package when Node's own fails, and doesn't try it again", async () => {
+    for (const fail of ["throws", "answers"] as const) {
+      let calls = 0;
+      const node: NodeArgon2 = (_algorithm, _parameters, done) => {
+        calls += 1;
+        if (fail === "throws") throw new Error("Argon2 isn't in this OpenSSL");
+        done(new Error("no memory"), Buffer.alloc(0));
+      };
+      expect((await runArgon2id(VECTOR, node)).toString("hex")).toBe(ANSWER);
+      expect((await runArgon2id(VECTOR, node)).toString("hex")).toBe(ANSWER);
+      expect(calls, fail).toBe(1);
+    }
+  });
+
+  it("keeps Node's own after a job that was wrong itself", async () => {
+    let calls = 0;
+    const node: NodeArgon2 = (_algorithm, parameters, done) => {
+      calls += 1;
+      if (parameters.nonce.length < 8) throw new RangeError("nonce");
+      done(null, Buffer.from("Node's own"));
+    };
+    await expect(runArgon2id({ ...VECTOR, salt: Buffer.from("short") }, node)).rejects.toThrow(
+      /Argon2id failed/,
+    );
+    expect((await runArgon2id(VECTOR, node)).toString()).toBe("Node's own");
+    expect(calls).toBe(2);
   });
 
   it("fails only the job that failed, and keeps working after it", async () => {

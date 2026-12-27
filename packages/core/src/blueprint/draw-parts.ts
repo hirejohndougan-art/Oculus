@@ -119,6 +119,8 @@ export interface DrawSite {
     readonly siteName: string;
     readonly thisPage: string;
     readonly noPages: string;
+    /** In the canvas, a table of contents with nothing to list (S-2220). */
+    readonly noContents: string;
     readonly noFigures: string;
     /** Before what a chart shows, and the button that opens its table. */
     readonly chart: (what: string) => string;

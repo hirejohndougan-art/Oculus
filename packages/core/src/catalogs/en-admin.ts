@@ -4268,6 +4268,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.screens.move_to_authenticator.starting": "Starting…",
   "admin.screens.move_to_authenticator.start_setting_up": "Start setting up",
   "admin.screens.move_to_authenticator.two_step_sign_in": "Two-step sign-in",
+  "two_step.wrong_codes":
+    'Wrong codes were typed for your account {recent, plural, one {once} other {# times}} in the last 30 days, the last on {when}, by someone who had already given the right password. If that was you, choose "That was me" on the notification and it goes away. If it wasn\'t, choose a new password with "Forgot your password?" on the sign-in screen, and tell your system manager.',
   "admin.screens.move_to_authenticator.there_is_nothing_to_change":
     "There is nothing to change here: your two-step sign-in already uses an authenticator app, or your organization uses emailed codes only. To change it, ask a system manager to reset it.",
   "admin.screens.move_to_authenticator.your_organization_now_asks_everyone_to":
@@ -6966,7 +6968,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.site_design.save_logo": "Save logo",
   "admin.sitedesign.site_design.menus": "Menus",
   "admin.sitedesign.site_design.pages": "Pages",
-  "admin.sitedesign.site_design.exhibits": "Exhibits",
   "admin.sitedesign.site_design.theme_settings": "Theme settings",
   "admin.sitedesign.site_design.headers_and_footers": "Headers and Footers",
   "admin.sitedesign.site_design.redirects": "Redirects",
@@ -8094,6 +8095,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.header.sites_only":
     "This exhibit is shown with the main site's header and menus. A site manager can give it its own.",
   "exhibit.pages.deleted": "{name} will be deleted when you save.",
+  "exhibits.of_site": "Exhibits of {site}",
   "my_exhibits.title": "Your exhibits",
   "my_exhibits.lead": "The exhibits of {site} you can edit. A site manager publishes them.",
   "header.home.own_site": "The home page has its own header",
@@ -12871,6 +12873,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.close": "Close",
   "notifications.clear": "Clear",
   "notifications.clear_one": "Clear: {what}",
+  "notifications.was_me": "That was me",
+  "notifications.was_me_one": "That was me: {what}",
   "notifications.clear_group": "Clear group",
   "notifications.clear_group_named": "Clear group: {group}",
   "notifications.restore": "Bring back",
@@ -12912,7 +12916,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.select_all": "Select all shown",
   "notifications.selected": "{count, plural, =0 {None selected} other {# selected}}",
   "notifications.mark_read": "Mark read",
-  "notifications.urgent_stay": "Urgent ones can be snoozed, but stay until they are fixed.",
+  "notifications.urgent_stay":
+    "Urgent ones can be snoozed, but stay until they are fixed. A sign-in alert goes once you say it was you.",
   "notifications.none_match": "No notifications match.",
   "notifications.show_more": "Show more ({count} left)",
   "notifications.home": "Back to your sites",

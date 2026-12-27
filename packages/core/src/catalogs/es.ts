@@ -508,6 +508,7 @@ export const ES: MessageCatalog = Object.freeze({
   "frame.nav.wizards": "Asistentes",
   "frame.nav.import_ead": "Importar un instrumento de descripción",
   "frame.nav.design": "Diseño",
+  "frame.nav.site_exhibits": "Exhibiciones en línea",
   "frame.nav.exhibits": "Sus exhibiciones",
   "frame.nav.submissions": "Envíos del público",
   "frame.nav.review": "Pendientes de revisión",

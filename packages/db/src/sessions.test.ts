@@ -504,14 +504,53 @@ describe("promotion needs a proof that only the second step makes", () => {
     ).toMatchObject({ ok: false, code: "not_permitted" });
   });
 
-  it("asks a system admin with no memberships to name the organization", async () => {
+  it("signs a system admin in where they worked last, never asking (S-2210)", async () => {
+    await ready();
+    const [orgA, orgB] = [await organization(), await organization()];
+    const signIn = async (organizationId?: OrganizationId) => {
+      const p = await pending({ email: ADMIN_EMAIL });
+      return promoteSession(
+        db,
+        p.token,
+        proofFor(p.sessionId, admin),
+        organizationId === undefined ? {} : { organizationId },
+      );
+    };
+    const forget = () =>
+      db.execute(
+        sql`UPDATE public.users SET last_organization_id = NULL WHERE id = ${admin}::uuid`,
+      );
+    // The first time, the first organization made: never a question.
+    await forget();
+    const [first] = await db.rows<{ id: OrganizationId }>(
+      sql`SELECT id::text AS id FROM public.organizations ORDER BY created_at, id LIMIT 1`,
+    );
+    expect(await signIn()).toMatchObject({ ok: true, session: { organizationId: first?.id } });
+    // Then where they were, by signing in there or by moving there.
+    expect(await signIn(orgB)).toMatchObject({ ok: true });
+    const there = await signIn();
+    expect(there).toMatchObject({ ok: true, session: { organizationId: orgB } });
+    if (!there.ok) return;
+    expect(await switchOrganization(db, there.token, orgA)).toMatchObject({ ok: true });
+    expect(await signIn()).toMatchObject({ ok: true, session: { organizationId: orgA } });
+    // Someone who isn't a system admin still chooses, wherever they were last.
+    const person = await member(orgA, orgB);
+    const p = await pending(person);
+    const proof = proofFor(p.sessionId, person.userId);
+    expect(await promoteSession(db, p.token, proof, { organizationId: orgB })).toMatchObject({
+      ok: true,
+    });
+    const q = await pending(person);
+    expect(await promoteSession(db, q.token, proofFor(q.sessionId, person.userId))).toMatchObject({
+      code: "choose_organization",
+    });
+    await forget();
+  });
+
+  it("still takes the organization a system admin names, and refuses one that isn't there", async () => {
     await ready();
     const p = await pending({ email: ADMIN_EMAIL });
     const proof = proofFor(p.sessionId, admin);
-    expect(await promoteSession(db, p.token, proof)).toMatchObject({
-      ok: false,
-      code: "organization_required",
-    });
     expect(
       await promoteSession(db, p.token, proof, { organizationId: newOrganizationId() }),
     ).toMatchObject({ ok: false, code: "not_permitted" });

@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SiteId, UserId } from "@oculus/core";
 import { setSitePassword, sql, writePublicSearchDocuments } from "@oculus/db";
+import { pngOf } from "../../service/src/images.fixtures.js";
 import { ASSISTANT_TOOLS } from "./assistant-tools.js";
 import {
   HOSTS,
@@ -362,6 +363,52 @@ describe("a featured item's picture on the canvas (S-1260)", () => {
       expect((await get(at(lamp.id), user)).statusCode).toBe(404);
     }
     expect((await get(at(lamp.id))).statusCode).toBe(200);
+  });
+});
+
+describe("the site's own pictures on the canvas (S-1311)", () => {
+  const at = (image: string, site: SiteId = h.w.a1) => `/api/sites/${site}/shown-images/${image}`;
+  const add = async (site: SiteId, bytes: Uint8Array) => {
+    const added = await h.staff(
+      h.w.root,
+      "POST",
+      `/api/sites/${site}/media?description=${encodeURIComponent("An invented banner")}`,
+      bytes,
+      { "content-type": "application/octet-stream" },
+    );
+    expect(added.statusCode, added.body).toBe(201);
+    return added.json<{ media: { id: string } }>().media.id;
+  };
+
+  it("open for the exhibit's editor, who still can't manage the site's", async () => {
+    const banner = await add(h.w.a1, pngOf(120, 30, new Uint8Array([91])));
+    const picture = await get(at(banner));
+    expect([picture.statusCode, picture.headers["content-type"]]).toEqual([200, "image/png"]);
+    // The addresses the canvas asked for before, which showed broken pictures.
+    expect((await get(`/api/sites/${h.w.a1}/media/${banner}/content`)).statusCode).toBe(403);
+    expect((await get(`/api/sites/${h.w.a1}/media`)).statusCode).toBe(403);
+    expect((await get(at("logo"))).statusCode).toBe(404);
+    const set = await h.staff(
+      h.w.root,
+      "POST",
+      `/api/sites/${h.w.a1}/logo?description=${encodeURIComponent("An invented logo")}`,
+      pngOf(60, 60, new Uint8Array([92])),
+      { "content-type": "application/octet-stream" },
+    );
+    expect(set.statusCode, set.body).toBeLessThan(300);
+    expect((await get(at("logo"))).statusCode).toBe(200);
+  });
+
+  it("are never another site's, nor anyone's not given an exhibit", async () => {
+    const theirs = await add(h.w.a2, pngOf(40, 40, new Uint8Array([93])));
+    for (const image of [theirs, randomUUID(), "logo.png"]) {
+      expect([image, (await get(at(image))).statusCode]).toEqual([image, 404]);
+    }
+    expect((await get(at(theirs, h.w.a2))).statusCode).toBe(404);
+    const ours = await add(h.w.a1, pngOf(50, 50, new Uint8Array([94])));
+    for (const user of [h.w.reader, h.w.cataloger, h.w.other]) {
+      expect((await get(at(ours), user)).statusCode).toBe(404);
+    }
   });
 });
 

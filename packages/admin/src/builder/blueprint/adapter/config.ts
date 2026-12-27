@@ -30,9 +30,8 @@ import { COLOR_LABELS, COLOR_ROLES, FONTS, type SiteThemeView } from "../../../s
 import a11yAuditUrl from "../canvas/a11y-audit.js?url";
 import canvasCssUrl from "../canvas/canvas.css?url";
 import canvasUrl from "../canvas/canvas.js?url";
-import type { NamedMenu } from "../../../sitedesign/secondaryMenus";
 import type { BlueprintConfig } from "../open";
-import { isPart, type EditedSite, type Target } from "./site";
+import { isPart, type EditedSite, type Menus, type Target } from "./site";
 import { richHtml } from "./values";
 
 /** How wide a boxed section's content is: the public pages' own width. */
@@ -108,7 +107,7 @@ function canvasHtml(language: string, part: string, title: string): string {
 }
 
 /** Tabs a control's block is shown under, and each control told which. */
-function widgetConfig(name: string, menus: readonly NamedMenu[], inExhibit: boolean): object {
+function widgetConfig(name: string, menus: Record<string, string>, inExhibit: boolean): object {
   const info = ALL_WIDGETS[name];
   if (info === undefined) throw new Error(`no widget ${name}`);
   const sections: object[] = [];
@@ -130,15 +129,7 @@ function widgetConfig(name: string, menus: readonly NamedMenu[], inExhibit: bool
         tab: block.tab,
         section: block.id,
         ...editorControl(control),
-        // The site's own secondary menus besides the two every site has (T-206c).
-        ...(name === MENU_WIDGET && control.name === "menu"
-          ? {
-              options: {
-                ...control.options,
-                ...Object.fromEntries(menus.map((m) => [m.id, m.name])),
-              },
-            }
-          : {}),
+        ...(name === MENU_WIDGET && control.name === "menu" ? { options: menus } : {}),
       });
     }
   }
@@ -162,6 +153,39 @@ function widgetConfig(name: string, menus: readonly NamedMenu[], inExhibit: bool
     defaults,
     initial: null,
     nested: null,
+  };
+}
+
+/**
+ * The menus a Menu element may be given, by name: the site's main and footer
+ * menus and its secondary ones (T-206c); in an exhibit only the exhibit's
+ * (S-2230). One an element here still names is kept in the list, so opening
+ * the page never changes it, and says that it isn't the exhibit's.
+ */
+export function menuOptions(
+  menus: Menus,
+  elements: readonly object[] = [],
+): Record<string, string> {
+  const more = Object.fromEntries(menus.more.map((m) => [m.id, m.name]));
+  if (menus.exhibit === undefined) {
+    return { main: t("builder.menu.main"), footer: t("builder.menu.footer"), ...more };
+  }
+  const own = {
+    main: menus.exhibit === "own" ? t("builder.menu.exhibit") : t("builder.menu.main"),
+    ...more,
+  };
+  const used = [...JSON.stringify(elements).matchAll(/"menu":"([a-z0-9]{1,16})"/g)].map(
+    ([, id = ""]) => id,
+  );
+  const others = used.filter((id) => !Object.hasOwn(own, id));
+  return {
+    ...own,
+    ...Object.fromEntries(
+      others.map((id) => [
+        id,
+        id === "footer" ? t("builder.menu.footer_of_site") : t("builder.menu.not_here"),
+      ]),
+    ),
   };
 }
 
@@ -196,8 +220,8 @@ export interface OpenWith {
   readonly advanced: boolean;
   /** Oculus's own accessibility check of what is on the canvas, in the editor's shape. */
   readonly check: (elements: readonly unknown[], part: string) => readonly object[];
-  /** The site's secondary menus (T-206c), to choose from. */
-  readonly menus?: readonly NamedMenu[];
+  /** The menus a Menu element may show (T-206c, S-2230). */
+  readonly menus?: Menus;
   /** The public site's own stylesheet in the look being drafted, or "". */
   readonly siteCss: string;
 }
@@ -325,10 +349,11 @@ export function editorConfig(open: OpenWith): BlueprintConfig {
   const post = postOf(site, id, open.elements as readonly PageElement[]) as {
     readonly listUrl: string;
   };
+  const menus = menuOptions(open.menus ?? { more: [] }, open.elements);
   const widgets = Object.fromEntries(
     Object.keys(ALL_WIDGETS).map((name) => [
       name,
-      widgetConfig(name, open.menus ?? [], site.exhibitId !== undefined),
+      widgetConfig(name, menus, site.exhibitId !== undefined),
     ]),
   );
   return {

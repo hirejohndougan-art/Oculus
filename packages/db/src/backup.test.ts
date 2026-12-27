@@ -979,7 +979,10 @@ describe("a restore signs everyone out (S-060c)", () => {
       }),
     ).userId;
     // A session, a pending reset link and a used one, and an invitation, as
-    // the backup will hold them.
+    // the backup will hold them; and an email still to be sent (S-1412).
+    await db.execute(sql`
+      INSERT INTO public.unsent_mail (id, sealed, attempts, next_at, not_after)
+      VALUES (gen_random_uuid(), decode(repeat('00', 40), 'hex'), 1, now(), now() + interval '1 day')`);
     await db.execute(sql`
       INSERT INTO public.sessions (id, token_hash, user_id, organization_id, stage, signed_in_at,
         created_at, last_seen_at, rotated_at, password_at, idle_seconds, absolute_seconds, expires_at)
@@ -1059,6 +1062,7 @@ describe("a restore signs everyone out (S-060c)", () => {
     });
     const restored = pool(target.url);
     expect(await restored.rows(sql`SELECT id FROM public.sessions`)).toEqual([]);
+    expect(await restored.rows(sql`SELECT id FROM public.unsent_mail`)).toEqual([]);
     // Visitors too: their accounts stay, no sign-in and no code does.
     expect(await restored.rows(sql`SELECT token_hash FROM public.visitor_sessions`)).toEqual([]);
     expect(await restored.rows(sql`SELECT token_hash FROM public.visitor_sign_in_codes`)).toEqual(

@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1116_publish_dates.sql";
+export const CATALOG_DETAIL_MIGRATION = "1132_unsent_mail.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -381,6 +381,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     transcription_openings: "722a182549f52fc0",
     transcription_pages: "621ad7f4bed1b7bb",
     transcriptions: "36316fd423752108",
+    unsent_mail: "f8cbb300ed9f769d",
     usage_counts: "6db810ea3bbe3a22",
     users: "0d1aa981a6cf42aa",
     visitor_accounts: "ce16f19af4faa353",
@@ -447,7 +448,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     community_records: "02d9a9be248485d2",
     condition_checks: "bbd9e16cede1e3fd",
     connector_clients: "4d639664aa734161",
-    connector_grants: "2f6c26d6809db623",
+    connector_grants: "5524588d3e7c9430",
     connector_requests: "1e3b85ce8f9ccdbb",
     conservation_treatments: "52a1cfe166f6bd4e",
     cron_runs: "d841c662bf093345",
@@ -767,8 +768,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     transcription_openings: "7ba68fd5370e4018",
     transcription_pages: "eac641c70e3101af",
     transcriptions: "657725192107fded",
+    unsent_mail: "460ca5d3e4628951",
     usage_counts: "bfed777fbe568353",
-    users: "a54bd88c75f5457b",
+    users: "7058671043ba98d2",
     visitor_accounts: "4db38ef4427079d2",
     visitor_group_events: "7d465b6667da16c1",
     visitor_group_members: "f4bbde98691ec21a",
@@ -1150,8 +1152,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     transcription_openings: "a75dc78d3e1431ed",
     transcription_pages: "bfc8f3b913c7f5d2",
     transcriptions: "f0ae94d6b2699b6c",
+    unsent_mail: "e275672a6360ae60",
     usage_counts: "9604232830c4c8d2",
-    users: "62298b6b7f8a8da9",
+    users: "b98b48d5ee65081e",
     visitor_accounts: "c9a9b6a094c2ef3d",
     visitor_group_events: "38381237e2850f62",
     visitor_group_members: "44a193c5c2522afa",
@@ -1533,6 +1536,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     transcription_openings: "e0ed52c0ef542acc",
     transcription_pages: "b7bd202203596dd8",
     transcriptions: "782dcf6bf2b625bd",
+    unsent_mail: "a3c6261ca37291c5",
     usage_counts: "dabeab85a83354de",
     users: "bcfeea1659b435ee",
     visitor_accounts: "be8bdea096c703f6",

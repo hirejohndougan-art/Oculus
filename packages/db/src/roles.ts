@@ -72,7 +72,7 @@ import { PROBLEM_TABLE_PRIVILEGES } from "./problems.js";
 import { REQUEST_COUNT_TABLE_PRIVILEGES } from "./request-counts.js";
 import { CONNECTOR_TABLE_PRIVILEGES } from "./connector.js";
 import { HOST_CHECK_TABLE_PRIVILEGES } from "./host-checks.js";
-import { CRON_RUN_TABLE_PRIVILEGES } from "./cron-runs.js";
+import { CRON_RUN_TABLE_PRIVILEGES, UNSENT_MAIL_TABLE_PRIVILEGES } from "./cron-runs.js";
 import { SCHEDULED_BACKUP_TABLE_PRIVILEGES } from "./scheduled-backups.js";
 import { BACKUP_LINK_TABLE_PRIVILEGES } from "./backup-links.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
@@ -335,6 +335,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...HOST_CHECK_TABLE_PRIVILEGES,
   // When the host's cron last ran (T-111e, D-242): one row, never deleted.
   ...CRON_RUN_TABLE_PRIVILEGES,
+  ...UNSENT_MAIL_TABLE_PRIVILEGES,
   // Scheduled backups (T-130a, D-284): the schedule's one row and each run,
   // never deleted (a run's file removal is a timestamp).
   ...SCHEDULED_BACKUP_TABLE_PRIVILEGES,

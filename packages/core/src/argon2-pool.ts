@@ -1,9 +1,10 @@
 /**
  * Argon2id off the event loop (U-004, D-202).
  *
- * Oculus still supports Node 22 (`engines` ">=22", D-006), where
- * `crypto.argon2` doesn't exist (it came in Node 24.7). Until the floor is
- * raised, Argon2id comes from `hash-wasm` (MIT, no dependencies; its
+ * Node's own `crypto.argon2` does the work where there is one (S-2250): it
+ * came in Node 24.7, with OpenSSL 3.2, and runs on libuv's threads, which
+ * carry no V8. Oculus still supports Node 22 (`engines` ">=22", D-006), so
+ * without it, or if it fails, Argon2id comes from `hash-wasm` (MIT, no dependencies; its
  * Argon2 is C based on Go's x/crypto/argon2, BSD-3-Clause, compiled to
  * WebAssembly and shipped inside the package), checked against the
  * reference implementation's test vector in passwords.test.ts.
@@ -16,9 +17,10 @@
  * after `IDLE_MS` without work, so an idle server doesn't keep their
  * memory. A thread that fails or exits fails only the job it held.
  *
- * Swapping in `crypto.argon2` once the floor reaches 24.7 changes nothing
- * stored: both produce the same bytes for the same inputs (the test vector).
+ * Which one runs changes nothing stored: both produce the same bytes for the
+ * same inputs (the test vector), so a server may move either way.
  */
+import * as nodeCrypto from "node:crypto";
 import { createRequire } from "node:module";
 import { Worker } from "node:worker_threads";
 
@@ -131,12 +133,73 @@ export function endIdleArgon2Workers(): void {
   for (const w of [...idle]) end(w);
 }
 
+/** Node's own Argon2 (24.7 and newer), as this file calls it. */
+export type NodeArgon2 = (
+  algorithm: "argon2id",
+  parameters: {
+    readonly message: Uint8Array;
+    readonly nonce: Uint8Array;
+    readonly memory: number;
+    readonly passes: number;
+    readonly parallelism: number;
+    readonly tagLength: number;
+  },
+  done: (error: Error | null, key: Buffer) => void,
+) => void;
+
+// Read from the module, not imported by name: on an older Node a missing
+// name would stop every page.
+const NODE_ARGON2 = (nodeCrypto as { readonly argon2?: NodeArgon2 }).argon2;
+
+/** Those that failed where `hash-wasm` didn't: not tried again in this process. */
+const unusable = new WeakSet<NodeArgon2>();
+
+function runNode(job: Argon2Job, argon2: NodeArgon2): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    // One that throws at once (an OpenSSL without Argon2) rejects too.
+    argon2(
+      "argon2id",
+      {
+        message: job.password,
+        nonce: job.salt,
+        memory: job.m,
+        passes: job.t,
+        parallelism: job.p,
+        tagLength: job.length,
+      },
+      (error, key) => {
+        if (error) reject(error);
+        else resolve(key);
+      },
+    );
+  });
+}
+
 /**
- * One Argon2id computation in a worker thread. The caller (passwords.ts)
- * keeps the number at once within MAX_ARGON2_WORKERS; past that this
- * throws rather than queue, as a guard.
+ * One Argon2id computation, off the event loop: Node's own, else
+ * `hash-wasm`'s (S-2250). `argon2` is Node's but in tests.
  */
-export function runArgon2id(job: Argon2Job): Promise<Buffer> {
+export async function runArgon2id(
+  job: Argon2Job,
+  argon2: NodeArgon2 | undefined = NODE_ARGON2,
+): Promise<Buffer> {
+  if (argon2 === undefined || unusable.has(argon2)) return runPackage(job);
+  try {
+    return await runNode(job, argon2);
+  } catch {
+    const hash = await runPackage(job);
+    // The inputs were right, so it is Node's that can't.
+    unusable.add(argon2);
+    return hash;
+  }
+}
+
+/**
+ * One computation by `hash-wasm`, in a worker thread. The caller
+ * (passwords.ts) keeps the number at once within MAX_ARGON2_WORKERS; past
+ * that this throws rather than queue, as a guard.
+ */
+export function runPackage(job: Argon2Job): Promise<Buffer> {
   if (onMainThread) return runHere(job);
   let w = idle.pop();
   if (w === undefined) {

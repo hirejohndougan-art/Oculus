@@ -84,7 +84,11 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
   expect((await visit("/invented-lamps")).body).toContain('href="/invented-lamps/lamplighter"');
   // The site's own page waits for the site's own Publish.
   expect((await visit("/invented-waiting")).status).toBe(404);
+  // Design says so; the exhibits' own screen doesn't (S-2240).
   await page.goto(`${design}/exhibits`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Exhibits of");
+  await expect(page.getByText(/^Not published yet: the pages/)).toHaveCount(0);
+  await page.goto(`${design}/pages`);
   await expect(page.getByText(/^Not published yet: the pages/)).toBeVisible();
 
   // Its cover moves, its pages with it, and the old addresses go on.
