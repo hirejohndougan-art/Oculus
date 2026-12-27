@@ -332,25 +332,26 @@ export async function answerCgiRequest(
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   try {
-    mailer = mailerFromEnv(serverEnv, { log: cgiLog });
+    const madeMailer = mailerFromEnv(serverEnv, { log: cgiLog });
+    mailer = madeMailer;
     // Only the admin's own pages come from its build (S-1423): a public
     // site's request reads none of it.
-    const adminPart =
+    const adminPart = () =>
       adminFiles ??
       (route.kind === "site"
         ? new Map()
         : loadAdminFilesFor(DEFAULT_ADMIN_DIR, pathOf(request.url)));
-    // The writer check (S-062, D-067) alongside the build: one query's time.
-    const [refusal, built] = await Promise.allSettled([
-      writerConnectionRefusal(db, env),
+    // Read inside the build, so a missing admin build never hides the refusal below.
+    const build = async () =>
       buildAdminServer({
-        ...frontServerOptions({ db, serverEnv, mailer, phpLimits, paths, publicDb }),
+        ...frontServerOptions({ db, serverEnv, mailer: madeMailer, phpLimits, paths, publicDb }),
         signIn: { resetHoldMs: RESET_HOLD_MS },
         // The address asked below, as `answerRouted` asks it (S-1423).
         onlyFor: route.kind === "site" ? route.url : request.url,
-        adminFiles: adminPart,
-      }),
-    ]);
+        adminFiles: adminPart(),
+      });
+    // The writer check (S-062, D-067) alongside the build: one query's time.
+    const [refusal, built] = await Promise.allSettled([writerConnectionRefusal(db, env), build()]);
     if (built.status === "fulfilled") app = built.value;
     // The refusal first, even if the build failed too.
     if (refusal.status === "fulfilled" && refusal.value !== undefined) {
