@@ -30,6 +30,7 @@ import {
   listRecordSets,
   readRecordSet,
   updateRecordSet,
+  countGoneRecords,
   viewableSetRecords,
   type StoredRecordSet,
 } from "@oculus/db/on-demand";
@@ -58,8 +59,13 @@ export interface RecordSetView extends RecordSetSummary {
     readonly kind: string;
     readonly title: string;
   }[];
-  /** Records in the set the reader may not see, or deleted since. */
+  /** Records in the set the reader may not see, or deleted since where `deleted` doesn't say so. */
   readonly hidden: number;
+  /**
+   * For the set's owner alone: how many were deleted since, not in `hidden`
+   * (S-1436). A save goes without them; anyone else isn't told.
+   */
+  readonly deleted?: number;
 }
 
 export interface RecordSetOperations {
@@ -122,12 +128,18 @@ export function recordSetOperations(run: SiteRunner): RecordSetOperations {
   ): Promise<RecordSetView> {
     const contents = contentsOf(set);
     const records = await viewableSetRecords(tx, organizationId, contents.recordIds, sites);
+    const unseen = contents.recordIds.length - records.length;
+    const deleted =
+      set.ownerId === user && unseen > 0
+        ? await countGoneRecords(tx, organizationId, contents.recordIds)
+        : 0;
     return Object.freeze({
       ...summary(set, user),
       ...(contents.description === undefined ? {} : { description: contents.description }),
       ...(contents.query === undefined ? {} : { query: contents.query }),
       records,
-      hidden: contents.recordIds.length - records.length,
+      hidden: Math.max(0, unseen - deleted),
+      ...(deleted === 0 ? {} : { deleted }),
     });
   }
 

@@ -28,6 +28,8 @@ export interface SetView extends SetSummary {
     readonly title: string;
   }[];
   readonly hidden: number;
+  /** For its owner: how many were deleted since; a save goes without them (S-1436). */
+  readonly deleted?: number;
 }
 
 /** What a save sends. */

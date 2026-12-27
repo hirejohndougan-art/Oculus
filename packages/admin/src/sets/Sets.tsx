@@ -203,6 +203,8 @@ function SetEditor(props: {
   // A save sends the whole list: while the set holds records this person
   // can't see here, only a copy of what they see may be saved.
   const editable = set.mine && set.hidden === 0;
+  // Deleted since: a save goes without them, so there is one to make (S-1436).
+  const deleted = set.deleted ?? 0;
 
   const attempt = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -283,6 +285,12 @@ function SetEditor(props: {
           {set.mine ? t("admin.sets.sets.to_change_it_open_it") : null}
         </Note>
       ) : null}
+      {deleted > 0 ? (
+        <Note tone="amber">
+          {t("admin.sets.sets.n_records_were_deleted", { count: deleted })}{" "}
+          {editable ? t("admin.sets.sets.saving_leaves_them_out") : null}
+        </Note>
+      ) : null}
       {note === undefined ? null : <Note tone={note.tone}>{note.text}</Note>}
 
       {set.mine ? (
@@ -359,7 +367,7 @@ function SetEditor(props: {
         {editable ? (
           <Button
             variant="primary"
-            isDisabled={busy || !changed || name.trim() === ""}
+            isDisabled={busy || (!changed && deleted === 0) || name.trim() === ""}
             onPress={() => void save()}
           >
             {t("admin.sets.sets.save_the_set")}

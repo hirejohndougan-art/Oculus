@@ -137,6 +137,15 @@ export async function runCgiCron(
     } catch {
       err("Oculus could not count the visits to saved pages.");
     }
+    // Counted pages' messages index.php kept (S-1428), the same way.
+    try {
+      const { countKeptHits, keptHitsFile } = await import("./kept-hits.js");
+      const { loadSecretKeyring, sealKeyFor } = await import("@oculus/db");
+      const key = sealKeyFor(loadSecretKeyring(serverEnv), "visitor insights");
+      await countKeptHits(keptHitsFile(env), db, key);
+    } catch {
+      err("Oculus could not count the visitors' messages it kept.");
+    }
     mailer = mailerFromEnv(serverEnv, { log: defaultLog });
     app = await buildAdminServer({
       db,

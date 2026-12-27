@@ -146,6 +146,14 @@ if ($input !== false) {
 }
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+// What a counted page sends as it is left (T-203): kept for the background
+// job where Oculus said it may be, without starting Oculus (S-1428).
+$oculusHit = $method === 'POST' && oculusMayKeepHit($headers, $env);
+if ($oculusHit && $bodyFile === null && oculusKeepHit($bodyInline, $headers, $home, $app)) {
+    http_response_code(204);
+    header('Cache-Control: private, no-store');
+    exit;
+}
 // Public cards' copies (S-258): any request that may change something
 // (oculusIsStray says which can't), whoever sends it, takes them all away,
 // before Oculus answers it and again after, however this script ends, so a
@@ -170,6 +178,7 @@ $oculusCardGen = ($method === 'GET' && ($oculusSavable || oculusIsCardUri((strin
         || oculusIsMediaUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
         || oculusIsStyleUri((string) ($_SERVER['REQUEST_URI'] ?? ''))
         || oculusIsSitemapUri((string) ($_SERVER['REQUEST_URI'] ?? ''))))
+    || $oculusHit
     ? oculusCardGeneration()
     : null;
 $request = json_encode([
@@ -194,6 +203,8 @@ $request = json_encode([
     'pageCopies' => $oculusSavable,
     // This front keeps its copies for an answer that says nothing changed (S-1425).
     'unchangedMarks' => true,
+    // This front keeps a counted page's messages for the background job (S-1428).
+    'keepsHits' => $oculusHit,
 ]);
 
 // The always-running app (S-186b, D-254), when one is set up: the request
@@ -519,6 +530,7 @@ function oculusSend($answer, $env) {
     $setsCookie = false;
     $mark = null;
     $keep = null;
+    $hitKeep = null;
     $pathSite = null;
     // Byte ranges are Oculus's alone (S-352, D-433). Oculus answers a Range
     // itself where a route takes one (T-141a: a 206 with Content-Range); a
@@ -551,6 +563,11 @@ function oculusSend($answer, $env) {
             $keep = (string) (is_array($value) ? reset($value) : $value);
             continue;
         }
+        // Whose page's messages may be kept, not asked about (S-1428); never sent on.
+        if ($lower === 'x-oculus-hit-keep') {
+            $hitKeep = (string) (is_array($value) ? reset($value) : $value);
+            continue;
+        }
         // Which site holds this path name now (S-233, D-310); never sent on.
         if ($lower === 'x-oculus-path-site') {
             $pathSite = oculusPathSiteOf($value);
@@ -570,6 +587,7 @@ function oculusSend($answer, $env) {
     }
     if ($whole && !$saysRanges) header('Accept-Ranges: none');
     oculusCheckCopies($pathSite, (int) $answer['status']);
+    if ($hitKeep !== null && (int) $answer['status'] === 204) oculusSaveHitNote($hitKeep, $pathSite);
     // A large answer in a file Oculus wrote (S-199, D-282): sent a piece at
     // a time and deleted, never held whole here.
     if (isset($answer['bodyFile'])) {
@@ -1250,6 +1268,122 @@ function oculusNoteVisit($visit, $bots, $home) {
     $mask = umask(0077);
     @file_put_contents($file, json_encode($line, JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
     umask($mask);
+}
+
+// ---- Counted pages' messages (S-1428, D-1172) -------------------------------
+// A site that counts its visitors (T-203) gets one message as each page is
+// left. The first after any change starts Oculus, which counts it and says
+// whose site it is; the next are written to a file, unread, and the
+// background job asks of each what Oculus would have (its page's signature,
+// the site's settings, how many one address sent). Whatever this script
+// can't settle goes to Oculus as before.
+
+/** Whether this is such a message, from this very site, on a host that keeps copies. */
+function oculusMayKeepHit($headers, $env) {
+    foreach (['OCULUS_STATIC_CACHE', 'OCULUS_CARD_COPIES', 'OCULUS_PAGE_COPIES'] as $switch) {
+        if (trim((string) ($env[$switch] ?? 'on')) === 'off') return false;
+    }
+    if (file_exists(__DIR__ . '/oculus-cache/.pages-off') || !oculusReachesCopies($env)) return false;
+    if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off' || isset($headers['authorization'])) return false;
+    if (!preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/insights/hit$#D', (string) ($_SERVER['REQUEST_URI'] ?? ''))) return false;
+    // Sent by a page of this address, as Oculus's own check has it.
+    if (($headers['origin'] ?? '') !== 'https://' . ($_SERVER['HTTP_HOST'] ?? '')) return false;
+    return preg_match('#^application/json\s*(?:;|$)#i', (string) ($headers['content-type'] ?? '')) === 1;
+}
+
+/** Where what Oculus said of a site's messages is kept, beside its saved pages, for as long as they are. */
+function oculusHitNoteFile($name) {
+    return __DIR__ . '/oculus-cache/' . $name . '/card/page/.hthits';
+}
+
+/** Keeps what Oculus said of a site's messages, unless something changed since. */
+function oculusSaveHitNote($said, $pathSite) {
+    if (empty($GLOBALS['oculusHit']) || $pathSite === null || $pathSite['name'] !== oculusFirstSegment()) return;
+    $site = json_decode($said, true);
+    $code = oculusCodeVersion($GLOBALS['app']);
+    if (!is_array($site) || $code === null || $code !== $GLOBALS['oculusCode']) return;
+    if ($GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
+    $file = oculusHitNoteFile($pathSite['name']);
+    $siteDir = oculusCopyFolder($pathSite['name'], $pathSite);
+    if ($siteDir === null || is_link(dirname($file)) || is_link(dirname($file, 2))) return;
+    if (!oculusWriteCopy($file, (string) json_encode(['code' => $code, 'gen' => $GLOBALS['oculusCardGen'], 'site' => $site]))) return;
+    if (!oculusOwnsCopies($siteDir, $pathSite['owner']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($file);
+}
+
+/**
+ * Writes one message for the background job, or false where Oculus must
+ * answer it: nothing said of the site since the last change, a visitor who
+ * needs a cookie or has said something to the notice this script can't read,
+ * a file that is full, or a job that hasn't come for two hours. Written with
+ * the message: the time, the site and the random ID of the visitor's own
+ * cookie; of the address, only a hash under a key deleted with the file.
+ */
+function oculusKeepHit($body, $headers, $home, $app) {
+    $name = oculusFirstSegment();
+    if ($name === null || $body === '' || strlen($body) > 16384) return false;
+    $note = oculusHitNoteFile($name);
+    for ($at = $note, $up = 0; $up < 5; $at = dirname($at), $up++) {
+        if (is_link($at)) return false;
+    }
+    if (!is_file($note)) return false;
+    $said = json_decode((string) @file_get_contents($note), true);
+    if (!is_array($said) || !is_array($said['site'] ?? null)) return false;
+    $code = oculusCodeVersion($app);
+    if ($code === null || ($said['code'] ?? null) !== $code || ($said['gen'] ?? null) !== oculusCardGeneration()) return false;
+    $site = $said['site'];
+    $agent = trim((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    $bots = (string) ($site['bots'] ?? '');
+    if ($agent === '' || $bots === '' || @preg_match('~' . str_replace('~', '\\~', $bots) . '~i', $agent) !== 0) return false;
+    if (isset($headers['sec-purpose']) || isset($headers['purpose'])) return false;
+    $cookies = (string) ($headers['cookie'] ?? '');
+    $choice = oculusPlainVisitor($cookies, $name);
+    if ($choice === null || $choice === 'essential' || (!empty($site['ask']) && $choice !== 'all')) return false;
+    $message = json_decode($body, true, 8);
+    if (!is_array($message)) return false;
+    $visitor = '';
+    foreach (explode(';', $cookies) as $one) {
+        if (!preg_match('/^__Host-oculus_insights-' . $name . '=(.*)$/D', trim($one, " \t"), $m)) continue;
+        if ($visitor !== '' || !preg_match('/^[A-Za-z0-9_-]{44}$/D', $m[1])) return false;
+        $visitor = $m[1];
+    }
+    // Only Oculus gives a new visitor their cookie.
+    if ($visitor === '' && ($message['view'] ?? null) === true && ($message['cookies'] ?? null) === true) return false;
+    $file = $home . '/.oculus-kept-hits';
+    $keyFile = $file . '.key';
+    clearstatcache();
+    if (is_link($file) || is_link($keyFile)) return false;
+    if (is_file($file) && filesize($file) > 1024 * 1024) return false;
+    $mask = umask(0077);
+    if (!is_file($keyFile)) {
+        $made = @fopen($keyFile, 'xb');
+        if ($made !== false) {
+            @fwrite($made, bin2hex(random_bytes(32)));
+            @fclose($made);
+        }
+        clearstatcache(true, $keyFile);
+    }
+    $key = (string) @file_get_contents($keyFile);
+    $kept = false;
+    // A key begun by another request this instant isn't whole yet: Oculus's then.
+    if (strlen($key) === 64 && filemtime($keyFile) > time() - 7200) {
+        $address = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+        $packed = @inet_pton($address);
+        // An IPv6 address counts by its /64, as Oculus counts it.
+        if ($packed !== false && strlen($packed) === 16 && substr($packed, 0, 12) !== str_repeat("\0", 10) . "\xff\xff") $address = bin2hex(substr($packed, 0, 8));
+        $line = json_encode([
+            't' => time(),
+            'organizationId' => $site['organizationId'] ?? null,
+            'siteId' => $site['siteId'] ?? null,
+            'host' => strtolower(explode(':', (string) ($_SERVER['HTTP_HOST'] ?? ''))[0]),
+            'choice' => $choice,
+            'visitor' => $visitor,
+            'from' => substr(hash_hmac('sha256', $address, $key), 0, 32),
+            'body' => $message,
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $kept = $line !== false && @file_put_contents($file, $line . "\n", FILE_APPEND | LOCK_EX) === strlen($line) + 1;
+    }
+    umask($mask);
+    return $kept;
 }
 
 /** Whether a name's copy folder is marked for this owner (a real folder, a real file). */

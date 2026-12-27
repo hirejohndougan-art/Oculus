@@ -96,6 +96,26 @@ describe("Sets", () => {
     expect(screen.getByRole("button", { name: "Save a copy for yourself" })).toBeTruthy();
   });
 
+  it("lets its owner save a set without the records deleted since (S-1436)", async () => {
+    const sent = server({
+      [`GET /api/sets/${SET}`]: [200, { set: { ...VIEW, deleted: 1 } }],
+      [`PUT /api/sets/${SET}`]: [200, { set: { ...VIEW, version: 4 } }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/sets/${SET}`);
+    expect(await screen.findByText(/1 record of this set was deleted since/)).toBeTruthy();
+    expect(screen.queryByText(/you can't see here/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save the set" }));
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({
+      name: VIEW.name,
+      shared: false,
+      contents: { query: "lantern", recordIds: VIEW.records.map((r) => r.id) },
+      expectedVersion: 3,
+    });
+    expect(await screen.findByRole("button", { name: "Save the set" })).toBeTruthy();
+    expect(screen.queryByText(/deleted since/)).toBeNull();
+  });
+
   it("previews a batch edit, saves the ticked records at their versions, and undoes them", async () => {
     const sent = server({
       [`POST /api/sets/${SET}/batch-edit/preview`]: [

@@ -1389,6 +1389,35 @@ describe("what is kept beside a record comes back with it (S-1431)", () => {
     expect(await kept()).toBe(0);
   });
 
+  it("its work stage comes back, unless the stage was removed since (S-1430a)", async () => {
+    const set = randomUUID();
+    const define = (version: number, ...stages: string[]) => sql`
+      INSERT INTO public.stage_sets (organization_id, id, kind, definition, version)
+      VALUES (${w.a}::uuid, ${set}::uuid, 'object',
+              ${JSON.stringify({ stages: stages.map((key) => ({ key })) })}::jsonb, ${version})
+      ON CONFLICT (organization_id, id)
+      DO UPDATE SET definition = EXCLUDED.definition, version = EXCLUDED.version`;
+    const stage = (id: string) =>
+      w.db.rows(sql`SELECT to_jsonb(p) AS row FROM public.record_stages p
+                    WHERE p.record_id = ${id}::uuid`);
+    await w.db.execute(define(1, "cleaning", "ready"));
+    const { item } = await lantern("Invented staged lantern");
+    await w.db.execute(sql`
+      INSERT INTO public.record_stages (organization_id, record_id, stage_set_id, stage_key, entered_by)
+      VALUES (${w.a}::uuid, ${item}::uuid, ${set}::uuid, 'cleaning', ${w.root}::uuid)`);
+    const before = await stage(item);
+    ok(await answer(item, "delete"));
+    expect(await stage(item)).toEqual([]);
+    ok(await service.restoreDeletedRecord(ctx(), item));
+    expect(before).toHaveLength(1);
+    expect(await stage(item)).toEqual(before);
+    ok(await answer(item, "delete"));
+    await w.db.execute(define(2, "ready"));
+    ok(await service.restoreDeletedRecord(ctx(), item));
+    expect(await stage(item)).toEqual([]);
+    expect(await kept()).toBe(0);
+  });
+
   it("the database still dates a save itself, and keeps only what is there", async () => {
     const item = await objectOf("Invented dated lantern");
     const save = (at: string) => sql`

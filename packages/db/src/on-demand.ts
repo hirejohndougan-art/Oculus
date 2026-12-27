@@ -304,6 +304,7 @@ export {
   listRecordSets,
   readRecordSet,
   updateRecordSet,
+  countGoneRecords,
   viewableSetRecords,
 } from "./record-sets.js";
 export type { StoredRecordSet } from "./record-sets.js";

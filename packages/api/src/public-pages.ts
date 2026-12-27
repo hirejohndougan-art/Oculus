@@ -408,11 +408,13 @@ import type { DeedCopyMailInput, VisitorCodeMailInput } from "./mail-messages.js
 import {
   assetVersion,
   BROWSE_FILTERS,
+  HIT_KEEP_HEADER,
   isPlainVisitor,
   isSharedStaticPath,
   PAGE_COPY_SECONDS,
   pageCopyKind,
   RECORD_COPY_SECONDS,
+  type HitNote,
   type PageCopyNote,
 } from "./static-cache.js";
 import { searchAndItemCss } from "./public-search-css.js";
@@ -13478,6 +13480,16 @@ export function publicPages(options: PublicPageOptions): {
             (on.ask && request.cookies[OCULUS_COOKIES.insightsChoice] !== "all")
           ) {
             return undefined;
+          }
+          // Where each request starts Oculus, the front keeps the next ones (S-1428).
+          if (options.cardCopies === true) {
+            const note: HitNote = {
+              organizationId: site.organizationId,
+              siteId: site.siteId,
+              ask: on.ask,
+              bots: BOT_AGENT.source,
+            };
+            void reply.header(HIT_KEEP_HEADER, JSON.stringify(note));
           }
           const client = `${site.siteId} ${clientKey(request.ip)}`;
           if (!(await deedTake(`insights ${client}`, 300, 10 * 60_000))) return undefined;

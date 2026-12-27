@@ -211,7 +211,9 @@ describe("saved sets (T-147a)", () => {
     expect(made.name).toBe("Invented things");
     // Read in the working site (s1): its records only, the rest counted as hidden.
     expect(made.records.map((r) => r.id)).toEqual([w.vase]);
-    expect(made.hidden).toBe(2);
+    expect(made.hidden).toBe(1);
+    // Its owner is told which of them are no records any more (S-1436).
+    expect(made.deleted).toBe(1);
     expect(
       ok(await service.readRecordSet(at(w.org, w.root, w.s2), id)).records.map((r) => r.id),
     ).toEqual([w.jug]);
@@ -219,6 +221,7 @@ describe("saved sets (T-147a)", () => {
     const seen = ok(await service.readRecordSet(at(w.org, w.reader1, w.s1), id));
     expect(seen.records.map((r) => r.title)).toEqual(["Invented vase"]);
     expect(seen.hidden).toBe(2);
+    expect(seen).not.toHaveProperty("deleted");
     expect(seen.mine).toBe(false);
     expect(ok(await service.listRecordSets(at(w.org, w.reader1, w.s1))).map((s) => s.id)).toEqual([
       id,

@@ -74,6 +74,7 @@ import {
   CARD_COPY_HEADER,
   UNCHANGED_HEADER,
   isAtItsVersion,
+  HIT_KEEP_HEADER,
   PAGE_COPY_HEADER,
   PAGE_KEEP_HEADER,
   cardCopiesDir,
@@ -139,6 +140,8 @@ export interface CgiRequest {
   readonly pathSiteMarks?: unknown;
   /** The front saves whole pages (S-1004): it takes `PAGE_KEEP_HEADER` off and keeps the copy. */
   readonly pageCopies?: unknown;
+  /** True when the front keeps a counted page's messages for the background job (S-1428). */
+  readonly keepsHits?: unknown;
   /** The front keeps its copies for an answer with `UNCHANGED_HEADER` and takes it off (S-1425). */
   readonly unchangedMarks?: unknown;
   /**
@@ -599,6 +602,8 @@ async function answerRouted(
       if (mark === "page" && request.pageCopies === true) outHeaders[PAGE_KEEP_HEADER] = value;
       continue;
     }
+    // Told only to a front that keeps a page's messages (S-1428).
+    if (lower === HIT_KEEP_HEADER && request.keepsHits !== true) continue;
     if (versioned && lower === "cache-control") continue;
     outHeaders[name] = value;
   }

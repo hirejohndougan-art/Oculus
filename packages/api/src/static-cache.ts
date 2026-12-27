@@ -117,6 +117,24 @@ export const PAGE_KEEP_HEADER = "x-oculus-page-keep";
  */
 export const UNCHANGED_HEADER = "x-oculus-unchanged";
 
+/**
+ * Set on the answer to a counted page's message (T-203) with whose site it
+ * is, a `HitNote` as JSON: the front then keeps the next ones for the
+ * background job instead of starting Oculus for each (S-1428, D-1172). Told
+ * only to a front that keeps them, which never sends it on.
+ */
+export const HIT_KEEP_HEADER = "x-oculus-hit-keep";
+
+/** What the front is told of a site whose pages' messages it may keep (S-1428). */
+export interface HitNote {
+  readonly organizationId: string;
+  readonly siteId: string;
+  /** The site counts nobody before they accept. */
+  readonly ask: boolean;
+  /** The agents that are not visitors (usage-counter.ts), as a pattern PHP reads too. */
+  readonly bots: string;
+}
+
 /** What the front is told about a page it may save (S-1004). */
 export interface PageCopyNote {
   /** How long the copy may be shown, in seconds, however little changes. */

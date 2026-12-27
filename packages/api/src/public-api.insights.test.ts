@@ -5,7 +5,7 @@
 // visitor who declines forgotten; Google's addresses allowed only on pages
 // that use it, with the ID every site shares and the site's own; and the
 // click map for someone with the edit bar only. Every name is invented.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -16,6 +16,8 @@ import {
   sql,
   type Database,
   type Queryable,
+  loadSecretKeyring,
+  sealKeyFor,
 } from "@oculus/db";
 import { MAX_SITE_SPOTS, addInsights, forgetOldInsights, insightReport } from "@oculus/db/insights";
 import type { FastifyInstance } from "fastify";
@@ -596,6 +598,67 @@ describe("visitor analytics on a public site (T-203)", () => {
     await w.db.execute(sql`UPDATE public.insight_counts SET day = day - 91`);
     await w.db.execute(sql`UPDATE public.insight_spots SET last_day = last_day - 91`);
     expect(await forgetOldInsights(w.db)).toBe(3);
+  });
+
+  it("counts the messages the front kept as it counts its own, and no others (S-1428)", async () => {
+    await settings();
+    const tag = tagOf((await get("/about")).body);
+    const first = await send("/site/insights/hit", message(tag));
+    const cookie = /__Host-oculus_insights=([^;]+)/.exec(String(first.headers["set-cookie"]))?.[1];
+    expect(cookie).toMatch(/^[A-Za-z0-9_-]{44}$/);
+    const { countKeptHits } = await import("./kept-hits.js");
+    const key = sealKeyFor(
+      loadSecretKeyring({ OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY }),
+      "visitor insights",
+    );
+    const file = join(dir, "kept-hits");
+    const at = Math.floor(Date.now() / 1000);
+    const line = (update: object = {}, body: object = {}) =>
+      `${JSON.stringify({
+        t: at,
+        organizationId: w.a,
+        siteId: w.a1,
+        host: "127.0.0.1",
+        choice: "",
+        visitor: cookie,
+        from: "a",
+        body: message(tag, body),
+        ...update,
+      })}\n`;
+    const count = async (notes: string) => {
+      writeFileSync(file, notes);
+      writeFileSync(`${file}.key`, "k");
+      const counted = await countKeptHits(file, w.db, key);
+      expect([existsSync(file), existsSync(`${file}.key`)]).toEqual([false, false]);
+      return counted;
+    };
+    const click = { view: false, events: [["c", "page", "/browse", "Browse"]] };
+    expect(await count(line() + line({ choice: "all" }, click))).toBe(2);
+    expect(await rowsOf("insight_visits")).toMatchObject([{ views: 2, source: "Google" }]);
+    expect(await rowsOf("insight_counts")).toMatchObject([
+      { kind: "page", target: "/browse", count: 1 },
+      { kind: "view", page: "/about", count: 2 },
+    ]);
+    // Made up, another site's, too old, declined, or not its shape: none is counted.
+    expect(
+      await count(
+        "x\nnull\n{}\n" +
+          line({}, { page: "/made-up" }) +
+          line({ siteId: w.a2 }) +
+          line({ t: at - 2 * 86_400 }) +
+          line({ t: at + 3600 }) +
+          line({ choice: "essential" }) +
+          line({ body: [] }),
+      ),
+    ).toBe(0);
+    // One address's are counted up to the route's own limit.
+    expect(await count(line({}, click).repeat(302) + line({ from: "b" }, click))).toBe(301);
+    // As the site is now, not as it was when they were kept.
+    await settings({ notice: "ask" });
+    expect(await count(line() + line({ choice: "all" }))).toBe(1);
+    await settings({ counting: false });
+    expect(await count(line())).toBe(0);
+    expect(await countKeptHits(file, w.db, key)).toBe(0);
   });
 
   it("reads addresses, page shapes and sources plainly", () => {

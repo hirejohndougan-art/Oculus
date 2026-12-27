@@ -260,7 +260,9 @@ if it was left behind. System settings > Health shows how many are kept, with
 a switch and **Clear saved pages**; `OCULUS_PAGE_COPIES='off'` in
 `~/oculus.env` turns them off on the server. Visits to them are noted in
 `~/.oculus-saved-visits` (the page, the day and the referring site, nothing
-about the visitor) until the background job adds them to the statistics.
+about the visitor) until the background job adds them to the statistics. On a
+site that counts its visitors, the message each page sends as it is left waits
+the same way in `~/.oculus-kept-hits` (S-1428).
 Saved pages need `OCULUS_WEB_DIR`, and stop with `OCULUS_CARD_COPIES='off'`
 or `OCULUS_STATIC_CACHE='off'` too.
 

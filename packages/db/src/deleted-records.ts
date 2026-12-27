@@ -25,7 +25,8 @@
  * S-953 a marked record isn't deleted at all). Its opening for transcription,
  * and what volunteers sent for it, come back too (S-953, 1000), and so do its
  * own place on the map, care needs, rescue priority, details as a copy and
- * place among its item's scans, each as it was (S-1431, 1170). A cultural protocol or a hidden flag never needs putting back: a record
+ * place among its item's scans, each as it was (S-1431, 1170), and its work
+ * stage while there still is one (S-1430a, 1171). A cultural protocol or a hidden flag never needs putting back: a record
  * holding one isn't deleted (record-delete.ts, D-586).
  *
  * **Its numbers (S-717).** A record holding numbers is deleted only with

@@ -250,7 +250,7 @@ You type the translation yourself; Oculus never translates by machine. Visitors 
 
 It is all or nothing. If one scan can't go (it is published, your role doesn't let you delete it, or something else still needs it), nothing is deleted and Oculus names the scan and says why. If someone adds or changes a scan while you are deciding, Oculus shows you the new list and asks again. A picture that another record also uses is never lost. Deleting a scan by itself asks about its own files; those can't stay without it.
 
-**To put a record back,** open **Deleted records** and choose **Restore**. It comes back as a draft, and so do the scans and files deleted with it, still tied to it, with their page text, captions, picture adjustments and tagged people. Scans you chose to keep aren't tied to it again: open each one and fill in what it is a scan of. Someone who may restore records on the site can do this (a site manager, for example), until the date shown in the list. After that the deletion is final.
+**To put a record back,** open **Deleted records** and choose **Restore**. It comes back as a draft, and so do the scans and files deleted with it, still tied to it, with their page text, captions, picture adjustments and tagged people. Scans you chose to keep aren't tied to it again: open each one and fill in what it is a scan of. Its place on the map, care notes, rescue priority and work stage come back too. The other sites it was shown on, visitors' messages about it, visitors' lists it was in, open invitations and merges into it don't. Someone who may restore records on the site can do this (a site manager, for example), until the date shown in the list. After that the deletion is final.
 
 ## Adding photos, scans and other files
 

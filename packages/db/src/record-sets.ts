@@ -165,6 +165,22 @@ export async function deleteRecordSet(
     WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid`);
 }
 
+/** How many of `recordIds` are no record of the organization's any more (S-1436). */
+export async function countGoneRecords(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly string[],
+): Promise<number> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  const ids = recordIds.filter((id) => UUID.test(id)).slice(0, 5_000);
+  if (ids.length === 0) return 0;
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM unnest(${ids}::uuid[]) AS wanted(id)
+    WHERE NOT EXISTS (SELECT 1 FROM public.records r
+                      WHERE r.organization_id = ${organizationId}::uuid AND r.id = wanted.id)`);
+  return row?.n ?? 0;
+}
+
 /**
  * Which of `recordIds` (at most 5,000) are records of the organization on
  * `sites` (the sites the reader sees whole), with their kind and title, in

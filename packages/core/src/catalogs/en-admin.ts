@@ -4444,6 +4444,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sets.sets.back_to_sets": "Back to sets",
   "admin.sets.sets.yours_only_2": "yours only",
   "admin.sets.sets.shared_with_you_2": "shared with you",
+  "admin.sets.sets.n_records_were_deleted":
+    "{count, plural, one {# record of this set was} other {# records of this set were}} deleted since.",
+  "admin.sets.sets.saving_leaves_them_out":
+    "Saving the set leaves them out for good, even if one is restored later.",
   "admin.sets.sets.to_change_it_open_it":
     "To change it, open it from the site where you see them all, or save a copy of what you see.",
   "admin.sets.sets.about_this_set": "About this set",
@@ -11176,6 +11180,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "deleted.restore_label": "Restore {title}…",
   "deleted.confirm_label": "Restore {title}",
   "deleted.confirm": "It comes back as a draft.",
+  "deleted.confirm_not_back":
+    "Not brought back: other sites it was shown on, visitors' messages about it, visitors' lists it was in, open invitations, and merges into it.",
   "deleted.confirm_no_links": "Every link it had still points at a living record.",
   "deleted.confirm_links": "Links to records deleted since will be dropped: {links}.",
   "deleted.dropped_field": "{field} ({count})",

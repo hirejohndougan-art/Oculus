@@ -14,6 +14,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -40,6 +41,7 @@ function hasPhp(): boolean {
 }
 
 let home: string;
+let hits: string;
 let web: string;
 let cache: string;
 let port: number;
@@ -94,9 +96,11 @@ async function ask(
   uri: string,
   headers: Record<string, string> = {},
   method = "GET",
+  body?: string,
 ): Promise<{ status: number; body: string; headers: Headers }> {
   const reply = await fetch(`http://127.0.0.1:${String(port)}${uri}`, {
     method,
+    ...(body === undefined ? {} : { body }),
     redirect: "manual",
     headers: { accept: "text/html,*/*;q=0.8", "user-agent": FIREFOX, ...headers },
   });
@@ -124,6 +128,7 @@ const visits = () => {
 describe.skipIf(!hasPhp())("index.php's saved pages (S-1004)", () => {
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), "oculus-saved-pages-"));
+    hits = join(home, ".oculus-kept-hits");
     web = join(home, "www", "site", "public_html");
     cache = join(web, "oculus-cache");
     mkdirSync(web, { recursive: true });
@@ -162,6 +167,8 @@ describe.skipIf(!hasPhp())("index.php's saved pages (S-1004)", () => {
   beforeEach(() => {
     rmSync(cache, { recursive: true, force: true });
     rmSync(join(home, ".oculus-saved-visits"), { force: true });
+    rmSync(hits, { force: true });
+    rmSync(`${hits}.key`, { force: true });
     writeFileSync(join(home, "starts"), "");
     settings();
     version("a");
@@ -231,6 +238,139 @@ describe.skipIf(!hasPhp())("index.php's saved pages (S-1004)", () => {
     // And a change takes them all.
     await ask("/api/records/1/withdraw", {}, "POST");
     expect(pages()).toEqual([]);
+  });
+
+  describe("a counted page's message (S-1428)", () => {
+    const HIT = "/archives/site/insights/hit";
+    const KNOWN = `__Host-oculus_insights-archives=${"a".repeat(44)}`;
+    const said = { organizationId: OTHER, siteId: SITE, ask: false, bots: BOT_AGENT.source };
+    const oculusSays = (note: object = said) => {
+      answerWith(
+        "",
+        {
+          "x-oculus-hit-keep": JSON.stringify(note),
+          "x-oculus-path-site": pathSiteMark({ name: "archives", siteId: SITE }),
+        },
+        { status: 204 },
+      );
+    };
+    const send = (
+      headers: Record<string, string> = {},
+      body: unknown = { view: true, cookies: true },
+    ) =>
+      ask(
+        HIT,
+        {
+          "content-type": "application/json",
+          origin: `https://127.0.0.1:${String(port)}`,
+          cookie: KNOWN,
+          ...headers,
+        },
+        "POST",
+        typeof body === "string" ? body : JSON.stringify(body),
+      );
+    const kept = () =>
+      existsSync(hits)
+        ? readFileSync(hits, "utf8")
+            .trim()
+            .split("\n")
+            .map((line) => JSON.parse(line) as Record<string, unknown>)
+        : [];
+
+    it("starts Oculus once, then is kept for the background job", async () => {
+      oculusSays();
+      const first = await send();
+      expect([first.status, starts(), kept().length]).toEqual([204, 1, 0]);
+      expect(first.headers.get("x-oculus-hit-keep")).toBeNull();
+      const next = await send({ cookie: `${KNOWN}; __Host-oculus_insights_choice-archives=all` });
+      expect([next.status, next.body, starts()]).toEqual([204, "", 1]);
+      expect(next.headers.get("cache-control")).toBe("private, no-store");
+      const [note] = kept();
+      expect(note).toEqual({
+        t: note?.t,
+        organizationId: OTHER,
+        siteId: SITE,
+        host: "127.0.0.1",
+        choice: "all",
+        visitor: "a".repeat(44),
+        from: note?.from,
+        body: { view: true, cookies: true },
+      });
+      expect(Math.abs(Number(note?.t) - Date.now() / 1000)).toBeLessThan(60);
+      // Never the address itself, and both files are the account's alone.
+      expect(note?.from).toMatch(/^[0-9a-f]{32}$/);
+      expect([statSync(hits).mode & 0o777, statSync(`${hits}.key`).mode & 0o777]).toEqual([
+        0o600, 0o600,
+      ]);
+      // A message that needs no cookie is kept for someone without one, too.
+      await send({ cookie: "" }, { view: false, events: [] });
+      expect([starts(), kept().length, kept()[1]?.visitor]).toEqual([1, 2, ""]);
+    });
+
+    it("goes to Oculus whenever the front can't settle it", async () => {
+      oculusSays();
+      await send();
+      const robot = { "user-agent": "Googlebot/2.1" };
+      const asks: [string, Record<string, string>, unknown?][] = [
+        ["a new visitor, who needs a cookie", { cookie: "" }],
+        ["a cookie that isn't of its shape", { cookie: "__Host-oculus_insights-archives=x" }],
+        ["who declined", { cookie: `${KNOWN}; __Host-oculus_insights_choice-archives=essential` }],
+        ["staff", { cookie: `${KNOWN}; __Host-oculus_session=abc` }],
+        ["a robot", robot],
+        ["another address's page", { origin: "https://example.org" }],
+        ["no JSON", {}, "{"],
+        ["a long one", {}, { view: true, more: "x".repeat(20_000) }],
+        ["a form", { "content-type": "text/plain" }],
+        ["over plain HTTP", { "x-plain": "1" }],
+      ];
+      for (const [i, [why, headers, body]] of asks.entries()) {
+        await send(headers, ...(body === undefined ? [] : [body]));
+        expect([why, starts()]).toEqual([why, i + 2]);
+      }
+      expect(kept()).toEqual([]);
+    });
+
+    it("asks Oculus again after any change, an update, or where the site asks first", async () => {
+      oculusSays({ ...said, ask: true });
+      await send();
+      await send();
+      expect(starts()).toBe(2);
+      await send({ cookie: `${KNOWN}; __Host-oculus_insights_choice-archives=all` });
+      expect([starts(), kept().length]).toEqual([2, 1]);
+      oculusSays();
+      await ask("/api/sites/1/insight-settings", {}, "PUT");
+      await send();
+      expect([starts(), kept().length]).toEqual([4, 1]);
+      await send();
+      expect([starts(), kept().length]).toEqual([4, 2]);
+      version("b");
+      await send();
+      expect([starts(), kept().length]).toEqual([5, 2]);
+    });
+
+    it("keeps none once its file is full, the job hasn't come, or a link is in its place", async () => {
+      oculusSays();
+      await send();
+      await send();
+      expect(starts()).toBe(1);
+      const old = new Date(Date.now() - 3 * 3_600_000);
+      utimesSync(`${hits}.key`, old, old);
+      await send();
+      expect(starts()).toBe(2);
+      rmSync(`${hits}.key`);
+      writeFileSync(hits, "x".repeat(1024 * 1024 + 1));
+      await send();
+      expect(starts()).toBe(3);
+      rmSync(hits);
+      writeFileSync(join(home, "another-file"), "");
+      symlinkSync(join(home, "another-file"), hits);
+      await send();
+      expect([starts(), readFileSync(join(home, "another-file"), "utf8")]).toEqual([4, ""]);
+      rmSync(hits);
+      settings("OCULUS_PAGE_COPIES=off\n");
+      await send();
+      expect(starts()).toBe(5);
+    });
   });
 
   it("asks Oculus for anyone with one of its cookies, and never saves their page", async () => {

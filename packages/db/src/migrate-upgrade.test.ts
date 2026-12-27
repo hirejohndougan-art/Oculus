@@ -358,6 +358,8 @@ const COVERED = [
   // 1170 (S-1431) widens deletion_record_parts' kinds: its own test below
   // keeps what a deletion kept before it.
   "1170_deletion_keeps_beside.sql",
+  // 1171 (S-1430a) adds one kind more: the same test.
+  "1171_deletion_keeps_stage.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2697,6 +2699,7 @@ describe("upgrading a database that holds data", () => {
     expect(before).toHaveLength(2);
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("1170_deletion_keeps_beside.sql");
+    expect(result.applied).toContain("1171_deletion_keeps_stage.sql");
     expect(await rows()).toEqual(before);
     const keep = (kind: string) =>
       db.execute(sql`
@@ -2704,6 +2707,7 @@ describe("upgrading a database that holds data", () => {
         VALUES (${org}::uuid, ${record}::uuid, ${kind}, 1, '{}'::jsonb)`);
     // Only what is there beside a record can be kept, and only of a kind known.
     await expect(keep("position")).rejects.toMatchObject({ constraint: "deletion_parts_true" });
+    await expect(keep("stage")).rejects.toMatchObject({ constraint: "deletion_parts_true" });
     await expect(keep("unknown")).rejects.toMatchObject({
       constraint: "deletion_record_parts_kind_check",
     });

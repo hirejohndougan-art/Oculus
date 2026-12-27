@@ -7052,3 +7052,12 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 ## D-1171: Public search doesn't mind accents, by staff search's own rule (S-1433; 2026-12-27, review run 4; amends D-153)
 - Both the index and the query go through 0007's `search_fold`. No migration: each site's index is written again by the background job's next count, within the hour of an update; until then a word typed with an accent may miss.
 - A community's own descriptions are still matched as written (0810's generated column).
+
+## D-1172: A counted page's messages are kept by index.php for the background job (S-1428; 2026-12-27; amends D-970, D-983)
+- Oculus's answer to the first message after any change says whose site it is; the front then writes the next ones, unread, to `~/.oculus-kept-hits`, and the job asks of each what the route asks (the site's settings now, the page's signature, the visitor's signed ID, 300 from one address in ten minutes). The numbers are then up to one run of the job behind.
+- A new visitor's first message still starts Oculus, since only it signs their cookie; so does anything the front can't settle, a file past 1 MiB, and a job that hasn't come for two hours.
+- The file holds the visitor's random ID until the job runs, and of the address only a hash under a key deleted with the file.
+
+## D-1173: A record's work stage comes back with it, and the restore says what doesn't (S-1430a; 2026-12-27; amends D-1170, D-586)
+- Migration 1171 keeps the stage as 1170 keeps the rest; it comes back only while its set still has that stage.
+- Showings on other sites aren't brought back: only an unpublished record can be deleted, and unpublishing already ended them for good (D-288, D-487). Messages, visitors' lists, invitations and merges aren't either; the question before a restore names them all.

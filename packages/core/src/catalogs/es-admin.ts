@@ -4541,6 +4541,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sets.sets.back_to_sets": "Volver a los conjuntos",
   "admin.sets.sets.yours_only_2": "solo suyo",
   "admin.sets.sets.shared_with_you_2": "compartido con usted",
+  "admin.sets.sets.n_records_were_deleted":
+    "{count, plural, one {Se ha eliminado # registro} other {Se han eliminado # registros}} de este conjunto.",
+  "admin.sets.sets.saving_leaves_them_out":
+    "Al guardar el conjunto quedan fuera definitivamente, aunque alguno se restaure después.",
   "admin.sets.sets.to_change_it_open_it":
     "Para cambiarlo, ábralo desde el sitio donde los ve todos, o guarde una copia de lo que ve.",
   "admin.sets.sets.about_this_set": "Acerca de este conjunto",
@@ -11216,6 +11220,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "deleted.restore_label": "Restaurar {title}…",
   "deleted.confirm_label": "Restaurar {title}",
   "deleted.confirm": "Vuelve como borrador.",
+  "deleted.confirm_not_back":
+    "No vuelven: los otros sitios donde se mostraba, los mensajes de los visitantes sobre él, las listas de visitantes en las que estaba, las invitaciones pendientes ni las fusiones hechas en él.",
   "deleted.confirm_no_links":
     "Todos los enlaces que tenía siguen apuntando a un registro existente.",
   "deleted.confirm_links":

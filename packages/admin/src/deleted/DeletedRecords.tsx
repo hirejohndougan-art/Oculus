@@ -245,7 +245,8 @@ export function DeletedRecords() {
                           ? t("deleted.confirm_no_links")
                           : t("deleted.confirm_links", {
                               links: dropped(asking.check.droppedLinks),
-                            })}
+                            })}{" "}
+                        {t("deleted.confirm_not_back")}
                       </p>
                       <Button
                         variant="primary"

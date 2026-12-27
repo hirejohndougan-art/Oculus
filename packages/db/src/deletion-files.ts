@@ -113,8 +113,8 @@ export async function keepFileParts(
  * `deletion_record_parts`): that it was open for transcription, and what
  * volunteers sent for it on files that stay; and (S-1431, 1170) its own
  * place on the map, its care needs, rescue priority, details as a copy and
- * place among its item's scans. Called just before the row is deleted, after
- * its files are taken off.
+ * place among its item's scans; and its work stage (S-1430a, 1171). Called
+ * just before the row is deleted, after its files are taken off.
  */
 export async function keepRecordParts(
   tx: Queryable,
@@ -148,7 +148,10 @@ export async function keepRecordParts(
     UNION ALL
     SELECT p.organization_id, p.scan_id, 'scan_place', 1, to_jsonb(p)
     FROM public.scan_order p
-    WHERE p.organization_id = ${organizationId}::uuid AND p.scan_id = ${recordId}::uuid`);
+    WHERE p.organization_id = ${organizationId}::uuid AND p.scan_id = ${recordId}::uuid
+    UNION ALL
+    SELECT p.organization_id, p.record_id, 'stage', 1, to_jsonb(p)
+    FROM public.record_stages p WHERE ${mine}`);
 }
 
 /**
@@ -208,6 +211,17 @@ export async function putRecordPartsBack(
                   WHERE s.organization_id = r.organization_id AND s.id = r.scan_id
                     AND s.represents_id = r.item_id)
     ON CONFLICT DO NOTHING`);
+  // Its work stage (S-1430a), unless the stage or its set was removed since.
+  await tx.execute(sql`
+    INSERT INTO public.record_stages (organization_id, record_id, stage_set_id, stage_key,
+                                      entered_at, entered_by)
+    SELECT r.organization_id, r.record_id, r.stage_set_id, r.stage_key, r.entered_at,
+           (SELECT u.id FROM public.users u WHERE u.id = r.entered_by)
+    ${from("stage", sql`public.record_stages`)}
+      AND EXISTS (SELECT 1 FROM public.stage_sets s
+                  WHERE s.organization_id = r.organization_id AND s.id = r.stage_set_id
+                    AND s.definition -> 'stages' @> jsonb_build_array(
+                          jsonb_build_object('key', r.stage_key)))`);
   await tx.execute(sql`
     DELETE FROM public.deletion_record_parts
     WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);

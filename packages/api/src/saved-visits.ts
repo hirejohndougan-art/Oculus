@@ -73,29 +73,30 @@ export async function countSavedVisits(
   file: string,
   write: (rows: readonly UsageCount[]) => Promise<unknown>,
 ): Promise<number> {
+  const rows = savedVisitCounts(takeNotes(file));
+  if (rows.length > 0) await write(rows);
+  return rows.length;
+}
+
+/** What index.php wrote to a file so far, moved aside and deleted; "" for none, or for anything but its file. */
+export function takeNotes(file: string): string {
   const taken = `${file}.counting`;
   try {
     renameSync(file, taken);
   } catch {
-    return 0;
+    return "";
   }
-  let rows: UsageCount[];
   try {
     const handle = openSync(taken, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const info = fstatSync(handle);
-      rows =
-        info.isFile() && info.size <= MAX_BYTES
-          ? savedVisitCounts(readFileSync(handle, "utf8"))
-          : [];
+      return info.isFile() && info.size <= MAX_BYTES ? readFileSync(handle, "utf8") : "";
     } finally {
       closeSync(handle);
     }
   } catch {
-    rows = [];
+    return "";
   } finally {
     rmSync(taken, { force: true });
   }
-  if (rows.length > 0) await write(rows);
-  return rows.length;
 }

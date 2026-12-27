@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1170_deletion_keeps_beside.sql";
+export const CATALOG_DETAIL_MIGRATION = "1171_deletion_keeps_stage.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -858,7 +858,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     definition_events: "e850654fe6f4b138",
     deletion_file_parts: "ddf47696884f587b",
     deletion_files: "e0ad9696903c7424",
-    deletion_record_parts: "b36cac45882f71ed",
+    deletion_record_parts: "45de378c869ec5c5",
     deletion_sets: "e8db2e82484a874a",
     desktop_install: "df01f57c9c12e1fa",
     documentation_plans: "3438e52657d1d82a",
@@ -1614,7 +1614,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     definition_versions_append_only: "f2651b980ada3489",
     deleted_record_days: "1e27840b8f8e9e4c",
     deletion_files_check: "60dc65460524c714",
-    deletion_parts_true: "1cc877a130807feb",
+    deletion_parts_true: "8d16225d922ffdbe",
     deletion_sets_check: "af7b297bbed67644",
     desktop_install_marked: "7c504bf0b27e3951",
     documentation_guard: "368e97347771acdc",
