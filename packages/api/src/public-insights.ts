@@ -68,7 +68,13 @@ export function layoutOf(body: string): string {
   const main = body
     .slice(Math.max(0, body.indexOf("<main ")), body.lastIndexOf("</main>"))
     // The unseen records a saved page picks others from (S-1004): not the page's shape.
-    .replace(/<template data-random-more>[\s\S]*?<\/template\s*>\s*<script\b[^>]*><\/script>/g, "");
+    .replace(/<template data-random-more>[\s\S]*?<\/template\s*>\s*<script\b[^>]*><\/script>/g, "")
+    // A card is a card, with a picture and a date or without (S-1340): the ones
+    // picked at random differ at each visit, which split the page's clicks
+    // between as many maps.
+    .replace(/<ul class="home-cards">[\s\S]*?<\/ul\s*>/g, (cards) =>
+      cards.replace(/<li\b[\s\S]*?<\/li\s*>/g, "<li>"),
+    );
   const tags = main.replace(/<svg\b[\s\S]*?<\/svg>/g, "").match(/<\/?[a-z][a-z0-9]*/g) ?? [];
   return createHash("sha256").update(tags.join("")).digest("hex").slice(0, 16);
 }
