@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 9:40 PM CT · S-1320 merged (John: "Merge when safe")
+
+- Exhibits have a Card tab (photos, name, short text, three styles, dark or light), and the page builder has an Exhibit Card element that shows one card or fades between several. No database update.
+- 14,422 tests and 54 browser tests passed. The header's browser tests now start in a minute of their own: after S-1300's, they ran into the public site's 300 requests a minute.
+
 ## 2026-12-26 9:45 PM CT · Review run 2 done: the Claude connector and sign-in
 
 - Read for bugs, security and shared-host cost: the connector's sign-in, keys, levels, tools, uploads and downloads; the Claude panel; passwords, two-step sign-in, sessions, resets, invitations, people and roles, sign-in with Google, Microsoft and others, and visitor accounts (server code and their migrations; not the admin screens).
