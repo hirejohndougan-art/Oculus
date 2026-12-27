@@ -79,7 +79,7 @@ describe("Oculus's own widgets on the canvas", () => {
       html:
         '<main><div class="bpb-el-own0"><div class="bpb-widget__inner">' +
         '<img src="/site/images/mine/file?size=card" srcset="x 2x"><img src="/site/images/rec/file?from=other">' +
-        '<img src="/site/media/m1?v=2"></div></div></main>',
+        '<img src="/site/media/m1?v=2"><img src="/site/logo?v=1"></div></div></main>',
       css: "",
     };
     serve(drawn);
@@ -89,7 +89,7 @@ describe("Oculus's own widgets on the canvas", () => {
     // No address of a record, which they may not open.
     expect(own.html(lamp, "in-exhibit")).toBe(
       '<img src="/api/sites/s/shown-records/mine/picture"><img src="/api/sites/s/other-sites/rec/picture">' +
-        '<img src="/api/sites/s/media/m1/content">',
+        '<img src="/api/sites/s/shown-images/m1"><img src="/api/sites/s/shown-images/logo">',
     );
     // Everyone else has them as before.
     serve(drawn);
@@ -98,6 +98,7 @@ describe("Oculus's own widgets on the canvas", () => {
     expect(theirs.html(lamp, "in-exhibit")).toContain(
       '"/api/records/mine/files/file/thumbnail?size=medium"',
     );
+    expect(theirs.html(lamp, "in-exhibit")).toContain('"/api/sites/s/media/m1/content"');
   });
 
   it("shows nothing of its own for a site with no public address", async () => {

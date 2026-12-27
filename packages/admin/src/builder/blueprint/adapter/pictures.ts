@@ -30,7 +30,10 @@ export class Pictures {
   /** The address, or "" when the record has no image or hasn't been looked up. */
   url(picture: PictureValue): string {
     if (picture.recordId !== undefined) return this.records.get(picture.recordId) ?? "";
-    return `/api/sites/${encodeURIComponent(this.siteId)}/media/${encodeURIComponent(picture.mediaId)}/content`;
+    const [site, media] = [this.siteId, picture.mediaId].map(encodeURIComponent);
+    return this.shownOnly
+      ? `/api/sites/${site}/shown-images/${media}`
+      : `/api/sites/${site}/media/${media}/content`;
   }
 
   /** Looks up the records among `value`'s pictures that aren't known yet. */

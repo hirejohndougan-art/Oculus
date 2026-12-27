@@ -636,6 +636,9 @@ describe("items from the organization's other sites (T-207j)", () => {
     expect(pictures.url({ recordId: "lamp" })).toBe("/api/sites/s/other-sites/lamp/picture");
     expect(pictures.url({ recordId: "dark" })).toBe("");
     expect(pictures.url({ recordId: "ours" })).toBe("/api/sites/s/shown-records/ours/picture");
+    // The site's own pictures too, which only those who manage the site may open (S-1311).
+    expect(pictures.url({ mediaId: "m1" })).toBe("/api/sites/s/shown-images/m1");
+    expect(new Pictures("s").url({ mediaId: "m1" })).toBe("/api/sites/s/media/m1/content");
     expect(sent.some((r) => r.path.startsWith("/api/records"))).toBe(false);
   });
 });

@@ -39,7 +39,7 @@ function ownIn(elements: readonly PageElement[], out: WidgetElement[] = []): Wid
 /**
  * The public page's pictures at the admin's addresses: the admin may be on
  * another host. `shownOnly`: for someone who may edit an exhibit and opens no
- * record (S-1260), an item's picture as visitors have it.
+ * record (S-1260) nor manages the site (S-1311), each picture as visitors have it.
  */
 export function adminPictures(root: Element, siteId: string, shownOnly = false): void {
   const site = encodeURIComponent(siteId);
@@ -59,9 +59,15 @@ export function adminPictures(root: Element, siteId: string, shownOnly = false):
     } else if (record !== undefined && file !== undefined) {
       img.setAttribute("src", `/api/records/${record}/files/${file}/thumbnail?size=medium`);
     } else if (media !== undefined) {
-      img.setAttribute("src", `/api/sites/${site}/media/${media}/content`);
+      img.setAttribute(
+        "src",
+        `/api/sites/${site}/${shownOnly ? `shown-images/${media}` : `media/${media}/content`}`,
+      );
     } else if (src.startsWith("/site/logo")) {
-      img.setAttribute("src", `/api/sites/${site}/logo/content`);
+      img.setAttribute(
+        "src",
+        `/api/sites/${site}/${shownOnly ? "shown-images/logo" : "logo/content"}`,
+      );
     }
   }
 }

@@ -7360,6 +7360,12 @@ export function publicPages(options: PublicPageOptions): {
     recordId: string,
     request: OculusRequest,
   ) => Promise<ReturnType<typeof fileReply> | undefined>;
+  /** One of the site's own pictures, or its logo, as visitors have it, for an exhibit's editor (S-1311). */
+  readonly shownImage: (
+    siteId: string,
+    image: string,
+    request: OculusRequest,
+  ) => Promise<ReturnType<typeof fileReply> | undefined>;
   /** Items of the organization's other sites, for the page builder (T-207j). */
   readonly elsewhere: BuilderElsewhere;
   /** The Subjects page (T-205e) of the host's site, from the counts it serves; null: none to show yet. */
@@ -10952,6 +10958,58 @@ export function publicPages(options: PublicPageOptions): {
   };
 
   /**
+   * One of the site's own pictures by its ID, or its `logo`, as `/site/media/`
+   * and `/site/logo` send it (S-1311); undefined where they would answer 404.
+   */
+  const shownImage = async (siteId: string, wanted: string, request: OculusRequest) => {
+    const site = options.sites.find((s) => s.siteId === siteId);
+    const files = options.files;
+    if (site === undefined || files === undefined) return undefined;
+    if (wanted !== "logo" && !isRecordId(wanted)) return undefined;
+    const release = holdImageStream(request);
+    try {
+      if (!slots.take()) throw new Refusal(503, "busy");
+      let image: PublicSiteMedia | undefined;
+      try {
+        if (wanted === "logo") {
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          image = stored.logo !== null && logoServed(stored) ? stored.logo : undefined;
+        } else {
+          const { organizationId } = site;
+          const found = await readPublicSiteMedia(
+            options.db,
+            organizationId,
+            site.siteId,
+            wanted,
+            timeLimit,
+          );
+          image = found !== undefined && imageServed(found) ? found : undefined;
+        }
+      } finally {
+        slots.give();
+      }
+      if (image === undefined) {
+        release();
+        return undefined;
+      }
+      const open = await files.store.openContent(site.organizationId, image.sha256, image.size);
+      if (open === undefined) throw new Refusal(503, "unavailable");
+      return fileReply({
+        body: open,
+        size: image.size,
+        mediaType: image.mediaType,
+        fileName: wanted === "logo" ? "logo" : "image",
+        disposition: "inline",
+        ended: release,
+      });
+    } catch (error) {
+      release();
+      throw error;
+    }
+  };
+
+  /**
    * The page builder's own-widget preview (T-199e): the elements checked by
    * core as a save would be, then the whole public page drawn with them, by
    * the public rules (a record that isn't public shows nothing). Nothing is
@@ -11155,6 +11213,7 @@ export function publicPages(options: PublicPageOptions): {
     preview,
     shownRecords,
     shownPicture,
+    shownImage,
     elsewhere: forBuilder,
     routes: countedRoutes([
       {
