@@ -253,8 +253,11 @@ export function SiteDesign() {
       {site === undefined ? null : (
         <NoPublicAddressNote publicOrigin={site.publicOrigin} systemManager={me.systemAdmin} />
       )}
-      {theme.data === undefined ? null : <OpenSiteButton siteId={siteId} />}
-      {drafts.data === undefined ? null : <DraftBar siteId={siteId} draft={drafts.data.draft} />}
+      {/* An exhibit is published by itself: the site's own changes wait in Design. */}
+      {theme.data === undefined || exhibits ? null : <OpenSiteButton siteId={siteId} />}
+      {drafts.data === undefined || exhibits ? null : (
+        <DraftBar siteId={siteId} draft={drafts.data.draft} />
+      )}
       {exhibits ? null : (
         <nav aria-label={t("admin.sitedesign.site_design.design")}>
           <ul className={styles.designTabs}>
