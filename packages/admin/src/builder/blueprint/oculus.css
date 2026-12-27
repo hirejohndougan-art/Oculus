@@ -110,3 +110,69 @@
   text-decoration: underline;
   cursor: pointer;
 }
+/* A tour's route, drawn on its own map (T-214). */
+#bpb-editor .bpb-route {
+  width: min(64rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--bpe-line-strong);
+  border-radius: 8px;
+  font-family: var(--bpe-font);
+  color: #1a1a1a;
+  background: #fff;
+}
+#bpb-editor .bpb-route h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+#bpb-editor .bpb-route__map {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+  touch-action: manipulation;
+  border: 1px solid var(--bpe-line-strong);
+}
+#bpb-editor .bpb-route__map:focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: 2px;
+}
+#bpb-editor .bpb-route__map text {
+  fill: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.bpb-route__stop {
+  fill: #042c53;
+  stroke: #fff;
+  stroke-width: 3;
+}
+.bpb-route__edge,
+.bpb-route__line {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.bpb-route__line {
+  stroke: #0b57d0;
+  stroke-width: 4;
+}
+.bpb-route__point {
+  fill: #fff;
+  stroke: #0b57d0;
+  stroke-width: 2;
+}
+.bpb-route__cross {
+  fill: none;
+  stroke: #b3261e;
+  stroke-width: 3;
+}
+#bpb-editor .bpb-route__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

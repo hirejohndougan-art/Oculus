@@ -1764,7 +1764,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_site_page_addresses: "6fece7a14a8d325d",
     public_site_page_list: "5003436da802346b",
     public_site_personnel: "9f8804d81934efc2",
-    public_site_places: "f2f2ae06b15ce0cc",
+    public_site_places: "1cf54dc249c972ab",
     public_site_record_exhibits: "0f393828f8bb9bfa",
     public_site_redirect: "94c5e7e607211db2",
     public_site_search: "a65b415a59b45986",

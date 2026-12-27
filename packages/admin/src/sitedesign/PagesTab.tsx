@@ -128,6 +128,8 @@ export interface BlockRow {
   readonly show: "play" | "download";
   /** A records map's "Use linked places' positions" (S-494, D-638): off when left out. */
   readonly linkedPlaces?: boolean;
+  /** A map's tour, kept as the page builder made it (T-214). */
+  readonly tour?: Extract<SitePageBlock, { readonly type: "map" }>["tour"];
 }
 
 interface PageRow {
@@ -510,7 +512,12 @@ export function blockRowOf(block: SitePageBlock): BlockRow {
       return { ...row, text: textOf(block.heading), linkedPlaces: block.linkedPlaces === true };
     case "map":
       // A map's places are edited in the frames' list.
-      return { ...row, text: textOf(block.heading), frames: block.places.map((p) => p.recordId) };
+      return {
+        ...row,
+        text: textOf(block.heading),
+        frames: block.places.map((p) => p.recordId),
+        ...(block.tour === undefined ? {} : { tour: block.tour }),
+      };
     case "postcard":
       // The message is edited in the caption's place.
       return {
@@ -629,6 +636,7 @@ export function blockOf(row: BlockRow): PageBlock {
         type: "map",
         ...optional("heading", row.text),
         places: row.frames.map((id) => ({ recordId: id.trim() })),
+        ...(row.tour === undefined ? {} : { tour: row.tour }),
       };
     case "postcard":
       return {

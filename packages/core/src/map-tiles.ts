@@ -231,6 +231,8 @@ export interface MapLayout {
   }[];
   /** Each point's place on the map, in the order given. */
   readonly points: readonly { readonly left: number; readonly top: number }[];
+  /** The map's top left corner, in world pixels at its zoom (`worldPixel`). */
+  readonly corner: { readonly x: number; readonly y: number };
 }
 
 /** A point in world pixels at zoom `z` (Web Mercator, 256-pixel tiles). */
@@ -315,5 +317,6 @@ export function mapLayout(points: readonly MapPoint[], maxZoom: number): MapLayo
     points: Object.freeze(
       px.map((p) => Object.freeze({ left: Math.round(p.x - left), top: Math.round(p.y - topPx) })),
     ),
+    corner: Object.freeze({ x: left, y: topPx }),
   });
 }

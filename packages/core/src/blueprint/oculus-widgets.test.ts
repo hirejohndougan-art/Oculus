@@ -49,6 +49,15 @@ const ALL: readonly (readonly [string, Settings, object])[] = [
     { heading: "Where", places: [{ _id: "a", place: to(1) }] },
     { type: "map", heading: "Where", places: [{ recordId: id(1) }] },
   ],
+  [
+    "places-map",
+    { places: [{ _id: "a", place: to(1) }], tour: "walking", route: "1,1;1,2" },
+    {
+      type: "map",
+      places: [{ recordId: id(1) }],
+      tour: { by: "walking", route: "1,1;1,2" },
+    },
+  ],
   ["records-map", { linked_places: "yes" }, { type: "recordmap", linkedPlaces: true }],
   [
     "collection-items",

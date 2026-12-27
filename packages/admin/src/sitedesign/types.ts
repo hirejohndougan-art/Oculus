@@ -439,6 +439,8 @@ export type CollectionBlock =
       readonly type: "map";
       readonly heading?: string;
       readonly places: readonly { readonly recordId: string }[];
+      /** A tour's stops and route, made in the page builder (T-214). */
+      readonly tour?: { readonly by: "walking" | "driving"; readonly route?: string };
     }
   // Every record public on the site with a position (S-494, D-639).
   | { readonly type: "recordmap"; readonly heading?: string; readonly linkedPlaces?: true }

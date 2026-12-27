@@ -21,6 +21,7 @@ import {
   type WidgetSettings,
 } from "./settings.js";
 import type { BlueprintPage, Setting, Settings } from "./types.js";
+import { routePoints } from "../tour-route.js";
 
 export { MAX_LIST_ENTRIES };
 
@@ -212,6 +213,9 @@ function checkValue(
       }
       return;
     }
+    case "route":
+      if (routePoints(value) === undefined) refuse("a route drawn on the map.");
+      return;
     case "hidden":
       if (setting.name === "_column_size") {
         if (!isNumber(value, 1, 100)) refuse("a width from 1 to 100.");

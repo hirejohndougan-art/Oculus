@@ -59,6 +59,7 @@ export const VERSIONED_STATIC_PATHS: ReadonlySet<string> = new Set([
   "/site/random.js",
   "/site/lists.js",
   "/site/year-map.js",
+  "/site/tour.js",
   "/site/exhibit.js",
   "/site/tags.js",
   "/site/in-person.css",

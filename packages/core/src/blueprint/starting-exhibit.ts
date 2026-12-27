@@ -195,7 +195,10 @@ const LAYOUTS: Readonly<{
     ]),
   ],
   map_tour: ({ lead, map, stop, text }) => [
-    section(1, [words("exlead", lead), widget("exmap", "places-map", { heading: map })]),
+    section(1, [
+      words("exlead", lead),
+      widget("exmap", "places-map", { heading: map, tour: "walking" }),
+    ]),
     ...[2, 3, 4].map((n) =>
       section(
         n,

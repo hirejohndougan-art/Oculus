@@ -31,6 +31,8 @@ import type {
   SectionElement,
   WidgetElement,
 } from "./types.js";
+import { isPlainObject } from "../issues.js";
+import { isTourWay } from "../tour-route.js";
 
 /** The theme values today's styles are read with. */
 export interface ConvertTheme {
@@ -315,7 +317,19 @@ function widgetContent(node: WidgetNode): readonly [string, Draft] {
         { ...heading, ...(s.linkedPlaces === true ? { linked_places: "yes" } : {}) },
       ];
     case "map":
-      return ["places-map", { ...heading, places: recordList(s.places, "place") }];
+      return [
+        "places-map",
+        {
+          ...heading,
+          places: recordList(s.places, "place"),
+          ...(isPlainObject(s.tour) && isTourWay(s.tour.by)
+            ? {
+                tour: s.tour.by,
+                ...(typeof s.tour.route === "string" ? { route: s.tour.route } : {}),
+              }
+            : {}),
+        },
+      ];
     case "filmstrip":
       return ["filmstrip", { ...heading, frames: recordList(s.frames, "record") }];
     case "items":

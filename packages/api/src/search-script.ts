@@ -334,3 +334,104 @@ export const YEAR_MAP_SCRIPT = `"use strict";
   box.addEventListener("input", function () { if (box.value && box.validity.valid) slider.value = box.value; });
 })();
 `;
+
+/**
+ * A tour's "Show where I am" (T-214), `/site/tour.js`, right after each tour.
+ * The phone is asked where it is only once the button is pressed, and only
+ * until it is pressed again; the dot and the nearest stop are worked out here
+ * and nothing is sent, kept or put in the page's address. On an iPhone the
+ * directions open its own map app.
+ */
+export const TOUR_SCRIPT = `"use strict";
+(function () {
+  var tours = document.querySelectorAll("[data-tour]:not([data-ready])");
+  var apple = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  function meters(a, b) {
+    var rad = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * rad;
+    var dLng = (b.lng - a.lng) * rad;
+    var h = Math.pow(Math.sin(dLat / 2), 2) + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.pow(Math.sin(dLng / 2), 2);
+    return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  for (var i = 0; i < tours.length; i++) (function (tour) {
+    tour.setAttribute("data-ready", "");
+    var stops = [].slice.call(tour.querySelectorAll(".tour-stops > li[data-lat]")).map(function (li) {
+      return {
+        lat: Number(li.getAttribute("data-lat")),
+        lng: Number(li.getAttribute("data-lng")),
+        title: li.querySelector("a").textContent,
+        link: li.querySelector(".tour-directions")
+      };
+    });
+    if (apple) stops.forEach(function (s) {
+      if (s.link) s.link.href = "https://maps.apple.com/?daddr=" + s.lat + "," + s.lng +
+        "&dirflg=" + (tour.getAttribute("data-tour") === "driving" ? "d" : "w");
+    });
+    var me = tour.querySelector("[data-tour-me]");
+    var map = tour.querySelector("svg.map");
+    if (!me || !navigator.geolocation || !window.isSecureContext || !stops.length) return;
+    var button = me.querySelector("button");
+    var said = me.querySelector("[aria-live]");
+    var start = button.textContent;
+    var watching = null;
+    var dot = null;
+    var last = "";
+    me.hidden = false;
+    function distance(m) {
+      if (m < 300) return tour.getAttribute("data-short")
+        .replace("{feet}", String(Math.max(50, Math.round(m * 3.28084 / 50) * 50)))
+        .replace("{meters}", String(Math.max(10, Math.round(m / 10) * 10)));
+      return tour.getAttribute("data-long")
+        .replace("{miles}", String(Math.round(m / 160.9344) / 10))
+        .replace("{km}", String(Math.round(m / 100) / 10));
+    }
+    function say(words) { if (words !== last) { last = words; said.textContent = words; } }
+    function off() {
+      if (watching !== null) navigator.geolocation.clearWatch(watching);
+      watching = null;
+      if (dot) dot.remove();
+      dot = null;
+      button.textContent = start;
+    }
+    function put(at) {
+      if (!map) return true;
+      var scale = 256 * Math.pow(2, Number(map.getAttribute("data-map-zoom")));
+      var lat = at.lat * Math.PI / 180;
+      var x = (at.lng + 180) / 360 * scale - Number(map.getAttribute("data-map-left"));
+      var y = (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * scale - Number(map.getAttribute("data-map-top"));
+      var box = map.viewBox.baseVal;
+      if (!(x >= 0 && y >= 0 && x <= box.width && y <= box.height)) {
+        if (dot) dot.remove();
+        dot = null;
+        return false;
+      }
+      if (!dot) {
+        dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        dot.setAttribute("class", "me");
+        dot.setAttribute("r", "9");
+        dot.setAttribute("aria-hidden", "true");
+        map.appendChild(dot);
+      }
+      dot.setAttribute("cx", String(Math.round(x)));
+      dot.setAttribute("cy", String(Math.round(y)));
+      return true;
+    }
+    button.addEventListener("click", function () {
+      if (watching !== null) { off(); say(""); return; }
+      say(tour.getAttribute("data-looking"));
+      button.textContent = tour.getAttribute("data-stop");
+      watching = navigator.geolocation.watchPosition(function (found) {
+        if (watching === null) return;
+        var at = { lat: found.coords.latitude, lng: found.coords.longitude };
+        var near = stops.map(function (s) { return { stop: s, away: meters(at, s) }; })
+          .sort(function (a, b) { return a.away - b.away; })[0];
+        say((put(at) ? "" : tour.getAttribute("data-off") + " ") + tour.getAttribute("data-found")
+          .replace("{distance}", distance(near.away)).replace("{stop}", near.stop.title));
+      }, function (problem) {
+        // One that couldn't be read yet may be next time; a refusal is final.
+        if (problem.code === 1 || !dot) { off(); say(tour.getAttribute("data-refused")); }
+      }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+    });
+  })(tours[i]);
+})();
+`;

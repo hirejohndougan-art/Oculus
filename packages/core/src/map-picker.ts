@@ -158,3 +158,5 @@ export function zoomedView(
   );
   return { ...middle, zoom };
 }
+
+export { MAX_ROUTE_POINTS, routePoints, routeText } from "./tour-route.js";

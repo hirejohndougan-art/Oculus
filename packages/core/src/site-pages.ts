@@ -194,6 +194,7 @@ import {
   type SecondaryMenu,
   type SiteMenuItem,
 } from "./site-menus.js";
+import { isTourWay, routePoints, type TourWay } from "./tour-route.js";
 
 export const PAGE_BLOCK_TYPES = Object.freeze([
   "heading",
@@ -283,6 +284,8 @@ export type PageBlock =
       readonly type: "map";
       readonly places: readonly { readonly recordId: string }[];
       readonly heading?: string;
+      /** The places are a tour's stops, in order; `route` as `routePoints` reads it (T-214). */
+      readonly tour?: { readonly by: TourWay; readonly route?: string };
     }
   // Every record public on the site that has a position (S-494, D-639);
   // `linkedPlaces`: records with none of their own placed at a place they
@@ -821,6 +824,30 @@ function checkCount(
   return undefined;
 }
 
+/** A map's tour (T-214): how visitors go, and the route line when there is one. */
+function checkTour(
+  value: unknown,
+  path: readonly (string | number)[],
+  issues: Issue[],
+): { readonly by: TourWay; readonly route?: string } | undefined {
+  const at = [...path, "tour"];
+  if (!isPlainObject(value)) {
+    issues.push(issue(at, "not_an_object", "A tour is { by, route }."));
+    return undefined;
+  }
+  onlyKeys(value, ["by", "route"], at, issues);
+  const { by, route } = value;
+  if (!isTourWay(by)) {
+    issues.push(issue([...at, "by"], "invalid_value", "A tour is walking or driving."));
+    return undefined;
+  }
+  if (route !== undefined && (typeof route !== "string" || routePoints(route) === undefined)) {
+    issues.push(issue([...at, "route"], "invalid_route", "This isn't a route."));
+    return undefined;
+  }
+  return Object.freeze({ by, ...(route === undefined || route === "" ? {} : { route }) });
+}
+
 /** One block, checked (site-header-footer.ts uses it too). */
 export function checkBlock(
   value: unknown,
@@ -1119,7 +1146,7 @@ export function checkBlock(
       });
     }
     case "map": {
-      onlyKeys(value, ["type", "places", "heading"], path, issues);
+      onlyKeys(value, ["type", "places", "heading", "tour"], path, issues);
       const list = value.places;
       if (!Array.isArray(list) || list.length === 0 || list.length > MAX_MAP_PLACES) {
         issues.push(
@@ -1157,10 +1184,13 @@ export function checkBlock(
           : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
       if (places.length !== list.length) return undefined;
       if (value.heading !== undefined && heading === undefined) return undefined;
+      const tour = value.tour === undefined ? undefined : checkTour(value.tour, path, issues);
+      if (value.tour !== undefined && tour === undefined) return undefined;
       return Object.freeze({
         type: "map",
         places: Object.freeze(places),
         ...(heading === undefined ? {} : { heading }),
+        ...(tour === undefined ? {} : { tour }),
       });
     }
     case "recordmap": {

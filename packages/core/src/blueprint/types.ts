@@ -33,6 +33,8 @@ export type SettingType =
   | "css_filters"
   /** A block of the simple editor or T-131's builder, whole (`oculus-block`). */
   | "block"
+  /** A tour's route line, drawn on its map (T-214). */
+  | "route"
   | "heading"
   | "notice";
 

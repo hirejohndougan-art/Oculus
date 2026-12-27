@@ -6,6 +6,7 @@
  * device-specific key (name, name_tablet, name_mobile).
  */
 import { StepSelect, locked, stepsFor } from "./lock";
+import { RouteControl } from "./route";
 import { wp } from "./wp";
 import { config, presetFor, useStore } from "./store";
 import { Icon, Popover } from "./ui";
@@ -3188,6 +3189,7 @@ export const REGISTRY = {
   css_filters: FiltersControl,
   repeater: RepeaterControl,
   structure: StructureControl,
+  route: RouteControl,
 };
 
 export { useMemo };

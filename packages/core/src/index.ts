@@ -944,9 +944,12 @@ export {
   mapLayout,
   tileOrigin,
   tileUrl,
+  worldPixel,
   validateMapTiles,
 } from "./map-tiles.js";
 export type { MapLayout, MapPoint, MapTiles } from "./map-tiles.js";
+export { MAX_ROUTE_POINTS, isTourWay, routePoints, routeText } from "./tour-route.js";
+export type { TourWay } from "./tour-route.js";
 export type {
   SecondStepMethods,
   SecondStepRule,

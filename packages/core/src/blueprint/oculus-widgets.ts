@@ -11,6 +11,7 @@
 import type { RandomKind, SitePageBlock } from "../site-pages.js";
 import { SETTING_BLOCKS, WIDGETS } from "./data.js";
 import type { LinkValue, Setting, SettingBlock, Settings, WidgetInfo } from "./types.js";
+import { isTourWay, routePoints } from "../tour-route.js";
 
 /**
  * The most each block shows, as site-pages.ts has them (a test compares the
@@ -215,13 +216,31 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     // Or a secondary menu, by its ID (T-206c): site-menus.ts's SECONDARY_MENU_ID (a test compares them).
     also: "^m[a-z0-9]{7,15}$",
   }),
-  "places-map": content("Map of places", HEADING_OR_NONE, {
-    name: "places",
-    type: "repeater",
-    label: "Places",
-    description: `Up to ${String(BLOCK_LIMITS.places)}. A place shows once its record is public and has a position.`,
-    fields: [record("place", "Place", "")],
-  }),
+  "places-map": content(
+    "Map of places",
+    HEADING_OR_NONE,
+    {
+      name: "places",
+      type: "repeater",
+      label: "Places",
+      description: `Up to ${String(BLOCK_LIMITS.places)}. A place shows once its record is public and has a position.`,
+      fields: [record("place", "Place", "")],
+    },
+    {
+      name: "tour",
+      type: "select",
+      label: "Make it a tour",
+      description: "Numbers the places as stops, in this order, with directions to each.",
+      default: "",
+      options: { "": "No", walking: "A walking tour", driving: "A driving tour" },
+    },
+    {
+      name: "route",
+      type: "route",
+      label: "Route line",
+      condition: { tour: ["walking", "driving"] },
+    },
+  ),
   "records-map": content("Map of records", HEADING, {
     name: "linked_places",
     type: "switch",
@@ -510,7 +529,24 @@ export function ownBlock(widgetType: string, s: Settings): SitePageBlock | undef
       };
     case "places-map": {
       const places = recordsOf(s.places, "place", BLOCK_LIMITS.places);
-      return places.length === 0 ? undefined : { type: "map", ...headingOf(s), places };
+      const route = routePoints(s.route);
+      return places.length === 0
+        ? undefined
+        : {
+            type: "map",
+            ...headingOf(s),
+            places,
+            ...(isTourWay(s.tour)
+              ? {
+                  tour: {
+                    by: s.tour,
+                    ...(route === undefined || route.length < 2
+                      ? {}
+                      : { route: s.route as string }),
+                  },
+                }
+              : {}),
+          };
     }
     case "filmstrip": {
       const frames = recordsOf(s.frames, "record", BLOCK_LIMITS.frames);

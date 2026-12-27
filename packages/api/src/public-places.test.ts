@@ -325,3 +325,54 @@ describe("the map by year (T-211)", () => {
     expect(reply.body).not.toContain("Rope Mill");
   });
 });
+
+describe("a tour (T-214)", () => {
+  const ROUTE = "29.46000,-95.05000;29.46100,-95.05100;29.46200,-95.05000";
+  const tour = (by: string, more: object = {}) => ({
+    type: "map",
+    heading: "Around Inventedville",
+    places: [mill, cafe, town].map((recordId) => ({ recordId })),
+    tour: { by, ...more },
+  });
+
+  it("numbers the stops in order, draws the line and links directions", async () => {
+    await h.exhibit(h.w.a1, "A walk", [
+      h.page("/exhibits/walk", "A walk", [tour("walking", { route: ROUTE })]),
+      h.page("/exhibits/walk/two", "A drive", [tour("driving")]),
+    ]);
+    const page = await body("/exhibits/walk");
+    const stops = [
+      ...page.matchAll(/<li id="page-map-1-stop-(\d)"[^>]*> <a href="\/records\/([^"]+)"/g),
+    ];
+    expect(stops.map((s) => [s[1], s[2]])).toEqual([
+      ["1", mill],
+      ["2", cafe],
+      ["3", town],
+    ]);
+    expect(page).toMatch(/Walking tour · 3 stops · about 950 ft \(290 m\)/);
+    expect(page.match(/<polyline/g)).toHaveLength(2);
+    expect(page).toMatch(/points="\d+,\d+ \d+,\d+ \d+,\d+"/);
+    expect(page).toContain("<title>Stop 1: Rope Mill (approximate location)</title>");
+    expect(page).toContain(
+      "https://www.google.com/maps/dir/?api=1&amp;destination=29.460000%2C-95.050000&amp;travelmode=walking",
+    );
+    // Without scripts there is no button that does nothing.
+    expect(page).toContain("data-tour-me hidden");
+    // No line is made up between the stops of one nobody drew.
+    const drive = await body("/exhibits/walk/two");
+    expect(drive).not.toContain("<polyline");
+    expect(drive).toContain("travelmode=driving");
+    expect(drive).toContain("Driving tour · 3 stops<");
+  });
+
+  it("asks where the phone is only on its page's button, and sends nothing", async () => {
+    const reply = await h.get("a1", "/exhibits/walk");
+    expect(reply.headers["content-security-policy"]).toContain("script-src 'self'");
+    const script = (await h.get("a1", "/site/tour.js", "*/*")).body;
+    expect(script).toContain("watchPosition");
+    expect(script).not.toMatch(
+      /fetch|XMLHttpRequest|sendBeacon|localStorage|cookie|history|getCurrentPosition/,
+    );
+    expect(script.indexOf("watchPosition")).toBeGreaterThan(script.indexOf('"click"'));
+  });
+});

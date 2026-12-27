@@ -319,7 +319,13 @@ import type { WidgetElement } from "@oculus/core/blueprint";
 import type { CardReads, ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
 import type { ShownExhibit } from "@oculus/db/on-demand";
 import type { PlaceParts } from "./public-places.js";
-import { LISTS_SCRIPT, RANDOM_SCRIPT, SEARCH_SCRIPT, YEAR_MAP_SCRIPT } from "./search-script.js";
+import {
+  LISTS_SCRIPT,
+  RANDOM_SCRIPT,
+  SEARCH_SCRIPT,
+  TOUR_SCRIPT,
+  YEAR_MAP_SCRIPT,
+} from "./search-script.js";
 import { EXHIBIT_SCRIPT, TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { multipartBoundary } from "./body.js";
 import { Refusal } from "./errors.js";
@@ -489,6 +495,7 @@ const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
 const RANDOM_ASSET = scriptAsset(RANDOM_SCRIPT);
 const LISTS_ASSET = scriptAsset(LISTS_SCRIPT);
 const YEAR_MAP_ASSET = scriptAsset(YEAR_MAP_SCRIPT);
+const TOUR_ASSET = scriptAsset(TOUR_SCRIPT);
 const EXHIBIT_ASSET = scriptAsset(EXHIBIT_SCRIPT);
 /** "Who's in this photo"'s outlines (T-195b), made once. */
 const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
@@ -502,6 +509,7 @@ const SEARCH_VERSION = assetVersion(SEARCH_SCRIPT);
 const RANDOM_VERSION = assetVersion(RANDOM_SCRIPT);
 const LISTS_VERSION = assetVersion(LISTS_SCRIPT);
 const YEAR_MAP_VERSION = assetVersion(YEAR_MAP_SCRIPT);
+const TOUR_VERSION = assetVersion(TOUR_SCRIPT);
 const EXHIBIT_VERSION = assetVersion(EXHIBIT_SCRIPT);
 const TAGS_VERSION = assetVersion(TAGS_SCRIPT);
 const cssVersions = new WeakMap<Look, string>();
@@ -1612,7 +1620,7 @@ export function siteCss(look: Look): string {
     `.people-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.people-cards a,.people-cards span{display:block}.people-cards img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-bottom:${unit(0.5)}}.person-page>img{display:block;width:100%;max-width:20rem;height:auto}`,
     `.institution-details{margin:0;display:grid;gap:${unit(0.75)}}.institution-details dt{font-weight:600}.institution-details dd{margin:0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
-    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}`,
+    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.page-map .pin-count{fill:#ffffff;font-size:13px;font-weight:700;pointer-events:none}.page-map .pin-count-dark{fill:${color(c.link)}}.page-tour .route,.page-tour .route-edge{fill:none;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.page-tour .route-edge{stroke:#ffffff;stroke-width:8}.page-tour .me{fill:#1a73e8;stroke:#ffffff;stroke-width:3}.tour-stops li{margin:${unit(0.5)} 0;padding-left:${unit(0.25)}}.tour-directions{display:inline-block;padding:${unit(0.5)} 0;margin-left:${unit(0.5)}}.tour-me button{font:inherit;padding:${unit(0.5)} ${unit(1)};min-height:2.75rem}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}`,
     `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
     `.filmstrip{list-style:none;padding:0;margin:0;display:flex;gap:${unit(0.5)};overflow-x:auto}.filmstrip li{flex:0 0 10rem}.filmstrip img{display:block;width:100%;height:7rem;object-fit:cover}.filmstrip span{display:block;font-size:0.9rem}`,
     `.departures{border-collapse:collapse;width:100%}.departures th,.departures td{text-align:left;padding:${unit(0.5)};border-bottom:1px solid ${color(c.border)}}`,
@@ -2618,11 +2626,13 @@ export interface PageMap {
   readonly places: ReadonlyMap<string, BrowseEntry>;
   /** Of those, each with a public position; `approximate` when it isn't marked exact (T-210b). */
   readonly points: ReadonlyMap<string, MapPoint & { readonly approximate?: true }>;
+  /** Draws a tour (T-214), when the page has one. */
+  readonly tour?: typeof import("./public-tour.js").tourHtml;
 }
 
 /** A map block: the tiles and pins (when there is a provider and a position), then the places as a list, then the credit. */
 function mapBlockHtml(
-  block: { readonly places: readonly { readonly recordId: string }[]; readonly heading?: string },
+  block: Extract<SitePageBlock, { readonly type: "map" }>,
   records: ReadonlySet<string>,
   map: PageMap | undefined,
   index: number,
@@ -2634,6 +2644,13 @@ function mapBlockHtml(
     return entry === undefined ? [] : [entry];
   });
   if (shown.length === 0) return "";
+  if (block.tour !== undefined && map.tour !== undefined) {
+    return map.tour({ ...block, tour: block.tour }, shown, map, {
+      index,
+      script: TOUR_VERSION,
+      ...(language === undefined ? {} : { language }),
+    });
+  }
   const pinned = shown.flatMap((e) => {
     const point = map.points.get(e.id);
     return point === undefined ? [] : [{ entry: e, point }];
@@ -3628,7 +3645,7 @@ export function sitePage(
       // An exhibit's page, its own (S-2430).
       ...((found.exhibit !== undefined && !print) ||
       blocks.some((b) =>
-        /class="advanced-search"|data-random-more|data-list-tools|class="xcards-bar"/.test(
+        /class="advanced-search"|data-tour=|data-random-more|data-list-tools|class="xcards-bar"/.test(
           b.toString(),
         ),
       )
@@ -9094,7 +9111,11 @@ export function publicPages(options: PublicPageOptions): {
         const stored = await readPublicMapTiles(options.db, timeLimit);
         const checked = stored.set ? validateMapTiles(stored.tiles) : undefined;
         const tiles = checked === undefined ? DEFAULT_MAP_TILES : checked.ok ? checked.value : null;
-        map = { tiles, places, points };
+        const tour =
+          placeIds.length > 0 && blocks.some((b) => b.type === "map" && b.tour !== undefined)
+            ? (await import("./public-tour.js")).tourHtml
+            : undefined;
+        map = { tiles, places, points, ...(tour === undefined ? {} : { tour }) };
       }
     } catch (error) {
       log({
@@ -13571,6 +13592,15 @@ export function publicPages(options: PublicPageOptions): {
         handler: (request) => {
           siteOf(request);
           return YEAR_MAP_ASSET;
+        },
+      },
+      // A tour's "Show where I am" (T-214), loaded only by a page with one.
+      {
+        method: "GET",
+        path: "/site/tour.js",
+        handler: (request) => {
+          siteOf(request);
+          return TOUR_ASSET;
         },
       },
       // An exhibit's photos full screen and its links' cards (S-2430, S-2440), loaded only by its pages.
