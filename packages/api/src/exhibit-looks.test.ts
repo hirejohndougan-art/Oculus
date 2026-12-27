@@ -248,7 +248,7 @@ describe("an exhibit's own colours and fonts (T-207h)", () => {
     };
     expect(await draw(pageId)).toContain('aria-label="The boats"');
     expect(await draw()).not.toContain("The boats");
-    ok(await save(undefined, { more: undefined } as Partial<Exhibit>));
+    ok(await save(undefined, { more: [] }));
   });
 
   it("are what its pages are checked with, all of them when they change", async () => {
