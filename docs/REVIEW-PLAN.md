@@ -7,7 +7,7 @@ John, 2026-12-26 4:46 PM CT: "Pick up code review"; 5:36 PM CT: "Yes" to chats t
 | R1 | Exhibit previews, one-exhibit editors, shared items, publish dates, visitor statistics, Browse's filters | S-1400 | none | done Dec 26 |
 | R2 | The Claude connector (its tools, keys, levels, uploads) and sign-in: passwords, second step, sessions, providers, visitor accounts | S-1410 to S-1419 | 1160 to 1164, D-1160 to D-1164 | done Dec 26 |
 | R3 | The simulated shared host and its baseline numbers first; then public pages, sites under one address, saved copies, index.php and .htaccess, public forms | S-1420 to S-1429 | 1165 to 1169, D-1165 to D-1169 | done Dec 27 |
-| R4 | Search, Browse and lists; saving, publishing, withdrawing and deleting records; bulk changes; who may see and do what | S-1430 to S-1439 | 1170 to 1174, D-1170 to D-1174 | Dec 27, 5:40 AM |
+| R4 | Search, Browse and lists; saving, publishing, withdrawing and deleting records; bulk changes; who may see and do what | S-1430 to S-1439 | 1170 to 1174, D-1170 to D-1174 | done Dec 27 |
 | R5 | Uploads, files, images and downloads; backups and restores; updates; the background job | S-1440 to S-1449 | 1175 to 1179, D-1175 to D-1179 | Dec 27, 10:40 AM |
 | R6 | The page builder, headers and menus, standard pages, copies and versions, touch screens, lessons, Home and Settings in the admin | S-1450 to S-1459 | 1180 to 1184, D-1180 to D-1184 | Dec 27, 3:40 PM |
 | R7 | What is still "MERGED, NOT REVIEWED": the riskiest first; then all review branches joined and the full gate | S-1460 to S-1469 | 1185 to 1189, D-1185 to D-1189 | Dec 27, 8:40 PM |

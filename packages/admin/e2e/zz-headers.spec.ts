@@ -427,6 +427,24 @@ test("a secondary menu is made, put in the header and on a page, and folds on a 
   await accessible(visitor, "A public page with a secondary menu");
   await visitor.screenshot({ path: join(SHOTS, "public-second-menu.png") });
 
+  // Its panel is under its heading, and at the screen's right edge opens to the left (S-2600).
+  const panel = second.locator(".sub-menu");
+  const heading = second.locator(".has-sub");
+  const edges = async () => {
+    const [p, h] = [await panel.boundingBox(), await heading.boundingBox()];
+    if (p === null || h === null) throw new Error("The drop-down isn't shown.");
+    return { left: p.x - h.x, right: p.x + p.width - (h.x + h.width), end: p.x + p.width };
+  };
+  await second.evaluate((nav) => {
+    nav.style.cssText = "position:absolute;top:0;left:20px";
+  });
+  await expect.poll(async () => Math.abs((await edges()).left)).toBeLessThan(2);
+  await second.evaluate((nav) => {
+    nav.style.cssText = "position:absolute;top:0;right:20px";
+  });
+  await expect.poll(async () => Math.abs((await edges()).right)).toBeLessThan(2);
+  expect((await edges()).end).toBeLessThanOrEqual(1280);
+
   // On a phone it isn't there until the Menu button opens it, under its own name.
   await visitor.setViewportSize({ width: 375, height: 800 });
   await visitor.reload();

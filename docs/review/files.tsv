@@ -94,7 +94,7 @@ F03	code	packages/db/src/site-passwords.ts	596
 F03	code	packages/db/src/terminal-ask.ts	146		
 F03	code	packages/db/src/visitor-accounts.ts	712	2026-12-26	59ef56eff0
 F03	code	packages/db/src/visitor-providers.ts	499		
-F03	code	packages/service/src/access.ts	599		
+F03	code	packages/service/src/access.ts	599	2026-12-27	0efbb3976d
 F03	code	packages/service/src/custom-roles.ts	606		
 F03	code	packages/service/src/sign-in-pictures.ts	174		
 F03	code	packages/service/src/sign-in-providers.ts	381		
@@ -172,7 +172,7 @@ F04	test	packages/api/src/sign-in-api.password.test.ts	378
 F04	test	packages/api/src/sign-in-api.s163.test.ts	215		
 F04	test	packages/api/src/sign-in-api.test.ts	898		
 F04	test	packages/api/src/visitor-provider-sign-in.test.ts	1240		
-F05	code	packages/db/src/batched-delete.ts	93		
+F05	code	packages/db/src/batched-delete.ts	93	2026-12-27	3c5ed556a2
 F05	code	packages/db/src/cleanup-cli.ts	69		
 F05	code	packages/db/src/client.ts	693		
 F05	code	packages/db/src/cron-runs.ts	71		
@@ -310,7 +310,7 @@ F07	code	packages/core/src/record-links.ts	464
 F07	code	packages/core/src/site-accessibility.ts	735		
 F07	code	packages/core/src/site-path-names.ts	193		
 F07	code	packages/core/src/translations.ts	180		
-F07	code	packages/db/src/browse-filters.ts	281		
+F07	code	packages/db/src/browse-filters.ts	281	2026-12-27	d4e234558d
 F07	code	packages/db/src/exhibit-editors.ts	240		
 F07	code	packages/db/src/exhibit-previews.ts	149		
 F07	code	packages/db/src/exhibitions.ts	250		
@@ -325,10 +325,10 @@ F07	code	packages/db/src/public-files.ts	460
 F07	code	packages/db/src/public-look.ts	772		
 F07	code	packages/db/src/public-news.ts	165		
 F07	code	packages/db/src/public-scans.ts	169		
-F07	code	packages/db/src/public-search.ts	1269		
+F07	code	packages/db/src/public-search.ts	1269	2026-12-27	5115b57af4
 F07	code	packages/db/src/public-submissions.ts	290		
 F07	code	packages/db/src/public-terms.ts	863		
-F07	code	packages/db/src/publish-dates.ts	276		
+F07	code	packages/db/src/publish-dates.ts	276	2026-12-27	0848069221
 F07	code	packages/db/src/site-public-access.ts	306		
 F07	code	packages/db/src/site-public-paths.ts	189		
 F07	test	packages/admin/src/exhibitions/Exhibitions.test.tsx	206		
@@ -383,7 +383,7 @@ F08	code	packages/service/src/hidden-links.ts	130
 F08	code	packages/service/src/iiif-images.ts	436		
 F08	code	packages/service/src/insights.ts	251		
 F08	code	packages/service/src/portal-sites.ts	91		
-F08	code	packages/service/src/publish-dates.ts	143		
+F08	code	packages/service/src/publish-dates.ts	143	2026-12-27	9444a6dc81
 F08	code	packages/service/src/site-public-access.ts	127		
 F08	code	packages/service/src/site-showings.ts	406		
 F08	code	packages/api/src/collection-uses-api.ts	206		
@@ -481,7 +481,7 @@ F09	code	packages/api/src/public-standard-lists.ts	130
 F09	code	packages/api/src/public-subjects.ts	707		
 F09	code	packages/api/src/public-touch.ts	523		
 F09	code	packages/api/src/public-words.ts	269		
-F09	code	packages/api/src/publish-dates.ts	74		
+F09	code	packages/api/src/publish-dates.ts	74	2026-12-27	e7c8ee0aa9
 F09	code	packages/api/src/record-map.ts	418		
 F09	code	packages/api/src/search-script.ts	228		
 F09	code	packages/api/src/theme-preview.ts	149		
@@ -812,7 +812,7 @@ F14	code	packages/db/migrations/0950_deletion_files.sql	204
 F14	code	packages/db/migrations/0951_snapshot_checks_its_own_records.sql	119		
 F14	code	packages/db/migrations/0960_scan_order.sql	52		
 F14	code	packages/db/migrations/0980_insights.sql	118		
-F14	code	packages/db/migrations/1000_deletion_transcriptions.sql	150		
+F14	code	packages/db/migrations/1000_deletion_transcriptions.sql	150	2026-12-27	c61907fc5d
 F14	code	packages/db/migrations/1020_hidden_standard_pages.sql	61		
 F14	code	packages/db/migrations/1040_site_page_parts.sql	599		
 F14	code	packages/db/migrations/1041_public_page_reads.sql	242		
@@ -922,7 +922,7 @@ F16	code	packages/db/src/pending-changes.ts	394
 F16	code	packages/db/src/record-checks.ts	674		
 F16	code	packages/db/src/record-delete.ts	740		
 F16	code	packages/db/src/record-list.ts	320		
-F16	code	packages/db/src/record-page-uses.ts	149		
+F16	code	packages/db/src/record-page-uses.ts	149	2026-12-27	ee3cea63d2
 F16	code	packages/db/src/record-site-showings.ts	824		
 F16	code	packages/db/src/record-versions.ts	498		
 F16	code	packages/db/src/search.ts	454		
@@ -963,11 +963,11 @@ F17	code	packages/service/src/collections.ts	265
 F17	code	packages/service/src/data-cleaning.ts	421		
 F17	code	packages/service/src/definitions.ts	1374		
 F17	code	packages/service/src/normalize.ts	621		
-F17	code	packages/service/src/record-deletion.ts	678		
-F17	code	packages/service/src/record-page-uses.ts	200		
+F17	code	packages/service/src/record-deletion.ts	678	2026-12-27	16c17ffb84
+F17	code	packages/service/src/record-page-uses.ts	200	2026-12-27	f4a8f7bf58
 F17	code	packages/service/src/relationship-types.ts	168		
 F18	code	packages/service/src/service.ts	8831		
-F18	code	packages/api/src/record-batch.ts	1765		
+F18	code	packages/api/src/record-batch.ts	1765	2026-12-27	43fe02f23c
 F18	test	packages/api/src/record-batch-api.test.ts	539		
 F18	test	packages/api/src/record-batch-box-api.test.ts	370		
 F18	test	packages/api/src/record-batch-exhibition-api.test.ts	292		
@@ -1099,7 +1099,7 @@ F21	code	packages/db/src/file-scans.ts	698
 F21	code	packages/db/src/file-text-words.ts	249		
 F21	code	packages/db/src/file-texts.ts	797		
 F21	code	packages/db/src/nagpra-consultation-files.ts	241		
-F21	code	packages/db/src/record-positions.ts	271		
+F21	code	packages/db/src/record-positions.ts	271	2026-12-27	9a75ed517f
 F21	code	packages/db/src/recording-tracks.ts	417		
 F21	code	packages/db/src/scan-order.ts	75		
 F21	code	packages/db/src/storage.ts	276		
@@ -2716,7 +2716,7 @@ F51	code	packages/admin/src/printing/lazy.tsx	12
 F51	code	packages/admin/src/reports/Reports.tsx	1019		
 F51	code	packages/admin/src/sets/BatchPanels.tsx	800		
 F51	code	packages/admin/src/sets/Sets.tsx	412		
-F51	code	packages/admin/src/sets/batch-calls.ts	58		
+F51	code	packages/admin/src/sets/batch-calls.ts	58	2026-12-27	272ba39cb4
 F51	code	packages/admin/src/sets/queries.ts	95		
 F51	code	scripts/fingerprints.mjs	49		
 F51	test	packages/admin/src/notifications/Bell.test.tsx	229		
@@ -2748,7 +2748,7 @@ F52	code	packages/admin/src/allWords.ts	2
 F52	code	packages/admin/src/api.ts	428		
 F52	code	packages/admin/src/frame/AddMenu.tsx	37		
 F52	code	packages/admin/src/frame/FindAnything.module.css	109		
-F52	code	packages/admin/src/frame/FindAnything.tsx	276		
+F52	code	packages/admin/src/frame/FindAnything.tsx	276	2026-12-27	49dff578d6
 F52	code	packages/admin/src/frame/Frame.module.css	625		
 F52	code	packages/admin/src/frame/Frame.tsx	925		
 F52	code	packages/admin/src/frame/Home.tsx	65		
