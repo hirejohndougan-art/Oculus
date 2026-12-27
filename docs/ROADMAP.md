@@ -371,7 +371,7 @@ Goal: pick a place in Dickinson and see its past. John: "Do all of part 1 and me
 
 ### Part 1
 
-- [ ] **T-210 Places ready for the Time Machine** `deps: none` BUILT, NOT MERGED (John, 2026-12-27; autopilot/T-210; migration 1172; D-1200).
+- [~] **T-210 Places ready for the Time Machine** `deps: none` MERGED, NOT REVIEWED (John, 2026-12-27; migration 1172; D-1200): the code, parts a to f; g and h wait on John.
   - [x] **T-210a** A place's page says "Located in", not "Collection", and its larger place is no longer offered as a collection in search.
   - [x] **T-210b** A place's point says how sure it is: `location_certainty` is exact, approximate or area. Anything not marked exact is drawn with a dashed pin and the words "(approximate location)".
   - [x] **T-210c** A record with no position of its own takes its most certain linked place, never an area or a place that other public places are in, so a town never stands in for a building.

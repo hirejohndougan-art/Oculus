@@ -145,7 +145,6 @@ MERGED WITH JOHN'S LEAVE: S-1410 · autopilot/merge-1226g · 2026-12-26 11:16 PM
 MERGED WITH JOHN'S LEAVE: S-2100 to S-2103 · autopilot/merge-1226h · 2026-12-27 12:35 AM CT
 MERGED WITH JOHN'S LEAVE: S-2200 to S-2250, S-1340, S-1311, S-1411 and S-1412 · autopilot/merge-1227a · 2026-12-27 3:51 AM CT
 MERGED WITH JOHN'S LEAVE: S-2300 and S-2400 · autopilot/merge-1227c · 2026-12-27 4:52 AM CT (merge-1227b has nothing left to merge)
-NEXT IN LINE after merge-1227b (not the merge turn): T-210 on autopilot/T-210 (migration 1133), in its full test now (John: "Do all of part 1 and merge them when built", 2026-12-27 12:59 AM CT). John's Time Machine chat merges it, once merge-1227b is in and the test passes.
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 3:51 AM CT
 MERGED WITH JOHN'S LEAVE: S-2600 · autopilot/merge-1227d · 2026-12-27 7:38 AM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 7:38 AM CT
@@ -156,6 +155,7 @@ LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line
 MERGED WITH JOHN'S LEAVE: S-2430a · autopilot/zoom-address · 2026-12-27 4:01 PM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 4:01 PM CT
 MERGED WITH JOHN'S LEAVE: S-1440 · autopilot/merge-1227g · 2026-12-27 5:26 PM CT
-NEXT IN LINE (not the merge turn): T-210 on autopilot/T-210-merge (S-1440 and main in it), in its full test (John: "Yes", 2026-12-27 4:26 PM CT, if it passes). Migration 1172, D-1200.
-AFTER THAT: T-211 to T-214 on autopilot/T-212 (T-210, S-1440 and main in it), in their full test (John: "You can go ahead and merge those as well", 2026-12-27 4:39 PM CT, if it passes). Migration 1173, D-1201, D-1202.
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 5:26 PM CT
+MERGED WITH JOHN'S LEAVE: T-210 · autopilot/T-210-merge · 2026-12-27 5:59 PM CT
+NEXT IN LINE (not the merge turn): T-211 to T-214 on autopilot/T-212 (T-210, S-1440 and main in it), in their full test (John: "You can go ahead and merge those as well", 2026-12-27 4:39 PM CT, if it passes). Migration 1173, D-1201, D-1202.
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 5:59 PM CT
