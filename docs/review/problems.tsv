@@ -1,0 +1,4 @@
+run	found_on	state	problem	could_have
+R1	2026-12-26	held	A site's click maps could grow without a limit	Filled the database and slowed the site
+R1	2026-12-26	held	The visitor report could show the title of a hidden record	Shown a private title to someone who shouldn't see it
+R1	2026-12-26	held	Search robots could walk through every mix of Browse's filters	Used up the server's time on pages nobody reads
