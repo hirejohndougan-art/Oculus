@@ -2,6 +2,7 @@
 // request goes, how answers are rewritten, and a real site's pages served
 // through `/archives/` with every root-relative link kept under it.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -359,6 +360,27 @@ describe("the deep-zoom service address under the name (S-181)", () => {
     expect(out).toContain('data-zoom="/archives/records/r/files/f/iiif"');
     expect(out).toContain('data-original="/archives/records/r/files/f"');
     expect(out).toContain('src="/archives/records/r/files/f/iiif/full/1,1/0/default.jpg"');
+  });
+});
+
+describe("the viewer an exhibit's photo opens in, under the name (S-2430)", () => {
+  it("is asked for at the site's own address, so the photo opens", async () => {
+    const [site] = paths().sites;
+    if (site === undefined) throw new Error("site");
+    expect(
+      prefixHtml(site, '<script src="/site/exhibit.js" data-w-zoom-script="/site/zoom.js?v=1">'),
+    ).toBe(
+      '<script src="/archives/site/exhibit.js" data-w-zoom-script="/archives/site/zoom.js?v=1">',
+    );
+    // Any attribute a page keeps one of the site's addresses in has to be one the name is put in front of.
+    const source = await readFile(new URL("./public-pages.ts", import.meta.url), "utf8");
+    const kept = [...source.matchAll(/(data-[a-z-]+)"?(?:=|: )["'`]+\/(?=[a-z$])/g)].map(
+      (m) => m[1],
+    );
+    expect(kept).toContain("data-w-zoom-script");
+    for (const name of kept) {
+      expect(prefixHtml(site, `<a ${String(name)}="/x">`), name).toContain('="/archives/x"');
+    }
   });
 });
 
