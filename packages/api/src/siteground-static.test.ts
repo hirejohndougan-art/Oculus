@@ -81,7 +81,7 @@ if (req.url === "/${SITE}/site.css?v=${VERSION}" || req.url === "/other/site.css
   ans = { status: 200, headers: { "content-type": "text/html", "x-oculus-static": "fixed" }, body: b64("<p>page</p>") };
 }
 // S-1290: the files only some pages load, and the page builder's stylesheet.
-if (new RegExp("^/${SITE}/site/(?:tags[.]js|insights[.]js|in-person[.]css)[?]v=${VERSION}$").test(req.url)) {
+if (new RegExp("^/${SITE}/site/(?:tags[.]js|insights[.]js|in-person[.]css|exhibit-cards[.](?:css|js))[?]v=${VERSION}$").test(req.url)) {
   ans = { status: 200, headers: { "content-type": req.url.includes(".js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8", "x-oculus-static": "versioned" }, body: b64(${JSON.stringify(CSS)}) };
 }
 if (req.url.startsWith("/${SITE}/site/blueprint.css?v=")) {
