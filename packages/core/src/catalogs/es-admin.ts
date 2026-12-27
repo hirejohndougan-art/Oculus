@@ -7154,7 +7154,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.site_design.save_logo": "Guardar logotipo",
   "admin.sitedesign.site_design.menus": "Menús",
   "admin.sitedesign.site_design.pages": "Páginas",
-  "admin.sitedesign.site_design.exhibits": "Exhibiciones en línea",
   "admin.sitedesign.site_design.theme_settings": "Configuración del tema",
   "admin.sitedesign.site_design.headers_and_footers": "Encabezados y pies de página",
   "admin.sitedesign.site_design.redirects": "Redirecciones",
@@ -8250,6 +8249,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.header.sites_only":
     "Esta exhibición se muestra con el encabezado y los menús del sitio principal. Un administrador del sitio puede darle los suyos.",
   "exhibit.pages.deleted": "{name} se eliminará cuando guarde.",
+  "exhibits.of_site": "Exhibiciones en línea de {site}",
   "my_exhibits.title": "Sus exhibiciones",
   "my_exhibits.lead":
     "Las exhibiciones de {site} que puede editar. Un administrador del sitio las publica.",

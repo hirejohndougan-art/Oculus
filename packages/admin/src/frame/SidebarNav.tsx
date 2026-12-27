@@ -9,7 +9,7 @@
  * sits on its own straight below the site selector, always in view, and
  * the search finds it too.
  */
-import { Link, NavLink, matchPath, useLocation } from "react-router";
+import { Link, matchPath, useLocation } from "react-router";
 import { NavIcon } from "../icons/NavIcon";
 import styles from "./Frame.module.css";
 
@@ -141,18 +141,28 @@ export function isPinnedPath(pinned: readonly NavEntry[], path: string): boolean
 
 /**
  * The links kept out of the folding groups, straight below the site selector
- * and always in view (S-636: Design). Nothing when there are none.
+ * and always in view (S-636: Design; S-2240: Exhibits). The one the page is in
+ * is current: the closest, as Exhibits' address is under Design's. Nothing
+ * when there are none.
  */
 export function PinnedLinks(props: { readonly links: readonly NavEntry[] }) {
+  const { pathname } = useLocation();
   if (props.links.length === 0) return null;
+  const [current] = props.links
+    .filter((link) => isPinnedPath([link], pathname))
+    .sort((a, b) => b.to.length - a.to.length);
   return (
     <ul className={`${styles.navList} ${styles.pinnedList}`} data-pinned="">
       {props.links.map((link) => (
         <li key={link.to}>
-          <NavLink className={styles.navLink} to={link.to} end={link.end ?? false}>
+          <Link
+            className={styles.navLink}
+            to={link.to}
+            {...(link === current ? { "aria-current": "page" as const } : {})}
+          >
             <NavIcon id={link.icon} />
             {link.label}
-          </NavLink>
+          </Link>
         </li>
       ))}
     </ul>
