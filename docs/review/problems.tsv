@@ -31,3 +31,14 @@ R4	2026-12-27	held	Search on the public site missed a name typed without its acc
 R4	2026-12-27	held	Opening an item asked the database about each of its scans by itself, about 1,400 questions for 200 scans	Made items with many scans slow to open, and to delete, on a shared host
 R4	2026-12-27	held	Deleting an item with its scans read every record in the catalog again for each scan	Run past the time limit on a large catalog, so the item could never be deleted
 R4	2026-12-27	held	From the evening on, several forms started with tomorrow's date, and so did the note left on a merged name	Put the wrong day on visits, intakes, exits, news and merges
+R5	2026-12-27	held	A full backup put back on a new server could not be started	Left the archive offline after a disaster, with a good backup in hand
+R5	2026-12-27	held	A file added while a full backup was being made could be missing from it	Lost that file after a restore, with its record still there
+R5	2026-12-27	held	One damaged or stray file on the server made Oculus refuse a whole full backup when it was put back	Kept every other file and record from being restored
+R5	2026-12-27	held	On a shared host, every visit that starts Oculus waited its turn for the files folder and added a row to the database for good	Slowed the site when visitors came together, and grew the database with every visit
+R5	2026-12-27	held	Once the files folder was marked as shared, every visit waited two seconds	Made the whole site slow until someone who runs the server put it right
+R5	2026-12-27	held	When a background job failed, nothing on the Problems list said so	Left dated publishing, search, copies elsewhere or file checks stopped with nobody knowing
+R5	2026-12-27	held	On a shared host, the automatic clean-up of removed files never ran	Filled the disk with files already removed
+R5	2026-12-27	held	The background job went on with downloads past the host's processor limit	Ended the job partway, and gave up on good downloads after three tries
+R5	2026-12-27	held	Back up first, chosen for an update with no database changes, always failed	Kept that update from being installed unless the backup was skipped
+R5	2026-12-27	held	Every backup made before an update was kept for good	Filled the hosting account's disk
+R5	2026-12-27	held	A site's pictures and visitors' messages were listed with a question to the database for each	Made those screens slow with many of them

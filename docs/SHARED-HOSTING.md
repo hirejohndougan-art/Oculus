@@ -88,6 +88,16 @@ The middle of five tries, before (main at 00f4f08) and after the fixes held as S
 | Ask what deleting it would take | 302 ms | 290 ms (mostly loading that part of Oculus the first time) | 409 to 10 |
 | Delete it with its scans | 1,359 ms | 751 ms | 2,388 to 2,389, but one search of every record for links, not one for each scan |
 
+**Review run 5 (2026-12-27), the files folder at each start,** before (main at 25c87c5) and after S-1440, on the build machine with no process started for each. Every visit that starts Oculus took the folder's lock, wrote to it six times and added a row to the database for good; now one an hour does.
+
+| Starting at once | Before, the last ready | After |
+|---|---|---|
+| 1 | 10 ms | 2 ms |
+| 10 | 131 ms | 9 ms |
+| 30 | 435 ms | 13 ms |
+
+One page at a time on the simulated host takes as long as before (Home 0.72 to 0.76 s, Browse 0.62 to 0.66 s), with 9 fewer database statements each: the gain is when visitors come together, and on a slow shared disk. The background job uses 1.7 s of processor with nothing new, as before.
+
 ## Budgets the gate checks (S-188b, S-550)
 
 | What | Today (2026-12-23) | Budget |

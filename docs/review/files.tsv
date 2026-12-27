@@ -175,7 +175,7 @@ F04	test	packages/api/src/visitor-provider-sign-in.test.ts	1240
 F05	code	packages/db/src/batched-delete.ts	93	2026-12-27	3c5ed556a2
 F05	code	packages/db/src/cleanup-cli.ts	69		
 F05	code	packages/db/src/client.ts	693		
-F05	code	packages/db/src/cron-runs.ts	71		
+F05	code	packages/db/src/cron-runs.ts	71	2026-12-27	ab69f93717
 F05	code	packages/db/src/host-checks.ts	158		
 F05	code	packages/db/src/index.ts	1555		
 F05	code	packages/db/src/link-checks.ts	432		
@@ -198,10 +198,10 @@ F05	code	packages/api/src/admin-server.ts	2798
 F05	code	packages/api/src/always-on-settings.ts	103		
 F05	code	packages/api/src/always-on.ts	695		
 F05	code	packages/api/src/body.ts	329		
-F05	code	packages/api/src/cgi-cron.ts	193		
+F05	code	packages/api/src/cgi-cron.ts	193	2026-12-27	a79512f324
 F05	code	packages/api/src/cgi-start.ts	20	2026-12-27	f347e39cd2
 F05	code	packages/api/src/cgi.ts	648	2026-12-27	de82dbe7fe
-F05	code	packages/api/src/cleanup-runner.ts	139		
+F05	code	packages/api/src/cleanup-runner.ts	139	2026-12-27	62a89bfc5f
 F05	code	packages/api/src/compile-cache.ts	80	2026-12-27	000ca54ef0
 F05	code	packages/api/src/crash-watch.ts	147		
 F05	code	packages/api/src/download-limits.ts	243		
@@ -1141,9 +1141,9 @@ F22	code	packages/service/src/clamd.ts	304
 F22	code	packages/service/src/deed-pdf-load.ts	57		
 F22	code	packages/service/src/deed-pdf.ts	1650		
 F22	code	packages/service/src/file-name-matches.ts	109		
-F22	code	packages/service/src/file-purge.ts	540		
+F22	code	packages/service/src/file-purge.ts	540	2026-12-27	ce95d382e2
 F22	code	packages/service/src/file-scans.ts	280		
-F22	code	packages/service/src/file-store.ts	2441		
+F22	code	packages/service/src/file-store.ts	2441	2026-12-27	19d889e901
 F22	code	packages/service/src/file-texts.ts	815		
 F22	code	packages/service/src/files.ts	3902		
 F22	code	packages/service/src/finding-aid-pdf.ts	452		
@@ -1182,10 +1182,10 @@ F23	code	packages/service/src/thumbnail-worker.ts	3628
 F23	code	packages/service/src/thumbnails-in-process.ts	408		
 F23	code	packages/service/src/thumbnails.ts	549		
 F23	code	packages/service/src/tiff-scaled.ts	351		
-F23	code	packages/service/src/wanted-thumbnails.ts	280		
+F23	code	packages/service/src/wanted-thumbnails.ts	280	2026-12-27	350ded0f89
 F23	code	packages/service/src/woff.ts	72		
-F23	code	packages/api/src/file-job-process.ts	24		
-F23	code	packages/api/src/file-job.ts	210		
+F23	code	packages/api/src/file-job-process.ts	24	2026-12-27	a820fe850a
+F23	code	packages/api/src/file-job.ts	210	2026-12-27	406eca114d
 F23	code	packages/api/src/file-scanning.ts	120		
 F23	code	packages/api/src/files-cli.ts	200		
 F23	code	packages/api/src/files-purge-api.ts	83		
@@ -1794,7 +1794,7 @@ F35	test	packages/admin/src/sheets/SpreadsheetImport.test.tsx	133
 F35	test	packages/admin/src/wizard/ImportSheet.test.tsx	624		
 F35	test	packages/admin/src/wizard/Reconcile.test.tsx	235		
 F36	code	packages/core/src/system-settings.ts	391		
-F36	code	packages/db/src/backup-archive.ts	217		
+F36	code	packages/db/src/backup-archive.ts	217	2026-12-27	788f1b8104
 F36	code	packages/db/src/backup-catalog.ts	336		
 F36	code	packages/db/src/backup-cleanup.ts	79		
 F36	code	packages/db/src/backup-cli.ts	292		
@@ -1805,15 +1805,15 @@ F36	code	packages/db/src/catalog-fingerprint-detail.ts	2272
 F36	code	packages/db/src/catalog-fingerprint.ts	663		
 F36	code	packages/db/src/catalog.ts	1413		
 F36	code	packages/db/src/desktop-install.ts	44		
-F36	code	packages/db/src/full-backup.ts	422		
-F36	code	packages/db/src/full-restore-cli.ts	183		
-F36	code	packages/db/src/full-restore.ts	380		
+F36	code	packages/db/src/full-backup.ts	422	2026-12-27	3955e6d478
+F36	code	packages/db/src/full-restore-cli.ts	183	2026-12-27	c0136a315b
+F36	code	packages/db/src/full-restore.ts	380	2026-12-27	970de67f92
 F36	code	packages/db/src/migrate-cli.ts	61		
 F36	code	packages/db/src/migrate.ts	804		
 F36	code	packages/db/src/migration-objects.ts	658		
 F36	code	packages/db/src/record-restore.ts	376		
-F36	code	packages/db/src/restore-mark.ts	35		
-F36	code	packages/db/src/scheduled-backups.ts	703		
+F36	code	packages/db/src/restore-mark.ts	35	2026-12-27	437e682215
+F36	code	packages/db/src/scheduled-backups.ts	703	2026-12-27	53bad64c72
 F36	code	packages/api/src/backups-api.ts	444		
 F36	code	packages/api/src/desktop-cli.ts	908		
 F36	code	packages/api/src/desktop-database-cli.ts	1033		
@@ -1843,7 +1843,7 @@ F36	test	packages/db/src/migration-objects.test.ts	219
 F36	test	packages/db/src/scheduled-backups.test.ts	377		
 F37	code	packages/api/src/desktop.ts	1387		
 F37	code	packages/api/src/holds-cli.ts	135		
-F37	code	packages/api/src/scheduled-backups.ts	660		
+F37	code	packages/api/src/scheduled-backups.ts	660	2026-12-27	b66b295191
 F37	code	packages/api/src/update-api.ts	915		
 F37	code	packages/api/src/update-automatic.ts	429		
 F37	code	packages/api/src/update-change-log.ts	77		
@@ -1854,9 +1854,9 @@ F37	code	packages/api/src/update-github.ts	1331
 F37	code	packages/api/src/update-job-notice.ts	146		
 F37	code	packages/api/src/update-keys-file.ts	163		
 F37	code	packages/api/src/update-manager.ts	1394		
-F37	code	packages/api/src/update-owner-handoff.ts	962		
-F37	code	packages/api/src/update-owner-paths.ts	51		
-F37	code	packages/api/src/update-owner-saved.ts	279		
+F37	code	packages/api/src/update-owner-handoff.ts	962	2026-12-27	004b4e6c8c
+F37	code	packages/api/src/update-owner-paths.ts	51	2026-12-27	5bb9a49f1c
+F37	code	packages/api/src/update-owner-saved.ts	279	2026-12-27	c07da59dc9
 F37	code	packages/api/src/update-package.ts	506		
 F37	code	packages/api/src/update-start-now.ts	83		
 F37	code	packages/api/src/update-versions.ts	385		
@@ -1944,7 +1944,7 @@ F38	test	packages/service/src/bag-check.test.ts	286
 F38	test	packages/service/src/exits.test.ts	895		
 F39	code	packages/api/src/archivematica-transport.ts	371		
 F39	code	packages/api/src/bag-check-cli.ts	101		
-F39	code	packages/api/src/bag-download.ts	64		
+F39	code	packages/api/src/bag-download.ts	64	2026-12-27	b484bda096
 F39	code	packages/api/src/copy-validation-pass.ts	219		
 F39	code	packages/api/src/exits-api.ts	150		
 F39	code	packages/api/src/fixity-alerts.ts	112		
