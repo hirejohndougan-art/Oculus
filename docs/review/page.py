@@ -37,6 +37,15 @@ SECTIONS = [
     ("Admin home, settings and guided steps", 52, 53),
     ("WordPress plugin, scripts and set-up", 54, 54),
 ]
+FIRST = {
+    "R1": "Exhibits, visitor statistics and Browse filters",
+    "R2": "Claude connector and sign-in",
+    "R3": "Public pages, forms and server limits",
+    "R4": "Search, saving records and permissions",
+    "R5": "Uploads, files, backups and updates",
+    "R6": "Page builder and admin screens",
+    "R7": "Riskiest of what is left, then all fixes tested together",
+}
 OUTSIDE = [("light", "Light check: mockups, translations, icons"), ("test", "Test files checked for gaps")]
 
 
@@ -72,10 +81,12 @@ def section(run, kind):
 
 
 def reviewed(at):
-    """Finished tasks that were read, and those merged and still not read."""
+    """Finished tasks that were read, and those merged and still not read; split tasks count by their parts."""
     text = "\n".join(show(at, f"docs/{f}") for f in ("ROADMAP.md", "ROADMAP-DONE.md", "ROADMAP-LATER.md"))
-    tasks = [x[:400].upper() for x in re.findall(r"^\s*- \[x\] (.*)$", text, re.M)]
-    return [sum("MERGED, REVIEWED (REVIEW RUN" in x for x in tasks), sum("NOT REVIEWED" in x for x in tasks)]
+    tasks = dict(re.findall(r"^\s*- \[x\] \**([A-Z]-\d+[a-z0-9]*)\**\s*(.*)$", text, re.M))
+    split = {i for i in tasks for j in tasks if j != i and j.startswith(i) and not (i[-1] + j[len(i)]).isdigit()}
+    left = [x[:300].upper() for i, x in tasks.items() if i not in split]
+    return [sum("MERGED, REVIEWED (REVIEW RUN" in x for x in left), sum("NOT REVIEWED" in x for x in left)]
 
 
 def snapshot(at, when):
@@ -113,7 +124,7 @@ def main(out):
     for x in rows(show(MAIN, "docs/REVIEW-PLAN.md"), "R"):
         started = re.search(rf"autopilot/review-{x[0][1:]}$", branches, re.M)
         s = "done" if "done" in x[-1].lower() else "building" if started else "todo"
-        runs.append({"id": x[0], "n": x[1], "s": s, "when": x[-1]})
+        runs.append({"id": x[0], "n": FIRST.get(x[0], x[1]), "s": s, "when": x[-1]})
     for x in rows(show(MAIN, "docs/REVIEW-FULL.md"), "F"):
         low = x[-1].lower()
         s = "done" if low.startswith("done") else "building" if low.startswith("running") else "todo"
