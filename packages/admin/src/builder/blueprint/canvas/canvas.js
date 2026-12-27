@@ -2031,13 +2031,15 @@
       schedule();
       return okAll;
     },
-    /** Tables of contents list the headings as the canvas shows them now. */
+    /** Tables of contents list the headings as the canvas shows them now; false when it can't. */
     refreshToc: function () {
       if (window.BPB && window.BPB.refreshToc) {
         try {
           window.BPB.refreshToc();
+          return true;
         } catch (err) {}
       }
+      return false;
     },
     select: function (id) {
       if (editing && id !== editing.id) {

@@ -248,9 +248,10 @@ export function createPreview(o) {
         ) {
           // The canvas couldn't place it (markup it doesn't recognise): render the page.
           want = "full";
-        } else if (c.refreshToc && hasPageAware(st.elements)) {
-          // A heading may have changed: the table of contents lists them again.
-          c.refreshToc();
+        } else if (c.refreshToc && hasPageAware(st.elements) && false === c.refreshToc()) {
+          // A heading or the table of contents may have changed. It is written with the
+          // page, and this canvas can't list the headings again by itself: render the page (S-2220).
+          want = "full";
         }
       })
       .catch(() => {
