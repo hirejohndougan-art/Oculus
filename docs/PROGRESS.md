@@ -15,7 +15,7 @@ Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive
 - No way was found to reach a record, file or number that isn't the person's to see, or to publish past the publish permission or the approval step.
 - Eight problems found and fixed, held as S-1430 on autopilot/review-4 (D-1170, D-1171; migration 1170). The two that mattered most: a record whose place on the map was hidden lost that when it was deleted and put back, and undoing a spreadsheet's update could undo a hiding made since.
 - An item with 60 scans among 12,000 records: its scans are listed in 9 questions to the database, not 428; deleting it with them takes 0.75 seconds, not 1.36.
-- The full test: 14,516 tests on both PostgreSQL versions and every browser test on 15 (run 52106923929); on 19 one browser test met a page that had changed under it, passed alone, and was mended; 19 is running again.
+- The full test passed on both PostgreSQL versions: 14,516 tests and 54 in a browser (run 52106923929; on 19 at the second try, after one browser test met a page that had changed under it; that test is mended).
 - Filed: S-1436 (a set with a deleted record in it can't be changed by its owner) and S-1430a (what a restore still doesn't bring back).
 - Left in this area: the record editor's own screen, the database's own rules for showing a record on other sites, the import of new records from a spreadsheet, the drawing of the search page, and search's advanced panel.
 
