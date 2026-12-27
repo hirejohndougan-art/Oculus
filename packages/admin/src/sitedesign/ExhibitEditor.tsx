@@ -13,6 +13,7 @@
 import { useState, type SubmitEvent } from "react";
 import { NavLink, Navigate, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckboxButton, CheckboxField, Text } from "react-aria-components";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
@@ -224,6 +225,7 @@ function Words(props: { readonly work: ExhibitWork }) {
     summary: exhibit.summary ?? "",
     opensOn: exhibit.opensOn ?? "",
     closesOn: exhibit.closesOn ?? "",
+    linkNames: exhibit.linkNames !== false,
   });
   const [saved, setSaved] = useState(false);
   const sending = useMutation({
@@ -231,7 +233,8 @@ function Words(props: { readonly work: ExhibitWork }) {
       const said = (key: "summary" | "opensOn" | "closesOn") =>
         row[key].trim() === "" ? {} : { [key]: key === "summary" ? row[key] : row[key].trim() };
       return save({
-        ...without(exhibit, "summary", "opensOn", "closesOn"),
+        ...without(exhibit, "summary", "opensOn", "closesOn", "linkNames"),
+        ...(row.linkNames ? {} : { linkNames: false as const }),
         title: row.title,
         ...said("summary"),
         ...said("opensOn"),
@@ -301,6 +304,20 @@ function Words(props: { readonly work: ExhibitWork }) {
           }}
         />
       </div>
+      <CheckboxField
+        isSelected={row.linkNames}
+        onChange={(linkNames) => {
+          change({ linkNames });
+        }}
+      >
+        <CheckboxButton className={settings.check}>
+          <span className={settings.box} aria-hidden="true" />
+          {t("exhibit.overview.link_names")}
+        </CheckboxButton>
+        <Text slot="description" className={records.meta}>
+          {t("exhibit.overview.link_names_help")}
+        </Text>
+      </CheckboxField>
       <Saving
         error={sending.error}
         saved={saved}

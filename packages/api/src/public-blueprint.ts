@@ -34,9 +34,14 @@ import type { MenuLink, SitePage, ThemeFont } from "@oculus/core";
 import { fontStack } from "./public-fonts.js";
 import { isShown, pictureSrc } from "./public-sites.js";
 import { pt } from "./public-words.js";
-import { blueprintMarkup, type SafeHtml } from "./pages.js";
+import { blueprintMarkup, scriptAsset, type SafeHtml } from "./pages.js";
+import { SLIDES_SCRIPT } from "./slides-script.js";
 import { assetVersion } from "./static-cache.js";
 import type { Look, PageImage, PageMedia } from "./public-pages.js";
+
+/** What turns slides by themselves (S-2510): linked only by a page that has some. */
+export const SLIDES_ASSET = scriptAsset(SLIDES_SCRIPT);
+export const SLIDES_VERSION = assetVersion(SLIDES_SCRIPT);
 
 export { elementBlocks, headerMenus, pageElements };
 
@@ -93,6 +98,41 @@ export interface DrawOwn {
   /** Where it is on the site, and the site's live pages, for a trail and a list of them. */
   readonly here?: PageName;
   readonly pages?: readonly PageName[];
+  /** An exhibit's page: each picture and the words beside it stand in one box (S-2410). */
+  readonly inExhibit?: boolean;
+}
+
+const PICTURES: ReadonlySet<string> = new Set(["image", "image-box", "image-hotspot"]);
+const PICTURE_BLOCKS: ReadonlySet<unknown> = new Set(["image", "media", "featured"]);
+const WORDS: ReadonlySet<string> = new Set(["text-editor", "heading"]);
+/** What gives a section a look of its own: it keeps that, and gets no box. */
+const OWN_LOOK = ["background", "_background", "border", "_border", "text_color", "heading_color"];
+
+function holds(elements: readonly PageElement[], is: (w: WidgetElement) => boolean): boolean {
+  return elements.some((e) => (e.elType === "widget" ? is(e) : holds(e.elements, is)));
+}
+const isPicture = ({ widgetType, settings }: WidgetElement): boolean =>
+  PICTURES.has(widgetType) ||
+  (widgetType === "oculus-block" &&
+    PICTURE_BLOCKS.has((settings.block as { readonly type?: unknown } | undefined)?.type));
+
+/**
+ * The sections of an exhibit's page that hold a picture with words beside it
+ * (S-2410; John, 2026-12-27: "you know that fire in a box car goes with the
+ * box car image"): two columns or more, a picture in one and words in another.
+ */
+export function pairedSections(elements: readonly PageElement[]): ReadonlySet<string> {
+  const paired = elements.filter((section) => {
+    if (section.elType !== "section" || section.elements.length < 2) return false;
+    if (OWN_LOOK.some((key) => section.settings[key] !== undefined)) return false;
+    const columns = section.elements.map((c) => c.elements);
+    return columns.some(
+      (one, at) =>
+        holds(one, isPicture) &&
+        columns.some((other, n) => n !== at && holds(other, (w) => WORDS.has(w.widgetType))),
+    );
+  });
+  return new Set(paired.map((s) => s.id));
 }
 
 /** The elements' markup. */
@@ -111,6 +151,7 @@ export function blueprintHtml(
     ...(draw.page === undefined ? {} : { page: draw.page }),
     ...(draw.here === undefined ? {} : { here: draw.here }),
     ...(draw.pages === undefined ? {} : { pages: draw.pages }),
+    ...(draw.inExhibit === true ? { boxed: pairedSections(page.elements) } : {}),
     year: new Date().getFullYear(),
     search: { action: "/search", name: "q", value: "" },
     own: (element, settings) => draw.own(element, settings)?.toString(),
@@ -154,6 +195,8 @@ export function blueprintHtml(
       compare: pt(look.language, "public.blueprint.compare"),
       beforeShown: (percent) => pt(look.language, "public.blueprint.before_shown", { percent }),
       previous: pt(look.language, "public.blueprint.previous"),
+      pause: pt(look.language, "public.exhibit_cards.pause"),
+      play: pt(look.language, "public.exhibit_cards.play"),
       next: pt(look.language, "public.blueprint.next"),
       slides: pt(look.language, "public.blueprint.slides"),
       contents: pt(look.language, "public.blueprint.contents"),
@@ -181,6 +224,28 @@ const cssSite = (pictureUrl: CssSite["pictureUrl"]): CssSite => ({
   pictureUrl,
   asset,
 });
+
+/** What a header holds whose titles would be headings (S-2510, S-2520). */
+const TITLED: ReadonlyMap<string, string> = new Map([
+  ...["slides", "image-box", "icon-box", "call-to-action"].map((n) => [n, "title_tag"] as const),
+  ["dual-heading", "tag"],
+]);
+
+/**
+ * A header's elements with those titles as plain words: a page's first
+ * heading is its own title, not one every page repeats above it.
+ */
+export function headerPage(page: BlueprintPage): BlueprintPage {
+  const plain = (elements: readonly PageElement[]): readonly PageElement[] =>
+    elements.map((e) => {
+      if (e.elType !== "widget") {
+        return { ...e, elements: plain(e.elements) } as unknown as PageElement;
+      }
+      const key = TITLED.get(e.widgetType);
+      return key === undefined ? e : { ...e, settings: { ...e.settings, [key]: "div" } };
+    });
+  return { ...page, elements: plain(page.elements) as BlueprintPage["elements"] };
+}
 
 /** A page's own rules (its background pictures only those it may show now). */
 export function blueprintPageCss(elements: readonly PageElement[], shown: Shown): string {

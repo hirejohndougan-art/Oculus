@@ -174,6 +174,7 @@ import {
   previewCss,
   previewSecret,
   pathOf,
+  routesFor,
   pathProblem,
   touchCss,
   touchRootOf,
@@ -252,6 +253,13 @@ export interface ServerOptions {
   readonly uploadTimeouts?: Partial<UploadTimeouts>;
   /** The application's routes (routes.ts); nothing else can add one. */
   readonly routes?: readonly OculusRoute[];
+  /**
+   * The one address this server will be asked for (S-1423), as one-request
+   * mode builds a server for each request: only the routes that could answer
+   * it are given to the router, which takes a tenth of a second of processor
+   * time to learn all of them. Every answer is as with all of them.
+   */
+  readonly onlyFor?: string;
   /**
    * The built admin (admin-files.ts): served on `origin` only, which must be
    * one of `OCULUS_ORIGINS`. `imageOrigin` is asked for each time a page
@@ -1328,6 +1336,46 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
   // own default error handler (which sends the message and copies
   // `error.headers`) is never reached. It reads the error only through
   // errorReply and summarizeThrown, which never throw.
+  /** What a public host answers where nothing is (T-080a, D-147): the site's page, or the plain JSON. */
+  const sendNotFoundPage = (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    notFoundPage: NonNullable<ServerOptions["notFoundPage"]>,
+  ): Promise<FastifyReply> => {
+    return notFoundPage({
+      protocol: request.protocol,
+      host: request.host,
+      accept: request.headers.accept,
+      ip: request.ip,
+      url: request.url,
+      ...(typeof request.headers.cookie === "string" ? { cookie: request.headers.cookie } : {}),
+      visit: {
+        method: request.method,
+        headers: {
+          "user-agent": request.headers["user-agent"],
+          referer: request.headers.referer,
+          purpose: request.headers.purpose,
+          "sec-purpose": request.headers["sec-purpose"],
+        },
+      },
+    }).then(
+      async (page) => {
+        if (page === undefined || !isPageReply(page)) {
+          return reply.code(404).send({ error: "not_found" });
+        }
+        const sent = await pageBody(request, page);
+        pageReplies.set(request, page);
+        // A site's redirect from an old link (T-088a, D-167): its target
+        // was checked again when the reply was made (`redirectReply`).
+        if (page.location !== undefined) void reply.header("location", page.location);
+        const copy = await pageCopy(request, page, false);
+        if (copy !== undefined) void reply.header(PAGE_COPY_HEADER, copy);
+        return reply.code(page.status).send(sent);
+      },
+      () => reply.code(404).send({ error: "not_found" }),
+    );
+  };
+
   app.setErrorHandler((error, request, reply) => {
     try {
       const { statusCode, body } = errorReply(error);
@@ -1358,6 +1406,19 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       pageReplies.delete(request);
       scriptReplies.delete(request);
       iiifReplies.delete(request);
+      // A person at an address of a route's with nothing there, such as a page
+      // past the end of Browse, reads the site's page-not-found page, as for
+      // any other address, never the JSON a program reads (S-1426).
+      if (
+        statusCode === 404 &&
+        body.error === "not_found" &&
+        options.notFoundPage !== undefined &&
+        (request.method === "GET" || request.method === "HEAD") &&
+        wantsPage(request.headers.accept) &&
+        !onAdminOrigin(request)
+      ) {
+        return sendNotFoundPage(request, reply, options.notFoundPage);
+      }
       return reply.code(statusCode).type("application/json; charset=utf-8").send(body);
     } catch {
       sendFallback(reply);
@@ -1402,44 +1463,12 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     const wrongMethod = allowed.length > 0 && !allowed.includes(request.method);
     // A public host's page-not-found page (T-080a, D-147), for a request
     // that asks for a page: the same page for every path nothing answers.
-    const notFoundPage = options.notFoundPage;
     if (
-      notFoundPage !== undefined &&
+      options.notFoundPage !== undefined &&
       !wrongMethod &&
       (request.method === "GET" || request.method === "HEAD")
     ) {
-      return notFoundPage({
-        protocol: request.protocol,
-        host: request.host,
-        accept: request.headers.accept,
-        ip: request.ip,
-        url: request.url,
-        ...(typeof request.headers.cookie === "string" ? { cookie: request.headers.cookie } : {}),
-        visit: {
-          method: request.method,
-          headers: {
-            "user-agent": request.headers["user-agent"],
-            referer: request.headers.referer,
-            purpose: request.headers.purpose,
-            "sec-purpose": request.headers["sec-purpose"],
-          },
-        },
-      }).then(
-        async (page) => {
-          if (page === undefined || !isPageReply(page)) {
-            return reply.code(404).send({ error: "not_found" });
-          }
-          const sent = await pageBody(request, page);
-          pageReplies.set(request, page);
-          // A site's redirect from an old link (T-088a, D-167): its target
-          // was checked again when the reply was made (`redirectReply`).
-          if (page.location !== undefined) void reply.header("location", page.location);
-          const copy = await pageCopy(request, page, false);
-          if (copy !== undefined) void reply.header(PAGE_COPY_HEADER, copy);
-          return reply.code(page.status).send(sent);
-        },
-        () => reply.code(404).send({ error: "not_found" }),
-      );
+      return sendNotFoundPage(request, reply, options.notFoundPage);
     }
     if (wrongMethod) reply.header("allow", allowed.join(", "));
     return reply
@@ -1467,7 +1496,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     pageBody,
     pageCopy,
   );
-  for (const route of appRoutes) {
+  for (const route of options.onlyFor === undefined
+    ? appRoutes
+    : routesFor(appRoutes, options.onlyFor, MAX_PARAM_LENGTH)) {
     addRoute(
       app,
       route,

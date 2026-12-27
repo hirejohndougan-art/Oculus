@@ -109,7 +109,7 @@ export async function representedCandidate(
 }
 
 /** The most collections a Collections block lists (S-370). */
-export const MAX_SITE_COLLECTIONS = 60;
+export const MAX_SITE_COLLECTIONS = 150;
 /** The most records below a collection looked at for its card's picture (S-370). */
 export const MAX_COLLECTION_PICTURE_TRIES = 3;
 
@@ -140,6 +140,38 @@ export async function listTopCollectionCandidates(
     ORDER BY lower(r.title), r.title, r.id
     LIMIT ${limit}`);
   return rows.map((row) => row.id).filter((id): id is RecordId => isRecordId(id));
+}
+
+/** The most people, groups and places whose names an exhibit's text is searched for (S-2450). */
+export const MAX_SITE_NAMES = 5_000;
+
+/**
+ * The people, groups and places published on the site, by the names the
+ * catalog gives them (S-2450). Candidates only, as the rest of this file:
+ * the public page asks the public reader about each before it names one.
+ */
+export async function listNamedCandidates(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+): Promise<
+  readonly {
+    readonly id: string;
+    readonly kind: string;
+    readonly title: string;
+    readonly agentType: string | null;
+  }[]
+> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  return db.rows(sql`
+    SELECT r.id::text AS id, r.kind::text AS kind, r.title, r.agent_type::text AS "agentType"
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.site_id = ${siteId}::uuid
+      AND r.kind IN ('agent', 'place')
+      AND r.workflow_state = 'published'
+    ORDER BY r.id
+    LIMIT ${MAX_SITE_NAMES}`);
 }
 
 /**

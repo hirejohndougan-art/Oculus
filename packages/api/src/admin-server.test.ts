@@ -28,6 +28,7 @@ import {
   adminFileFor,
   adminPageHeaders,
   loadAdminFiles,
+  loadAdminFilesFor,
   type AdminFiles,
 } from "./admin-files.js";
 import { mapTileOriginReader } from "./map-tile-origin.js";
@@ -97,6 +98,43 @@ describe("loadAdminFiles and adminFileFor", () => {
     expect(adminFileFor(files, "/api/me")).toBeUndefined();
     expect(adminFileFor(files, "/api")).toBeUndefined();
     expect(adminFileFor(files, "/health")).toBeUndefined();
+  });
+
+  it("reads only what one request could need, and answers it the same (S-1423)", () => {
+    for (const path of [
+      "/",
+      "/sites/abc",
+      "/index.html",
+      "/assets/index-abc.js",
+      "/assets/index-abc.css",
+      "/fonts/a.woff2",
+      "/assets",
+      "/assets/",
+      "/assets/missing.js",
+      "/assets/../index.html",
+      "/../../etc/passwd.txt",
+      "/.env",
+      "/a%2ejs",
+      "/api",
+      "/api/me",
+      "/health",
+    ]) {
+      const few = loadAdminFilesFor(dir, path);
+      expect([path, adminFileFor(few, path)]).toEqual([path, adminFileFor(files, path)]);
+      expect(few.size).toBeLessThanOrEqual(2);
+    }
+    expect(loadAdminFilesFor(dir, "/api/records").size).toBe(0);
+    // Never through a link, nor without the page every screen is.
+    const linked = mkdtempSync(join(tmpdir(), "oculus-admin-linked-"));
+    writeFileSync(join(linked, "index.html"), "x");
+    symlinkSync("/etc/hostname", join(linked, "linked.txt"));
+    symlinkSync("/etc", join(linked, "etc"));
+    expect(adminFileFor(loadAdminFilesFor(linked, "/linked.txt"), "/linked.txt")).toBeUndefined();
+    expect(loadAdminFilesFor(linked, "/etc/issue.txt").size).toBe(1);
+    rmSync(join(linked, "index.html"));
+    expect(() => loadAdminFilesFor(linked, "/sites")).toThrow(/index.html/);
+    expect(loadAdminFilesFor(linked, "/api/me").size).toBe(0);
+    rmSync(linked, { recursive: true, force: true });
   });
 
   it("refuses a build without index.html, with an unknown type, a dot file or a link", () => {

@@ -355,11 +355,46 @@ function tidy(widget, c, names) {
 }
 
 /**
+ * Slides that turn by themselves, with a Pause button, and each slide's own
+ * color for its words to stand on in a header (S-2510).
+ */
+function turningSlides(c) {
+  if (c.name === "slides") {
+    const color = (f) => ({
+      ...f,
+      selectors: {
+        ...f.selectors,
+        "{{WRAPPER}} {{CURRENT_ITEM}}.bpb-slides__slide": "--bpb-slide-ground: {{VALUE}};",
+      },
+    });
+    return [{ ...c, fields: c.fields.map((f) => (f.name === "bg_color" ? color(f) : f)) }];
+  }
+  if (c.name !== "carousel_label") return [c];
+  const { tab, section } = c;
+  return [
+    {
+      ...{ tab, section, name: "turn", type: "switch", label: "Turn the slides by themselves" },
+      description:
+        "With a Pause button. They wait while someone points at them or uses the keyboard in them, and stay still for visitors who asked their device for less motion.",
+    },
+    {
+      ...{ tab, section, name: "turn_every", type: "slider", label: "Seconds each slide stays" },
+      default: { size: 7, unit: "s" },
+      condition: { turn: "yes" },
+      units: ["s"],
+      range: { s: { min: 4, max: 30 } },
+    },
+    c,
+  ];
+}
+
+/**
  * What Oculus adds to a widget's own settings (S-2220): a table of contents
  * lists lines a person writes, not only the page's headings, and can leave
  * a heading out.
  */
 function withOurs(widget, controls) {
+  if (widget === "slides") return controls.flatMap(turningSlides);
   if (widget !== "table-of-contents") return controls;
   const headings = { condition: { source: "headings" } };
   const ours = (list) => list.map((c) => ({ tab: "content", section: "section_toc", ...c }));

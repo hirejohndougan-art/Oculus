@@ -175,6 +175,7 @@ const FOLD_PARTS: ReadonlySet<string> = new Set([
   "rights",
   "citations",
   "details",
+  "seen",
 ]);
 
 /** The picture with what follows it beside it, or what comes before it when nothing follows. */

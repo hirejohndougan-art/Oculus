@@ -50,6 +50,8 @@ export interface DrawSite {
   readonly here?: PageName;
   /** The site's pages, in its order, for a trail and a list of them. */
   readonly pages?: readonly PageName[];
+  /** Sections drawn as one box: a picture and the words beside it, in an exhibit (S-2410). */
+  readonly boxed?: ReadonlySet<string>;
   /** This year, for a copyright line. */
   readonly year: number;
   readonly search: { readonly action: string; readonly name: string; readonly value: string };
@@ -106,6 +108,9 @@ export interface DrawSite {
     /** Where the line between two pictures is: "30% of the before image shown". */
     readonly beforeShown: (percent: string) => string;
     readonly previous: string;
+    /** What stops and starts slides that turn by themselves (S-2510). */
+    readonly pause: string;
+    readonly play: string;
     readonly next: string;
     /** A dot under a carousel: "2 of 5". */
     readonly slideOf: (number: string, total: string) => string;

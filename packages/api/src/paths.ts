@@ -165,6 +165,47 @@ function matches(pattern: readonly Segment[], segments: readonly string[], maxPa
   return segments.length === pattern.length;
 }
 
+/**
+ * Which routes could answer `rawUrl` (S-1423), for a server that will be
+ * asked for that one address: its static segments are the address's, and a
+ * parameter takes anything. Every route for an address that can't be read or
+ * has a segment longer than a parameter may be, which the router refuses by
+ * the routes beside it: never a guess.
+ */
+export function routesFor<R extends { readonly path: string }>(
+  routes: readonly R[],
+  rawUrl: string,
+  maxParamLength: number,
+): readonly R[] {
+  if (
+    pathOf(rawUrl)
+      .split("/")
+      .some((segment) => segment.length > maxParamLength)
+  )
+    return routes;
+  let asked: string[][];
+  try {
+    asked = [rawUrl, underTouch(rawUrl), underPreview(rawUrl)]
+      .filter((url) => url !== undefined)
+      .map((url) => decodeURIComponent(pathOf(url)).split("/").slice(1));
+  } catch {
+    return routes;
+  }
+  return routes.filter((route) => {
+    const pattern = compilePattern(route.path);
+    return asked.some((segments) => {
+      for (let i = 0; i < pattern.length; i++) {
+        const part = pattern[i];
+        const segment = segments[i];
+        if (part === undefined || segment === undefined) return false;
+        if (part.kind === "wildcard") return true;
+        if (part.kind === "static" && segment !== part.text) return false;
+      }
+      return segments.length === pattern.length;
+    });
+  });
+}
+
 export class RouteTable {
   readonly #routes = new Map<string, { pattern: readonly Segment[]; methods: Set<string> }>();
   readonly #maxParamLength: number;

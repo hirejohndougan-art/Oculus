@@ -145,15 +145,21 @@ if ($input !== false) {
     fclose($input);
 }
 
-$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 // Public cards' copies (S-258): any request that may change something
-// (every method but GET and HEAD, whoever sends it) takes them all away,
+// (oculusIsStray says which can't), whoever sends it, takes them all away,
 // before Oculus answers it and again after, however this script ends, so a
 // withdrawal never leaves a card the web server still serves. A card being
 // copied remembers the generation it started under (oculusCardGeneration).
-if ($method !== 'GET' && $method !== 'HEAD' && !oculusIsStray((string) ($_SERVER['REQUEST_URI'] ?? ''))) {
-    oculusClearCards(false);
-    register_shutdown_function(function () {
+if (!oculusIsStray((string) ($_SERVER['REQUEST_URI'] ?? ''), $method)) {
+    // Only Oculus knows whether a message to the Claude connector changed
+    // anything (S-1425), and most only read: those are taken away after it,
+    // unless it says nothing was (x-oculus-unchanged). Oculus itself takes
+    // them away as soon as a change is made, before it answers.
+    $oculusAsksClaude = preg_match('#^/api/mcp(?:\?|$)#D', (string) ($_SERVER['REQUEST_URI'] ?? '')) === 1;
+    if (!$oculusAsksClaude) oculusClearCards(false);
+    register_shutdown_function(function () use ($oculusAsksClaude) {
+        if ($oculusAsksClaude && !empty($GLOBALS['oculusUnchanged'])) return;
         oculusClearCards(true);
     });
 }
@@ -186,6 +192,8 @@ $request = json_encode([
     'pathSiteMarks' => true,
     // This front saves whole pages for the next visitors (S-1004).
     'pageCopies' => $oculusSavable,
+    // This front keeps its copies for an answer that says nothing changed (S-1425).
+    'unchangedMarks' => true,
 ]);
 
 // The always-running app (S-186b, D-254), when one is set up: the request
@@ -255,6 +263,17 @@ if ($out === '' && $script !== oculusPlainScript($app) && ($bodyFile === null ||
     }
     $exit = 0;
     $out = oculusRunNode($node, oculusPlainScript($app), $app, $env, $home, $request, $exit);
+    // The unbundled files died of it too: the request is what the host
+    // stops, not the bundle (S-1429). The bundle stays on, or one heavy
+    // request anybody sends would slow every page until the next update.
+    if ($out === '') {
+        @unlink(oculusBundleOffMark($home));
+        @file_put_contents(
+            $home . '/oculus-cgi.log',
+            gmdate('c') . ' index.php: the unbundled files gave no answer to it either; the bundle stays on.' . "\n",
+            FILE_APPEND
+        );
+    }
 }
 
 $answer = json_decode($out, true);
@@ -520,6 +539,11 @@ function oculusSend($answer, $env) {
         if ($lower === 'set-cookie') $setsCookie = true;
         if ($lower === 'x-oculus-static') {
             $mark = (string) (is_array($value) ? reset($value) : $value);
+            continue;
+        }
+        // Nothing was changed (S-1425); never sent on.
+        if ($lower === 'x-oculus-unchanged') {
+            $GLOBALS['oculusUnchanged'] = (string) (is_array($value) ? reset($value) : $value) === '1';
             continue;
         }
         // How long a page may be saved and what a visit counts as (S-1004); never sent on.
@@ -821,7 +845,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     // kept in Oculus (D-289) are path sites too (S-233).
     if ($pathSite === null || $pathSite['name'] === null || $pathSite['name'] !== $name) return;
     if ($mark === 'versioned') {
-        if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js', 'site/random.js', 'site/tags.js', 'site/in-person.css', 'site/insights.js', 'site/exhibit-cards.css', 'site/exhibit-cards.js'], true)) return;
+        if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js', 'site/random.js', 'site/lists.js', 'site/exhibit.js', 'site/tags.js', 'site/in-person.css', 'site/insights.js', 'site/exhibit-cards.css', 'site/exhibit-cards.js', 'site/slides.js'], true)) return;
         if (!preg_match('/^v=([0-9a-f]{16})$/', $query, $v)) return;
         // Oculus checked the version against the bytes it made; the copy
         // is of what visitors get, so it is never checked here again.
@@ -941,13 +965,18 @@ function oculusWriteCopy($target, $body) {
 
 /**
  * A request that can change no public page, so it takes no copy away
- * (Oculus's isStrayRequest): one for a program Oculus has never had
- * (/wp-login.php), as bots send all day, never under /api/; and visitor
- * analytics' own messages (T-203), sent as each page is left.
+ * (Oculus's isStrayRequest): visitor analytics' own messages (T-203), sent
+ * as each page is left; anything but a change's four methods (S-1424); and
+ * one to an address no change is ever sent to, as robots try all day: every
+ * change Oculus takes is under /api/, /site/, /deed-of-gift/ or
+ * /shared-report/, after a path
+ * site's name or not.
  */
-function oculusIsStray($uri) {
+function oculusIsStray($uri, $method) {
+    if (!in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) return true;
     if (preg_match('#^/(?:[a-z0-9]+(?:-[a-z0-9]+)*/)?site/insights/(?:hit|choice)$#D', $uri)) return true;
-    return preg_match('#^/(?!api/)[^?\\#%;]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?\\#]|$)#i', $uri) === 1;
+    if (preg_match('~^/[^?#%;]{0,300}(?:[?#]|$)~D', $uri) !== 1) return false;
+    return preg_match('~^/(?:[^/?#]+/)?(?:api|site|deed-of-gift|shared-report)(?:[/?#]|$)~iD', $uri) !== 1;
 }
 
 /** The most pages saved for one site. */
@@ -989,7 +1018,8 @@ function oculusMaySavePage($headers, $env) {
 
 /**
  * Whether someone is a visitor like any other to the site at $name (Oculus's
- * isPlainVisitor): no cookie of Oculus's but visitor analytics' own (T-203).
+ * isPlainVisitor): no cookie of Oculus's for it but the search view's and
+ * visitor analytics' own (T-203).
  * Their random ID changes no page and is passed over; their answer to its
  * notice does, so it is what this gives ('all' or 'essential'; '' for none
  * yet), and each has saved pages of its own. Null for anyone else.
@@ -1000,6 +1030,12 @@ function oculusPlainVisitor($cookies, $name) {
         $one = trim($one, " \t");
         if (stripos($one, 'oculus_') === false) continue;
         if (preg_match('/^__Host-oculus_insights(?:-[a-z0-9-]+)?=/', $one)) continue;
+        // The search view draws the search page alone, which is never saved.
+        if (preg_match('/^__Host-oculus_search_view(?:-[a-z0-9-]+)?=(?:browse|research)$/D', $one)) continue;
+        // Another site's own, on this same address (S-413): Oculus leaves it
+        // out of this site's requests, so it changes none of its pages (S-1422).
+        if (preg_match('/^__Host-oculus_(?:visitor|visitor_session|visitor_code|visitor_provider|editor|popups|search_view|language)-([a-z0-9]+(?:-[a-z0-9]+)*)=/D', $one, $m)
+            && $m[1] !== $name) continue;
         if (!preg_match('/^__Host-oculus_insights_choice-([a-z0-9-]+)=(all|essential)$/D', $one, $m)) return null;
         // Another site's answer, on this same address.
         if ($m[1] !== $name) continue;
@@ -1019,37 +1055,91 @@ function oculusReachesCopies($env) {
 }
 
 /**
- * The languages this visitor's browser asks for, for a site that offers more
- * than one (T-139a4b): its pages have a copy for each way of asking. Null for
- * a header out of the ordinary, whose page isn't saved.
+ * The language of a visitor's page on a site that offers more than one
+ * (S-1422), from what their browser asks for, as Oculus chooses it (core's
+ * acceptedLanguages and bestLanguage): the first asked for that is offered,
+ * exactly or by its main part (es-MX for es), else the site's own. One of
+ * the offered, so a site has at most one copy of a page in each.
  */
-function oculusAskedLanguages() {
-    $asked = strtolower(str_replace([' ', "\t"], '', (string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '')));
-    return preg_match('/^[a-z0-9,;=.*-]{0,120}$/D', $asked) ? 'languages:' . $asked : null;
+function oculusVisitorLanguage($offered, $fallback) {
+    $asked = [];
+    $header = (string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '');
+    if (strlen($header) <= 1000) {
+        foreach (array_slice(explode(',', $header), 0, 20) as $n => $entry) {
+            $parts = explode(';', $entry);
+            $tag = str_replace('_', '-', strtolower(trim($parts[0])));
+            if (strlen($parts[0]) > 20 || !preg_match('/^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/D', $tag)) continue;
+            $q = 1.0;
+            foreach (array_slice($parts, 1) as $part) {
+                if (!preg_match('/^\s*q\s*=/i', $part)) continue;
+                $q = preg_match('/^\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)\s*$/iD', $part, $m) ? (float) $m[1] : 0.0;
+            }
+            if ($q > 0) $asked[] = [$tag, $q, $n];
+        }
+    }
+    usort($asked, function ($a, $b) {
+        return $a[1] === $b[1] ? $a[2] - $b[2] : ($a[1] < $b[1] ? 1 : -1);
+    });
+    foreach ($asked as [$want]) {
+        if (in_array($want, $offered, true)) return $want;
+        $main = explode('-', $want)[0];
+        foreach ($offered as $one) {
+            if (explode('-', $one)[0] === $main) return $one;
+        }
+    }
+    return $fallback;
+}
+
+/** The languages a site offers, as Oculus says them ({ offered, fallback }); null when they aren't of that shape. */
+function oculusSiteLanguages($said) {
+    if (!is_array($said) || !is_array($said['offered'] ?? null) || count($said['offered']) > 50) return null;
+    foreach (array_merge($said['offered'], [$said['fallback'] ?? null]) as $one) {
+        if (!is_string($one) || !preg_match('/^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/D', $one)) return null;
+    }
+    return in_array($said['fallback'], $said['offered'], true)
+        ? ['offered' => array_values($said['offered']), 'fallback' => $said['fallback']]
+        : null;
+}
+
+/** Where a site's languages are kept beside its saved pages, for as long as they are. */
+function oculusLanguagesFile($name) {
+    return __DIR__ . '/oculus-cache/' . $name . '/card/page/.htlanguages';
+}
+
+/** This visitor's language on a site whose saved pages are in several; null when it has none in more than one. */
+function oculusSavedLanguage($name) {
+    $file = oculusLanguagesFile($name);
+    if (is_link($file) || !is_file($file)) return null;
+    $said = json_decode((string) @file_get_contents($file), true);
+    // What it offered before the last change says nothing now.
+    if (!is_array($said) || ($said['gen'] ?? null) !== oculusCardGeneration()) return null;
+    $site = oculusSiteLanguages($said);
+    return $site === null ? null : oculusVisitorLanguage($site['offered'], $site['fallback']);
 }
 
 /**
  * The file an address's page is saved in, for this visitor's answer to the
- * analytics notice and, where the site has more than one language, for what
- * their browser asks for ($languages; '' for a site with one).
+ * analytics notice and, where the site has more than one language, in
+ * theirs ($language; '' for a site with one).
  */
-function oculusSavedPageFile($uri, $languages) {
+function oculusSavedPageFile($uri, $language) {
     $name = explode('/', $uri)[1];
     $choice = (string) oculusPlainVisitor((string) ($_SERVER['HTTP_COOKIE'] ?? ''), $name);
-    return __DIR__ . '/oculus-cache/' . $name . '/card/page/.ht' . hash('sha256', $uri . "\n" . $choice . ($languages === '' ? '' : "\n" . $languages)) . '.json';
+    return __DIR__ . '/oculus-cache/' . $name . '/card/page/.ht' . hash('sha256', $uri . "\n" . $choice . ($language === '' ? '' : "\nlanguage:" . $language)) . '.json';
 }
 
 /** Sends this address's saved page; false when there is none to send. */
 function oculusSendSavedPage($env, $home, $app) {
-    foreach (['', oculusAskedLanguages()] as $languages) {
-        if ($languages !== null && oculusSendSavedIn($languages, $home, $app)) return true;
+    $theirs = oculusSavedLanguage(explode('/', (string) $_SERVER['REQUEST_URI'])[1]);
+    foreach (['', $theirs] as $language) {
+        if ($language !== null && oculusSendSavedIn($language, $home, $app)) return true;
     }
     return false;
 }
 
-function oculusSendSavedIn($languages, $home, $app) {
+function oculusSendSavedIn($language, $home, $app) {
     $uri = (string) $_SERVER['REQUEST_URI'];
-    $file = oculusSavedPageFile($uri, $languages);
+    $file = oculusSavedPageFile($uri, $language);
     // No link anywhere on the way: only files this script made.
     for ($at = $file, $up = 0; $up < 5; $at = dirname($at), $up++) {
         if (is_link($at)) return false;
@@ -1094,8 +1184,15 @@ function oculusSavePage($body, $headers, $keep, $env, $pathSite) {
     $code = oculusCodeVersion($GLOBALS['app']);
     // An update that came meanwhile: drawn by the old version.
     if ($code === null || $code !== $GLOBALS['oculusCode']) return;
-    $languages = empty($note['languages']) ? '' : oculusAskedLanguages();
-    if ($languages === null) return;
+    $language = '';
+    $site = null;
+    if (!empty($note['languages'])) {
+        $site = oculusSiteLanguages($note['languages']);
+        if ($site === null) return;
+        // Kept only as the language this script would look for it in.
+        $language = oculusVisitorLanguage($site['offered'], $site['fallback']);
+        if ($language !== ($note['languages']['shown'] ?? null)) return;
+    }
     if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
     $kept = [];
     foreach ($headers as $header => $value) {
@@ -1118,11 +1215,14 @@ function oculusSavePage($body, $headers, $keep, $env, $pathSite) {
         'body' => $body,
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     if ($saved === false) return;
-    $file = oculusSavedPageFile($uri, $languages);
+    $file = oculusSavedPageFile($uri, $language);
     $siteDir = oculusCopyFolder($name, $pathSite);
     if ($siteDir === null || is_link(dirname($file)) || is_link(dirname($file, 2))) return;
     if (!is_file($file) && is_dir(dirname($file)) && count(scandir(dirname($file)) ?: []) > oculusMostSavedPages()) return;
     if (!oculusWriteCopy($file, $saved)) return;
+    if ($site !== null) {
+        oculusWriteCopy(oculusLanguagesFile($name), (string) json_encode($site + ['gen' => $GLOBALS['oculusCardGen']]));
+    }
     // Taken away, or another site's, while it was written: not left.
     if (!oculusOwnsCopies($siteDir, $pathSite['owner']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($file);
 }

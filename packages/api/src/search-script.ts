@@ -233,3 +233,51 @@ export const RANDOM_SCRIPT = `"use strict";
   }
 })();
 `;
+
+/**
+ * A long list of cards on a page (S-2490; John, 2026-12-27: "whenever we get
+ * to a really large collection, maybe we have 50 or more"), `/site/lists.js`,
+ * right after it: a box that leaves only the cards with what is typed in
+ * them, and a switch to a plain list of their names. Its controls are in the
+ * page, hidden until this runs, so without scripts every card shows. It
+ * reads only what the page already says and sends nothing.
+ */
+export const LISTS_SCRIPT = `"use strict";
+(function () {
+  function plain(text) {
+    var t = String(text || "").toLowerCase();
+    return t.normalize ? t.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "") : t;
+  }
+  var all = document.querySelectorAll("[data-list-tools]");
+  for (var i = 0; i < all.length; i++) (function (tools) {
+    var list = tools.nextElementSibling;
+    var box = tools.querySelector("input");
+    var said = tools.querySelector("[aria-live]");
+    var views = tools.querySelectorAll("button[data-view]");
+    if (!list || !box || !said) return;
+    var items = [].slice.call(list.children);
+    var words = items.map(function (item) { return plain(item.textContent); });
+    function narrow() {
+      var asked = plain(box.value).split(/\\s+/).filter(Boolean);
+      var shown = 0;
+      items.forEach(function (item, n) {
+        var fits = asked.every(function (w) { return words[n].indexOf(w) !== -1; });
+        item.hidden = !fits;
+        if (fits) shown++;
+      });
+      said.textContent = asked.length === 0 ? "" : (tools.getAttribute("data-shown") || "{n}/{total}")
+        .replace("{n}", String(shown)).replace("{total}", String(items.length));
+    }
+    box.addEventListener("input", narrow);
+    // Enter does what typing already did.
+    box.addEventListener("keydown", function (event) { if (event.key === "Enter") event.preventDefault(); });
+    for (var v = 0; v < views.length; v++) views[v].addEventListener("click", function () {
+      var as = this.getAttribute("data-view");
+      list.classList.toggle("as-list", as === "list");
+      for (var o = 0; o < views.length; o++) views[o].setAttribute("aria-pressed", views[o] === this ? "true" : "false");
+    });
+    tools.hidden = false;
+    if (box.value) narrow();
+  })(all[i]);
+})();
+`;

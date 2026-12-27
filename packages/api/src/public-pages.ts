@@ -128,6 +128,7 @@ import {
   type SitePage,
   type Theme,
   type ThemeColorRole,
+  type PublicOutput,
   type RecordId,
   type ThemeFont,
   artifactIconFor,
@@ -187,6 +188,7 @@ import {
   isDecade,
   isFacetValue,
   readPublicRecord,
+  readPublicRecords,
   readPublicSiteEmbedOrigins,
   readPublicRecordContents,
   recordsDescribedWith,
@@ -214,6 +216,7 @@ import {
   listCollectionPictureCandidates,
   listFirstScanCandidates,
   listScanCandidates,
+  listNamedCandidates,
   listTopCollectionCandidates,
   listShownOnSite,
   countShownOnSite,
@@ -313,9 +316,10 @@ import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import type { WidgetElement } from "@oculus/core/blueprint";
-import type { ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
-import { RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
-import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
+import type { CardReads, ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
+import type { ShownExhibit } from "@oculus/db/on-demand";
+import { LISTS_SCRIPT, RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
+import { EXHIBIT_SCRIPT, TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { multipartBoundary } from "./body.js";
 import { Refusal } from "./errors.js";
 import {
@@ -360,6 +364,7 @@ import {
   pageDirection,
   pt,
   typeWords,
+  languagesOfPage,
   visitorLanguageOf,
   visitorRequest,
 } from "./public-words.js";
@@ -473,10 +478,14 @@ const SIGN_ASSETS: Readonly<Record<string, ReturnType<typeof scriptAsset>>> = Ob
       .map(([language, words]) => [language, scriptAsset(signScript(words.script))]),
   ),
 );
+/** How many times an Exhibits page asks for 50 more: 500 exhibits, and as many past ones. */
+const EXHIBIT_READS = 10;
 /** The item page's deep zoom (T-058d, D-163), made once. */
 const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
 const RANDOM_ASSET = scriptAsset(RANDOM_SCRIPT);
+const LISTS_ASSET = scriptAsset(LISTS_SCRIPT);
+const EXHIBIT_ASSET = scriptAsset(EXHIBIT_SCRIPT);
 /** "Who's in this photo"'s outlines (T-195b), made once. */
 const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
 /**
@@ -487,6 +496,8 @@ const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
 const ZOOM_VERSION = assetVersion(ZOOM_SCRIPT);
 const SEARCH_VERSION = assetVersion(SEARCH_SCRIPT);
 const RANDOM_VERSION = assetVersion(RANDOM_SCRIPT);
+const LISTS_VERSION = assetVersion(LISTS_SCRIPT);
+const EXHIBIT_VERSION = assetVersion(EXHIBIT_SCRIPT);
 const TAGS_VERSION = assetVersion(TAGS_SCRIPT);
 const cssVersions = new WeakMap<Look, string>();
 /** The version of `siteCss(look)`, worked out once per look. */
@@ -1204,6 +1215,27 @@ function iconVersionOf(stored: PublicSiteLook): { readonly iconVersion?: number 
  */
 const BROWSE_MIXES = "Disallow: /browse?*&";
 
+/**
+ * What a robot gains nothing from, on a site that wants to be found (S-1427):
+ * each record's page links to itself in other forms (its data, its tabs, its
+ * library format), to a form about it and to searches of its subjects, every
+ * one drawn when asked and never kept. Robots followed them all, several for
+ * each record. Its page, pictures and files stay open to them, and every
+ * record is in the sitemap.
+ */
+const NOT_FOR_ROBOTS = [
+  "Disallow: /records/*?",
+  "Disallow: /records/*/mods",
+  "Disallow: /records/*/ead",
+  "Disallow: /records/*/marc",
+  "Disallow: /records/*/eac-cpf",
+  "Disallow: /iiif/",
+  "Disallow: /search?",
+  "Disallow: /site/messages/",
+  "Disallow: /site/transcribe/",
+  "Disallow: /site/account",
+];
+
 /** A site's `robots.txt` (RFC 9309) for its search settings. */
 export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
   return search.indexing === "ask_not"
@@ -1220,6 +1252,7 @@ export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
         "User-agent: *",
         "Allow: /",
         BROWSE_MIXES,
+        ...NOT_FOR_ROBOTS,
         // S-440d: the XML sitemap, which carries each address's last-changed day.
         ...(origin === undefined ? [] : ["", `Sitemap: ${origin}/sitemap.xml`]),
         "",
@@ -1543,17 +1576,21 @@ export function siteCss(look: Look): string {
     `.home-cards a>.home-card-empty{display:flex;align-items:center;justify-content:center;padding:0;background:${color(c.page)};border-bottom:1px solid ${color(c.border)}}.home-card-empty img{width:35%;max-width:6rem;height:auto;opacity:0.85}.home-cards a{padding:0;overflow:hidden}.home-cards a>span{padding:0 ${unit(0.75)}}.home-cards a>span:last-child{padding-bottom:${unit(0.75)}}`,
     `.home-card-picture{display:block;box-sizing:border-box;width:100%;max-width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)};margin-bottom:${unit(0.5)}}`,
     // Search: centered, a wide box, and the advanced search (S-193).
-    `.site-search,.page-search{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:${unit(0.5)};max-width:48rem;margin:${unit(1.25)} auto}.site-search label,.page-search label{flex-basis:100%;text-align:center;font-weight:700}`,
+    `.site-search,.page-search{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:${unit(0.5)};margin:${unit(1.25)} auto}.page-search{max-width:48rem}.site-search label,.page-search label{flex-basis:100%;text-align:center;font-weight:700}`,
     `.site-search input,.page-search input{flex:1 1 26rem;min-width:0;box-sizing:border-box;font:inherit;font-size:1.1rem;padding:${unit(0.7)} ${unit(1)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}`,
     `.site-search button,.page-search button,.adv-go button{font:inherit;font-weight:700;padding:${unit(0.7)} ${unit(1.5)};background:${color(c.accent)};color:${color(c.onAccent)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
     `.search-advanced-link{text-align:center;margin:${unit(0.5)} 0 0;font-size:0.95rem}`,
-    `.advanced-search{max-width:48rem;margin:0 auto ${unit(1.5)};text-align:left}.advanced-search summary{text-align:center;cursor:pointer;color:${color(c.link)};font-weight:600}`,
+    `.advanced-search{margin:0 auto ${unit(1.5)};text-align:left}.page-search~.advanced-search{max-width:48rem}.advanced-search summary{text-align:center;cursor:pointer;color:${color(c.link)};font-weight:600}`,
     `.adv-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:${unit(0.25)} ${unit(1)};margin-top:${unit(0.75)};background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.adv-field{margin:0}.adv-field label{display:block;font-weight:600;margin-bottom:${unit(0.25)}}.adv-field input,.adv-field select{width:100%;box-sizing:border-box;font:inherit;padding:${unit(0.5)} ${unit(0.6)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}.adv-go{grid-column:1/-1;text-align:center;margin:${unit(0.5)} 0 0}`,
     // The browse page's page numbers (S-193).
     `.page-numbers{margin:${unit(2)} 0 ${unit(1)}}.page-numbers ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:${unit(0.5)}}`,
     `.page-numbers a,.page-numbers span{display:inline-block;min-width:2.5rem;box-sizing:border-box;text-align:center;padding:${unit(0.4)} ${unit(0.75)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};background:${color(c.surface)}}`,
     `.page-numbers a{color:${color(c.link)};text-decoration:none;font-weight:600}.page-numbers a:hover{border-color:${color(c.link)}}.page-numbers .pn-here{background:${color(c.accent)};color:${color(c.onAccent)};border-color:${color(c.accent)};font-weight:700}.page-numbers .pn-off{color:${color(c.muted)}}.page-numbers .pn-gap{border-color:transparent;background:transparent}`,
+    // A list's search or box to narrow it, and cards or a plain list (S-2480, S-2490).
+    `.list-tools{display:flex;flex-wrap:wrap;gap:${unit(0.75)} ${unit(1.5)};align-items:flex-end;justify-content:space-between;margin:${unit(1)} 0 ${unit(1.25)}}.list-tools[hidden]{display:none}.list-tools form,.list-narrow{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center;flex:1 1 20rem;max-width:36rem;margin:0}.list-tools label{flex-basis:100%;font-weight:700}.list-tools input[type=search]{flex:1 1 12rem;min-width:0;min-height:2.75rem;box-sizing:border-box;font:inherit;padding:${unit(0.4)} ${unit(0.75)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}.list-tools form button{min-height:2.75rem;margin:0}.list-said{flex-basis:100%;margin:0}.list-said:empty{display:none}`,
+    `.list-views{display:flex}.list-views :is(a,button){display:inline-flex;align-items:center;box-sizing:border-box;min-height:2.75rem;margin:0 0 0 -2px;padding:0 ${unit(1)};font:inherit;font-weight:600;text-decoration:none;color:${color(c.link)};background:${color(c.surface)};border:2px solid ${color(c.link)};border-radius:0;cursor:pointer}.list-views :is([aria-current],[aria-pressed=true]){color:${color(c.surface)};background:${color(c.link)}}`,
+    `.collection-cards.as-list{gap:0;grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr));column-gap:${unit(2)}}.as-list>.collection-card{background:none;border:0;border-bottom:1px solid ${color(c.border)};border-radius:0}.as-list :is(.collection-card-picture,.in-person,.collection-card-view,.collection-card-body>p){display:none}.as-list .collection-card-body{padding:${unit(0.6)} 0}.collection-card[hidden]{display:none}`,
     `.collection-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))}`,
     `.collection-card{display:flex;flex-direction:column;overflow:hidden;background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}`,
     `.collection-card-picture{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)}}.collection-card-empty{display:flex;align-items:center;justify-content:center;background:${color(c.page)};border-bottom:1px solid ${color(c.border)}}.collection-card-empty img{width:30%;max-width:5rem;height:auto;opacity:0.85}`,
@@ -1603,6 +1640,11 @@ export function siteCss(look: Look): string {
     // An exhibit's items from the organization's other sites (T-207j).
     `.from-site{display:block;font-size:0.9rem}.from-sites{margin:${unit(1.5)} 0}`,
     `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
+    // Its photos open full screen (S-2430), and its links to records show a card first (S-2440).
+    `.photo-larger{position:relative;display:block;width:fit-content;max-width:100%}.photo-larger img{cursor:zoom-in}.photo-larger-button{position:absolute;top:0.5rem;right:0.5rem;display:grid;place-items:center;width:2.75rem;height:2.75rem;margin:0;padding:0;border:2px solid ${color(c.link)};border-radius:50%;background:${color(c.surface)};color:${color(c.link)};cursor:zoom-in}.photo-larger-button::before{content:"";width:0.95rem;height:0.95rem;box-sizing:border-box;background:linear-gradient(currentColor,currentColor) 0 0/0.5rem 2px,linear-gradient(currentColor,currentColor) 0 0/2px 0.5rem,linear-gradient(currentColor,currentColor) 100% 100%/0.5rem 2px,linear-gradient(currentColor,currentColor) 100% 100%/2px 0.5rem;background-repeat:no-repeat}.photo-larger-button[aria-busy]{opacity:0.6}`,
+    `.link-card{position:fixed;z-index:30;box-sizing:border-box;width:20rem;max-width:calc(100vw - 1rem);max-height:80vh;overflow:auto;background:${color(c.surface)};color:${color(c.text)};border:1px solid ${color(c.border)};border-radius:${px(Math.max(look.shape.corner, 4), 0, 12)};font-size:0.95rem;line-height:1.45}.link-card[hidden]{display:none}.link-card>img{display:block;width:100%;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;aspect-ratio:3/2;object-fit:cover}.link-card-words{padding:${unit(0.75)} ${unit(1)} 0}.link-card-words p{margin:0 0 ${unit(0.35)}}.link-card-kind{font-size:0.85rem;color:${color(c.muted)}}.link-card-name{font-weight:700;color:${color(c.heading)}}.link-card-row{display:flex;gap:${unit(0.5)};padding:${unit(0.5)} ${unit(1)} ${unit(1)}}.link-card-open,.link-card .link-card-close{display:inline-flex;align-items:center;box-sizing:border-box;min-height:2.75rem;margin:0;padding:0 ${unit(1.25)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};background:${color(c.accent)};color:${color(c.onAccent)};font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.link-card .link-card-close{border-color:${color(c.link)};background:${color(c.surface)};color:${color(c.link)}}@media (hover:hover){.link-card .link-card-close{display:none}}@media (max-width:30rem){.link-card{left:0.5rem!important;right:0.5rem;top:auto!important;bottom:0.5rem;width:auto}}`,
+    // The list of its pages (S-2420), and each picture with the words beside it (S-2410), in a box.
+    `.exhibit-menu,.bpb-boxed>.bpb-container{box-sizing:border-box;background:${color(c.surface)};color:${color(c.text)};border:1px solid ${color(c.border)};border-radius:${px(Math.max(look.shape.corner, 4), 0, 12)};padding:clamp(1rem,3vw,1.75rem)}.exhibit-menu>h2:first-child{margin-top:0}.exhibit-menu>:last-child{margin-bottom:0}`,
     // Its pages by chapter (S-2300): side by side with room, each opened at a tap
     // without. A browser that can't show a closed one's pages keeps the taps.
     `.exhibit-chapters{display:grid;gap:0 ${unit(2)}}.exhibit-chapters h3{display:none;margin:${unit(0.75)} 0 0}.exhibit-chapters summary{box-sizing:border-box;min-height:44px;padding:${unit(0.6)} 0;border-top:1px solid ${color(c.border)};font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:space-between}.exhibit-chapters summary::after{content:"";flex:none;width:0.45em;height:0.45em;margin:0 0.4em 0.2em;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}.exhibit-chapters [open]>summary::after{transform:rotate(225deg);margin-bottom:-0.2em}.exhibit-chapters summary:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}.exhibit-chapters ul{list-style:none;margin:0 0 ${unit(1)};padding:0}.exhibit-chapters li{margin:0}.exhibit-chapters li a{display:inline-block;padding:${unit(0.35)} 0}`,
@@ -1826,9 +1868,14 @@ export function siteCss(look: Look): string {
     }),
     // The theme's shadow on what is drawn as a box (S-113): none, soft or offset.
     ...(look.shape.shadow === "soft"
-      ? [".panel,.contents.grid li{box-shadow:0 1px 3px rgba(0,0,0,0.2)}"]
+      ? [
+          ".panel,.contents.grid li{box-shadow:0 1px 3px rgba(0,0,0,0.2)}",
+          ".link-card{box-shadow:0 6px 24px rgba(0,0,0,0.28)}",
+        ]
       : look.shape.shadow === "offset"
-        ? [`.panel,.contents.grid li{box-shadow:4px 4px 0 ${color(c.border)}}`]
+        ? [
+            `.panel,.contents.grid li{box-shadow:4px 4px 0 ${color(c.border)}}.link-card{box-shadow:4px 4px 0 ${color(c.border)}}`,
+          ]
         : []),
     "",
     // A header or footer built in the page builder (T-131p, D-514): laid out by its own rules.
@@ -1837,8 +1884,8 @@ export function siteCss(look: Look): string {
     ...(["header", "footer"] as const).flatMap((part) => {
       const built = look.headerFooter?.built?.[part];
       if (built === undefined) return [];
-      const with_ = part === "footer" ? { ...look, ...look.siteLook } : look;
-      return [layoutEngine().layoutCss(built, styleThemeOf(with_))];
+      const linked = part === "footer" ? { ...look, ...look.siteLook } : look;
+      return [layoutEngine().layoutCss(built, styleThemeOf(linked))];
     }),
     // What the footer would take from the page around it, in the site's own look (T-207h).
     ...(look.siteLook === undefined
@@ -2138,7 +2185,7 @@ export function layout(
     const addresses = built?.addresses ?? {};
     return html`<div class="bpb">
       ${blueprintEngine().blueprintHtml(
-        page,
+        part === "header" ? blueprintEngine().headerPage(page) : page,
         look,
         {
           href: (l) => hrefOf(l, records, addresses),
@@ -2204,6 +2251,14 @@ export function layout(
     </header>`;
   };
   const stayClass = stays ? " header-stays" : "";
+  const builtHeader =
+    built?.blueprint?.header === undefined
+      ? undefined
+      : drawBlueprintPart(built.blueprint.header, "header");
+  // Slides that turn by themselves (S-2510): their script, where there are any.
+  const turning = [builtHeader, page.main].some((part) =>
+    String(part ?? "").includes(' data-turns="'),
+  );
   return html`<!doctype html>
     <html
       lang="${page.lang ?? look.language ?? "en"}"
@@ -2240,9 +2295,9 @@ export function layout(
         <div class="site-shell">
           ${stays && behind !== "" ? html`<div class="header-room"></div>` : ""}
           ${
-            built?.blueprint?.header !== undefined
+            builtHeader !== undefined
               ? html`<header class="site-header site-header-bp${stayClass}" role="banner">
-                  ${drawBlueprintPart(built.blueprint.header, "header")}
+                  ${builtHeader}
                 </header>`
               : built?.header === undefined
                 ? usualHeader()
@@ -2280,6 +2335,7 @@ export function layout(
             ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy ?? pt(look.language, "public.powered_by"))}
           </footer>
         </div>
+        ${turning ? html`<script src="/site/slides.js?v=${blueprintEngine().SLIDES_VERSION}"></script>` : ""}
       </body>
     </html> `;
 }
@@ -2485,6 +2541,7 @@ export function collectionCardsHtml(
   if (cards === undefined || cards.length === 0) return "";
   return html`<section class="page-collections">
     ${heading === undefined ? "" : html`<h2>${heading}</h2>`}
+    ${cards.length < FEWEST_TO_NARROW ? "" : collectionTools(language)}
     <ul class="collection-cards">
       ${cards.map(
         (c) =>
@@ -2517,7 +2574,35 @@ export function collectionCardsHtml(
           </li>`,
       )}
     </ul>
+    ${cards.length < FEWEST_TO_NARROW ? "" : html`<script src="/site/lists.js?v=${LISTS_VERSION}"></script>`}
   </section>`;
+}
+
+/** Fewer collections than this are seen at a glance, with nothing to narrow them by. */
+const FEWEST_TO_NARROW = 5;
+
+/** The box that narrows the collections, and cards or a plain list (S-2490): shown by /site/lists.js. */
+function collectionTools(language?: string): SafeHtml {
+  return html`<div
+    class="list-tools"
+    data-list-tools
+    data-shown="${pt(language, "public.list_tools.shown", { n: "{n}", total: "{total}" })}"
+    hidden
+  >
+    <p class="list-narrow">
+      <label for="collections-q">${pt(language, "public.list_tools.collections")}</label>
+      <input id="collections-q" type="search" maxlength="100" autocomplete="off" />
+    </p>
+    <div class="list-views" role="group" aria-label="${pt(language, "public.list_tools.view")}">
+      <button type="button" data-view="cards" aria-pressed="true">
+        ${pt(language, "public.list_tools.cards")}
+      </button>
+      <button type="button" data-view="list" aria-pressed="false">
+        ${pt(language, "public.list_tools.list")}
+      </button>
+    </div>
+    <p class="list-said muted" aria-live="polite"></p>
+  </div>`;
 }
 
 /** What a page's map blocks show (T-086b1, D-179). */
@@ -3401,6 +3486,7 @@ export function sitePage(
           : { page: { url: `${origin}${page.address}`, title: page.title } }),
         here: { title: page.title, address: page.address },
         ...(found.pages === undefined ? {} : { pages: found.pages }),
+        ...(passedPart("exhibit", found.exhibit?.exhibit) === undefined ? {} : { inExhibit: true }),
       })}
     </div>`;
   };
@@ -3487,7 +3573,7 @@ export function sitePage(
         : html`<h1>${page.title}</h1>
             ${exhibit.top} ${lesson?.top} ${blocks} ${lesson?.bottom}
             ${elsewhereModule?.elsewhereHtml(records, look.language) ?? ""}
-            ${exhibit.bottom}${popup}`,
+            ${exhibit.bottom}${popup}${readsExhibit(found, blocks) ? exhibitScript(look.language) : ""}`,
       ...(page.blueprint !== undefined
         ? {
             blueprint: true as const,
@@ -3513,14 +3599,50 @@ export function sitePage(
         ? { recordings: true }
         : {}),
       // A search box's advanced panel (S-196) loads /site/search.js; exhibits' cards that fade, their own (S-1320).
-      ...(blocks.some((b) =>
-        /class="advanced-search"|data-random-more|class="xcards-bar"/.test(b.toString()),
+      // An exhibit's page, its own (S-2430).
+      ...((found.exhibit !== undefined && !print) ||
+      blocks.some((b) =>
+        /class="advanced-search"|data-random-more|data-list-tools|class="xcards-bar"/.test(
+          b.toString(),
+        ),
       )
         ? { script: true }
         : {}),
     },
   );
 }
+
+/** Whether an exhibit's page has anything its script serves: a picture to open, or a link to a record. */
+function readsExhibit(found: PublicSitePage, blocks: unknown): boolean {
+  if (passedPart("exhibit", found.exhibit?.exhibit) === undefined) return false;
+  return /<img|\/records\//.test(String(blocks));
+}
+
+/** What an exhibit's page loads for its photos and links (S-2430, S-2440), with its words. */
+function exhibitScript(language?: string): SafeHtml {
+  const words = {
+    ...viewerWords(language),
+    "data-w-zoom-script": `/site/zoom.js?v=${ZOOM_VERSION}`,
+    "data-w-open-larger": pt(language, "public.image.open_larger", { title: "{title}" }),
+    "data-w-open": pt(language, "public.link_card.open"),
+    "data-w-close": pt(language, "public.close"),
+    "data-w-loading": pt(language, "public.link_card.loading"),
+    "data-w-new-tab": pt(language, "public.blueprint.new_tab"),
+  };
+  return html`<script src="/site/exhibit.js?v=${EXHIBIT_VERSION}" ${attributes(words)}></script>`;
+}
+
+/** The picture viewer's words, as data for the one script that serves every language. */
+const viewerWords = (language?: string) => ({
+  "data-w-zoom-in": pt(language, "public.image.zoom_in"),
+  "data-w-zoom-out": pt(language, "public.image.zoom_out"),
+  "data-w-zoom-fit": pt(language, "public.image.zoom_fit"),
+  "data-w-zoom-close": pt(language, "public.image.zoom_close"),
+  "data-w-zoomed": pt(language, "public.image.zoomed", { percent: "{percent}" }),
+  "data-w-help": pt(language, "public.image.zoom_help", { title: "{title}" }),
+  "data-w-larger": pt(language, "public.image.larger"),
+  "data-w-close-larger": pt(language, "public.image.close"),
+});
 
 /** "1 March 2026" for `2026-03-01`. */
 function dayWords(day: string, language?: string): string {
@@ -5207,6 +5329,7 @@ export function itemPage(
   const today = new Date(now).toISOString().slice(0, 10);
   const subjects = subjectsPanel(dc, relations);
   const rights = rightsPanel(dc, relations, look.language);
+  const seen = elsewhereModule?.seenInHtml(extras?.seenIn ?? [], look.language) ?? "";
   const panels: readonly ItemPanel[] = [
     // An empty fold is left out, never shown blank (S-625).
     ...(fields === "" && shownIn === ""
@@ -5219,6 +5342,8 @@ export function itemPage(
       body: citationsPanel(citationSource(dc, look.siteName, ownUrl, today), look.language),
     },
     { tab: "details", body: details },
+    // The published exhibits that use it, beside the rest (S-2500).
+    ...(seen === "" ? [] : [{ tab: "seen" as const, body: seen }]),
   ];
   const hasScript = true;
   const arranged = arrangedPage(
@@ -5267,8 +5392,6 @@ export function itemPage(
     labels: culturalLabelsHtml(look, view.culturalLabels),
     community: communityRecordsHtml(look, view.communityRecords),
     recordings: recordingsHtml(look, view.recordId, recordings),
-    seen:
-      elsewhereModule?.seenInHtml(extras?.seenIn ?? [], language, arranged?.words("seen")) ?? "",
     texts: pageTextsHtml(view, language),
     newspaper: extras?.newspaper ?? "",
     contents:
@@ -5330,9 +5453,9 @@ export function itemPage(
                   </div>
                 </div>
                 ${parts.description} ${parts.labels} ${parts.community} ${parts.recordings}
-                ${itemFolds(view.tab, panels, labels)} ${parts.seen} ${parts.texts}
-                ${parts.newspaper} ${parts.contents} ${parts.related} ${parts.photos_of}
-                ${parts.transcribe} ${parts.messages} ${parts.reading} ${parts.more_from}`
+                ${itemFolds(view.tab, panels, labels)} ${parts.texts} ${parts.newspaper}
+                ${parts.contents} ${parts.related} ${parts.photos_of} ${parts.transcribe}
+                ${parts.messages} ${parts.reading} ${parts.more_from}`
         }
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
@@ -5780,14 +5903,7 @@ function picturesOf(
   // The viewer's words travel as data on the section, so the one script
   // (`/site/zoom.js`) serves every language.
   const words = {
-    "data-w-zoom-in": pt(language, "public.image.zoom_in"),
-    "data-w-zoom-out": pt(language, "public.image.zoom_out"),
-    "data-w-zoom-fit": pt(language, "public.image.zoom_fit"),
-    "data-w-zoom-close": pt(language, "public.image.zoom_close"),
-    "data-w-zoomed": pt(language, "public.image.zoomed", { percent: "{percent}" }),
-    "data-w-help": pt(language, "public.image.zoom_help", { title: "{title}" }),
-    "data-w-larger": pt(language, "public.image.larger"),
-    "data-w-close-larger": pt(language, "public.image.close"),
+    ...viewerWords(language),
     ...(several
       ? {
           "data-w-previous": pt(language, "public.image.previous"),
@@ -6949,7 +7065,7 @@ function sendDeedCopy(
   context: ServiceContext,
   submissionId: string,
   log: ((record: ApiLogRecord) => void) | undefined,
-): void {
+): Promise<void> {
   const note = (code: string): void => {
     try {
       log?.({ event: "mail_refused", operation: "deed_copy", code });
@@ -6957,7 +7073,7 @@ function sendDeedCopy(
       // Logging can't stop anything here.
     }
   };
-  void (async () => {
+  return (async () => {
     const copy = await forms.deedCopyForDonor(context, submissionId);
     if (!copy.ok) {
       note("no_copy");
@@ -7456,6 +7572,13 @@ export function publicPages(options: PublicPageOptions): {
     /** For counting the page (S-626): a request without it isn't counted. */
     readonly visit?: UsageRequest;
   }) => Promise<PageReply | undefined>;
+  /**
+   * Resolves once every donor's copy asked for so far is made and handed to
+   * the mailer (S-1420): in one-request mode the process, and its database
+   * connections, end right after the reply, so the server waits for it as it
+   * closes. Never rejects.
+   */
+  readonly settled: () => Promise<void>;
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
     ((request: PublicGateRequest) => Promise<PublicGateAnswer | undefined>) | undefined;
@@ -7499,6 +7622,8 @@ export function publicPages(options: PublicPageOptions): {
   const clock = options.clock ?? Date.now;
   const deedSeal = options.formSeal ?? new FormSeal();
   const deedCounter = new DeedFormCounter(clock);
+  /** Donors' copies being made after their replies (S-1420). */
+  const deedCopies = new Set<Promise<void>>();
   // One-request mode (T-111b, D-236): the deed form's limits counted in the
   // database, so they hold across requests (a fixed window there).
   const deedTake = (key: string, limit: number, windowMs: number): Promise<boolean> =>
@@ -7656,6 +7781,27 @@ export function publicPages(options: PublicPageOptions): {
     return { ok: true, value: await inTheirLanguage(site, read.value) };
   };
 
+  /** A list's public records as this visitor reads them, read together (S-1421); any other is left out. */
+  const readShownList = async (
+    site: PublicSite,
+    ids: readonly string[],
+    having?: Parameters<typeof readShown>[2],
+  ): Promise<Map<string, PublicOutput>> => {
+    const read = await readPublicRecords(
+      options.db,
+      site.organizationId,
+      site.siteId,
+      ids.filter((id) => isRecordId(id)),
+      { baseUrl: `${site.origin}/records/`, ...timeLimit },
+    );
+    const shown = new Map<string, PublicOutput>();
+    for (const [id, output] of read) {
+      if (having?.(output.dublinCore) === false) continue;
+      shown.set(id, await inTheirLanguage(site, output));
+    }
+    return shown;
+  };
+
   const readLook = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
     // The words the pages show (T-139a3), loaded when the first page is made.
     await loadPublicWords();
@@ -7704,22 +7850,32 @@ export function publicPages(options: PublicPageOptions): {
    * and the identifier (never the page's own address). The same one read as
    * its title; `undefined` when its output doesn't read.
    */
-  const partText = async (
-    site: PublicSite,
-    id: string,
-  ): Promise<
-    | {
-        readonly title: string;
-        readonly date?: string;
-        readonly medium?: string;
-        readonly identifier?: string;
-      }
-    | undefined
-  > => {
+  const partText = async (site: PublicSite, id: string): Promise<PartText | undefined> => {
     if (!isRecordId(id)) return undefined;
     const out = await readShown(site, id);
-    if (!out.ok) return undefined;
-    const dc = out.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+    return out.ok ? partTextFrom(site, id, out.value) : undefined;
+  };
+
+  /** `partText` for a page of a unit's parts, read together (S-1421); one that isn't public is left out. */
+  const partTexts = async (
+    site: PublicSite,
+    parts: readonly { readonly id: string }[],
+  ): Promise<ReadonlyMap<string, PartText>> => {
+    const shown = await readShownList(
+      site,
+      parts.map((p) => p.id),
+    );
+    return new Map([...shown].map(([id, output]) => [id, partTextFrom(site, id, output)] as const));
+  };
+
+  interface PartText {
+    readonly title: string;
+    readonly date?: string;
+    readonly medium?: string;
+    readonly identifier?: string;
+  }
+  const partTextFrom = (site: PublicSite, id: string, output: PublicOutput): PartText => {
+    const dc = output.dublinCore as Readonly<Record<string, readonly string[]>>;
     const date = dc.date?.[0] ?? dc.created?.[0];
     const format = dc.format?.[0]?.trim();
     const type = dc.type?.[0];
@@ -7778,7 +7934,8 @@ export function publicPages(options: PublicPageOptions): {
             (f) =>
               MANIFEST_IMAGE_TYPES.has(f.mediaType) && publicFileServed(f, files.scanLimitBytes),
           )?.id;
-      let checks = 0;
+      const byScan: { readonly id: RecordId; readonly scan: RecordId; readonly fileId: string }[] =
+        [];
       for (const id of parts) {
         const own = firstImage(id);
         if (own !== undefined) {
@@ -7786,19 +7943,22 @@ export function publicPages(options: PublicPageOptions): {
           continue;
         }
         const scan = scans.get(id);
-        const scanFile = scan === undefined ? undefined : firstImage(scan);
-        if (scan === undefined || scanFile === undefined || checks >= most) {
-          continue;
+        const fileId = scan === undefined ? undefined : firstImage(scan);
+        if (scan !== undefined && fileId !== undefined && byScan.length < most) {
+          byScan.push({ id, scan, fileId });
         }
-        checks += 1;
-        const out = await readPublicRecord(options.db, site.organizationId, site.siteId, scan, {
-          baseUrl: `${site.origin}/records/`,
-          ...timeLimit,
-        });
-        if (out.ok) found.set(id, { fileId: scanFile, pictureOf: scan });
+      }
+      // The scans' own public output, read together (S-1421).
+      const readable = await readShownList(
+        site,
+        byScan.map((s) => s.scan),
+      );
+      for (const { id, scan, fileId } of byScan) {
+        if (readable.has(scan)) found.set(id, { fileId, pictureOf: scan });
       }
     } catch {
-      // No pictures: the entries still show.
+      // No pictures: the entries still show, on a page that isn't saved.
+      picturesMissedAt = now();
     }
     return found;
   };
@@ -7915,11 +8075,10 @@ export function publicPages(options: PublicPageOptions): {
           { offset: (page - 1) * CONTENTS_CARDS, limit: CONTENTS_CARDS, ...timeLimit },
         );
         if (contents === undefined) return undefined;
-        const entries: BrowseEntry[] = [];
-        for (const child of contents.children) {
-          const entry = await entryOf(site, child.id);
-          if (entry !== undefined) entries.push(entry);
-        }
+        const entries = await entriesOf(
+          site,
+          contents.children.map((child) => child.id),
+        );
         const pictures = await partPictures(
           site,
           entries.map((e) => e.id),
@@ -7955,11 +8114,11 @@ export function publicPages(options: PublicPageOptions): {
           { offset: (page - 1) * pageSize, limit: pageSize, ...timeLimit },
         );
         if (contents === undefined) return undefined;
-        const parts: ContentsPart[] = [];
-        for (const child of contents.children) {
-          const text = await partText(site, child.id);
-          if (text !== undefined) parts.push({ id: child.id, ...text });
-        }
+        const texts = await partTexts(site, contents.children);
+        const parts: ContentsPart[] = contents.children.flatMap((child) => {
+          const text = texts.get(child.id);
+          return text === undefined ? [] : [{ id: child.id, ...text }];
+        });
         return {
           ...(first.level === null ? {} : { level: first.level }),
           kind: "list",
@@ -8004,6 +8163,7 @@ export function publicPages(options: PublicPageOptions): {
           if (view === undefined) cut = true;
           else next = true;
         }
+        const texts = await partTexts(site, contents.children.slice(0, Math.max(0, reads)));
         const parts: ContentsPart[] = [];
         let more = contents.more;
         for (const child of contents.children) {
@@ -8013,7 +8173,7 @@ export function publicPages(options: PublicPageOptions): {
             break;
           }
           reads -= 1;
-          const text = await partText(site, child.id);
+          const text = texts.get(child.id);
           if (text === undefined) continue;
           budget -= 1;
           const below =
@@ -8320,8 +8480,39 @@ export function publicPages(options: PublicPageOptions): {
   ): Promise<BrowseEntry | undefined> => {
     if (!isRecordId(id)) return undefined;
     const result = await readShown(site, id, having);
-    if (!result.ok) return undefined;
-    const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+    return result.ok ? entryFrom(site, id, result.value) : undefined;
+  };
+
+  /** `entryOf` for a page's list, in its order, read together (S-1421). */
+  const entriesOf = async (
+    site: PublicSite,
+    ids: readonly string[],
+    having?: Parameters<typeof readShown>[2],
+  ): Promise<BrowseEntry[]> => {
+    const shown = await readShownList(site, ids, having);
+    return ids.flatMap((id) => {
+      const output = shown.get(id);
+      return output === undefined ? [] : [entryFrom(site, id, output)];
+    });
+  };
+
+  /** The first `most` of `ids` that are public, reading no more of them than it must (S-1421). */
+  const firstEntriesOf = async (
+    site: PublicSite,
+    ids: readonly string[],
+    most: number,
+  ): Promise<BrowseEntry[]> => {
+    const entries: BrowseEntry[] = [];
+    for (let at = 0; at < ids.length && entries.length < most;) {
+      const some = ids.slice(at, at + most - entries.length);
+      at += some.length;
+      entries.push(...(await entriesOf(site, some)));
+    }
+    return entries;
+  };
+
+  const entryFrom = (site: PublicSite, id: string, output: PublicOutput): BrowseEntry => {
+    const dc = output.dublinCore as Readonly<Record<string, readonly string[]>>;
     const type = dc.type?.[0];
     const date = dc.date?.[0] ?? dc.created?.[0];
     // The item's own number, never its page's address (S-183).
@@ -8456,6 +8647,67 @@ export function publicPages(options: PublicPageOptions): {
       : exhibitCardsOf(site, elements, found.pageAddresses, look);
   };
 
+  /** How an exhibit's card is read: as the exhibit's own page is. */
+  const cardReads = (
+    site: PublicSite,
+    pageAddresses: Readonly<Record<string, string>>,
+    look: Look,
+  ): CardReads => ({
+    addressOf: (id) => pageAddresses[id],
+    onView: async () => {
+      if (!slots.take()) return [];
+      try {
+        const { readPublicExhibits } = await import("@oculus/db/on-demand");
+        const { organizationId: org, siteId } = site;
+        const asked = { now: new Date(now()), past: false };
+        return (await readPublicExhibits(options.db, org, siteId, asked, timeLimit)).exhibits.map(
+          (e) => e.address,
+        );
+      } finally {
+        slots.give();
+      }
+    },
+    exhibitAt: async (address) => {
+      const at = await readPage(site, address);
+      if (at === undefined || at === "unavailable" || at.exhibit === undefined) return undefined;
+      const id = passedPart("exhibit", at.exhibit.exhibit)?.id;
+      const own = at.exhibit.own ?? (id === undefined ? undefined : await readExhibitOf(site, id));
+      if (own === undefined || own === "unavailable") return undefined;
+      const exhibit = passedPart("exhibit", own.exhibit);
+      const main = at.exhibit.at === 0 ? passedPart("page", at.page) : undefined;
+      if (exhibit === undefined || !isPageAddress(own.cover.address)) return undefined;
+      return {
+        exhibit,
+        address: own.cover.address,
+        publicRecords: new Set(own.publicRecords),
+        ...(main === undefined
+          ? {}
+          : { first: { blocks: pageBlocksWithGlobals(main, at), records: recordsOf(at) } }),
+      };
+    },
+    pictures: async (blocks, records) => {
+      const images = await imagesOf(site, blocks, records);
+      const media = await mediaOf(site, blocks);
+      return {
+        images: images === "unavailable" ? new Map() : images,
+        media: media === "unavailable" ? new Map() : media,
+      };
+    },
+    src: (records, image) => pictureSrc(records, image.recordId, image.fileId),
+    look,
+    lookOf: (own) => {
+      const its = withExhibitLook(look, own);
+      return its === look ? undefined : its;
+    },
+    failed: (error) => {
+      log({
+        event: "service_error",
+        operation: "pageExhibitCards",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+    },
+  });
+
   const exhibitCardsOf = async (
     site: PublicSite,
     elements: readonly WidgetElement[],
@@ -8463,62 +8715,7 @@ export function publicPages(options: PublicPageOptions): {
     look: Look,
   ): Promise<NonNullable<PageCollections["exhibitCards"]>> => {
     const cards = await loadExhibitCards();
-    const byElement = await cards.readExhibitCards(elements, {
-      addressOf: (id) => pageAddresses[id],
-      onView: async () => {
-        if (!slots.take()) return [];
-        try {
-          const { readPublicExhibits } = await import("@oculus/db/on-demand");
-          const { organizationId: org, siteId } = site;
-          const asked = { now: new Date(now()), past: false };
-          return (await readPublicExhibits(options.db, org, siteId, asked, timeLimit)).exhibits.map(
-            (e) => e.address,
-          );
-        } finally {
-          slots.give();
-        }
-      },
-      exhibitAt: async (address) => {
-        const at = await readPage(site, address);
-        if (at === undefined || at === "unavailable" || at.exhibit === undefined) return undefined;
-        const id = passedPart("exhibit", at.exhibit.exhibit)?.id;
-        const own =
-          at.exhibit.own ?? (id === undefined ? undefined : await readExhibitOf(site, id));
-        if (own === undefined || own === "unavailable") return undefined;
-        const exhibit = passedPart("exhibit", own.exhibit);
-        const main = at.exhibit.at === 0 ? passedPart("page", at.page) : undefined;
-        if (exhibit === undefined || !isPageAddress(own.cover.address)) return undefined;
-        return {
-          exhibit,
-          address: own.cover.address,
-          publicRecords: new Set(own.publicRecords),
-          ...(main === undefined
-            ? {}
-            : { first: { blocks: pageBlocksWithGlobals(main, at), records: recordsOf(at) } }),
-        };
-      },
-      pictures: async (blocks, records) => {
-        const images = await imagesOf(site, blocks, records);
-        const media = await mediaOf(site, blocks);
-        return {
-          images: images === "unavailable" ? new Map() : images,
-          media: media === "unavailable" ? new Map() : media,
-        };
-      },
-      src: (records, image) => pictureSrc(records, image.recordId, image.fileId),
-      look,
-      lookOf: (own) => {
-        const its = withExhibitLook(look, own);
-        return its === look ? undefined : its;
-      },
-      failed: (error) => {
-        log({
-          event: "service_error",
-          operation: "pageExhibitCards",
-          name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-        });
-      },
-    });
+    const byElement = await cards.readExhibitCards(elements, cardReads(site, pageAddresses, look));
     return {
       byElement,
       draw: cards.exhibitCardsHtml,
@@ -8686,11 +8883,7 @@ export function publicPages(options: PublicPageOptions): {
               b.kind,
             );
           });
-          const cards: HomeCard[] = [];
-          for (const id of ids) {
-            const entry = await entryOf(site, id);
-            if (entry !== undefined) cards.push(await cardOf(site, entry, false));
-          }
+          const cards = await cardsOf(site, await entriesOf(site, ids));
           random.set(index, await withPlaceholders(site, cards));
         } catch (error) {
           log({
@@ -8750,14 +8943,14 @@ export function publicPages(options: PublicPageOptions): {
           limit: Math.min(recentCount * 2, BROWSE_PAGE_SIZE + 1),
           skipScans: true,
         });
-        for (const candidate of shown) {
-          if (recent.length >= recentCount) break;
-          const entry = await entryOf(site, candidate.id);
-          // A card with the record's main photo, as on Browse (S-193); the
-          // placeholders for all of them in one read below (S-416).
-          if (entry !== undefined) recent.push(await cardOf(site, entry, false));
-        }
-        recent.splice(0, recent.length, ...(await withPlaceholders(site, recent)));
+        const entries = await firstEntriesOf(
+          site,
+          shown.map((candidate) => candidate.id),
+          recentCount,
+        );
+        // Each a card with the record's main photo, as on Browse (S-193); the
+        // placeholders for all of them in one read (S-416).
+        recent.push(...(await withPlaceholders(site, await cardsOf(site, entries))));
       }
       if ((wantsFacets || wantsDecades) && listDb !== undefined) {
         const counted = { gone: await goneNow(site, listDb), ...timeLimit };
@@ -8773,10 +8966,7 @@ export function publicPages(options: PublicPageOptions): {
       }
       if (placeIds.length > 0) {
         const places = new Map<string, BrowseEntry>();
-        for (const id of placeIds) {
-          const entry = await entryOf(site, id);
-          if (entry !== undefined) places.set(id, entry);
-        }
+        for (const entry of await entriesOf(site, placeIds)) places.set(entry.id, entry);
         const points = new Map<string, MapPoint>();
         for (const p of await readPublicPlacePoints(
           options.db,
@@ -9276,9 +9466,80 @@ export function publicPages(options: PublicPageOptions): {
       // No picture: a hidden asset's placeholder when one stands for it (T-132c).
       if (placeholder && (await inPersonFor(site, entry.id))) return { ...entry, inPerson: true };
     } catch {
-      // No picture: the card still shows.
+      // No picture: the card still shows, on a page that isn't saved.
+      picturesMissedAt = now();
     }
     return { ...entry };
+  };
+
+  /**
+   * `cardOf` for a page's list of entries just read through the public
+   * reader (S-1421): their files in one read, and those of the first scan of
+   * each that has no picture of its own in another. A scan's picture shows
+   * only when the scan's own public output reads, as in `cardOf`, which is
+   * asked for the few whose first scan can't be shown. Placeholders are the
+   * caller's (`withPlaceholders`). When a read fails the cards still show,
+   * without pictures, and the page isn't saved for the next visitors.
+   */
+  const cardsOf = async (
+    site: PublicSite,
+    entries: readonly BrowseEntry[],
+  ): Promise<HomeCard[]> => {
+    const files = options.files;
+    const cards: HomeCard[] = entries.map((e) => ({ ...e }));
+    if (files === undefined || cards.length === 0) return cards;
+    const firstImages = async (ids: readonly string[]): Promise<ReadonlyMap<string, string>> => {
+      const images = new Map<string, string>();
+      const wanted = ids.filter((id) => isRecordId(id));
+      for (let at = 0; at < wanted.length; at += MAX_FILES_BATCH) {
+        const listed = await readPublicRecordsFiles(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          wanted.slice(at, at + MAX_FILES_BATCH),
+          timeLimit,
+        );
+        for (const [id, list] of listed) {
+          const first = list.find(
+            (f) =>
+              MANIFEST_IMAGE_TYPES.has(f.mediaType) && publicFileServed(f, files.scanLimitBytes),
+          );
+          if (first !== undefined) images.set(id, first.id);
+        }
+      }
+      return images;
+    };
+    try {
+      const own = await firstImages(cards.map((c) => c.id));
+      const bare = cards.filter((c) => !own.has(c.id)).map((c) => c.id);
+      const scans =
+        options.listDb === undefined || bare.length === 0
+          ? new Map<string, RecordId>()
+          : ((await listFirstScanCandidates(
+              options.listDb,
+              site.organizationId,
+              site.siteId,
+              bare,
+            )) as ReadonlyMap<string, RecordId>);
+      const scanIds = [...new Set(scans.values())];
+      const readable = await readShownList(site, scanIds);
+      const theirs = await firstImages(scanIds.filter((id) => readable.has(id)));
+      const out: HomeCard[] = [];
+      for (const card of cards) {
+        const fileId = own.get(card.id);
+        const scan = scans.get(card.id);
+        const scanFile = scan === undefined ? undefined : theirs.get(scan);
+        if (fileId !== undefined) out.push({ ...card, fileId });
+        else if (scan === undefined) out.push(card);
+        else if (scanFile !== undefined) {
+          out.push({ ...card, fileId: scanFile, pictureOf: scan });
+        } else out.push(await cardOf(site, card, false));
+      }
+      return out;
+    } catch {
+      picturesMissedAt = now();
+      return cards;
+    }
   };
 
   /**
@@ -9347,6 +9608,7 @@ export function publicPages(options: PublicPageOptions): {
       }
       return cards.map((c) => (shown.has(c.id) ? { ...c, inPerson: true } : c));
     } catch {
+      picturesMissedAt = now();
       return [...cards];
     }
   };
@@ -9381,12 +9643,7 @@ export function publicPages(options: PublicPageOptions): {
       if (found === undefined) return undefined;
       const collection = await entryOf(site, found.parentId);
       if (collection === undefined) return undefined;
-      const entries: BrowseEntry[] = [];
-      for (const id of found.ids) {
-        if (entries.length >= MORE_FROM_COUNT) break;
-        const entry = await entryOf(site, id);
-        if (entry !== undefined) entries.push(entry);
-      }
+      const entries = await firstEntriesOf(site, found.ids, MORE_FROM_COUNT);
       if (entries.length === 0) return undefined;
       const pictures = await partPictures(
         site,
@@ -9558,11 +9815,8 @@ export function publicPages(options: PublicPageOptions): {
               Math.max(HOME_RANDOM_COUNT, randomAtLeast),
             );
           });
-          for (const id of ids) {
-            const entry = await entryOf(site, id);
-            if (entry !== undefined) random.push(await cardOf(site, entry, false));
-          }
-          random.splice(0, random.length, ...(await withPlaceholders(site, random)));
+          const cards = await cardsOf(site, await entriesOf(site, ids));
+          random.push(...(await withPlaceholders(site, cards)));
         } catch {
           random.length = 0;
         }
@@ -10261,11 +10515,7 @@ export function publicPages(options: PublicPageOptions): {
     if (!slots.take()) throw new Refusal(503, "busy");
     try {
       const ids = await embedCache.get(`${site.siteId} ${key}`, list);
-      const cards: HomeCard[] = [];
-      for (const id of ids.slice(0, EMBED_PAGE_SIZE)) {
-        const entry = await entryOf(site, id);
-        if (entry !== undefined) cards.push(await cardOf(site, entry, false));
-      }
+      const cards = await cardsOf(site, await entriesOf(site, ids.slice(0, EMBED_PAGE_SIZE)));
       return { cards: cards.map(embedCardOf), more: ids.length > EMBED_PAGE_SIZE };
     } catch (error) {
       if (error instanceof Refusal) throw error;
@@ -10541,7 +10791,14 @@ export function publicPages(options: PublicPageOptions): {
     // After the form is stored, off the reply's path: the donor's copy
     // (T-067f4b). Nothing here can change or hold up the reply.
     if (options.deliverDeedCopy !== undefined) {
-      sendDeedCopy(forms, options.deliverDeedCopy, context, result.value.id, log);
+      const sending = sendDeedCopy(
+        forms,
+        options.deliverDeedCopy,
+        context,
+        result.value.id,
+        log,
+      ).finally(() => deedCopies.delete(sending));
+      deedCopies.add(sending);
     }
     if (tabletOf(request)) return deedHandBackPage(look, form.value.organizationName, words);
     return deedReceivedPage(
@@ -11918,18 +12175,15 @@ export function publicPages(options: PublicPageOptions): {
             pages = read1.lastPage;
             const shown = read1.found;
             if (page <= pages) {
-              for (const candidate of shown) {
-                const entry = await entryOf(
-                  site,
-                  candidate.id,
-                  filtered === undefined
-                    ? undefined
-                    : (dc) => narrowing?.stillHas(chosen, dc) === true,
-                );
-                if (entry !== undefined) cards.push(await cardOf(site, entry, false));
-              }
-              // The page's placeholders in one read (S-416).
-              cards.splice(0, cards.length, ...(await withPlaceholders(site, cards)));
+              // Read together (S-1421), and the page's placeholders in one read (S-416).
+              const entries = await entriesOf(
+                site,
+                shown.map((candidate) => candidate.id),
+                filtered === undefined
+                  ? undefined
+                  : (dc) => narrowing?.stillHas(chosen, dc) === true,
+              );
+              cards.push(...(await withPlaceholders(site, await cardsOf(site, entries))));
             }
           } catch (error) {
             throw failed("browse", error);
@@ -12597,12 +12851,8 @@ export function publicPages(options: PublicPageOptions): {
               ...timeLimit,
             });
             more = ids.length > RESULTS_PAGE_SIZE;
-            for (const id of ids.slice(0, RESULTS_PAGE_SIZE)) {
-              const entry = await entryOf(site, id);
-              if (entry !== undefined) {
-                entries.push(format === "csv" ? entry : await cardOf(site, entry, false));
-              }
-            }
+            const read = await entriesOf(site, ids.slice(0, RESULTS_PAGE_SIZE));
+            entries.push(...(format === "csv" ? read : await cardsOf(site, read)));
             // The page's placeholders in one read (S-416).
             if (format !== "csv") {
               entries.splice(0, entries.length, ...(await withPlaceholders(site, entries)));
@@ -13153,6 +13403,23 @@ export function publicPages(options: PublicPageOptions): {
           return RANDOM_ASSET;
         },
       },
+      {
+        method: "GET",
+        path: "/site/lists.js",
+        handler: (request) => {
+          siteOf(request);
+          return LISTS_ASSET;
+        },
+      },
+      // An exhibit's photos full screen and its links' cards (S-2430, S-2440), loaded only by its pages.
+      {
+        method: "GET",
+        path: "/site/exhibit.js",
+        handler: (request) => {
+          siteOf(request);
+          return EXHIBIT_ASSET;
+        },
+      },
       // Exhibits' cards (S-1320): their look with the site's colours, and what
       // fades several, both linked only by a page that shows them.
       {
@@ -13172,6 +13439,16 @@ export function publicPages(options: PublicPageOptions): {
         handler: async (request) => {
           siteOf(request);
           return (await loadExhibitCards()).CARDS_ASSET;
+        },
+      },
+      // What turns slides by themselves (S-2510), linked only by a page that has some.
+      {
+        method: "GET",
+        path: "/site/slides.js",
+        handler: async (request) => {
+          siteOf(request);
+          await loadBlueprintEngine();
+          return blueprintEngine().SLIDES_ASSET;
         },
       },
       // Visitor analytics (T-203, D-970): the script a counted page loads, its
@@ -13448,6 +13725,9 @@ export function publicPages(options: PublicPageOptions): {
       },
     ]),
     hooks: {
+      pictureMissed() {
+        picturesMissedAt = now();
+      },
       async item(site, shown) {
         const stored = await read(site);
         if (stored === undefined) return undefined;
@@ -13573,6 +13853,9 @@ export function publicPages(options: PublicPageOptions): {
           : notFoundPage(siteLook(stored, logoServed(stored), now()));
       },
     },
+    settled: async () => {
+      await Promise.allSettled([...deedCopies]);
+    },
     gate,
     pageBody(request, page) {
       const site = siteAt(request.protocol, request.host);
@@ -13660,6 +13943,7 @@ export function publicPages(options: PublicPageOptions): {
           visit = { ...place, kind: "page", subject: list };
         }
       } else if (address !== undefined) visit = { ...place, kind: "page", subject: address };
+      const shownIn = languagesOfPage(stored.languages, options.draftLanguages === true);
       const note: PageCopyNote = {
         seconds: Math.max(
           1,
@@ -13669,7 +13953,7 @@ export function publicPages(options: PublicPageOptions): {
           ),
         ),
         // Drawn in the language this visitor's browser asked for (T-139a4b).
-        ...(visitorRequest()?.shown === undefined ? {} : { languages: true as const }),
+        ...(shownIn === undefined ? {} : { languages: shownIn }),
         ...(options.usage === undefined || visit === undefined
           ? {}
           : { visit, bots: BOT_AGENT.source }),
@@ -13829,20 +14113,23 @@ export function publicPages(options: PublicPageOptions): {
     const asked = exhibitsPageAsked(url);
     if (asked === undefined) return undefined;
     if (!slots.take()) return "unavailable";
+    let found: { readonly current: ShownExhibit[]; readonly past: ShownExhibit[] };
     try {
       const { readPublicExhibits } = await import("@oculus/db/on-demand");
       // Those still on view, or with no last day, and those that closed (T-207g), by one clock.
+      const { organizationId: org, siteId } = site;
       const today = new Date(now());
-      const listed = (past: boolean) =>
-        readPublicExhibits(
-          options.db,
-          site.organizationId,
-          site.siteId,
-          { now: today, past, page: past ? asked.past : asked.page },
-          timeLimit,
-        );
-      const [current, past] = [await listed(false), await listed(true)];
-      return exhibitsPage(look, { current, past }, asked);
+      const listed = async (past: boolean) => {
+        const all: ShownExhibit[] = [];
+        for (let page = 1; page <= EXHIBIT_READS; page++) {
+          const which = { now: today, past, page };
+          const some = await readPublicExhibits(options.db, org, siteId, which, timeLimit);
+          all.push(...some.exhibits);
+          if (some.exhibits.length === 0 || all.length >= some.total) break;
+        }
+        return all;
+      };
+      found = { current: await listed(false), past: await listed(true) };
     } catch (error) {
       log({
         event: "service_error",
@@ -13853,6 +14140,52 @@ export function publicPages(options: PublicPageOptions): {
     } finally {
       slots.give();
     }
+    const cards = await loadExhibitCards();
+    const shownAt = cards.cardReader(cardReads(site, {}, look));
+    return exhibitsPage(look, found, asked, { ...cards, shownAt });
+  }
+
+  /**
+   * An exhibit's page with the names in its text linked to their records
+   * (S-2450), each asked of the public reader first. As it was when the
+   * exhibit has that off, or when the names can't be read now.
+   */
+  async function withNames(
+    site: PublicSite,
+    page: SitePage,
+    found: PublicSitePage,
+  ): Promise<readonly [SitePage, PublicSitePage]> {
+    const { listDb } = options;
+    const { blueprint } = page;
+    const exhibit = passedPart("exhibit", found.exhibit?.exhibit);
+    if (listDb === undefined || blueprint === undefined || exhibit === undefined) {
+      return [page, found];
+    }
+    if (exhibit.linkNames === false || !slots.take()) return [page, found];
+    try {
+      const { linkNames, nameIndex, namedOn } = await import("./public-name-links.js");
+      const { organizationId, siteId } = site;
+      const index = nameIndex(await listNamedCandidates(listDb, organizationId, siteId));
+      const known = new Set(found.publicRecords);
+      const shown: string[] = [];
+      for (const id of namedOn(blueprint, index)) {
+        if (known.has(id)) shown.push(id);
+        else if (isRecordId(id) && (await readShown(site, id)).ok) shown.push(id);
+      }
+      if (shown.length === 0) return [page, found];
+      const linked: PublicSitePage = {
+        ...found,
+        publicRecords: [...new Set([...found.publicRecords, ...shown])],
+      };
+      const from = elsewhereRead.get(found);
+      if (from !== undefined) elsewhereRead.set(linked, from);
+      return [{ ...page, blueprint: linkNames(blueprint, index, new Set(shown)) }, linked];
+    } catch (error) {
+      failed("nameLinks", error);
+      return [page, found];
+    } finally {
+      slots.give();
+    }
   }
 
   /** One of the site's own pages, drawn with its exhibit's header if it has one; `undefined`: can't be read now. */
@@ -13860,8 +14193,8 @@ export function publicPages(options: PublicPageOptions): {
     site: PublicSite,
     stored: PublicSiteLook,
     siteLook: Look,
-    page: SitePage,
-    found: PublicSitePage,
+    pageAsStored: SitePage,
+    foundAsStored: PublicSitePage,
     request: { readonly url?: string; readonly cookie?: string },
     /** A lesson's printable version (T-209d). */
     print = false,
@@ -13870,6 +14203,7 @@ export function publicPages(options: PublicPageOptions): {
     /** How many records a random block's page carries at least (S-1004). */
     randomAtLeast = 0,
   ): Promise<PageReply | undefined> {
+    const [page, found] = await withNames(site, pageAsStored, foundAsStored);
     const own = found.exhibit?.own;
     // An exhibit's page has the exhibit's own header and menus (T-207c).
     const look =

@@ -84,31 +84,27 @@ export interface SeenIn {
   readonly siteName?: string;
 }
 
-/** "Seen in" on a record's page: the published exhibits that use it, or nothing. */
+/** What the "Seen in" tab of a record's page holds (S-2500): the published exhibits that use it, or nothing. */
 export function seenInHtml(
   exhibits: readonly SeenIn[],
   language: string | undefined,
-  heading?: string,
 ): SafeHtml | "" {
   if (exhibits.length === 0) return "";
-  return html`<section class="item-seen" aria-labelledby="item-seen">
-    <h2 id="item-seen">${heading ?? pt(language, "public.item.seen_in")}</h2>
-    <ul class="page-links">
-      ${exhibits.map(
-        (e) =>
-          html`<li>
-            <a href="${e.href}">${e.title}</a>
-            ${
-              e.siteName === undefined
-                ? ""
-                : html`<span class="from-site muted"
-                    >${pt(language, "public.item.seen_on", { site: e.siteName })}</span
-                  >`
-            }
-          </li>`,
-      )}
-    </ul>
-  </section>`;
+  return html`<ul class="page-links item-seen">
+    ${exhibits.map(
+      (e) =>
+        html`<li>
+          <a href="${e.href}">${e.title}</a>
+          ${
+            e.siteName === undefined
+              ? ""
+              : html`<span class="from-site muted"
+                  >${pt(language, "public.item.seen_on", { site: e.siteName })}</span
+                >`
+          }
+        </li>`,
+    )}
+  </ul>`;
 }
 
 interface Deps {

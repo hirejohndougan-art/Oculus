@@ -23,9 +23,10 @@ const featured = (recordId: string) => ({
 async function seenIn(host: "a1" | "a2", id: string) {
   const { body, statusCode } = await h.get(host, `/records/${id}`);
   expect(statusCode).toBe(200);
-  const section = /<section class="item-seen"[\s\S]*?<\/section>/.exec(body)?.[0];
+  // A tab beside the others (S-2500), left out when there is nothing in it.
+  const section = /<details[^>]*id="item-panel-seen"[\s\S]*?<\/details>/.exec(body)?.[0];
   if (section === undefined) return undefined;
-  expect(section).toContain("Seen in");
+  expect(section).toContain('<h2 id="item-heading-seen">Seen in</h2>');
   return [...section.matchAll(/<li>\s*<a href="([^"]*)">([^<]*)<\/a>([\s\S]*?)<\/li>/g)].map(
     ([, href, title, rest = ""]) => [title, href, rest.replaceAll(/<[^>]*>|\s+/g, " ").trim()],
   );
@@ -169,7 +170,7 @@ describe("Seen in, on a record's page (T-207k)", () => {
       return (await h.get("a1", `/records/${bell.id}`)).body;
     };
     const renamed = await arrange({ words: "In our exhibits" });
-    expect(renamed).toContain('<h2 id="item-seen">In our exhibits</h2>');
-    expect(await arrange({ off: true })).not.toContain("item-seen");
+    expect(renamed).toContain('<h2 id="item-heading-seen">In our exhibits</h2>');
+    expect(await arrange({ off: true })).not.toMatch(/item-seen|item-panel-seen/);
   });
 });

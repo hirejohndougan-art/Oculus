@@ -139,6 +139,10 @@ afterAll(async () => {
   }
 });
 
+/** What a site that wants to be found still keeps robots out of (S-1427). */
+const NOT_FOR_ROBOTS =
+  "Disallow: /records/*?\nDisallow: /records/*/mods\nDisallow: /records/*/ead\nDisallow: /records/*/marc\nDisallow: /records/*/eac-cpf\nDisallow: /iiif/\nDisallow: /search?\nDisallow: /site/messages/\nDisallow: /site/transcribe/\nDisallow: /site/account\n";
+
 describe("the page-not-found page on a public host", () => {
   it("is the same page for every path nothing answers, with the page policy", async () => {
     const first = await get("/no-such-page", BROWSER);
@@ -1545,7 +1549,7 @@ describe("a site's search and sharing settings on its public host (T-088c2)", ()
     expect([before.statusCode, before.headers["content-type"], before.body]).toEqual([
       200,
       "text/plain; charset=utf-8",
-      `User-agent: *\nAllow: /\nDisallow: /browse?*&\n\nSitemap: ${PUBLIC}/sitemap.xml\n`,
+      `User-agent: *\nAllow: /\nDisallow: /browse?*&\n${NOT_FOR_ROBOTS}\nSitemap: ${PUBLIC}/sitemap.xml\n`,
     ]);
     // The sitemap (S-440): the home page, then the records the background
     // pass stamped as shown (as Browse lists them, kept in the database),

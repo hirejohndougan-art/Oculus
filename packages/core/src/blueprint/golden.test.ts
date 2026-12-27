@@ -88,6 +88,8 @@ const site: DrawSite = {
     compare: "Compare before and after images",
     beforeShown: (percent) => `${percent}% of the before image shown`,
     previous: "Previous",
+    pause: "Pause",
+    play: "Play",
     next: "Next",
     slideOf: (number, total) => `${number} of ${total}`,
     slides: "Slides",
@@ -123,12 +125,15 @@ function page(w: string, s: Settings): readonly PageElement[] {
   return holder([{ id: "p2", elType: "column", settings: {}, elements: [el] }]);
 }
 
+/** Added to Blueprint's rules by Oculus: what a slide's words stand on in a header (S-2510). */
+const OURS = /\{\s*--bpb-slide-ground:[^;}]*;?\s*\}$/;
+
 function ours(elements: readonly PageElement[], w = "") {
   const checked = checkBlueprintPage({ v: 1, elements });
   if (!checked.ok) throw new Error(JSON.stringify(checked.issues));
   return {
     html: OWN_FORMS.includes(w) ? "" : tidyHtml(drawBlueprint(elements, site)),
-    css: cssRules(blueprintCss(elements, css)),
+    css: cssRules(blueprintCss(elements, css)).filter((r) => !OURS.test(r)),
   };
 }
 

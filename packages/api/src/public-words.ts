@@ -267,3 +267,28 @@ export function visitorLanguageOf(
   if (request !== undefined && site.offered.length > 1) request.shown = language;
   return { language, offered: site.offered };
 }
+
+/**
+ * For a page that may be saved (S-1422): the languages the site offers, the
+ * one a browser that asks for none of them gets, and the one this page was
+ * drawn in. Undefined on a site with one language.
+ */
+export function languagesOfPage(
+  stored: Parameters<typeof visitorLanguageOf>[0],
+  drafts = false,
+):
+  | { readonly offered: readonly string[]; readonly fallback: string; readonly shown: string }
+  | undefined {
+  const shown = visitorRequest()?.shown;
+  if (shown === undefined || words === undefined) return undefined;
+  const site = words.i18n.visitorLanguages(
+    stored ?? undefined,
+    drafts ? words.i18n.siteLanguageChoices() : undefined,
+  );
+  const fallback = words.i18n.visitorLanguage({
+    offered: site.offered,
+    siteDefault: site.default,
+    available: site.offered,
+  });
+  return { offered: site.offered, fallback, shown };
+}

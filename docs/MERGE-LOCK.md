@@ -149,3 +149,5 @@ NEXT IN LINE after merge-1227b (not the merge turn): T-210 on autopilot/T-210 (m
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 3:51 AM CT
 MERGED WITH JOHN'S LEAVE: S-2600 · autopilot/merge-1227d · 2026-12-27 7:38 AM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 7:38 AM CT
+MERGED WITH JOHN'S LEAVE: S-2410 to S-2520 and S-1420 · autopilot/merge-1227e · 2026-12-27 11:03 AM CT
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 11:03 AM CT

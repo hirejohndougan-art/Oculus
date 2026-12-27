@@ -494,6 +494,8 @@ export interface Exhibit {
   readonly closesOn?: string;
   /** How long its touch screen waits before it goes back to the start (T-207q); left out, 2. */
   readonly touchMinutes?: number;
+  /** `false`: names in its text don't become links to their records by themselves (S-2450). */
+  readonly linkNames?: false;
   /** The card people click to open it (S-1320, exhibit-card.ts); left out, one made from its words. */
   readonly card?: ExhibitCard;
   /** Its own header and menus (T-207c, site-exhibit-parts.ts); left out, the site's. */
@@ -574,6 +576,11 @@ function checkExhibitWords(
       ),
     );
   }
+  if (value.linkNames !== undefined && value.linkNames !== false) {
+    issues.push(
+      issue([...path, "linkNames"], "not_false", "Leave it out to link names, or send false."),
+    );
+  }
   const card = checkExhibitCard(value.card, [...path, "card"], issues);
   const parts = checkExhibitParts(value, path, issues);
   if (issues.length > before || !isRecordId(id) || title === undefined) return undefined;
@@ -584,6 +591,7 @@ function checkExhibitWords(
     ...(opensOn === undefined ? {} : { opensOn }),
     ...(closesOn === undefined ? {} : { closesOn }),
     ...(touchMinutes === undefined ? {} : { touchMinutes }),
+    ...(value.linkNames === false ? { linkNames: false as const } : {}),
     ...(card === undefined ? {} : { card }),
     ...parts,
   });
@@ -605,6 +613,7 @@ function checkExhibitShape(
     [
       ...["id", "title", "coverPageId", "pageIds", "summary", "opensOn", "closesOn"],
       "touchMinutes",
+      "linkNames",
       "card",
       ...EXHIBIT_PART_KEYS,
     ],
@@ -672,7 +681,16 @@ export function validateExhibitWords(input: unknown): Validated<ExhibitWords> {
       return { ok: false, issues: [issue([], "not_an_object", "An exhibit is { id, title }.")] };
     }
     const issues: Issue[] = [];
-    const words = ["id", "title", "summary", "opensOn", "closesOn", "touchMinutes", "card"];
+    const words = [
+      "id",
+      "title",
+      "summary",
+      "opensOn",
+      "closesOn",
+      "touchMinutes",
+      "linkNames",
+      "card",
+    ];
     onlyKeys(data, [...words, ...EXHIBIT_PART_KEYS], [], issues);
     const exhibit = checkExhibitWords(data, [], issues);
     if (exhibit === undefined || issues.length > 0) return { ok: false, issues };

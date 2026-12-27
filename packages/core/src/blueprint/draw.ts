@@ -133,6 +133,7 @@ function drawElement(element: PageElement, site: DrawSite): string {
         .filter((d) => yes(s, `reverse_${d}`))
         .map((d) => `bpb-section--reverse-${d}`),
       ...(text(s.sticky) ? ["bpb-sticky"] : []),
+      ...(site.boxed?.has(element.id) === true ? ["bpb-boxed"] : []),
     ];
     const overlay = hasOverlay(s) ? '<div class="bpb-overlay" aria-hidden="true"></div>' : "";
     return `<${tag}${attributes(wrapper(element, s, classes, site))}>${overlay}${shapesHtml(s)}<div class="bpb-container">${children}</div></${tag}>`;

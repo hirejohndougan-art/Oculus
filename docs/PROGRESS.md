@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 11:03 AM CT · John's exhibit list and review run 3's fixes merged (John: "Merge")
+
+- S-2410 to S-2520 (S-2460 was the live site only) and S-1420. No database update.
+- 14,535 tests and 55 browser tests passed on both databases.
+
 ## 2026-12-27 7:38 AM CT · S-2600 merged (John: "Yes and merge")
 
 - A menu's drop-down opens to the left where it would run off the screen's right edge. No database update.

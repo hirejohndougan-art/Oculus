@@ -119,7 +119,7 @@ describe.skipIf(!hasPhp())("index.php and the one-file build (S-268)", () => {
      * answers when asked to run cgi.js, keeping each start's script and
      * request. `bundleLeft` is how the bundle sits at each start.
      */
-    function twice(times: number, method = "GET") {
+    function twice(times: number, method = "GET", { heavy = false } = {}) {
       const app = mkdtempSync(join(home, "dies-"));
       const dist = join(app, "packages", "api", "dist");
       mkdirSync(dist, { recursive: true });
@@ -147,7 +147,9 @@ describe.skipIf(!hasPhp())("index.php and the one-file build (S-268)", () => {
           'script=""; for a in "$@"; do script="$a"; done',
           "req=$(cat)",
           `printf '%s %s\\n' "$script" "$req" >> '${starts}'`,
-          'case "$script" in *cgi.bundle.js) kill -ABRT $$ ;; esac',
+          // A heavy request (its address says so) kills whichever answers it.
+          'case "$req" in *heavy*) kill -ABRT $$ ;; esac',
+          heavy ? "" : 'case "$script" in *cgi.bundle.js) kill -ABRT $$ ;; esac',
           `printf '{"status":200,"headers":{},"body":""}'`,
           "",
         ].join("\n"),
@@ -165,7 +167,7 @@ describe.skipIf(!hasPhp())("index.php and the one-file build (S-268)", () => {
               PATH: process.env.PATH ?? "/usr/bin:/bin",
               HOME: app,
               REQUEST_METHOD: i === 0 ? method : "GET",
-              REQUEST_URI: "/",
+              REQUEST_URI: heavy && i === 0 ? "/heavy" : "/",
             },
             encoding: "utf8",
           }),
@@ -198,6 +200,17 @@ describe.skipIf(!hasPhp())("index.php and the one-file build (S-268)", () => {
       expect(run.lines[0]).toContain('"method":"POST"');
       expect(run.lines[1]).toContain('"method":"GET"');
       expect(run.log).toContain("the bundle gave no answer");
+    });
+
+    it("keeps the bundle on when cgi.js dies of the same request (S-1429)", () => {
+      const run = twice(2, "GET", { heavy: true });
+      expect(run.results[0]?.stdout).toContain("Oculus gave no answer.");
+      expect(run.lines.map((l) => l.split(" ")[0]?.slice(run.app.length))).toEqual([
+        "/packages/api/dist/cgi.bundle.js",
+        "/packages/api/dist/cgi.js",
+        "/packages/api/dist/cgi.bundle.js",
+      ]);
+      expect(run.log).toContain("the bundle stays on");
     });
 
     it("starts cgi.js straight away afterwards, until a newer bundle is built", () => {

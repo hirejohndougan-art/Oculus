@@ -244,7 +244,10 @@ export const ZOOM_SCRIPT = `"use strict";
       opener.addEventListener("click", function () { showLarger(figure); });
       return;
     }
-    if (!SERVICE.test(service) || !W || !H || !T || factors.length === 0 || !picture || !stage || !opener) return;
+    // One of the site's own pictures on a page (S-2430) has no tiles: itself, as large as it is.
+    var alone = !service && figure.getAttribute("data-direct") && W && H;
+    if (!alone && (!SERVICE.test(service) || !W || !H || !T || factors.length === 0)) return;
+    if (!picture || !stage || !opener) return;
     opener.hidden = false;
 
     var view = null, under = null, layer = null, tools = null, status = null;
@@ -393,8 +396,8 @@ export const ZOOM_SCRIPT = `"use strict";
         under.getAttribute("data-fell-back") || figure.getAttribute("data-direct")
           ? W
           : whole(picture.getAttribute("width"));
-      var noTiles = tilesOff || onScreen <= sharp * 1.05;
-      var f = factorFor(), R = T * f, wanted = {}, count = 0;
+      var noTiles = alone || tilesOff || onScreen <= sharp * 1.05;
+      var f = alone ? 1 : factorFor(), R = (T || W) * f, wanted = {}, count = 0;
       var i0 = Math.max(0, Math.floor(x / R)), i1 = Math.min(Math.ceil(W / R) - 1, Math.floor((x + b.w / scale) / R));
       var j0 = Math.max(0, Math.floor(y / R)), j1 = Math.min(Math.ceil(H / R) - 1, Math.floor((y + b.h / scale) / R));
       // None asked for (the cleanup below removes any shown): see noTiles.
@@ -529,6 +532,10 @@ export const ZOOM_SCRIPT = `"use strict";
   }
   var figures = document.querySelectorAll("figure.zoom[data-zoom], figure.zoom[data-drawn]");
   for (var n = 0; n < figures.length; n++) viewer(figures[n]);
+  // A picture an exhibit's page adds when it is asked for (S-2430).
+  document.addEventListener("zoomadd", function (event) {
+    if (event.target && event.target.matches && event.target.matches("figure.zoom")) viewer(event.target);
+  });
   // Several pictures: one at a time, flipped through (John, 2026-12-07).
   var galleries = document.querySelectorAll(".item-images[data-gallery]");
   for (var g = 0; g < galleries.length; g++) (function (gallery) {
@@ -674,5 +681,299 @@ export const TAGS_SCRIPT = `"use strict";
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showFirst);
   else showFirst();
+})();
+`;
+
+/**
+ * An exhibit's pages (S-2430, S-2440; John, 2026-12-27), `/site/exhibit.js`,
+ * loaded only by them:
+ *
+ * - Its photos open full screen, in the item page's own viewer
+ *   (`/site/zoom.js`, asked for the first time one is opened), from a button
+ *   on each and by pressing the photo itself.
+ * - A link to a record shows a small card first: its picture, name and first
+ *   words. Pointing at the link or reaching it with the keyboard shows it;
+ *   moving off both, or Escape, closes it. On a touch screen the first tap
+ *   shows it and its Open button, or a second tap, opens the page. The page
+ *   opens in a new tab, so the exhibit stays where it was, and the link says so.
+ *
+ * Both read the record's own public page, as any visitor is given it (a
+ * saved copy where there is one), so they can show nothing that page
+ * doesn't; asked for as a prefetch, it counts as no visit. Only words and
+ * picture addresses of this host are taken from it. Its words come from the
+ * script tag (`data-w-*`). Without it the photos show and the links open.
+ */
+export const EXHIBIT_SCRIPT = `"use strict";
+(function () {
+  var me = document.currentScript;
+  var main = document.querySelector("main");
+  if (!me || !main || !window.fetch || !window.DOMParser) return;
+  var RECORD = /^((?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?)\\/records\\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+  var PHOTO = /^((?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?)\\/site\\/images\\/([0-9a-f-]{36})\\/([0-9a-f-]{36})$/;
+  var FILE = /^((?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?)\\/records\\/([0-9a-f-]{36})\\/files\\/([0-9a-f-]{36})$/;
+  function word(name) { return me.getAttribute("data-w-" + name) || ""; }
+  function here(address) {
+    try {
+      var u = new URL(address, location.href);
+      return u.origin === location.origin ? u : null;
+    } catch (e) { return null; }
+  }
+  function make(tag, name, text) {
+    var e = document.createElement(tag);
+    if (name) e.className = name;
+    if (text) e.textContent = text;
+    return e;
+  }
+  // A record's own public page, read once.
+  var pages = {};
+  function pageOf(path) {
+    if (!pages[path]) {
+      pages[path] = fetch(path, { credentials: "same-origin", headers: { Accept: "text/html", Purpose: "prefetch" } })
+        .then(function (answer) {
+          if (!answer.ok) throw new Error(String(answer.status));
+          return answer.text();
+        })
+        .then(function (text) { return new DOMParser().parseFromString(text, "text/html"); });
+      // Not kept when it failed: a busy server may answer next time.
+      pages[path].catch(function () { delete pages[path]; });
+    }
+    return pages[path];
+  }
+
+  // --- Photos, full screen -------------------------------------------------
+  var MODAL = typeof HTMLDialogElement === "function" && typeof HTMLDialogElement.prototype.showModal === "function";
+  var zoomed = null, asked = null;
+  function zoomScript() {
+    if (!zoomed) zoomed = new Promise(function (done, failed) {
+      var s = document.createElement("script");
+      s.src = word("zoom-script");
+      s.onload = done;
+      s.onerror = function () { zoomed = null; failed(new Error("zoom.js")); };
+      document.head.appendChild(s);
+    });
+    return zoomed;
+  }
+  // Where the viewers this page adds stand, never seen: each opens in its own overlay.
+  var stand = null;
+  function added(figure) {
+    if (!stand) {
+      stand = make("section", "item-images");
+      stand.hidden = true;
+      for (var i = 0; i < me.attributes.length; i++) {
+        var a = me.attributes[i];
+        if (a.name.indexOf("data-w-") === 0) stand.setAttribute(a.name, a.value);
+      }
+      document.body.appendChild(stand);
+    }
+    figure.removeAttribute("id");
+    stand.appendChild(figure);
+    var picture = figure.querySelector("img");
+    if (picture) picture.removeAttribute("loading");
+    figure.dispatchEvent(new CustomEvent("zoomadd", { bubbles: true }));
+    return figure;
+  }
+  // One picture by itself: one of the site's own, or a record's whose page can't be read now.
+  function alone(img) {
+    var figure = make("figure", "zoom");
+    figure.setAttribute("data-direct", "1");
+    figure.setAttribute("data-width", String(img.naturalWidth));
+    figure.setAttribute("data-height", String(img.naturalHeight));
+    var stage = make("div", "zoom-stage");
+    var copy = make("img", "zoom-picture");
+    copy.src = img.currentSrc || img.src;
+    copy.alt = img.alt;
+    stage.appendChild(copy);
+    figure.appendChild(stage);
+    var opener = make("button");
+    opener.type = "button";
+    opener.hidden = true;
+    opener.setAttribute("data-zoom-open", "");
+    figure.appendChild(opener);
+    return figure;
+  }
+  function figureOf(img) {
+    var at = here(img.currentSrc || img.src);
+    var photo = at && PHOTO.exec(at.pathname);
+    if (!photo) return Promise.resolve(alone(img));
+    return pageOf(photo[1] + "/records/" + photo[2]).then(function (page) {
+      var all = page.querySelectorAll("figure.zoom[data-original]");
+      for (var i = 0; i < all.length; i++) {
+        var file = here(all[i].getAttribute("data-original"));
+        if (file && file.pathname.indexOf(photo[3]) !== -1) {
+          var figure = document.importNode(all[i], true);
+          var picture = figure.querySelector("img.zoom-picture");
+          if (picture) picture.alt = img.alt || picture.alt;
+          return figure;
+        }
+      }
+      return alone(img);
+    }, function () { return alone(img); });
+  }
+  function larger(img, button) {
+    if (asked) return;
+    asked = button;
+    button.setAttribute("aria-busy", "true");
+    var ready = img.zoomFigure || Promise.all([figureOf(img), zoomScript()]).then(function (both) { return added(both[0]); });
+    img.zoomFigure = ready;
+    ready.then(function (figure) {
+      var opener = figure.querySelector("[data-zoom-open]");
+      if (opener) opener.click();
+    }, function () { img.zoomFigure = null; asked = null; }).then(function () { button.removeAttribute("aria-busy"); });
+    // Asked again if nothing opened.
+    setTimeout(function () { if (!document.querySelector("dialog.zoom-overlay[open]")) asked = null; }, 4000);
+  }
+  // Closed: the keyboard goes back to the photo it was opened from.
+  document.addEventListener("close", function () {
+    var back = asked;
+    asked = null;
+    if (back) setTimeout(function () { back.focus(); }, 0);
+  }, true);
+  if (MODAL) [].forEach.call(main.querySelectorAll(".page-image img, .page-feature img, .bpb-image img"), function (img) {
+    var link = img.closest("a");
+    var to = link && here(link.href);
+    // A picture that leads somewhere of its own keeps that.
+    if (link && !(to && RECORD.test(to.pathname))) return;
+    var holder = make("span", "photo-larger");
+    (link || img).parentNode.insertBefore(holder, link || img);
+    holder.appendChild(link || img);
+    var button = make("button", "photo-larger-button");
+    button.type = "button";
+    button.setAttribute("aria-label", (word("open-larger") || "{title}").replace("{title}", img.alt || ""));
+    holder.appendChild(button);
+    button.addEventListener("click", function () { larger(img, button); });
+    img.addEventListener("click", function (event) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      larger(img, button);
+    });
+  });
+
+  // --- Links to records, with a card first ----------------------------------
+  var card = null, shownFor = null, timer = 0, since = 0;
+  function close() {
+    clearTimeout(timer);
+    if (shownFor) shownFor.removeAttribute("aria-describedby");
+    shownFor = null;
+    if (card) card.hidden = true;
+  }
+  function soon(work, wait) {
+    clearTimeout(timer);
+    timer = setTimeout(work, wait);
+  }
+  function build() {
+    card = make("div", "link-card");
+    card.hidden = true;
+    card.addEventListener("pointerenter", function () { clearTimeout(timer); });
+    card.addEventListener("pointerleave", function (event) { if (event.pointerType === "mouse") soon(close, 250); });
+    main.appendChild(card);
+  }
+  function place(link) {
+    // Beside the first line of the link, inside the window; the stylesheet puts it at the foot of a narrow one.
+    var r = link.getClientRects()[0] || link.getBoundingClientRect();
+    var w = card.offsetWidth, h = card.offsetHeight, gap = 8;
+    var left = Math.max(gap, Math.min(r.left, document.documentElement.clientWidth - w - gap));
+    var under = r.bottom + gap + h <= window.innerHeight || r.top < h + gap;
+    card.style.left = left + "px";
+    card.style.top = Math.max(gap, under ? Math.min(r.bottom + gap, window.innerHeight - h - gap) : r.top - gap - h) + "px";
+  }
+  function fill(link, page) {
+    while (card.firstChild) card.removeChild(card.firstChild);
+    var words = make("div", "link-card-words");
+    if (page) {
+      var original = page.querySelector("figure.zoom[data-original]");
+      var file = original && here(original.getAttribute("data-original"));
+      var its = file && FILE.exec(file.pathname);
+      if (its) {
+        var img = make("img");
+        img.alt = "";
+        img.addEventListener("error", function () { img.remove(); });
+        img.addEventListener("load", function () { if (shownFor === link) place(link); });
+        img.src = its[1] + "/site/images/" + its[2] + "/" + its[3] + "?size=card";
+        card.appendChild(img);
+      }
+      var kind = page.querySelector(".item-kind");
+      if (kind) words.appendChild(make("p", "link-card-kind", kind.textContent.trim()));
+      var name = page.querySelector("main h1");
+      words.appendChild(make("p", "link-card-name", (name ? name.textContent : link.textContent).trim()));
+      var said = page.querySelector(".item-description, .item-story p") || page.querySelector('meta[name="description"]');
+      var text = said ? (said.getAttribute("content") || said.textContent || "").replace(/\\s+/g, " ").trim() : "";
+      if (text.length > 160) text = text.slice(0, 157).replace(/\\s+\\S*$/, "") + "\\u2026";
+      if (text) words.appendChild(make("p", "link-card-text", text));
+    } else {
+      words.appendChild(make("p", "link-card-name", link.textContent.trim()));
+      words.appendChild(make("p", "link-card-text", word("loading")));
+    }
+    words.id = "link-card-words";
+    card.appendChild(words);
+    var row = make("div", "link-card-row");
+    // The link itself does the same from the keyboard.
+    var open = make("a", "link-card-open", word("open"));
+    open.href = link.href;
+    open.target = "_blank";
+    open.rel = "noopener";
+    open.tabIndex = -1;
+    open.addEventListener("click", close);
+    var shut = make("button", "link-card-close", word("close"));
+    shut.type = "button";
+    shut.tabIndex = -1;
+    shut.addEventListener("click", close);
+    row.appendChild(open);
+    row.appendChild(shut);
+    card.appendChild(row);
+  }
+  function show(link) {
+    clearTimeout(timer);
+    if (shownFor === link) return;
+    close();
+    if (!card) build();
+    shownFor = link;
+    since = Date.now();
+    fill(link, null);
+    card.hidden = false;
+    place(link);
+    pageOf(here(link.href).pathname).then(function (page) {
+      if (shownFor !== link) return;
+      fill(link, page);
+      place(link);
+      link.setAttribute("aria-describedby", "link-card-words");
+    }, function () { if (shownFor === link) close(); });
+  }
+  [].forEach.call(main.querySelectorAll("a[href]"), function (link) {
+    var to = here(link.href);
+    if (!to || !RECORD.test(to.pathname) || link.closest("nav, .xcards, .xcards-grid")) return;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.appendChild(make("span", "visually-hidden", " " + word("new-tab")));
+    // A picture opens larger instead; its link is for the keyboard.
+    if (link.querySelector("img")) return;
+    link.classList.add("has-card");
+    var touched = false;
+    link.addEventListener("pointerdown", function (event) { touched = event.pointerType === "touch" || event.pointerType === "pen"; });
+    link.addEventListener("pointerenter", function (event) {
+      if (event.pointerType === "mouse") soon(function () { show(link); }, 250);
+    });
+    link.addEventListener("pointerleave", function (event) {
+      if (event.pointerType === "mouse") soon(close, 250);
+    });
+    link.addEventListener("focus", function () { if (!touched) show(link); });
+    link.addEventListener("blur", function () { if (!touched) soon(close, 100); });
+    link.addEventListener("click", function (event) {
+      if (touched && shownFor !== link) {
+        event.preventDefault();
+        show(link);
+      } else close();
+      touched = false;
+    });
+  });
+  document.addEventListener("keydown", function (event) { if (event.key === "Escape") close(); });
+  document.addEventListener("pointerdown", function (event) {
+    if (shownFor && card && !card.contains(event.target) && !shownFor.contains(event.target)) close();
+  });
+  // A card stays beside its link only while the page stands still.
+  window.addEventListener("scroll", function () {
+    // Not for the scroll that brought the link into view.
+    if (shownFor && Date.now() - since > 400) close();
+  }, { passive: true });
 })();
 `;

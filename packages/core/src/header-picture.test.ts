@@ -113,6 +113,46 @@ describe("a header's picture (T-206b)", () => {
     const refused = validateSiteHeaderFooter({ header: background, footer: { blocks: [] } });
     expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual(["not_here"]);
   });
+
+  it("may have slides and the short elements Elementor's headers have (S-2510, S-2520)", () => {
+    const widget = (widgetType: string, settings: object = {}) => ({
+      ...{
+        id: widgetType.replaceAll("-", "").slice(0, 10),
+        elType: "widget",
+        widgetType,
+        settings,
+      },
+    });
+    const page = (...elements: object[]) => ({
+      blocks: [],
+      blueprint: { v: 1, elements: [{ id: "row", elType: "container", settings: {}, elements }] },
+    });
+    const slides = widget("slides", {
+      slides: [{ _id: "one", title: "Trains", image: { mediaId: MEDIA } }],
+      turn: "yes",
+    });
+    const logos = widget("logo-carousel", {
+      logos: [{ _id: "one", name: "Lamp works", image: { recordId: RECORD } }],
+    });
+    const header = page(
+      slides,
+      logos,
+      ...["icon", "icon-box", "call-to-action", "dual-heading", "business-hours"].map((name) =>
+        widget(name),
+      ),
+    );
+    const good = validateSiteHeaderFooter({ header, footer: { blocks: [] } });
+    if (!good.ok) throw new Error(JSON.stringify(good.issues));
+    expect(headerPictures(good.value)).toEqual({ mediaIds: [MEDIA], recordIds: [RECORD] });
+    // None in the footer, and no forms or collection lists in either.
+    for (const parts of [
+      { header: { blocks: [] }, footer: page(slides) },
+      { header: page(widget("contact-form")), footer: { blocks: [] } },
+      { header: page(widget("gallery")), footer: { blocks: [] } },
+    ]) {
+      expect(validateSiteHeaderFooter(parts).ok).toBe(false);
+    }
+  });
 });
 
 describe("the home page's own picture and a menu that stays (T-209a)", () => {

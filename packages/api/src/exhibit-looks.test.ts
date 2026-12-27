@@ -29,10 +29,12 @@ const as = () => ({ organizationId: w.a, actor: actorOf(w.root) });
 const get = async (url: string) =>
   (await app.inject({ method: "GET", url, headers: { host: "127.0.0.1", accept: "text/html" } }))
     .body;
-const sheets = async (address: string): Promise<string> => {
-  const found = [...(await get(address)).matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)];
-  return (await Promise.all(found.map((m) => get(m[1] ?? "")))).join("\n");
-};
+const styleLinks = async (address: string): Promise<readonly string[]> =>
+  [...(await get(address)).matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map(
+    (m) => m[1] ?? "",
+  );
+const sheets = async (address: string): Promise<string> =>
+  (await Promise.all((await styleLinks(address)).map(get))).join("\n");
 const now = async () => ok(await w.service.readSiteExhibit(as(), w.a1, id));
 const save = async (look: ExhibitLook | undefined, more: Partial<Exhibit> = {}) => {
   const { exhibit, version } = await now();
@@ -96,7 +98,8 @@ describe("an exhibit's own colours and fonts (T-207h)", () => {
     expect(started.siteLook).toEqual({ colors: site.colors, fonts: site.fonts });
     const before = await sheets("/exhibits/night-ferries");
     expect(before).toContain(`body{margin:0;background:${site.colors.page};`);
-    const whole = await sheets("/exhibits");
+    const whole = await styleLinks("/exhibits");
+    const plain = await sheets("/browse");
 
     ok(await save(LOOK));
     // A draft is nobody else's to see.
@@ -111,8 +114,18 @@ describe("an exhibit's own colours and fonts (T-207h)", () => {
     expect(css).toMatch(/\.site-header\{background:#331144/);
     // What it doesn't change is the site's.
     expect(css).toContain(`--bpb-c-accent:${site.colors.accent}`);
-    // The site's own pages are as they were.
-    expect(await sheets("/exhibits")).toBe(whole);
+    // The site's own pages are as they were; the Exhibits page has the
+    // exhibit's card besides (S-2480), whose rules are that card's alone.
+    expect(await sheets("/browse")).toBe(plain);
+    const listed = await styleLinks("/exhibits");
+    const added = listed.filter((l) => !whole.includes(l));
+    expect(listed.filter((l) => !added.includes(l))).toEqual(whole);
+    expect(added.map((l) => l.split("?")[0])).toEqual([`/site/exhibit-styles/${id}-card.css`]);
+    const card = await get(added[0] ?? "");
+    const rules = [...card.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1] ?? "");
+    expect(rules.length).toBeGreaterThan(0);
+    // Its fonts are named too; everything else is that card's.
+    for (const rule of rules) if (rule.trim() !== "@font-face") expect(rule).toContain(id);
     expect(fonts).toBeDefined();
   });
 

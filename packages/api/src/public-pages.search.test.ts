@@ -26,6 +26,10 @@ const look = (search?: { indexing: "allow" | "ask_not"; description: string }) =
 
 const head = (body: string): string => body.slice(body.indexOf("<head>"), body.indexOf("</head>"));
 
+/** What a site that wants to be found still keeps robots out of (S-1427). */
+const NOT_FOR_ROBOTS =
+  "Disallow: /records/*?\nDisallow: /records/*/mods\nDisallow: /records/*/ead\nDisallow: /records/*/marc\nDisallow: /records/*/eac-cpf\nDisallow: /iiif/\nDisallow: /search?\nDisallow: /site/messages/\nDisallow: /site/transcribe/\nDisallow: /site/account\n";
+
 describe("the page head (T-088c2)", () => {
   it("names the site and page for sharing, and gives no description or noindex by default", () => {
     const h = head(notFoundPage(look()).body);
@@ -92,7 +96,7 @@ describe("descriptionText", () => {
 describe("robots.txt (T-088c2)", () => {
   it("allows everything by default", () => {
     expect(robotsTxt({ indexing: "allow", description: "" })).toBe(
-      "User-agent: *\nAllow: /\nDisallow: /browse?*&\n",
+      `User-agent: *\nAllow: /\nDisallow: /browse?*&\n${NOT_FOR_ROBOTS}`,
     );
   });
 
@@ -106,9 +110,44 @@ describe("robots.txt (T-088c2)", () => {
       const kept = (url: string) => rules.some((rule) => rule.test(url));
       expect(kept("/browse?type=Image&subject=Trains")).toBe(true);
       expect(kept("/browse?decade=1950&page=3")).toBe(true);
-      for (const url of ["/browse", "/browse?page=2", "/browse?type=Image", "/records/a?b&c"]) {
+      for (const url of ["/browse", "/browse?page=2", "/browse?type=Image", "/people?b&c"]) {
         expect(kept(url)).toBe(false);
       }
+    }
+  });
+
+  it("keeps robots from each record's other forms, forms and searches, never its page, pictures or files", () => {
+    const text = robotsTxt({ indexing: "allow", description: "" });
+    const rules = [...text.matchAll(/^Disallow: (\S+)$/gm)].map(
+      ([, rule = ""]) =>
+        new RegExp(`^${rule.replace(/[.?+^$()|[\]{}]/g, "\\$&").replace(/\*/g, ".*")}`),
+    );
+    const kept = (url: string) => rules.some((rule) => rule.test(url));
+    for (const url of [
+      "/records/a?tab=citations",
+      "/records/a?format=json",
+      "/records/a/mods",
+      "/records/a/ead?version=ead3",
+      "/iiif/a/manifest",
+      "/search?subject=Trains",
+      "/site/messages/a",
+      "/site/transcribe/a?file=b&page=1",
+      "/site/account/save/a",
+    ]) {
+      expect([url, kept(url)]).toEqual([url, true]);
+    }
+    for (const url of [
+      "/",
+      "/records/a",
+      "/records/a/files/b",
+      "/records/a/finding-aid.pdf",
+      "/site/images/a/b?size=card",
+      "/site.css?v=1",
+      "/search",
+      "/exhibits/one",
+      "/sitemap.xml?part=2",
+    ]) {
+      expect([url, kept(url)]).toEqual([url, false]);
     }
   });
 
@@ -240,7 +279,7 @@ describe("the sitemap (T-088c4a)", () => {
 
   it("is named in robots.txt only while the site may be indexed", () => {
     expect(robotsTxt({ indexing: "allow", description: "" }, ORIGIN)).toBe(
-      `User-agent: *\nAllow: /\nDisallow: /browse?*&\n\nSitemap: ${ORIGIN}/sitemap.xml\n`,
+      `User-agent: *\nAllow: /\nDisallow: /browse?*&\n${NOT_FOR_ROBOTS}\nSitemap: ${ORIGIN}/sitemap.xml\n`,
     );
     expect(robotsTxt({ indexing: "ask_not", description: "" }, ORIGIN)).not.toContain("Sitemap");
   });

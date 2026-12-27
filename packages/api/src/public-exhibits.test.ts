@@ -74,9 +74,14 @@ describe("the Exhibits page (T-207e)", () => {
     });
     await exhibit("The unseen show", { summary: "Nobody may know." }, false);
     const { body } = await get("/exhibits/");
-    expect(body.replaceAll(/\s+/g, " ")).toContain(
+    // As its card, and as a line of the list (S-2480).
+    expect(body).toMatch(/<a class="xcard xcard-top[^"]*" href="\/exhibits\/rails-b-depots"/);
+    expect(body).toContain('<span class="xcard-name">Rails &lt;b&gt; &amp; depots</span>');
+    expect((await get("/exhibits?view=list")).body.replaceAll(/\s+/g, " ")).toContain(
       '<a href="/exhibits/rails-b-depots">Rails &lt;b&gt; &amp; depots</a>',
     );
+    // One exhibit: nothing to search or choose between.
+    expect(body).not.toContain('class="list-tools"');
     expect(body).toContain("How the &lt;i&gt;railroad&lt;/i&gt; came.");
     expect(body).toContain("On view 1 March 2026 to 30 June 2199");
     expect(body).not.toMatch(/unseen|nobody may/i);
@@ -107,16 +112,56 @@ describe("the Exhibits page (T-207e)", () => {
     expect((await get("/exhibits")).statusCode).toBe(200);
   });
 
-  it("has a page for each fifty, and none past the last", async () => {
+  it("has a page for each twelve cards or fifty lines, and none past the last", async () => {
     for (let n = 1; n <= 50; n += 1) await exhibit(`Case ${String(n)}`);
     const first = (await get("/exhibits")).body;
+    expect(first.match(/<a class="xcard /g)).toHaveLength(12);
     expect(first).toContain('href="/exhibits?page=2"');
-    expect(first).not.toContain(">Case 50<");
-    const second = await get("/exhibits?page=2");
-    expect(second.body).toContain(">Case 50<");
-    for (const past of ["3", "0", "01", "x", "1&page=2"])
+    expect((await get("/exhibits?page=5")).body).toContain(">Case 50<");
+    for (const past of ["6", "0", "01", "x", "1&page=2"])
       expect([past, (await get(`/exhibits?page=${past}`)).statusCode]).toEqual([past, 404]);
+    const lines = (await get("/exhibits?view=list")).body;
+    expect(lines).toContain('href="/exhibits?view=list&amp;page=2"');
+    expect((await get("/exhibits?view=list&page=2")).body).toContain("Renamed in secret");
+    expect((await get("/exhibits?view=list&page=3")).statusCode).toBe(404);
   }, 60_000);
+
+  it("lists them from A to Z, without the The in front, when asked to (S-2480)", async () => {
+    const { body } = await get("/exhibits?view=list");
+    const names = [...body.matchAll(/<h2><a href="\/exhibits\/[^"]+">([^<]*)<\/a>/g)].map(
+      (m) => m[1],
+    );
+    // By number, not letter by letter.
+    expect(names.slice(0, 3)).toEqual(["Case 1", "Case 2", "Case 3"]);
+    expect(body.replaceAll(/\s+/g, " ")).toMatch(
+      /<a href="\/exhibits\?view=list" aria-current="true"/,
+    );
+    await exhibit("The Banjo makers", { summary: "Strings, José's and others'." });
+    const again = (await get("/exhibits?view=list")).body;
+    expect(again.indexOf("The Banjo makers")).toBeLessThan(again.indexOf(">Case 1<"));
+  });
+
+  it("finds exhibits by words of their names and summaries, and nothing unpublished (S-2480)", async () => {
+    const found = async (q: string, more = "") =>
+      [
+        ...(await get(`/exhibits?q=${encodeURIComponent(q)}${more}`)).body.matchAll(
+          /class="xcard-name">([^<]*)</g,
+        ),
+      ].map((m) => m[1]);
+    expect(await found("JOSE strings")).toEqual(["The Banjo makers"]);
+    expect(await found("unseen")).toEqual([]);
+    expect(await found("secret")).toEqual(["Renamed in secret"]);
+    expect(await found("case 1 2")).toEqual(["Case 12", "Case 21"]);
+    const none = (await get("/exhibits?q=%22%3E%3Cb%3Ezebra")).body;
+    expect(none).toContain("No exhibit has all of those words.");
+    expect(none).toContain('value="&quot;&gt;&lt;b&gt;zebra"');
+    expect(none).not.toContain("<b>zebra");
+    // The words stay when changing to the list, and the list when searching.
+    expect((await get("/exhibits?q=banjo")).body).toContain(
+      'href="/exhibits?view=list&amp;q=banjo"',
+    );
+    expect((await get("/exhibits?view=list&q=banjo")).body).toMatch(/name="view" value="list"/);
+  });
 });
 
 describe("an exhibit's main page as Oculus starts it (T-207e)", () => {
@@ -203,7 +248,7 @@ describe("past exhibits (T-207g)", () => {
   const zone = (name: string) =>
     w.db.execute(sql`UPDATE public.organizations SET time_zone = ${name} WHERE id = ${w.a}::uuid`);
   /** What is listed as open, and as past, each in order. */
-  const listed = async (path = "/exhibits") => {
+  const listed = async (path = "/exhibits?view=list") => {
     const { body } = await get(path);
     const [open = "", past = ""] = body.split('id="past-exhibits"');
     const names = (html: string) =>
@@ -223,13 +268,13 @@ describe("past exhibits (T-207g)", () => {
     const here = await listed();
     expect(here.open).not.toContain("Closed long ago");
     expect(here.past).toEqual(["Closed last week", "Closed long ago"]);
-    expect((await listed("/exhibits?page=2")).open).toContain("Closing tonight");
+    expect((await listed("/exhibits?view=list&page=2")).open).toContain("Closing tonight");
     // Where it is already tomorrow, tonight is over.
     await zone(east);
     expect((await listed()).past).toEqual([
-      "Closing tonight",
       "Closed last week",
       "Closed long ago",
+      "Closing tonight",
     ]);
     const old = await get("/exhibits/closed-long-ago");
     expect(old.statusCode).toBe(200);
@@ -262,13 +307,15 @@ describe("past exhibits (T-207g)", () => {
   it("have pages of their own, and only those there are", async () => {
     for (let n = 1; n <= 50; n += 1)
       await exhibit(`Old case ${String(n)}`, { closesOn: "1999-01-01" });
-    const first = await get("/exhibits");
-    expect(first.body).toContain('href="/exhibits?past=2#past-exhibits"');
+    const first = await get("/exhibits?view=list");
+    expect(first.body).toContain('href="/exhibits?view=list&amp;past=2#past-exhibits"');
     expect(first.body).toContain('aria-label="Pages of past exhibits"');
-    expect((await listed("/exhibits?past=2")).past).toHaveLength(2);
+    expect((await listed("/exhibits?view=list&past=2")).past).toHaveLength(2);
     // Each list keeps the other's place.
-    expect((await get("/exhibits?page=2&past=2")).body).toContain('href="/exhibits?past=2"');
+    expect((await get("/exhibits?view=list&page=2&past=2")).body).toContain(
+      'href="/exhibits?view=list&amp;past=2"',
+    );
     for (const asked of ["past=3", "past=0", "past=x", "past=1&past=2"])
-      expect([asked, (await get(`/exhibits?${asked}`)).statusCode]).toEqual([asked, 404]);
+      expect([asked, (await get(`/exhibits?view=list&${asked}`)).statusCode]).toEqual([asked, 404]);
   }, 60_000);
 });

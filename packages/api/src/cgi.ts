@@ -45,7 +45,14 @@ import { eadOnCallingThread } from "@oculus/service";
 import { pathToFileURL } from "node:url";
 import { openDatabase, recordProblem, type Database, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
-import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
+import { loadAdminFilesFor } from "./admin-files.js";
+import {
+  DEFAULT_ADMIN_DIR,
+  buildAdminServer,
+  defaultLog,
+  type AdminServerOptions,
+} from "./admin-server.js";
+import { pathOf } from "./paths.js";
 import { MAIL_WAIT_MS, mailerFromEnv, type Mailer } from "./mail.js";
 import {
   loadPathSites,
@@ -65,6 +72,7 @@ import {
   PATH_SITE_HEADER,
   STATIC_MARK_HEADER,
   CARD_COPY_HEADER,
+  UNCHANGED_HEADER,
   isAtItsVersion,
   PAGE_COPY_HEADER,
   PAGE_KEEP_HEADER,
@@ -131,6 +139,8 @@ export interface CgiRequest {
   readonly pathSiteMarks?: unknown;
   /** The front saves whole pages (S-1004): it takes `PAGE_KEEP_HEADER` off and keeps the copy. */
   readonly pageCopies?: unknown;
+  /** The front keeps its copies for an answer with `UNCHANGED_HEADER` and takes it off (S-1425). */
+  readonly unchangedMarks?: unknown;
   /**
    * S-560: set by index.php when the one-file bundle died without an answer
    * and this run of the unbundled files is answering the same request again;
@@ -267,7 +277,7 @@ export async function answerCgiRequest(
     process.stderr.write(`${line}
 `);
   },
-  /** The built admin's files (tests); default: read from its folder. */
+  /** The built admin's files (tests); default: the ones this request could need, from its folder. */
   adminFiles?: AdminServerOptions["adminFiles"],
 ): Promise<CgiAnswer> {
   // One request per process: password hashing on this thread, never a
@@ -322,16 +332,26 @@ export async function answerCgiRequest(
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   try {
-    mailer = mailerFromEnv(serverEnv, { log: cgiLog });
-    // The writer check (S-062, D-067) alongside the build: one query's time.
-    const [refusal, built] = await Promise.allSettled([
-      writerConnectionRefusal(db, env),
+    const madeMailer = mailerFromEnv(serverEnv, { log: cgiLog });
+    mailer = madeMailer;
+    // Only the admin's own pages come from its build (S-1423): a public
+    // site's request reads none of it.
+    const adminPart = () =>
+      adminFiles ??
+      (route.kind === "site"
+        ? new Map()
+        : loadAdminFilesFor(DEFAULT_ADMIN_DIR, pathOf(request.url)));
+    // Read inside the build, so a missing admin build never hides the refusal below.
+    const build = async () =>
       buildAdminServer({
-        ...frontServerOptions({ db, serverEnv, mailer, phpLimits, paths, publicDb }),
+        ...frontServerOptions({ db, serverEnv, mailer: madeMailer, phpLimits, paths, publicDb }),
         signIn: { resetHoldMs: RESET_HOLD_MS },
-        ...(adminFiles === undefined ? {} : { adminFiles }),
-      }),
-    ]);
+        // The address asked below, as `answerRouted` asks it (S-1423).
+        onlyFor: route.kind === "site" ? route.url : request.url,
+        adminFiles: adminPart(),
+      });
+    // The writer check (S-062, D-067) alongside the build: one query's time.
+    const [refusal, built] = await Promise.allSettled([writerConnectionRefusal(db, env), build()]);
     if (built.status === "fulfilled") app = built.value;
     // The refusal first, even if the build failed too.
     if (refusal.status === "fulfilled" && refusal.value !== undefined) {
@@ -421,13 +441,17 @@ export async function answerWithServer(
   /** The settings (`OCULUS_WEB_DIR`, S-258); default this process's. */
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<CgiAnswer> {
+  let unchanged = false;
   try {
-    return await answerRouted(app, paths, route, method, request, spooled, answerDir);
+    const answer = await answerRouted(app, paths, route, method, request, spooled, answerDir);
+    const { [UNCHANGED_HEADER]: mark, ...headers } = answer.headers;
+    unchanged = mark === "1";
+    return unchanged && request.unchangedMarks !== true ? { ...answer, headers } : answer;
   } finally {
     // S-258 (D-390): any change takes the web server's card copies away
     // once Oculus has finished it (its transaction committed), whatever
     // happens to the PHP front meanwhile; index.php also does, around it.
-    if (method !== "GET" && method !== "HEAD" && !isStrayRequest(request.url)) {
+    if (!unchanged && !isStrayRequest(request.url, method)) {
       const web = cardCopiesDir(env);
       if (web !== undefined) clearCardCopies(web);
     }
