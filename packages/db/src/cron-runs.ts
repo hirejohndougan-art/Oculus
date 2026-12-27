@@ -14,6 +14,12 @@ export const CRON_RUN_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[
   },
 );
 
+/** `unsent_mail` (S-1412): here, so that start-up needn't load unsent-mail.ts. */
+export const UNSENT_MAIL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    unsent_mail: Object.freeze(["INSERT", "DELETE"]),
+  });
+
 export type CronOutcome = "ok" | "failed";
 
 /** What is known about cron's runs. */

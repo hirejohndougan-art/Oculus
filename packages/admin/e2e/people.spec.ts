@@ -96,7 +96,7 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
   page,
 }) => {
   test.setTimeout(150_000);
-  const { password, rootEmail, organizationName, helperName } = seed();
+  const { password, rootEmail, helperName } = seed();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -120,11 +120,6 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
   if (secret === undefined) throw new Error("the key on the page isn't base32");
   const code = totpAt(secret, Math.floor(Date.now() / 1000));
   await typeInto(page.getByLabel("6-digit code from the app"), code);
-  await press(page.getByRole("button", { name: "Confirm" }));
-  // A system manager with no membership chooses the organization first.
-  const choice = page.getByRole("radio", { name: new RegExp(organizationName) });
-  await choice.waitFor();
-  await press(choice, "Space");
   await press(page.getByRole("button", { name: "Confirm" }));
   const codes = page.getByRole("list", { name: "Recovery codes" }).getByRole("listitem");
   await expect(codes).toHaveCount(10);

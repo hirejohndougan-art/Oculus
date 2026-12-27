@@ -41,7 +41,6 @@ const NOT_SHOWN = [
   "admin.sitedesign.pages_tab.edit_as_on_the_site",
   "admin.storage.storage_nav.storage",
   "common.*",
-  "frame.second_step_alert_last",
   "preservation.formats.col.file",
   "problem.*",
 ];

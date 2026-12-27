@@ -245,6 +245,22 @@ test("a heading change on a page with a table of contents refreshes it after the
   assert.equal(h.canvas.renders, renders, "no page render");
 });
 
+test("a canvas that can't list the headings again renders the page (S-2220)", async () => {
+  const h = harness();
+  h.setState({
+    elements: [box("b1", [w("h1", "heading", { title: "A" })]), w("toc", "table-of-contents")],
+  });
+  h.p.reset();
+  await h.flush();
+  h.canvas.refreshToc = () => false;
+  const renders = h.canvas.renders;
+  h.setState({ elements: set(h.get().elements, "toc", { entries: [{ text: "New line" }] }) });
+  h.p.change();
+  await h.flush();
+  await h.flush();
+  assert.equal(h.canvas.renders, renders + 1, "the page, with its headings");
+});
+
 test("pages without a table of contents skip the refresh", async () => {
   const h = harness();
   h.p.reset();

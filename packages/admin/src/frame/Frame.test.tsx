@@ -302,6 +302,48 @@ describe("the frame", () => {
     expect(screen.queryByText(/wrong two-step codes/)).toBeNull();
   });
 
+  it("takes a wrong-codes alert away once the person says it was them, and says when it was (S-2200)", async () => {
+    const alert = {
+      key: "sign_in_alert:own",
+      kind: "sign_in_alert",
+      group: "security",
+      level: 7,
+      at: "2026-11-20T18:00:00.000Z",
+      link: "/two-step",
+      count: 1,
+      urgent: true,
+      read: false,
+      snoozedUntil: null,
+      cleared: false,
+    };
+    let urgent = [alert];
+    const sent = fakeServer({
+      "GET /api/me": [
+        200,
+        { ...me([A1]), secondStepAlerts: { recent: 1, lastAt: "2026-11-20T18:00:00.000Z" } },
+      ],
+      "GET /api/notifications/count": () => [200, { unread: 0, urgent }],
+      "POST /api/notifications/changes": () => {
+        urgent = [];
+        return [200, { undo: [] }];
+      },
+    });
+    renderAt("/two-step");
+    expect(
+      await screen.findByText(/for your account once in the last 30 days \(last .*Nov 20/),
+    ).toBeTruthy();
+    // The page it leads to says what happened and what to do.
+    expect(await screen.findByText(/the last on .*Nov 20.*choose "That was me"/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^That was me: Someone typed/ }));
+    await waitFor(() => {
+      expect(screen.queryByText(/^Someone typed wrong two-step codes/)).toBeNull();
+    });
+    expect(sent.find((r) => r.path === "/api/notifications/changes")?.body).toMatchObject({
+      action: "clear",
+      items: [{ key: "sign_in_alert:own", level: 7 }],
+    });
+  });
+
   it("asks a person with several sites to choose, listing only theirs", async () => {
     fakeServer({ "GET /api/me": [200, me([A1, A2])] });
     const { router } = renderAt("/");

@@ -212,6 +212,71 @@ describe("a connection allowed after a code", () => {
   });
 });
 
+describe("an answer lost on its way (S-1411)", () => {
+  const refresh = (token: string, clientId = client) =>
+    refreshConnectorGrant(db, { token, clientId });
+  const renewed = async (token: string): Promise<ConnectorTokens> => {
+    const done = await refresh(token);
+    if (!done.ok) throw new Error(done.code);
+    return done.tokens;
+  };
+  const connected = async () => {
+    const person = await member();
+    await giveTestFactor(db, keys, person, 1);
+    return { person, first: await connect(person) };
+  };
+  const REFUSED = { ok: false, code: "invalid_grant" };
+
+  it("is given again, once, and the lost one's tokens stop working", async () => {
+    const { person, first } = await connected();
+    const lost = await renewed(first.refreshToken);
+    const again = await renewed(first.refreshToken);
+    expect([await works(lost), await works(again)]).toEqual([false, true]);
+    // It goes on as any other.
+    const next = await renewed(again.refreshToken);
+    expect(await works(next)).toBe(true);
+    // Whoever kept the first token has nothing with it, and ends nothing.
+    expect(await refresh(first.refreshToken)).toEqual(REFUSED);
+    expect(await works(next)).toBe(true);
+    const [listed] = await listConnectorGrants(db, org, person);
+    expect(listed?.endedAt).toBeNull();
+  });
+
+  it("ends the connection when someone holds the tokens said to be lost", async () => {
+    const { person, first } = await connected();
+    const taken = await renewed(first.refreshToken);
+    const again = await renewed(first.refreshToken);
+    expect(await refresh(taken.refreshToken)).toEqual(REFUSED);
+    await expectEnded(person, again);
+  });
+
+  it("is given only within the minute, and only to the app it was for", async () => {
+    const late = await connected();
+    const next = await renewed(late.first.refreshToken);
+    await db.execute(sql`
+      UPDATE public.connector_grants SET refreshed_at = refreshed_at - interval '61 seconds'
+      WHERE user_id = ${late.person}::uuid`);
+    expect(await refresh(late.first.refreshToken)).toEqual(REFUSED);
+    await expectEnded(late.person, next);
+
+    const other = await registerConnectorClient(db, {
+      name: "Another invented app",
+      redirectUris: [CALLBACK],
+    });
+    const taken = await connected();
+    const kept = await renewed(taken.first.refreshToken);
+    expect(await refresh(taken.first.refreshToken, other.id)).toEqual(REFUSED);
+    await expectEnded(taken.person, kept);
+  });
+
+  it("is given to one of two that ask at once", async () => {
+    const { first } = await connected();
+    await renewed(first.refreshToken);
+    const both = await Promise.all([refresh(first.refreshToken), refresh(first.refreshToken)]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+  });
+});
+
 describe("the action log", () => {
   it("keeps an action whose summary holds characters the database can't", async () => {
     await logAssistantAction(db, {

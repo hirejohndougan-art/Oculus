@@ -1675,6 +1675,7 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
       enrolments: boolean;
       visitors: boolean;
       visitor_states: boolean;
+      unsent: boolean;
     }>(sql`
       SELECT EXISTS (
                SELECT 1 FROM pg_catalog.pg_attribute
@@ -1688,7 +1689,8 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
                AS enrolments,
              pg_catalog.to_regclass('public.visitor_sessions') IS NOT NULL AS visitors,
              pg_catalog.to_regclass('public.visitor_provider_states') IS NOT NULL
-               AS visitor_states`);
+               AS visitor_states,
+             pg_catalog.to_regclass('public.unsent_mail') IS NOT NULL AS unsent`);
     if (has === undefined) throw new Error("the catalog query returned no row");
     await session.control("BEGIN");
     // Sessions first, so they are counted (moving an account's
@@ -1701,6 +1703,8 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
     }
     // And sign-ins with Google or Microsoft under way (S-655).
     if (has.visitor_states) await session.execute(sql`DELETE FROM public.visitor_provider_states`);
+    // Emails still to be sent when the backup was made (S-1412): long sent, or out of date.
+    if (has.unsent) await session.execute(sql`DELETE FROM public.unsent_mail`);
     // Forward only, to the database's clock (0010's trigger checks both):
     // a session copied in later, from before now, still doesn't count.
     const accounts = has.valid_after

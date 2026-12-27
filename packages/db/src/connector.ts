@@ -13,7 +13,11 @@
  *   request is gone after.
  * - **Grants** (`refreshConnectorGrant`): each refresh replaces both
  *   tokens. The refresh token it replaced, presented again, means it was
- *   copied: the grant ends (OAuth 2.1 §4.3.1).
+ *   copied: the grant ends (OAuth 2.1 §4.3.1). Except once, within a minute
+ *   (`CONNECTOR_RETRY_SECONDS`, S-1411): the answer may have been lost on
+ *   its way, so the same app gets new tokens and those of the lost answer
+ *   stop working. Had someone else been given either, the next refresh by
+ *   the other of them is with a replaced token, and still ends the grant.
  * - `resolveConnectorToken`: the person an access token acts for, only
  *   while the grant is live, the token unexpired, the person's sessions
  *   would still be valid (`session_access_ok`: no password change since,
@@ -45,6 +49,8 @@ export const CONNECTOR_REQUEST_SECONDS = 600;
 export const CONNECTOR_ACCESS_SECONDS = 3600;
 /** A refresh token's life; each refresh starts a new one. */
 export const CONNECTOR_REFRESH_SECONDS = 30 * 86_400;
+/** How long after a refresh its app may ask again with the token it replaced, once (S-1411). */
+export const CONNECTOR_RETRY_SECONDS = 60;
 /** Apps that never connected anyone are forgotten after this. */
 export const CONNECTOR_UNUSED_CLIENT_SECONDS = 86_400;
 /** Ended grants are kept this long (for the list), then deleted. */
@@ -355,7 +361,8 @@ function freshTokens() {
 
 /**
  * Replaces a grant's tokens, given its live refresh token from the app it
- * was given to. A refresh token already replaced ends the grant.
+ * was given to. A refresh token already replaced ends the grant, unless the
+ * answer that replaced it may have been lost (`CONNECTOR_RETRY_SECONDS`).
  */
 export async function refreshConnectorGrant(
   db: Queryable & { transaction<T>(work: (tx: Queryable) => Promise<T>): Promise<T> },
@@ -366,20 +373,33 @@ export async function refreshConnectorGrant(
     return { ok: false, code: "invalid_grant" };
   }
   return db.transaction(async (tx) => {
-    const [reused] = await tx.rows<{ id: string }>(sql`
-      UPDATE public.connector_grants SET ended_at = clock_timestamp()
-      WHERE old_refresh_hash = ${hash} AND ended_at IS NULL
-      RETURNING id::text AS id`);
-    if (reused !== undefined) return { ok: false, code: "invalid_grant" };
+    // Locked, so two that present it at once are not both given the second answer.
+    const [replaced] = await tx.rows<{ id: string; again: boolean }>(sql`
+      SELECT g.id::text AS id,
+             (g.client_id = ${refresh.clientId}::uuid AND g.refresh_expires_at > clock_timestamp()
+              AND g.refreshed_at > clock_timestamp()
+                  - make_interval(secs => ${CONNECTOR_RETRY_SECONDS})) IS TRUE AS again
+      FROM public.connector_grants g
+      WHERE g.old_refresh_hash = ${hash} AND g.ended_at IS NULL
+      FOR UPDATE`);
+    if (replaced?.again === false) {
+      await tx.execute(sql`
+        UPDATE public.connector_grants SET ended_at = clock_timestamp()
+        WHERE id = ${replaced.id}::uuid`);
+      return { ok: false, code: "invalid_grant" };
+    }
     const tokens = freshTokens();
+    const which =
+      replaced === undefined ? sql`g.refresh_hash = ${hash}` : sql`g.id = ${replaced.id}::uuid`;
     const [row] = await tx.rows<{ access: ConnectorAccess }>(sql`
       UPDATE public.connector_grants g
       SET access_hash = ${tokens.accessHash},
           access_expires_at = clock_timestamp() + make_interval(secs => ${CONNECTOR_ACCESS_SECONDS}),
           old_refresh_hash = g.refresh_hash,
           refresh_hash = ${tokens.refreshHash},
-          refresh_expires_at = clock_timestamp() + make_interval(secs => ${CONNECTOR_REFRESH_SECONDS})
-      WHERE g.refresh_hash = ${hash} AND g.client_id = ${refresh.clientId}::uuid
+          refresh_expires_at = clock_timestamp() + make_interval(secs => ${CONNECTOR_REFRESH_SECONDS}),
+          refreshed_at = ${replaced === undefined ? sql`clock_timestamp()` : sql`NULL`}
+      WHERE ${which} AND g.client_id = ${refresh.clientId}::uuid
         AND g.ended_at IS NULL AND g.refresh_expires_at > clock_timestamp()
         AND ${STANDS}
       RETURNING g.access`);

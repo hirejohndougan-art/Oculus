@@ -165,6 +165,7 @@ export function blueprintHtml(
       siteName: "",
       thisPage: "",
       noPages: "",
+      noContents: "",
       noFigures: "",
       chart: (what) => pt(look.language, "public.blueprint.chart", { what }),
       figures: pt(look.language, "public.blueprint.figures"),

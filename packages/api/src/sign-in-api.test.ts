@@ -424,10 +424,11 @@ describe("POST /api/sign-in/code", () => {
     ).toBe(429);
   });
 
-  it("asks a system admin with no membership to choose, by name, then takes the same code", async () => {
-    const factor = await factorOf(w.root);
-    const waiting = await password(w.root);
-    const code = factor.codes.pop();
+  it("asks someone in two organizations to choose, by name, then takes the same code", async () => {
+    const person = await w.member(w.a, "TwoOrganizationsPerson");
+    await w.member(w.b, "TwoOrganizationsPerson");
+    const code = (await factorOf(person)).codes.pop();
+    const waiting = await password(person);
     const ask = await post("/api/sign-in/code", { recoveryCode: code }, waiting);
     expect(ask.statusCode).toBe(409);
     const choices = ask.json<{
@@ -435,9 +436,10 @@ describe("POST /api/sign-in/code", () => {
       organizations: { organizationId: string; name: string }[];
     }>();
     expect(choices.error).toBe("choose_organization");
-    expect(choices.organizations.map((o) => o.name)).toEqual(
-      expect.arrayContaining(["Invented Archive", "Invented Library"]),
-    );
+    expect(choices.organizations.map((o) => o.name)).toEqual([
+      "Invented Archive",
+      "Invented Library",
+    ]);
     const done = await post(
       "/api/sign-in/code",
       { recoveryCode: code, organizationId: w.b },
@@ -445,6 +447,22 @@ describe("POST /api/sign-in/code", () => {
     );
     expect(done.statusCode).toBe(200);
     expect(done.json<{ session: { organizationId: string } }>().session.organizationId).toBe(w.b);
+  });
+
+  it("signs a system admin with no membership in where they worked last (S-2210)", async () => {
+    const factor = await factorOf(w.root);
+    const signIn = async (more: object = {}) => {
+      const waiting = await password(w.root);
+      const done = await post(
+        "/api/sign-in/code",
+        { recoveryCode: factor.codes.pop(), ...more },
+        waiting,
+      );
+      expect(done.statusCode).toBe(200);
+      return done.json<{ session: { organizationId: string } }>().session.organizationId;
+    };
+    expect(await signIn({ organizationId: w.b })).toBe(w.b);
+    expect(await signIn()).toBe(w.b);
   });
 });
 

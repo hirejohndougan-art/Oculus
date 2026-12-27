@@ -49,12 +49,43 @@ export function pageHeadings(elements: readonly PageElement[]): readonly PageHea
   return lists.size > 0 ? found : [];
 }
 
-function contentsList(all: readonly PageHeading[], s: Settings): string {
+/** A line of a table of contents: where it leads (nowhere: words alone), and how deep it is. */
+interface ContentsLine {
+  readonly level: number;
+  readonly words: string;
+  readonly link?: Attributes;
+}
+
+/** The headings a table of contents lists: of the levels chosen, without those left out by name (S-2220). */
+function listedHeadings(all: readonly PageHeading[], s: Settings): readonly ContentsLine[] {
+  if (s.source === "own") return [];
+  const plain = (words: string) => words.replace(/\s+/g, " ").trim().toLowerCase();
+  const out = new Set(text(s.leave_out).split("\n").map(plain).filter(Boolean));
+  return all
+    .filter((h) => yes(s, `include_h${String(h.level)}`) && !out.has(plain(h.words)))
+    .map((h) => ({ level: h.level, words: h.words, link: { href: `#${headingId(h.id)}` } }));
+}
+
+/**
+ * The lines a person added (S-2220). One with a link that goes nowhere
+ * visitors may see (a hidden page) is left out, as it is from a menu.
+ */
+function ownLines(s: Settings, site: DrawSite): readonly ContentsLine[] {
+  return entries(s.entries).flatMap((e) => {
+    const link = linkAttributes(e.link, site);
+    const words = text(e.text).trim();
+    if (!words || (e.link && !link && !site.editor)) return [];
+    // Below every heading's own top level, so "under" is one step down.
+    return [{ level: yes(e, "under") ? 3 : 2, words, ...(link ? { link } : {}) }];
+  });
+}
+
+function contentsList(all: readonly ContentsLine[], s: Settings, site: DrawSite): string {
   const tag = s.marker === "numbers" ? "ol" : "ul";
   const mark =
     s.marker === "icon" ? iconSvg(text(s.marker_icon), "bpb-icon bpb-toc__marker-icon") : "";
   const nested = yes(s, "hierarchical");
-  const list = (from: readonly PageHeading[]): string => {
+  const list = (from: readonly ContentsLine[]): string => {
     let html = "";
     let i = 0;
     while (i < from.length) {
@@ -63,7 +94,11 @@ function contentsList(all: readonly PageHeading[], s: Settings): string {
       let end = i + 1;
       // What comes under it, down to the next heading of its own level or above.
       while (nested && (from[end]?.level ?? 0) > h.level) end += 1;
-      html += `<li class="bpb-toc__item"><a class="bpb-toc__link" href="#${headingId(h.id)}">${mark}<span class="bpb-toc__text">${escapeText(h.words)}</span></a>${end > i + 1 ? list(from.slice(i + 1, end)) : ""}</li>`;
+      const inside = `${mark}<span class="bpb-toc__text">${escapeText(h.words)}</span>`;
+      const line = h.link
+        ? `<a${attributes({ class: "bpb-toc__link", ...h.link })}>${inside}${newTab(h.link, site)}</a>`
+        : `<span class="bpb-toc__link">${inside}</span>`;
+      html += `<li class="bpb-toc__item">${line}${end > i + 1 ? list(from.slice(i + 1, end)) : ""}</li>`;
       i = end;
     }
     return `<${tag} class="bpb-toc__list">${html}</${tag}>`;
@@ -310,12 +345,15 @@ export const SCROLL_DRAWS: Readonly<Record<string, Draw>> = {
   },
 
   "table-of-contents"(s, site, element) {
-    const all = (site.headings ?? []).filter((h) => yes(s, `include_h${String(h.level)}`));
-    if (all.length === 0) return "";
+    const all = [...listedHeadings(site.headings ?? [], s), ...ownLines(s, site)];
+    if (all.length === 0)
+      return site.editor
+        ? `<div class="bpb-empty-widget">${escapeText(site.words.noContents)}</div>`
+        : "";
     const id = `bpb-toc-${element.id}-title`;
     const tag = oneOf(s.title_tag, TITLE_TAGS, "div");
     const title = `<${tag} class="bpb-toc__title" id="${id}">${escapeText(text(s.title).trim() || site.words.contents)}</${tag}>`;
-    const body = `<div class="bpb-toc__body">${contentsList(all, s)}</div>`;
+    const body = `<div class="bpb-toc__body">${contentsList(all, s, site)}</div>`;
     const inside = yes(s, "minimize")
       ? `<details open><summary class="bpb-toc__header">${title}<span class="bpb-toc__toggle" aria-hidden="true">${iconSvg(text(s.toggle_icon)) || iconSvg("chevron-down")}</span></summary>${body}</details>`
       : `<div class="bpb-toc__header">${title}</div>${body}`;

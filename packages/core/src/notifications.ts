@@ -33,6 +33,8 @@ export interface NotificationKindRule {
   readonly group: NotificationGroup;
   readonly sort: "event" | "condition";
   readonly urgent?: true;
+  /** Urgent, but the person can say it is dealt with ("That was me", S-2200); a new one shows again. */
+  readonly answerable?: true;
 }
 
 export const NOTIFICATION_KINDS = Object.freeze({
@@ -91,7 +93,7 @@ export const NOTIFICATION_KINDS = Object.freeze({
   problems_open: { group: "system", sort: "condition" },
   setup_unfinished: { group: "system", sort: "condition" },
   // Security.
-  sign_in_alert: { group: "security", sort: "condition", urgent: true },
+  sign_in_alert: { group: "security", sort: "condition", urgent: true, answerable: true },
 } as const satisfies Readonly<Record<string, NotificationKindRule>>);
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;
 
@@ -103,6 +105,12 @@ export function isNotificationGroup(value: unknown): value is NotificationGroup 
 }
 export function notificationRule(kind: NotificationKind): NotificationKindRule {
   return NOTIFICATION_KINDS[kind];
+}
+
+/** Whether a person may clear one of this kind: an urgent one stays until it is over, unless they can answer for it. */
+export function isClearableKind(kind: NotificationKind): boolean {
+  const rule = notificationRule(kind);
+  return rule.urgent !== true || rule.answerable === true;
 }
 
 /** Events are shown, and kept, this long. */
@@ -192,7 +200,8 @@ export function markedNotification(
     urgent,
     read: marks.readLevel !== null && fact.level <= marks.readLevel,
     snoozedUntil: snoozed ? marks.snoozedUntil : null,
-    cleared: !urgent && marks.clearedLevel !== null && fact.level <= marks.clearedLevel,
+    cleared:
+      isClearableKind(fact.kind) && marks.clearedLevel !== null && fact.level <= marks.clearedLevel,
   });
 }
 
