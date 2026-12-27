@@ -355,6 +355,9 @@ const COVERED = [
   // connection, which leaves it as it was. The table is 0274's, after the
   // seed's schema.
   "1131_connector_lost_answer.sql",
+  // 1170 (S-1431) widens deletion_record_parts' kinds: its own test below
+  // keeps what a deletion kept before it.
+  "1170_deletion_keeps_beside.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2674,6 +2677,36 @@ describe("upgrading a database that holds data", () => {
         INSERT INTO public.deletion_file_parts (organization_id, file_id, kind, part, content)
         VALUES (${org}::uuid, ${file}::uuid, 'unknown', 1, '{}'::jsonb)`),
     ).rejects.toMatchObject({ constraint: "deletion_file_parts_kind_check" });
+  });
+
+  it("keeps what a deletion kept of its record through 1170, and still guards it", async () => {
+    const { db, url } = await migratedTo("1132");
+    const [org, record] = [randomUUID(), randomUUID()];
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.deletion_record_parts (organization_id, record_id, kind, part, content)
+      SELECT ${org}::uuid, ${record}::uuid, k, 1, '{"page": 1}'::jsonb
+      FROM unnest(ARRAY['opening', 'progress']) AS k`);
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(p) AS row FROM public.deletion_record_parts p ORDER BY kind`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(2);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1170_deletion_keeps_beside.sql");
+    expect(await rows()).toEqual(before);
+    const keep = (kind: string) =>
+      db.execute(sql`
+        INSERT INTO public.deletion_record_parts (organization_id, record_id, kind, part, content)
+        VALUES (${org}::uuid, ${record}::uuid, ${kind}, 1, '{}'::jsonb)`);
+    // Only what is there beside a record can be kept, and only of a kind known.
+    await expect(keep("position")).rejects.toMatchObject({ constraint: "deletion_parts_true" });
+    await expect(keep("unknown")).rejects.toMatchObject({
+      constraint: "deletion_record_parts_kind_check",
+    });
   });
 
   it("names every later migration that changes an existing table", () => {
