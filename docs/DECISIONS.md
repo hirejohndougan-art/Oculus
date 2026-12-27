@@ -7033,3 +7033,12 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The cron run deletes a row before it tries it, so a run that dies loses that email rather than sending it twice; one too late to use is deleted, and a restored backup sends none.
 - A new password's link is still not kept (D-1160: its time must say nothing), and a server that stays running keeps its retries in memory, as before.
 - *Rejected:* waiting longer in the request (the person waits for a broken mail server); keeping only who to write to and writing it again later (a link's token can't be made again).
+
+## D-1170: What is kept beside a record comes back with it: its place on the map, care needs, rescue priority, details as a copy and place among its scans (S-1431; 2026-12-27, review run 4; amends D-586, D-991)
+- Migration 1170 widens `deletion_record_parts` with five kinds. A record whose place was `hidden` came back without that row, so a public map then showed the place it links to, exactly.
+- The database checks that a kept part is the row as it stands, and that a saved version of care needs or of a copy's details keeps its own date only when it is one that was kept. All are emptied when the record is back or its deletion is final.
+- Still not brought back: showings on other sites, visitors' messages, their lists, work stages, invitations and merges (S-1430's line says so).
+
+## D-1171: Public search doesn't mind accents, by staff search's own rule (S-1433; 2026-12-27, review run 4; amends D-153)
+- Both the index and the query go through 0007's `search_fold`. No migration: each site's index is written again by the background job's next count, within the hour of an update; until then a word typed with an accent may miss.
+- A community's own descriptions are still matched as written (0810's generated column).
