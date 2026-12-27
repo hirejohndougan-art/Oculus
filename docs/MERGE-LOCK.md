@@ -138,3 +138,4 @@ LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line
 LOCKED: JOHN'S HOLD · still on, except for John's redesign chat: S-1300 and S-1270, joined on autopilot/merge-1226e ("Merge", 2026-12-26 4:29 PM CT). S-1290, S-1260, S-139 and S-140 stay out. Don't start another merge of these. Docs-only pushes are fine.
 MERGED WITH JOHN'S LEAVE: S-1300 and S-1270 · autopilot/merge-1226e · 2026-12-26 6:28 PM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-26 6:28 PM CT
+LOCKED: JOHN'S HOLD · still on, except for John's exhibit chat: S-1320 on autopilot/S-1320 ("Merge when safe", 2026-12-26 6:49 PM CT). S-1400, S-1310, S-1330, S-1290, S-1260, S-139 and S-140 stay out. Don't start another merge of this. Docs-only pushes are fine.
