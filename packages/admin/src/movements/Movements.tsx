@@ -10,6 +10,7 @@
  * receipt is drawn from the same reply and printed from the browser:
  * Oculus keeps nothing of it.
  */
+import { localToday } from "../localDay";
 import { useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -566,7 +567,7 @@ function MovementForm(props: {
 }) {
   const { kind, stored } = props;
   const c = CONFIG[kind];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const [draft, setDraft] = useState(() =>
     draftOf(kind, stored?.movement, props.sites[0]?.siteId ?? ""),
   );

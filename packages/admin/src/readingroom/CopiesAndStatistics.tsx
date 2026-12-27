@@ -11,6 +11,7 @@
  * refusal is shown as such. Nothing is kept in the browser beyond the query
  * cache in memory.
  */
+import { localToday } from "../localDay";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
@@ -53,8 +54,6 @@ interface ResearcherRow {
   readonly researcher: { readonly id: string; readonly name: string; readonly siteId: string };
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 function CopyForm(props: { readonly onSaved: () => void }) {
   const researchers = useQuery({
     queryKey: ["researchers"],
@@ -65,7 +64,7 @@ function CopyForm(props: { readonly onSaved: () => void }) {
   const [method, setMethod] = useState("photo");
   const [madeBy, setMadeBy] = useState("researcher");
   const [count, setCount] = useState("1");
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(() => localToday());
   const [use, setUse] = useState("");
   const [fee, setFee] = useState("");
   const [currency, setCurrency] = useState("");

@@ -5936,7 +5936,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }
           const time = now();
           if (!time.ok) return time;
-          const today = time.value.slice(0, 10);
+          // The organization's own day (D-103), as every other date staff read.
+          const today = (await organizationDay(tx, org)) ?? time.value.slice(0, 10);
           const mergedTemplate = await readTemplate(tx, org, mergedStored.value.record.templateKey);
           if (hasField(mergedTemplate, "maintenance_notes", "long_text")) {
             const m = mergedStored.value.record;

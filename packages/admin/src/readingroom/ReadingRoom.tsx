@@ -10,6 +10,7 @@
  * "you may not see researchers". Nothing is kept in the browser beyond the
  * query cache in memory, and no ID number is ever asked for.
  */
+import { localToday } from "../localDay";
 import { useState } from "react";
 import { NavLink, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -110,8 +111,6 @@ export function Tabs() {
     </nav>
   );
 }
-
-const TODAY = () => new Date().toISOString().slice(0, 10);
 
 interface Draft {
   siteId: string;
@@ -336,7 +335,7 @@ export function ResearcherScreen() {
   const [asking, setAsking] = useState(false);
   const [picked, setPicked] = useState<Picked>();
   const [note, setNote] = useState("");
-  const [day, setDay] = useState(TODAY);
+  const [day, setDay] = useState(() => localToday());
   const detail = useQuery({
     queryKey: ["researcher", id],
     queryFn: () =>
@@ -466,8 +465,8 @@ export function ResearcherScreen() {
                 />
                 <BookedNoteLazy
                   recordIds={picked === undefined ? [] : [picked.id]}
-                  from={TODAY()}
-                  to={TODAY()}
+                  from={localToday()}
+                  to={localToday()}
                   nameOf={() => picked?.title ?? ""}
                 />
                 <TextInput
