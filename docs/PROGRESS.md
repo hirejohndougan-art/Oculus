@@ -1909,3 +1909,6 @@ The item page's Where and Topics lists moved from the side panel into the About 
 - Gate: not run in full; targeted tests 169 passing on the merged commit (real Apache with mod_php for the .htaccess rules), typecheck, ESLint, Prettier
 - Next: S-186b to e on the same branch
 
+## 2026-12-26 10:00 PM CT · John's progress chat · S-2100 to S-2103
+- John's list for the public pages, built on autopilot/S-2100 and held: tabs, collection cards and pages, 1,280-pixel pages, short Browse filters, the whole advanced search.
+- With his leave, on DHS Archives itself (settings only): the home page's title band, the menu bar's color, the menu's order.
