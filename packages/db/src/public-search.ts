@@ -358,6 +358,8 @@ export function publicSearchDocument(
      * own `isPartOf`.
      */
     readonly ancestors?: readonly string[];
+    /** A place record: what it is part of is a larger place, never a collection (T-210a). */
+    readonly place?: boolean;
     /**
      * S-468: the output's values in other languages, so a search finds the
      * record in any of them. Words only: never a facet or a sort key.
@@ -401,7 +403,12 @@ export function publicSearchDocument(
     subjects: Object.freeze(facetValues(of("subject"))),
     decades: Object.freeze([...decades].slice(0, MAX_FACET_VALUES).sort((a, b) => a - b)),
     places: Object.freeze(facetValues([...of("spatial"), ...of("coverage")])),
-    collections: Object.freeze(facetValues([...of("isPartOf"), ...(options.ancestors ?? [])])),
+    collections: Object.freeze(
+      facetValues([
+        ...(options.place === true ? [] : of("isPartOf")),
+        ...(options.ancestors ?? []),
+      ]),
+    ),
     hasImage: options.hasImage === true,
     ...(sortTitle === undefined ? {} : { sortTitle }),
     ...(sortIdentifier === undefined ? {} : { sortIdentifier }),

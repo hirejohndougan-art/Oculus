@@ -47,6 +47,8 @@ export interface RecordPoint {
   readonly lng: number;
   /** Left out: exact. */
   readonly precision?: PointPrecision;
+  /** An estimate, or moved to its cell's middle: the map says so (T-210b). */
+  readonly approximate?: true;
 }
 
 export interface PointFilter {
@@ -118,7 +120,7 @@ export function applyPrecision(points: readonly RecordPoint[]): RecordPoint[] {
   const out: RecordPoint[] = [];
   for (const p of points) {
     if (!validPoint(p) || p.precision === "hidden") continue;
-    out.push(p.precision === "blurred" ? { ...p, ...blurredPoint(p) } : p);
+    out.push(p.precision === "blurred" ? { ...p, ...blurredPoint(p), approximate: true } : p);
   }
   return out;
 }

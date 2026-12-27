@@ -568,6 +568,7 @@ describe("the tool list", () => {
       "move_omeka_details",
       "install_preset",
       "add_link_fields",
+      "add_place_fields",
     ]) {
       expect(kinds[risky]).toBe("risky");
     }

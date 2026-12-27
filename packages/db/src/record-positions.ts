@@ -44,6 +44,8 @@ export interface PublicRecordPoint {
   readonly lng: number;
   readonly precision: "exact" | "blurred";
   readonly placeId?: string;
+  /** From a place whose own position isn't marked exact (T-210b, 1133). */
+  readonly approximate?: true;
 }
 
 export function isRecordPositionPrecision(value: unknown): value is RecordPositionPrecision {
@@ -205,6 +207,7 @@ export async function readPublicRecordPoints(
         lng: p.lng,
         precision: p.precision,
         ...(typeof p.placeId === "string" && isRecordId(p.placeId) ? { placeId: p.placeId } : {}),
+        ...(p.approximate === true ? { approximate: true as const } : {}),
       }),
     ),
   );

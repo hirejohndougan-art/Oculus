@@ -719,6 +719,8 @@ export interface PublicPlacePoint {
   readonly id: string;
   readonly lat: number;
   readonly lng: number;
+  /** Its position isn't marked exact (T-210b, 1133). */
+  readonly approximate?: true;
 }
 
 /**
@@ -756,7 +758,7 @@ export async function readPublicPlacePoints(
     const out: PublicPlacePoint[] = [];
     for (const item of found as unknown[]) {
       if (typeof item !== "object" || item === null) continue;
-      const { id, lat, lng } = item as Record<string, unknown>;
+      const { id, lat, lng, approximate } = item as Record<string, unknown>;
       if (
         typeof id === "string" &&
         typeof lat === "number" &&
@@ -764,7 +766,14 @@ export async function readPublicPlacePoints(
         Number.isFinite(lat) &&
         Number.isFinite(lng)
       ) {
-        out.push(Object.freeze({ id, lat, lng }));
+        out.push(
+          Object.freeze({
+            id,
+            lat,
+            lng,
+            ...(approximate === true ? { approximate: true as const } : {}),
+          }),
+        );
       }
     }
     return Object.freeze(out);

@@ -7033,3 +7033,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The cron run deletes a row before it tries it, so a run that dies loses that email rather than sending it twice; one too late to use is deleted, and a restored backup sends none.
 - A new password's link is still not kept (D-1160: its time must say nothing), and a server that stays running keeps its retries in memory, as before.
 - *Rejected:* waiting longer in the request (the person waits for a broken mail server); keeping only who to write to and writing it again later (a link's token can't be made again).
+
+## D-1200: A place's point is an estimate until staff mark it exact, and a larger place never stands in for a record (T-210; 2026-12-27, John: "Do all of part 1"; amends D-638)
+- `location_certainty` on a place is exact, approximate or area; blank counts as approximate, since most points on file were never checked.
+- A record with no position of its own takes its most certain linked place. An area, or a place another public place on the site is in, is passed over: a photo tied only to the town is left off the map rather than put at the town's middle.
+- *Rejected:* a certainty column beside the coordinates (staff edit fields, and a template field needs no new form); treating blank as exact (it would present estimates as exact).

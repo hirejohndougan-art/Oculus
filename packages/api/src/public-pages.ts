@@ -1569,7 +1569,7 @@ export function siteCss(look: Look): string {
     `.people-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.people-cards a,.people-cards span{display:block}.people-cards img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-bottom:${unit(0.5)}}.person-page>img{display:block;width:100%;max-width:20rem;height:auto}`,
     `.institution-details{margin:0;display:grid;gap:${unit(0.75)}}.institution-details dt{font-weight:600}.institution-details dd{margin:0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
-    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}`,
+    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}`,
     `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
     `.filmstrip{list-style:none;padding:0;margin:0;display:flex;gap:${unit(0.5)};overflow-x:auto}.filmstrip li{flex:0 0 10rem}.filmstrip img{display:block;width:100%;height:7rem;object-fit:cover}.filmstrip span{display:block;font-size:0.9rem}`,
     `.departures{border-collapse:collapse;width:100%}.departures th,.departures td{text-align:left;padding:${unit(0.5)};border-bottom:1px solid ${color(c.border)}}`,
@@ -2511,8 +2511,8 @@ export interface PageMap {
   readonly tiles: MapTiles | null;
   /** Each chosen place public on the site, as its own page reads it. */
   readonly places: ReadonlyMap<string, BrowseEntry>;
-  /** Of those, each with a public position. */
-  readonly points: ReadonlyMap<string, MapPoint>;
+  /** Of those, each with a public position; `approximate` when it isn't marked exact (T-210b). */
+  readonly points: ReadonlyMap<string, MapPoint & { readonly approximate?: true }>;
 }
 
 /** A map block: the tiles and pins (when there is a provider and a position), then the places as a list, then the credit. */
@@ -2564,11 +2564,20 @@ function mapBlockHtml(
           )}
           ${pinned.map((p, n) => {
             const at = layout.points[n];
+            const { title } = p.entry;
+            const label =
+              p.point.approximate === true
+                ? pt(language, "public.map.approximate_named", { title })
+                : title;
             return at === undefined
               ? ""
               : html`<a href="/records/${p.entry.id}"
-                  ><title>${p.entry.title}</title
-                  ><circle class="pin" cx="${at.left}" cy="${at.top}" r="9"
+                  ><title>${label}</title
+                  ><circle
+                    class="${p.point.approximate === true ? "pin pin-approximate" : "pin"}"
+                    cx="${at.left}"
+                    cy="${at.top}"
+                    r="9"
                 /></a>`;
           })}
         </svg>`;
@@ -2576,7 +2585,16 @@ function mapBlockHtml(
     <h2 id="${id}">${heading}</h2>
     ${picture}
     <ul class="map-places">
-      ${shown.map((e) => html`<li><a href="/records/${e.id}">${e.title}</a></li>`)}
+      ${shown.map(
+        (e) =>
+          html`<li>
+            <a href="/records/${e.id}">${e.title}</a>${
+              map.points.get(e.id)?.approximate === true
+                ? html` <span class="muted">${pt(language, "public.map.approximate")}</span>`
+                : ""
+            }
+          </li>`,
+      )}
     </ul>
     ${
       picture === "" || tiles === null
@@ -5114,6 +5132,7 @@ export function itemPage(
     dc,
     ...(relations === undefined ? {} : { relations }),
     recordId: view.recordId,
+    place: naming?.noun === "place",
     contact,
     ...(view.partOf === undefined ? {} : { partOf: view.partOf }),
     files: view.files.map((f) => ({
@@ -8705,7 +8724,7 @@ export function publicPages(options: PublicPageOptions): {
           const entry = await entryOf(site, id);
           if (entry !== undefined) places.set(id, entry);
         }
-        const points = new Map<string, MapPoint>();
+        const points = new Map<string, MapPoint & { readonly approximate?: true }>();
         for (const p of await readPublicPlacePoints(
           options.db,
           site.organizationId,
@@ -8714,7 +8733,8 @@ export function publicPages(options: PublicPageOptions): {
           timeLimit,
         )) {
           const point = { lat: p.lat, lng: p.lng };
-          if (isMapPoint(point)) points.set(p.id, point);
+          if (!isMapPoint(point)) continue;
+          points.set(p.id, p.approximate === true ? { ...point, approximate: true } : point);
         }
         // The provider: the default when the settings don't name one, none
         // when the stored one isn't one core accepts.
