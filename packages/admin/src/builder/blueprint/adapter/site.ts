@@ -28,6 +28,7 @@ import {
   type SitePage,
 } from "../../../sitedesign/types";
 import type { Exhibit } from "../../../sitedesign/exhibits";
+import type { NamedMenu } from "../../../sitedesign/secondaryMenus";
 import { sendExhibit } from "../../../sitedesign/reviewCalls";
 import { asBuilt, asBuiltExhibit, type StoredPart } from "../../pages";
 
@@ -142,6 +143,12 @@ const above = (address: string): string[] =>
 
 const isId = (id: string): boolean => /^[0-9a-z-]{1,64}$/i.test(id);
 
+/** What a Menu element may show: in an exhibit, whose its main menu is; and the secondary ones. */
+export interface Menus {
+  readonly exhibit?: "own" | "site";
+  readonly more: readonly NamedMenu[];
+}
+
 export class EditedSite {
   readonly siteId: string;
   /** The exhibit whose header is edited here, as it was last read or saved; undefined: the site's own. */
@@ -199,6 +206,24 @@ export class EditedSite {
   /** The secondary menus its header may show: the exhibit's own. */
   get exhibitMenus(): readonly { readonly id: string; readonly name: string }[] {
     return (this.exhibit?.document.more ?? []).map(({ id, name }) => ({ id, name }));
+  }
+
+  /**
+   * The menus a Menu element may show (S-2230). In an exhibit, on its pages
+   * and in its header: the exhibit's own and no other, since the site's
+   * aren't there for visitors. A page of one that still has the site's header
+   * is drawn with the site's main menu, so that is all it offers.
+   */
+  async menuChoices(id: Target, siteMenus: () => Promise<readonly NamedMenu[]>): Promise<Menus> {
+    if (this.exhibit !== undefined) return { exhibit: "own", more: this.exhibitMenus };
+    const exhibitId = this.opened.get(id)?.exhibitId;
+    if (exhibitId === undefined) return { more: await siteMenus() };
+    const { document } = await readPart<Exhibit>(this.siteId, exhibitId);
+    if (document.header === undefined) return { exhibit: "site", more: [] };
+    return {
+      exhibit: "own",
+      more: (document.more ?? []).map(({ id: menu, name }) => ({ id: menu, name })),
+    };
   }
 
   /** The pages whose names are known: those read, and those `learn` asked about. */

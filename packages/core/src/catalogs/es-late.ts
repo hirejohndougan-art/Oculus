@@ -28,6 +28,11 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.back_to_pages": "Volver a Páginas",
   "builder.kept":
     "«{name}» siempre permanece en esta página. Puede moverlo y cambiar su texto, pero no quitarlo ni ocultarlo.",
+  "builder.menu.main": "Menú principal",
+  "builder.menu.footer": "Menú del pie de página",
+  "builder.menu.exhibit": "El menú principal de esta exhibición",
+  "builder.menu.footer_of_site": "El menú del pie del sitio (no es de esta exhibición)",
+  "builder.menu.not_here": "Un menú que no está en esta exhibición",
   "builder.keep.ask":
     "¿Es esta una de las partes que esta página siempre debe conservar? Márquela y nadie podrá quitarla por error.",
   "builder.keep.undo": "Retirar esta marca",

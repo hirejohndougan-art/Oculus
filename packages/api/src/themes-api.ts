@@ -258,8 +258,17 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
     const exhibit = page.ok ? page.value.parts[0]?.exhibit : undefined;
     if (exhibit === undefined) return undefined;
     const read = await service.readSitePage(context, siteId, exhibit.id);
-    const look = read.ok ? (read.value.document as Exhibit).look : undefined;
-    return { ...exhibit, ...(look === undefined ? {} : { look }) };
+    const { look, header, menu, more } = read.ok
+      ? (read.value.document as Partial<Exhibit>)
+      : ({} as Partial<Exhibit>);
+    return {
+      ...exhibit,
+      ...(look === undefined ? {} : { look }),
+      // The menus are the exhibit's own once it has a header of its own (T-207c).
+      ...(header === undefined
+        ? {}
+        : { menus: { main: menu ?? [], footer: [], ...(more === undefined ? {} : { more }) } }),
+    };
   }
 
   /** The exhibit whose main page this is, with its pages as drafted (T-207e); undefined for any other page. */
@@ -675,7 +684,12 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           ...(holds?.look === undefined ? {} : { exhibitLook: holds.look }),
           ...(inExhibit === true ? { inExhibit } : {}),
           ...(theme == null ? {} : { look: theme.settings.effective }),
-          ...(menus == null ? {} : { menus: menus.menus }),
+          // An exhibit's page has the exhibit's own menus, as visitors see it (S-2230).
+          ...(holds?.menus !== undefined
+            ? { menus: holds.menus }
+            : menus == null
+              ? {}
+              : { menus: menus.menus }),
           ...(own === undefined
             ? {}
             : {

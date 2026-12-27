@@ -207,6 +207,50 @@ describe("an exhibit's own colours and fonts (T-207h)", () => {
     });
   });
 
+  it("a menu on its page is drawn with the exhibit's own, as visitors see it (S-2230)", async () => {
+    const { exhibit } = await now();
+    const pageId = exhibit.pageIds[0] ?? "";
+    const items = [{ label: "Boats", link: { type: "page" as const, pageId } }];
+    ok(await save(undefined, { more: [{ id: "mboats123456", name: "The boats", items }] }));
+    const session = await fullSession(w.db, w.root, w.a);
+    const draw = async (page?: string) => {
+      const answer = await app.inject({
+        method: "POST",
+        url: `/api/sites/${w.a1}/builder-preview`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${session.token}`,
+          "content-type": "application/json",
+          [CSRF_HEADER]: csrfTokenFor(session.token),
+        },
+        payload: JSON.stringify({
+          part: "page",
+          ...(page === undefined ? {} : { page }),
+          elements: [
+            {
+              id: "aaaaab1",
+              elType: "container",
+              settings: {},
+              elements: [
+                {
+                  id: "aaaaab2",
+                  elType: "widget",
+                  widgetType: "nav-menu",
+                  settings: { menu: "mboats123456" },
+                },
+              ],
+            },
+          ],
+        }),
+      });
+      return answer.json<{ html: string }>().html;
+    };
+    expect(await draw(pageId)).toContain('aria-label="The boats"');
+    expect(await draw()).not.toContain("The boats");
+    ok(await save(undefined, { more: undefined } as Partial<Exhibit>));
+  });
+
   it("are what its pages are checked with, all of them when they change", async () => {
     // Orange words: too faint on the site's pale page, plain on the exhibit's dark one.
     const { exhibit } = await now();

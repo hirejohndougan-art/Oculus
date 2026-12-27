@@ -11,6 +11,11 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.back_to_pages": "Back to Pages",
   "builder.kept":
     "“{name}” always stays on this page. You can move it and change its wording, but not remove or hide it.",
+  "builder.menu.main": "Main menu",
+  "builder.menu.footer": "Footer menu",
+  "builder.menu.exhibit": "This exhibit's main menu",
+  "builder.menu.footer_of_site": "The site's footer menu (not part of this exhibit)",
+  "builder.menu.not_here": "A menu that isn't in this exhibit",
   "builder.keep.ask":
     "Is this one of the parts this page should always keep? Mark it, and no one can remove it by mistake.",
   "builder.keep.undo": "Take this mark back",
