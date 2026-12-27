@@ -4,6 +4,22 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 9:45 PM CT · Review run 2 done: the Claude connector and sign-in
+
+- Read for bugs, security and shared-host cost: the connector's sign-in, keys, levels, tools, uploads and downloads; the Claude panel; passwords, two-step sign-in, sessions, resets, invitations, people and roles, sign-in with Google, Microsoft and others, and visitor accounts (server code and their migrations; not the admin screens).
+- Nine problems found and fixed, held as S-1410 on autopilot/review-2 (D-1160, D-1161; no migration). The largest: in one-request mode, which SiteGround runs, no email from a page was ever sent, because the process ended first.
+- After the merge, a Claude connection made before its person set up two-step sign-in must be connected again.
+- R1's failed gate was a test's timing, not the queue's lock: fixed on autopilot/review-1. The full gate now passes there on both database versions.
+- Full gate on autopilot/review-2: 14,412 tests passed on both database versions, and 52 of 53 browser tests. The one that failed, the header's second menu, fails on main too since S-1300: the test before it uses up the 300 public pages a minute one address may ask for. Put right on the branch (084453350); the full gate is running again.
+- Filed: S-1411 (a lost answer ends a connection), S-1412 (an email whose first try fails isn't tried again in one-request mode).
+- Left in this area: the admin's sign-in and connection screens, and the older sign-in migrations.
+
+## 2026-12-26 8:44 PM CT · Chat C11: S-1290 and S-1260 built and held (S-1270 merged since)
+
+- S-1270 (merged by John's redesign chat): search's and the home page's lists leave out a record at once when it is withdrawn, held back, restricted or deleted. S-1290: the web server sends more of a page's files itself, and a site's own icon. S-1260: someone given one exhibit sees a featured item's picture in the page builder.
+- Full gate passed on all three with S-1300: 14,418 tests and 53 browser tests, 0 failed, 13 skipped as this machine lacks what they need. S-1300's browser test failed once in the full run (it took the first of several sites); mended on its branch, as the merge had already done on main, so that commit (9910fdcf1) needs no merging.
+- No database update. New small task: S-1311, the site's own pictures for the same editor.
+
 ## 2026-12-26 6:28 PM CT · S-1300 and S-1270 merged (John: "Merge")
 
 - Exhibit buttons and search counts that follow a withdrawal at once are on main. No database update. 14,393 tests and 53 browser tests passed; S-1300's own browser test was mended for a second site.
@@ -1903,3 +1919,6 @@ The item page's Where and Topics lists moved from the side panel into the About 
 - Gate: not run in full; targeted tests 169 passing on the merged commit (real Apache with mod_php for the .htaccess rules), typecheck, ESLint, Prettier
 - Next: S-186b to e on the same branch
 
+## 2026-12-26 10:00 PM CT · John's progress chat · S-2100 to S-2103
+- John's list for the public pages, built on autopilot/S-2100 and held: tabs, collection cards and pages, 1,280-pixel pages, short Browse filters, the whole advanced search.
+- With his leave, on DHS Archives itself (settings only): the home page's title band, the menu bar's color, the menu's order.

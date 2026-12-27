@@ -5,7 +5,7 @@ John, 2026-12-26 4:46 PM CT: "Pick up code review"; 5:36 PM CT: "Yes" to chats t
 | Run | Area | Follow-ups | Migrations and decisions | Starts (CT) |
 | --- | --- | --- | --- | --- |
 | R1 | Exhibit previews, one-exhibit editors, shared items, publish dates, visitor statistics, Browse's filters | S-1400 | none | done Dec 26 |
-| R2 | The Claude connector (its tools, keys, levels, uploads) and sign-in: passwords, second step, sessions, providers, visitor accounts | S-1410 to S-1419 | 1160 to 1164, D-1160 to D-1164 | Dec 26, 7:40 PM |
+| R2 | The Claude connector (its tools, keys, levels, uploads) and sign-in: passwords, second step, sessions, providers, visitor accounts | S-1410 to S-1419 | 1160 to 1164, D-1160 to D-1164 | done Dec 26 |
 | R3 | The simulated shared host and its baseline numbers first; then public pages, sites under one address, saved copies, index.php and .htaccess, public forms | S-1420 to S-1429 | 1165 to 1169, D-1165 to D-1169 | Dec 27, 12:40 AM |
 | R4 | Search, Browse and lists; saving, publishing, withdrawing and deleting records; bulk changes; who may see and do what | S-1430 to S-1439 | 1170 to 1174, D-1170 to D-1174 | Dec 27, 5:40 AM |
 | R5 | Uploads, files, images and downloads; backups and restores; updates; the background job | S-1440 to S-1449 | 1175 to 1179, D-1175 to D-1179 | Dec 27, 10:40 AM |
@@ -22,5 +22,5 @@ John, 2026-12-26 4:46 PM CT: "Pick up code review"; 5:36 PM CT: "Yes" to chats t
 - **Tick files read whole.** The full review ([REVIEW-FULL.md](REVIEW-FULL.md)) comes after R7 and goes file by file. For a file you read from its first line to its last, run `python3 docs/review/check.py read <its run> <path>` and push `docs/review/files.tsv` with your docs, so it isn't read twice. Don't read extra for this.
 - **John's review page:** add each problem you fix to `docs/review/problems.tsv`, write "done <date>" in your row's last column when you finish, and publish the page's numbers as "John's review page" in [REVIEW-FULL.md](REVIEW-FULL.md) says.
 - **When done,** docs only on main: one HELD.md line and one roadmap line for the fixes, one PROGRESS.md note that starts "Review run <n> done", and numbers in SHARED-HOSTING.md if any were measured. Pull and try again if the push is refused.
-- **Full gate:** an empty last commit with "[gate]" in its message runs it on GitHub (about an hour). Look at it before reporting; rerun alone a test that failed only for time, and fix one that depends on the clock.
+- **Full gate:** an empty last commit with "[gate]" in its message runs it on GitHub (about an hour). Look at it before reporting; rerun alone a test that failed only for time, and fix one that depends on the clock. Until S-1410 is merged, main fails one browser test (zz-headers, the second menu): cherry-pick 084453350 onto your branch before the gate.
 - **Never** touch the live server or live sites, use the Oculus connector, force-push, use git stash, delete what you didn't create, handle real passwords or keys, or use reviewer subagents.

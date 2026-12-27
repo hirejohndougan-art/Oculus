@@ -2,3 +2,12 @@ run	found_on	state	problem	could_have
 R1	2026-12-26	held	A site's click maps could grow without a limit	Filled the database and slowed the site
 R1	2026-12-26	held	The visitor report could show the title of a hidden record	Shown a private title to someone who shouldn't see it
 R1	2026-12-26	held	Search robots could walk through every mix of Browse's filters	Used up the server's time on pages nobody reads
+R2	2026-12-26	held	On a shared host such as SiteGround, no email from a page was ever sent	Left people without their new-password links, invitations and sign-in codes
+R2	2026-12-26	held	A Claude connection stayed on after its person set up two-step sign-in or changed their password	Let someone with an old password keep working through Claude
+R2	2026-12-26	held	Claude could not publish a design or exhibit that had a warning	Made John publish those by hand
+R2	2026-12-26	held	Twenty messages sent together to the Claude connection counted as one	Let one connection use far more of the server than its limit
+R2	2026-12-26	held	Anyone could start connection requests without a limit	Filled the database and slowed the site
+R2	2026-12-26	held	A download that crashed the server was tried again every half hour for good, and one with a very long file name was lost without a word	Taken the site down again and again, or left a file missing
+R2	2026-12-26	held	Pressing Confirm twice in the Claude panel made the change twice	Made two copies of a record
+R2	2026-12-26	held	Some of Claude's failures and actions were never written down	Hidden a fault, or an action, from the Problems list and the log
+R2	2026-12-26	held	On a shared host such as SiteGround, each sign-in did the slow password check twice	Slowed sign-in and used up the server's time
